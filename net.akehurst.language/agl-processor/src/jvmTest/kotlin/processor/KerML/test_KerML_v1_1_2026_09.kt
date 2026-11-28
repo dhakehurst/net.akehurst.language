@@ -235,7 +235,6 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
             "examples/Simple Tests/Imports.kerml",
             // others, not analysed yet
             "examples/Association Examples/ProductSelection_N_ary.kerml",
-            "examples/Behavior Examples/TakePicture.kerml",
             "examples/Simple Tests/ArgumentResolution.kerml",
             "examples/Simple Tests/Behaviors.kerml",
             "examples/Simple Tests/Expressions.kerml",

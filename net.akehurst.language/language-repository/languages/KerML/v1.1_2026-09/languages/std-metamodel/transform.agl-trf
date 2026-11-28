@@ -930,7 +930,8 @@ namespace net.akehurst.language.kerML
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing }) + children.filter({ y -> y == child[2] and y != $nothing })
         }
         ParameterRedefinition: Redefinition(_identity := $path) {
-            redefinedFeature := child[0]
+            // BNF: redefinedFeature = [QualifiedName]; the name goes into general (which redefinedFeature redefines), as for all other redefinitions
+            general := child[0]
         }
         BodyExpression: FeatureReferenceExpression(_identity := $path) {
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing })
@@ -1029,7 +1030,8 @@ namespace net.akehurst.language.kerML
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing })
         }
         FlowFeatureRedefinition: Redefinition(_identity := $path) {
-            redefinedFeature := child[0]
+            // BNF: redefinedFeature = [QualifiedName]; the name goes into general (which redefinedFeature redefines), as for all other redefinitions
+            general := child[0]
         }
         ValuePart: Feature(_identity := $path) {
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing })
