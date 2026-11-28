@@ -219,6 +219,8 @@ class ExpressionTypeResolver(
         "==", "!=", "<", "<=", ">", ">=", "and", "or", "xor" -> StdLibDefault.Boolean
         // EP6: an Integer is promoted to Real
         "+", "-", "*", "/", "%" -> when {
+            // EP7: an absent operand, the result has the type of the other operand (or is $nothing)
+            lhs == StdLibDefault.NothingType -> rhs
             (lhs == StdLibDefault.Integer && rhs == StdLibDefault.Real) || (lhs == StdLibDefault.Real && rhs == StdLibDefault.Integer) -> StdLibDefault.Real
             else -> lhs
         }

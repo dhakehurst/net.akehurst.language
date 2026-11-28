@@ -424,6 +424,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return objectGraph.createCollection(colType.type(listOf(elType.asTypeArgument)), elements)
     }
 
+    private fun isIntegerZero(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) && 0L == objectGraph.untyped(v)
+    private fun isIntegerOneOrMinusOne(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) && (1L == objectGraph.untyped(v) || -1L == objectGraph.untyped(v))
+
     private fun isNumber(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) || v.type.conformsTo(StdLibDefault.Real)
 
     private fun isBooleanOrNothing(v: TypedObject): Boolean = objectGraph.isNothing(v) || v.type.conformsTo(StdLibDefault.Boolean)
@@ -532,10 +535,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, true)
         }
 
-        "<", "<=", ">", ">=" -> evaluateComparisonOperator(objectGraph, lhs, op, rhs)
+        // EP7: an absent operand gives a result only if it is the same for every value the operand could have
+        "<", "<=", ">", ">=" -> when {
+            objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
+            else -> evaluateComparisonOperator(objectGraph, lhs, op, rhs)
+        }
 
         // arithmetic
         "/" -> when {
+            objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing() // EP7
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.valueOf(lhs) as Long
                 val rhsv = objectGraph.valueOf(rhs) as Long
@@ -563,6 +571,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "*" -> when {
+            // EP7: 0 * x is 0 for every Integer x
+            objectGraph.isNothing(lhs) && isIntegerZero(rhs) -> rhs
+            objectGraph.isNothing(rhs) && isIntegerZero(lhs) -> lhs
+            objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
                 val rhsv = objectGraph.untyped(rhs) as Long
@@ -583,6 +595,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "%" -> when {
+            // EP7: x % 1 and x % -1 are 0 for every Integer x
+            objectGraph.isNothing(lhs) && isIntegerOneOrMinusOne(rhs) -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, 0L)
+            objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
                 val rhsv = objectGraph.untyped(rhs) as Long
@@ -610,9 +625,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "+" -> when {
-            objectGraph.isNothing(lhs) && objectGraph.isNothing(rhs) -> objectGraph.nothing()
-            objectGraph.isNothing(lhs) -> rhs
-            objectGraph.isNothing(rhs) -> lhs
+            objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing() // EP7
             lhs.type.resolvedDefinition.conformsTo(StdLibDefault.Collection) && rhs.type.resolvedDefinition.conformsTo(StdLibDefault.Collection) -> collectionPlus(lhs, rhs)
             lhs.type.conformsTo(StdLibDefault.String) -> when {
                 rhs.type.conformsTo(StdLibDefault.String) -> {
@@ -648,6 +661,17 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "-" -> when {
+            objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing() // EP7
+            // EP10: a - b is the String x with x + b == a (b removed from the end of a), $nothing if b is not a suffix of a
+            lhs.type.conformsTo(StdLibDefault.String) && rhs.type.conformsTo(StdLibDefault.String) -> {
+                val lhsv = objectGraph.untyped(lhs) as String
+                val rhsv = objectGraph.untyped(rhs) as String
+                when {
+                    lhsv.endsWith(rhsv) -> objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv.substring(0, lhsv.length - rhsv.length))
+                    else -> objectGraph.nothing()
+                }
+            }
+
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
                 val rhsv = objectGraph.untyped(rhs) as Long

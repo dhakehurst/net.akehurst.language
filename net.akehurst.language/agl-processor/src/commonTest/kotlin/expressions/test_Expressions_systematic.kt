@@ -282,7 +282,6 @@ class test_Expressions_systematic {
 
     @Test
     fun eval_unsupported_operand_types_is_nothing_with_error() = runTest {
-        assertNothingWithIssue(LanguageIssueKind.ERROR, "'a' - 'b'")
         assertNothingWithIssue(LanguageIssueKind.ERROR, "1 + 'a'")
         assertNothingWithIssue(LanguageIssueKind.ERROR, "1 < 'a'")
         assertNothingWithIssue(LanguageIssueKind.ERROR, "true < false")
@@ -533,5 +532,74 @@ class test_Expressions_systematic {
         assertEquals(StdLibDefault.Real, typeOf("1 + 2.5"))
         assertEquals(StdLibDefault.Real, typeOf("real * num"))
         assertEquals(StdLibDefault.Integer, typeOf("num * 2"))
+    }
+
+    // ---------------- EP7: an absent operand gives a result only if it is the same for every value the operand could have ----------------
+
+    @Test
+    fun ep7_arithmetic_with_nothing() = runTest {
+        val n = "\$nothing"
+        assertValue(Unit, "1 + $n")
+        assertValue(Unit, "$n + 1")
+        assertValue(Unit, "$n + $n")
+        assertValue(Unit, "1 - $n")
+        assertValue(Unit, "$n / 2")
+        assertValue(Unit, "2 * $n")
+        assertValue(0L, "0 * $n")
+        assertValue(0L, "$n * 0")
+        assertValue(Unit, "0.0 * $n")
+        assertValue(0L, "$n % 1")
+        assertValue(0L, "$n % -1")
+        assertValue(Unit, "$n % 2")
+        // EP9: String + is strict too
+        assertValue(Unit, "'a' + $n")
+        assertValue(Unit, "$n + 'a'")
+        assertValue(Unit, "str + opt")
+    }
+
+    @Test
+    fun ep7_ordering_with_nothing() = runTest {
+        val n = "\$nothing"
+        assertValue(Unit, "1 < $n")
+        assertValue(Unit, "$n >= 1")
+        assertValue(Unit, "'a' < $n")
+    }
+
+    @Test
+    fun ep7_equality_tests_absence() = runTest {
+        val n = "\$nothing"
+        assertValue(true, "$n == $n")
+        assertValue(false, "$n != $n")
+        assertValue(false, "1 == $n")
+        assertValue(true, "1 != $n")
+        assertValue(true, "opt == $n")
+    }
+
+    @Test
+    fun ep7_type_with_nothing() {
+        assertEquals(StdLibDefault.Integer, typeOf("0 * \$nothing"))
+        assertEquals(StdLibDefault.Integer, typeOf("\$nothing * 0"))
+    }
+
+    // ---------------- EP10: String a - b is the x with x + b == a ----------------
+
+    @Test
+    fun ep10_string_minus() = runTest {
+        assertValue("hello", "'hello.txt' - '.txt'")
+        assertValue("abc", "'abc' - ''")
+        assertValue("", "'abc' - 'abc'")
+        assertValue("ab", "str - 'c'")
+        assertValue(Unit, "'abc' - 'x'")
+        assertValue(Unit, "'abc' - 'a'")
+        assertValue(Unit, "'' - 'a'")
+        assertValue(Unit, "'abc' - \$nothing")
+        // the exact inverse of +
+        assertValue(true, "('ab' + 'cd') - 'cd' == 'ab'")
+        assertValue(true, "('abcd' - 'cd') + 'cd' == 'abcd'")
+    }
+
+    @Test
+    fun ep10_type_of_string_minus() {
+        assertEquals(StdLibDefault.String, typeOf("str - 'c'"))
     }
 }
