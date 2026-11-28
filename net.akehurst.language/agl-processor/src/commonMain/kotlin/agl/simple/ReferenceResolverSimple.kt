@@ -37,6 +37,7 @@ import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.expressions.asm.withLastStepAsReference
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.processor.*
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.reference.api.CrossReferenceDomain
@@ -618,7 +619,7 @@ class ReferenceResolverSimple(
                 access == Access.OUTSIDE && normaliseVisibility(evaluate(si.visibility, impEl)) != PUBLIC -> emptyList()
                 else -> {
                     val recursive = evaluate(si.recursive, impEl) == true
-                    targetsOf(si, impEl, s).flatMap { t ->
+                    importTargetsOf(si, impEl, s, imports.map { it.second }).flatMap { t ->
                         val direct = when (si.kind) {
                             // the element is imported under the name it is imported by (e.g. an alias for it), or its own name
                             ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
@@ -1066,6 +1067,34 @@ class ReferenceResolverSimple(
             }
             walk(ownerEl)
             result
+        }
+    }
+
+    /**
+     * targetsOf for the import element 'impEl' of scope 's', one of 'importElements' (all the import elements of 's').
+     * KerML 8.2.3.5.1: the name of an import may use what another import of the same namespace imports (e.g. 'import P::A; import A::f;').
+     * While the reference of one of them is being resolved (e.g. 'P' of 'P::A' is looked up in 's'), the references of 'impEl' may need what
+     * that one imports (here 'A' of 'A::f'), which is not known yet. So, then, the references of 'impEl' are resolved only provisionally:
+     * if that gives an error, all it did is undone (errors, references and elements handled), it contributes nothing to this lookup,
+     * and the tree walk resolves them later, when what they need is known.
+     */
+    private fun importTargetsOf(si: ScopeImport, impEl: AsmStructure, s: Scope, importElements: List<AsmStructure>): List<AsmStructure> {
+        val otherBeingResolved = importElements.any { other -> other !== impEl && _resolving.any { r -> isWithin(r, other) } }
+        if (!otherBeingResolved || _referencesHandled.contains(impEl)) return targetsOf(si, impEl, s)
+        val handledBefore = _referencesHandled.toSet()
+        val issuesBefore = _issues.all.toSet()
+        val errorsBefore = _issues.errors.size
+        val resolvedBefore = resolvedReferences.size
+        val targets = targetsOf(si, impEl, s)
+        return when {
+            _issues.errors.size > errorsBefore -> {
+                LanguageIssueKind.entries.forEach { _issues.dropIssuesRaisedSince(it, issuesBefore) }
+                while (resolvedReferences.size > resolvedBefore) resolvedReferences.removeLast()
+                _referencesHandled.retainAll(handledBefore)
+                emptyList()
+            }
+
+            else -> targets
         }
     }
 
