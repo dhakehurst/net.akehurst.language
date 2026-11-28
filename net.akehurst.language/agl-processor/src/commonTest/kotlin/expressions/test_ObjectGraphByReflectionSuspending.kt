@@ -83,8 +83,8 @@ class test_ObjectGraphByReflectionSuspending {
         )
         val actual = og.createTupleValue(props)
         val expected = AsmStructureSimple(StdLibDefault.TupleType.qualifiedName).also {
-            it.setProperty(PropertyValueName("a"),1L,0)
-            it.setProperty(PropertyValueName("b"),true,1)
+            it.setProperty(PropertyValueName("a"),1L)
+            it.setProperty(PropertyValueName("b"),true)
         }
         // AsmStructureSimple equality is by identity; compare the type and property values
         val actualTuple = actual.self as AsmStructureSimple

@@ -117,10 +117,8 @@ interface AsmListSeparated {
                     supertype("AsmStructureProperty")
                     constructor_ {
                         parameter(setOf(VAL, CMP), "name", "PropertyValueName")
-                        parameter(setOf(VAL, REF), "index", "Integer")
                         parameter(setOf(VAL, CMP), "value", "AsmValue")
                     }
-                    //propertyOf(setOf(VAL, REF, STR), "index", "Integer", false)
                     //propertyOf(setOf(VAL, CMP, STR), "name", "PropertyValueName", false)
                    // propertyOf(setOf(VAR, CMP, STR), "value", "AsmValue", false)
                 }

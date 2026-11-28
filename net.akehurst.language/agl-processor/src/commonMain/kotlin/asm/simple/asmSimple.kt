@@ -398,16 +398,9 @@ class AsmStructureSimple(
     override var semanticQualifiedPath: List<String>? = null
 
     override val property: Map<PropertyValueName, AsmStructureProperty> = _properties
-    override val propertyOrdered
-        get() = property.values.sortedWith { a, b ->
-            val aIdx = a.index
-            val bIdx = b.index
-            when {
-                aIdx > bIdx -> 1
-                aIdx < bIdx -> -1
-                else -> 0
-            }
-        }
+    // the order the properties were first set ('_properties' is a LinkedHashMap)
+    override val propertyOrdered: List<AsmStructureProperty>
+        get() = property.values.toList()
 
     /**
      * 'contained' elements's. i.e.
@@ -437,8 +430,8 @@ class AsmStructureSimple(
     fun getPropertyAsList(name: PropertyValueName): List<Any> = getProperty(name) as List<Any>
     fun getPropertyAsListOfElement(name: PropertyValueName): List<AsmStructureSimple> = getProperty(name) as List<AsmStructureSimple>
 
-    override fun setProperty(name: PropertyValueName, value: Any, childIndex: Int) {
-        _properties[name] = AsmStructurePropertySimple(name, childIndex, value)
+    override fun setProperty(name: PropertyValueName, value: Any) {
+        _properties[name] = AsmStructurePropertySimple(name, value)
     }
 
     fun addAllProperty(value: List<AsmStructureProperty>) {
@@ -482,7 +475,6 @@ class AsmStructureSimple(
 
 class AsmStructurePropertySimple(
     override val name: PropertyValueName,
-    override val index: Int,
     value: Any
 ) : AsmStructureProperty {
 

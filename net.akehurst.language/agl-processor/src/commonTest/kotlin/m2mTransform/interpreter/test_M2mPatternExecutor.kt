@@ -529,7 +529,7 @@ class test_M2mPatternExecutor {
         val lhsType = objType
 
         val a = AsmStructureSimple(QualifiedName("test.A")).also {
-            it.setProperty(PropertyValueName("p1"), AsmPrimitiveSimple.stdInteger(1), 0)
+            it.setProperty(PropertyValueName("p1"), AsmPrimitiveSimple.stdInteger(1))
         }
         val input = mapOf<String, Any>(
             "a" to a,

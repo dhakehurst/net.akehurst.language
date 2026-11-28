@@ -286,7 +286,7 @@ class ExternalGetterAsmSimple(
                 isReference && v is AsmStructure -> v.semanticQualifiedPath?.joinToString(separator = ".")?.let { AsmReferenceSimple(it, v) } ?: v
                 else -> v
             }
-            obj.setProperty(PropertyValueName(k), value, obj.property.size)
+            obj.setProperty(PropertyValueName(k), value)
         }
 
         crossReferenceDomain?.let {
@@ -341,7 +341,7 @@ class ExternalGetterAsmSimple(
 
                     else -> v
                 }
-                obj.setProperty(PropertyValueName(propertyName), v2, obj.property.size)
+                obj.setProperty(PropertyValueName(propertyName), v2)
             }
 
             else -> TODO()
@@ -918,7 +918,7 @@ open class ObjectGraphAccessorMutatorAsmSimple_old(
                 // if property is a reference && value is a structure && semanticPath is available THEN set a reference rather than composition
                 val v = convertValue(tobj.type, propertyName, value)
                 //TODO: use executor
-                obj.setProperty(PropertyValueName(propertyName), v, obj.property.size)
+                obj.setProperty(PropertyValueName(propertyName), v)
             }
 
             else -> issues.error(null, "Cannot set property '${propertyName}' on object of type '${tobj.type.qualifiedTypeName.value}'")

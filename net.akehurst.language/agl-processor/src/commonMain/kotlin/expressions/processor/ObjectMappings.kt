@@ -276,7 +276,7 @@ class AsmSimpleMapping(
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val obj = AsmStructureSimple(typeDef.qualifiedName)
         constructorArgs.forEach { (k, v) ->
-            obj.setProperty(PropertyValueName(k), v, obj.property.size)
+            obj.setProperty(PropertyValueName(k), v)
         }
         return Mapped.Handled(obj)
     }
@@ -313,8 +313,7 @@ class AsmSimpleMapping(
 
             else -> v
         }
-        val nextIndex = (target.property.maxOfOrNull { it.value.index } ?: -1) + 1 //TODO: MAXINT
-        target.setProperty(PropertyValueName(propertyName), v2, nextIndex)
+        target.setProperty(PropertyValueName(propertyName), v2)
         return Mapped.Handled(Unit)
     }
 }

@@ -272,7 +272,7 @@ class test_ObjectGraphBindings_characterisation {
     fun mixedGraph_asmStructureReferringToKotlinObject() {
         val n = og.createStructureValue(qn("Note"), emptyMap())
         val person = Person("bob")
-        (n.self as AsmStructure).setProperty(PropertyValueName("about"), person, 0)
+        (n.self as AsmStructure).setProperty(PropertyValueName("about"), person)
         val about = og.getProperty(n, "about")
         assertSame(person, about.self)
         assertEquals(qn("Person"), about.type.qualifiedTypeName)
