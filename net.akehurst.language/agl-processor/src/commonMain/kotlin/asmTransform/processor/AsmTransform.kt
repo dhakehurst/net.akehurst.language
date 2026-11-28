@@ -77,8 +77,22 @@ grammar $NAME : Base {
 
     override val typesString: String = """
         namespace net.akehurst.language.asmTransform.api
-          // TODO
-    """
+          import std
+          import net.akehurst.language.base.api
+          interface AsmTransformDomain {
+            
+          }
+        namespace net.akehurst.language.asmTransform.asm
+          import std
+          import net.akehurst.language.base.asm
+          import net.akehurst.language.asmTransform.api
+          data AsmTransformationRuleDefault {
+            ref var str grammarRuleName: String
+          }
+          data ModifyObjectRuleDefault {
+            ref val str possiblyQualifiedTypeName: String
+          }
+    """.trimIndent()
 
     override val kompositeString: String = """
         namespace net.akehurst.language.asmTransform.api

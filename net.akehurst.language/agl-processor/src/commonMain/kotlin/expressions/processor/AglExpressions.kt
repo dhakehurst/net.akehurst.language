@@ -156,11 +156,182 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
       """.trimIndent()
 
-    override val typesString: String by lazy {
-        typesDomain.findNamespaceOrNull(QualifiedName(TYPES_API_NS_QN))!!.asString() +
-                "\n" +
-                typesDomain.findNamespaceOrNull(QualifiedName(TYPES_ASM_NS_QN))!!.asString()
-    }
+    override val typesString: String = """
+        namespace net.akehurst.language.expressions.api
+          import std
+          import net.akehurst.language.base.api
+          interface AssignmentStatement {
+            cmp val str rhs:Expression
+          }
+          interface CastExpression : Expression {
+            
+          }
+          interface CreateObjectExpression : Expression {
+            
+          }
+          interface CreateTupleExpression : Expression {
+            cmp var str propertyAssignments:List<AssignmentStatement>
+          }
+          interface Expression {
+            
+          }
+          interface GroupExpression : Expression {
+            
+          }
+          interface IndexOperation : NavigationPart {
+            cmp var str indices:List<Expression>
+          }
+          interface InfixExpression : Expression {
+            cmp var str expressions:List<Expression>
+          }
+          interface LambdaExpression : Expression {
+            
+          }
+          interface LiteralExpression : Expression {
+            
+          }
+          interface MethodCall : NavigationPart {
+            cmp var str arguments:List<Expression>
+          }
+          interface NavigationExpression : Expression {
+            cmp var str parts:List<NavigationPart>
+            cmp val str start:Expression
+          }
+          interface NavigationPart {
+            
+          }
+          interface OnExpression : Expression {
+            cmp val str expression:Expression
+          }
+          interface PropertyCall : NavigationPart {
+            
+          }
+          interface RootExpression : Expression {
+            
+          }
+          interface TypeReference {
+            
+          }
+          interface TypeTestExpression : Expression {
+            
+          }
+          interface WhenExpression : Expression {
+            cmp var str options:List<WhenOption>
+          }
+          interface WhenOption {
+            cmp val str condition:Expression
+            cmp val str expression:Expression
+          }
+          interface WhenOptionElse {
+            
+          }
+          interface WithExpression : Expression {
+            cmp val str expression:Expression
+            cmp val str withContext:Expression
+          }
+        namespace net.akehurst.language.expressions.asm
+          import net.akehurst.language.expressions.api
+          import std
+          import net.akehurst.language.base.api
+          data AssignmentStatementDefault : AssignmentStatement {
+            constructor(lhsPropertyName: String, rhs: Expression)
+            ref val str lhsPropertyName: String
+            cmp val str rhs: Expression
+          }
+          data CastExpressionDefault : CastExpression {
+            constructor(expression: Expression, targetType: TypeReference)
+            ref val str expression: Expression
+            ref val str targetType: TypeReference
+          }
+          data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
+            constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List)
+            ref var str constructorArguments: List<AssignmentStatement>
+            ref val str possiblyQualifiedTypeName: PossiblyQualifiedName
+            ref var str propertyAssignments: List<AssignmentStatement>
+          }
+          data CreateTupleExpressionDefault : CreateTupleExpression, ExpressionAbstract {
+            constructor(propertyAssignments: List)
+            cmp var str propertyAssignments: List<AssignmentStatement>
+          }
+          data ExpressionAbstract : Expression {
+            constructor()
+          }
+          data GroupExpressionDefault : GroupExpression {
+            constructor(expression: Expression)
+            ref val str expression: Expression
+          }
+          data IndexOperationDefault : IndexOperation {
+            constructor(indices: List)
+            cmp var str indices: List<Expression>
+          }
+          data InfixExpressionDefault : InfixExpression {
+            constructor(expressions: List, operators: List)
+            cmp var str expressions: List<Expression>
+            ref var str operators: List<String>
+          }
+          data LambdaExpressionDefault : LambdaExpression {
+            constructor(expression: Expression)
+            ref val str expression: Expression
+          }
+          data LiteralExpressionDefault : ExpressionAbstract, LiteralExpression {
+            constructor(qualifiedTypeName: QualifiedName, value: Any)
+            cmp val str qualifiedTypeName: QualifiedName
+            ref val str value: Any
+          }
+          data MethodCallDefault : MethodCall {
+            constructor(methodName: String, arguments: List)
+            cmp var str arguments: List<Expression>
+            ref val str methodName: String
+          }
+          data NavigationExpressionDefault : ExpressionAbstract, NavigationExpression {
+            constructor(start: Expression, parts: List)
+            cmp var str parts: List<NavigationPart>
+            cmp val str start: Expression
+          }
+          data OnExpressionDefault : ExpressionAbstract, OnExpression {
+            constructor(expression: Expression)
+            cmp val str expression: Expression
+            ref var str propertyAssignments: List<AssignmentStatement>
+          }
+          data PropertyCallDefault : PropertyCall {
+            constructor(propertyName: String)
+            ref val str propertyName: String
+          }
+          data RootExpressionDefault : ExpressionAbstract, RootExpression {
+            constructor(name: String)
+            ref val str name: String
+          }
+          data TypeReferenceDefault : TypeReference {
+            constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List, isNullable: Boolean)
+            ref val str isNullable: Boolean
+            ref val str possiblyQualifiedName: PossiblyQualifiedName
+            ref var str typeArguments: List<TypeReference>
+          }
+          data TypeTestExpressionDefault : TypeTestExpression {
+            constructor(expression: Expression, targetType: TypeReference)
+            ref val str expression: Expression
+            ref val str targetType: TypeReference
+          }
+          data WhenExpressionDefault : ExpressionAbstract, WhenExpression {
+            constructor(options: List, elseOption: WhenOptionElse)
+            ref val str elseOption: WhenOptionElse
+            cmp var str options: List<WhenOption>
+          }
+          data WhenOptionDefault : WhenOption {
+            constructor(condition: Expression, expression: Expression)
+            cmp val str condition: Expression
+            cmp val str expression: Expression
+          }
+          data WhenOptionElseDefault : WhenOptionElse {
+            constructor(expression: Expression)
+            ref val str expression: Expression
+          }
+          data WithExpressionDefault : ExpressionAbstract, WithExpression {
+            constructor(withContext: Expression, expression: Expression)
+            cmp val str expression: Expression
+            cmp val str withContext: Expression
+          }
+    """.trimIndent()
 
     override val kompositeString = """
         namespace $NAMESPACE_NAME.expressions.api

@@ -111,13 +111,279 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           }
         """.trimIndent()
 
-    override val typesString: String by lazy {
-        typesDomain.findNamespaceOrNull(QualifiedName("net.akehurst.language.regex.api"))!!.asString() +
-                "\n" +
-                typesDomain.findNamespaceOrNull(QualifiedName(TYPES_API_NS_QN))!!.asString() +
-                "\n" +
-                typesDomain.findNamespaceOrNull(QualifiedName(TYPES_ASM_NS_QN))!!.asString()
-    }
+    override val typesString: String = """
+        namespace net.akehurst.language.regex.api
+          import std
+          data EscapedLiteral : EscapedValue {
+            constructor(value: String)
+            ref val str value: String
+          }
+          data EscapedPattern : EscapedValue {
+            constructor(value: String)
+            ref val str value: String
+          }
+          data UnescapedLiteral : UnescapedValue {
+            constructor(value: String)
+            ref val str value: String
+          }
+          data UnescapedPattern : UnescapedValue {
+            constructor(value: String)
+            ref val str value: String
+          }
+          interface EscapedValue {
+            
+          }
+          interface UnescapedValue {
+            
+          }
+        namespace net.akehurst.language.grammar.api
+          import std
+          import net.akehurst.language.base.api
+          data GrammarRuleName : PublicValueType {
+            constructor(value: String)
+            ref val str value: String
+          }
+          enum Associativity { LEFT, RIGHT }
+          enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
+          enum OverrideKind { REPLACE, APPEND_ALTERNATIVE, SUBSTITUTION }
+          enum SeparatedListKind { Flat, Left, Right }
+          interface Choice : RuleItem {
+            cmp var str alternative:List<RuleItem>
+          }
+          interface ChoiceAmbiguous : Choice {
+            
+          }
+          interface ChoiceLongest : Choice {
+            
+          }
+          interface Concatenation : RuleItem {
+            cmp var str items:List<RuleItem>
+          }
+          interface ConcatenationItem : RuleItem {
+            
+          }
+          interface Embedded : TangibleItem {
+            cmp val str embeddedGrammarReference:GrammarReference
+          }
+          interface EmptyRule : TangibleItem {
+            
+          }
+          interface Grammar : Definition<Grammar> {
+            cmp var str extends:List<GrammarReference>
+            cmp var str grammarRule:List<GrammarRule>
+            cmp var str preferenceRule:List<PreferenceRule>
+          }
+          interface GrammarDomain : Domain<GrammarNamespace, Grammar> {
+            
+          }
+          interface GrammarItem : Formatable {
+            
+          }
+          interface GrammarNamespace : Namespace<Grammar> {
+            
+          }
+          interface GrammarReference {
+            
+          }
+          interface GrammarRule : GrammarItem {
+            cmp val str rhs:RuleItem
+          }
+          interface Group : SimpleItem {
+            cmp val str groupedContent:RuleItem
+          }
+          interface ListOfItems : ConcatenationItem {
+            cmp val str item:RuleItem
+          }
+          interface NonTerminal : TangibleItem {
+            cmp val str targetGrammar:GrammarReference
+          }
+          interface NormalRule : GrammarRule {
+            
+          }
+          interface OptionalItem : ConcatenationItem {
+            cmp val str item:RuleItem
+          }
+          interface OverrideRule : GrammarRule {
+            
+          }
+          interface PreferenceOption : Formatable {
+            
+          }
+          interface PreferenceRule : GrammarItem {
+            cmp var str optionList:List<PreferenceOption>
+          }
+          interface RuleItem {
+            
+          }
+          interface SeparatedList : ListOfItems {
+            cmp val str separator:RuleItem
+          }
+          interface SimpleItem : ConcatenationItem {
+            
+          }
+          interface SimpleList : ListOfItems {
+            
+          }
+          interface Spine {
+            
+          }
+          interface TangibleItem : SimpleItem {
+            
+          }
+          interface Terminal : TangibleItem {
+            
+          }
+        namespace net.akehurst.language.grammar.asm
+          import net.akehurst.language.grammar.api
+          import std
+          import net.akehurst.language.base.api
+          import net.akehurst.language.base.asm
+          import net.akehurst.language.regex.api
+          data ChoiceAbstract : Choice, RuleItemAbstract {
+            constructor(alternative: List)
+            cmp var str alternative: List<RuleItem>
+          }
+          data ChoiceAmbiguousDefault : ChoiceAbstract, ChoiceAmbiguous {
+            constructor(alternative: List)
+            cmp var str alternative: List<RuleItem>
+          }
+          data ChoiceLongestDefault : ChoiceAbstract, ChoiceLongest {
+            constructor(alternative: List)
+            cmp var str alternative: List<RuleItem>
+          }
+          data ConcatenationDefault : Concatenation, RuleItemAbstract {
+            constructor(items: List)
+            cmp var str items: List<RuleItem>
+          }
+          data ConcatenationItemAbstract : ConcatenationItem, RuleItemAbstract {
+            constructor()
+          }
+          data EmbeddedDefault : Embedded, TangibleItemAbstract {
+            constructor(embeddedGoalName: GrammarRuleName, embeddedGrammarReference: GrammarReference)
+            cmp val str embeddedGoalName: GrammarRuleName
+            cmp val str embeddedGrammarReference: GrammarReference
+          }
+          data EmptyRuleDefault : EmptyRule, TangibleItemAbstract {
+            constructor()
+          }
+          data GrammarAbstract : Grammar {
+            constructor(namespace: GrammarNamespace, name: SimpleName, options: OptionHolder)
+            cmp var str extends: List<GrammarReference>
+            cmp var str grammarRule: List<GrammarRule>
+            cmp val str name: SimpleName
+            ref val str namespace: GrammarNamespace
+            cmp val str options: OptionHolder
+            cmp var str preferenceRule: List<PreferenceRule>
+          }
+          data GrammarDefault : GrammarAbstract {
+            constructor(namespace: GrammarNamespace, name: SimpleName, options: OptionHolder)
+          }
+          data GrammarDefaultKt {
+            
+          }
+          data GrammarDomainDefault : DomainAbstract<GrammarNamespace, Grammar>, GrammarDomain {
+            constructor(name: SimpleName, options: OptionHolder, namespace: List)
+            cmp val str name: SimpleName
+          }
+          data GrammarItemAbstract : GrammarItem {
+            constructor()
+          }
+          data GrammarNamespaceDefault : GrammarNamespace, NamespaceAbstract<Grammar> {
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            cmp val str qualifiedName: QualifiedName
+          }
+          data GrammarReferenceDefault : GrammarReference {
+            constructor(localNamespace: Namespace, nameOrQName: PossiblyQualifiedName)
+            ref val str localNamespace: Namespace<Grammar>
+            ref val str nameOrQName: PossiblyQualifiedName
+            ref var str resolved: Grammar
+          }
+          data GrammarRuleAbstract : GrammarItemAbstract, GrammarRule {
+            constructor()
+          }
+          data GroupDefault : Group, SimpleItemAbstract {
+            constructor(groupedContent: RuleItem)
+            cmp val str groupedContent: RuleItem
+          }
+          data ListOfItemsAbstract : ConcatenationItemAbstract, ListOfItems {
+            constructor()
+          }
+          data NonTerminalDefault : NonTerminal, TangibleItemAbstract {
+            constructor(targetGrammar: GrammarReference, ruleReference: GrammarRuleName)
+            cmp val str ruleReference: GrammarRuleName
+            cmp val str targetGrammar: GrammarReference
+          }
+          data NormalRuleDefault : GrammarRuleAbstract, NormalRule {
+            constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
+            ref val str grammar: Grammar
+            ref val str isLeaf: Boolean
+            ref val str isOverride: Boolean
+            ref val str isSkip: Boolean
+            cmp val str name: GrammarRuleName
+            cmp var str rhs: RuleItem
+          }
+          data OptionalItemDefault : ConcatenationItemAbstract, OptionalItem {
+            constructor(item: RuleItem)
+            cmp val str item: RuleItem
+          }
+          data OverrideRuleDefault : GrammarRuleAbstract, OverrideRule {
+            constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean, overrideKind: OverrideKind)
+            ref val str grammar: Grammar
+            ref val str isLeaf: Boolean
+            ref val str isOverride: Boolean
+            ref val str isSkip: Boolean
+            cmp val str name: GrammarRuleName
+            ref val str overrideKind: OverrideKind
+            cmp val str rhs: RuleItem
+          }
+          data PreferenceOptionDefault : PreferenceOption {
+            constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List, associativity: Associativity)
+            ref val str associativity: Associativity
+            ref val str choiceIndicator: ChoiceIndicator
+            ref val str choiceNumber: Integer
+            ref var str onTerminals: List<SimpleItem>
+            ref val str spine: Spine
+          }
+          data PreferenceRuleDefault : GrammarItemAbstract, PreferenceRule {
+            constructor(grammar: Grammar, forItem: SimpleItem, optionList: List)
+            ref val str forItem: SimpleItem
+            ref val str grammar: Grammar
+            cmp var str optionList: List<PreferenceOption>
+          }
+          data RuleItemAbstract : RuleItem {
+            constructor()
+            ref var str index: List<Integer>
+          }
+          data SeparatedListDefault : ListOfItemsAbstract, SeparatedList {
+            constructor(min: Integer, max: Integer, item: RuleItem, separator: RuleItem)
+            cmp val str item: RuleItem
+            ref val str max: Integer
+            ref val str min: Integer
+            cmp val str separator: RuleItem
+          }
+          data SimpleItemAbstract : ConcatenationItemAbstract, SimpleItem {
+            constructor()
+          }
+          data SimpleListDefault : ListOfItemsAbstract, SimpleList {
+            constructor(min: Integer, max: Integer, item: RuleItem)
+            cmp val str item: RuleItem
+            ref val str max: Integer
+            ref val str min: Integer
+          }
+          data SpineDefault : Spine {
+            constructor(parts: List)
+            ref var str parts: List<NonTerminal>
+          }
+          data TangibleItemAbstract : SimpleItemAbstract, TangibleItem {
+            constructor()
+          }
+          data TerminalDefault : TangibleItemAbstract, Terminal {
+            constructor(escapedValue: EscapedValue, isPattern: Boolean)
+            cmp val str escapedValue: EscapedValue
+            ref val str id: String
+            ref val str isPattern: Boolean
+          }
+    """.trimIndent()
 
     override val kompositeString = """
         namespace $NAMESPACE_NAME.grammar.api
