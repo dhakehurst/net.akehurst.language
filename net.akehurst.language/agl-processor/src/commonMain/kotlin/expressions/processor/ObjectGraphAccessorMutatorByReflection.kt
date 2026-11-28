@@ -457,18 +457,20 @@ constructor(
 ) : ObjectGraphAccessorMutatorCommonByReflectionAbstract<Any>(typesDomain, issues, locationMap), ObjectGraphAccessorMutator {
 
     /**
-     * The chain of mappings this accessor-mutator is made of (mapping redesign S2): std values, AsmStructure types by name,
-     * the bindings given with the types builder, the PrimitiveExecutor, then the ExternalGetter.
-     * The same order as before the chain was introduced.
+     * The chain of mappings this accessor-mutator is made of (mapping redesign S2 to S5): std values, AsmStructure types by name,
+     * the bindings given with the types builder (also those of the std types), the ExternalGetter (which handles every request but method calls),
+     * then reflection, for method calls on Kotlin objects.
+     * The [primitiveExecutor] is no longer asked (S5, D5): the std types declare bindings for all its entries.
      */
     val mappingPolicy: ObjectMappingPolicy by lazy {
+        val nothingWithError: (String) -> Any? = { message -> issueErrorReturnNothing(null, message) }
         ObjectMappingPolicy(
             listOf(
                 StdMapping { o, nf -> typeFor(o, nf) },
                 AsmStructureTypeMapping { qn -> typeOfQualifiedNameOrNull(qn) },
-                BuilderBindingMapping(),
-                PrimitiveExecutorMapping(primitiveExecutor) { v, t -> toTypedObject(v, t) },
-                ExternalGetterMapping(externalGetter)
+                BuilderBindingMapping(nothingWithError),
+                ExternalGetterMapping(externalGetter),
+                ReflectionMapping(typesDomain, issues, nothingWithError = nothingWithError)
             )
         )
     }
@@ -488,13 +490,17 @@ constructor(
     }
 
     override fun executeMethod(tobj: TypedObject, methodName: String, args: List<TypedObject>): TypedObject =
-        executeMethodInternal(tobj, methodName, args, { decl -> null != decl.executionTyped }, { decl, o, a -> decl.executionTyped!!.invoke(o, a) }) { obj, decl, args ->
-            decl.execution?.invoke(obj, args)
+        executeMethodInternal(tobj, methodName, args, { decl -> null != decl.executionTyped }, { decl, o, a -> decl.executionTyped!!.invoke(o, a) }) { obj, td, m, n, a ->
+            mappingPolicy.first { it.callMethod(obj, td, m, n, a) }
         }
 
     override fun callFunction(function: FunctionDefinitionFloating, args: List<TypedObject>, typeReferenceResolver: (TypeReference) -> TypeInstance): TypedObject =
         callFunctionInternal(function, args, typeReferenceResolver) { decl, args ->
-            decl.execution?.invoke(args)
+            when {
+                null != decl.execution -> decl.execution!!.invoke(args)
+                // D11
+                else -> issueErrorReturnNothing(null, "Function '${decl.name.value}' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing.")
+            }
         }
 
     override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
@@ -571,13 +577,8 @@ constructor(
                     else -> decl.executionTyped!!.invoke(o, a)
                 }
             }
-        ) { obj, decl, args ->
-            // a method may have only a non-suspend execution (e.g. std Collection.contains)
-            val execSuspend = decl.executionSuspend
-            when {
-                null != execSuspend -> execSuspend.invoke(obj, args)
-                else -> decl.execution?.invoke(obj, args)
-            }
+        ) { obj, td, m, n, a ->
+            mappingPolicy.firstSuspend { it.callMethodSuspend(obj, td, m, n, a) }
         }
 
     override suspend fun callFunctionSuspend(function: FunctionDefinitionFloating, args: List<TypedObject>, typeReferenceResolver: (TypeReference) -> TypeInstance): TypedObject =
@@ -745,7 +746,7 @@ constructor(
         args: List<TypedObject>,
         hasTypedExecution: (decl: MethodDefinition) -> Boolean,
         typedExecution: (decl: MethodDefinition, tobj: TypedObject, args: List<TypedObject>) -> TypedObject,
-        methodExecution: (obj: Any, decl: MethodDefinition, args: List<*>) -> Any?
+        call: (obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>) -> Mapped<Any?>
     ): TypedObject {
         val methRes = allResolvedMethodOf(tobj.type)[MethodName(methodName)]
         val argIssue = methRes?.let { checkMethodArguments(it, args) }
@@ -753,7 +754,7 @@ constructor(
             null != argIssue -> issueErrorReturnNothing(null, argIssue)
             // typed values are passed as they are, and the result is not re-typed
             null != methRes && hasTypedExecution(methRes.original) -> typedExecution(methRes.original, tobj, args)
-            else -> executeMethodUntypedInternal(tobj, methRes, methodName, args, methodExecution)
+            else -> executeMethodUntypedInternal(tobj, methRes, methodName, args, call)
         }
     }
 
@@ -782,79 +783,47 @@ constructor(
     private fun isLambdaParameter(p: ParameterDeclaration): Boolean =
         p.typeInstance.typeName.value == "Lambda" || p.typeInstance.resolvedDefinitionOrNull == StdLibDefault.Lambda.resolvedDefinitionOrNull
 
+    /**
+     * Method call order (S4): a typed execution (in [executeMethodInternal]), then the mappings: an untyped execution,
+     * the PrimitiveExecutor, then reflection by name for a Kotlin object.
+     */
     private inline fun executeMethodUntypedInternal(
         tobj: TypedObject,
         methRes: MethodDefinitionResolved?,
         methodName: String,
         args: List<TypedObject>,
-        methodExecution: (obj: Any, decl: MethodDefinition, args: List<*>) -> Any?
+        call: (obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>) -> Mapped<Any?>
     ): TypedObject {
+        val obj = untyped(tobj)
+        val arguments = args.map { untyped(it) }
+        val typeDef = methRes?.let { resolvedDefinitionOf(tobj.type) }
+        val r = call(obj, typeDef, methRes, methodName, arguments)
         return when (methRes) {
-            null -> {
-                val obj = untyped(tobj)
-                val arguments = args.map { untyped(it) }.toTypedArray()
-                if (obj.reflect().kclass.reflect().allMemberFunctions.none { it.name == methodName }) {
-                    return issueWarningReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.")
-                }
-                val value = obj.reflect().call(methodName, *arguments)
-                value?.let { toTypedObject(it, StdLibDefault.AnyType) }
+            null -> when (r) {
+                Mapped.NotMine -> issueWarningReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.")
+                is Mapped.Handled -> r.value?.let { toTypedObject(it, StdLibDefault.AnyType) }
                 // could be validly null
-                    ?: issueWarningReturnNothing(
-                        null,
-                        "Calling method '$methodName' on '${obj::class.simpleName}' results in null, using value \$nothing."
-                    )
+                    ?: issueWarningReturnNothing(null, "Calling method '$methodName' on '${obj::class.simpleName}' results in null, using value \$nothing.")
             }
 
             else -> {
-                val typeDef = resolvedDefinitionOf(tobj.type)
-                val arguments = args.map { untyped(it) }
-                val obj = untyped(tobj)
                 val methResOriginal = methRes.original
-                when {
-                    (null != methResOriginal.execution) -> {
-                        val value = methodExecution.invoke(obj, methResOriginal, arguments)
-                        value?.let { toTypedObject(value, methRes.returnType) }
-                            ?: when {
-                                methResOriginal.returnType.isNullable -> nothing()
-                                else -> issueErrorReturnNothing(
-                                    null,
-                                    "Calling method '$methodName' on '${obj::class.simpleName}' results in null, using value \$nothing."
-                                )
-                            }
-                    }
-
-                    (null != methResOriginal.executionSuspend) -> {
-                        val value = methodExecution.invoke(obj, methResOriginal, arguments)
-                        value?.let { toTypedObject(value, methRes.returnType) }
-                            ?: when {
-                                methResOriginal.returnType.isNullable -> nothing()
-                                else -> issueErrorReturnNothing(
-                                    null,
-                                    "Calling method '$methodName' on '${obj::class.simpleName}' results in null, using value \$nothing."
-                                )
-                            }
-                    }
-
-                    else -> {
-                        val execResult = primitiveExecutor.methodCall(obj, typeDef, methResOriginal, arguments)
-                        // val execResult = primitiveExecute(obj, typeDef, meth.original, arguments)//primitiveExecutor.methodCall(untyped(tobj), type, meth.original, arguments)
-                        when (execResult) {
-                            null -> when (methResOriginal) {
-                                is MethodDefinitionDerived -> TODO()
-                                // should have found execution if there is one
-                                is MethodDefinitionPrimitive -> when {
-                                    methResOriginal.returnType.isNullable -> nothing()
-                                    else -> issueErrorReturnNothing(
-                                        null,
-                                        "using StdLibPrimitiveExecutionsForReflection not found for method '${methResOriginal}', using value \$nothing."
-                                    )
-                                }
-
-                                else -> error("Subtype of MethodDeclaration not handled: '${this::class.simpleName}'")
-                            }
-
-                            else -> toTypedObject(execResult.value, methRes.returnType)
+                when (r) {
+                    is Mapped.Handled -> r.value?.let { toTypedObject(it, methRes.returnType) }
+                        ?: when {
+                            methResOriginal.returnType.isNullable -> nothing()
+                            else -> issueErrorReturnNothing(null, "Calling method '$methodName' on '${obj::class.simpleName}' results in null, using value \$nothing.")
                         }
+
+                    Mapped.NotMine -> when (methResOriginal) {
+                        is MethodDefinitionDerived -> TODO()
+                        // should have found execution if there is one
+                        is MethodDefinitionPrimitive -> when {
+                            methResOriginal.returnType.isNullable -> nothing()
+                            else -> issueErrorReturnNothing(null, "No execution found for method '${methResOriginal}', using value \$nothing.")
+                        }
+
+                        else -> error("Subtype of MethodDeclaration not handled: '${this::class.simpleName}'")
                     }
                 }
             }
@@ -881,13 +850,8 @@ constructor(
                 value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, "Executing function '${function.name.value}' results in null, using value \$nothing.")
             }
 
-            else -> {
-                val execResult = primitiveExecutor.functionCall(function.name.value, arguments)
-                when (execResult) {
-                    null -> error("Function '${function.name.value}' not executed.")
-                    else -> toTypedObject(execResult.value, returnType)
-                }
-            }
+            // the PrimitiveExecutor is no longer asked (S5); StdLibPrimitiveExecutionsForReflection executed no function
+            else -> error("Function '${function.name.value}' has no execution.")
         }
     }
 }

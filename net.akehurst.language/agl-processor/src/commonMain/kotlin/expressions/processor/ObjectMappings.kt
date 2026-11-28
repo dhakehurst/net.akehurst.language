@@ -36,12 +36,14 @@ import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.ValueType
 import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.objectgraph.api.ExternalGetter
 import net.akehurst.language.objectgraph.api.Mapped
 import net.akehurst.language.objectgraph.api.ObjectMapping
 import net.akehurst.language.objectgraph.api.PrimitiveExecutor
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclaration
 import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.types.api.PropertyName
@@ -50,13 +52,41 @@ import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import kotlin.reflect.KMutableProperty1
+import net.akehurst.kotlinx.reflect.isSuspend
 import kotlin.time.Instant
 
 /*
- * The mappings an ObjectGraphAccessorMutatorByReflection is made of (mapping redesign, stage S2).
- * They do what the accessor-mutator did before, in the same order: std values, the bindings given with the types builder,
- * the PrimitiveExecutor, then the ExternalGetter. Later stages replace the last two (D5, D7).
+ * The mappings an ObjectGraphAccessorMutatorByReflection is made of (mapping redesign, stages S2 to S4).
+ * In order: std values, the bindings given with the types builder, the ExternalGetter, and reflection for method calls.
+ * The PrimitiveExecutor is no longer in the chain (S5, D5).
  */
+
+/**
+ * The constructor of [typeDef] whose parameters are the names of [constructorArgs] (R16), null if none is declared.
+ */
+internal fun constructorMatchingByName(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): ConstructorDefinition? {
+    val constructors = when (typeDef) {
+        is DataType -> typeDef.constructors
+        is ValueType -> typeDef.constructors
+        else -> emptyList()
+    }
+    return constructors.firstOrNull { con ->
+        con.parameters.size == constructorArgs.size && con.parameters.all { p -> constructorArgs.containsKey(p.name.value) }
+        //TODO: check that each argument conforms to its parameter type
+    }
+}
+
+/**
+ * [constructorArgs] in the order of the parameters of [constructor], or as given if it is null;
+ * a nothing value arrives as Unit (see nothing()), a nullable parameter is given null for it
+ */
+internal fun orderedConstructorArgs(constructor: ConstructorDefinition?, constructorArgs: Map<String, Any>): List<Any?> = when (constructor) {
+    null -> constructorArgs.values.toList()
+    else -> constructor.parameters.map { p ->
+        val arg = constructorArgs[p.name.value]!!
+        if (Unit == arg && p.typeInstance.isNullable) null else arg
+    }
+}
 
 /**
  * The std types of plain Kotlin values (Boolean, numbers, String, collections, ...).
@@ -131,22 +161,68 @@ class AsmStructureTypeMapping(
 }
 
 /**
- * The property accessors and mutators given with the types builder (stored on the property declarations).
- * A property with an accessor is handled even if the accessor gives null (the value is then not set);
- * a sync read of a property with only a suspend accessor gives null (D11 will change this).
- * A binding applies only to Kotlin objects (D8): for an AsmStructure (or AsmReference) the next mapping is asked,
+ * The bindings given with the types builder (stored on the declarations): constructor executions,
+ * property accessors and mutators, and untyped method executions.
+ * A property with an accessor is handled even if the accessor gives null (the value is then not set).
+ * A suspending call uses the suspend binding, else the sync one; a sync call with only a suspend binding
+ * is handled with [nothingWithError] (an issue, and \$nothing as value) (D11).
+ * A property binding applies only to Kotlin objects (D8): for an AsmStructure (or AsmReference) the next mapping is asked,
  * which reads or writes its stored value.
  */
-class BuilderBindingMapping : ObjectMapping {
+class BuilderBindingMapping(
+    private val nothingWithError: (message: String) -> Any?
+) : ObjectMapping {
 
     private fun isAsm(obj: Any) = obj is AsmStructure || obj is AsmReference
+
+    private fun suspendOnly(what: String, owner: String) =
+        nothingWithError("$what of '$owner' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing.")
+
+    override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
+        val con = constructorMatchingByName(typeDef, constructorArgs) ?: return Mapped.NotMine
+        return when {
+            null != con.execution -> Mapped.Handled(con.execution!!.invoke(orderedConstructorArgs(con, constructorArgs)))
+            null != con.executionSuspend -> Mapped.Handled(suspendOnly("Constructor", typeDef.qualifiedName.value))
+            else -> Mapped.NotMine
+        }
+    }
+
+    override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
+        val con = constructorMatchingByName(typeDef, constructorArgs) ?: return Mapped.NotMine
+        val execSuspend = con.executionSuspend
+        return when {
+            null != execSuspend -> Mapped.Handled(execSuspend.invoke(orderedConstructorArgs(con, constructorArgs)))
+            null != con.execution -> Mapped.Handled(con.execution!!.invoke(orderedConstructorArgs(con, constructorArgs)))
+            else -> Mapped.NotMine
+        }
+    }
+
+    override fun callMethod(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
+        val decl = method?.original ?: return Mapped.NotMine
+        return when {
+            null != decl.execution -> Mapped.Handled(decl.execution!!.invoke(obj, args))
+            null != decl.executionSuspend || null != decl.executionTypedSuspend -> Mapped.Handled(suspendOnly("Method '$methodName'", typeDef?.qualifiedName?.value ?: ""))
+            else -> Mapped.NotMine
+        }
+    }
+
+    override suspend fun callMethodSuspend(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
+        val decl = method?.original ?: return Mapped.NotMine
+        // a method may have only a non-suspend execution (e.g. std Collection.contains)
+        val execSuspend = decl.executionSuspend
+        return when {
+            null != execSuspend -> Mapped.Handled(execSuspend.invoke(obj, args))
+            null != decl.execution -> Mapped.Handled(decl.execution!!.invoke(obj, args))
+            else -> Mapped.NotMine
+        }
+    }
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> {
         if (isAsm(obj)) return Mapped.NotMine
         val decl = property?.original ?: return Mapped.NotMine
         return when {
             null != decl.accessor -> Mapped.Handled(decl.accessor!!.invoke(obj))
-            null != decl.accessorSuspend -> Mapped.Handled(null)
+            null != decl.accessorSuspend -> Mapped.Handled(suspendOnly("Property '$propertyName'", typeDef?.qualifiedName?.value ?: ""))
             else -> Mapped.NotMine
         }
     }
@@ -169,7 +245,10 @@ class BuilderBindingMapping : ObjectMapping {
                 decl.mutator!!.invoke(obj, value)
                 Mapped.Handled(Unit)
             }
-            null != decl.mutatorSuspend -> Mapped.Handled(Unit) // a sync set with only a suspend mutator does nothing
+            null != decl.mutatorSuspend -> {
+                nothingWithError("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' has only a suspend binding, it cannot be set by a non-suspending call.")
+                Mapped.Handled(Unit)
+            }
             else -> Mapped.NotMine
         }
     }
@@ -204,7 +283,8 @@ class BuilderBindingMapping : ObjectMapping {
 }
 
 /**
- * The PrimitiveExecutor of the accessor-mutator, for properties of types that declare them (to go, D5).
+ * A PrimitiveExecutor as a mapping, for properties and methods of types that declare them.
+ * No longer in the chain of ObjectGraphAccessorMutatorByReflection (S5, D5); kept until David decides on deleting it.
  * [typed] types a value it gives, as the accessor-mutator did; a handled value is a TypedObject.
  */
 class PrimitiveExecutorMapping(
@@ -216,6 +296,18 @@ class PrimitiveExecutorMapping(
         if (null == property || null == typeDef) return Mapped.NotMine
         val r = primitiveExecutor.propertyValue(obj, typeDef, property.original) ?: return Mapped.NotMine
         return Mapped.Handled(typed(r.value, property.typeInstance))
+    }
+
+    override fun callMethod(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
+        if (null == method || null == typeDef) return Mapped.NotMine
+        val r = primitiveExecutor.methodCall(obj, typeDef, method.original, args) ?: return Mapped.NotMine
+        return Mapped.Handled(typed(r.value, method.returnType))
+    }
+
+    override suspend fun callMethodSuspend(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
+        if (null == method || null == typeDef) return Mapped.NotMine
+        val r = primitiveExecutor.methodCallSuspend(obj, typeDef, method.original, args) ?: return Mapped.NotMine
+        return Mapped.Handled(typed(r.value, method.returnType))
     }
 
     // as before: a property the executor gives a value for is not set
@@ -330,7 +422,9 @@ class ReflectionMapping(
     val typesDomain: TypesDomain,
     val issues: IssueHolder,
     /** pairs of (types namespace, Kotlin package): the classes of the types in a namespace are in the package (D3) */
-    val packageRules: List<Pair<String, String>> = emptyList()
+    val packageRules: List<Pair<String, String>> = emptyList(),
+    /** reports [message] as an error and gives the \$nothing value; without an accessor-mutator the value is null */
+    private val nothingWithError: (message: String) -> Any? = { message -> issues.error(null, message); null }
 ) : ObjectMapping {
 
     /**
@@ -392,17 +486,44 @@ class ReflectionMapping(
         return all.firstOrNull()
     }
 
-    override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (typeDef) {
-        is DataType -> tryCreateFromConstructor(typeDef.constructors, constructorArgs)?.let { Mapped.Handled(it) }
-            ?: classOrNull(typeDef)?.let { cls -> Mapped.Handled(construct(typeDef, { cls }, *(constructorArgs.values.toTypedArray<Any>()))) }
-            ?: Mapped.NotMine
+    /**
+     * A constructor execution (as the builder binding mapping, for an ExternalGetterByReflection used on its own),
+     * else the class, given the arguments in the order of the declared constructor whose parameters they name (R16),
+     * otherwise in the order given.
+     */
+    override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = createWith(typeDef, constructorArgs) { con ->
+        when {
+            null != con.execution -> Mapped.Handled(con.execution!!.invoke(orderedConstructorArgs(con, constructorArgs)))
+            null != con.executionSuspend -> Mapped.Handled(
+                nothingWithError("Constructor of '${typeDef.qualifiedName.value}' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing.")
+            )
+            else -> null
+        }
+    }
 
-        is ValueType -> Mapped.Handled(
-            tryCreateFromConstructor(typeDef.constructors, constructorArgs)
-                ?: construct(typeDef, { typeDef.implementation ?: KotlinxReflect.classForName(className(typeDef.qualifiedName)) }, constructorArgs.values.first())
-        )
+    override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
+        val con = constructorMatchingByName(typeDef, constructorArgs)
+        val execSuspend = con?.executionSuspend
+        return when {
+            null != execSuspend -> Mapped.Handled(execSuspend.invoke(orderedConstructorArgs(con, constructorArgs)))
+            else -> create(typeDef, constructorArgs)
+        }
+    }
 
-        else -> error("Unsupported subtype of StructuredType: '${typeDef::class.simpleName}'")
+    private inline fun createWith(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, execution: (ConstructorDefinition) -> Mapped<Any?>?): Mapped<Any?> {
+        val con = constructorMatchingByName(typeDef, constructorArgs)
+        con?.let { execution(it) }?.let { return it }
+        val args = orderedConstructorArgs(con, constructorArgs)
+        return when (typeDef) {
+            is DataType -> classOrNull(typeDef)?.let { cls -> Mapped.Handled(construct(typeDef, { cls }, *args.toTypedArray())) }
+                ?: Mapped.NotMine
+
+            is ValueType -> Mapped.Handled(
+                construct(typeDef, { typeDef.implementation ?: KotlinxReflect.classForName(className(typeDef.qualifiedName)) }, args.first())
+            )
+
+            else -> error("Unsupported subtype of StructuredType: '${typeDef::class.simpleName}'")
+        }
     }
 
     private fun classOrNull(typeDef: TypeDefinition): KClass<*>? =
@@ -414,31 +535,6 @@ class ReflectionMapping(
         } catch (t: Throwable) {
             t.printStackTrace()
             error("Unable to construct ${typeDef.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}")
-        }
-    }
-
-    private fun tryCreateFromConstructor(
-        constructors: List<ConstructorDefinition>,
-        constructorArgs: Map<String, Any>
-    ): Any? {
-        val matchingConstructor = constructors.firstOrNull { con ->
-            when {
-                con.parameters.size != constructorArgs.size -> false
-                else -> con.parameters.all { p -> null != constructorArgs[p.name.value] }
-                //TODO: check that each argument conforms to its parameter type
-            }
-        }
-        return when {
-            null != matchingConstructor && null != matchingConstructor.execution -> {
-                // a nothing value arrives as Unit (see nothing()); a nullable parameter is given null for it
-                val args = matchingConstructor.parameters.map { p ->
-                    val arg = constructorArgs[p.name.value]!!
-                    if (Unit == arg && p.typeInstance.isNullable) null else arg
-                }
-                matchingConstructor.execution!!.invoke(args)
-            }
-            //TODO: executionSuspend (S4, D11)
-            else -> null
         }
     }
 
@@ -464,5 +560,33 @@ class ReflectionMapping(
             }
             Mapped.Handled(Unit)
         }
+    }
+
+    /**
+     * A method of a Kotlin object, by name; not handled if the object has no member function of that name.
+     * A non-suspending call of a suspend function is handled with an issue and \$nothing (D11).
+     */
+    override fun callMethod(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
+        val fns = memberFunctions(obj, methodName) ?: return Mapped.NotMine
+        return when {
+            fns.all { it.isSuspend() } -> Mapped.Handled(
+                nothingWithError("Method '$methodName' of '${obj::class.simpleName}' is a suspend function, it cannot be used by a non-suspending call, using value \$nothing.")
+            )
+            else -> Mapped.Handled(obj.reflect().call(methodName, *args.toTypedArray()))
+        }
+    }
+
+    override suspend fun callMethodSuspend(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
+        val fns = memberFunctions(obj, methodName) ?: return Mapped.NotMine
+        return when {
+            fns.any { it.isSuspend() } -> Mapped.Handled(obj.reflect().callSuspend(methodName, *args.toTypedArray()))
+            else -> Mapped.Handled(obj.reflect().call(methodName, *args.toTypedArray()))
+        }
+    }
+
+    /** the member functions of [obj] named [methodName], null if none (or [obj] is an AsmStructure) */
+    private fun memberFunctions(obj: Any, methodName: String): List<KFunction<*>>? {
+        if (obj is AsmStructure || obj is AsmReference) return null
+        return obj.reflect().kclass.reflect().allMemberFunctions.filter { it.name == methodName }.ifEmpty { null }
     }
 }

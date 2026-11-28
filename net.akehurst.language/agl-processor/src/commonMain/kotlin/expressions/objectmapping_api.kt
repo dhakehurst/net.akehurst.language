@@ -17,6 +17,7 @@
 
 package net.akehurst.language.objectgraph.api
 
+import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
@@ -37,15 +38,16 @@ sealed interface Mapped<out T> {
  * The default of each operation is [Mapped.NotMine], a mapping implements only the operations it handles.
  * The suspend variants default to the sync ones.
  *
- * Values are untyped (plain objects), as they are held by the objects.
- * TODO(mapping redesign S3, S4): method calls, constructor arguments by name.
+ * Values are untyped (plain objects), as they are held by the objects; a handled value may already be a TypedObject
+ * (e.g. \$nothing, when the mapping reported an issue).
+ * Typed method executions (on TypedObjects) are called by the accessor-mutator before the mappings are asked.
  */
 interface ObjectMapping {
 
     /** the type of the existing object [obj]; [ifNotFound] is given by a mapping that always answers (a fallback) */
     fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = Mapped.NotMine
 
-    /** a new object of type [typeDef] */
+    /** a new object of type [typeDef]; [constructorArgs] by parameter name (R16) */
     fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = Mapped.NotMine
     suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = create(typeDef, constructorArgs)
 
@@ -62,6 +64,14 @@ interface ObjectMapping {
     fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> = Mapped.NotMine
     suspend fun setPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> =
         setProperty(obj, typeDef, property, propertyName, isReference, value)
+
+    /**
+     * the result of calling method [methodName] of [obj] of type [typeDef] with [args];
+     * [method] is the method as resolved for the type of [obj], null if the type does not declare it
+     */
+    fun callMethod(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> = Mapped.NotMine
+    suspend fun callMethodSuspend(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> =
+        callMethod(obj, typeDef, method, methodName, args)
 }
 
 /**

@@ -204,11 +204,13 @@ class test_ObjectGraphBindings_characterisation {
 
     @Test
     fun suspendOnlyAccessor_syncGet_givesNothingWithError() {
-        // today: a sync read of a property with only a suspend accessor gives $nothing and an error issue
+        // a sync read of a property with only a suspend accessor gives $nothing and an error issue saying so (S4, D11)
         val c = og.toTypedObject(Counter(1L), type("Counter"))
         val v = og.getProperty(c, "count")
         assertTrue(og.isNothing(v))
-        assertTrue(issues.errors.isNotEmpty(), issues.toString())
+        assertEquals(
+            listOf("Property 'count' of 'test.model.Counter' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing."),
+            issues.errors.map { it.message })
     }
 
     // --- methods ---
