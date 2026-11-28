@@ -424,6 +424,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return objectGraph.createCollection(colType.type(listOf(elType.asTypeArgument)), elements)
     }
 
+    private fun isNumber(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) || v.type.conformsTo(StdLibDefault.Real)
+
     private fun isBooleanOrNothing(v: TypedObject): Boolean = objectGraph.isNothing(v) || v.type.conformsTo(StdLibDefault.Boolean)
 
     //TODO: add operator functions to StdLib
@@ -494,6 +496,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
         // comparison
         "==" -> when {
+            // EP6: numeric equality, an Integer is promoted to Real
+            isNumber(lhs) && isNumber(rhs) && lhs.type != rhs.type ->
+                objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, (objectGraph.untyped(lhs) as Number).toDouble() == (objectGraph.untyped(rhs) as Number).toDouble())
+
             lhs.type == rhs.type -> {
                 val lhsv = objectGraph.valueOf(lhs)
                 val rhsv = objectGraph.valueOf(rhs)
@@ -508,6 +514,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "!=" -> when {
+            // EP6: numeric equality, an Integer is promoted to Real
+            isNumber(lhs) && isNumber(rhs) && lhs.type != rhs.type ->
+                objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, (objectGraph.untyped(lhs) as Number).toDouble() != (objectGraph.untyped(rhs) as Number).toDouble())
+
             lhs.type == rhs.type -> {
                 val lhsv = objectGraph.valueOf(lhs)
                 val rhsv = objectGraph.valueOf(rhs)
@@ -539,9 +549,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 }
             }
 
-            lhs.type.conformsTo(StdLibDefault.Real) && rhs.type.conformsTo(StdLibDefault.Real) -> {
-                val lhsv = objectGraph.valueOf(lhs) as Double
-                val rhsv = objectGraph.valueOf(rhs) as Double
+            // EP6: an Integer is promoted to Real
+            isNumber(lhs) && isNumber(rhs) -> {
+                val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
+                val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
                 objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv / rhsv)
             }
 
@@ -558,9 +569,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv * rhsv)
             }
 
-            lhs.type.conformsTo(StdLibDefault.Real) && rhs.type.conformsTo(StdLibDefault.Real) -> {
-                val lhsv = objectGraph.untyped(lhs) as Double
-                val rhsv = objectGraph.untyped(rhs) as Double
+            // EP6: an Integer is promoted to Real
+            isNumber(lhs) && isNumber(rhs) -> {
+                val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
+                val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
                 objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv * rhsv)
             }
 
@@ -584,9 +596,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 }
             }
 
-            lhs.type.conformsTo(StdLibDefault.Real) && rhs.type.conformsTo(StdLibDefault.Real) -> {
-                val lhsv = objectGraph.untyped(lhs) as Double
-                val rhsv = objectGraph.untyped(rhs) as Double
+            // EP6: an Integer is promoted to Real
+            isNumber(lhs) && isNumber(rhs) -> {
+                val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
+                val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
                 objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv % rhsv)
             }
 
@@ -621,9 +634,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv + rhsv)
             }
 
-            lhs.type.conformsTo(StdLibDefault.Real) && rhs.type.conformsTo(StdLibDefault.Real) -> {
-                val lhsv = objectGraph.untyped(lhs) as Double
-                val rhsv = objectGraph.untyped(rhs) as Double
+            // EP6: an Integer is promoted to Real
+            isNumber(lhs) && isNumber(rhs) -> {
+                val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
+                val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
                 objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv + rhsv)
             }
 
@@ -640,9 +654,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv - rhsv)
             }
 
-            lhs.type.conformsTo(StdLibDefault.Real) && rhs.type.conformsTo(StdLibDefault.Real) -> {
-                val lhsv = objectGraph.untyped(lhs) as Double
-                val rhsv = objectGraph.untyped(rhs) as Double
+            // EP6: an Integer is promoted to Real
+            isNumber(lhs) && isNumber(rhs) -> {
+                val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
+                val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
                 objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv - rhsv)
             }
 

@@ -445,7 +445,6 @@ class test_Expressions_systematic {
     @Test
     fun ep3_A1_real_division() = runTest {
         assertValue(2.5, "5.0 / 2.0")
-        assertNothingWithIssue(LanguageIssueKind.ERROR, "7.0 / 2")
     }
 
     @Test
@@ -506,5 +505,33 @@ class test_Expressions_systematic {
         assertValue(Unit, "true xor $n")
         assertValue(Unit, "$n xor false")
         assertValue(Unit, "$n xor $n")
+    }
+
+    // ---------------- EP6: an Integer is promoted to Real ----------------
+
+    @Test
+    fun ep6_integer_promoted_to_real() = runTest {
+        assertValue(3.5, "1 + 2.5")
+        assertValue(3.5, "2.5 + 1")
+        assertValue(-1.5, "1 - 2.5")
+        assertValue(7.5, "num * real")
+        assertValue(3.5, "7.0 / 2")
+        assertValue(3.5, "7 / 2.0")
+        assertValue(1.5, "7.5 % 2")
+        assertValue(true, "1 < 2.5")
+        assertValue(true, "3 >= 2.5")
+        assertValue(true, "1 == 1.0")
+        assertValue(false, "1 != 1.0")
+        assertValue(false, "1 == 1.5")
+        assertValue(true, "1 != 1.5")
+        // Integer op Integer stays Integer
+        assertValue(3L, "7 / 2")
+    }
+
+    @Test
+    fun ep6_type_of_mixed_arithmetic() {
+        assertEquals(StdLibDefault.Real, typeOf("1 + 2.5"))
+        assertEquals(StdLibDefault.Real, typeOf("real * num"))
+        assertEquals(StdLibDefault.Integer, typeOf("num * 2"))
     }
 }

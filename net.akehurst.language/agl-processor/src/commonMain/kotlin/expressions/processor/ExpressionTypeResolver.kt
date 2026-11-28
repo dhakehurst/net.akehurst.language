@@ -217,7 +217,11 @@ class ExpressionTypeResolver(
 
     private fun typeOfInfixOperator(lhs: TypeInstance, op: String, rhs: TypeInstance): TypeInstance = when (op) {
         "==", "!=", "<", "<=", ">", ">=", "and", "or", "xor" -> StdLibDefault.Boolean
-        "+", "-", "*", "/", "%" -> lhs
+        // EP6: an Integer is promoted to Real
+        "+", "-", "*", "/", "%" -> when {
+            (lhs == StdLibDefault.Integer && rhs == StdLibDefault.Real) || (lhs == StdLibDefault.Real && rhs == StdLibDefault.Integer) -> StdLibDefault.Real
+            else -> lhs
+        }
         else -> error("Unsupported Operator '$op'")
     }
 
