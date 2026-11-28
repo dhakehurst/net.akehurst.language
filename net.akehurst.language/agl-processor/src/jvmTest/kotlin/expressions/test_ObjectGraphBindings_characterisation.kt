@@ -238,9 +238,11 @@ class test_ObjectGraphBindings_characterisation {
 
     @Test
     fun typeFor_bySimpleName_firstFound() {
-        // no implementation class: found by simple name, the first type with that name
+        // no implementation class: found by simple name, the first type with that name;
+        // several types have that name, so a warning says which is used (S3, D1)
         assertEquals(qn("Thing"), og.typeFor(Thing("t"), StdLibDefault.AnyType).qualifiedTypeName)
-        assertNoIssues()
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertTrue(issues.warnings.any { it.message.contains("which several types have") && it.message.contains("using 'test.model.Thing'") }, issues.toString())
     }
 
     @Test

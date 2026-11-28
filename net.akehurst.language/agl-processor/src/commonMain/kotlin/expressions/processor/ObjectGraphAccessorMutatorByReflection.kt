@@ -373,199 +373,48 @@ class StdLibPrimitiveExecutionsForReflection(
 
 }
 
+/**
+ * Kotlin objects by reflection, with AsmStructures for types that have no class (mapping redesign S3):
+ * made of an [AsmSimpleMapping] and a [ReflectionMapping], asked in that order (D7, D8).
+ * Association link ends are held in a link store.
+ */
 class ExternalGetterByReflection(
     val typesDomain: TypesDomain,
     val issues: IssueHolder,
+    /** pairs of (types namespace, Kotlin package), see [ReflectionMapping] (D3) */
+    packageRules: List<Pair<String, String>> = emptyList()
 ) : ExternalGetter {
-    /**
-     * type found for objects of a class (only found ones are cached, a type may be added to the domain later).
-     * Replaced, never changed, so it can be read while another thread adds to it (an entry may then be lost, and found again).
-     */
-    private var _typeByClass: Map<KClass<*>, TypeDefinition> = emptyMap()
 
-    override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance {
-        val tp = when (obj) {
-            // fallback objects created when no implementation class exists
-            is AsmStructure -> typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)
-            is AsmReference -> obj.value?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }
-            else -> _typeByClass[obj::class] ?: typeForByClass(obj)?.also { _typeByClass = _typeByClass + Pair(obj::class, it) }
-        }
-        return when (tp) {
-            null -> {
+    val asmSimpleMapping = AsmSimpleMapping(typesDomain)
+    val reflectionMapping = ReflectionMapping(typesDomain, issues, packageRules)
+    val mappingPolicy = ObjectMappingPolicy(listOf(asmSimpleMapping, reflectionMapping))
+
+    override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance =
+        when (val r = mappingPolicy.first { it.typeOf(obj, ifNotFound) }) {
+            is Mapped.Handled -> r.value
+            Mapped.NotMine -> {
                 issues.warn(null, "ExternalGetterByReflection cannot get type for ${obj::class.simpleName}, using '${ifNotFound.typeName.value}'")
                 ifNotFound
             }
-
-            else -> tp.type()
         }
-    }
 
-    // match by declared implementation class first, as simple names can be the same in different namespaces
-    private fun typeForByClass(obj: Any): TypeDefinition? =
-        mostSpecificTypeByImplementation(obj)
-            ?: typesDomain.findFirstDefinitionByNameOrNull(SimpleName(obj::class.simpleName!!)) //TODO: use qualified name when kotlin-common supports it
-
+    /** by reflection, else (a DataType with no class) an AsmStructure */
     override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
-        val typeDef = typesDomain.findByQualifiedNameOrNull(qualifiedName)
-        return when (typeDef) {
-            null -> error("Type Definition for '${qualifiedName.value}' not found.")
-            is DataType -> tryCreateFromConstructor(typeDef.constructors, constructorArgs)
-                ?: when {
-                    hasImplementationClass(typeDef) -> typeDef.constructDataType(*(constructorArgs.values.toTypedArray<Any>()))
-                    else -> createAsmStructure(qualifiedName, constructorArgs)
-                }
-            is ValueType -> tryCreateFromConstructor(typeDef.constructors, constructorArgs) ?: typeDef.constructValueType(constructorArgs.values.first())
-
-            else -> error("Unsupported subtype of StructuredType: '${typeDef::class.simpleName}'")
+        val typeDef = typesDomain.findByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
+        return when (val r = reflectionMapping.create(typeDef, constructorArgs)) {
+            is Mapped.Handled -> r.value
+            Mapped.NotMine -> (asmSimpleMapping.create(typeDef, constructorArgs) as Mapped.Handled).value
         }
     }
 
-    /**
-     * Finds a type whose 'implementation' class the object is an instance of
-     * (e.g. obj is FileHandleJVM, type 'FileHandle' has implementation = FileHandle::class).
-     * If several match, prefer the most specific (one that no other match conforms to).
-     */
-    private fun mostSpecificTypeByImplementation(obj: Any): TypeDefinition? {
-        // std.Any has implementation kotlin.Any, which matches every object, so it is not a useful candidate
-        val candidates = typesDomain.allDefinitions.filter { it.implementation != Any::class && it.implementation?.isInstance(obj) == true }
-        return candidates.firstOrNull { c -> candidates.none { o -> o !== c && o.conformsTo(c) } }
-            ?: candidates.firstOrNull()
-    }
-
-    private fun hasImplementationClass(typeDef: TypeDefinition): Boolean =
-        null != typeDef.implementation || null != runCatching { KotlinxReflect.classForName(typeDef.qualifiedName.value) }.getOrNull()
-
-    /** Used when there is no implementation class for the type, so it cannot be constructed by reflection. */
-    private fun createAsmStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): AsmStructure {
-        val obj = AsmStructureSimple(qualifiedName)
-        constructorArgs.forEach { (k, v) ->
-            obj.setProperty(PropertyValueName(k), v, obj.property.size)
+    override fun getProperty(obj: Any, propertyName: String): Any? =
+        when (val r = mappingPolicy.first { it.getProperty(obj, null, null, propertyName) }) {
+            is Mapped.Handled -> r.value
+            Mapped.NotMine -> null // not reached, reflection handles every non Asm object
         }
-        return obj
-    }
-
-    private fun tryCreateFromConstructor(
-        constructors: List<ConstructorDefinition>,
-        constructorArgs: Map<String, Any>
-    ): Any? {
-        val matchingConstructor = constructors.firstOrNull { con ->
-            when {
-                con.parameters.size != constructorArgs.size -> false
-                else -> {
-                    for (p in con.parameters) {
-                        val arg = constructorArgs[p.name.value]
-                        if (null == arg) {
-                            return@firstOrNull false
-                        }
-//TODO                        if (arg.type.conformsTo(p.typeInstance).not()) {
-//                            return@firstOrNull false
-//                        }
-                    }
-                    true
-                }
-            }
-        }
-        val obj = when {
-            null != matchingConstructor -> when {
-                null != matchingConstructor.execution -> {
-                    // a nothing value arrives as Unit (see nothing()); a nullable parameter is given null for it
-                    val args = matchingConstructor.parameters.map { p ->
-                        val arg = constructorArgs[p.name.value]!!
-                        if (Unit == arg && p.typeInstance.isNullable) null else arg
-                    }
-                    matchingConstructor.execution!!.invoke(args)
-                }
-                //TODO
-//                null != matchingConstructor.executionSuspend->{
-//                    val args = matchingConstructor.parameters.map { p -> constructorArgs[p.name.value]!!.untyped }
-//                    matchingConstructor.executionSuspend!!.invoke(args)
-//                }
-                else -> null
-            }
-
-            else -> null
-        }
-        return obj
-    }
-
-    override fun getProperty(obj: Any, propertyName: String): Any? {
-        return when (obj) {
-            is Unit -> null
-            is AsmStructure -> {
-                val v = obj.getPropertyOrNull(PropertyValueName(propertyName))
-                when (v) {
-                    is AsmStructure -> v
-                    is AsmReference -> v.resolvedOrSelf()
-                    is AsmList -> v.referredOrRaw()
-                    else -> v?.raw
-                }
-            }
-
-            is AsmReference -> obj.value?.let {
-                val v = it.property[PropertyValueName(propertyName)]?.value
-                when (v) {
-                    is AsmStructure -> v
-                    is AsmReference -> v.resolvedOrSelf()
-                    is AsmList -> v.referredOrRaw()
-                    else -> v?.raw
-                }
-            }
-
-            else -> try {
-                obj.reflect().getProperty(propertyName)
-            } catch (t: Throwable) {
-                issues.error(null, "Unable to evaluate property '$propertyName': ${t.message}")
-                null
-            }
-        }
-    }
 
     override fun setProperty(obj: Any, propertyName: String, isReference: Boolean, value: Any?) {
-        when (obj) {
-            is Unit -> Unit // do nothin
-            is AsmStructure -> {
-                val v = when {
-                    null == value -> Unit
-                    value is AsmValue -> value.raw
-                    else -> value //AsmAnySimple(value)
-                }
-                val v2 = when {
-                    isReference && v is AsmStructure -> {
-                        val refStr = v.semanticQualifiedPath?.joinToString(separator = ".")
-                        refStr?.let { AsmReferenceSimple(refStr, v) } ?: error("Cannot create reference for ${v} it has no semanticQualifiedPath")
-                    }
-
-                    else -> v
-                }
-                val nextIndex = (obj.property.maxOfOrNull { it.value.index } ?: -1) + 1 //TODO: MAXINT
-                obj.setProperty(PropertyValueName(propertyName), v2, nextIndex)
-            }
-
-            is AsmReference -> obj.value?.let { refrd ->
-                val v = when {
-                    null == value -> Unit
-                    value is AsmValue -> value.raw
-                    else -> value //AsmAnySimple(value)
-                }
-                val v2 = when {
-                    isReference && v is AsmStructure -> {
-                        val refStr = v.semanticQualifiedPath?.joinToString(separator = ".")
-                        refStr?.let { AsmReferenceSimple(refStr, v) } ?: error("Cannot create reference for ${v} it has no semanticQualifiedPath")
-                    }
-
-                    else -> v
-                }
-                val nextIndex = (refrd.property.maxOfOrNull { it.value.index } ?: -1) + 1 //TODO: MAXINT
-                refrd.setProperty(PropertyValueName(propertyName), v2, nextIndex)
-            }
-
-            else -> try {
-                obj.reflect().setProperty(propertyName, value)
-            } catch (t: Throwable) {
-                issues.error(null, "Could not set property $propertyName to $value")
-            }
-        }
-
+        mappingPolicy.first { it.setProperty(obj, null, null, propertyName, isReference, value) }
     }
 
     /** may be overridden to create object from suspending source */
