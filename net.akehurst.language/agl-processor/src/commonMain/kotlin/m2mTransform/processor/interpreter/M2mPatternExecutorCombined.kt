@@ -52,7 +52,9 @@ class M2mPatternExecutorCombined(
     /** further types domains for type references in expressions, e.g. the source domains of the transform */
     otherTypesDomains: List<net.akehurst.language.types.api.TypesDomain> = emptyList(),
     /** if given, told about each expression node evaluated by the steps; null means no tracing */
-    traceListener: ExecutionTraceListener? = null
+    traceListener: ExecutionTraceListener? = null,
+    /** if given, each value put into a target object is checked to hold no source objects (D13) */
+    val targetValueCheck: TargetValueCheck? = null
 ) {
 
     companion object {
@@ -646,6 +648,7 @@ class M2mPatternExecutorCombined(
     ) {
         val value = evc.getOrInParent(lhsFullName) ?: error("$lhsFullName not found")
         val parent = evc.getOrInParent(parentName) ?: error("$parentName not found")
+        targetValueCheck?.check(value, null) { "property '$lhsName' of '${parent.type.typeName.value}'" }
         setProperty(parent, lhsName, value)
     }
 
@@ -769,6 +772,7 @@ class M2mPatternExecutorCombined(
             val argValName = "$objVarName$${it.propertyName.value}"
             it.propertyName.value to (evc.getOrInParent(argValName) ?: error("$argValName not found"))
         }
+        targetValueCheck?.let { c -> args.forEach { (n, v) -> c.check(v, null) { "property '$n' of '${tplType.typeName.value}'" } } }
         val fresh = createStructureValue(tplType.qualifiedTypeName, args)
         evc.setNamedValue(objVarName, fresh)
         return fresh
@@ -788,6 +792,7 @@ class M2mPatternExecutorCombined(
         getProperty: (obj: TypedObject, name: String) -> TypedObject
     ) {
         val resolvedElements = elementFullNames.map { evc.getOrInParent(it) ?: error("$it not found") }
+        targetValueCheck?.let { c -> resolvedElements.forEach { el -> c.check(el, null) { "an element of a '${lhsType.typeName.value}'" } } }
         val newElementColl = accessorMutator.createCollection(lhsType, resolvedElements)
 
         val finalCol = if (template.isSubset) {

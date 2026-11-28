@@ -25,6 +25,7 @@ import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueTypes
 import net.akehurst.language.m2mTransform.api.M2mTransformDomain
 import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
 import net.akehurst.language.m2mTransform.api.DomainReference
@@ -37,6 +38,7 @@ import net.akehurst.language.types.api.DataType
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.m2mTransform.api.M2mTransformRule
 import net.akehurst.language.types.api.PropertyName
+import net.akehurst.language.types.api.MethodName
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.m2mTransform.api.M2MTransformMapping
 import net.akehurst.language.m2mTransform.api.PropertyTemplateRhs
@@ -286,19 +288,35 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             def.domainParameterResolved.values.firstNotNullOfOrNull { it.findByQualifiedNameOrNull(qn) }?.type()
                 ?: StdLibDefault.findOwnedTypeNamed(qn.last)?.type()
 
-        fun typeOf(e: Expression): TypeInstance? = when (e) {
+        // withMethods: also the declared return type of method calls and the element type of index operations,
+        // e.g. 'p.links.filter(...)' is a 'List<Link>' (used for the source object check, D13)
+        fun typeOf(e: Expression, withMethods: Boolean = false): TypeInstance? = when (e) {
             is RootExpression -> if (e.isSelf || e.isNothing) null else env[e.name]
             is LiteralExpression -> literalType(e.qualifiedTypeName)
-            is GroupExpression -> typeOf(e.expression)
-            is NavigationExpression -> e.parts.fold(typeOf(e.start)) { t, part ->
+            is GroupExpression -> typeOf(e.expression, withMethods)
+            is NavigationExpression -> e.parts.fold(typeOf(e.start, withMethods)) { t, part ->
                 when {
                     null == t || null == t.resolvedDefinitionOrNull -> null
                     part is PropertyCall -> t.allResolvedProperty[PropertyName(part.propertyName)]?.typeInstance
+                    withMethods && part is MethodCall -> t.allResolvedMethod[MethodName(part.methodName)]?.returnType
+                    withMethods && part is IndexOperation -> t.typeArguments.firstOrNull()?.type
                     else -> null
                 }
             }
 
             else -> null
+        }
+
+        // D13: a value given to a target object must not be, or hold, an object of a source domain type
+        fun checkNoSourceObjects(dr: DomainReference, valueExpr: Expression, what: String) {
+            val target = def.domainParameterResolved[dr] ?: return
+            val sources = def.domainParameterResolved.filterKeys { it != dr }.values.toList()
+            val vt = typeOf(valueExpr, true) ?: return
+            val (td, domain) = TargetValueTypes.firstSourceTypeIn(vt, target, sources) ?: return
+            _issues.error(
+                ruleLocation(def, rule.name),
+                "In rule '${rule.name.value}' of transform '${def.name.value}', the value '${valueExpr.asString()}' for $what is, or holds, objects of type '${td.qualifiedName.value}' of source domain '${domain.name.value}'; a target object must not hold source objects, create target objects instead (e.g. with 'map')"
+            )
         }
 
         fun checkable(t: TypeInstance?): TypeInstance? = t?.takeIf {
@@ -325,6 +343,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 is CreateObjectExpression -> {
                     val domains = (listOfNotNull(def.domainParameterResolved[dr]) + def.domainParameterResolved.values).distinct()
                     val td = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(expr.possiblyQualifiedTypeName) }
+                    expr.constructorArguments.forEach { ca -> checkNoSourceObjects(dr, ca.rhs, "property '${ca.variable.name}' of '${expr.possiblyQualifiedTypeName.value}'") }
+                    expr.propertyAssignments.forEach { pa -> checkNoSourceObjects(dr, pa.rhs, "property '${pa.variable.name}' of '${expr.possiblyQualifiedTypeName.value}'") }
                     if (td is DataType) {
                         val props = td.type().allResolvedProperty
                         expr.propertyAssignments.forEach { pa ->

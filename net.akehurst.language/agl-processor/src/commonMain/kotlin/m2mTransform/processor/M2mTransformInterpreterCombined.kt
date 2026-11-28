@@ -23,6 +23,7 @@ import net.akehurst.language.asm.api.AsmValue
 import net.akehurst.language.asm.simple.AnyExt.asString
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.ExecutionStepCombined
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.M2mPatternExecutorCombined
+import net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueCheck
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
@@ -53,6 +54,7 @@ import net.akehurst.language.objectgraph.api.allVisibleNamedValues
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.objectgraph.api.withTypeCache
+import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypeInstance
@@ -255,8 +257,8 @@ class M2mTransformInterpreterCombined(
     fun createFromExpression(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, expression: Expression): TypedObject =
         createFromExpressionInternal(
             m2mExecution, evc, lhsType, expression,
-            { og, e, ex -> interpreter(og).constructObject(e, ex) }
-        ) { og, e, ex -> evaluate(og, e, ex) }
+            { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).constructObject(e, ex) }
+        ) { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).evaluateExpression(e, ex) }
 
     fun createFromObjectTemplate(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, objectTemplate: ObjectTemplate): Pair<TypedObject, Map<String, TypedObject>> =
         createFromObjectTemplateInternal(
@@ -278,7 +280,7 @@ class M2mTransformInterpreterCombined(
         ) { x, o, e, t -> setPropertiesFromCollectionTemplate(x, o, e, t) }
 
     fun setPropertiesFromExpression(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, expression: Expression) =
-        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og).propertyAssignmentBlock(e, o, pa) }
+        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og, m2mExecution.targetValueCheck).propertyAssignmentBlock(e, o, pa) }
 
     fun setPropertiesFromObjectTemplate(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, objectTemplate: ObjectTemplate): Unit =
         setPropertiesFromObjectTemplateInternal(
@@ -444,8 +446,8 @@ class M2mTransformInterpreterCombined(
     suspend fun createFromExpressionSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, expression: Expression): TypedObject =
         createFromExpressionInternal(
             m2mExecution, evc, lhsType, expression,
-            { og, e, ex -> interpreter(og).constructObjectSuspend(e, ex) }
-        ) { og, e, ex -> evaluateSuspend(og, e, ex) }
+            { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).constructObjectSuspend(e, ex) }
+        ) { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).evaluateExpressionSuspend(e, ex) }
 
     suspend fun createFromObjectTemplateSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, objectTemplate: ObjectTemplate): Pair<TypedObject, Map<String, TypedObject>> =
         createFromObjectTemplateInternal(
@@ -467,7 +469,7 @@ class M2mTransformInterpreterCombined(
         ) { x, o, e, t -> setPropertiesFromCollectionTemplateSuspend(x, o, e, t) }
 
     suspend fun setPropertiesFromExpressionSuspend(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, expression: Expression) =
-        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og).propertyAssignmentBlockSuspend(e, o, pa) }
+        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og, m2mExecution.targetValueCheck).propertyAssignmentBlockSuspend(e, o, pa) }
 
     suspend fun setPropertiesFromObjectTemplateSuspend(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, objectTemplate: ObjectTemplate): Unit =
         setPropertiesFromObjectTemplateInternal(
@@ -486,12 +488,17 @@ class M2mTransformInterpreterCombined(
     // --- Shared, not dependent on suspend ---
     // ===================================================================================
 
-    /** types of all domains of the transform can be referred to in expressions (e.g. 'is', 'as'), those of 'og' first */
-    private fun interpreter(og: ObjectGraphAccessorMutator) = ExpressionsInterpreterOverTypedObjectCombined(
-        og, null,
-        domainAccessorMutatorByDomainName.values.filter { it !== og }.map { it.typesDomain },
-        traceListener
-    )
+    /**
+     * types of all domains of the transform can be referred to in expressions (e.g. 'is', 'as'), those of 'og' first.
+     * With [targetValueCheck] (for expressions on the target side), each value given to a created object is checked to hold no source objects (D13)
+     */
+    private fun interpreter(og: ObjectGraphAccessorMutator, targetValueCheck: TargetValueCheck? = null): ExpressionsInterpreterOverTypedObjectCombined {
+        val others = domainAccessorMutatorByDomainName.values.filter { it !== og }.map { it.typesDomain }
+        return when (targetValueCheck) {
+            null -> ExpressionsInterpreterOverTypedObjectCombined(og, null, others, traceListener)
+            else -> TargetExpressionsInterpreter(og, others, traceListener, targetValueCheck)
+        }
+    }
 
     private fun ruleText(rule: M2mTransformRule): String = when (rule) {
         is M2MTransformMapping -> "mapping '${rule.name.value}'"
@@ -567,7 +574,8 @@ class M2mTransformInterpreterCombined(
         val executor = M2mPatternExecutorCombined(
             m2mExecution.issues, m2mExecution.targetAccessorMutator, initVars, initExes,
             domainAccessorMutatorByDomainName.values.filter { it !== m2mExecution.targetAccessorMutator }.map { it.typesDomain },
-            traceListener
+            traceListener,
+            m2mExecution.targetValueCheck
         )
         executor.build(tgtName, template, lhsType)
         return Pair(executor, tgtName)
@@ -1773,6 +1781,7 @@ class M2mTransformInterpreterCombined(
 
             else -> {
                 val value = evaluate(m2mExecution.targetAccessorMutator, evc, expression)
+                m2mExecution.targetValueCheck.check(value, { expression.asString() }) { "the target of type '${lhsType.typeName.value}'" }
                 value
             }
         }
@@ -1809,6 +1818,7 @@ class M2mTransformInterpreterCombined(
                             conArgs[k.value] = value
                         }
                     }
+                    conArgs.forEach { (n, v) -> m2mExecution.targetValueCheck.check(v, null) { "property '$n' of '${tplType.typeName.value}'" } }
                     val o = createStructureValue(m2mExecution.targetAccessorMutator, tplType.qualifiedTypeName, conArgs)
                     val mv = objectTemplate.identifier?.let { matchedVars + Pair(it.value, o) } ?: matchedVars
                     Pair(o, mv)
@@ -1838,6 +1848,7 @@ class M2mTransformInterpreterCombined(
                     matchedVars.putAll(mv)
                     o
                 }
+                elements.forEach { el -> m2mExecution.targetValueCheck.check(el, null) { "an element of a '${lhsType.typeName.value}'" } }
                 val col = m2mExecution.targetAccessorMutator.createCollection(lhsType, elements)
                 val mv = collectionTemplate.identifier?.let { matchedVars + Pair(it.value, col) } ?: matchedVars
                 Pair(col, mv)
@@ -1979,5 +1990,22 @@ class M2mTransformInterpreterCombined(
                 else -> TODO("How to identify a collection template element?")
             }
         }
+    }
+}
+
+/** evaluates expressions on the target side of a transform, checking each value given to a created object (D13) */
+private class TargetExpressionsInterpreter(
+    objectGraph: ObjectGraphAccessorMutator,
+    otherTypesDomains: List<TypesDomain>,
+    traceListener: ExecutionTraceListener?,
+    val targetValueCheck: TargetValueCheck
+) : ExpressionsInterpreterOverTypedObjectCombined(objectGraph, null, otherTypesDomains, traceListener) {
+    override fun valueForCreatedObject(valueExpression: Expression, value: TypedObject, createdOrExpression: Any, propertyName: String) {
+        val typeName = when (createdOrExpression) {
+            is CreateObjectExpression -> createdOrExpression.possiblyQualifiedTypeName.value
+            is TypedObject -> createdOrExpression.type.typeName.value
+            else -> createdOrExpression.toString()
+        }
+        targetValueCheck.check(value, { valueExpression.asString() }) { "property '$propertyName' of '$typeName'" }
     }
 }
