@@ -457,9 +457,10 @@ constructor(
 ) : ObjectGraphAccessorMutatorCommonByReflectionAbstract<Any>(typesDomain, issues, locationMap), ObjectGraphAccessorMutator {
 
     /**
-     * The chain of mappings this accessor-mutator is made of (mapping redesign S2 to S4): std values, AsmStructure types by name,
-     * the bindings given with the types builder, the PrimitiveExecutor, the ExternalGetter (which handles every request but method calls),
+     * The chain of mappings this accessor-mutator is made of (mapping redesign S2 to S5): std values, AsmStructure types by name,
+     * the bindings given with the types builder (also those of the std types), the ExternalGetter (which handles every request but method calls),
      * then reflection, for method calls on Kotlin objects.
+     * The [primitiveExecutor] is no longer asked (S5, D5): the std types declare bindings for all its entries.
      */
     val mappingPolicy: ObjectMappingPolicy by lazy {
         val nothingWithError: (String) -> Any? = { message -> issueErrorReturnNothing(null, message) }
@@ -468,7 +469,6 @@ constructor(
                 StdMapping { o, nf -> typeFor(o, nf) },
                 AsmStructureTypeMapping { qn -> typeOfQualifiedNameOrNull(qn) },
                 BuilderBindingMapping(nothingWithError),
-                PrimitiveExecutorMapping(primitiveExecutor) { v, t -> toTypedObject(v, t) },
                 ExternalGetterMapping(externalGetter),
                 ReflectionMapping(typesDomain, issues, nothingWithError = nothingWithError)
             )
@@ -850,13 +850,8 @@ constructor(
                 value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, "Executing function '${function.name.value}' results in null, using value \$nothing.")
             }
 
-            else -> {
-                val execResult = primitiveExecutor.functionCall(function.name.value, arguments)
-                when (execResult) {
-                    null -> error("Function '${function.name.value}' not executed.")
-                    else -> toTypedObject(execResult.value, returnType)
-                }
-            }
+            // the PrimitiveExecutor is no longer asked (S5); StdLibPrimitiveExecutionsForReflection executed no function
+            else -> error("Function '${function.name.value}' has no execution.")
         }
     }
 }

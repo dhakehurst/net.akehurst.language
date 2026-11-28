@@ -57,8 +57,8 @@ import kotlin.time.Instant
 
 /*
  * The mappings an ObjectGraphAccessorMutatorByReflection is made of (mapping redesign, stages S2 to S4).
- * In order: std values, the bindings given with the types builder, the PrimitiveExecutor, the ExternalGetter,
- * and reflection for method calls. Later stages remove the PrimitiveExecutor (D5).
+ * In order: std values, the bindings given with the types builder, the ExternalGetter, and reflection for method calls.
+ * The PrimitiveExecutor is no longer in the chain (S5, D5).
  */
 
 /**
@@ -283,7 +283,8 @@ class BuilderBindingMapping(
 }
 
 /**
- * The PrimitiveExecutor of the accessor-mutator, for properties of types that declare them (to go, D5).
+ * A PrimitiveExecutor as a mapping, for properties and methods of types that declare them.
+ * No longer in the chain of ObjectGraphAccessorMutatorByReflection (S5, D5); kept until David decides on deleting it.
  * [typed] types a value it gives, as the accessor-mutator did; a handled value is a TypedObject.
  */
 class PrimitiveExecutorMapping(

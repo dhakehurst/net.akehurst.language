@@ -27,6 +27,11 @@ import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByR
 import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.objectgraph.api.ExecutionResult
+import net.akehurst.language.objectgraph.api.PrimitiveExecutor
+import net.akehurst.language.types.api.MethodDefinition
+import net.akehurst.language.types.api.PropertyDeclaration
+import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
@@ -282,5 +287,28 @@ class test_ObjectMappings {
         // AsmStructureSimple has a Kotlin member 'getProperty', it is not a method of the type
         assertTrue(asm.isNothing(asm.executeMethod(p, "getProperty", listOf(asm.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "name")))))
         assertTrue(issues.warnings.any { it.message.contains("Method 'getProperty' not found") }, issues.toString())
+    }
+
+    // --- S5: the PrimitiveExecutor is not asked ---
+
+    private object FailingExecutor : PrimitiveExecutor {
+        override fun propertyValue(obj: Any, typeDef: TypeDefinition, property: PropertyDeclaration): ExecutionResult? = error("asked for property")
+        override fun methodCall(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? = error("asked for method")
+        override fun functionCall(functionName: String, args: List<*>): ExecutionResult? = error("asked for function")
+        override suspend fun methodCallSuspend(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? = error("asked for method")
+    }
+
+    @Test
+    fun std_propertiesAndMethods_withoutPrimitiveExecutor() = runTest {
+        val og = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault(), primitiveExecutor = FailingExecutor)
+        val list = og.toTypedObject(listOf("a", "b"), og.typeFor(listOf("a"), StdLibDefault.AnyType))
+        assertEquals(2L, og.getProperty(list, "size").self)
+        assertEquals("a", og.getProperty(list, "first").self)
+        assertEquals("ab", og.getProperty(list, "join").self)
+        assertEquals("b", og.executeMethod(list, "get", listOf(int(og, 1))).self)
+        assertEquals("b", og.executeMethodSuspend(list, "get", listOf(int(og, 1))).self)
+        assertEquals(true, og.executeMethod(list, "contains", listOf(str(og, "a"))).self)
+        assertEquals(42L, og.executeMethod(str(og, "42"), "toInteger", emptyList()).self)
+        assertTrue(issues.all.isEmpty(), issues.toString())
     }
 }
