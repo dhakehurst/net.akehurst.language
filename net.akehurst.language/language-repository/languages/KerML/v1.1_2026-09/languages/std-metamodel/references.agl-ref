@@ -138,7 +138,9 @@ namespace KerML.Root.Namespaces
         // $owner is the owning Type (the scope the relationship is in), $owner.$owner the Namespace that owns it.
         // KerML 8.2.3.5.1: the redefinedFeature (here 'general' of a Redefinition) is resolved with each general Type of the owningType
         // of the owning Feature in turn as the local Namespace ('from inherited' = each inherited scope in order, then outwards).
-        // OPEN: KerML 8.2.3.5.2, a ReferenceSubsetting of an end Feature of a Connector is resolved from the owningNamespace of the Connector.
+        // KerML 8.2.3.5.2: a ReferenceSubsetting of an end Feature of a Connector is resolved from the owningNamespace of the Connector ($owner.$owner.$owner).
+        // OPEN: the same holds for the first chaining feature of a feature chain owned by that ReferenceSubsetting ('connector a ::> a.x to b'),
+        // which the references DSL cannot yet express (the 'forall' over the FeatureChainings uses the normal lookup for the first one).
         in Specialization {
             // a Specialization declared as a member (in an OwningMembership) has as local Namespace its owningNamespace,
             // i.e. the scope it is in, so it uses the normal lookup
@@ -146,6 +148,8 @@ namespace KerML.Root.Namespaces
                 ($container is OwningMembership) and ($self is Subsetting) -> refers-to Feature
                 $container is OwningMembership -> refers-to Type
                 $self is Redefinition -> refers-to Feature from inherited $owner.$owner
+                when { ($self is ReferenceSubsetting) -> when { ($owner.isEnd == true) -> ($owner.$owner is Connector) else -> false } else -> false }
+                    -> refers-to Feature from $owner.$owner.$owner
                 $self is FeatureTyping -> refers-to Type from $owner.$owner
                 $self is Subsetting -> refers-to Feature from $owner.$owner
                 else -> refers-to Type from $owner.$owner
