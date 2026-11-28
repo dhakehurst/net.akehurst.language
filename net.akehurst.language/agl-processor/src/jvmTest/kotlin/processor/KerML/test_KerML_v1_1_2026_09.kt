@@ -233,8 +233,6 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
             "examples/Simple Tests/FeatureInheritance.kerml",
             // two imported memberships with the same name (the Pilot takes the first, SPEC_ISSUES 1)
             "examples/Simple Tests/Imports.kerml",
-            // a filtered import ('import P::**[@M]') imports the members of an unnamed filter Package: needs the resolver to use its anonymous scope
-            "examples/Simple Tests/Filtering.kerml",
             // an import whose name starts with a name imported by another import of the same namespace
             "examples/Variable Feature Examples/Enhancements/Moments.kerml",
             // the implied specialization of SemanticMetadata (baseType) needs the metadata expression to be evaluated
