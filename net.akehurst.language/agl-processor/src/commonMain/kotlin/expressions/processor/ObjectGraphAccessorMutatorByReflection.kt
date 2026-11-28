@@ -607,55 +607,28 @@ constructor(
     override val functionLib: FunctionLib = StdFunctionLib
 ) : ObjectGraphAccessorMutatorCommonByReflectionAbstract<Any>(typesDomain, issues, locationMap), ObjectGraphAccessorMutator {
 
-    override fun typeFor(obj: Any?, ifNotFound: TypeInstance): TypeInstance {
-        return when (obj) {
-            null -> StdLibDefault.NothingType
-            is Boolean -> StdLibDefault.Boolean
-            is Byte,
-            is Short,
-            is Int,
-            is Long -> StdLibDefault.Integer
+    /**
+     * The chain of mappings this accessor-mutator is made of (mapping redesign S2): std values, AsmStructure types by name,
+     * the bindings given with the types builder, the PrimitiveExecutor, then the ExternalGetter.
+     * The same order as before the chain was introduced.
+     */
+    val mappingPolicy: ObjectMappingPolicy by lazy {
+        ObjectMappingPolicy(
+            listOf(
+                StdMapping { o, nf -> typeFor(o, nf) },
+                AsmStructureTypeMapping { qn -> typeOfQualifiedNameOrNull(qn) },
+                BuilderBindingMapping(),
+                PrimitiveExecutorMapping(primitiveExecutor) { v, t -> toTypedObject(v, t) },
+                ExternalGetterMapping(externalGetter)
+            )
+        )
+    }
 
-            is Char,
-            is String -> StdLibDefault.String
-
-            is Float,
-            is Double -> StdLibDefault.Real
-
-            is Instant -> StdLibDefault.Timestamp
-            is ByteArray -> StdLibDefault.Binary
-            is Throwable -> StdLibDefault.Exception
-            is Pair<*, *> -> {
-                val fstType = typeFor(obj.first, StdLibDefault.AnyType)
-                val sndType = typeFor(obj.second, StdLibDefault.AnyType)
-                StdLibDefault.Pair.type(listOf(fstType.asTypeArgument, sndType.asTypeArgument))
-            }
-
-            is OrderedSet<*> -> StdLibDefault.OrderedSet.type(listOf(StdLibDefault.AnyType.asTypeArgument))
-            is ListSeparated<*, *, *> -> StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
-            is Array<*> -> StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
-            is List<*> -> StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
-            is Set<*> -> StdLibDefault.Set.type(listOf(StdLibDefault.AnyType.asTypeArgument))
-            is Map<*, *> -> {
-                val me = obj.entries.firstOrNull()
-                when (me) {
-                    null -> StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
-                    else -> when (me.key) {
-                        is String -> {
-                            val ttargs = obj.map { (k, v) -> TypeArgumentNamedSimple(PropertyName(k as String), typeFor(v, ifNotFound)) }
-                            StdLibDefault.TupleType.type(ttargs)
-                        }
-
-                        else -> StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
-                    }
-                }
-            }
-
-            is Iterator<*> -> StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
-            is Function<*> -> StdLibDefault.Lambda
-            // looked up by name, cached while in a run; if not found the external getter gives ifNotFound (with its issue)
-            is AsmStructure -> typeOfQualifiedNameOrNull(obj.qualifiedTypeName) ?: externalGetter.typeFor(obj, ifNotFound)
-            else -> externalGetter.typeFor(obj, ifNotFound)//typesDomain.findFirstTypeFor(obj::class)?.type() ?: externalGetter.typeFor(obj, ifNotFound)
+    override fun typeFor(obj: Any?, ifNotFound: TypeInstance): TypeInstance = when (obj) {
+        null -> StdLibDefault.NothingType
+        else -> when (val r = mappingPolicy.first { it.typeOf(obj, ifNotFound) }) {
+            is Mapped.Handled -> r.value
+            Mapped.NotMine -> ifNotFound
         }
     }
 
@@ -676,8 +649,8 @@ constructor(
         }
 
     override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { tqn, args ->
-            externalGetter.createStructure(tqn, args)
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+            mappingPolicy.first { it.create(td, args) }
         }
 
     /**
@@ -688,8 +661,8 @@ constructor(
      * }
      */
     override fun getProperty(tobj: TypedObject, propertyName: String): TypedObject =
-        getPropertyInternal(tobj, propertyName, externalGetter::getProperty, externalGetter::getLinkEnd) { obj, decl ->
-            decl.accessor?.invoke(obj)
+        getPropertyInternal(tobj, propertyName, externalGetter::getLinkEnd) { obj, td, p, n ->
+            mappingPolicy.first { it.getProperty(obj, td, p, n) }
         }
 
     override fun getPropertyAsReference(tobj: TypedObject, propertyName: String): TypedObject {
@@ -711,10 +684,8 @@ constructor(
     }
 
     override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, { o, n, r, v ->
-            externalGetter.setProperty(o, n, r, v)
-        }, externalGetter::setLinkEnd) { obj, decl, value ->
-            decl.mutator?.invoke(obj,value)
+        setPropertyInternal(tobj, propertyName, value, externalGetter::setLinkEnd) { obj, td, p, n, r, v ->
+            mappingPolicy.first { it.setProperty(obj, td, p, n, r, v) }
         }
 
     // --- Suspend ---
@@ -725,21 +696,18 @@ constructor(
     }
 
     override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
-        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { tqn, args ->
-            externalGetter.createStructureSuspend(tqn, args)
+        createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
+            mappingPolicy.firstSuspend { it.createSuspend(td, args) }
         }
 
     override suspend fun getPropertySuspend(tobj: TypedObject, propertyName: String): TypedObject =
-        getPropertyInternal(tobj, propertyName, { o, n -> externalGetter.getPropertySuspend(o, n) }, { a, e, o -> externalGetter.getLinkEndSuspend(a, e, o) }) { obj, decl ->
-            decl.accessorSuspend?.invoke(obj) ?: decl.accessor?.invoke(obj)
+        getPropertyInternal(tobj, propertyName, { a, e, o -> externalGetter.getLinkEndSuspend(a, e, o) }) { obj, td, p, n ->
+            mappingPolicy.firstSuspend { it.getPropertySuspend(obj, td, p, n) }
         }
 
     override suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, { o, n, r, v ->
-            externalGetter.setPropertySuspend(o, n, r, v)
-        }, { a, e, o, v -> externalGetter.setLinkEndSuspend(a, e, o, v) }) { obj, decl, value ->
-            // a property may have only a non-suspend mutator
-            decl.mutatorSuspend?.invoke(obj, value) ?: decl.mutator?.invoke(obj, value)
+        setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> externalGetter.setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
+            mappingPolicy.firstSuspend { it.setPropertySuspend(obj, td, p, n, r, v) }
         }
 
 
@@ -772,7 +740,7 @@ constructor(
     private inline fun createStructureValueInternal(
         possiblyQualifiedTypeName: PossiblyQualifiedName,
         constructorArgs: Map<String, TypedObject>,
-        externalCreateStructure: (tqn: QualifiedName, args: Map<String, Any>) -> Any?
+        create: (typeDef: TypeDefinition, args: Map<String, Any>) -> Mapped<Any?>
     ): TypedObject {
         val typeDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(possiblyQualifiedTypeName)
             ?: error("Cannot createStructureValue, no type found for '$possiblyQualifiedTypeName'")
@@ -784,11 +752,11 @@ constructor(
 
         val obj = when (typeDef) {
             is SingletonType -> typeDef.objectInstance()
-            is StructuredType -> externalCreateStructure(
-                typeDef.qualifiedName,
+            is StructuredType -> (create(
+                typeDef,
                 // plain values (deep unwrap, as for method and function arguments), e.g. a List argument is not a List<TypedObject>
                 constructorArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
-            ) ?: issueErrorReturnNothing(null, "Creating Structure '${typeDef.qualifiedName.value}' results in null, using value \$nothing.")
+            ) as? Mapped.Handled)?.value ?: issueErrorReturnNothing(null, "Creating Structure '${typeDef.qualifiedName.value}' results in null, using value \$nothing.")
 
             is InterfaceType -> error("Should not create an instance of an InterfaceType")
             is CollectionType -> error("use 'createCollection' for CollectionType")
@@ -810,9 +778,8 @@ constructor(
     private inline fun getPropertyInternal(
         tobj: TypedObject,
         propertyName: String,
-        externalPropertyAccessor: (obj: Any, name: String) -> Any?,
         linkEndAccessor: (association: TypesAssociation, end: AssociationEnd, obj: Any) -> Any?,
-        propertyExecution: (obj: Any, decl: PropertyDeclaration) -> Any?
+        get: (obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String) -> Mapped<Any?>
     ): TypedObject {
         return when {
             StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type) -> {
@@ -848,48 +815,20 @@ constructor(
                         val value = linkEndAccessor(linkEnd.association, linkEnd.end, untyped(tobj))
                         value?.let { toTypedObject(it, linkEnd.property.typeInstance) } ?: nothing()
                     }
-                    else -> when (propRes) {
-                    null -> {
-                        val obj = untyped(tobj)
-                        val value = externalPropertyAccessor(obj, propertyName) //externalGetter.getProperty(obj, propertyName)
-                        value?.let { toTypedObject(value, StdLibDefault.AnyType) }
-                        // could be validly null, so only issue warning
-                            ?: issueWarningReturnNothing(null, "Executing property '$propertyName' on '${if(obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' results in null, using value \$nothing.")
-                    }
-
                     else -> {
-                        val propResOriginal = propRes.original
                         val obj = untyped(tobj)
-                        when {
-                            (null != propResOriginal.accessor) -> {
-                                val value = propertyExecution(obj, propResOriginal)
-                                value?.let { toTypedObject(value, propRes.typeInstance) }
-                                    ?: unsetPropertyValue(obj, propertyName, propRes, propResOriginal)
-                            }
+                        val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
+                        val value = (get(obj, typeDef, propRes, propertyName) as? Mapped.Handled)?.value
+                        when (propRes) {
+                            null -> value?.let { toTypedObject(value, StdLibDefault.AnyType) }
+                                // could be validly null, so only issue warning
+                                ?: issueWarningReturnNothing(null, "Executing property '$propertyName' on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' results in null, using value \$nothing.")
 
-                            (null != propResOriginal.accessorSuspend) -> {
-                                val value = propertyExecution(obj, propResOriginal)
-                                value?.let { toTypedObject(value, propRes.typeInstance) }
-                                    ?: unsetPropertyValue(obj, propertyName, propRes, propResOriginal)
-                            }
-
-                            else -> {
-                                val type = resolvedDefinitionOf(tobj.type)
-                                val execResult = primitiveExecutor.propertyValue(obj, type, propResOriginal)
-                                when (execResult) {
-                                    null -> {
-                                        val value = externalPropertyAccessor(obj, propertyName) //externalGetter.getProperty(obj, propertyName)
-                                        value?.let { toTypedObject(value, propRes.typeInstance) }
-                                            ?: unsetPropertyValue(obj, propertyName, propRes, propResOriginal)
-                                    }
-
-                                    else -> toTypedObject(execResult.value, propRes.typeInstance)
-                                }
-                            }
+                            else -> value?.let { toTypedObject(value, propRes.typeInstance) }
+                                ?: unsetPropertyValue(obj, propertyName, propRes, propRes.original)
                         }
                     }
                 }
-                    }
             }
         }
     }
@@ -918,9 +857,8 @@ constructor(
         tobj: TypedObject,
         propertyName: String,
         value: TypedObject,
-        externalPropertyMutator: (obj: Any, name: String, isReference: Boolean, value: Any?) -> Unit,
         linkEndMutator: (association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) -> Unit,
-        propertyMutation: (obj: Any, decl: PropertyDeclaration,value: Any?) -> Unit
+        set: (obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?) -> Mapped<Unit>
     ) {
         when {
             StdLibDefault.TupleType == resolvedDefinitionOf(tobj.type) -> {
@@ -942,48 +880,12 @@ constructor(
                         val uv = if (resolvedDefinitionOf(value.type) == StdLibDefault.NothingType.resolvedDefinition) null else untyped(value)
                         linkEndMutator(linkEnd.association, linkEnd.end, untyped(tobj), uv)
                     }
-                    else -> when (propRes) {
-                    null -> {
-                        val obj = untyped(tobj)
-                        val uv = untyped(value)
-                        externalPropertyMutator.invoke(obj, propertyName, r, uv)
-                    }
                     else -> {
-                        val propResOriginal = propRes.original
                         val obj = untyped(tobj)
-                        when {
-                            propResOriginal.accessor is KMutableProperty1<*, *> -> {
-                                (propResOriginal.accessor as KMutableProperty1<Any, Any>).set(obj, value.untyped)
-                            }
-                            propResOriginal.accessorSuspend is KMutableProperty1<*, *> -> {
-                                (propResOriginal.accessorSuspend as KMutableProperty1<Any, Any>).set(obj, value.untyped)
-                            }
-                            (null != propResOriginal.mutator) -> {
-                                propertyMutation.invoke(obj, propResOriginal, value.untyped)
-                            }
-                            (null != propResOriginal.mutatorSuspend) -> {
-                                propertyMutation.invoke(obj, propResOriginal, value.untyped)
-                            }
-                            //TODO suspend !
-                            else -> {
-                                val type = resolvedDefinitionOf(tobj.type)
-                                val execResult = primitiveExecutor.propertyValue(obj, type, propResOriginal)
-                                when (execResult) {
-                                    null -> {
-                                        val obj = untyped(tobj)
-                                        val uv = untyped(value)
-                                        externalPropertyMutator(obj, propertyName,r, uv) //externalGetter.getProperty(obj, propertyName)
-                                    }
-
-                                    else -> toTypedObject(execResult.value, propRes.typeInstance)
-                                }
-                            }
-                        }
+                        val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
+                        set(obj, typeDef, propRes, propertyName, r, untyped(value))
                     }
                 }
-                    }
-
-
             }
         }
     }
