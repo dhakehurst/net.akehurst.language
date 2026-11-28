@@ -727,7 +727,7 @@ open class ObjectGraphAccessorMutatorAsmSimple_old(
                 val el = asmValue.elements.getOrNull(index)
                 when (el) {
                     null -> {
-                        issues.error(null, "in getIndex argument index '$index' out of range")
+                        issues.warn(null, "in getIndex argument index '$index' out of range, using value \$nothing") // EP12: out of domain
                         nothing()
                     }
 
@@ -738,7 +738,7 @@ open class ObjectGraphAccessorMutatorAsmSimple_old(
                 val el = asmValue.getOrNull(index)
                 when (el) {
                     null -> {
-                        issues.error(null, "in getIndex argument index '$index' out of range")
+                        issues.warn(null, "in getIndex argument index '$index' out of range, using value \$nothing") // EP12: out of domain
                         nothing()
                     }
 

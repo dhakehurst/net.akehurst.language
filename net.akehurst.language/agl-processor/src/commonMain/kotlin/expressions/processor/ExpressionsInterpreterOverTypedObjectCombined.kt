@@ -549,7 +549,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.valueOf(rhs) as Long
                 when (rhsv) {
                     0L -> {
-                        issues.error(null, "Division by zero")
+                        issues.warn(null, "Division by zero, using value \$nothing") // EP12: out of domain
                         objectGraph.nothing()
                     }
 
@@ -603,7 +603,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.untyped(rhs) as Long
                 when (rhsv) {
                     0L -> {
-                        issues.error(null, "Division by zero (in '%')")
+                        issues.warn(null, "Division by zero (in '%'), using value \$nothing") // EP12: out of domain
                         objectGraph.nothing()
                     }
 
@@ -668,7 +668,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.untyped(rhs) as String
                 when {
                     lhsv.endsWith(rhsv) -> objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv.substring(0, lhsv.length - rhsv.length))
-                    else -> objectGraph.nothing()
+                    else -> {
+                        issues.warn(null, "'$rhsv' is not a suffix of '$lhsv', using value \$nothing") // EP12: out of domain
+                        objectGraph.nothing()
+                    }
                 }
             }
 
@@ -1016,7 +1019,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
             ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.possiblyQualifiedName.value}")
-        return objectGraph.cast(exprResult, tgtType)
+        // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning
+        return when {
+            objectGraph.isNothing(exprResult) -> exprResult
+            exprResult.type.conformsTo(tgtType) -> objectGraph.cast(exprResult, tgtType)
+            else -> {
+                issueWarn(expression, "Cannot cast a value of type '${exprResult.type.qualifiedTypeName.value}' to '${tgtType.qualifiedTypeName.value}', using value \$nothing")
+                objectGraph.nothing()
+            }
+        }
     }
 
     private inline fun evaluateTypeTestInternal(

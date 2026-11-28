@@ -312,9 +312,9 @@ class test_ExpressionsInterpreter_ByReflection {
 
         val expectedIssues = listOf(
             LanguageIssue(
-                LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
                 null,
-                "In getFromListWithIndex argument index '4' out of range, in the expression 'propList[4]'"
+                "In getFromListWithIndex argument index '4' out of range, using value \$nothing, in the expression 'propList[4]'"
             )
         )
         test_fail(tm, self, "ns.TestObj", "propList[4]", Unit, expectedIssues)

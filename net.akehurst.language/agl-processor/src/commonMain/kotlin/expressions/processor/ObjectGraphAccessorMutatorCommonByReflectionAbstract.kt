@@ -413,10 +413,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             is List<*> -> {
                 val el = self.getOrNull(index.toInt())
                 when (el) {
-                    null -> {
-                        issueError(null, "In getFromListWithIndex argument index '$index' out of range")
-                        nothing()
-                    }
+                    null -> issueWarningReturnNothing(null, "In getFromListWithIndex argument index '$index' out of range, using value \$nothing") // EP12: out of domain
 
                     else -> toTypedObject(el, StdLibDefault.AnyType)
                 }

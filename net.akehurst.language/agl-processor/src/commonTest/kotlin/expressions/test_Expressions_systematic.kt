@@ -391,9 +391,9 @@ class test_Expressions_systematic {
     }
 
     @Test
-    fun eval_index_out_of_range_is_nothing_with_error() = runTest {
-        assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[2]")
-        assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[-1]")
+    fun eval_index_out_of_range_is_nothing_with_warning() = runTest {
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "aList[2]")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "aList[-1]")
     }
 
     @Test
@@ -448,8 +448,8 @@ class test_Expressions_systematic {
 
     @Test
     fun ep3_A2_integer_division_by_zero() = runTest {
-        assertNothingWithIssue(LanguageIssueKind.ERROR, "num / 0")
-        assertNothingWithIssue(LanguageIssueKind.ERROR, "num % 0")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "num / 0")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "num % 0")
     }
 
     @Test
@@ -589,9 +589,9 @@ class test_Expressions_systematic {
         assertValue("abc", "'abc' - ''")
         assertValue("", "'abc' - 'abc'")
         assertValue("ab", "str - 'c'")
-        assertValue(Unit, "'abc' - 'x'")
-        assertValue(Unit, "'abc' - 'a'")
-        assertValue(Unit, "'' - 'a'")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "'abc' - 'x'")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "'abc' - 'a'")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "'' - 'a'")
         assertValue(Unit, "'abc' - \$nothing")
         // the exact inverse of +
         assertValue(true, "('ab' + 'cd') - 'cd' == 'ab'")
@@ -601,5 +601,16 @@ class test_Expressions_systematic {
     @Test
     fun ep10_type_of_string_minus() {
         assertEquals(StdLibDefault.String, typeOf("str - 'c'"))
+    }
+
+    // ---------------- EP12: type errors give an error, out-of-domain values a warning, both $nothing ----------------
+
+    @Test
+    fun ep12_cast_checks_the_type() = runTest {
+        assertValue("b1", "(aList[1] as B).prop1")
+        assertValue("a1", "(aList[0] as A).prop1")
+        assertValue(Unit, "\$nothing as A")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "aList[0] as B")
+        assertNothingWithIssue(LanguageIssueKind.WARNING, "num as String")
     }
 }

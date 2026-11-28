@@ -53,11 +53,12 @@ class test_AsmTransform_evaluationIssueLocation {
     }
 
     @Test
-    fun index_out_of_range__error_at_transformed_node() {
+    fun index_out_of_range__warning_at_transformed_node() {
+        // index out of range is an out-of-domain value: $nothing with a warning (EP12)
         val issues = issuesFor("  item: X() { n := child[7] }", "a bob 12")
         assertEquals(1, issues.size, issues.joinToString("\n"))
         val iss = issues[0]
-        assertEquals(LanguageIssueKind.ERROR, iss.kind)
+        assertEquals(LanguageIssueKind.WARNING, iss.kind)
         assertTrue(iss.message.contains("in the expression 'X() { n := child[7] }'"), iss.message)
         assertTrue(iss.message.contains("grammar rule 'item'"), iss.message)
         val loc = assertNotNull(iss.location, iss.toString())

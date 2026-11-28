@@ -57,12 +57,17 @@ For Kotlin objects use `ObjectGraphAccessorMutatorByReflection(typesDomain, issu
 | `{ x -> expr }` | lambda, e.g. for `map` and `filter` |
 | `{ x, acc -> expr }` | lambda with two parameters, for `foldRight` |
 | `with(e) expr` | evaluate `expr` with `e` as the current object |
-| `e as T`, `e is T` | cast, type test |
+| `e as T`, `e is T` | cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `$nothing as T` is `$nothing` |
 | `T() { p := e ... }` | create an object of type `T` and set its properties |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
 | `{ x := e ... expr }` | block with local variables |
 | `$nothing` | no value |
 | `e.$type` | the runtime type of `e`, see [Reflection](#reflection) |
+
+When an expression has no value it is `$nothing`. If the operation is not defined for the types of its operands
+(e.g. `1 and true`, an unknown type name, a non-Boolean condition) that is an error;
+if the operation is defined for the types but not for the given value (e.g. `x / 0`, an index out of range, a failed `as`,
+`'abc' - 'x'`) that is a warning.
 
 A property that is not set reads as `$nothing` if it is nullable, and as an empty collection if its type is a collection
 (`List`, `Set`, `OrderedSet`, `Map`), e.g. a metamodel property of multiplicity 0..* that the sentence gives no elements for
