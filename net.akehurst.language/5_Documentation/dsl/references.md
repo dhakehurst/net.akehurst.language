@@ -92,7 +92,7 @@ These are written inside a `scope` block, on an `identify` line, or (`import-int
 
 | Syntax | Meaning |
 |---|---|
-| `import forall nav members-of ref` | for each `nav`, the members of the scope that `ref` refers to are visible here |
+| `import forall nav members-of ref` | for each `nav`, the members of the scope that `ref` refers to are visible here. `ref` may also give a contained element, also an unnamed one (its anonymous scope is used, e.g. the unnamed filter package of a KerML filtered import; see `test_ReferenceResolverSimple_importFromUnnamed.kt`) |
 | `import forall nav element ref` | for each `nav`, only the object that `ref` refers to is visible here |
 | `import forall nav of-type T ...`, `inherit forall nav of-type T ...` | as above, only for the elements of `nav` that are of type `T` (or a subtype); `of-type A\|B` (or a type-group): of any of the types |
 | `import members-of ref`, `inherit members-of ref` | without `forall`: the same as `forall $self` (`ref` is evaluated on the object that owns the scope) |
