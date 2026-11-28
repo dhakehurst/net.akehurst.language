@@ -101,6 +101,156 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
     """.trimIndent()
 
     override val typesString: String = """
+        namespace net.akehurst.language.reference.api
+          import net.akehurst.language.base.api
+          import std
+          import net.akehurst.language.expressions.api
+          enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, INHERIT }
+          interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsForNamespace> {
+            
+          }
+          interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
+            
+          }
+          interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
+            cmp val str typeGroups:Map<SimpleName, TypeGroup>
+            cmp val str globalPrefix:String?
+            cmp var str references:List<ReferenceDefinition>
+            cmp var str scopeDefinition:Map<PossiblyQualifiedName, ScopeDefinition>
+          }
+          interface Identifiable : Formatable {
+            cmp val str typeName:PossiblyQualifiedName
+            cmp val str identifiedBy:Expression
+            cmp val str identifiedByAlternatives:List<Expression>
+            cmp val str visibility:Expression?
+            cmp val str aliasFor:NavigationExpression?
+          }
+          interface ReferenceDefinition : Formatable {
+            cmp val str inTypeName:PossiblyQualifiedName
+            cmp var str referenceExpressionList:List<ReferenceExpression>
+          }
+          interface ReferenceExpression : Formatable {
+            
+          }
+          interface ReferenceExpressionCollection : ReferenceExpression {
+            cmp val str expression:Expression
+            ref val str ofType:List<PossiblyQualifiedName>
+            cmp val str condition:Expression?
+            cmp var str referenceExpressionList:List<ReferenceExpression>
+          }
+          interface ReferenceExpressionProperty : ReferenceExpression {
+            cmp val str fromNavigation:NavigationExpression?
+            cmp val str fromElseNavigation:NavigationExpression?
+            cmp val str fromInherited:Boolean
+            cmp val str referringPropertyNavigation:NavigationExpression
+            ref val str refersToTypeName:List<PossiblyQualifiedName>
+            cmp val str condition:Expression?
+            cmp val str whenOptionIndex:Integer
+          }
+          interface ScopeDefinition : Formatable {
+            cmp val str scopeForTypeName:PossiblyQualifiedName
+            cmp var str identifiables:List<Identifiable>
+            cmp var str scopeImports:List<ScopeImport>
+          }
+          interface ScopeImport : Formatable {
+            cmp val str kind:ScopeImportKind
+            cmp val str elements:Expression
+            ref val str ofType:List<PossiblyQualifiedName>
+            cmp val str target:NavigationExpression
+            cmp val str recursive:Expression?
+            cmp val str visibility:Expression?
+            cmp val str condition:Expression?
+            cmp val str named:List<String>?
+            cmp val str intoScope:Boolean
+            cmp val str byPosition:Boolean
+          }
+          interface TypeGroup {
+            cmp val str name:SimpleName
+            cmp val str typeNames:List<PossiblyQualifiedName>
+          }
+        namespace net.akehurst.language.reference.asm
+          import net.akehurst.language.reference.api
+          import std
+          import net.akehurst.language.base.api
+          import net.akehurst.language.expressions.api
+          import net.akehurst.language.base.asm
+          data CrossReferenceDomainDefault : CrossReferenceDomain, DomainAbstract<CrossReferenceNamespace, DeclarationsForNamespace> {
+            constructor(name: SimpleName, options: OptionHolder, namespace: List)
+            cmp val str name: SimpleName
+          }
+          data CrossReferenceNamespaceDefault : CrossReferenceNamespace, NamespaceAbstract<DeclarationsForNamespace> {
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            cmp val str qualifiedName: QualifiedName
+          }
+          data DeclarationsForNamespaceDefault : DeclarationsForNamespace, DefinitionAbstract<DeclarationsForNamespace> {
+            constructor(namespace: CrossReferenceNamespace, options: OptionHolder)
+            cmp val str name: SimpleName
+            ref val str namespace: CrossReferenceNamespace
+            cmp val str options: OptionHolder
+            cmp var str references: List<ReferenceDefinition>
+            cmp var str scopeDefinition: Map<PossiblyQualifiedName, ScopeDefinition>
+            cmp val str typeGroups: Map<SimpleName, TypeGroup>
+            cmp var str globalPrefix: String?
+          }
+          data IdentifiableDefault : Identifiable {
+            constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List)
+            cmp val str aliasFor: NavigationExpression?
+            cmp val str identifiedBy: Expression
+            cmp val str identifiedByAlternatives: List<Expression>
+            cmp val str typeName: PossiblyQualifiedName
+            cmp val str visibility: Expression?
+          }
+          data ReferenceDefinitionDefault : ReferenceDefinition {
+            constructor(inTypeName: PossiblyQualifiedName, referenceExpressionList: List)
+            cmp val str inTypeName: PossiblyQualifiedName
+            cmp var str referenceExpressionList: List<ReferenceExpression>
+          }
+          data ReferenceExpressionAbstract : ReferenceExpression {
+            constructor()
+          }
+          data ReferenceExpressionCollectionDefault : ReferenceExpressionAbstract, ReferenceExpressionCollection {
+            constructor(expression: Expression, ofTypeAsWritten: List, referenceExpressionList: List, condition: Expression)
+            cmp val str condition: Expression?
+            cmp val str expression: Expression
+            ref val str ofType: List<PossiblyQualifiedName>
+            cmp var str referenceExpressionList: List<ReferenceExpressionAbstract>
+          }
+          data ReferenceExpressionPropertyDefault : ReferenceExpressionAbstract, ReferenceExpressionProperty {
+            constructor(referringPropertyNavigation: NavigationExpression, refersToTypeNameAsWritten: List, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer)
+            cmp val str whenOptionIndex: Integer
+            cmp val str fromInherited: Boolean
+            cmp val str condition: Expression?
+            cmp val str fromNavigation: NavigationExpression?
+            cmp val str fromElseNavigation: NavigationExpression?
+            cmp val str referringPropertyNavigation: NavigationExpression
+            ref var str refersToTypeName: List<PossiblyQualifiedName>
+            cmp val str refersToTypeNameAsWritten: List<PossiblyQualifiedName>
+            cmp var str refersToTypeNameExpanded: List<PossiblyQualifiedName>?
+          }
+          data ScopeDefinitionDefault : ScopeDefinition {
+            constructor(scopeForTypeName: PossiblyQualifiedName)
+            cmp var str identifiables: List<Identifiable>
+            cmp var str scopeImports: List<ScopeImport>
+            cmp val str scopeForTypeName: PossiblyQualifiedName
+          }
+          data ScopeImportDefault : ScopeImport {
+            constructor(kind: ScopeImportKind, elements: Expression, ofTypeAsWritten: List, target: NavigationExpression, recursive: Expression, visibility: Expression, condition: Expression, named: List, intoScope: Boolean, byPosition: Boolean)
+            cmp val str kind: ScopeImportKind
+            cmp val str elements: Expression
+            ref val str ofType: List<PossiblyQualifiedName>
+            cmp val str target: NavigationExpression
+            cmp val str recursive: Expression?
+            cmp val str visibility: Expression?
+            cmp val str condition: Expression?
+            cmp val str named: List<String>?
+            cmp val str intoScope: Boolean
+            cmp val str byPosition: Boolean
+          }
+          data TypeGroupDefault : TypeGroup {
+            constructor(name: SimpleName, typeNames: List)
+            cmp val str name: SimpleName
+            cmp val str typeNames: List<PossiblyQualifiedName>
+          }
     """.trimIndent()
 
     override val kompositeString = """

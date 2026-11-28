@@ -622,7 +622,7 @@ class ReferenceResolverSimple(
                         val direct = when (si.kind) {
                             // the element is imported under the name it is imported by (e.g. an alias for it), or its own name
                             ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
-                            else -> scopeOfElement(t)?.let { localResolve(it, name, Access.OUTSIDE, visited) } ?: emptyList()
+                            else -> scopeOfAnyElement(t)?.let { localResolve(it, name, Access.OUTSIDE, visited) } ?: emptyList()
                         }
                         val nested = when {
                             recursive -> scopeOfElement(t)?.let { ts ->

@@ -104,8 +104,13 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
     """.trimIndent()
 
     override val typesString: String = """
-        namespace $NAMESPACE_NAME
-          // TODO
+        namespace net.akehurst.language.completion.api
+          import std
+          import net.akehurst.language.base.api
+          interface CompletionRule {
+            ref val str context:String?
+            ref val str forItem:String
+          }
     """.trimIndent()
 
     override val kompositeString: String = """

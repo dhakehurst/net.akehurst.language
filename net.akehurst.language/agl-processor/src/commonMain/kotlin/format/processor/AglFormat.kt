@@ -88,10 +88,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
         }
     """
 
-    override val typesString: String = """
-        namespace ${NAMESPACE_NAME}
-          // TODO
-    """.trimIndent()
+    override val typesString: String = ""
 
     override val kompositeString: String = """
         namespace ${NAMESPACE_NAME}.format.api

@@ -120,8 +120,17 @@ grammar $NAME : Base {
 
 
     override val typesString: String = """
-        namespace $NAMESPACE_NAME
-
+        namespace net.akehurst.language.m2mTransform.api
+          import std
+          import net.akehurst.language.base.api
+          interface M2mTransformDomain {
+            
+          }
+        namespace net.akehurst.language.m2mTransform.asm
+          import std
+          import net.akehurst.language.base.asm
+          import net.akehurst.language.m2mTransform.api
+          
     """.trimIndent()
 
     override val kompositeString: String = """

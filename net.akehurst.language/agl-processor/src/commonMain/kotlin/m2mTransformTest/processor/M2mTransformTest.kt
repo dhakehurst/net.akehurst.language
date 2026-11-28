@@ -75,8 +75,12 @@ namespace $NAMESPACE_NAME
     """.trimIndent()
 
     override val typesString: String = """
-        namespace $NAMESPACE_NAME
-          // TODO
+        namespace net.akehurst.language.m2mTransformTest.api
+          import std
+          import net.akehurst.language.base.api
+          interface M2mTransformTestDomain {
+            
+          }
     """.trimIndent()
 
     override val kompositeString: String = """
