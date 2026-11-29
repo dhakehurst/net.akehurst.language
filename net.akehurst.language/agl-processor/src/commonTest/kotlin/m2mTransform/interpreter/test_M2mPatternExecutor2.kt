@@ -489,7 +489,7 @@ class test_M2mPatternExecutor2 {
         val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
 
         val a = AsmStructureSimple(QualifiedName("test.A")).also {
-            it.setProperty(PropertyValueName("p1"), AsmPrimitiveSimple.stdInteger(1), 0)
+            it.setProperty(PropertyValueName("p1"), AsmPrimitiveSimple.stdInteger(1))
         }
         val input = mapOf<String, Any>(
             "a" to a,
@@ -664,7 +664,7 @@ class test_M2mPatternExecutor2 {
         val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.State"))!!.type()
         val input_pd = AsmStructureSimple("test.PartDefinition".asQualifiedName).also {
             it.semanticQualifiedPath = listOf("part-1")
-            it.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString("part-1"), 0)
+            it.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString("part-1"))
         }
         val input = mapOf<String, Any>(
             "n" to "state-1",
@@ -1211,7 +1211,7 @@ class test_M2mPatternExecutor2 {
             externalGetter = ExternalGetterAsmSimple(types, crossReferenceDomain = null, issues, LocationMapDefault())
         )
         val inputPd = AsmStructureSimple("test.PartDefinition".asQualifiedName).also {
-            it.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString("part-1"), 0)
+            it.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString("part-1"))
         }
         val input = mapOf<String, Any>("pd" to inputPd)
         val typedInput = input.entries.associate { (k, v) -> Pair(k, accessorMutator.toTypedObject(v, StdLibDefault.AnyType)) }

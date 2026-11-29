@@ -232,7 +232,6 @@ interface FunctionLib {
 }
 
 interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
-    val primitiveExecutor: PrimitiveExecutor
     val externalGetter: ExternalGetter
     val functionLib: FunctionLib
 

@@ -116,6 +116,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 this.checkOptionalsCoveredByList(grammar)
                 this.checkNullableItemInUnboundedList(grammar)
                 this.checkUnitCycles(grammar)
+                this.checkProductiveRules(grammar)
                 this.checkOptions(grammar)
                 if (this@AglGrammarSemanticAnalyser._issues.errors.isEmpty() && _analyseAmbiguities) {
                     this.checkForAmbiguities(grammar, automatonKind)
@@ -297,6 +298,71 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 )
             }
         }
+    }
+
+    /**
+     * A rule is productive when it can derive some finite string of terminals (the empty string counts).
+     * A rule that is not, e.g. a = 'x' a ; or a = b 'x' ; b = a 'y' ; can never match any text: it is almost always a mistake.
+     * (Parser error recovery also relies on every rule being productive: formal proof Part III, Lemma viable.)
+     * Leaf rules, terminals, embedded grammars and references that cannot be resolved (reported elsewhere) are taken as productive.
+     */
+    private fun checkProductiveRules(grammar: Grammar) {
+        val resolved = (runCatching { grammar.allResolvedGrammarRule.toList() }.getOrNull() ?: grammar.grammarRule).toSet()
+        // a reference in a resolved rule is resolved in this grammar (so overrides apply), other rules in their own grammar
+        fun refOf(nt: NonTerminal): GrammarRule? = when {
+            resolved.contains(nt.owningRule) -> runCatching { nt.referencedRule(grammar) }.getOrNull() ?: referencedRuleOrNull(nt)
+            else -> referencedRuleOrNull(nt)
+        }
+        // add the rules reached by qualified references (e.g. Base.A, or an overridden super rule), which are not resolved members of this grammar
+        val rules = resolved.toMutableSet()
+        val todo = ArrayDeque(resolved)
+        while (todo.isNotEmpty()) {
+            val r = todo.removeFirst()
+            if (r.isLeaf.not()) nonTerminalsOf(r.rhs).forEach { nt ->
+                refOf(nt)?.let { if (rules.add(it)) todo.addLast(it) }
+            }
+        }
+        val productive = mutableSetOf<GrammarRule>()
+        var changed = true
+        while (changed) {
+            changed = false
+            rules.forEach { r ->
+                if (productive.contains(r).not() && (r.isLeaf || isProductive(r.rhs, productive, ::refOf))) {
+                    productive.add(r)
+                    changed = true
+                }
+            }
+        }
+        grammar.grammarRule.filter { resolved.contains(it) && productive.contains(it).not() }.forEach { rule ->
+            issueWarn(
+                rule,
+                "Rule '${rule.name}' can never match any text: every way to match it needs a rule that can never finish (e.g. recursion without an option that ends it).",
+                null
+            )
+        }
+    }
+
+    private fun nonTerminalsOf(item: RuleItem): List<NonTerminal> = when (item) {
+        is NonTerminal -> listOf(item)
+        is SeparatedList -> nonTerminalsOf(item.item) + nonTerminalsOf(item.separator)
+        is ListOfItems -> nonTerminalsOf(item.item)
+        is OptionalItem -> nonTerminalsOf(item.item)
+        is Concatenation -> item.items.flatMap { nonTerminalsOf(it) }
+        is Choice -> item.alternative.flatMap { nonTerminalsOf(it) }
+        is Group -> nonTerminalsOf(item.groupedContent)
+        else -> emptyList()
+    }
+
+    private fun isProductive(item: RuleItem, productiveRules: Set<GrammarRule>, refOf: (NonTerminal) -> GrammarRule?): Boolean = when (item) {
+        is EmptyRule -> true
+        is OptionalItem -> true
+        is SeparatedList -> 0 == item.min || (isProductive(item.item, productiveRules, refOf) && (item.min < 2 || isProductive(item.separator, productiveRules, refOf)))
+        is ListOfItems -> 0 == item.min || isProductive(item.item, productiveRules, refOf)
+        is Concatenation -> item.items.all { isProductive(it, productiveRules, refOf) }
+        is Choice -> item.alternative.any { isProductive(it, productiveRules, refOf) }
+        is Group -> isProductive(item.groupedContent, productiveRules, refOf)
+        is NonTerminal -> refOf(item)?.let { productiveRules.contains(it) } ?: true
+        else -> true // terminals, embedded grammars
     }
 
     /** the non-leaf rules (of this grammar and the grammars it extends) that can match nothing, computed as a fixpoint */

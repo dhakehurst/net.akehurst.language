@@ -48,7 +48,7 @@ class test_StdLibPrimitiveExecutionsForReflectionSuspending_eval {
         suspend fun test(typesDomain: TypesDomain, self: Any, selfType: String, expression: String, expected: Any) {
             val st = typesDomain.findByQualifiedNameOrNull(selfType.asQualifiedName)?.type() ?: StdLibDefault.AnyType
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
-            val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault(), primitiveExecutor = StdLibPrimitiveExecutionsForReflection(issues))
+            val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault())
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
             val actual = interpreter.evaluateStrSuspend(EvaluationContext.ofSelf(og.typedAs(self, st)), expression)
             assertEquals(expected, og.untyped(actual))

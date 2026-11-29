@@ -69,6 +69,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return objectGraph.nothing()
     }
 
+    /**
+     * Called with each value given to a constructor argument of a created object ([createdOrExpression] is the CreateObjectExpression),
+     * and with each value set by a property assignment block ([createdOrExpression] is the object).
+     * Does nothing here; e.g. a model-to-model transform checks that a target object holds no source objects (D13).
+     */
+    protected open fun valueForCreatedObject(valueExpression: Expression, value: TypedObject, createdOrExpression: Any, propertyName: String) {}
+
     fun issueWarn(item: Any?, message: String, data: Any? = null) {
         val location = item?.let { this.locationMap[item] }
         issues.warn(location, message, data)
@@ -1090,7 +1097,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when (typeDef) {
             null -> issueErrorReturnNothing(expression, "Type not found ${expression.possiblyQualifiedTypeName}")
             is DataType, is ValueType -> {
-                val args = expression.constructorArguments.map { eval(evc, it.rhs) }
+                val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
                 val constructorArgs = constructorArgumentsFor(typeDef, expression.constructorArguments.map { it.variable.name }, args)
                 createStructureValue(expression.possiblyQualifiedTypeName, constructorArgs)
             }
@@ -1161,6 +1168,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             objectGraph.isNothing(self) -> Unit // no object was created (an error issue is given), so no properties to set
             else -> propertyAssignments.forEach {
                 val value = eval(evc, it.rhs)
+                valueForCreatedObject(it.rhs, value, self, it.variable.name)
                 setProperty(self, it.variable.name, value)
             }
         }

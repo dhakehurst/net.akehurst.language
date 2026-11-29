@@ -53,7 +53,7 @@ class test_ExecutionTrace {
 
         fun interpreter(listener: ExecutionTraceListener?): Pair<ExpressionsInterpreterOverTypedObjectCombined, EvaluationContext> {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
-            val og = ObjectGraphAccessorMutatorByReflection(tm, issues, LocationMapDefault(), primitiveExecutor = StdLibPrimitiveExecutionsForReflection(issues))
+            val og = ObjectGraphAccessorMutatorByReflection(tm, issues, LocationMapDefault())
             val st = tm.findByQualifiedNameOrNull("ns.TestObj".asQualifiedName)!!.type()
             val self = TestObj("abc", listOf("A", "B", "C"))
             return Pair(ExpressionsInterpreterOverTypedObjectCombined(og, traceListener = listener), EvaluationContext.ofSelf(og.typedAs(self, st)))

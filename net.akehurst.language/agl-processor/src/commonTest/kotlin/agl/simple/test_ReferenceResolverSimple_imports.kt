@@ -129,6 +129,23 @@ class test_ReferenceResolverSimple_imports {
     ).let { }
 
     @Test
+    fun import_one__name_starts_with_a_name_imported_by_another_import() {
+        // KerML 8.2.3.5.1: an import may use what another import of the same namespace imports (e.g. 'import Occurrences::Occurrence; import Occurrence::self;')
+        test("package P { def A { def f } } package N { import P::A import A::f use g : f }")
+    }
+
+    @Test
+    fun import_one__name_starts_with_a_name_imported_by_a_later_import() {
+        // the order of the imports does not matter
+        test("package P { def A { def f } } package N { import A::f import P::A use g : f }")
+    }
+
+    @Test
+    fun import_one__name_starts_with_a_name_imported_by_another_import__nested() {
+        test("package N { package P { def A { def f } } import P::A import A::f use g : f }")
+    }
+
+    @Test
     fun import_one__only_that_element() = test(
         "package A { def X def Y } package B { import A::X use u : X use v : Y }",
         listOf("Reference 'Y' not resolved, to type(s) [Def] in scope '/B/v'")

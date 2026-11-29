@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import net.akehurst.kotlinx.issues.api.IssueCollection
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypesDomain
@@ -321,6 +322,13 @@ interface Datastore : Transactional {
     suspend fun types() : TypesDomain
 
     suspend fun accessorMutator() : ObjectGraphAccessorMutator
+
+    /**
+     * this datastore's own mappings of its types to the objects it reads and writes (e.g. its typing of objects).
+     * Reflection and AsmSimple are not part of it: they handle any object, so they are added once, at the end,
+     * by whoever builds an accessor-mutator from it (the datastore itself, or a composition after the own mappings of all its parts).
+     */
+    suspend fun mappingPolicy(): ObjectMappingPolicy
 
     /**
      * 'accessConfiguration' selects which objects are read (e.g. a glob, or a query); it filters, it does not change their types.

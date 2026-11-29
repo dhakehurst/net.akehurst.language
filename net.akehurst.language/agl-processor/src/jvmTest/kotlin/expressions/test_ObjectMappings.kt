@@ -1,0 +1,302 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.expressions.processor.mappingtest
+
+import kotlinx.coroutines.test.runTest
+import net.akehurst.kotlinx.reflect.KotlinxReflect
+import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.expressions.processor.ExternalGetterByReflection
+import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.builder.typesDomain
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+// top level classes, so their qualified names are '<package>.<name>'
+class Item(val id: String)
+class Person(val name: String) {
+    var nick: String = ""
+    fun hello(other: String) = "hello $other from $name"
+    suspend fun helloLater(other: String) = "later $other from $name"
+}
+
+class Range(val low: Long, val high: Long)
+
+class Box(val content: String) {
+    var label: String = ""
+}
+
+/**
+ * The reflection and AsmSimple mappings (mapping redesign S3): typing by qualified class name with package rules (D3),
+ * the warning for a simple name several types have (D1), and builder bindings not applied to AsmStructures (D8).
+ */
+class test_ObjectMappings {
+
+    private companion object {
+        const val PKG = "net.akehurst.language.expressions.processor.mappingtest"
+
+        val types: TypesDomain = typesDomain("Test", true) {
+            namespace("test.a") {
+                data("Item") {
+                    propertyOf(setOf(VAL, CMP, STR), "id", "String")
+                }
+                data("Person", Person::class) {
+                    constructor_ {
+                        parameter(setOf(), "name", "String")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "name", "String")
+                    propertyOfWithBinding<Person, String>(setOf(VAL, CMP, DER), "shout", "String", accessor = { p -> p.name.uppercase() })
+                    propertyOfWithBinding<Person, String>(setOf(VAR, CMP, STR), "nick", "String",
+                        accessor = { p -> p.nick }, mutator = { p, v -> p.nick = v!! })
+                    // declared, without an execution: called by reflection
+                    methodPrimitive("hello", "String") {
+                        parameter("other", "String")
+                    }
+                }
+            }
+            namespace("test.c") {
+                // no constructor execution: the class is constructed by reflection, with the arguments in the declared order
+                data("Range", Range::class) {
+                    constructor_ {
+                        parameter(setOf(), "low", "Integer")
+                        parameter(setOf(), "high", "Integer")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "low", "Integer")
+                    propertyOf(setOf(VAL, CMP, STR), "high", "Integer")
+                }
+                // only suspend bindings
+                data("Box") {
+                    constructor_ {
+                        parameter(setOf(), "content", "String")
+                        executionSuspend { args -> Box(args[0] as String) }
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "content", "String")
+                    propertyOfWithBinding<Box, String>(setOf(VAR, CMP, STR), "label", "String",
+                        accessorSuspend = { b -> b.label }, mutatorSuspend = { b, v -> b.label = v!! })
+                    methodPrimitive("describe", "String") {
+                        executionSuspend { self, _ -> "box of " + (self as Box).content }
+                    }
+                }
+            }
+            namespace("test.b") {
+                data("Item") {
+                    propertyOf(setOf(VAL, CMP, STR), "id", "String")
+                }
+            }
+        }
+    }
+
+    private val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+    private fun str(og: ObjectGraphAccessorMutatorByReflection, v: String) = og.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, v)
+
+    private fun ogWithRules(vararg rules: Pair<String, String>) =
+        ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault(), ExternalGetterByReflection(types, issues, rules.toList()))
+
+    // --- D1 ---
+
+    @Test
+    fun typeFor_simpleNameOfSeveralTypes_warnsAndUsesFirst() {
+        val og = ogWithRules()
+        assertEquals(QualifiedName("test.a.Item"), og.typeFor(Item("i"), StdLibDefault.AnyType).qualifiedTypeName)
+        assertTrue(issues.warnings.any { it.message.contains("which several types have (test.a.Item, test.b.Item)") }, issues.toString())
+    }
+
+    // --- D3 ---
+
+    @Test
+    fun typeFor_qualifiedClassName_byPackageRule() {
+        val og = ogWithRules("test.b" to PKG)
+        assertEquals(QualifiedName("test.b.Item"), og.typeFor(Item("i"), StdLibDefault.AnyType).qualifiedTypeName)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun create_classNamedByPackageRule() {
+        // classes are found by name only if registered with kotlinx-reflect (on every platform)
+        KotlinxReflect.registerClass("$PKG.Item", Item::class)
+        val og = ogWithRules("test.b" to PKG)
+        val item = og.createStructureValue(QualifiedName("test.b.Item"), mapOf("id" to str(og, "x")))
+        assertIs<Item>(item.self)
+        assertEquals("x", og.getProperty(item, "id").self)
+        assertEquals(QualifiedName("test.b.Item"), item.type.qualifiedTypeName)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun create_noRule_noClass_givesAsmStructure() {
+        val og = ogWithRules()
+        val item = og.createStructureValue(QualifiedName("test.b.Item"), mapOf("id" to str(og, "x")))
+        assertIs<AsmStructure>(item.self)
+        assertEquals("x", og.getProperty(item, "id").self)
+    }
+
+    // --- D8 ---
+
+    @Test
+    fun simpleAsm_boundAccessor_readsStoredValue() {
+        // the accessor is for Person objects, an AsmStructure of type Person has its own stored values
+        val asm = objectGraphSimpleAsm(types, null, issues, LocationMapDefault())
+        val p = asm.createStructureValue(QualifiedName("test.a.Person"), mapOf("name" to asm.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "ann")))
+        assertIs<AsmStructure>(p.self)
+        // before S3 the accessor was called with the AsmStructure, a ClassCastException
+        assertTrue(asm.isNothing(asm.getProperty(p, "shout")))
+        // the AsmStructure has no stored value for it, reported as for any property with no value
+        assertEquals(listOf("Executing property 'shout' on 'Person' results in null, using value \$nothing."), issues.errors.map { it.message })
+    }
+
+    @Test
+    fun simpleAsm_boundMutator_setsStoredValue() {
+        val asm = objectGraphSimpleAsm(types, null, issues, LocationMapDefault())
+        val str = { v: String -> asm.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, v) }
+        val p = asm.createStructureValue(QualifiedName("test.a.Person"), mapOf("name" to str("ann")))
+        asm.setProperty(p, "nick", str("annie"))
+        assertEquals("annie", asm.getProperty(p, "nick").self)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun reflection_boundAccessor_stillUsedForKotlinObjects() {
+        val og = ogWithRules()
+        val p = og.createStructureValue(QualifiedName("test.a.Person"), mapOf("name" to str(og, "ann")))
+        assertIs<Person>(p.self)
+        assertEquals("ANN", og.getProperty(p, "shout").self)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+
+    // --- S4: creation (R16, D11) ---
+
+    private fun int(og: ObjectGraphAccessorMutatorByReflection, v: Long) = og.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, v)
+
+    @Test
+    fun create_byReflection_argumentsByName() {
+        val og = ogWithRules()
+        // given in the other order than declared
+        val r = og.createStructureValue(QualifiedName("test.c.Range"), linkedMapOf("high" to int(og, 9), "low" to int(og, 1)))
+        val range = assertIs<Range>(r.self)
+        assertEquals(1L, range.low)
+        assertEquals(9L, range.high)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun create_suspendCall_usesExecutionSuspend() = runTest {
+        val og = ogWithRules()
+        val b = og.createStructureValueSuspend(QualifiedName("test.c.Box"), mapOf("content" to str(og, "toys")))
+        assertEquals("toys", assertIs<Box>(b.self).content)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun create_syncCall_onlyExecutionSuspend_givesErrorAndNothing() {
+        val og = ogWithRules()
+        val b = og.createStructureValue(QualifiedName("test.c.Box"), mapOf("content" to str(og, "toys")))
+        assertTrue(og.isNothing(b))
+        assertEquals(
+            listOf("Constructor of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing."),
+            issues.errors.map { it.message })
+    }
+
+    // --- S4: properties (D11) ---
+
+    @Test
+    fun property_syncCalls_onlySuspendBindings_giveErrors() {
+        val og = ogWithRules()
+        val b = og.toTypedObject(Box("toys").also { it.label = "L" }, og.typeFor(Box(""), StdLibDefault.AnyType))
+        assertTrue(og.isNothing(og.getProperty(b, "label")))
+        og.setProperty(b, "label", str(og, "M"))
+        assertEquals("L", (b.self as Box).label)
+        assertEquals(
+            listOf(
+                "Property 'label' of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing.",
+                "Property 'label' of 'test.c.Box' has only a suspend binding, it cannot be set by a non-suspending call."
+            ),
+            issues.errors.map { it.message })
+    }
+
+    // --- S4: methods (call order, D11) ---
+
+    private fun person(og: ObjectGraphAccessorMutatorByReflection) = og.toTypedObject(Person("ann"), og.typeFor(Person(""), StdLibDefault.AnyType))
+
+    @Test
+    fun method_declaredWithoutExecution_calledByReflection() {
+        val og = ogWithRules()
+        assertEquals("hello bob from ann", og.executeMethod(person(og), "hello", listOf(str(og, "bob"))).self)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun method_notDeclared_calledByReflection() = runTest {
+        val og = ogWithRules()
+        assertEquals("later bob from ann", og.executeMethodSuspend(person(og), "helloLater", listOf(str(og, "bob"))).self)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun method_notDeclared_suspendFunction_syncCall_givesErrorAndNothing() {
+        val og = ogWithRules()
+        assertTrue(og.isNothing(og.executeMethod(person(og), "helloLater", listOf(str(og, "bob")))))
+        assertEquals(
+            listOf("Method 'helloLater' of 'Person' is a suspend function, it cannot be used by a non-suspending call, using value \$nothing."),
+            issues.errors.map { it.message })
+    }
+
+    @Test
+    fun method_onlyExecutionSuspend_suspendCallUsesIt_syncCallGivesError() = runTest {
+        val og = ogWithRules()
+        val b = og.toTypedObject(Box("toys"), og.typeFor(Box(""), StdLibDefault.AnyType))
+        assertEquals("box of toys", og.executeMethodSuspend(b, "describe", emptyList()).self)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+        assertTrue(og.isNothing(og.executeMethod(b, "describe", emptyList())))
+        assertEquals(
+            listOf("Method 'describe' of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing."),
+            issues.errors.map { it.message })
+    }
+
+    @Test
+    fun method_onAsmStructure_notDeclared_notCalledByReflection() {
+        val asm = objectGraphSimpleAsm(types, null, issues, LocationMapDefault())
+        val p = asm.createStructureValue(QualifiedName("test.a.Person"), mapOf("name" to asm.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "ann")))
+        // AsmStructureSimple has a Kotlin member 'getProperty', it is not a method of the type
+        assertTrue(asm.isNothing(asm.executeMethod(p, "getProperty", listOf(asm.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "name")))))
+        assertTrue(issues.warnings.any { it.message.contains("Method 'getProperty' not found") }, issues.toString())
+    }
+
+    // --- S5: std properties and methods come from the std type bindings, there is no PrimitiveExecutor ---
+
+    @Test
+    fun std_propertiesAndMethods_withoutPrimitiveExecutor() = runTest {
+        val og = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
+        val list = og.toTypedObject(listOf("a", "b"), og.typeFor(listOf("a"), StdLibDefault.AnyType))
+        assertEquals(2L, og.getProperty(list, "size").self)
+        assertEquals("a", og.getProperty(list, "first").self)
+        assertEquals("ab", og.getProperty(list, "join").self)
+        assertEquals("b", og.executeMethod(list, "get", listOf(int(og, 1))).self)
+        assertEquals("b", og.executeMethodSuspend(list, "get", listOf(int(og, 1))).self)
+        assertEquals(true, og.executeMethod(list, "contains", listOf(str(og, "a"))).self)
+        assertEquals(42L, og.executeMethod(str(og, "42"), "toInteger", emptyList()).self)
+        assertTrue(issues.all.isEmpty(), issues.toString())
+    }
+}
