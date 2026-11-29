@@ -41,6 +41,15 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.objectgraph.api.ExternalGetter
 import net.akehurst.language.objectgraph.api.Mapped
 import net.akehurst.language.objectgraph.api.ObjectMapping
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
+import net.akehurst.language.types.api.AssociationEnd
+import net.akehurst.language.types.api.TypesAssociation
+import net.akehurst.language.reference.api.CrossReferenceDomain
+import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
+import net.akehurst.language.api.syntaxAnalyser.LocationMap
+import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.agl.simple.SemanticAnalyserSimple
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclaration
@@ -306,15 +315,54 @@ class ExternalGetterMapping(
 
     override suspend fun setPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> =
         Mapped.Handled(externalGetter.setPropertySuspend(obj, propertyName, isReference, value))
+
+    // the ExternalGetter holds the links (as before S6)
+    override fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.Handled(externalGetter.getLinkEnd(association, end, obj))
+    override suspend fun getLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.Handled(externalGetter.getLinkEndSuspend(association, end, obj))
+    override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.Handled(externalGetter.setLinkEnd(association, end, obj, value))
+    override suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> =
+        Mapped.Handled(externalGetter.setLinkEndSuspend(association, end, obj, value))
 }
+
+/**
+ * The policy of an accessor-mutator made with an [externalGetter] (as before S6):
+ * the ExternalGetter, then reflection for method calls on Kotlin objects (the ExternalGetter handles every other request).
+ */
+fun ObjectMappingPolicy.Companion.ofExternalGetter(typesDomain: TypesDomain, issues: IssueHolder, externalGetter: ExternalGetter): ObjectMappingPolicy =
+    ObjectMappingPolicy(listOf(ExternalGetterMapping(externalGetter), ReflectionMapping(typesDomain, issues)))
+
+/**
+ * AsmStructures only (D9 default for the analysers, asm_builder and FormatterOverAsmSimple, R24): every structure created is an AsmStructure,
+ * given the identity found with [crossReferenceDomain] (if any); std values are Kotlin values (R25).
+ */
+fun ObjectMappingPolicy.Companion.asmSimple(typesDomain: TypesDomain, crossReferenceDomain: CrossReferenceDomain?, issues: IssueHolder, locationMap: LocationMap): ObjectMappingPolicy =
+    ObjectMappingPolicy(listOf(AsmSimpleMapping(typesDomain, crossReferenceDomain, issues, locationMap)))
+
+/**
+ * Kotlin objects by reflection, with AsmStructures for types that have no class (D9 default for formatters over Kotlin objects,
+ * completion, generators and m2m targets); [packageRules] as for [ReflectionMapping] (D3).
+ */
+fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, issues: IssueHolder, packageRules: List<Pair<String, String>> = emptyList()): ObjectMappingPolicy =
+    ObjectMappingPolicy(listOf(ReflectionMapping(typesDomain, issues, packageRules), AsmSimpleMapping(typesDomain)))
 
 /**
  * Objects that are AsmStructures (D8, R23): their type by name, their stored property values, and new AsmStructures.
  * [create] always handles, so it is the last mapping asked to create a structure.
  */
 class AsmSimpleMapping(
-    val typesDomain: TypesDomain
+    val typesDomain: TypesDomain,
+    /** if given, a created AsmStructure is given the identity (semanticQualifiedPath) its identifying expression gives in the root scope */
+    val crossReferenceDomain: CrossReferenceDomain? = null,
+    val issues: IssueHolder = IssueHolder(LanguageProcessorPhase.INTERPRET),
+    val locationMap: LocationMap = LocationMapDefault()
 ) : ObjectMapping {
+
+    // evaluates identifying expressions, over AsmStructures without identities
+    private val _interpreter by lazy {
+        ExpressionsInterpreterOverTypedObjectCombined(
+            ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, ObjectMappingPolicy(listOf(AsmSimpleMapping(typesDomain, null, issues, locationMap))))
+        )
+    }
 
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> {
         val td = when (obj) {
@@ -327,8 +375,22 @@ class AsmSimpleMapping(
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val obj = AsmStructureSimple(typeDef.qualifiedName)
+        val objType = typeDef.type()
         constructorArgs.forEach { (k, v) ->
-            obj.setProperty(PropertyValueName(k), v)
+            // a constructor argument for a reference property is stored as a reference (as setProperty does),
+            // when the referred object has a semantic identity
+            val isReference = objType.allResolvedProperty[PropertyName(k)]?.isReference ?: false
+            val value = when {
+                isReference && v is AsmStructure -> v.semanticQualifiedPath?.joinToString(separator = ".")?.let { AsmReferenceSimple(it, v) } ?: v
+                else -> v
+            }
+            obj.setProperty(PropertyValueName(k), value)
+        }
+        crossReferenceDomain?.let {
+            val id = SemanticAnalyserSimple.identifyingValueInFor(_interpreter, it, CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME, obj)
+            when (id) {
+                is String -> obj.semanticQualifiedPath = listOf(id) //TODO: list of string returned from identifyingValueInFor
+            }
         }
         return Mapped.Handled(obj)
     }
@@ -383,8 +445,8 @@ class ReflectionMapping(
     val issues: IssueHolder,
     /** pairs of (types namespace, Kotlin package): the classes of the types in a namespace are in the package (D3) */
     val packageRules: List<Pair<String, String>> = emptyList(),
-    /** reports [message] as an error and gives the \$nothing value; without an accessor-mutator the value is null */
-    private val nothingWithError: (message: String) -> Any? = { message -> issues.error(null, message); null }
+    /** reports [message] as an error and gives the \$nothing value (Unit, as the accessor-mutator types it) */
+    private val nothingWithError: (message: String) -> Any? = { message -> issues.error(null, message); Unit }
 ) : ObjectMapping {
 
     /**

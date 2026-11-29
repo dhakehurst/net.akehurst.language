@@ -26,7 +26,9 @@ import net.akehurst.language.asm.api.AsmValue
 import net.akehurst.language.asm.simple.AsmSimple
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.base.api.QualifiedName
-import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
+import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+import net.akehurst.language.expressions.processor.asmSimple
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.TypesDomain
@@ -52,12 +54,19 @@ import net.akehurst.language.types.api.TypesDomain
 class SyntaxAnalyserSimple(
     typesDomain: TypesDomain,
     asmTransformDomain: AsmTransformDomain,
-    relevantTrRuleSet: QualifiedName
+    relevantTrRuleSet: QualifiedName,
+    /** how the objects are made and accessed; null for the default, AsmStructures only (D9) */
+    mappingPolicy: ObjectMappingPolicy? = null
 ) : SyntaxAnalyserFromAsmTransformAbstract<Asm, Any>(
     typesDomain,
     asmTransformDomain,
     relevantTrRuleSet,
-    objectGraphSimpleAsm(typesDomain, null, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS), LocationMapDefault())
+    IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS).let { issues ->
+        ObjectGraphAccessorMutatorByReflection(
+            typesDomain, issues, LocationMapDefault(),
+            mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, issues, LocationMapDefault())
+        )
+    }
     //ObjectGraphAccessorMutatorAsmSimple(typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS),LocationMapDefault()) //TODO: what locationMap to use here
 ) {
 

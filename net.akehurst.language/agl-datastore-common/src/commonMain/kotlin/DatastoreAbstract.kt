@@ -19,17 +19,18 @@ import net.akehurst.datastore.api.TransactionState
 import net.akehurst.kotlinx.secure.storage.SecretSourceRegistry
 import net.akehurst.kotlinx.secure.storage.SecretSourceRegistryDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
-import net.akehurst.language.expressions.processor.ExternalGetterByReflection
+import net.akehurst.language.expressions.processor.reflection
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.types.api.TypesDomain
 
 /**
  * Base class for Datastore implementations.
  *
- * It creates the types and the accessor-mutator once, and returns the same instances from every call of
- * types() and accessorMutator(). A composition relies on this: the objects a datastore emits must be typed
+ * It creates the types, the mapping policy and the accessor-mutator once, and returns the same instances from every call of
+ * types(), mappingPolicy() and accessorMutator(). A composition relies on this: the objects a datastore emits must be typed
  * against the same TypeDefinitions that the composition merges.
  *
  * It also keeps the open/closed state: read and write fail unless the datastore is open.
@@ -67,27 +68,31 @@ abstract class DatastoreAbstract(
 
     private val _mutex = Mutex()
     private var _types: TypesDomain? = null
+    private var _mappingPolicy: ObjectMappingPolicy? = null
     private var _accessorMutator: ObjectGraphAccessorMutator? = null
 
     /** creates this datastore's types. Called once. Suspending, so that e.g. a schema can be fetched from a remote tool. */
     protected abstract suspend fun createTypes(): TypesDomain
 
     /**
-     * creates this datastore's accessor-mutator over its types. Called once.
-     * If this datastore is a DatastoreObjectTyping, it is asked for the type of each object before its class is used.
+     * creates this datastore's own mappings (see Datastore.mappingPolicy). Called once.
+     * By default: if this datastore is a DatastoreObjectTyping, its typing; else none.
+     * Reflection and AsmSimple are not part of it: they are added at the end by createAccessorMutator, or by a composition after all its parts.
      */
-    protected open suspend fun createAccessorMutator(types: TypesDomain): ObjectGraphAccessorMutator {
-        val byReflection = ExternalGetterByReflection(types, accessorMutatorIssues)
-        return ObjectGraphAccessorMutatorByReflection(
+    protected open suspend fun createMappingPolicy(types: TypesDomain): ObjectMappingPolicy = ObjectMappingPolicy(
+        listOfNotNull((this as? DatastoreObjectTyping)?.let { TypingMapping(types, it) })
+    )
+
+    /**
+     * creates this datastore's accessor-mutator over its types: its [mappingPolicy], then reflection, then AsmSimple. Called once.
+     */
+    protected open suspend fun createAccessorMutator(types: TypesDomain, mappingPolicy: ObjectMappingPolicy): ObjectGraphAccessorMutator =
+        ObjectGraphAccessorMutatorByReflection(
             typesDomain = types,
             issues = accessorMutatorIssues,
             locationMap = LocationMapDefault(),
-            externalGetter = when (this) {
-                is DatastoreObjectTyping -> ExternalGetterWithObjectTyping(types, listOf(this), byReflection)
-                else -> byReflection
-            },
+            mappingPolicy = ObjectMappingPolicy(mappingPolicy.mappings + ObjectMappingPolicy.reflection(types, accessorMutatorIssues).mappings),
         )
-    }
 
     private var _isOpen = false
 
@@ -260,9 +265,15 @@ abstract class DatastoreAbstract(
     final override suspend fun types(): TypesDomain =
         _types ?: _mutex.withLock { _types ?: createTypes().also { _types = it } }
 
+    final override suspend fun mappingPolicy(): ObjectMappingPolicy =
+        _mappingPolicy ?: types().let { types ->
+            _mutex.withLock { _mappingPolicy ?: createMappingPolicy(types).also { _mappingPolicy = it } }
+        }
+
     final override suspend fun accessorMutator(): ObjectGraphAccessorMutator =
         _accessorMutator ?: types().let { types ->
-            _mutex.withLock { _accessorMutator ?: createAccessorMutator(types).also { _accessorMutator = it } }
+            val policy = mappingPolicy()
+            _mutex.withLock { _accessorMutator ?: createAccessorMutator(types, policy).also { _accessorMutator = it } }
         }
 
 }

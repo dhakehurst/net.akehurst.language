@@ -29,7 +29,6 @@ import net.akehurst.datastore.api.DatastoreConfiguration
 import net.akehurst.datastore.api.DatastoreConnection
 import net.akehurst.datastore.api.DatastoreConnectionEnd
 import net.akehurst.datastore.api.DatastoreIdentity
-import net.akehurst.datastore.api.DatastoreObjectTyping
 import net.akehurst.datastore.api.DatastoreProviderSchema
 import net.akehurst.datastore.api.DatastoreProviderIdentity
 import net.akehurst.datastore.api.DatastoreProviderRegistry
@@ -44,13 +43,14 @@ import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asQualifiedName
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
-import net.akehurst.language.expressions.processor.ExternalGetterByReflection
+import net.akehurst.language.expressions.processor.reflection
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.datastore.api.DataItemIssueLocation
 import net.akehurst.kotlinx.issues.api.IssueCollection
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.TypesDomain
@@ -236,12 +236,8 @@ class DatastoreCompositionDefault(
             typesDomain = types,
             issues = issues,
             locationMap = LocationMapDefault(),
-            // parts that decide the types of their objects (e.g. one class used by several types) are asked first
-            externalGetter = ExternalGetterWithObjectTyping(
-                types,
-                datastore.values.filterIsInstance<DatastoreObjectTyping>(),
-                ExternalGetterByReflection(types, issues)
-            ),
+            // the own mappings of each part (e.g. a typing), in part order, then reflection and AsmSimple over the composed types
+            mappingPolicy = ObjectMappingPolicy(datastore.values.flatMap { it.mappingPolicy().mappings } + ObjectMappingPolicy.reflection(types, issues).mappings),
         )
     }
 
