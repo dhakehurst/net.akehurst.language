@@ -113,108 +113,18 @@ class CompletionProviderSimple(
     /**
      * the items of [sentenceContext] that can be referred to at the end of [spine].
      * Uses the grammar walk of [provideReferencesForSpine] when there is a [transformRuleSet],
-     * otherwise the properties of the type of the rule of the spine ([provideForType]).
+     * otherwise none: without the rules it is not known which property a child gives a value to (PI-Q4).
      */
     private fun provideReferredFor(spine: Spine, sentenceContext: SentenceContext): List<CompletionItem> {
         val trs = transformRuleSet
         return when {
             null != trs -> provideReferencesForSpine(spine, sentenceContext, trs, typesDomain, crossReferenceDomain).values.flatten()
-            else -> {
-                val firstSpineNode = spine.elements.firstOrNull()
-                val type = firstSpineNode?.let { typeFor(it.rule) }
-                when {
-                    null == firstSpineNode || null == type -> emptyList()
-                    else -> provideForType(type, firstSpineNode, sentenceContext)
-                }
-            }
+            else -> emptyList()
         }
     }
 
     fun typeFor(rule: GrammarRule): TypeInstance? = targetNamespace.findTypeForRule(rule.name)
 
-
-    private fun provideForType(type: TypeInstance, firstSpineNode: SpineNode, sentenceContext: SentenceContext): List<CompletionItem> {
-        try {
-            //TODO(PI-Q1): was the property with index nextChildNumber (PropertyDeclaration.index removed); the i-th property is not the same, as not every child gives a property
-            val prop = type.resolvedDefinition.property.getOrNull(firstSpineNode.nextChildNumber)
-            //TODO: lists ?
-            return when (prop) {
-                null -> emptyList()
-                else -> {
-                    var strProps: Set<PropertyDeclaration> = setOf(prop)
-                    // properties already looked at, so that a type whose first property is (or leads back to) itself does not loop for ever
-                    var visited: Set<PropertyDeclaration> = strProps
-                    while (strProps.isNotEmpty() && strProps.all { it.typeInstance != StdLibDefault.String }) {
-                        val next = strProps.filter { it.typeInstance == StdLibDefault.String }.toSet() +
-                                strProps.filter { it.typeInstance != StdLibDefault.String }.flatMap { prp ->
-                                    val type = prp.typeInstance
-                                    val td = type.resolvedDefinition
-                                    when (td) {
-                                        is CollectionType -> firstPropertyOf(type.typeArguments[0].type)
-                                        is StructuredType -> firstPropertyOf(type)
-                                        else -> emptyList()
-                                    }
-                                }.toSet()
-                        strProps = next - visited
-                        visited = visited + next
-                    }
-                    strProps.flatMap { prp ->
-                        val refTypeNames = crossReferenceDomain.referenceForProperty(prp.owner.qualifiedName, prp.name.value)
-                        val refTypes = refTypeNames.mapNotNull { typesDomain.findByQualifiedNameOrNull(it) }
-                        val items = refTypes.flatMap { refType ->
-                            sentenceContext.findItemsConformingTo {
-                                val itemType = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(it) ?: StdLibDefault.NothingType.resolvedDefinition
-                                itemType.conformsTo(refType)
-                            }
-                        }
-                        items.map {
-                            CompletionItem(CompletionItemKind.REFERRED, it.qualifiedTypeName.last.value, it.referableName)
-                        }
-                    }
-                }
-            }
-        } catch (t: Throwable) {
-            t.printStackTrace()
-            return emptyList()
-        }
-    }
-/*
-    private fun provideForType1(type: TypeInstance, firstSpineNode: SpineNode, context: SentenceContext): List<CompletionItem> {
-        val prop = type.resolvedDeclaration.getOwnedPropertyByIndexOrNull(firstSpineNode.nextChildNumber)
-        //TODO: lists ?
-        return when (prop) {
-            null -> emptyList()
-            else -> {
-                val firstTangibles = firstSpineNode.expectedNextLeafNonTerminalOrTerminal
-                val compItems = firstTangibles.mapNotNull { ti ->
-                    val ni2 = when {
-                        ti.owningRule.isLeaf -> NonTerminalDefault(GrammarReferenceDefault(targetGrammar.namespace, targetGrammar.name), ti.owningRule.name)
-                        else -> ti
-                    }
-                    val tiType = StdLibDefault.String.resolvedDeclaration
-                    val pn = grammar2TypeModel.propertyNameFor(targetGrammar, ni2, tiType)
-                    val refTypeNames = crossReferenceModel.referenceForProperty(prop.typeInstance.qualifiedTypeName, pn.value)
-                    val refTypes = refTypeNames.mapNotNull { typeModel.findByQualifiedNameOrNull(it) }
-                    val items = refTypes.flatMap { refType ->
-                        context.findItemsConformingTo {
-                            val itemType = typeModel.findFirstDefinitionByPossiblyQualifiedNameOrNull(it) ?: StdLibDefault.NothingType.resolvedDeclaration
-                            itemType.conformsTo(refType)
-                        }
-                    }
-                    items.map {
-                        CompletionItem(CompletionItemKind.REFERRED, it.qualifiedTypeName.last.value, it.referableName)
-                    }
-                }
-                compItems.flatten()
-            }
-        }
-    }
-*/
-    private fun firstPropertyOf(type: TypeInstance): List<PropertyDeclaration> {
-        val typesClosure = setOf(type).transitiveClosure { it.resolvedDefinition.subtypes.toSet() }
-        // the first property of each type (resolved properties had no index, so this is what the index-based choice gave)
-        return typesClosure.mapNotNull { it.allResolvedProperty.values.firstOrNull() }
-    }
 
     /*
         private fun provideForTerminal(item: Terminal, desiredDepth: Int, context: ContextAsmSimple?): List<CompletionItem> {
