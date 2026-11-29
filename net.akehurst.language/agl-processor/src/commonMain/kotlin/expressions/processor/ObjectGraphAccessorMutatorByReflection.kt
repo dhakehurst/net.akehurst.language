@@ -851,10 +851,17 @@ constructor(
                     else -> when (propRes) {
                     null -> {
                         val obj = untyped(tobj)
+                        val errorsBefore = issues.errors.size
                         val value = externalPropertyAccessor(obj, propertyName) //externalGetter.getProperty(obj, propertyName)
                         value?.let { toTypedObject(value, StdLibDefault.AnyType) }
-                        // could be validly null, so only issue warning
-                            ?: issueWarningReturnNothing(null, "Executing property '$propertyName' on '${if(obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' results in null, using value \$nothing.")
+                            ?: when {
+                                // the object has the property, its value is absent
+                                hasPropertyNamed(obj, propertyName) -> nothing()
+                                // the accessor has already reported the error
+                                issues.errors.size > errorsBefore -> nothing()
+                                // EP14: neither the type nor the object has the property: a type error
+                                else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}', using value \$nothing.")
+                            }
                     }
 
                     else -> {
@@ -892,6 +899,12 @@ constructor(
                     }
             }
         }
+    }
+
+    private fun hasPropertyNamed(obj: Any, propertyName: String): Boolean = when (obj) {
+        is AsmStructure -> obj.property.containsKey(PropertyValueName(propertyName))
+        is Map<*, *> -> obj.containsKey(propertyName)
+        else -> obj.reflect().allPropertyNames.contains(propertyName)
     }
 
     /**
@@ -1043,7 +1056,7 @@ constructor(
                 val obj = untyped(tobj)
                 val arguments = args.map { untyped(it) }.toTypedArray()
                 if (obj.reflect().kclass.reflect().allMemberFunctions.none { it.name == methodName }) {
-                    return issueWarningReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.")
+                    return issueErrorReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.") // EP14: a type error
                 }
                 val value = obj.reflect().call(methodName, *arguments)
                 value?.let { toTypedObject(it, StdLibDefault.AnyType) }

@@ -857,7 +857,7 @@ open class ObjectGraphAccessorMutatorAsmSimple_old(
                 }
 
                 else -> {
-                    issues.warn(null, $$"in getProperty, property '$$propertyName' not found on object of type '$${tobj.type.typeName}', using value '$nothing'")
+                    issues.error(null, $$"in getProperty, property '$$propertyName' not found on object of type '$${tobj.type.typeName}', using value '$nothing'")
                     nothing()
                 }
             }
@@ -956,7 +956,7 @@ open class ObjectGraphAccessorMutatorAsmSimple_old(
         val methRes = tobj.type.allResolvedMethod[MethodName(methodName)]
         return when (methRes) {
             null -> {
-                issues.warn(null, $$"in executeMethod, Method '$$methodName' not found on object of type '$${tobj.type.typeName}', using value '$nothing'")
+                issues.error(null, $$"in executeMethod, Method '$$methodName' not found on object of type '$${tobj.type.typeName}', using value '$nothing'")
                 nothing()
             }
 

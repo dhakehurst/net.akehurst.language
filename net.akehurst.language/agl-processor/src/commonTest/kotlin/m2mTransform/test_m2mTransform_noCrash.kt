@@ -128,9 +128,16 @@ class test_m2mTransform_noCrash {
     }
 
     @Test
-    fun MT10_collection_property_without_value_is_no_match() = runTest {
-        // circles have no 'point' value, only the square matches
+    fun MT10_template_property_not_on_declared_type_is_error() = runTest {
+        // EP15: 'point' is a property of Square, not of Shape, so the template type must be Square (as QVT)
         val rules = "top mapping A { domain s sh:Shape { name == n  point == [ ... p:Point { number == x } ... ] } domain d l:String := n + x }"
+        val res = transform(header(rules))
+        assertTrue(res.issues.errors.any { it.message.contains("has no property 'point'") }, res.issues.toString())
+    }
+
+    @Test
+    fun MT10_collection_property_on_subtype_template_matches() = runTest {
+        val rules = "top mapping A { domain s sh:Square { name == n  point == [ ... p:Point { number == x } ... ] } domain d l:String := n + x }"
         val res = transform(header(rules))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertEquals(listOf("'s1'", "'s3'"), res.targets.map { it.untyped.asString().trim() })
