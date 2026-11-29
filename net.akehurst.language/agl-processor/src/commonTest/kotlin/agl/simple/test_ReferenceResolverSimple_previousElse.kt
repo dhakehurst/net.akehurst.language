@@ -67,7 +67,7 @@ class test_ReferenceResolverSimple_previousElse {
                 references {
                     in QualifiedName { property name refers-to Def|Feat }
                     in Chain {
-                        forall qualifiedName { property name refers-to Feat from ${'$'}previous.name else base.qualifiedName.name }
+                        forall qualifiedName { property name refers-to Feat from ${'$'}previous.name else (base as Ref).qualifiedName.name }
                     }
                 }
             """.trimIndent()
@@ -89,7 +89,7 @@ class test_ReferenceResolverSimple_previousElse {
     @Test
     fun reference_dsl_asString_has_else() {
         val asString = processor.crossReferenceDomain.asString()
-        assertTrue(asString.contains("from \$previous.name else base.qualifiedName.name"), asString)
+        assertTrue(asString.contains("from \$previous.name else (base as "), asString)
         val again = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString(asString))
         assertTrue(again.issues.errors.isEmpty(), "$asString\n${again.issues}")
         assertEquals(asString, again.processor!!.crossReferenceDomain.asString())

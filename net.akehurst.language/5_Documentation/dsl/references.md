@@ -58,9 +58,13 @@ In the ASM, a resolved reference prints as `source = &{'c' : Circle}`.
 
 There is at most one `scope T { }` block and one `in T { }` block per type in a namespace,
 and a property appears at most once in a block (use `property p when { ... }` to choose between targets); otherwise it is an error.
-A property used for a type `T` (in `identify T`, a `scope T { }` block or an `in T { }` block) must be a property of `T`, of a supertype,
-or of at least one subtype of `T`, otherwise it is an error. For example, for a grammar choice `ext = sub | sub2`, `identify Ext by id`
-is allowed when `Sub` or `Sub2` has an `id`.
+A property used for a type `T` (in `identify T`, a `scope T { }` block or an `in T { }` block), and each property after it in a navigation,
+must be a property of the type before it or of a supertype of it, otherwise it is an error (strong typing).
+A property that only some subtypes have needs a cast, e.g. `(head as Named).id`.
+The supertype made for a grammar choice has the properties that all its alternatives have, so for `ext = sub | sub2`,
+`identify Ext by id` is allowed when both `Sub` and `Sub2` have an `id`; for a union type, the property must be a property of every alternative.
+The check stops at a part that is not a property (e.g. a method call) and at the special values (`$owner`, `$container`, `$root`, `$previous`);
+those parts are checked when the expression is evaluated.
 
 Open point (RV8): `when` is written differently in the references DSL (`... when c`, `property p when { c -> ... }`),
 in expressions (`when { c -> e  else -> e }`) and in m2m (`when { }`). Whether to make these consistent is still to be decided.

@@ -92,6 +92,8 @@ grammar Mdl {
                 //content = section | parameter ;
                 dataFor("content", "Content") {
                     subtypes("Section", "Parameter")
+                    // EP22: the property all alternatives have
+                    propertyPrimitiveType("identifier", "String", false, 0)
                 }
                 //parameter = IDENTIFIER value ;
                 dataFor("parameter", "Parameter") {

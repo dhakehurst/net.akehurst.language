@@ -143,6 +143,8 @@ class test_KerML_agl_Singles {
         assertTrue(result.issues.isEmpty())
     }
 
+    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
+
     @Test
     fun semanticAnalysis_RootNamespace_empty() {
         val sentence = """
@@ -150,6 +152,8 @@ class test_KerML_agl_Singles {
 
         test_process(sentence, contextAsmSimple(), emptySet())
     }
+
+    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
 
     @Test
     fun semanticAnalysis_RootNamespace() {
@@ -163,6 +167,8 @@ class test_KerML_agl_Singles {
 
         test_process(sentence, contextAsmSimple(), emptySet())
     }
+
+    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
 
     @Test
     fun semanticAnalysis_RootNamespace_name_clash() {

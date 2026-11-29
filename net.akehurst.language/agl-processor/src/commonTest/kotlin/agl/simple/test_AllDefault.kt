@@ -598,6 +598,7 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
                     subtypes("A", "B", "C")
+                    propertyPrimitiveType("x", "String", false, 0) // EP22: the property all alternatives have
                 }
                 dataFor("A", "A") {
                     supertypes("S")
@@ -1029,6 +1030,7 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
                     subtypes("A", "B", "C")
+                    propertyPrimitiveType("x", "String", false, 0) // EP22: the property all alternatives have
                 }
                 dataFor("A", "A") {
                     supertypes("S")
@@ -1038,6 +1040,7 @@ class test_AllDefault {
                 dataFor("B", "B") {
                     supertypes("S")
                     subtypes("C", "D")
+                    propertyPrimitiveType("x", "String", false, 0) // EP22
                 }
                 dataFor("C", "C") {
                     supertypes("S", "B")
