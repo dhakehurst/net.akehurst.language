@@ -286,6 +286,25 @@ interface ParseOptions {
      */
     var interrupt: ParseInterrupt?
 
+    /**
+     * Parse error recovery (issue #20): when the sentence is not accepted, the parser repairs the input
+     * (inserts, removes or replaces one token at each failure) to find further errors.
+     * One error is reported for each repair, with the repair as a possible fix.
+     * This is the maximum number of repairs; 0 turns recovery off.
+     * No parse tree is given for a repaired sentence ([ParseResult.sppt] stays null). Not used when streaming ([streamListener]).
+     *
+     * Default value: `0` (off).
+     */
+    var errorRecoveryMaxRepairs: Int
+
+    /**
+     * Only used when [errorRecoveryMaxRepairs] > 0.
+     * A repair is taken when the parse of the repaired sentence then reads at least this many tokens after it (at least 1).
+     *
+     * Default value: `3`.
+     */
+    var errorRecoveryTokens: Int
+
     fun clone(): ParseOptions
 }
 

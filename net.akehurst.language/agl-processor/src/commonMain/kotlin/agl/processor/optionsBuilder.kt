@@ -70,6 +70,8 @@ class ParseOptionsBuilder(
     private var _streamListener = base.streamListener
     private var _streamLagWarningLimit = base.streamLagWarningLimit
     private var _interrupt = base.interrupt
+    private var _errorRecoveryMaxRepairs = base.errorRecoveryMaxRepairs
+    private var _errorRecoveryTokens = base.errorRecoveryTokens
 
     fun enabled(value: Boolean) {
         _enabled = value
@@ -125,6 +127,20 @@ class ParseOptionsBuilder(
         _interrupt = value
     }
 
+    /**
+     * parse error recovery: the maximum number of repairs, 0 = off (see [ParseOptions.errorRecoveryMaxRepairs]).
+     */
+    fun errorRecoveryMaxRepairs(value: Int) {
+        _errorRecoveryMaxRepairs = value
+    }
+
+    /**
+     * parse error recovery: tokens to read after a repair for it to be taken (see [ParseOptions.errorRecoveryTokens]).
+     */
+    fun errorRecoveryTokens(value: Int) {
+        _errorRecoveryTokens = value
+    }
+
     fun build(): ParseOptions {
         return ParseOptionsDefault(
             _enabled,
@@ -138,7 +154,9 @@ class ParseOptionsBuilder(
             _expectedAtFromAllTokenStarts,
             _streamListener,
             _streamLagWarningLimit,
-            _interrupt
+            _interrupt,
+            _errorRecoveryMaxRepairs,
+            _errorRecoveryTokens
         )
     }
 }

@@ -39,7 +39,9 @@ class test_ParseOptionsDefault {
                 override fun finished(issues: net.akehurst.language.issues.api.IssueCollection<net.akehurst.language.issues.api.LanguageIssue>) {}
                 override fun failed(issues: net.akehurst.language.issues.api.IssueCollection<net.akehurst.language.issues.api.LanguageIssue>, committedUpTo: Int) {}
             },
-            streamLagWarningLimit = 42
+            streamLagWarningLimit = 42,
+            errorRecoveryMaxRepairs = 7,
+            errorRecoveryTokens = 2
         )
         val actual = orig.clone()
         assertEquals(orig.enabled, actual.enabled)
@@ -53,5 +55,7 @@ class test_ParseOptionsDefault {
         assertEquals(orig.expectedAtFromAllTokenStarts, actual.expectedAtFromAllTokenStarts)
         assertEquals(orig.streamListener, actual.streamListener)
         assertEquals(orig.streamLagWarningLimit, actual.streamLagWarningLimit)
+        assertEquals(orig.errorRecoveryMaxRepairs, actual.errorRecoveryMaxRepairs)
+        assertEquals(orig.errorRecoveryTokens, actual.errorRecoveryTokens)
     }
 }
