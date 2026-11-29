@@ -54,325 +54,6 @@ import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
 import kotlin.time.Instant
 
-class StdLibPrimitiveExecutionsForReflection(
-    val issues: IssueHolder = IssueHolder(LanguageProcessorPhase.INTERPRET)
-) : PrimitiveExecutor {
-
-    private val _property = mutableMapOf<TypeDefinition, MutableMap<PropertyDeclaration, ((Any, PropertyDeclaration) -> Any?)>>(
-        StdLibDefault.Collection to mutableMapOf(
-            StdLibDefault.Collection.findAllPropertyOrNull(PropertyName("size"))!! to { self, prop ->
-                check(self is Collection<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.size.toLong()
-            },
-            StdLibDefault.Collection.findAllPropertyOrNull(PropertyName("isEmpty"))!! to { self, prop ->
-                check(self is Collection<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.isEmpty()
-            },
-            StdLibDefault.Collection.findAllPropertyOrNull(PropertyName("isNotEmpty"))!! to { self, prop ->
-                check(self is Collection<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.isNotEmpty()
-            },
-            StdLibDefault.Collection.findAllPropertyOrNull(PropertyName("asMap"))!! to { self, prop ->
-                check(self is Collection<*>) { "Method '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.associate {
-                    val el = when (it) {
-                        is TypedObject -> it.self
-                        else -> it
-                    }
-                    when (el) {
-                        is Pair<*, *> -> el
-                        is Map<*, *> -> when {
-                            el.containsKey("key") && el.containsKey("value") -> Pair(el["key"], el["value"])
-                            else -> error("To convert a Collection<Map> via 'asMap' there must be a 'key' and a 'value' entry")
-                        }
-
-                        else -> error("To convert a Collection via 'asMap' the elements must be either Pairs or Maps with key and value entries")
-                    }
-                }
-            },
-        ),
-        StdLibDefault.List to mutableMapOf(
-            StdLibDefault.List.findAllPropertyOrNull(PropertyName("first"))!! to { self, prop ->
-                check(self is List<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.first() as Any
-            },
-            StdLibDefault.List.findAllPropertyOrNull(PropertyName("last"))!! to { self, prop ->
-                check(self is List<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.last() as Any
-            },
-            StdLibDefault.List.findAllPropertyOrNull(PropertyName("back"))!! to { self, prop ->
-                check(self is List<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.drop(1)
-            },
-            StdLibDefault.List.findAllPropertyOrNull(PropertyName("front"))!! to { self, prop ->
-                check(self is List<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.dropLast(1)
-            },
-            StdLibDefault.List.findAllPropertyOrNull(PropertyName("join"))!! to { self, prop ->
-                check(self is List<*>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.joinToString(separator = "") {
-                    when (it) {
-                        is TypedObject -> it.self.toString()
-                        else -> it.toString()
-                    }
-                }
-            },
-        ),
-        StdLibDefault.ListSeparated to mutableMapOf(
-            StdLibDefault.ListSeparated.findAllPropertyOrNull(PropertyName("items"))!! to { self, prop ->
-                check(self is ListSeparated<*, *, *>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.items
-            },
-            StdLibDefault.ListSeparated.findAllPropertyOrNull(PropertyName("separators"))!! to { self, prop ->
-                check(self is ListSeparated<*, *, *>) { "Property '${prop.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.separators
-            },
-        )
-    )
-
-    private val _method = mutableMapOf<TypeDefinition, MutableMap<MethodDefinition, ((Any, MethodDefinition, List<*>) -> Any?)>>(
-        StdLibDefault.String.resolvedDefinition to mutableMapOf(
-            StdLibDefault.String.resolvedDefinition.findAllMethodOrNull(MethodName("toBoolean"))!! to { self, meth, args ->
-                check(self is String) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.toBooleanStrictOrNull() ?: Unit
-            },
-            StdLibDefault.String.resolvedDefinition.findAllMethodOrNull(MethodName("toInteger"))!! to { self, meth, args ->
-                check(self is String) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.toLongOrNull() ?: Unit
-            },
-            StdLibDefault.String.resolvedDefinition.findAllMethodOrNull(MethodName("toReal"))!! to { self, meth, args ->
-                check(self is String) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                self.toDoubleOrNull() ?: Unit
-            },
-            StdLibDefault.String.resolvedDefinition.findAllMethodOrNull(MethodName("removeSurrounding"))!! to { self, meth, args ->
-                check(self is String) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                val arg1 = args[0] as String
-                self.removeSurrounding(arg1)
-            }
-        ),
-
-        StdLibDefault.Collection to mutableMapOf(
-            StdLibDefault.Collection.findAllMethodOrNull(MethodName("contains"))!! to { self, meth, args ->
-                check(self is Collection<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' has wrong number of argument, expecting 1, received ${args.size}" }
-                //check(args[0].self is Long) { "Method '${meth.name}' takes an ${StdLibDefault.Integer.qualifiedTypeName} as its argument, received ${args[0].type.qualifiedTypeName}" }
-                //check(StdLibDefault.AnyType.qualifiedTypeName == args[0].type.qualifiedTypeName) { "Method '${meth.name}' takes an ${StdLibDefault.AnyType.qualifiedTypeName} as its argument, received ${args[0].type.qualifiedTypeName}" }
-                val element = args[0]
-                self.contains(element)
-            },
-            StdLibDefault.Collection.findAllMethodOrNull(MethodName("intersect"))!! to { self, meth, args ->
-                check(self is Collection<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' has wrong number of argument, expecting 1, received ${args.size}" }
-                check(args[0] is Collection<*>) { "Method '${meth.name}' takes an '${StdLibDefault.Collection.qualifiedName.value}' as its argument, received '${args[0]?.let { it::class.simpleName }}'." }
-                //check(StdLibDefault.Integer.qualifiedTypeName == args[0].type.qualifiedTypeName) { "Method '${meth.name}' takes an ${StdLibDefault.Integer.qualifiedTypeName} as its argument, received ${args[0].type.qualifiedTypeName}" }
-                val other = (args[0] as Collection<*>)
-                self.intersect(other.toSet())
-            },
-            StdLibDefault.Collection.findAllMethodOrNull(MethodName("map"))!! to { self, meth, args ->
-                check(self is Collection<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' takes 1 lambda argument got ${args.size} arguments." }
-                check(args[0] is Function1<*, *>) { "Method '${meth.name}' first argument must be a lambda, got '${args[0]?.let { it::class.simpleName }}'." }
-                val lambda = args[0] as Function1<Any, *>
-                (self as Collection<Any>).map {
-                    lambda.invoke(it)
-                }
-            },
-            StdLibDefault.Collection.findAllMethodOrNull(MethodName("filter"))!! to { self, meth, args ->
-                check(self is Collection<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' takes 1 lambda argument got ${args.size} arguments." }
-                check(args[0] is Function1<*, *>) { "Method '${meth.name}' first argument must be a lambda, got '${args[0]?.let { it::class.simpleName }}'." }
-                val lambda = args[0] as Function1<Any, Boolean>
-                (self as Collection<Any>).filter {
-                    lambda.invoke(it)
-                }
-            }
-        ),
-
-        StdLibDefault.List to mutableMapOf(
-            StdLibDefault.List.findAllMethodOrNull(MethodName("get"))!! to { self, meth, args ->
-                check(self is List<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' has wrong number of argument, expecting 1, received ${args.size}" }
-                check(args[0] is Long) { "Method '${meth.name}' takes an ${StdLibDefault.Integer.qualifiedTypeName} as its argument, received ${args[0]?.let { it::class.simpleName }}" }
-//                check(StdLibDefault.Integer.qualifiedTypeName == args[0].qualifiedTypeName) { "Method '${meth.name}' takes an ${StdLibDefault.Integer.qualifiedTypeName} as its argument, received ${args[0].type.qualifiedTypeName}" }
-                val idx = args[0] as Long
-                self[idx.toInt()] as Any
-            },
-            StdLibDefault.List.findAllMethodOrNull(MethodName("separate"))!! to { self, meth, args ->
-                check(self is List<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(0 == args.size) { "Method '${meth.name}' has wrong number of argument, expecting 0, received ${args.size}" }
-                self.toSeparatedList()
-            },
-            StdLibDefault.List.findAllMethodOrNull(MethodName("transitiveClosure"))!! to { self, meth, args ->
-                check(self is List<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' takes 1 lambda argument got ${args.size} arguments." }
-                // Lambda has extra paramter for coroutine (becasue it is a suspend function)
-                check(args[0] is Function1<*, *>) { "Method '${meth.name}' first argument must be a lambda, got '${args[0]?.let { it::class.simpleName }}'." }
-                val lambda: (Any) -> List<Any> = args[0] as (Any) -> List<Any>
-                (self as List<Any>).transitiveClosure {
-                    //val args = mapOf("it" to it)
-                    lambda.invoke(it)
-                }
-            },
-        ),
-    )
-
-    private val _methodSuspend = mutableMapOf<TypeDefinition, MutableMap<MethodDefinition, (suspend (Any, MethodDefinition, List<*>) -> Any?)>>(
-        StdLibDefault.Collection to mutableMapOf(
-            StdLibDefault.Collection.findAllMethodOrNull(MethodName("map"))!! to { self, meth, args ->
-                check(self is Collection<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' takes 1 lambda argument got ${args.size} arguments." }
-                check(args[0] is Function2<*, *, *>) { "Method '${meth.name}' first argument must be a lambda, got '${args[0]?.let { it::class.simpleName }}'." }
-                val lambda: suspend (Any) -> Any = args[0] as suspend (Any) -> Any
-                (self as Collection<Any>).map {
-                    lambda.invoke(it)
-                }
-            },
-            StdLibDefault.Collection.findAllMethodOrNull(MethodName("filter"))!! to { self, meth, args ->
-                check(self is Collection<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' takes 1 lambda argument got ${args.size} arguments." }
-                check(args[0] is Function2<*, *, *>) { "Method '${meth.name}' first argument must be a lambda, got '${args[0]?.let { it::class.simpleName }}'." }
-                val lambda: suspend (Any) -> Boolean = args[0] as suspend (Any) -> Boolean
-                (self as Collection<Any>).filter {
-                    lambda.invoke(it)
-                }
-            }
-        ),
-
-        StdLibDefault.List to mutableMapOf(
-            StdLibDefault.List.findAllMethodOrNull(MethodName("transitiveClosure"))!! to { self, meth, args ->
-                check(self is List<*>) { "Method '${meth.name}' is not applicable to '${self::class.simpleName}' objects." }
-                check(1 == args.size) { "Method '${meth.name}' takes 1 lambda argument got ${args.size} arguments." }
-                // Lambda has extra paramter for coroutine (becasue it is a suspend function)
-                check(args[0] is Function2<*, *, *>) { "Method '${meth.name}' first argument must be a lambda, got '${args[0]?.let { it::class.simpleName }}'." }
-                val lambda: suspend (Any) -> List<Any> = args[0] as suspend (Any) -> List<Any>
-                (self as List<Any>).transitiveClosure {
-                    //val args = mapOf("it" to it)
-                    lambda.invoke(it)
-                }
-            },
-        ),
-    )
-
-
-    override fun propertyValue(obj: Any, typeDef: TypeDefinition, property: PropertyDeclaration): ExecutionResult? =
-        propertyValueDirectOrSuperType(obj, typeDef, property)
-
-    override fun methodCall(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>) =
-        methodDirectOrSuperType(obj, typeDef, method, args)
-
-    override fun functionCall(functionName: String, args: List<*>): ExecutionResult? {
-        return when (functionName) {
-//            "Pair" -> {
-//                check(2 == args.size) { "The Pair function only takes 2 arguments." }
-//                ExecutionResult(Pair(args[0], args[1]))
-//            }
-//
-//            "Set" -> ExecutionResult(args.toSet())
-//            "List" -> ExecutionResult(args)
-            else -> error("StdLibPrimitiveExecutionsForReflection, unsupported function '$functionName'")
-        }
-    }
-
-    fun <S> addPropertyExecution1(property: PropertyDeclaration, exec: KProperty1<S, Any?>) {
-        addPropertyExecution2(property) { obj, pd -> exec.get(obj as S) }
-    }
-
-    fun addPropertyExecution2(property: PropertyDeclaration, execution: (Any, PropertyDeclaration) -> Any?) {
-        var typeMap = this._property[property.owner]
-        if (null == typeMap) {
-            typeMap = mutableMapOf()
-            this._property[property.owner] = typeMap
-        }
-        typeMap[property] = execution
-    }
-
-    /** returns null if execution is not found for the given property on the typeDef or its supertypes */
-    private fun propertyValueDirectOrSuperType(obj: Any, typeDef: TypeDefinition, property: PropertyDeclaration): ExecutionResult? {
-        val result = propertyValueDirect(obj, typeDef, property)
-        return if (null != result) {
-            result
-        } else {
-            // try supertypes
-            typeDef.supertypes.firstNotNullOfOrNull { superType -> propertyValueDirectOrSuperType(obj, superType.resolvedDefinition, property) }
-        }
-    }
-
-    /** returns null if execution is not found for the given property on the typeDef */
-    private fun propertyValueDirect(obj: Any, typeDef: TypeDefinition, property: PropertyDeclaration): ExecutionResult? {
-        val propExec = property.accessor
-        return when {
-            null == propExec -> {
-                val typeProps = this._property[typeDef]
-                typeProps?.let {
-                    val propExec = typeProps[property]
-                    propExec?.let {
-                        val v = propExec.invoke(obj, property)
-                        ExecutionResult(v)
-                    }
-                }
-            }
-
-            propExec !is KProperty1<*, *> -> {
-                issues.error(null, "'$property' is not a KProperty1<*,*>, cannot get it")
-                null
-            }
-
-            else -> try {
-                ExecutionResult((propExec as KProperty1<Any, Any?>).get(obj))
-            } catch (t: Throwable) {
-                issues.error(null, t.message ?: "Error while invoking property execution", t)
-                null
-            }
-        }
-    }
-
-    private fun methodDirectOrSuperType(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? {
-        val result = methodDirect(obj, typeDef, method, args)
-        return if (null != result) {
-            result
-        } else {
-            // try supertypes
-            typeDef.supertypes.firstNotNullOfOrNull { superType -> methodDirectOrSuperType(obj, superType.resolvedDefinition, method, args) }
-        }
-    }
-
-    private fun methodDirect(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? {
-        val typeMeths = this._method[typeDef]
-        return typeMeths?.let {
-            val methExec = typeMeths[method]
-            methExec?.let {
-                val v = methExec.invoke(obj, method, args)
-                ExecutionResult(v)
-            }
-        }
-    }
-
-    override suspend fun methodCallSuspend(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>) =
-        methodDirectOrSuperTypeSuspend(obj, typeDef, method, args) ?: methodDirectOrSuperType(obj, typeDef, method, args)
-
-    private suspend fun methodDirectOrSuperTypeSuspend(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? {
-        val result = methodDirectSuspend(obj, typeDef, method, args)
-        return if (null != result) {
-            result
-        } else {
-            // try supertypes
-            typeDef.supertypes.firstNotNullOfOrNull { superType -> methodDirectOrSuperTypeSuspend(obj, superType.resolvedDefinition, method, args) }
-        }
-    }
-
-    private suspend fun methodDirectSuspend(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? {
-        val typeMeths = this._methodSuspend[typeDef]
-        return typeMeths?.let {
-            val methExec = typeMeths[method]
-            methExec?.let {
-                val v = methExec.invoke(obj, method, args)
-                ExecutionResult(v)
-            }
-        }
-    }
-
-}
-
 /**
  * Kotlin objects by reflection, with AsmStructures for types that have no class (mapping redesign S3):
  * made of an [AsmSimpleMapping] and a [ReflectionMapping], asked in that order (D7, D8).
@@ -441,9 +122,8 @@ fun objectGraphSimpleAsm(
     issues: IssueHolder,
     locationMap: LocationMap,
     externalGetter: ExternalGetter = ExternalGetterAsmSimple(typesDomain, crossReferenceDomain = crossRefs, issues, locationMap),
-    primitiveExecutor: PrimitiveExecutor = StdLibPrimitiveExecutionsForReflection(),
     functionLib: FunctionLib = StdFunctionLib
-) = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, externalGetter, primitiveExecutor, functionLib)
+) = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, externalGetter, functionLib)
 
 open class ObjectGraphAccessorMutatorByReflection
 @JvmOverloads //ensure the Java has overloads using the default values
@@ -452,7 +132,6 @@ constructor(
     issues: IssueHolder,
     locationMap: LocationMap,
     override val externalGetter: ExternalGetter = ExternalGetterByReflection(typesDomain, issues),
-    override val primitiveExecutor: PrimitiveExecutor = StdLibPrimitiveExecutionsForReflection(),
     override val functionLib: FunctionLib = StdFunctionLib
 ) : ObjectGraphAccessorMutatorCommonByReflectionAbstract<Any>(typesDomain, issues, locationMap), ObjectGraphAccessorMutator {
 
@@ -460,7 +139,7 @@ constructor(
      * The chain of mappings this accessor-mutator is made of (mapping redesign S2 to S5): std values, AsmStructure types by name,
      * the bindings given with the types builder (also those of the std types), the ExternalGetter (which handles every request but method calls),
      * then reflection, for method calls on Kotlin objects.
-     * The [primitiveExecutor] is no longer asked (S5, D5): the std types declare bindings for all its entries.
+     * There is no PrimitiveExecutor (S5, D5): the std types declare bindings for all its former entries.
      */
     val mappingPolicy: ObjectMappingPolicy by lazy {
         val nothingWithError: (String) -> Any? = { message -> issueErrorReturnNothing(null, message) }
@@ -512,7 +191,7 @@ constructor(
      * when {
      *   type is TupleType -> property from tuple or $nothing
      *   type does not have resolved property -> try reflection
-     *   type has resolved property -> try primitiveExecutor or reflection if executor fails
+     *   type has resolved property -> try the mappings (bindings, then the ExternalGetter)
      * }
      */
     override fun getProperty(tobj: TypedObject, propertyName: String): TypedObject =
@@ -850,7 +529,6 @@ constructor(
                 value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, "Executing function '${function.name.value}' results in null, using value \$nothing.")
             }
 
-            // the PrimitiveExecutor is no longer asked (S5); StdLibPrimitiveExecutionsForReflection executed no function
             else -> error("Function '${function.name.value}' has no execution.")
         }
     }

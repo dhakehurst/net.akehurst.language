@@ -19,12 +19,10 @@ package net.akehurst.language.expressions.processor
 
 import kotlinx.coroutines.test.runTest
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
-import net.akehurst.language.expressions.processor.StdLibPrimitiveExecutionsForReflection
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.api.asQualifiedName
-import net.akehurst.language.base.processor.AglBase
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -50,16 +48,11 @@ class test_ExpressionsInterpreterCombined_ByReflection {
             val prop1: String
         )
 
-        val executor = StdLibPrimitiveExecutionsForReflection().also {
-            val qn = AglBase.typesDomain.findFirstDefinitionByNameOrNull(SimpleName("QualifiedName"))!!
-            val qn_v = qn.property.first { it.name.value == "value" }
-            it.addPropertyExecution1(qn_v, QualifiedName::value)
-        }
 
         fun test(typesDomain: TypesDomain, self: Any, selfTypeName: String, expression: String, expected: Any) {
             val st = typesDomain.findByQualifiedNameOrNull(selfTypeName.asQualifiedName)?.type() ?: StdLibDefault.AnyType
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
-            val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault(), primitiveExecutor = executor)
+            val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault())
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
             val actual = interpreter.evaluateStr(EvaluationContext.ofSelf(og.typedAs(self, st)), expression)
             assertTrue(interpreter.issues.errors.isEmpty(), interpreter.issues.toString())
@@ -69,7 +62,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         fun test_fail(typesDomain: TypesDomain, self: Any, selfTypeName: String, expression: String, expected: Any, expectedIssues: List<LanguageIssue>) {
             val st = typesDomain.findByQualifiedNameOrNull(selfTypeName.asQualifiedName)?.type() ?: StdLibDefault.AnyType
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
-            val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault(), primitiveExecutor = executor)
+            val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault())
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
             val actual = interpreter.evaluateStr(EvaluationContext.ofSelf(og.typedAs(self, st)), expression)
             assertEquals(expected, og.untyped(actual))
@@ -85,9 +78,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
+                    propertyByEvaluation("prop1", "String")
                 }
             }
         }
@@ -164,9 +155,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
+                    propertyByEvaluation("prop1", "String")
                 }
             }
         }
@@ -180,9 +169,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
+                    propertyByEvaluation("prop1", "String")
                 }
             }
         }
@@ -208,9 +195,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
+                    propertyByEvaluation("prop1", "String")
                 }
             }
         }
@@ -224,9 +209,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
+                    propertyByEvaluation("prop1", "String")
                 }
             }
         }
@@ -247,12 +230,8 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
-                    propertyByEvaluation("propList", "List") { typeArgument("String") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propList)
-                    }
+                    propertyByEvaluation("prop1", "String")
+                    propertyByEvaluation("propList", "List") { typeArgument("String") }
                 }
             }
         }
@@ -273,12 +252,8 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
-                    propertyByEvaluation("propList", "List") { typeArgument("String") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propList)
-                    }
+                    propertyByEvaluation("prop1", "String")
+                    propertyByEvaluation("propList", "List") { typeArgument("String") }
                 }
             }
         }
@@ -299,12 +274,8 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
-                    propertyByEvaluation("propList", "List") { typeArgument("String") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propList)
-                    }
+                    propertyByEvaluation("prop1", "String")
+                    propertyByEvaluation("propList", "List") { typeArgument("String") }
                 }
             }
         }
@@ -325,12 +296,8 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
-                    propertyByEvaluation("propList", "List") { typeArgument("String") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propList)
-                    }
+                    propertyByEvaluation("prop1", "String")
+                    propertyByEvaluation("propList", "List") { typeArgument("String") }
                 }
             }
         }
@@ -345,20 +312,12 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
-                    propertyByEvaluation("propList", "List") { typeArgument("String") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propList)
-                    }
-                    propertyByEvaluation("propListA", "List") { typeArgument("TestObjA") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propListA)
-                    }
+                    propertyByEvaluation("prop1", "String")
+                    propertyByEvaluation("propList", "List") { typeArgument("String") }
+                    propertyByEvaluation("propListA", "List") { typeArgument("TestObjA") }
                 }
                 data("TestObjA") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObjA::prop1)
-                    }
+                    propertyByEvaluation("prop1", "String")
                 }
             }
         }
@@ -373,20 +332,12 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObj::prop1)
-                    }
-                    propertyByEvaluation("propList", "List") { typeArgument("String") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propList)
-                    }
-                    propertyByEvaluation("propListA", "List") { typeArgument("TestObjA") }.also {
-                        executor.addPropertyExecution1(it, TestObj::propListA)
-                    }
+                    propertyByEvaluation("prop1", "String")
+                    propertyByEvaluation("propList", "List") { typeArgument("String") }
+                    propertyByEvaluation("propListA", "List") { typeArgument("TestObjA") }
                 }
                 data("TestObjA") {
-                    propertyByEvaluation("prop1", "String").also {
-                        executor.addPropertyExecution1(it, TestObjA::prop1)
-                    }
+                    propertyByEvaluation("prop1", "String")
                 }
             }
         }
