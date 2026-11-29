@@ -797,8 +797,14 @@ internal class ParseGraph(
     /**
      * eotLookahead && runtimeLookahead must not include RT
      */
+    /**
+     * Error recovery (issue #20): every guard check at this position counts as passed (formal proof Def relaxed). -1 = none.
+     */
+    var relaxedAt: Int = -1
+
     fun isLookingAt(lookaheadGuard: LookaheadSet, eotLookahead: LookaheadSet, runtimeLookahead: LookaheadSet, nextInputPosition: Int): Boolean {
         return when {
+            nextInputPosition == relaxedAt -> true
             lookaheadGuard.matchANY -> true
             runtimeLookahead.includesRT -> error("Runtime lookahead must be real lookahead values") //TODO: could remove this for speed, it should never happen
             eotLookahead.includesRT -> error("EOT lookahead must be real lookahead values") //TODO: could remove this for speed, it should never happen
@@ -819,6 +825,7 @@ internal class ParseGraph(
      * true if the next token at nextInputPosition is one of the (already resolved, no RT) lookahead 'lhs'
      */
     fun isLookingAtResolved(lhs: LookaheadSetPart, nextInputPosition: Int): Boolean = when {
+        nextInputPosition == relaxedAt -> true
         lhs.matchANY -> true
         lhs.includesEOT && this.scanner.isEnd(sentence, nextInputPosition) -> true
         lhs.content.isEmpty() -> false
@@ -833,6 +840,7 @@ internal class ParseGraph(
      */
     fun isLookingAt(lookaheadGuard: LookaheadSetPart, eotLookahead: LookaheadSetPart, runtimeLookahead: LookaheadSetPart, nextInputPosition: Int): Boolean {
         return when {
+            nextInputPosition == relaxedAt -> true
             lookaheadGuard.matchANY -> true
             runtimeLookahead.includesRT -> error("Runtime lookahead must be real lookahead values") //TODO: could remove this for speed, it should never happen
             eotLookahead.includesRT -> error("EOT lookahead must be real lookahead values") //TODO: could remove this for speed, it should never happen

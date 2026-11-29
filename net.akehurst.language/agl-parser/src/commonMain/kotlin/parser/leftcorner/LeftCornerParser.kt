@@ -58,7 +58,9 @@ class ParseOptionsDefault(
     override var expectedAtFromAllTokenStarts: Boolean = false,
     override var streamListener: ParseStreamListener? = null,
     override var streamLagWarningLimit: Int = 10000,
-    override var interrupt: ParseInterrupt? = null
+    override var interrupt: ParseInterrupt? = null,
+    override var errorRecoveryMaxRepairs: Int = 0,
+    override var errorRecoveryTokens: Int = 3
 ) : ParseOptions {
     override fun clone() = ParseOptionsDefault(
         enabled = enabled,
@@ -72,7 +74,9 @@ class ParseOptionsDefault(
         expectedAtFromAllTokenStarts = expectedAtFromAllTokenStarts,
         streamListener = streamListener,
         streamLagWarningLimit = streamLagWarningLimit,
-        interrupt = interrupt
+        interrupt = interrupt,
+        errorRecoveryMaxRepairs = errorRecoveryMaxRepairs,
+        errorRecoveryTokens = errorRecoveryTokens
     )
 }
 
@@ -254,7 +258,17 @@ class LeftCornerParser(
                 ParseResultDefault(sppt, issues)
             }
         } else {
-            createParseIssuesFromFailures(sentence, options, rp, issues)
+            when {
+                options.reportErrors && options.errorRecoveryMaxRepairs > 0 && null == streamer ->
+                    // issue #20: the repair search gives the errors (formal proof Part III, Def search)
+                    try {
+                        ParseRecovery(this, sentence, goalRuleNameOf(options), options, automatonKind, issues).run()
+                    } catch (e: ParserInterruptedException) {
+                        issues.error(sentence.locationFor(e.position, 0), IssueMessage.parserTerminated(e.reason))
+                    }
+
+                else -> createParseIssuesFromFailures(sentence, options, rp, issues)
+            }
             streamer?.fail()
 
             val sppt = null//TODO: provide best effort - SPPTFromTreeData(match, sentence, seasons, maxNumHeads)
@@ -294,6 +308,27 @@ class LeftCornerParser(
                 addParseIssue(sentence, loc, nextExpected, issues)
             }
         }
+    }
+
+    private fun goalRuleNameOf(options: ParseOptions): String = options.goalRuleName ?: error("Must define a goal rule in options")
+
+    /** a new scanner, of the same kind as the one of this parser, with no state */
+    internal fun newScannerInstance(): Scanner = scanner.newInstance()
+
+    /** a runtime parser for an edited sentence (error recovery), with its own [scanner] */
+    internal fun createRuntimeParserFor(sentence: Sentence, goalRuleName: String, scanner: Scanner, automatonKind: AutomatonKind, cacheSkip: Boolean, issues: IssueHolder, interrupt: ParseInterrupt?): RuntimeParserAgl =
+        createRuntimeParser(sentence, goalRuleName, scanner, automatonKind, cacheSkip, issues, interrupt)
+
+    /** true if the normal parse (with [rp]) accepts [sentence]; no errors are reported and no recovery is done */
+    internal fun acceptsFor(sentence: Sentence, rp: RuntimeParserAgl, options: ParseOptions): Boolean {
+        val opts = options.clone().also {
+            it.reportErrors = false
+            it.errorRecoveryMaxRepairs = 0
+            it.streamListener = null
+        }
+        val issues = IssueHolder(LanguageProcessorPhase.PARSE)
+        val r = parse(sentence, opts, rp, issues)
+        return null != r.sppt
     }
 
     private fun createRuntimeParser(sentence: Sentence, goalRuleName: String, scanner: Scanner, automatonKind: AutomatonKind, cacheSkip: Boolean, issues: IssueHolder, interrupt: ParseInterrupt?): RuntimeParserAgl {
