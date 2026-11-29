@@ -281,7 +281,8 @@ class test_ObjectMappings {
         val p = asm.createStructureValue(QualifiedName("test.a.Person"), mapOf("name" to asm.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "ann")))
         // AsmStructureSimple has a Kotlin member 'getProperty', it is not a method of the type
         assertTrue(asm.isNothing(asm.executeMethod(p, "getProperty", listOf(asm.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "name")))))
-        assertTrue(issues.warnings.any { it.message.contains("Method 'getProperty' not found") }, issues.toString())
+        // EP14: an unknown method is a type error
+        assertTrue(issues.errors.any { it.message.contains("Method 'getProperty' not found") }, issues.toString())
     }
 
     // --- S5: std properties and methods come from the std type bindings, there is no PrimitiveExecutor ---
