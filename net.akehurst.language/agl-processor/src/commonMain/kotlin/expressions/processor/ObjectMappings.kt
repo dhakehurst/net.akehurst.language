@@ -41,7 +41,6 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.objectgraph.api.ExternalGetter
 import net.akehurst.language.objectgraph.api.Mapped
 import net.akehurst.language.objectgraph.api.ObjectMapping
-import net.akehurst.language.objectgraph.api.PrimitiveExecutor
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclaration
@@ -58,7 +57,6 @@ import kotlin.time.Instant
 /*
  * The mappings an ObjectGraphAccessorMutatorByReflection is made of (mapping redesign, stages S2 to S4).
  * In order: std values, the bindings given with the types builder, the ExternalGetter, and reflection for method calls.
- * The PrimitiveExecutor is no longer in the chain (S5, D5).
  */
 
 /**
@@ -279,44 +277,6 @@ class BuilderBindingMapping(
         }
 
         else -> false
-    }
-}
-
-/**
- * A PrimitiveExecutor as a mapping, for properties and methods of types that declare them.
- * No longer in the chain of ObjectGraphAccessorMutatorByReflection (S5, D5); kept until David decides on deleting it.
- * [typed] types a value it gives, as the accessor-mutator did; a handled value is a TypedObject.
- */
-class PrimitiveExecutorMapping(
-    val primitiveExecutor: PrimitiveExecutor,
-    private val typed: (value: Any?, type: TypeInstance) -> TypedObject
-) : ObjectMapping {
-
-    override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> {
-        if (null == property || null == typeDef) return Mapped.NotMine
-        val r = primitiveExecutor.propertyValue(obj, typeDef, property.original) ?: return Mapped.NotMine
-        return Mapped.Handled(typed(r.value, property.typeInstance))
-    }
-
-    override fun callMethod(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
-        if (null == method || null == typeDef) return Mapped.NotMine
-        val r = primitiveExecutor.methodCall(obj, typeDef, method.original, args) ?: return Mapped.NotMine
-        return Mapped.Handled(typed(r.value, method.returnType))
-    }
-
-    override suspend fun callMethodSuspend(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
-        if (null == method || null == typeDef) return Mapped.NotMine
-        val r = primitiveExecutor.methodCallSuspend(obj, typeDef, method.original, args) ?: return Mapped.NotMine
-        return Mapped.Handled(typed(r.value, method.returnType))
-    }
-
-    // as before: a property the executor gives a value for is not set
-    override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> {
-        if (null == property || null == typeDef) return Mapped.NotMine
-        return when (primitiveExecutor.propertyValue(obj, typeDef, property.original)) {
-            null -> Mapped.NotMine
-            else -> Mapped.Handled(Unit)
-        }
     }
 }
 

@@ -397,7 +397,7 @@ open class ObjectGraphAccessorMutatorAsmSimple_old(
     override val issues: IssueHolder,
     override val locationMap: LocationMap,
     override val externalGetter: ExternalGetter = ExternalGetterAsmSimple(typesDomain, null, issues, locationMap),
-    override val primitiveExecutor: PrimitiveExecutor = StdLibPrimitiveExecutionsForAsmSimple,
+    val primitiveExecutor: PrimitiveExecutor = StdLibPrimitiveExecutionsForAsmSimple,
     override val functionLib: FunctionLib = StdFunctionLibForAsmSimple
 ) : ObjectGraphAccessorMutator {
 

@@ -27,11 +27,6 @@ import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByR
 import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
-import net.akehurst.language.objectgraph.api.ExecutionResult
-import net.akehurst.language.objectgraph.api.PrimitiveExecutor
-import net.akehurst.language.types.api.MethodDefinition
-import net.akehurst.language.types.api.PropertyDeclaration
-import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
@@ -289,18 +284,11 @@ class test_ObjectMappings {
         assertTrue(issues.warnings.any { it.message.contains("Method 'getProperty' not found") }, issues.toString())
     }
 
-    // --- S5: the PrimitiveExecutor is not asked ---
-
-    private object FailingExecutor : PrimitiveExecutor {
-        override fun propertyValue(obj: Any, typeDef: TypeDefinition, property: PropertyDeclaration): ExecutionResult? = error("asked for property")
-        override fun methodCall(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? = error("asked for method")
-        override fun functionCall(functionName: String, args: List<*>): ExecutionResult? = error("asked for function")
-        override suspend fun methodCallSuspend(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult? = error("asked for method")
-    }
+    // --- S5: std properties and methods come from the std type bindings, there is no PrimitiveExecutor ---
 
     @Test
     fun std_propertiesAndMethods_withoutPrimitiveExecutor() = runTest {
-        val og = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault(), primitiveExecutor = FailingExecutor)
+        val og = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault())
         val list = og.toTypedObject(listOf("a", "b"), og.typeFor(listOf("a"), StdLibDefault.AnyType))
         assertEquals(2L, og.getProperty(list, "size").self)
         assertEquals("a", og.getProperty(list, "first").self)
