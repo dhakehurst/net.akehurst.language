@@ -325,6 +325,10 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
 
     private fun processTree(sentence: String, opts: ProcessOptions<AsmType, ContextType>, issues: IssueHolder): ProcessResult<AsmType> {
         val parseResult = this.parse(sentence, opts.parse)
+        // TODO(issue #20, RC8): process the repaired tree. With parse error recovery (ParseOptions.errorRecoveryMaxRepairs > 0),
+        //  parse() is to return the tree of the repaired sentence; that first step does not analyse it here.
+        //  Later step: run syntax and semantic analysis on the repaired tree (partial ASM), so every syntax analyser must accept
+        //  the zero-width ERROR leaves and error skip nodes, and reference errors caused by a repair must not add noise.
         val sppt = parseResult.sppt
         return if (null == sppt || opts.syntaxAnalysis.enabled.not()) {
             ProcessResultDefault(null, parseResult, processIssues = issues)
