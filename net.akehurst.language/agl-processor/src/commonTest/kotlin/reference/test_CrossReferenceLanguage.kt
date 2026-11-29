@@ -79,49 +79,49 @@ class test_CrossReferenceLanguage {
         val expected = grammarTypeModel("net.akehurst.language.Base", "References") {
             // declarations = rootIdentifiables scopes references?
             dataFor("declarations", "Declarations") {
-                propertyListTypeOf("rootIdentifiables", "Identifiable", false, 0)
-                propertyListTypeOf("scopes", "Scope", false, 1)
-                propertyListTypeOf("references", "ReferenceDefinition", true, 2)
+                propertyListTypeOf("rootIdentifiables", "Identifiable", false)
+                propertyListTypeOf("scopes", "Scope", false)
+                propertyListTypeOf("references", "ReferenceDefinition", true)
             }
             // rootIdentifiables = identifiable*
             dataFor("rootIdentifiables", "RootIdentifiables") {
-                propertyListTypeOf("identifiables", "Identifiable", false, 0)
+                propertyListTypeOf("identifiables", "Identifiable", false)
             }
             // scopes = scope*
             dataFor("scopes", "Scopes") {
-                propertyListTypeOf("scope", "Scope", false, 0)
+                propertyListTypeOf("scope", "Scope", false)
             }
             // scope = 'scope' typeReference '{' identifiables '}
             dataFor("scope", "Scope") {
-                propertyDataTypeOf("typeReference", "TypeReference", false, 0)
-                propertyListTypeOf("identifiables", "Identifiable", false, 1)
+                propertyDataTypeOf("typeReference", "TypeReference", false)
+                propertyListTypeOf("identifiables", "Identifiable", false)
             }
             // identifiables = identifiable*
             dataFor("identifiables", "Identifiables") {
-                propertyListTypeOf("identifiable", "Identifiable", false, 0)
+                propertyListTypeOf("identifiable", "Identifiable", false)
             }
             // identifiable = 'identify' typeReference 'by' propertyReferenceOrNothing
             dataFor("identifiable", "Identifiable") {
-                propertyDataTypeOf("typeReference", "TypeReference", false, 0)
-                propertyPrimitiveType("propertyReferenceOrNothing", "String", false, 1)
+                propertyDataTypeOf("typeReference", "TypeReference", false)
+                propertyPrimitiveType("propertyReferenceOrNothing", "String", false)
             }
             // references = 'references' '{' referenceDefinitions '}'
             dataFor("references", "References") {
-                propertyListTypeOf("referenceDefinitions", "ReferenceDefinition", false, 1)
+                propertyListTypeOf("referenceDefinitions", "ReferenceDefinition", false)
             }
             // referenceDefinitions = referenceDefinition*
             dataFor("referenceDefinitions", "ReferenceDefinitions") {
-                propertyListTypeOf("referenceDefinition", "ReferenceDefinition", false, 0)
+                propertyListTypeOf("referenceDefinition", "ReferenceDefinition", false)
             }
             // referenceDefinition = 'in' typeReference 'property' propertyReference 'refers-to' typeReferences
             dataFor("referenceDefinition", "ReferenceDefinition") {
-                propertyDataTypeOf("typeReference", "TypeReference", false, 0)
-                propertyDataTypeOf("propertyReference", "PropertyReference", false, 1)
-                propertyListTypeOf("typeReferences", "TypeReference", false, 2)
+                propertyDataTypeOf("typeReference", "TypeReference", false)
+                propertyDataTypeOf("propertyReference", "PropertyReference", false)
+                propertyListTypeOf("typeReferences", "TypeReference", false)
             }
             // typeReferences = [typeReferences / '|']+
             dataFor("typeReferences", "TypeReferences") {
-                propertyListSeparatedTypeOf("typeReference", "TypeReference", "String", false, 0)
+                propertyListSeparatedTypeOf("typeReference", "TypeReference", "String", false)
             }
             // propertyReferenceOrNothing = '§nothing' | propertyReference
             dataFor("propertyReferenceOrNothing", "PropertyReferenceOrNothing") {
@@ -129,11 +129,11 @@ class test_CrossReferenceLanguage {
             }
             // typeReference = IDENTIFIER     // same as grammar rule name
             dataFor("typeReference", "TypeReference") {
-                propertyPrimitiveType("identifier", "String", false, 0)
+                propertyPrimitiveType("identifier", "String", false)
             }
             // propertyReference = IDENTIFIER // same as grammar rule name
             dataFor("propertyReference", "PropertyReference") {
-                propertyPrimitiveType("identifier", "String", false, 0)
+                propertyPrimitiveType("identifier", "String", false)
             }
             // leaf IDENTIFIER = "[a-zA-Z_][a-zA-Z_0-9-]*"
 

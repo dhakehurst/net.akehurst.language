@@ -135,7 +135,8 @@ class CompletionProviderSimple(
 
     private fun provideForType(type: TypeInstance, firstSpineNode: SpineNode, sentenceContext: SentenceContext): List<CompletionItem> {
         try {
-            val prop = type.resolvedDefinition.getOwnedPropertyByIndexOrNull(firstSpineNode.nextChildNumber)
+            //TODO(PI-Q1): was the property with index nextChildNumber (PropertyDeclaration.index removed); the i-th property is not the same, as not every child gives a property
+            val prop = type.resolvedDefinition.property.getOrNull(firstSpineNode.nextChildNumber)
             //TODO: lists ?
             return when (prop) {
                 null -> emptyList()
@@ -211,9 +212,8 @@ class CompletionProviderSimple(
 */
     private fun firstPropertyOf(type: TypeInstance): List<PropertyDeclaration> {
         val typesClosure = setOf(type).transitiveClosure { it.resolvedDefinition.subtypes.toSet() }
-        val minProps = typesClosure.mapNotNull { it.allResolvedProperty.values.minByOrNull { it.index } }
-        val minOfMin = minProps.minOf { it.index }
-        return minProps.filter { minOfMin == it.index }
+        // the first property of each type (resolved properties had no index, so this is what the index-based choice gave)
+        return typesClosure.mapNotNull { it.allResolvedProperty.values.firstOrNull() }
     }
 
     /*

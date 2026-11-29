@@ -47,21 +47,21 @@ class test_Expressions_systematic {
     private val tm = typesDomain("test", true) {
         namespace("ns") {
             data("Test") {
-                propertyPrimitiveType("num", "Integer", false, 0)
-                propertyPrimitiveType("real", "Real", false, 1)
-                propertyPrimitiveType("str", "String", false, 2)
-                propertyPrimitiveType("flag", "Boolean", false, 3)
-                propertyPrimitiveType("opt", "String", true, 4)
-                propertyListTypeOf("aList", "A", false, 5)
-                propertyListTypeOf("empty", "A", false, 6)
-                propertyDataTypeOf("one", "A", false, 7)
+                propertyPrimitiveType("num", "Integer", false)
+                propertyPrimitiveType("real", "Real", false)
+                propertyPrimitiveType("str", "String", false)
+                propertyPrimitiveType("flag", "Boolean", false)
+                propertyPrimitiveType("opt", "String", true)
+                propertyListTypeOf("aList", "A", false)
+                propertyListTypeOf("empty", "A", false)
+                propertyDataTypeOf("one", "A", false)
             }
             data("A") {
-                propertyPrimitiveType("prop1", "String", false, 0)
+                propertyPrimitiveType("prop1", "String", false)
             }
             data("B") {
                 supertype("A")
-                propertyPrimitiveType("prop2", "Integer", false, 1)
+                propertyPrimitiveType("prop2", "Integer", false)
             }
         }
     }

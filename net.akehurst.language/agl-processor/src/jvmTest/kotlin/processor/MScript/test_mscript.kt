@@ -38,15 +38,15 @@ class test_mscript {
         val expected = grammarTypeModel("com.yakindu.modelviewer.parser.MScript", "Mscript") {
             dataFor("script", "Script") {
                 // script = statementList ;
-                propertyListSeparatedTypeOf("statementList", "Line", "String", false, 0)
+                propertyListSeparatedTypeOf("statementList", "Line", "String", false)
             }
             dataFor("statementList", "StatementList") {
                 // statementList = [line / "\R"]* ;
-                propertyListSeparatedTypeOf("line", "Line", "String", false, 0)
+                propertyListSeparatedTypeOf("line", "Line", "String", false)
             }
             dataFor("line", "Line") {
                 // line = [statement / ';']* ';'? ;
-                propertyListSeparatedTypeOf("statement", "Statement", "String", false, 0)
+                propertyListSeparatedTypeOf("statement", "Statement", "String", false)
             }
             dataFor("statement", "Statement") {
                 // statement
@@ -59,19 +59,19 @@ class test_mscript {
             }
             dataFor("conditional", "Conditional") {
                 // conditional = 'if' expression 'then' statementList 'else' statementList 'end' ;
-                propertyDataTypeOf("expression", "Expression", false, 1)
-                propertyListSeparatedTypeOf("statementList", "Line", "String", false, 3)
-                propertyListSeparatedTypeOf("statementList2", "Line", "String", false, 5)
+                propertyDataTypeOf("expression", "Expression", false)
+                propertyListSeparatedTypeOf("statementList", "Line", "String", false)
+                propertyListSeparatedTypeOf("statementList2", "Line", "String", false)
             }
             dataFor("assignment", "Assignment") {
                 supertype("Statement")
                 // assignment = rootVariable '=' expression ;
                 propertyOf(setOf(CMP), "lhs", "Lhs")
-                propertyDataTypeOf("expression", "Expression", false, 2)
+                propertyDataTypeOf("expression", "Expression", false)
             }
             dataFor("", "ExpressionStatement") {
                 // expressionStatement = expression ;
-                propertyDataTypeOf("expression", "Expression", false, 0)
+                propertyDataTypeOf("expression", "Expression", false)
             }
             dataFor("", "Expression") {
                 // expression
@@ -88,18 +88,18 @@ class test_mscript {
             dataFor("", "GroupExpression") {
                 // groupExpression = '(' expression ')' ;
                 //superType("expression")
-                propertyDataTypeOf("expression", "Expression", false, 1)
+                propertyDataTypeOf("expression", "Expression", false)
             }
             dataFor("", "FunctionCallOrIndex") {
                 // functionCall = NAME '(' argumentList ')' ;
                 //superType("expression")
-                propertyPrimitiveType("name", "String", false, 0)
-                propertyListSeparatedTypeOf("argumentList", "Argument", "String", false, 2)
+                propertyPrimitiveType("name", "String", false)
+                propertyListSeparatedTypeOf("argumentList", "Argument", "String", false)
             }
             dataFor("", "ArgumentList") {
                 // argumentList = [ argument / ',' ]* ;
                 propertyOf(setOf(CMP),"argument","List") {typeArgument("Argument")}
-                //propertyListSeparatedTypeOf("argument", "Argument", "String", false, 0)
+                //propertyListSeparatedTypeOf("argument", "Argument", "String", false)
             }
             dataFor("", "Argument") {
                 // argument = expression | colonOperator ;
@@ -107,8 +107,8 @@ class test_mscript {
             }
             dataFor("", "PrefixExpression") {
                 // prefixExpression = prefixOperator expression ;
-                propertyPrimitiveType("prefixOperator", "String", false, 0)
-                propertyDataTypeOf("expression", "Expression", false, 1)
+                propertyPrimitiveType("prefixOperator", "String", false)
+                propertyDataTypeOf("expression", "Expression", false)
             }
             stringTypeFor("PrefixOperator")
             //elementType("prefixOperator") {
@@ -117,7 +117,7 @@ class test_mscript {
             //}
             dataFor("", "InfixExpression") {
                 // infixExpression =  [ expression / infixOperator ]2+ ;
-                propertyListSeparatedTypeOf("expression", "Expression", "String", false, 0)
+                propertyListSeparatedTypeOf("expression", "Expression", "String", false)
             }
             stringTypeFor("InfixOperator")
             //elementType("infixOperator") {
@@ -131,22 +131,22 @@ class test_mscript {
             //}
             dataFor("", "ColonOperator") {
                 supertype("Argument")
-                propertyPrimitiveType("colon", "String", false, 0)
+                propertyPrimitiveType("colon", "String", false)
             }
             dataFor("", "Matrix") {
                 // matrix = '['  [row / ';']*  ']' ; //strictly speaking ',' and ';' are operators in mscript for array concatination!
-                propertyListSeparatedTypeOf("row", "Row", "String", false, 1)
+                propertyListSeparatedTypeOf("row", "Row", "String", false)
             }
             dataFor("", "Row") {
                 // row = expression (','? expression)* ;
-                propertyDataTypeOf("expression", "Expression", false, 0)
-                propertyListOfTupleType("\$group", false, 1) {
+                propertyDataTypeOf("expression", "Expression", false)
+                propertyListOfTupleType("\$group", false) {
                     typeRef(Grammar2TransformRuleSet.UNNAMED_PRIMITIVE_PROPERTY_NAME.value, "String", true)
                     typeRef("expression", "Expression", false)
                 }
             }
             dataFor("", "LiteralExpression") {
-                propertyPrimitiveType("literalValue", "String", false, 0)
+                propertyPrimitiveType("literalValue", "String", false)
             }
             stringTypeFor("LiteralValue")
             //elementType("literalValue") {
@@ -160,7 +160,7 @@ class test_mscript {
             //}
             dataFor("", "RootVariable") {
                 // rootVariable = NAME ;
-                propertyPrimitiveType("name", "String", false, 0)
+                propertyPrimitiveType("name", "String", false)
             }
             stringTypeFor("Number")
             //elementType("number") {

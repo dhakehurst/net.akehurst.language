@@ -17,6 +17,9 @@
 
 package net.akehurst.language.agl.syntaxAnalyser
 
+// TODO(PI-Q1): PropertyDeclaration.index was removed; lookups of the property for a child now use the position of the property in its owner
+// (owner.property.getOrNull(i) / owner.property.indexOf(p)), which is not the same: not every child gives a property.
+
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
@@ -212,7 +215,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
             is UnionType -> parentPath
             is CollectionType -> parentPath.plus(nodeInfo.child.index.toString())
             is TupleType -> {
-                val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
                 prop?.let { parentPath.plus(prop.name.value) } ?: parentPath.plus("<error>")
             }
 
@@ -220,7 +223,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
                 when {
                     parentType.subtypes.isNotEmpty() -> parentPath
                     else -> {
-                        val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                        val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
                         prop?.let { parentPath.plus(prop.name.value) } ?: parentPath.plus("<error>")
                     }
                 }
@@ -275,7 +278,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
         val type = parentTypeUsage.resolvedDefinition
         return when (type) {
             is DataType -> {
-                val prop = type.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                val prop = type.property.getOrNull(nodeInfo.child.propertyIndex)
                 prop?.typeInstance ?: types.NothingType.type()
             }
 
@@ -307,7 +310,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
     }
 
     private fun typeForParentTuple(parentType: TupleType, nodeInfo: SpptDataNodeInfo): TypeInstance {
-        val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+        val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
         return typeForProperty(prop, nodeInfo)
     }
 
@@ -319,7 +322,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
             }
 
             else -> {
-                val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
                 typeForProperty(prop, nodeInfo)
             }
         }
@@ -491,7 +494,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
                                 val propType = propDecl.typeInstance.resolvedDefinition
                                 when (propType) {
                                     is PrimitiveType -> {
-                                        val childData = children[propDecl.index]
+                                        val childData = children[propDecl.owner.property.indexOf(propDecl)]
                                         createPrimitiveValue(sentence, StdLibDefault.String.resolvedDefinition as PrimitiveType, childData.nodeInfo)
                                     }
 
@@ -501,7 +504,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
                                                 target.node.rule.isListSimple && target.node.option == RulePosition.OPTION_MULTI_EMPTY -> emptyList<Any>()
                                                 target.node.rule.isList -> createList(target, children.map { it.value })
                                                 else -> {
-                                                    val childData = children[propDecl.index]
+                                                    val childData = children[propDecl.owner.property.indexOf(propDecl)]
                                                     when {
                                                         childData.nodeInfo.node.rule.isList -> when {
                                                             null == childData.value -> emptyList()
@@ -517,7 +520,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
                                         }
 
                                         StdLibDefault.ListSeparated -> {
-                                            val childData = children[propDecl.index]
+                                            val childData = children[propDecl.owner.property.indexOf(propDecl)]
                                             when {
                                                 childData.nodeInfo.node.rule.isEmptyTerminal -> emptyList<Any>()
                                                 childData.nodeInfo.node.rule.isEmptyListTerminal -> emptyList<Any>()
@@ -636,7 +639,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
             for (propDecl in type.property) {
                 val propPath = path + propDecl.name.value
                 val propType = propDecl.typeInstance.resolvedDefinition
-                val childData = children[propDecl.index]
+                val childData = children[propDecl.owner.property.indexOf(propDecl)]
                 when (propType) {
                     is PrimitiveType -> {
                         val text = when {
@@ -662,7 +665,7 @@ abstract class SyntaxAnalyserSimpleStreamPushAbstract<AsmType : Any>(
 
                     }
 
-                    else -> children[propDecl.index]
+                    else -> children[propDecl.owner.property.indexOf(propDecl)]
                 }
                 setPropertyOrReferenceFromDeclaration(type, propDecl)
             }

@@ -308,20 +308,20 @@ class test_SyntaxAnalyserSimple {
                 stringTypeFor("NAME")
                 // S = type ;
                 dataFor("S", "S") {
-                    propertyDataTypeOf("type", "Type", false, 0)
+                    propertyDataTypeOf("type", "Type", false)
                 }
                 // type = NAME typeArgs? ;
                 dataFor("type", "Type") {
-                    propertyPrimitiveType("name", "String", false, 0)
-                    propertyDataTypeOf("typeArgs", "TypeArgs", true, 1)
+                    propertyPrimitiveType("name", "String", false)
+                    propertyDataTypeOf("typeArgs", "TypeArgs", true)
                 }
                 // typeArgs = '<' typeArgList '>' ;
                 dataFor("typeArgs", "TypeArgs") {
-                    propertyListTypeOf("typeArgList", "Type", false, 1)
+                    propertyListTypeOf("typeArgList", "Type", false)
                 }
                 // typeArgList = [type / ',']+ ;
                 dataFor("typeArgList", "TypeArgList") {
-                    propertyListTypeOf("type", "Type", false, 0)
+                    propertyListTypeOf("type", "Type", false)
                 }
             }
         })

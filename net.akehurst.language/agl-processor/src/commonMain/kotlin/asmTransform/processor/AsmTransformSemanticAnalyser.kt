@@ -333,7 +333,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 val tocopy = defDecl.property.filter {
                     it is PropertyDeclarationStored && null == exprType.resolvedDefinition.findOwnedPropertyOrNull(it.name)
                 }
-                tocopy.forEach { clonedTypeDeclOrCreated.appendPropertyStored(it.name, it.typeInstance, it.characteristics, it.index) }
+                tocopy.forEach { clonedTypeDeclOrCreated.appendPropertyStored(it.name, it.typeInstance, it.characteristics) }
             }
         }
     }
@@ -373,7 +373,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 if (propType == StdLibDefault.NothingType) {
                                     propType = StdLibDefault.AnyType
                                 }
-                                typeDecl.appendPropertyStored(propName, propType, setOf(PropertyCharacteristic.COMPOSITE), -1)
+                                typeDecl.appendPropertyStored(propName, propType, setOf(PropertyCharacteristic.COMPOSITE))
                             }
 
                             else -> _issues.error(
@@ -638,7 +638,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 when {
                                     null == existingProp -> {
                                         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
-                                        t.appendPropertyStored(propName, propType, characteristics, -1)
+                                        t.appendPropertyStored(propName, propType, characteristics)
                                     }
 
                                     else -> when {

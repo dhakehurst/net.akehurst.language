@@ -16,6 +16,9 @@
 
 package net.akehurst.language.agl.syntaxAnalyser
 
+// TODO(PI-Q1): PropertyDeclaration.index was removed; lookups of the property for a child now use the position of the property in its owner
+// (owner.property.getOrNull(i) / owner.property.indexOf(p)), which is not the same: not every child gives a property.
+
 //import net.akehurst.language.asm.simple.*
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.kotlinx.collections.mutableStackOf
@@ -248,7 +251,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             is UnionType -> parentPath
             is CollectionType -> parentPath.plus(nodeInfo.child.index.toString())
             is TupleType -> {
-                val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
                 prop?.let { parentPath.plus(prop.name.value) } ?: parentPath.plus("<error>")
             }
 
@@ -256,7 +259,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 when {
                     parentType.subtypes.isNotEmpty() -> parentPath
                     else -> {
-                        val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                        val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
                         val elem = prop?.let { prop.name.value } ?: "<error>"
                         parentPath.plus(elem)
                     }
@@ -338,7 +341,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                     //must be group or choice
                     when (parentTypeDecl) {
                         is StructuredType -> {
-                            val propType = parentTypeDecl.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)?.typeInstance
+                            val propType = parentTypeDecl.property.getOrNull(nodeInfo.child.propertyIndex)?.typeInstance
                             when (propType) {
                                 null -> transformationRule(StdLibDefault.NothingType, RootExpressionSimple.NOTHING) // no property when non-term is a literal
                                 else -> transformationRule(propType, RootExpressionSimple.SELF)
@@ -422,7 +425,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
         val type = parentTypeUsage.resolvedDefinition
         return when (type) {
             is DataType -> {
-                val prop = type.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                val prop = type.property.getOrNull(nodeInfo.child.propertyIndex)
                 prop?.typeInstance ?: typesDomain.NothingType.type()
             }
 
@@ -454,7 +457,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
     }
 
     private fun typeForParentTuple(parentType: TupleType, nodeInfo: SpptDataNodeInfo): TypeInstance {
-        val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+        val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
         return typeForProperty(prop, nodeInfo)
     }
 
@@ -466,7 +469,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
             else -> {
-                val prop = parentType.getOwnedPropertyByIndexOrNull(nodeInfo.child.propertyIndex)
+                val prop = parentType.property.getOrNull(nodeInfo.child.propertyIndex)
                 typeForProperty(prop, nodeInfo)
             }
         }
@@ -784,7 +787,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                                     val propType = propDecl.typeInstance.resolvedDeclaration
                                     val propValue: Any? = when (propType) {
                                         is PrimitiveType -> {
-                                            val childData = children[propDecl.index]
+                                            val childData = children[propDecl.owner.property.indexOf(propDecl)]
                                             createStringValueFromBranch(sentence, childData.nodeInfo)
                                         }
 
@@ -794,7 +797,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                                                     target.node.rule.isListSimple && target.node.option == RulePosition.OPTION_MULTI_EMPTY -> asmFactory.listOfValues(emptyList())
                                                     target.node.rule.isList -> createList(target, children.map { it.value as AsmValue })
                                                     else -> {
-                                                        val childData = children[propDecl.index]
+                                                        val childData = children[propDecl.owner.property.indexOf(propDecl)]
                                                         when {
                                                             childData.nodeInfo.node.rule.isList -> when {
                                                                 null == childData.value -> asmFactory.listOfValues(emptyList())
@@ -821,7 +824,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                                                     )
 
                                                     else -> {
-                                                        val childData = children[propDecl.index]
+                                                        val childData = children[propDecl.owner.property.indexOf(propDecl)]
                                                         when {
                                                             childData.nodeInfo.node.rule.isList -> when {
                                                                 null == childData.value -> asmFactory.listOfSeparatedValues(emptyListSeparated())
@@ -841,7 +844,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                                         }
 
                                         else -> {
-                                            val childData = children[propDecl.index]
+                                            val childData = children[propDecl.owner.property.indexOf(propDecl)]
                                             childData.value as AsmValue?
                                         }
                                     }
@@ -967,7 +970,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             val el = createAsmStructure(path, type.qualifiedName) // TODO: should have a createTuple method
 
             for (propDecl in type.property) {
-                val propChildData = children[propDecl.index]
+                val propChildData = children[propDecl.owner.property.indexOf(propDecl)]
                 val propValue = propChildData.value //createValueFor(sentence, propType.type, path, propChildData)
                 setPropertyFromDeclaration(el, propDecl, propValue as AsmValue?)
             }
@@ -983,7 +986,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 for (propDecl in type.property) {
                     val propPath = path + propDecl.name.value
                     val propType = propDecl.typeInstance.resolvedDeclaration
-                    val childData = children[propDecl.index]
+                    val childData = children[propDecl.owner.property.indexOf(propDecl)]
                     val propValue = when (propType) {
                         is PrimitiveType -> {
                             createStringValueFromBranch(sentence, childData.nodeInfo)
@@ -1027,7 +1030,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
 
                         }
 
-                        else -> children[propDecl.index].value as AsmValue
+                        else -> children[propDecl.owner.property.indexOf(propDecl)].value as AsmValue
                     }
                     setPropertyFromDeclaration(el, propDecl, propValue)
                 }

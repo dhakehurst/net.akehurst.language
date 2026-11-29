@@ -248,7 +248,6 @@ object TypesDomainTest {
             else -> {
                 assertEquals(expected.name, actual.name)
                 tmAssertEquals(expected.typeInstance, actual.typeInstance, "Different type instance for ${expected}")
-                assertEquals(expected.index, actual.index, "Different childIndex for ${expected}")
             }
         }
     }

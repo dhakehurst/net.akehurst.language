@@ -81,13 +81,13 @@ grammar Mdl {
             grammarTypeNamespace("test.Mdl") {
                 //file = section+ ;
                 dataFor("file", "File") {
-                    propertyListTypeOf("section", "Section", false, 0)
+                    propertyListTypeOf("section", "Section", false)
                 }
                 //section = IDENTIFIER '{' content* '}' ;
                 dataFor("section", "Section") {
                     supertypes("Content")
-                    propertyPrimitiveType("identifier", "String", false, 0)
-                    propertyListTypeOf("content", "Content", false, 2)
+                    propertyPrimitiveType("identifier", "String", false)
+                    propertyListTypeOf("content", "Content", false)
                 }
                 //content = section | parameter ;
                 dataFor("content", "Content") {
@@ -96,8 +96,8 @@ grammar Mdl {
                 //parameter = IDENTIFIER value ;
                 dataFor("parameter", "Parameter") {
                     supertypes("Content")
-                    propertyPrimitiveType("identifier", "String", false, 0)
-                    propertyUnionTypeOf("value", "Value",false, 1)
+                    propertyPrimitiveType("identifier", "String", false)
+                    propertyUnionTypeOf("value", "Value",false)
                 }
                 //value = stringList | matrix | identifier | literal ;
                 unionFor("value","Value") {
@@ -108,11 +108,11 @@ grammar Mdl {
                 }
                 //identifier = IDENTIFIER ;
                 dataFor("identifier", "Identifier") {
-                    propertyPrimitiveType("identifier", "String", false, 0)
+                    propertyPrimitiveType("identifier", "String", false)
                 }
                 //matrix = '['  [row / ';']*  ']' ; //strictly speaking ',' and ';' are operators in mscript for array concatination!
                 dataFor("matrix", "Matrix") {
-                    propertyListType("row", false, 1) {
+                    propertyListType("row", false) {
                         ref("Row")
                     }
                 }
@@ -124,7 +124,7 @@ grammar Mdl {
 
                 //stringList = DOUBLE_QUOTE_STRING+ ;
                 dataFor("stringList", "StringList") {
-                    propertyListType("double_quote_string", false, 0) { ref("String") }
+                    propertyListType("double_quote_string", false) { ref("String") }
                 }
 
                 // literal = BOOLEAN < INTEGER < REAL < DOUBLE_QUOTE_STRING  ;

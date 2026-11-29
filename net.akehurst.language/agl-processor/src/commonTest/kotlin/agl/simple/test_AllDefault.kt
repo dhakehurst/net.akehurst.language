@@ -265,7 +265,7 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 stringTypeFor("a")
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
             }
         }
@@ -358,7 +358,7 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 stringTypeFor("v")
                 dataFor("S", "S") {
-                    propertyPrimitiveType("v", "String", false, 0)
+                    propertyPrimitiveType("v", "String", false)
                 }
             }
         }
@@ -412,9 +412,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("a", "A", false, 0)
-                    propertyDataTypeOf("b", "B", false, 1)
-                    propertyDataTypeOf("c", "C", false, 2)
+                    propertyDataTypeOf("a", "A", false)
+                    propertyDataTypeOf("b", "B", false)
+                    propertyDataTypeOf("c", "C", false)
                 }
                 dataFor("A", "A") {}
                 dataFor("B", "B") {}
@@ -476,9 +476,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("a", "A", false, 0)
-                    propertyDataTypeOf("b", "B", false, 2)
-                    propertyDataTypeOf("c", "C", false, 4)
+                    propertyDataTypeOf("a", "A", false)
+                    propertyDataTypeOf("b", "B", false)
+                    propertyDataTypeOf("c", "C", false)
                 }
                 dataFor("A", "A") {}
                 dataFor("B", "B") {}
@@ -601,18 +601,18 @@ class test_AllDefault {
                 }
                 dataFor("A", "A") {
                     supertypes("S")
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("x", "String", false, 1)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("x", "String", false)
                 }
                 dataFor("B", "B") {
                     supertypes("S")
-                    propertyPrimitiveType("b", "String", false, 0)
-                    propertyPrimitiveType("x", "String", false, 1)
+                    propertyPrimitiveType("b", "String", false)
+                    propertyPrimitiveType("x", "String", false)
                 }
                 dataFor("C", "C") {
                     supertypes("S")
-                    propertyPrimitiveType("c", "String", false, 0)
-                    propertyPrimitiveType("x", "String", false, 1)
+                    propertyPrimitiveType("c", "String", false)
+                    propertyPrimitiveType("x", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -722,16 +722,16 @@ class test_AllDefault {
                     }
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 dataFor("B", "B") {
-                    propertyPrimitiveType("b", "String", false, 0)
+                    propertyPrimitiveType("b", "String", false)
                 }
                 dataFor("C", "C") {
-                    propertyPrimitiveType("c", "String", false, 0)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 dataFor("D", "D") {
-                    propertyPrimitiveType("d", "String", false, 0)
+                    propertyPrimitiveType("d", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -1032,8 +1032,8 @@ class test_AllDefault {
                 }
                 dataFor("A", "A") {
                     supertypes("S")
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("x", "String", false, 1)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("x", "String", false)
                 }
                 dataFor("B", "B") {
                     supertypes("S")
@@ -1041,13 +1041,13 @@ class test_AllDefault {
                 }
                 dataFor("C", "C") {
                     supertypes("S", "B")
-                    propertyPrimitiveType("c", "String", false, 0)
-                    propertyPrimitiveType("x", "String", false, 1)
+                    propertyPrimitiveType("c", "String", false)
+                    propertyPrimitiveType("x", "String", false)
                 }
                 dataFor("D", "D") {
                     supertypes("B")
-                    propertyPrimitiveType("d", "String", false, 0)
-                    propertyPrimitiveType("x", "String", false, 1)
+                    propertyPrimitiveType("d", "String", false)
+                    propertyPrimitiveType("x", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("c")
@@ -1154,14 +1154,14 @@ class test_AllDefault {
                     typeRef("C",false)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("x", "String", false, 1)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("x", "String", false)
                 }
                 dataFor("C", "C") {
-                    propertyPrimitiveType("c", "String", false, 0)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 dataFor("D", "D") {
-                    propertyPrimitiveType("d", "String", false, 0)
+                    propertyPrimitiveType("d", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("c")
@@ -1273,8 +1273,8 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("BC", "BC") {
-                    propertyPrimitiveType("b", "String", false, 0)
-                    propertyPrimitiveType("c", "String", false, 1)
+                    propertyPrimitiveType("b", "String", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 unionFor("S","S") {
                     typeRef("BC")
@@ -1382,11 +1382,11 @@ class test_AllDefault {
                     }
                 }
                 dataFor("BC", "BC") {
-                    propertyPrimitiveType("b", "String", false, 0)
-                    propertyPrimitiveType("c", "String", false, 1)
+                    propertyPrimitiveType("b", "String", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 dataFor("D", "D") {
-                    propertyPrimitiveType("d", "String", false, 0)
+                    propertyPrimitiveType("d", "String", false)
                 }
                 stringTypeFor("b")
                 stringTypeFor("c")
@@ -1508,8 +1508,8 @@ class test_AllDefault {
                     typeRef("S1")
                 }
                 dataFor("S1", "S1") {
-                    propertyDataTypeOf("s", "S",false, 0)
-                    propertyPrimitiveType("a", "String", false, 1)
+                    propertyDataTypeOf("s", "S",false)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
             }
@@ -1650,7 +1650,7 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", true, 0)
+                    propertyPrimitiveType("a", "String", true)
                 }
                 stringTypeFor("a")
             }
@@ -1711,8 +1711,8 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("c", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("c")
@@ -1779,9 +1779,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("b", "String", true, 1)
-                    propertyPrimitiveType("c", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("b", "String", true)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -1850,10 +1850,10 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("a", "A", true, 0)
+                    propertyDataTypeOf("a", "A", true)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
             }
@@ -1920,11 +1920,11 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("b", "String", false, 0)
-                    propertyDataTypeOf("a", "A", true, 1)
+                    propertyPrimitiveType("b", "String", false)
+                    propertyDataTypeOf("a", "A", true)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -1995,13 +1995,13 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("oA", "OA", false, 0)
+                    propertyDataTypeOf("oA", "OA", false)
                 }
                 dataFor("oA", "OA") {
-                    propertyDataTypeOf("a", "A", true, 0)
+                    propertyDataTypeOf("a", "A", true)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
             }
@@ -2132,8 +2132,8 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("c", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("c")
@@ -2213,7 +2213,7 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListType("a", false, 0) { ref("String") }
+                    propertyListType("a", false) { ref("String") }
                 }
                 stringTypeFor("a")
             }
@@ -2289,9 +2289,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyListType("b", false, 1) { ref("String") }
-                    propertyPrimitiveType("c", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyListType("b", false) { ref("String") }
+                    propertyPrimitiveType("c", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -2378,10 +2378,10 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListTypeOf("a", "A", false, 0)
+                    propertyListTypeOf("a", "A", false)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
             }
@@ -2466,12 +2466,12 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("b", "String", false, 0)
-                    propertyListTypeOf("a", "A", false, 1)
-                    propertyPrimitiveType("c", "String", false, 2)
+                    propertyPrimitiveType("b", "String", false)
+                    propertyListTypeOf("a", "A", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -2631,11 +2631,11 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListType("as", false, 0) { ref("String") }
+                    propertyListType("as", false) { ref("String") }
                 }
                 //listTypeFor("as", StringType)
                 dataFor("as", "As") {
-                    propertyListType("a", false, 0) { ref("String") }
+                    propertyListType("a", false) { ref("String") }
                 }
                 stringTypeFor("a")
             }
@@ -2714,13 +2714,13 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListTypeOf("as", "Ao", false, 0)
+                    propertyListTypeOf("as", "Ao", false)
                 }
                 dataFor("as", "As") {
-                    propertyListTypeOf("ao", "Ao", false, 0)
+                    propertyListTypeOf("ao", "Ao", false)
                 }
                 dataFor("ao", "Ao") {
-                    propertyPrimitiveType("a", "String", true, 0)
+                    propertyPrimitiveType("a", "String", true)
                 }
                 stringTypeFor("a")
             }
@@ -2814,18 +2814,18 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListTypeOf("abs", "AB", false, 0)
+                    propertyListTypeOf("abs", "AB", false)
                 }
                 dataFor("abs", "Abs") {
-                    propertyListTypeOf("ab", "AB", false, 0)
+                    propertyListTypeOf("ab", "AB", false)
                 }
                 dataFor("A", "A") {
                     supertypes("AB")
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 dataFor("B", "B") {
                     supertypes("AB")
-                    propertyPrimitiveType("b", "String", false, 0)
+                    propertyPrimitiveType("b", "String", false)
                 }
                 dataFor("AB", "AB") {
                     subtypes("A", "B")
@@ -2993,18 +2993,18 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("e", "E", false, 0)
+                    propertyDataTypeOf("e", "E", false)
                 }
                 dataFor("E", "E") {
                     subtypes("V", "A")
                 }
                 dataFor("A", "A") {
                     supertypes("E")
-                    propertyListTypeOf("e", "E", false, 0)
+                    propertyListTypeOf("e", "E", false)
                 }
                 dataFor("V", "V") {
                     supertypes("E")
-                    propertyPrimitiveType("n", "String", false, 0)
+                    propertyPrimitiveType("n", "String", false)
                 }
                 stringTypeFor("N")
             }
@@ -3179,8 +3179,8 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("c", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 dataFor("bs", "Bs") {
 
@@ -3273,10 +3273,10 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListTypeOf("as", "String", false, 0) // of String
+                    propertyListTypeOf("as", "String", false) // of String
                 }
                 dataFor("as", "As") {
-                    propertyListTypeOf("a", "String", false, 0) // of String
+                    propertyListTypeOf("a", "String", false) // of String
                 }
                 stringTypeFor("a")
             }
@@ -3371,18 +3371,18 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListTypeOf("abs", "AB", false, 0)
+                    propertyListTypeOf("abs", "AB", false)
                 }
                 dataFor("abs", "Abs") {
-                    propertyListTypeOf("ab", "AB", false, 0)
+                    propertyListTypeOf("ab", "AB", false)
                 }
                 dataFor("A", "A") {
                     supertypes("AB")
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 dataFor("B", "B") {
                     supertypes("AB")
-                    propertyPrimitiveType("b", "String", false, 0)
+                    propertyPrimitiveType("b", "String", false)
                 }
                 dataFor("AB", "AB") {
                     subtypes("A", "B")
@@ -3545,7 +3545,7 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
                     // no property 'a' because it is list of non-leaf literals
-                    propertyDataTypeOf("b", "B", true, 1)
+                    propertyDataTypeOf("b", "B", true)
                 }
                 dataFor("A", "A") {
                     // no properties because rule list contains only literals
@@ -3642,11 +3642,11 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListType("as", false, 0) { ref("String") }
-                    propertyPrimitiveType("b", "String", true, 1)
+                    propertyListType("as", false) { ref("String") }
+                    propertyPrimitiveType("b", "String", true)
                 }
                 dataFor("As", "As") {
-                    propertyListType("a", false, 0) { ref("String") }
+                    propertyListType("a", false) { ref("String") }
                 }
                 stringTypeFor("A")
                 stringTypeFor("B")
@@ -3748,13 +3748,13 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyListTypeOf("ass", "As", false, 0) // of String
+                    propertyListTypeOf("ass", "As", false) // of String
                 }
                 dataFor("ass", "Ass") {
-                    propertyListTypeOf("as", "As", false, 0)
+                    propertyListTypeOf("as", "As", false)
                 }
                 dataFor("as", "As") {
-                    propertyListTypeOf("a", "A", false, 0)
+                    propertyListTypeOf("a", "A", false)
                 }
                 dataFor("a", "A") {
                 }
@@ -3979,7 +3979,7 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyTupleType("\$group", false, 0) {
+                    propertyTupleType("\$group", false) {
                         typeRef("b", "String", false)
                         typeRef("c", "String", false)
                         typeRef("d", "String", false)
@@ -4044,8 +4044,8 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("e")
@@ -4108,13 +4108,13 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyTupleType("\$group", false, 1) {
+                    propertyPrimitiveType("a", "String", false)
+                    propertyTupleType("\$group", false) {
                         typeRef("b", "String", false)
                         typeRef("c", "String", false)
                         typeRef("d", "String", false)
                     }
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -4190,18 +4190,18 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyTupleType("\$group", false, 1) {
+                    propertyPrimitiveType("a", "String", false)
+                    propertyTupleType("\$group", false) {
                         typeRef("b", "String", false)
                         typeRef("c", "String", false)
                         typeRef("d", "String", false)
                     }
-                    propertyTupleType("\$group2", false, 2) {
+                    propertyTupleType("\$group2", false) {
                         typeRef("b", "String", false)
                         typeRef("a", "String", false)
                         typeRef("c", "String", false)
                     }
-                    propertyPrimitiveType("e", "String", false, 3)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -4278,11 +4278,11 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyTupleType("\$group", false, 1) {
+                    propertyPrimitiveType("a", "String", false)
+                    propertyTupleType("\$group", false) {
                         typeRef("b", "String", false)
                     }
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -4352,15 +4352,15 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyTupleType("\$group", false, 1) {
+                    propertyPrimitiveType("a", "String", false)
+                    propertyTupleType("\$group", false) {
                         typeRef("b", "String", false)
                         tupleType("\$group", false) {
                             typeRef("c", "String", false)
                         }
                         typeRef("d", "String", false)
                     }
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -4450,9 +4450,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyPrimitiveType("\$choice", "String", false, 1)
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyPrimitiveType("\$choice", "String", false)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -4544,9 +4544,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyUnionTypeOf("\$choice", "S\$1",false, 1)
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyUnionTypeOf("\$choice", "S\$1",false)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 union("S$1") {
                     tupleType {
@@ -4648,9 +4648,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyUnionTypeOf("\$choice", "S$1", false, 1)
-                    propertyPrimitiveType("f", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyUnionTypeOf("\$choice", "S$1", false)
+                    propertyPrimitiveType("f", "String", false)
                 }
                 union("S$1") {
                     tupleType {
@@ -4764,9 +4764,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyUnionTypeOf("\$choice", "S$1",false, 1)
-                    propertyPrimitiveType("f", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyUnionTypeOf("\$choice", "S$1",false)
+                    propertyPrimitiveType("f", "String", false)
                 }
                 union("S$1") {
                     tupleType {
@@ -4877,9 +4877,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyUnionTypeOf("\$choice", "S$1",true, 1)
-                    propertyPrimitiveType("f", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyUnionTypeOf("\$choice", "S$1",true)
+                    propertyPrimitiveType("f", "String", false)
                 }
                 union("S$1") {
                     tupleType {
@@ -4992,12 +4992,12 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyTupleType("\$group", false, 1) {
+                    propertyPrimitiveType("a", "String", false)
+                    propertyTupleType("\$group", false) {
                         typeRef("b", "String", true)
                         typeRef("c", "String", false)
                     }
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -5094,15 +5094,15 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyTupleType("\$group", false, 1) {
+                    propertyPrimitiveType("a", "String", false)
+                    propertyTupleType("\$group", false) {
                         typeRef("\$choice", "String", false)
                         tupleType("\$group", false) {
                             typeRef("d", "String", true)
                         }
                         typeRef("e", "String", false)
                     }
-                    propertyPrimitiveType("f", "String", false, 2)
+                    propertyPrimitiveType("f", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -5239,17 +5239,17 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyUnionTypeOf("\$choice", "S$1",false, 1)
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyUnionTypeOf("\$choice", "S$1",false)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 union("S$1") {
                     typeRef("BC")
                     listType { ref("String") }
                 }
                 dataFor("BC", "BC") {
-                    propertyPrimitiveType("b", "String", false, 0)
-                    propertyPrimitiveType("c", "String", false, 1)
+                    propertyPrimitiveType("b", "String", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -5368,17 +5368,17 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyUnionTypeOf("\$choice", "S$1",true, 1)
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyUnionTypeOf("\$choice", "S$1",true)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 union("S$1") {
                     typeRef("BC")
                     listType { ref("String") }
                 }
                 dataFor("BC", "BC") {
-                    propertyPrimitiveType("b", "String", false, 0)
-                    propertyPrimitiveType("c", "String", false, 1)
+                    propertyPrimitiveType("b", "String", false)
+                    propertyPrimitiveType("c", "String", false)
                 }
                 stringTypeFor("a")
                 stringTypeFor("b")
@@ -5844,9 +5844,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("x", "String", false, 0)
-                    propertyUnionTypeOf("\$choice", "S$1",false, 1)
-                    propertyPrimitiveType("y", "String", false, 2)
+                    propertyPrimitiveType("x", "String", false)
+                    propertyUnionTypeOf("\$choice", "S$1",false)
+                    propertyPrimitiveType("y", "String", false)
                 }
                 union("S$1") {
                     tupleType {
@@ -5959,7 +5959,7 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyUnionTypeOf("ch", "CH", false, 0)
+                    propertyUnionTypeOf("ch", "CH", false)
                 }
                 unionFor("CH","CH") {
                     tupleType {
@@ -6085,9 +6085,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("x", "String", false, 0)
-                    propertyUnionTypeOf("ch", "CH",false, 1)
-                    propertyPrimitiveType("y", "String", false, 2)
+                    propertyPrimitiveType("x", "String", false)
+                    propertyUnionTypeOf("ch", "CH",false)
+                    propertyPrimitiveType("y", "String", false)
                 }
                 unionFor("CH","CH") {
                     tupleType {
@@ -6242,9 +6242,9 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false, 0)
-                    propertyUnionTypeOf("x",  "X",true, 1)
-                    propertyPrimitiveType("e", "String", false, 2)
+                    propertyPrimitiveType("a", "String", false)
+                    propertyUnionTypeOf("x",  "X",true)
+                    propertyPrimitiveType("e", "String", false)
                 }
                 unionFor("R", "R") {
                     tupleType {
@@ -6428,8 +6428,8 @@ class test_AllDefault {
                     typeRef("S1")
                 }
                 dataFor("S1", "S1") {
-                    propertyUnionTypeOf("s", "S",false, 0)
-                    propertyPrimitiveType("a", "String", false, 1)
+                    propertyUnionTypeOf("s", "S",false)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
             }
@@ -6440,8 +6440,8 @@ class test_AllDefault {
                     typeRef("S1")
                 }
                 dataFor("S1", "S1") {
-                    propertyUnionTypeOf("b", "B",false, 0)
-                    propertyUnionTypeOf("s", "S",false, 1)
+                    propertyUnionTypeOf("b", "B",false)
+                    propertyUnionTypeOf("s", "S",false)
                 }
                 unionFor("B","B") {
                     tupleType {
@@ -6627,12 +6627,12 @@ class test_AllDefault {
                 }
                 dataFor("SA", "SA") {
                     supertypes("S")
-                    propertyDataTypeOf("s", "S", false, 0)
-                    propertyDataTypeOf("a", "A", false, 1)
+                    propertyDataTypeOf("s", "S", false)
+                    propertyDataTypeOf("a", "A", false)
                 }
                 dataFor("A", "A") {
                     supertypes("S")
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
             }
@@ -6642,19 +6642,19 @@ class test_AllDefault {
                 }
                 dataFor("SBC", "SBC") {
                     supertypes("S")
-                    propertyDataTypeOf("s", "S", false, 0)
-                    propertyDataTypeOf("bc", "BC", false, 1)
+                    propertyDataTypeOf("s", "S", false)
+                    propertyDataTypeOf("bc", "BC", false)
                 }
                 dataFor("BC", "BC") {
                     subtypes("B", "C")
                 }
                 dataFor("B", "B") {
                     supertypes("S", "BC")
-                    propertyDataTypeOf("s", "test.I.S", false, 0)
+                    propertyDataTypeOf("s", "test.I.S", false)
                 }
                 dataFor("C", "C") {
                     supertypes("BC")
-                    propertyDataTypeOf("s", "test.I.S", false, 0)
+                    propertyDataTypeOf("s", "test.I.S", false)
                 }
             }
         }
@@ -6842,20 +6842,20 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 // S = type ;
                 dataFor("S", "S") {
-                    propertyDataTypeOf("type", "Type", false, 0)
+                    propertyDataTypeOf("type", "Type", false)
                 }
                 // type = NAME typeArgs? ;
                 dataFor("type", "Type") {
-                    propertyPrimitiveType("name", "String", false, 0)
-                    propertyDataTypeOf("typeArgs", "TypeArgs", true, 1)
+                    propertyPrimitiveType("name", "String", false)
+                    propertyDataTypeOf("typeArgs", "TypeArgs", true)
                 }
                 // typeArgs = '<' typeArgList '>' ;
                 dataFor("typeArgs", "TypeArgs") {
-                    propertyListTypeOf("typeArgList", "Type", false, 1)
+                    propertyListTypeOf("typeArgList", "Type", false)
                 }
                 // typeArgList = [type / ',']+ ;
                 dataFor("typeArgList", "TypeArgList") {
-                    propertyListTypeOf("type", "Type", false, 0)
+                    propertyListTypeOf("type", "Type", false)
                 }
                 // leaf NAME = "[a-zA-Z][a-zA-Z0-9]*" ;
                 stringTypeFor("NAME")
@@ -7286,8 +7286,8 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyPrimitiveType("id", "String", false, 0)
-                    propertyListType("\$choiceList", false, 1) { ref("String") }
+                    propertyPrimitiveType("id", "String", false)
+                    propertyListType("\$choiceList", false) { ref("String") }
                 }
                 stringTypeFor("ID")
                 stringTypeFor("NAME")
@@ -7597,10 +7597,10 @@ class test_AllDefault {
 
                 }
                 dataFor("as", "As") {
-                    propertyListType("a", false, 0) { ref("String") }
+                    propertyListType("a", false) { ref("String") }
                 }
                 dataFor("bs", "Bs") {
-                    propertyListType("b", false, 0) { ref("String") }
+                    propertyListType("b", false) { ref("String") }
                 }
                 unionFor("cs","?") {
                     typeRef("String")
@@ -7674,10 +7674,10 @@ class test_AllDefault {
             }
             grammarTypeNamespace("test.Test", imports = listOf(StdLibDefault.qualifiedName.value, "test.Base")) {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("a", "A", false, 0)
+                    propertyDataTypeOf("a", "A", false)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
             }
         }
@@ -7745,13 +7745,13 @@ class test_AllDefault {
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Base") {
                 dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
                 stringTypeFor("a")
             }
             grammarTypeNamespace("test.Test", imports = listOf(StdLibDefault.qualifiedName.value, "test.Base"), true) {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("a", "A", false, 0)
+                    propertyDataTypeOf("a", "A", false)
                 }
             }
         }
