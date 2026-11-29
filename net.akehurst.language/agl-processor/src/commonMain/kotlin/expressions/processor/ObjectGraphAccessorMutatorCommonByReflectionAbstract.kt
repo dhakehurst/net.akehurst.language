@@ -332,7 +332,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         val type = StdLibDefault.TupleType.type(tArgs)
         val obj = AsmStructureSimple(type.qualifiedTypeName)
         // store plain values (as setProperty does), so that walkers over the ASM (scopes, references) see the tuple's content
-        val asmPv = args.entries.mapIndexed { i,(k,v) -> AsmStructurePropertySimple(PropertyValueName(k),i, untypedAny(v)) }
+        val asmPv = args.entries.map { (k, v) -> AsmStructurePropertySimple(PropertyValueName(k), untypedAny(v)) }
         obj.addAllProperty(asmPv)
         return typedAs(obj, type)
     }
@@ -413,10 +413,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             is List<*> -> {
                 val el = self.getOrNull(index.toInt())
                 when (el) {
-                    null -> {
-                        issueError(null, "In getFromListWithIndex argument index '$index' out of range")
-                        nothing()
-                    }
+                    null -> issueWarningReturnNothing(null, "In getFromListWithIndex argument index '$index' out of range, using value \$nothing") // EP12: out of domain
 
                     else -> toTypedObject(el, StdLibDefault.AnyType)
                 }

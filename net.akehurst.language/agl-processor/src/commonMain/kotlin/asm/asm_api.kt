@@ -107,6 +107,7 @@ interface AsmStructure : AsmValue {
 
     val property: Map<PropertyValueName, AsmStructureProperty>
 
+    /** the properties in the order they were first set (RI-Q2 a) */
     val propertyOrdered: List<AsmStructureProperty>
 
     /**
@@ -139,7 +140,8 @@ interface AsmStructure : AsmValue {
      */
     fun getPropertyOrNull(name: PropertyValueName): Any?
 
-    fun setProperty(name: PropertyValueName, value: Any, childIndex: Int)
+    /** sets the value of the named property, a property set again keeps its place in [propertyOrdered] */
+    fun setProperty(name: PropertyValueName, value: Any)
 
     /**
      * get the property as an AsmPrimitive, or null if the property does not exist
@@ -175,7 +177,6 @@ interface AsmStructure : AsmValue {
 interface AsmStructureProperty {
     val name: PropertyValueName
     val value: Any
-    val index: Int
 
     val isReference: Boolean
 

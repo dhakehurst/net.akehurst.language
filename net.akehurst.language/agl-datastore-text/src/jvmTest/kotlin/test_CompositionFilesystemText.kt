@@ -300,7 +300,7 @@ class test_CompositionFilesystemText {
     private fun setName(item: DataItem, name: String) {
         val s = (item.data.self as ParsableUnit).asm as AsmStructure
         val p = s.property[PropertyValueName("name")]!!
-        s.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString(name), p.index)
+        s.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString(name))
     }
 
     @Test

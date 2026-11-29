@@ -77,9 +77,73 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
       """.trimIndent()
 
-    override val typesString: String by lazy {
-        typesDomain.asString()
-    }
+    override val typesString: String = """
+        namespace net.akehurst.language.base.api
+          import std
+          data Import : PublicValueType {
+            constructor(ref val str value: String)
+          }
+          data Indent {
+            constructor(ref val str value: String, ref val str increment: String)
+          }
+          data QualifiedName : PossiblyQualifiedName, PublicValueType {
+            constructor(ref val str value: String)
+          }
+          data SimpleName : PossiblyQualifiedName, PublicValueType {
+            constructor(ref val str value: String)
+          }
+          interface Definition<DT> : Formatable {
+            cmp val str options:OptionHolder
+          }
+          interface DefinitionReference<DT> {
+            
+          }
+          interface Domain<NT,DT> : Formatable {
+            cmp var str namespace:List<NT>
+            cmp val str options:OptionHolder
+          }
+          interface Formatable {
+            
+          }
+          interface Namespace<DT> : Formatable {
+            cmp val str options:OptionHolder
+          }
+          interface OptionHolder {
+            
+          }
+          interface PossiblyQualifiedName {
+            
+          }
+          interface PublicValueType {
+            
+          }
+        namespace net.akehurst.language.base.asm
+          import net.akehurst.language.base.api
+          import std
+          data DefinitionAbstract<DT> : Definition<DT> {
+            constructor()
+          }
+          data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
+            constructor(cmp val str namespace: Namespace, ref val str name: SimpleName, cmp val str options: OptionHolder)
+          }
+          data DomainAbstract<NT,DT> : Domain<NT, DT> {
+            constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
+          }
+          data DomainDefault : DomainAbstract<NamespaceDefault, DefinitionDefault> {
+            constructor(cmp val str name: SimpleName, options: OptionHolder, namespace: List)
+          }
+          data NamespaceAbstract<DT> : Namespace<DT> {
+            constructor(cmp val str options: OptionHolder, argImport: List)
+            cmp var str _definition: Map<SimpleName, DT>
+            cmp var str import: List<Import>
+          }
+          data NamespaceDefault : NamespaceAbstract<DefinitionDefault> {
+            constructor(cmp val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
+          }
+          data OptionHolderDefault : OptionHolder {
+            constructor(ref val str parent: OptionHolder, ref val str options: Map<String, String>)
+          }
+    """.trimIndent()
 
     override val kompositeString = """
         namespace net.akehurst.language.base.api

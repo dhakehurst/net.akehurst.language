@@ -253,6 +253,15 @@ class M2mTransformExecution(
         }
     val targetAccessorMutator = domainAccessorMutator[targetDomainRef] ?: error("ObjectGraph not found for domain '$targetDomainRef'")
 
+    /** checks that values put into target objects hold no source objects (D13) */
+    val targetValueCheck: net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueCheck by lazy {
+        net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueCheck(
+            targetAccessorMutator.typesDomain,
+            domainAccessorMutator.values.filter { it !== targetAccessorMutator }.map { it.typesDomain },
+            issues
+        )
+    }
+
     /**
      * the lists of each rule's record: an entry is appended in place (copying the record for each entry is O(n^2) in the number of entries).
      * records[rule] is created once and holds these lists, so it always shows every entry added so far.

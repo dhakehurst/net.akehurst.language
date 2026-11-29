@@ -69,6 +69,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return objectGraph.nothing()
     }
 
+    /**
+     * Called with each value given to a constructor argument of a created object ([createdOrExpression] is the CreateObjectExpression),
+     * and with each value set by a property assignment block ([createdOrExpression] is the object).
+     * Does nothing here; e.g. a model-to-model transform checks that a target object holds no source objects (D13).
+     */
+    protected open fun valueForCreatedObject(valueExpression: Expression, value: TypedObject, createdOrExpression: Any, propertyName: String) {}
+
     fun issueWarn(item: Any?, message: String, data: Any? = null) {
         val location = item?.let { this.locationMap[item] }
         issues.warn(location, message, data)
@@ -549,7 +556,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.valueOf(rhs) as Long
                 when (rhsv) {
                     0L -> {
-                        issues.error(null, "Division by zero")
+                        issues.warn(null, "Division by zero, using value \$nothing") // EP12: out of domain
                         objectGraph.nothing()
                     }
 
@@ -603,7 +610,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.untyped(rhs) as Long
                 when (rhsv) {
                     0L -> {
-                        issues.error(null, "Division by zero (in '%')")
+                        issues.warn(null, "Division by zero (in '%'), using value \$nothing") // EP12: out of domain
                         objectGraph.nothing()
                     }
 
@@ -668,7 +675,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.untyped(rhs) as String
                 when {
                     lhsv.endsWith(rhsv) -> objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv.substring(0, lhsv.length - rhsv.length))
-                    else -> objectGraph.nothing()
+                    else -> {
+                        issues.warn(null, "'$rhsv' is not a suffix of '$lhsv', using value \$nothing") // EP12: out of domain
+                        objectGraph.nothing()
+                    }
                 }
             }
 
@@ -1016,7 +1026,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
             ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.possiblyQualifiedName.value}")
-        return objectGraph.cast(exprResult, tgtType)
+        // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning
+        return when {
+            objectGraph.isNothing(exprResult) -> exprResult
+            exprResult.type.conformsTo(tgtType) -> objectGraph.cast(exprResult, tgtType)
+            else -> {
+                issueWarn(expression, "Cannot cast a value of type '${exprResult.type.qualifiedTypeName.value}' to '${tgtType.qualifiedTypeName.value}', using value \$nothing")
+                objectGraph.nothing()
+            }
+        }
     }
 
     private inline fun evaluateTypeTestInternal(
@@ -1079,7 +1097,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when (typeDef) {
             null -> issueErrorReturnNothing(expression, "Type not found ${expression.possiblyQualifiedTypeName}")
             is DataType, is ValueType -> {
-                val args = expression.constructorArguments.map { eval(evc, it.rhs) }
+                val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
                 val constructorArgs = constructorArgumentsFor(typeDef, expression.constructorArguments.map { it.variable.name }, args)
                 createStructureValue(expression.possiblyQualifiedTypeName, constructorArgs)
             }
@@ -1150,6 +1168,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             objectGraph.isNothing(self) -> Unit // no object was created (an error issue is given), so no properties to set
             else -> propertyAssignments.forEach {
                 val value = eval(evc, it.rhs)
+                valueForCreatedObject(it.rhs, value, self, it.variable.name)
                 setProperty(self, it.variable.name, value)
             }
         }

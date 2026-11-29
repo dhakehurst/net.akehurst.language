@@ -162,7 +162,7 @@ class test_ExpressionsInterpreter_asmReference {
                 net.akehurst.language.asm.simple.AsmReferenceSimple("B", b)
             )
         )
-        link.setProperty(PropertyValueName("targets"), refs, 3)
+        link.setProperty(PropertyValueName("targets"), refs)
 
         // without '&': the referred elements, the unresolved 'X' is left out
         val (targets, issues) = eval(link, "targets")

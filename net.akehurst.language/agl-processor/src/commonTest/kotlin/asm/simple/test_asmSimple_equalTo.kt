@@ -28,13 +28,13 @@ import kotlin.test.assertTrue
 class test_asmSimple_equalTo {
 
     private fun point(x: Long, y: Long) = AsmStructureSimple("test.Point".asQualifiedName).also {
-        it.setProperty(PropertyValueName("x"), x, 0)
-        it.setProperty(PropertyValueName("y"), y, 1)
+        it.setProperty(PropertyValueName("x"), x)
+        it.setProperty(PropertyValueName("y"), y)
     }
 
     private fun square(name: String, vararg points: AsmStructureSimple) = AsmStructureSimple("test.Square".asQualifiedName).also {
-        it.setProperty(PropertyValueName("name"), name, 0)
-        it.setProperty(PropertyValueName("point"), points.toList(), 1)
+        it.setProperty(PropertyValueName("name"), name)
+        it.setProperty(PropertyValueName("point"), points.toList())
     }
 
     @Test
@@ -58,11 +58,11 @@ class test_asmSimple_equalTo {
     fun equalToDeep_needs_same_type_and_property_names() {
         val p = point(1, 2)
         val q = AsmStructureSimple("test.Other".asQualifiedName).also {
-            it.setProperty(PropertyValueName("x"), 1L, 0)
-            it.setProperty(PropertyValueName("y"), 2L, 1)
+            it.setProperty(PropertyValueName("x"), 1L)
+            it.setProperty(PropertyValueName("y"), 2L)
         }
         val r = AsmStructureSimple("test.Point".asQualifiedName).also {
-            it.setProperty(PropertyValueName("x"), 1L, 0)
+            it.setProperty(PropertyValueName("x"), 1L)
         }
         assertFalse(p.equalToDeep(q))
         assertFalse(p.equalToDeep(r))
@@ -89,8 +89,8 @@ class test_asmSimple_equalTo {
     fun equalToDeep_wrapped_primitive_equals_unwrapped_value() {
         val a = point(1, 2)
         val b = AsmStructureSimple("test.Point".asQualifiedName).also {
-            it.setProperty(PropertyValueName("x"), AsmPrimitiveSimple.stdInteger(1), 0)
-            it.setProperty(PropertyValueName("y"), 2L, 1)
+            it.setProperty(PropertyValueName("x"), AsmPrimitiveSimple.stdInteger(1))
+            it.setProperty(PropertyValueName("y"), 2L)
         }
         assertTrue(a.equalToDeep(b))
     }

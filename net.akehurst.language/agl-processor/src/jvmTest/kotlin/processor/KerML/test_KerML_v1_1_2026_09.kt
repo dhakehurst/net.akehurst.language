@@ -179,7 +179,6 @@ class test_KerML_v1_1_2026_09_agl_references {
             "examples/Simple Tests/Imports.kerml",
             "examples/Simple Tests/MetadataTest.kerml",
             "examples/Simple Tests/Scoping.kerml",
-            "examples/Variable Feature Examples/Enhancements/Moments.kerml",
         )
     }
 
@@ -233,8 +232,6 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
             "examples/Simple Tests/FeatureInheritance.kerml",
             // two imported memberships with the same name (the Pilot takes the first, SPEC_ISSUES 1)
             "examples/Simple Tests/Imports.kerml",
-            // an import whose name starts with a name imported by another import of the same namespace
-            "examples/Variable Feature Examples/Enhancements/Moments.kerml",
             // the implied specialization of SemanticMetadata (baseType) needs the metadata expression to be evaluated
             "examples/Simple Tests/MetadataTest.kerml",
             // the first feature of a chain in a connector end's ReferenceSubsetting ('connector a ::> a.x to b') is resolved from the

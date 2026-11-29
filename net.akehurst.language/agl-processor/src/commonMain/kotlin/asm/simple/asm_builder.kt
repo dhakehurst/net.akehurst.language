@@ -237,7 +237,7 @@ class AsmElementSimpleBuilder(
     */
 
     private fun _property(name: String, value: Any) {
-        _element.setProperty(PropertyValueName(name), value, 0)//TODO childIndex
+        _element.setProperty(PropertyValueName(name), value)
     }
 
     fun propertyUnnamedString(value: String?) = this.propertyString(Grammar2TransformRuleSet.UNNAMED_PRIMITIVE_PROPERTY_NAME.value, value)
@@ -265,7 +265,7 @@ class AsmElementSimpleBuilder(
         val b = AsmElementSimpleBuilder(_typesDomain, ns, _crossReferenceDomain, _context, _scopeMap, this._asm, _identifyingValueInFor, newPath, typeName, false, _elementScope)
         b.init()
         val el = b.build()
-        this._element.setProperty(PropertyValueName(name), el, 0)//TODO childIndex
+        this._element.setProperty(PropertyValueName(name), el)
         return el
     }
 
@@ -281,13 +281,13 @@ class AsmElementSimpleBuilder(
         val b = ListAsmElementSimpleBuilder(_typesDomain, ns, _crossReferenceDomain, _context, _scopeMap, this._asm, newPath, _elementScope, _identifyingValueInFor)
         b.init()
         val list = b.build()
-        this._element.setProperty(PropertyValueName(name), list, 0)//TODO childIndex
+        this._element.setProperty(PropertyValueName(name), list)
         return list
     }
 
     fun reference(name: String, elementReference: String) {
         val ref = AsmReferenceSimple(elementReference, null)
-        _element.setProperty(PropertyValueName(name), ref, 0)//TODO childIndex
+        _element.setProperty(PropertyValueName(name), ref)
     }
 
     fun build(): AsmStructure {

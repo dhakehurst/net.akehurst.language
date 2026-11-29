@@ -261,9 +261,9 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
             if (null != pathProp) {
                 val v = pathProp.value
                 when {
-                    v === PATH_NOT_KNOWN -> self.setProperty(PATH_PROPERTY, path, pathProp.index)
-                    v is AsmAnySimple && v.value === PATH_NOT_KNOWN -> self.setProperty(PATH_PROPERTY, AsmAnySimple(path), pathProp.index)
-                    v is TypedObject && v.self === PATH_NOT_KNOWN -> self.setProperty(PATH_PROPERTY, syntaxAnalyser.objectGraph.any(path), pathProp.index)
+                    v === PATH_NOT_KNOWN -> self.setProperty(PATH_PROPERTY, path)
+                    v is AsmAnySimple && v.value === PATH_NOT_KNOWN -> self.setProperty(PATH_PROPERTY, AsmAnySimple(path))
+                    v is TypedObject && v.self === PATH_NOT_KNOWN -> self.setProperty(PATH_PROPERTY, syntaxAnalyser.objectGraph.any(path))
                 }
             }
             if (self.hasIdentity.not()) self.setIdentity(AsmStructureParseIdentity(sentenceIdentity, self.qualifiedTypeName, pp))

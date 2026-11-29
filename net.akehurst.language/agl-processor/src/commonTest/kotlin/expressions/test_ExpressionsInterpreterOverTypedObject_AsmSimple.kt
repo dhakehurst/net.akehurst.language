@@ -275,9 +275,9 @@ class test_ExpressionsInterpreterOverTypedObject_AsmSimple {
 
         val expectedIssues = listOf(
             LanguageIssue(
-                LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
                 null,
-                "In getFromListWithIndex argument index '4' out of range, in the expression 'prop1[4]'"
+                "In getFromListWithIndex argument index '4' out of range, using value \$nothing, in the expression 'prop1[4]'"
             )
         )
         test_fail(tm, self, "ns.Test","prop1[4]", expectedIssues)

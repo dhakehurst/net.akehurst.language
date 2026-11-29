@@ -179,7 +179,6 @@ class test_KerML_v1_0_2026_04_agl_references {
             "examples/Simple Tests/Imports.kerml",
             "examples/Simple Tests/MetadataTest.kerml",
             "examples/Simple Tests/Scoping.kerml",
-            "examples/Variable Feature Examples/Enhancements/Moments.kerml",
         )
     }
 

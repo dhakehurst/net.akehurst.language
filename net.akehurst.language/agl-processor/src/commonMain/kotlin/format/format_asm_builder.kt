@@ -101,7 +101,7 @@ class FormatExpressionBuilder(
             parsePath = "/",
             typeName = QualifiedName("LiteralString")
         )
-        el.setProperty(PropertyValueName("literal_string"), AsmPrimitiveSimple.stdString(value), 0)//TODO childIndex
+        el.setProperty(PropertyValueName("literal_string"), AsmPrimitiveSimple.stdString(value))
         _exp = el
     }
 

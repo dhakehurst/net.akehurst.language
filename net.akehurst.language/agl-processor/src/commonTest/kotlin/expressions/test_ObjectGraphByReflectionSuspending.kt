@@ -83,8 +83,8 @@ class test_ObjectGraphByReflectionSuspending {
         )
         val actual = og.createTupleValue(props)
         val expected = AsmStructureSimple(StdLibDefault.TupleType.qualifiedName).also {
-            it.setProperty(PropertyValueName("a"),1L,0)
-            it.setProperty(PropertyValueName("b"),true,1)
+            it.setProperty(PropertyValueName("a"),1L)
+            it.setProperty(PropertyValueName("b"),true)
         }
         // AsmStructureSimple equality is by identity; compare the type and property values
         val actualTuple = actual.self as AsmStructureSimple
@@ -109,12 +109,12 @@ class test_ObjectGraphByReflectionSuspending {
         val actual4 = og.getFromListWithIndex(list, -1)
         assertEquals(Unit, actual4.self)
         assertEquals(1, og.issues.size)
-        assertTrue(og.issues.contains(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, null, "In getFromListWithIndex argument index '-1' out of range", null)), og.issues.toString())
+        assertTrue(og.issues.contains(LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET, null, "In getFromListWithIndex argument index '-1' out of range, using value \$nothing", null)), og.issues.toString())
 
         val actual5 = og.getFromListWithIndex(list, 5)
         assertEquals(Unit, actual5.self)
         assertEquals(2, og.issues.size)
-        assertTrue(og.issues.contains(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, null, "In getFromListWithIndex argument index '5' out of range", null)), og.issues.toString())
+        assertTrue(og.issues.contains(LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET, null, "In getFromListWithIndex argument index '5' out of range, using value \$nothing", null)), og.issues.toString())
 
     }
 

@@ -80,8 +80,92 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
         """.trimIndent()
 
     override val typesString: String = """
-        namespace ${NAMESPACE_NAME}.style.api
-          // TODO
+        namespace net.akehurst.language.style.api
+          import std
+          import net.akehurst.language.base.api
+          import net.akehurst.language.regex.api
+          data AglStyleDeclaration {
+            constructor(name: String, value: String)
+            ref val str name: String
+            ref val str value: String
+          }
+          data AglStyleSelector {
+            constructor(value: String, kind: AglStyleSelectorKind)
+            ref val str value: String
+            ref val str kind: AglStyleSelectorKind
+            ref var str resolvedTypeName: QualifiedName?
+            ref val str matchTag: String
+          }
+          enum AglStyleSelectorKind { SPECIAL, LITERAL, PATTERN, RULE_NAME, TYPE, IDENTIFY, REFERS_TO }
+          interface AglStyleDomain : Domain<StyleNamespace, StyleSet> {
+            
+          }
+          interface AglStyleMetaRule : AglStyleRule {
+            cmp val str pattern:EscapedPattern
+          }
+          interface AglStyleRule : Formatable {
+            cmp val str declaration:Map<String, AglStyleDeclaration>
+          }
+          interface AglStyleTagRule : AglStyleRule {
+            cmp val str selector:List<AglStyleSelector>
+          }
+          interface StyleNamespace : Namespace<StyleSet> {
+            ref val str styleSet:List<StyleSet>
+          }
+          interface StyleSet : Definition<StyleSet> {
+            ref val str namespace:StyleNamespace
+            cmp val str extends:List<StyleSetReference>
+            cmp val str importTypes:List<Import>
+            cmp val str rules:List<AglStyleRule>
+            ref val str metaRules:List<AglStyleMetaRule>
+            ref val str tagRules:List<AglStyleTagRule>
+            ref val str allRules:List<AglStyleRule>
+          }
+          interface StyleSetReference {
+            ref val str localNamespace:StyleNamespace
+            cmp val str nameOrQName:PossiblyQualifiedName
+            ref val str resolved:StyleSet?
+          }
+        namespace net.akehurst.language.style.asm
+          import net.akehurst.language.style.api
+          import std
+          import net.akehurst.language.base.api
+          import net.akehurst.language.base.asm
+          import net.akehurst.language.regex.api
+          data AglStyleDomainDefault : AglStyleDomain, DomainAbstract<StyleNamespace, StyleSet> {
+            constructor(name: SimpleName, options: OptionHolder, namespace: List)
+            cmp val str name: SimpleName
+            cmp val str namespace: List<StyleNamespace>
+          }
+          data AglStyleMetaRuleDefault : AglStyleMetaRule {
+            constructor(pattern: EscapedPattern)
+            cmp val str pattern: EscapedPattern
+            cmp var str declaration: Map<String, AglStyleDeclaration>
+          }
+          data AglStyleSetDefault : DefinitionAbstract<StyleSet>, StyleSet {
+            constructor(namespace: StyleNamespace, name: SimpleName, extends: List, options: OptionHolder)
+            ref val str namespace: StyleNamespace
+            cmp val str name: SimpleName
+            cmp val str extends: List<StyleSetReference>
+            cmp val str importTypes: List<Import>
+            cmp val str rules: List<AglStyleRule>
+          }
+          data AglStyleTagRuleDefault : AglStyleTagRule {
+            constructor(selector: List)
+            cmp val str selector: List<AglStyleSelector>
+            cmp var str declaration: Map<String, AglStyleDeclaration>
+          }
+          data StyleNamespaceDefault : NamespaceAbstract<StyleSet>, StyleNamespace {
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            cmp val str qualifiedName: QualifiedName
+            cmp var str import: List<Import>
+          }
+          data StyleSetReferenceDefault : StyleSetReference {
+            constructor(localNamespace: StyleNamespace, nameOrQName: PossiblyQualifiedName)
+            ref val str localNamespace: StyleNamespace
+            cmp val str nameOrQName: PossiblyQualifiedName
+            ref var str resolved: StyleSet?
+          }
     """.trimIndent()
 
     override val kompositeString: String = """

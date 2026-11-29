@@ -104,8 +104,340 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
       """.trimIndent()
 
     override val typesString: String = """
-        namespace ${NAMESPACE_NAME}
-          // TODO
+        namespace net.akehurst.language.types.api
+          import std
+          import net.akehurst.language.base.api
+          data MethodName : PublicValueType {
+            constructor(value: String)
+            ref val str value: String
+          }
+          data PropertyName : PublicValueType {
+            constructor(value: String)
+            ref val str value: String
+          }
+          data TmParameterName : PublicValueType {
+            constructor(value: String)
+            ref val str value: String
+          }
+          enum PropertyCharacteristic { REFERENCE, COMPOSITE, READ_ONLY, READ_WRITE, STORED, DERIVED, PRIMITIVE, CONSTRUCTOR, IDENTITY }
+          interface CollectionType : StructuredType {
+            
+          }
+          interface ConstructorDefinition {
+            cmp var str parameters:List<ParameterDeclaration>
+          }
+          interface DataType : StructuredType {
+            cmp var str constructors:List<ConstructorDefinition>
+          }
+          interface EnumType : TypeDefinition {
+            
+          }
+          interface InterfaceType : StructuredType {
+            
+          }
+          interface MethodDefinition {
+            cmp var str parameters:List<ParameterDeclaration>
+          }
+          interface MethodDefinitionDerived : MethodDefinition {
+            
+          }
+          interface MethodDefinitionPrimitive : MethodDefinition {
+            
+          }
+          interface MethodDefinitionResolved : MethodDefinition {
+            
+          }
+          interface ParameterDeclaration {
+            cmp val str typeInstance:TypeInstance
+          }
+          interface PrimitiveType : TypeDefinition {
+            
+          }
+          interface PropertyDeclaration {
+            cmp val str typeInstance:TypeInstance
+          }
+          interface PropertyDeclarationResolved : PropertyDeclaration {
+            
+          }
+          interface SingletonType : TypeDefinition {
+            
+          }
+          interface SpecialType : TypeDefinition {
+            
+          }
+          interface StructuredType : TypeDefinition {
+            
+          }
+          interface TupleType : TypeDefinition {
+            
+          }
+          interface TupleTypeInstance : TypeInstance {
+            cmp var str typeArguments:List<TypeArgumentNamed>
+          }
+          interface TypeArgument {
+            
+          }
+          interface TypeArgumentNamed : TypeArgument {
+            
+          }
+          interface TypeDefinition : Definition<TypeDefinition> {
+            
+          }
+          interface TypeInstance {
+            cmp var str typeArguments:List<TypeArgument>
+          }
+          interface TypeParameter {
+            
+          }
+          interface TypesDomain : Domain<TypesNamespace, TypeDefinition> {
+            
+          }
+          interface TypesNamespace : Namespace<TypeDefinition> {
+            
+          }
+          interface UnionType : TypeDefinition {
+            
+          }
+          interface ValueType : StructuredType {
+            cmp var str constructors:List<ConstructorDefinition>
+          }
+        namespace net.akehurst.language.types.asm
+          import net.akehurst.language.types.api
+          import net.akehurst.language.base.api
+          import std
+          import net.akehurst.language.base.asm
+          data CollectionTypeSimple : CollectionType, StructuredTypeSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+          }
+          data ConstructorDefinitionSimple : ConstructorDefinition {
+            constructor(owner: TypeDefinition, parameters: List)
+            ref val str owner: TypeDefinition
+            cmp var str parameters: List<ParameterDeclaration>
+          }
+          data DataTypeSimple : DataType, StructuredTypeSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp var str constructors: List<ConstructorDefinition>
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+            ref var str subtypes: List<TypeInstance>
+          }
+          data EnumTypeSimple : EnumType, TypeDefinitionSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName, literals: List)
+            ref var str literals: List<String>
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+          }
+          data InterfaceTypeSimple : InterfaceType, StructuredTypeSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+            ref var str subtypes: List<TypeInstance>
+          }
+          data MethodDefinitionAbstract : MethodDefinition {
+            constructor()
+          }
+          data MethodDefinitionDerivedSimple : MethodDefinitionAbstract, MethodDefinitionDerived {
+            constructor(owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String, body: String)
+            ref val str body: String
+            ref val str description: String
+            cmp val str name: MethodName
+            ref val str owner: TypeDefinition
+            cmp var str parameters: List<ParameterDeclaration>
+            ref val str returnType: TypeInstance
+          }
+          data MethodDefinitionPrimitiveSimple : MethodDefinitionAbstract, MethodDefinitionPrimitive {
+            constructor(owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String)
+            ref val str description: String
+            cmp val str name: MethodName
+            ref val str owner: TypeDefinition
+            cmp var str parameters: List<ParameterDeclaration>
+            ref val str returnType: TypeInstance
+          }
+          data MethodDefinitionResolvedSimple : MethodDefinitionAbstract, MethodDefinitionResolved {
+            constructor(original: MethodDefinition, owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String)
+            ref val str description: String
+            cmp val str name: MethodName
+            ref val str original: MethodDefinition
+            ref val str owner: TypeDefinition
+            cmp var str parameters: List<ParameterDeclaration>
+            ref val str returnType: TypeInstance
+          }
+          data ParameterDefinitionSimple : ParameterDeclaration {
+            constructor(name: TmParameterName, typeInstance: TypeInstance, defaultValue: String, property: PropertyDeclaration)
+            ref val str defaultValue: String
+            cmp val str name: TmParameterName
+            ref val str property: PropertyDeclaration?
+            cmp val str typeInstance: TypeInstance
+          }
+          data PrimitiveTypeSimple : PrimitiveType, TypeDefinitionSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+          }
+          data PropertyDeclarationAbstract : PropertyDeclaration {
+            constructor()
+            ref var str metaInfo: Map<String, String>
+          }
+          data PropertyDeclarationDerived : PropertyDeclarationAbstract {
+            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String, index: Integer)
+            ref val str description: String
+            ref val str expression: String
+            ref val str index: Integer
+            cmp val str name: PropertyName
+            ref val str owner: TypeDefinition
+            cmp val str typeInstance: TypeInstance
+          }
+          data PropertyDeclarationPrimitive : PropertyDeclarationAbstract {
+            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, index: Integer)
+            ref val str description: String
+            ref val str index: Integer
+            cmp val str name: PropertyName
+            ref val str owner: TypeDefinition
+            cmp val str typeInstance: TypeInstance
+          }
+          data PropertyDeclarationResolvedSimple : PropertyDeclarationAbstract, PropertyDeclarationResolved {
+            constructor(original: PropertyDeclaration, owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, characteristics: Set, description: String)
+            ref var str characteristics: Set<PropertyCharacteristic>
+            ref val str description: String
+            cmp val str name: PropertyName
+            ref val str original: PropertyDeclaration
+            ref val str owner: TypeDefinition
+            cmp val str typeInstance: TypeInstance
+          }
+          data PropertyDeclarationStored : PropertyDeclarationAbstract {
+            constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set, index: Integer)
+            ref var str characteristics: Set<PropertyCharacteristic>
+            ref val str description: String
+            ref val str index: Integer
+            cmp val str name: PropertyName
+            ref val str owner: StructuredType
+            cmp val str typeInstance: TypeInstance
+          }
+          data SingletonTypeSimple : SingletonType, TypeDefinitionSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+          }
+          data SpecialTypeSimple : SpecialType, TypeDefinitionSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+          }
+          data StructuredTypeSimpleAbstract : StructuredType, TypeDefinitionSimpleAbstract {
+            constructor()
+          }
+          data TupleTypeInstanceSimple : TupleTypeInstance, TypeInstanceAbstract {
+            constructor(namespace: TypesNamespace, typeArguments: List, isNullable: Boolean)
+            ref val str isNullable: Boolean
+            ref val str namespace: TypesNamespace
+            ref val str resolvedDefinition: TypeDefinition
+            cmp var str typeArguments: List<TypeArgumentNamed>
+          }
+          data TupleTypeSimple : TupleType, TypeDefinitionSimpleAbstract {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+            ref var str typeParameters: List<TypeParameterMultiple>
+          }
+          data TypeArgumentNamedSimple : TypeArgumentNamed {
+            constructor(name: PropertyName, type: TypeInstance)
+            cmp val str name: PropertyName
+            ref val str type: TypeInstance
+          }
+          data TypeArgumentSimple : TypeArgument {
+            constructor(type: TypeInstance)
+            ref val str type: TypeInstance
+          }
+          data TypeDefinitionSimpleAbstract : TypeDefinition {
+            constructor(options: OptionHolder)
+            ref var str metaInfo: Map<String, String>
+            ref var str method: List<MethodDefinition>
+            cmp val str options: OptionHolder
+            cmp var str propertyByIndex: Map<Integer, PropertyDeclaration>
+            ref var str subtypes: List<TypeInstance>
+            cmp var str supertypes: List<TypeInstance>
+            cmp var str typeParameters: List<TypeParameter>
+          }
+          data TypeInstanceAbstract : TypeInstance {
+            constructor()
+          }
+          data TypeInstanceSimple : TypeInstanceAbstract {
+            constructor(contextQualifiedTypeName: QualifiedName, namespace: TypesNamespace, qualifiedOrImportedTypeName: PossiblyQualifiedName, typeArguments: List, isNullable: Boolean)
+            cmp val str contextQualifiedTypeName: QualifiedName
+            ref val str isNullable: Boolean
+            ref val str namespace: TypesNamespace
+            cmp val str qualifiedOrImportedTypeName: PossiblyQualifiedName
+            cmp var str typeArguments: List<TypeArgument>
+          }
+          data TypeParameterReference : TypeInstance, TypeInstanceAbstract {
+            constructor(context: TypeDefinition, typeParameterName: SimpleName, isNullable: Boolean)
+            ref val str context: TypeDefinition
+            ref val str isNullable: Boolean
+            ref val str resolvedDefinitionOrNull: TypeDefinition
+            cmp var str typeArguments: List<TypeArgument>
+            cmp val str typeParameterName: SimpleName
+          }
+          data TypeParameterSimple : TypeParameter {
+            constructor(name: SimpleName)
+            cmp val str name: SimpleName
+          }
+          data TypesDomainSimple : TypesDomainSimpleAbstract {
+            constructor(name: SimpleName, options: OptionHolder)
+            cmp val str name: SimpleName
+            cmp val str options: OptionHolder
+          }
+          data TypesDomainSimpleAbstract : TypesDomain {
+            constructor()
+            cmp var str namespace: List<TypesNamespace>
+          }
+          data TypesNamespaceAbstract : NamespaceAbstract<TypeDefinition>, TypesNamespace {
+            constructor(options: OptionHolder, import: List)
+            cmp var str import: List<Import>
+            cmp var str ownedTupleTypes: List<TupleType>
+            cmp var str ownedUnnamedSupertypeType: List<UnionType>
+          }
+          data TypesNamespaceSimple : TypesNamespaceAbstract {
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            cmp val str qualifiedName: QualifiedName
+          }
+          data UnionTypeSimple : TypeDefinitionSimpleAbstract, UnionType {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp var str alternatives: List<TypeInstance>
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+          }
+          data ValueTypeSimple : StructuredTypeSimpleAbstract, ValueType {
+            constructor(namespace: TypesNamespace, name: SimpleName)
+            cmp var str constructors: List<ConstructorDefinition>
+            cmp val str name: SimpleName
+            ref val str namespace: TypesNamespace
+          }
+          singleton StdLibDefault
+          singleton TypeParameterMultiple
+        namespace net.akehurst.language.grammarTypemodel.api
+          import net.akehurst.language.types.api
+          import std
+          import net.akehurst.language.grammar.api
+          interface GrammarTypesNamespace : TypesNamespace {
+            cmp var str allRuleNameToType:Map<GrammarRuleName, TypeInstance>
+          }
+        namespace net.akehurst.language.grammarTypemodel.asm
+          import net.akehurst.language.base.api
+          import std
+          import net.akehurst.language.types.asm
+          import net.akehurst.language.grammarTypemodel.api
+          import net.akehurst.language.grammar.api
+          import net.akehurst.language.types.api
+          data GrammarTypesNamespaceAbstract : GrammarTypesNamespace, TypesNamespaceAbstract {
+            constructor(options: OptionHolder, import: List)
+            cmp var str allRuleNameToType: Map<GrammarRuleName, TypeInstance>
+          }
+          data GrammarTypesNamespaceSimple : GrammarTypesNamespaceAbstract {
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            cmp val str qualifiedName: QualifiedName
+          }
     """.trimIndent()
 
     // TODO: This is only used when generating the typesModel I think, do we need it here ? but not sure where else to put it!
