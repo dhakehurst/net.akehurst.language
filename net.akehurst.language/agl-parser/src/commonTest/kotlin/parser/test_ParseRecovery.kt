@@ -25,7 +25,13 @@ import net.akehurst.language.regex.agl.RegexEnginePlatform
 import net.akehurst.language.scanner.api.Scanner
 import net.akehurst.language.scanner.common.ScannerClassic
 import net.akehurst.language.scanner.common.ScannerOnDemand
+import net.akehurst.language.sppt.api.PathFunction
+import net.akehurst.language.sppt.api.SharedPackedParseTree
+import net.akehurst.language.sppt.api.SpptDataNodeInfo
+import net.akehurst.language.sppt.api.SpptWalker
+import net.akehurst.language.sppt.api.TreeData
 import kotlin.test.Test
+import kotlin.test.assertNotNull
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -69,6 +75,26 @@ class test_ParseRecovery {
             }
 
         fun List<LanguageIssue>.summary() = map { "${it.location?.position}: ${it.message}" }
+
+        /** the leaves of the tree (skip walked as a tree), as "tag[start,end)" with "!" for a repair */
+        fun SharedPackedParseTree.leaves(): List<String> {
+            val result = mutableListOf<String>()
+            this.traverseTreeDepthFirst(object : SpptWalker {
+                override fun beginTree() {}
+                override fun endTree() {}
+                override fun skip(skipData: TreeData) {}
+                override fun leaf(nodeInfo: SpptDataNodeInfo) {
+                    val n = nodeInfo.node
+                    result.add("${n.rule.tag}[${n.startPosition},${n.nextInputNoSkip})${if (n.isRepair) "!" else ""}")
+                }
+                override fun beginBranch(nodeInfo: SpptDataNodeInfo) {}
+                override fun endBranch(nodeInfo: SpptDataNodeInfo) {}
+                override fun beginEmbedded(nodeInfo: SpptDataNodeInfo) {}
+                override fun endEmbedded(nodeInfo: SpptDataNodeInfo) {}
+                override fun treeError(msg: String, path: PathFunction) {}
+            }, true)
+            return result
+        }
     }
 
     @Test
@@ -91,7 +117,6 @@ class test_ParseRecovery {
         val sentence = "def a usx a def b def c dfe d def e def f"
         val r = parse(rrsDecls, sentence)
         println(r.issues.errors.summary().joinToString("\n"))
-        assertNull(r.sppt)
         val errs = r.issues.errors
         assertEquals(2, errs.size, errs.summary().joinToString("\n"))
         assertEquals(6, errs[0].location?.position)
@@ -122,6 +147,7 @@ class test_ParseRecovery {
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
         assertEquals(sentence.length, errs[0].location?.position)
         assertEquals(true, errs[0].message.contains("at end of text"), errs[0].message)
+        assertEquals(true, errs[0].message.endsWith("possible fix: insert ';'"), errs[0].message)
     }
 
     @Test
@@ -141,5 +167,144 @@ class test_ParseRecovery {
         println(expected.joinToString("\n"))
         assertEquals(expected, parse(rrsDecls, sentence, prebuilt = true).issues.errors.summary())
         assertEquals(expected, parse(rrsDecls, sentence, scanner = classic(rrsDecls)).issues.errors.summary())
+    }
+
+    // --- the tree of the repaired sentence (RC8, RC9 A2, RC10 B1, RC11 C1) ---
+
+    @Test
+    fun tree_after_replace() {
+        val sentence = "def a usx a def b def c dfe d def e def f"
+        val r = parse(rrsDecls, sentence)
+        val sppt = assertNotNull(r.sppt, r.issues.toString())
+        println(sppt.toStringAllWithIndent("  ", true))
+        assertEquals(sentence, sppt.asSentence)
+        val leaves = sppt.leaves()
+        println(leaves)
+        // 'usx' removed (an <ERROR> leaf in the skip after 'a'), 'def' inserted as a zero-width leaf where it was
+        assertEquals(true, leaves.containsAll(listOf("<ERROR>[6,9)", "'def'[9,9)!", "<ERROR>[24,27)", "'def'[27,27)!")), leaves.toString())
+        assertEquals(2, leaves.count { it.endsWith("!") })
+    }
+
+    @Test
+    fun tree_after_insert() {
+        val sentence = "def a def b;"
+        val r = parse(rrsSemi, sentence)
+        val sppt = assertNotNull(r.sppt, r.issues.toString())
+        println(sppt.toStringAllWithIndent("  ", true))
+        assertEquals(sentence, sppt.asSentence)
+        val leaves = sppt.leaves()
+        assertEquals(listOf("'def'[0,3)", "WS[3,4)", "ID[4,5)", "WS[5,6)", "';'[6,6)!", "'def'[6,9)", "WS[9,10)", "ID[10,11)", "';'[11,12)"), leaves)
+    }
+
+    @Test
+    fun tree_after_end_of_text_completion() {
+        val sentence = "def a; def b"
+        val r = parse(rrsSemi, sentence)
+        val errs = r.issues.errors
+        assertEquals(listOf("${sentence.length}: Failed to match {decl} at end of text: ...f a; def b^, possible fix: insert ';'"), errs.summary())
+        val sppt = assertNotNull(r.sppt)
+        assertEquals(sentence, sppt.asSentence)
+        assertEquals("';'[12,12)!", sppt.leaves().last())
+    }
+
+    @Test
+    fun end_of_text_completion_shortest() {
+        // two blocks and a def are open: the shortest completion is 'ID' then two '}' (u*, shortlex-least)
+        val sentence = "{ { def"
+        val r = parse(rrsDecls, sentence)
+        println(r.issues.errors.summary().joinToString("\n"))
+        val errs = r.issues.errors
+        assertEquals(1, errs.size, errs.summary().joinToString("\n"))
+        assertEquals(true, errs[0].message.endsWith("possible fix: insert ID '}' '}'"), errs[0].message)
+        val sppt = assertNotNull(r.sppt)
+        assertEquals(sentence, sppt.asSentence)
+        assertEquals(listOf("ID[7,7)!", "'}'[7,7)!", "'}'[7,7)!"), sppt.leaves().takeLast(3))
+    }
+
+    @Test
+    fun end_of_text_completion_list_min() {
+        // unit = decl+ (min 1) ; an empty sentence needs the shortest decl
+        val rrs = runtimeRuleSet {
+            pattern("WS", "\\s+", true)
+            multi("unit", 1, -1, "decl")
+            choice("decl", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                concatenation { literal("long"); literal("x"); literal("y") }
+                concatenation { literal("b"); literal("c") }
+            }
+        }
+        val r = parse(rrs, "")
+        val errs = r.issues.errors
+        assertEquals(1, errs.size, errs.summary().joinToString("\n"))
+        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'b' 'c'"), errs[0].message)
+        assertNotNull(r.sppt)
+    }
+
+    @Test
+    fun no_tree_when_recovery_off() {
+        val r = LeftCornerParser(onDemand(rrsDecls), rrsDecls).parse("def a usx a", ParseOptionsDefault(goalRuleName = "unit"))
+        assertNull(r.sppt)
+    }
+
+    @Test
+    fun same_tree_prebuilt_ondemand_classic() {
+        val sentence = "def a usx a } dfe b { use c }"
+        val expected = parse(rrsDecls, sentence).sppt?.toStringAllWithIndent("  ", true)
+        println(expected)
+        assertNotNull(expected)
+        assertEquals(expected, parse(rrsDecls, sentence, prebuilt = true).sppt?.toStringAllWithIndent("  ", true))
+        assertEquals(expected, parse(rrsDecls, sentence, scanner = classic(rrsDecls)).sppt?.toStringAllWithIndent("  ", true))
+    }
+
+    @Test
+    fun end_of_text_completion_after_trailing_separator() {
+        // after a separator an item is always needed, even when the list already has min items
+        val rrs = runtimeRuleSet {
+            pattern("WS", "\\s+", true)
+            sList("unit", 1, -1, "'a'", "','")
+            literal("'a'", "a")
+            literal("','", ",")
+        }
+        val r = parse(rrs, "a ,")
+        val errs = r.issues.errors
+        assertEquals(1, errs.size, errs.summary().joinToString("\n"))
+        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'a'"), errs[0].message)
+        assertEquals("a ,", assertNotNull(r.sppt).asSentence)
+    }
+
+    @Test
+    fun end_of_text_completion_tie_in_grammar_order() {
+        // two completions of length 1: the terminal that comes first in the grammar is taken (R5)
+        val rrs = runtimeRuleSet {
+            pattern("WS", "\\s+", true)
+            concatenation("unit") { literal("x"); ref("Y") }
+            choice("Y", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                literal("q")
+                literal("p")
+            }
+        }
+        val r = parse(rrs, "x")
+        val errs = r.issues.errors
+        assertEquals(1, errs.size, errs.summary().joinToString("\n"))
+        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'q'"), errs[0].message)
+    }
+
+    @Test
+    fun end_of_text_completion_hidden_left_recursion() {
+        // S = A ; A = E B 'x' ; B = E A 'y' | 'b' ; E = <empty> : left recursion behind an empty prefix (empty steps in the stacks)
+        val rrs = runtimeRuleSet {
+            pattern("WS", "\\s+", true)
+            concatenation("S") { ref("A") }
+            concatenation("A") { ref("E"); ref("B"); literal("x") }
+            choice("B", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                concatenation { ref("E"); ref("A"); literal("y") }
+                concatenation { literal("b") }
+            }
+            concatenation("E") { empty() }
+        }
+        fun fix(sentence: String) = LeftCornerParser(onDemand(rrs), rrs)
+            .parse(sentence, ParseOptionsDefault(goalRuleName = "S", errorRecoveryMaxRepairs = 10))
+            .issues.errors.map { it.message.substringAfter("possible fix: ", "") }
+        assertEquals(listOf("insert 'b' 'x'"), fix(""))
+        assertEquals(listOf("insert 'x'"), fix("b x y"))
     }
 }

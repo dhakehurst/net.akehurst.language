@@ -326,11 +326,11 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     private fun processTree(sentence: String, opts: ProcessOptions<AsmType, ContextType>, issues: IssueHolder): ProcessResult<AsmType> {
         val parseResult = this.parse(sentence, opts.parse)
         // TODO(issue #20, RC8): process the repaired tree. With parse error recovery (ParseOptions.errorRecoveryMaxRepairs > 0),
-        //  parse() is to return the tree of the repaired sentence; that first step does not analyse it here.
+        //  parse() returns the tree of the repaired sentence together with the parse errors; for now it is not analysed here.
         //  Later step: run syntax and semantic analysis on the repaired tree (partial ASM), so every syntax analyser must accept
-        //  the zero-width ERROR leaves and error skip nodes, and reference errors caused by a repair must not add noise.
+        //  the zero-width repair leaves (SpptDataNode.isRepair) and the <ERROR> skip leaves, and reference errors caused by a repair must not add noise.
         val sppt = parseResult.sppt
-        return if (null == sppt || opts.syntaxAnalysis.enabled.not()) {
+        return if (null == sppt || parseResult.issues.errors.isNotEmpty() || opts.syntaxAnalysis.enabled.not()) {
             ProcessResultDefault(null, parseResult, processIssues = issues)
         } else if (null == this.syntaxAnalyser) {
             // no syntax analyser: an error, not an exception; the definition errors (added in process) say why, when there are any
@@ -427,7 +427,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     override  fun format(sentence: String, options: ProcessOptions<AsmType, ContextType>?): FormatResult {
         val opts = defaultOptions(options)
         val parseResult = this.parse(sentence, opts.parse)
-        return if (null == parseResult.sppt) {
+        return if (null == parseResult.sppt || parseResult.issues.errors.isNotEmpty()) { // a repaired tree (issue #20) is not formatted
             FormatResultDefault(emptyMap(), parseResult.issues)
         } else analysisLock.withLock { // the syntax analyser is shared, as in process()
             val synxResult = this.syntaxAnalysis(parseResult.sppt!!)

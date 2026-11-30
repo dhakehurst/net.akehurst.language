@@ -291,7 +291,11 @@ interface ParseOptions {
      * (inserts, removes or replaces one token at each failure) to find further errors.
      * One error is reported for each repair, with the repair as a possible fix.
      * This is the maximum number of repairs; 0 turns recovery off.
-     * No parse tree is given for a repaired sentence ([ParseResult.sppt] stays null). Not used when streaming ([streamListener]).
+     * When the repaired sentence parses, [ParseResult.sppt] is its tree, with positions in the original sentence:
+     * an inserted terminal is a zero-width leaf with [net.akehurst.language.sppt.api.SpptDataNode.isRepair] true, removed text is an
+     * `<ERROR>` leaf in the skip data. The errors are still in [ParseResult.issues], so success is no errors, not a non-null tree.
+     * When the search ends at the end of the text, or at the maximum number of repairs, there is no tree (null).
+     * Not used when streaming ([streamListener]).
      *
      * Default value: `0` (off).
      */
@@ -365,6 +369,11 @@ interface ParseStreamListener {
 }
 
 interface ParseResult {
+    /**
+     * the parse tree; null when the parse failed.
+     * With error recovery on ([ParseOptions.errorRecoveryMaxRepairs]), the tree of the repaired sentence is given even though
+     * [issues] holds errors, so check [issues] for errors to know whether the parse succeeded.
+     */
     val sppt: SharedPackedParseTree?
     val issues: IssueCollection<LanguageIssue>
 }

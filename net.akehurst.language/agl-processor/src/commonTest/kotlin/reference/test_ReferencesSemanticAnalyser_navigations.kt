@@ -96,7 +96,7 @@ class test_ReferencesSemanticAnalyser_navigations {
     @Test
     fun when_unknown_property() {
         val errors = errorsFor(refs("", "when nope == 'a'"))
-        assertEquals(listOf("For references in 'Use', property 'id', when, 'nope': type 'Use' has no property 'nope'"), errors)
+        assertEquals(listOf("For references in 'Use', property 'id', when, 'nope == 'a'': type 'Use' has no property 'nope'"), errors)
     }
 
     @Test

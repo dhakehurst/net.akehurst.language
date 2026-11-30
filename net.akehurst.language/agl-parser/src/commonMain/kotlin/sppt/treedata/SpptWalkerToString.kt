@@ -56,6 +56,7 @@ class SpptWalkerToString(
             .replace("\t", "\u2B72")
         val escapedText =  CommonRegexPatterns.escape_LITERAL(matchedText).value
         when {
+            nodeInfo.node.isRepair -> sb.append("${ind}${nodeInfo.node.rule.tag} : <INSERTED>$eol")
             nodeInfo.node.rule.isEmptyTerminal -> sb.append("${ind}${nodeInfo.node.rule.tag}$eol")
             nodeInfo.node.rule.isEmptyListTerminal -> sb.append("${ind}${nodeInfo.node.rule.tag}$eol")
             nodeInfo.node.rule.isPattern -> sb.append("${ind}${nodeInfo.node.rule.tag} : '${escapedText}'$eol")

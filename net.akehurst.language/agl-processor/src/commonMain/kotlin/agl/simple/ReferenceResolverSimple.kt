@@ -1014,7 +1014,8 @@ class ReferenceResolverSimple(
             val own = when {
                 start is RootExpression && !(start.isSelf || start.isNothing || start.name.startsWith("\$")) ->
                     listOf(listOf(start.name) + e.parts.filterIsInstance<PropertyCall>().map { it.propertyName })
-                else -> navigationsIn(start)
+                // a start that is a cast or group (e.g. '(a.b as T).c', EP20 strong typing): the navigation inside it, continued with the parts
+                else -> navigationsIn(start) + listOfNotNull(valuePathOf(start)?.plus(e.parts.filterIsInstance<PropertyCall>().map { it.propertyName }))
             }
             own + args
         }
@@ -1022,6 +1023,7 @@ class ReferenceResolverSimple(
         is InfixExpression -> e.expressions.flatMap { navigationsIn(it) }
         is TernaryConditionExpression -> navigationsIn(e.condition) + navigationsIn(e.trueExpression) + navigationsIn(e.falseExpression)
         is CastExpression -> navigationsIn(e.expression)
+        is GroupExpression -> navigationsIn(e.expression)
         is TypeTestExpression -> navigationsIn(e.expression)
         else -> emptyList()
     }
@@ -1123,25 +1125,24 @@ class ReferenceResolverSimple(
      * so handle the references of each element along it, as the walk may not have reached them yet
      */
     private fun resolveReferencesAlong(nav: NavigationExpression, el: AsmStructure, s: Scope) {
-        val st = nav.start
-        if (st !is RootExpression || nav.parts.any { it !is PropertyCall }) {
-            // a navigation that starts with a group or cast (e.g. '(typing.typeRef as QualifiedName).name', EP20 strong typing)
-            // or has other parts (e.g. 'ownedRelationship.filter({ r -> r is X }).last.target'):
-            // handle the references along the navigation inside the start, then
-            // evaluate each prefix of it and handle the references of the elements it gives
-            innerNavigationOf(st)?.let { resolveReferencesAlong(it, el, s) }
-            for (n in 0 until nav.parts.size) {
-                val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
-                structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
-            }
-            return
+        // handle the references along the navigation inside the start, if it is a group or cast (e.g. '(typing.typeRef as QualifiedName).name', EP20 strong typing),
+        // then evaluate each prefix of the navigation and handle the references of the elements it gives.
+        // Each prefix is evaluated as a whole (not property by property), so 'first', 'last' and method calls are those of the value they are on
+        // (e.g. 'qualifiedName.last.name': 'last' of the list, not a property of each element)
+        innerNavigationOf(nav.start)?.let { resolveReferencesAlong(it, el, s) }
+        for (n in 0 until nav.parts.size) {
+            val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
+            structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
         }
-        val props = listOf(st.name) + nav.parts.map { (it as PropertyCall).propertyName }
-        var els = listOf(el)
-        for (pn in props.dropLast(1)) {
-            els = els.flatMap { structuresIn(evaluate(RootExpressionDefault(pn), it)) }
-            els.forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
-        }
+    }
+
+    /** the property names navigated from the element to get the value of 'e' (through casts and groups), null if 'e' is not such a navigation */
+    private fun valuePathOf(e: Expression): List<String>? = when (e) {
+        is RootExpression -> if (e.isSelf || e.isNothing || e.name.startsWith("\$")) null else listOf(e.name)
+        is NavigationExpression -> valuePathOf(e.start)?.plus(e.parts.filterIsInstance<PropertyCall>().map { it.propertyName })
+        is GroupExpression -> valuePathOf(e.expression)
+        is CastExpression -> valuePathOf(e.expression)
+        else -> null
     }
 
     /** the navigation inside a group or cast (e.g. 'typing.typeRef' of '(typing.typeRef as QualifiedName)'), null if there is none */
