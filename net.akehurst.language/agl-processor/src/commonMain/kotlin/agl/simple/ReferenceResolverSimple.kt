@@ -1123,22 +1123,33 @@ class ReferenceResolverSimple(
      * so handle the references of each element along it, as the walk may not have reached them yet
      */
     private fun resolveReferencesAlong(nav: NavigationExpression, el: AsmStructure, s: Scope) {
-        val start = (nav.start as? RootExpression)?.name ?: return
-        if (nav.parts.any { it !is PropertyCall }) {
-            // a navigation with other parts (e.g. 'ownedRelationship.filter({ r -> r is X }).last.target'):
+        val st = nav.start
+        if (st !is RootExpression || nav.parts.any { it !is PropertyCall }) {
+            // a navigation that starts with a group or cast (e.g. '(typing.typeRef as QualifiedName).name', EP20 strong typing)
+            // or has other parts (e.g. 'ownedRelationship.filter({ r -> r is X }).last.target'):
+            // handle the references along the navigation inside the start, then
             // evaluate each prefix of it and handle the references of the elements it gives
+            innerNavigationOf(st)?.let { resolveReferencesAlong(it, el, s) }
             for (n in 0 until nav.parts.size) {
                 val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
                 structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
             }
             return
         }
-        val props = listOf(start) + nav.parts.map { (it as PropertyCall).propertyName }
+        val props = listOf(st.name) + nav.parts.map { (it as PropertyCall).propertyName }
         var els = listOf(el)
         for (pn in props.dropLast(1)) {
             els = els.flatMap { structuresIn(evaluate(RootExpressionDefault(pn), it)) }
             els.forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
         }
+    }
+
+    /** the navigation inside a group or cast (e.g. 'typing.typeRef' of '(typing.typeRef as QualifiedName)'), null if there is none */
+    private fun innerNavigationOf(e: Expression): NavigationExpression? = when (e) {
+        is NavigationExpression -> e
+        is GroupExpression -> innerNavigationOf(e.expression)
+        is CastExpression -> innerNavigationOf(e.expression)
+        else -> null
     }
 
     private fun referredElements(v: Any?): List<AsmStructure> = when (v) {
