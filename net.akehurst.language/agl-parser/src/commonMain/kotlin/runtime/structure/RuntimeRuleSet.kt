@@ -60,6 +60,7 @@ class RuntimeRuleSet(
         const val UNDEFINED_LOOKAHEAD_RULE_NUMBER = -8
         const val EMPTY_RULE_NUMBER = -9
         const val EMPTY_LIST_RULE_NUMBER = -10
+        const val ERROR_RULE_NUMBER = -11
 
         const val END_OF_TEXT_TAG = "<EOT>"
         const val GOAL_TAG = "<GOAL>"
@@ -70,6 +71,7 @@ class RuntimeRuleSet(
         const val UNDEFINED_LOOKAHEAD_RULE_TAG = "<UNDEFINED>"
         const val EMPTY_RULE_TAG = "<EMPTY>"
         const val EMPTY_LIST_RULE_TAG = "<EMPTY_LIST>"
+        const val ERROR_RULE_TAG = "<ERROR>"
 
         val END_OF_TEXT = RuntimeRule(NO_RRS, EOT_RULE_NUMBER, END_OF_TEXT_TAG, false, false)
             .also { it.setRhs(RuntimeRuleRhsCommonTerminal(it)) }
@@ -83,6 +85,10 @@ class RuntimeRuleSet(
             .also { it.setRhs(RuntimeRuleRhsEmpty(it)) }
         val EMPTY_LIST = RuntimeRule(NO_RRS, EMPTY_LIST_RULE_NUMBER, EMPTY_LIST_RULE_TAG, false, false)
             .also { it.setRhs(RuntimeRuleRhsEmptyList(it)) }
+
+        /** the leaf over text that parse error recovery removed; it is put in the skip data (issue #20, RC11) */
+        val ERROR = RuntimeRule(NO_RRS, ERROR_RULE_NUMBER, ERROR_RULE_TAG, true, false)
+            .also { it.setRhs(RuntimeRuleRhsCommonTerminal(it)) }
     }
 
     override val goalRuleFor: MapNotNull<Rule,Rule> by lazyMapNotNull<Rule, Rule> {

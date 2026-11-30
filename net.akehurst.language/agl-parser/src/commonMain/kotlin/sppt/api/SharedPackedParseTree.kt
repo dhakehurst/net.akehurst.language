@@ -26,6 +26,12 @@ interface SpptDataNode {
     val nextInputNoSkip: Int
     val option: OptionNum
     val dynamicPriority: List<Int>
+
+    /**
+     * true for a zero-width leaf of a terminal that parse error recovery inserted (issue #20, RC10):
+     * the terminal is missing from the sentence, the tree is the tree of the repaired sentence.
+     */
+    val isRepair: Boolean get() = false
 }
 
 data class ChildInfo(

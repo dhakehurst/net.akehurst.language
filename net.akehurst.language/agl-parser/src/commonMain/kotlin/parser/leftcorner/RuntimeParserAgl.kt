@@ -133,6 +133,45 @@ internal class RuntimeParserAgl(
     val viableTerminals = mutableSetOf<RuntimeRule>()
     val viableRules = mutableSetOf<RuntimeRule>()
 
+    /** collect [viableHeads] and [viablePrevious] (only needed for the end-of-text completion) */
+    internal var collectViableHeads = false
+
+    /** the incomplete heads ending at [viabilityAt] that read a non-empty terminal there (for the end-of-text completion) */
+    internal val viableHeads = mutableSetOf<GrowingNodeIndex>()
+
+    /** the previous nodes of [viableHeads] and of their ancestors, copied when collected (the GSS drops a head and its links later) */
+    internal val viablePrevious = mutableMapOf<GrowingNodeIndex, Set<GrowingNodeIndex>>()
+
+    /** at the end of the viability run: add the links made after a node was copied (to a node still in the GSS) */
+    internal fun refreshViablePrevious() {
+        var changed = true
+        while (changed) {
+            changed = false
+            for (n in viablePrevious.keys.toList()) {
+                val now = viablePrevious[n]!! + graph.previousOf(n)
+                if (now.size != viablePrevious[n]!!.size) {
+                    viablePrevious[n] = now
+                    changed = true
+                }
+                for (p in now) if (viablePrevious.containsKey(p).not()) {
+                    copyPrevious(p)
+                    changed = true
+                }
+            }
+        }
+    }
+
+    private fun copyPrevious(node: GrowingNodeIndex) {
+        val todo = ArrayDeque(listOf(node))
+        while (todo.isNotEmpty()) {
+            val n = todo.removeFirst()
+            if (viablePrevious.containsKey(n)) continue
+            val prev = graph.previousOf(n)
+            viablePrevious[n] = prev
+            todo.addAll(prev)
+        }
+    }
+
     private fun viable(position: Int) {
         if (position > maxViable) maxViable = position
     }
@@ -149,6 +188,7 @@ internal class RuntimeParserAgl(
                 } else {
                     viableTerminals.add(t)
                     viableRules.addAll(head.state.runtimeRulesAsSet)
+                    if (collectViableHeads && viableHeads.add(head)) copyPrevious(head)
                 }
             }
         }

@@ -258,21 +258,23 @@ class LeftCornerParser(
                 ParseResultDefault(sppt, issues)
             }
         } else {
-            when {
+            // issue #20: with recovery on, the repair search gives the errors (formal proof Part III, Def search)
+            // and the tree of the repaired sentence, mapped back to this sentence (RC8, RC9)
+            val recovered: ParseRecovery.Result? = when {
                 options.reportErrors && options.errorRecoveryMaxRepairs > 0 && null == streamer ->
-                    // issue #20: the repair search gives the errors (formal proof Part III, Def search)
                     try {
                         ParseRecovery(this, sentence, goalRuleNameOf(options), options, automatonKind, issues).run()
                     } catch (e: ParserInterruptedException) {
                         issues.error(sentence.locationFor(e.position, 0), IssueMessage.parserTerminated(e.reason))
+                        ParseRecovery.Result(null, true)
                     }
 
-                else -> createParseIssuesFromFailures(sentence, options, rp, issues)
+                else -> null
             }
+            if (null == recovered || recovered.reported.not()) createParseIssuesFromFailures(sentence, options, rp, issues)
             streamer?.fail()
 
-            val sppt = null//TODO: provide best effort - SPPTFromTreeData(match, sentence, seasons, maxNumHeads)
-            ParseResultDefault(sppt, issues)
+            ParseResultDefault(recovered?.sppt, issues)
         }
     }
 
@@ -319,8 +321,8 @@ class LeftCornerParser(
     internal fun createRuntimeParserFor(sentence: Sentence, goalRuleName: String, scanner: Scanner, automatonKind: AutomatonKind, cacheSkip: Boolean, issues: IssueHolder, interrupt: ParseInterrupt?): RuntimeParserAgl =
         createRuntimeParser(sentence, goalRuleName, scanner, automatonKind, cacheSkip, issues, interrupt)
 
-    /** true if the normal parse (with [rp]) accepts [sentence]; no errors are reported and no recovery is done */
-    internal fun acceptsFor(sentence: Sentence, rp: RuntimeParserAgl, options: ParseOptions): Boolean {
+    /** the tree of the normal parse (with [rp]) of [sentence], null if it does not accept; no errors are reported and no recovery is done */
+    internal fun treeFor(sentence: Sentence, rp: RuntimeParserAgl, options: ParseOptions): SharedPackedParseTree? {
         val opts = options.clone().also {
             it.reportErrors = false
             it.errorRecoveryMaxRepairs = 0
@@ -328,7 +330,7 @@ class LeftCornerParser(
         }
         val issues = IssueHolder(LanguageProcessorPhase.PARSE)
         val r = parse(sentence, opts, rp, issues)
-        return null != r.sppt
+        return r.sppt
     }
 
     private fun createRuntimeParser(sentence: Sentence, goalRuleName: String, scanner: Scanner, automatonKind: AutomatonKind, cacheSkip: Boolean, issues: IssueHolder, interrupt: ParseInterrupt?): RuntimeParserAgl {
