@@ -38,11 +38,11 @@ class test_Expressions_docsBugs {
     private val tm = typesDomain("test", true) {
         namespace("ns") {
             data("Test") {
-                propertyPrimitiveType("num", "Integer", false, 0)
-                propertyListTypeOf("aList", "A", false, 1)
+                propertyPrimitiveType("num", "Integer", false)
+                propertyListTypeOf("aList", "A", false)
             }
             data("A") {
-                propertyPrimitiveType("prop1", "String", false, 0)
+                propertyPrimitiveType("prop1", "String", false)
             }
         }
     }

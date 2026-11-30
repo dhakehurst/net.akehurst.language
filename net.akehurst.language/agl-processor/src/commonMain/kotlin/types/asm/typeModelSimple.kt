@@ -962,7 +962,7 @@ abstract class TypesNamespaceAbstract(
                         }
                     }
                     val pd = when {
-                        thisEnd.ownedByAssociation -> PropertyDeclarationStored(otherEndDef, thisEnd.endName, thisEndType, thisEnd.characteristics + PropertyCharacteristic.STORED, -1)
+                        thisEnd.ownedByAssociation -> PropertyDeclarationStored(otherEndDef, thisEnd.endName, thisEndType, thisEnd.characteristics + PropertyCharacteristic.STORED)
                             .also { owned.add(it) }
                         else -> otherEndDef.appendPropertyStored(thisEnd.endName, thisEndType, thisEnd.characteristics)
                     }
@@ -1066,11 +1066,8 @@ abstract class TypeDefinitionSimpleAbstract(
 
     override val typeParameters: List<TypeParameter> = mutableListOf() //make implementation mutable for serialisation
 
-    // store properties by map(index) rather than list(index), because when constructing from grammar, not every index is used
-    // public, so it can be serialised
-    val propertyByIndex = mutableMapOf<Int, PropertyDeclaration>()
-
-    override val property get() = propertyByIndex.values.toList() //should be in order because mutableMap is LinkedHashMap by default
+    // in the order they were added
+    override val property: List<PropertyDeclaration> = mutableListOf() //make implementation mutable for serialisation
     //protected val properties = mutableListOf<PropertyDeclaration>()
 
     override val method = mutableListOf<MethodDefinition>()
@@ -1107,8 +1104,6 @@ abstract class TypeDefinitionSimpleAbstract(
         other is UnionType -> other.alternatives.any { alt -> alt.resolvedDefinitionOrNull?.let { this.conformsTo(it) } ?: false }
         else -> this.supertypes.any { st -> st.resolvedDefinitionOrNull?.conformsTo(other) ?: false }
     }
-
-    override fun getOwnedPropertyByIndexOrNull(i: Int): PropertyDeclaration? = propertyByIndex[i]
 
     override fun findOwnedPropertyOrNull(name: PropertyName): PropertyDeclaration? =
         this.property.firstOrNull { it.name == name }
@@ -1148,23 +1143,13 @@ abstract class TypeDefinitionSimpleAbstract(
      * append a derived property, with the expression that derived it
      */
     override fun appendPropertyDerived(name: PropertyName, typeInstance: TypeInstance, description: String, expression: String): PropertyDeclarationDerived {
-        val propIndex = run {
-            val max = propertyByIndex.keys.maxOrNull() ?: 0
-            check(max < Int.MAX_VALUE) { "Maximum index number for properties exceeded!" }
-            max+1
-        }
-        val prop = PropertyDeclarationDerived(this, name, typeInstance, description, expression, propIndex)
+        val prop = PropertyDeclarationDerived(this, name, typeInstance, description, expression)
         this.addProperty(prop)
         return prop
     }
 
     override fun appendPropertyPrimitive(name: PropertyName, typeInstance: TypeInstance, description: String): PropertyDeclarationPrimitive {
-        val propIndex = run {
-            val max = propertyByIndex.keys.maxOrNull() ?: 0
-            check(max < Int.MAX_VALUE) { "Maximum index number for properties exceeded!" }
-            max+1
-        }
-        val prop = PropertyDeclarationPrimitive(this, name, typeInstance, description, propIndex)
+        val prop = PropertyDeclarationPrimitive(this, name, typeInstance, description)
         this.addProperty(prop)
         return prop
     }
@@ -1213,7 +1198,7 @@ abstract class TypeDefinitionSimpleAbstract(
 
     fun addProperty(propertyDeclaration: PropertyDeclaration) {
         check(this.findOwnedPropertyOrNull(propertyDeclaration.name) == null) { "TypeDefinition '${this.qualifiedName}' already owns a property named '${propertyDeclaration.name}'" }
-        this.propertyByIndex[propertyDeclaration.index] = propertyDeclaration
+        (this.property as MutableList).add(propertyDeclaration)
         //this.property[propertyDeclaration.name] = propertyDeclaration
     }
 
@@ -1439,22 +1424,17 @@ abstract class StructuredTypeSimpleAbstract : TypeDefinitionSimpleAbstract(), St
         property.filter { it.characteristics.contains(chr) }
 
     /**
-     * append property, if index < 0 then use next property number
+     * append a stored property, after the existing ones
      */
     override fun appendPropertyStored(
         name: PropertyName, typeInstance: TypeInstance,
-        characteristics: Set<PropertyCharacteristic>, index: Int,
+        characteristics: Set<PropertyCharacteristic>,
         accessor: ((self: Any) -> Any?)?,
         mutator: ((self: Any, value: Any?) -> Unit)?
     ): PropertyDeclaration {
-        val propIndex = if (index >= 0) index else {
-            val max = propertyByIndex.keys.maxOrNull() ?: 0
-            check(max < Int.MAX_VALUE) { "Maximum index number for properties exceeded!" }
-            max+1
-        }
         // a property given as DERIVED (e.g. from the builder, with an accessor) is not also STORED, 'str drv' is not valid in the types language
         val chrs = if (characteristics.contains(PropertyCharacteristic.DERIVED)) characteristics else characteristics + PropertyCharacteristic.STORED
-        val pd = PropertyDeclarationStored(this, name, typeInstance, chrs, propIndex)
+        val pd = PropertyDeclarationStored(this, name, typeInstance, chrs)
         pd.accessor = accessor
         pd.mutator = mutator
         this.addProperty(pd)
@@ -1866,7 +1846,7 @@ abstract class PropertyDeclarationAbstract() : PropertyDeclaration {
             this.characteristics.isEmpty() -> ""
             else -> this.characteristics.joinToString(prefix = " {", postfix = "}")
         }
-        return "${owner.name}.$name: ${typeInstance.signature(this.owner.namespace, 0)}$nullable [$index]$chrsStr"
+        return "${owner.name}.$name: ${typeInstance.signature(this.owner.namespace, 0)}$nullable$chrsStr"
     }
 
     internal fun setOpposite(value: List<PropertyDeclaration>) {
@@ -1878,8 +1858,7 @@ class PropertyDeclarationStored(
     override val owner: StructuredType,
     override val name: PropertyName,
     override val typeInstance: TypeInstance,
-    override val characteristics: Set<PropertyCharacteristic>,
-    override val index: Int // Important: indicates the child number in an SPPT, assists SimpleAST generation
+    override val characteristics: Set<PropertyCharacteristic>
 ) : PropertyDeclarationAbstract() {
     override val description: String = "Stored property value."
 
@@ -1889,8 +1868,7 @@ class PropertyDeclarationStored(
                 owner.findInOrCloneTo(other).appendPropertyStored(
                     this.name,
                     this.typeInstance.findInOrCloneTo(other),
-                    this.characteristics,
-                    this.index
+                    this.characteristics
                 )
             }
 }
@@ -1903,8 +1881,7 @@ class PropertyDeclarationPrimitive(
     override val owner: TypeDefinition,
     override val name: PropertyName,
     override val typeInstance: TypeInstance,
-    override val description: String,
-    override val index: Int // Not really needed except that its used as part of storing property decls in the type that owns them
+    override val description: String
 ) : PropertyDeclarationAbstract() {
 
     override val characteristics: Set<PropertyCharacteristic> get() = setOf(PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.PRIMITIVE)
@@ -1925,8 +1902,7 @@ class PropertyDeclarationDerived(
     override val name: PropertyName,
     override val typeInstance: TypeInstance,
     override val description: String,
-    val expression: String,
-    override val index: Int // Not really needed except that its used as part of storing property decls in the type that owns them
+    val expression: String
 ) : PropertyDeclarationAbstract() {
 
     override val characteristics: Set<PropertyCharacteristic> get() = setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.DERIVED)
@@ -1951,8 +1927,6 @@ class PropertyDeclarationResolvedSimple(
     override val characteristics: Set<PropertyCharacteristic>,
     override val description: String
 ) : PropertyDeclarationAbstract(), PropertyDeclarationResolved {
-    override val index: Int get() = -1 // should never be included in owners list
-
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
             ?: run {

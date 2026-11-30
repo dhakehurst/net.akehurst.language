@@ -89,16 +89,16 @@ class test_SyntaxAnalyserSimple_datatypes {
             grammarTypeNamespace("test.Test") {
                 //unit = declaration* ;
                 dataFor("unit", "Unit") {
-                    propertyListTypeOf("declaration", "Declaration", false, 0)
+                    propertyListTypeOf("declaration", "Declaration", false)
                 }
                 // primitive = 'primitive' ID ;
                 dataFor("primitive", "Primitive") {
-                    propertyPrimitiveType("id", "String", false, 1)
+                    propertyPrimitiveType("id", "String", false)
                 }
                 // datatype = 'datatype' ID '{' property* '}' ;
                 dataFor("datatype", "Datatype") {
-                    propertyPrimitiveType("id", "String", false, 1)
-                    propertyListTypeOf("property", "Property", false, 3)
+                    propertyPrimitiveType("id", "String", false)
+                    propertyListTypeOf("property", "Property", false)
                 }
                 // declaration = datatype | primitive ;
                 dataFor("declaration", "Declaration") {
@@ -106,17 +106,17 @@ class test_SyntaxAnalyserSimple_datatypes {
                 }
                 // property = ID ':' typeReference ;
                 dataFor("property", "Property") {
-                    propertyPrimitiveType("id", "String", false, 0)
-                    propertyDataTypeOf("typeReference", "TypeReference", false, 2)
+                    propertyPrimitiveType("id", "String", false)
+                    propertyDataTypeOf("typeReference", "TypeReference", false)
                 }
                 // typeReference = type typeArguments? ;
                 dataFor("typeReference", "TypeReference") {
-                    propertyPrimitiveType("type", "String", false, 0)
-                    propertyDataTypeOf("typeArguments", "TypeArguments", true, 1)
+                    propertyPrimitiveType("type", "String", false)
+                    propertyDataTypeOf("typeArguments", "TypeArguments", true)
                 }
                 // typeArguments = '<' [typeReference / ',']+ '>' ;
                 dataFor("typeArguments", "TypeArguments") {
-                    propertyListTypeOf("typeReference", "TypeReference", false, 1)
+                    propertyListTypeOf("typeReference", "TypeReference", false)
                 }
                 stringTypeFor("ID")
                 stringTypeFor("type")

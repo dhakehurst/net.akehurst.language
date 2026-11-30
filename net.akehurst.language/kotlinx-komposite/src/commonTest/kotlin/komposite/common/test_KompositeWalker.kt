@@ -339,7 +339,7 @@ class test_KompositeWalker {
         val tm = typesDomain("Test",true) {
             namespace("net.akehurst.language.komposite.common", imports = listOf(StdLibDefault.qualifiedName.value)) {
                 data("A") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -380,7 +380,7 @@ class test_KompositeWalker {
         val tm = typesDomain("Test",true) {
             namespace("net.akehurst.language.komposite.common", imports = listOf(StdLibDefault.qualifiedName.value)) {
                 data("A") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }

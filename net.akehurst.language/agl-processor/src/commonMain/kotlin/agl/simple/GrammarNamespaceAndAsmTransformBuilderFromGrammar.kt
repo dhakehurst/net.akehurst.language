@@ -179,7 +179,7 @@ private fun pullUpCommonProperties(choiceSupertypes: List<DataType>) {
                         nullable && pd.typeInstance.isNullable.not() -> pd.typeInstance.resolvedDefinition.type(pd.typeInstance.typeArguments, true)
                         else -> pd.typeInstance
                     }
-                    dt.appendPropertyStored(pn, ti, pd.characteristics, dt.property.size)
+                    dt.appendPropertyStored(pn, ti, pd.characteristics)
                     changed = true
                 }
             }
@@ -777,14 +777,8 @@ internal class Grammar2TransformRuleSet(
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         val pd = et.findOwnedPropertyOrNull(uniqueName)
-            ?: et.appendPropertyStored(uniqueName, type, characteristics, freePropertyIndex(et, childIndex))
+            ?: et.appendPropertyStored(uniqueName, type, characteristics)
         return pd
-    }
-
-    // a user declared property may already use the index, then use the next free one (properties are stored by index)
-    private fun freePropertyIndex(et: StructuredType, childIndex: Int): Int = when {
-        et.property.any { it.index == childIndex } -> -1
-        else -> childIndex
     }
 
     private fun <TP : DataType, TR : AsmTransformationRule> findOrCreateTrRule(rule: GrammarRule, cnm: ConstructAndModify<TP, TR>): AsmTransformationRule {
@@ -1730,7 +1724,7 @@ internal class Grammar2TransformRuleSet(
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         if (null == et.findOwnedPropertyOrNull(uniqueName)) {
-            et.appendPropertyStored(uniqueName, type, characteristics, freePropertyIndex(et, childIndex))
+            et.appendPropertyStored(uniqueName, type, characteristics)
         }
         //(trRule as TransformationRuleAbstract).appendAssignment(lhsPropertyName = uniqueName, rhs = rhsExpression)
         val variable = VariableDefinitionDefault(uniqueName.value, null)

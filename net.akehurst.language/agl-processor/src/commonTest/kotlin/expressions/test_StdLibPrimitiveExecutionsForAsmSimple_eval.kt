@@ -50,7 +50,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", "std.String", false, 0)
+                    propertyListTypeOf("list", "std.String", false)
                 }
             }
         }
@@ -69,7 +69,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -87,7 +87,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -105,7 +105,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -123,7 +123,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -141,7 +141,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -159,7 +159,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -177,7 +177,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -195,7 +195,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -213,7 +213,7 @@ class test_StdLibPrimitiveExecutionsForAsmSimple_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }

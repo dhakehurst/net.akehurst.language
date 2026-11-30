@@ -55,26 +55,26 @@ class AsmTransformInterpreter(
             namespace("parse") {
                 data("Node") {
                     subtypes("BranchSeparated","Branch", "Leaf")
-                    property(PATH.value, StdLibDefault.AnyType, 0)
-                    property(ALTERNATIVE.value, StdLibDefault.Integer, 1)
-                    property(MATCHED_TEXT.value, StdLibDefault.String, 2)
+                    property(PATH.value, StdLibDefault.AnyType)
+                    property(ALTERNATIVE.value, StdLibDefault.Integer)
+                    property(MATCHED_TEXT.value, StdLibDefault.String)
                 }
                 data("Leaf") {
                     supertypes("Node")
-                    property("value", StdLibDefault.String, 0)
+                    property("value", StdLibDefault.String)
                 }
                 data("Branch") {
                     supertypes("Node")
-                    propertyListTypeOf(CHILDREN.value, StdLibDefault.AnyType.qualifiedTypeName.value, false, 0) //TODO: typeArgument ?
-                    propertyListTypeOf(CHILD.value, StdLibDefault.AnyType.qualifiedTypeName.value, false, 1)
+                    propertyListTypeOf(CHILDREN.value, StdLibDefault.AnyType.qualifiedTypeName.value, false) //TODO: typeArgument ?
+                    propertyListTypeOf(CHILD.value, StdLibDefault.AnyType.qualifiedTypeName.value, false)
                 }
                 data("BranchSeparated") {
                     supertypes("Node")
-                    propertyListSeparatedType(CHILDREN.value, false, 0) {
+                    propertyListSeparatedType(CHILDREN.value, false) {
                         ref(StdLibDefault.AnyType.qualifiedTypeName.value)
                         ref(StdLibDefault.AnyType.qualifiedTypeName.value)
                     }
-                    propertyListSeparatedType(CHILD.value, false, 1) {
+                    propertyListSeparatedType(CHILD.value, false) {
                         ref(StdLibDefault.AnyType.qualifiedTypeName.value)
                         ref(StdLibDefault.AnyType.qualifiedTypeName.value)
                     }

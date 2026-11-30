@@ -281,18 +281,16 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             ref var str metaInfo: Map<String, String>
           }
           data PropertyDeclarationDerived : PropertyDeclarationAbstract {
-            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String, index: Integer)
+            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String)
             ref val str description: String
             ref val str expression: String
-            ref val str index: Integer
             cmp val str name: PropertyName
             ref val str owner: TypeDefinition
             cmp val str typeInstance: TypeInstance
           }
           data PropertyDeclarationPrimitive : PropertyDeclarationAbstract {
-            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, index: Integer)
+            constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String)
             ref val str description: String
-            ref val str index: Integer
             cmp val str name: PropertyName
             ref val str owner: TypeDefinition
             cmp val str typeInstance: TypeInstance
@@ -307,10 +305,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             cmp val str typeInstance: TypeInstance
           }
           data PropertyDeclarationStored : PropertyDeclarationAbstract {
-            constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set, index: Integer)
+            constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set)
             ref var str characteristics: Set<PropertyCharacteristic>
             ref val str description: String
-            ref val str index: Integer
             cmp val str name: PropertyName
             ref val str owner: StructuredType
             cmp val str typeInstance: TypeInstance
@@ -355,7 +352,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             ref var str metaInfo: Map<String, String>
             ref var str method: List<MethodDefinition>
             cmp val str options: OptionHolder
-            cmp var str propertyByIndex: Map<Integer, PropertyDeclaration>
+            cmp var str property: List<PropertyDeclaration>
             ref var str subtypes: List<TypeInstance>
             cmp var str supertypes: List<TypeInstance>
             cmp var str typeParameters: List<TypeParameter>
@@ -478,7 +475,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                 cmp ownedTupleTypes
             }
             class TypeDefinitionSimpleAbstract {
-                cmp propertyByIndex
+                cmp property
             }
             class TypeInstanceSimple {
                 // must be explicitly cmp because it is declared an interface
@@ -844,8 +841,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         typeArgument("MethodDefinition")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
-                    propertyOf(setOf(VAR, CMP, STR), "propertyByIndex", "Map", false) {
-                        typeArgument("Integer")
+                    propertyOf(setOf(VAR, CMP, STR), "property", "List", false) {
                         typeArgument("PropertyDeclaration")
                     }
                     propertyOf(setOf(VAR, REF, STR), "subtypes", "List", false) {
@@ -934,13 +930,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "name", "PropertyName")
                         parameter(setOf(), "typeInstance", "TypeInstance")
                         parameter(setOf(), "characteristics", "Set")
-                        parameter(setOf(), "index", "Integer")
                     }
                     propertyOf(setOf(VAR, REF, STR), "characteristics", "Set", false) {
                         typeArgument("PropertyCharacteristic")
                     }
                     propertyOf(setOf(VAL, REF, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "index", "Integer", false)
                     propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "StructuredType", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
@@ -972,10 +966,8 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "name", "PropertyName")
                         parameter(setOf(), "typeInstance", "TypeInstance")
                         parameter(setOf(), "description", "String")
-                        parameter(setOf(), "index", "Integer")
                     }
                     propertyOf(setOf(VAL, REF, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "index", "Integer", false)
                     propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
@@ -988,11 +980,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "typeInstance", "TypeInstance")
                         parameter(setOf(), "description", "String")
                         parameter(setOf(), "expression", "String")
-                        parameter(setOf(), "index", "Integer")
                     }
                     propertyOf(setOf(VAL, REF, STR), "description", "String", false)
                     propertyOf(setOf(VAL, REF, STR), "expression", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "index", "Integer", false)
                     propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)

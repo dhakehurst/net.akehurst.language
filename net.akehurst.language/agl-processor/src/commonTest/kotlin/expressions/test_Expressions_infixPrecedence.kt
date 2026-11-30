@@ -123,7 +123,7 @@ class test_Expressions_infixPrecedence {
         val tm = typesDomain("Test", true) {
             namespace("test") {
                 data("Test") {
-                    propertyPrimitiveType("num", "Integer", false, 0)
+                    propertyPrimitiveType("num", "Integer", false)
                 }
             }
         }

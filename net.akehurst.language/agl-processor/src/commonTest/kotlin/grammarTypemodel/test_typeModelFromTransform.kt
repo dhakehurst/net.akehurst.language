@@ -66,7 +66,7 @@ class test_typemodelFromTransform {
         val expected = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S2") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
             }
         }
@@ -94,7 +94,7 @@ class test_typemodelFromTransform {
         val typesModel = typesDomain("", true) {
             namespace("types") {
                 data("S2") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
             }
         }
@@ -102,7 +102,7 @@ class test_typemodelFromTransform {
         val expected = typesDomain("Test",true) {
             grammarTypeNamespace("test") {
                 dataFor("S", "S2") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
             }
         }
@@ -138,13 +138,13 @@ class test_typemodelFromTransform {
         val typesModel = typesDomain("", true) {
             namespace("types") {
                 data("S2") {
-                    propertyPrimitiveType("a", "String", false, 0)
+                    propertyPrimitiveType("a", "String", false)
                 }
             }
         }
         val expected = grammarTypeModel("test", "Test", imports = listOf(StdLibDefault, typesModel.findNamespaceOrNull(QualifiedName("types"))!!)) {
             dataFor("S", "S2") {
-                propertyPrimitiveType("a", "String", false, 0)
+                propertyPrimitiveType("a", "String", false)
             }
         }
         test(grammarStr, transformStr, expected)

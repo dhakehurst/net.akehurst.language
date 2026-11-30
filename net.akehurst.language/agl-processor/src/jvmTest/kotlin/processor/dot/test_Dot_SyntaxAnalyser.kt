@@ -44,16 +44,16 @@ class test_Dot_SyntaxAnalyser {
         val expected = grammarTypeModel("net.akehurst.language.example.dot", "Dot") {
             // graph = STRICT? type ID? '{' stmt_list '}' ;
             dataFor("graph", "Graph") {
-                propertyPrimitiveType("STRICT", "String", true, 0)
-                propertyPrimitiveType("type", "String", false, 1)
-                propertyPrimitiveType("ID", "String", true, 2)
-                propertyListTypeOf("stmt_list", "stmt1", false, 3)
+                propertyPrimitiveType("STRICT", "String", true)
+                propertyPrimitiveType("type", "String", false)
+                propertyPrimitiveType("ID", "String", true)
+                propertyListTypeOf("stmt_list", "stmt1", false)
             }
             // stmt_list = stmt1 * ;
             listTypeOf("stmt_list", "Stmt1")
             // stmt1 = stmt  ';'? ;
             dataFor("stmt1", "Stmt1") {
-                propertyDataTypeOf("stmt", "Stmt", false, 0)
+                propertyDataTypeOf("stmt", "Stmt", false)
             }
             // 	stmt
             //	    = node_stmt
@@ -67,17 +67,17 @@ class test_Dot_SyntaxAnalyser {
             }
             // node_stmt = node_id attr_lists? ;
             dataFor("node_stmt", "Node_stmt") {
-                propertyDataTypeOf("node_id", "Node_id", false, 1)
-                propertyDataTypeOf("attr_lists", "Attr_lists", true, 1)
+                propertyDataTypeOf("node_id", "Node_id", false)
+                propertyDataTypeOf("attr_lists", "Attr_lists", true)
             }
             // node_id = ID port? ;
             dataFor("node_id", "Node_id") {
-                propertyDataTypeOf("id", "Id", false, 0)
-                propertyDataTypeOf("port", "Port", true, 1)
+                propertyDataTypeOf("id", "Id", false)
+                propertyDataTypeOf("port", "Port", true)
             }
             dataFor("", "expressionStatement") {
                 // expressionStatement = expression ;
-                propertyDataTypeOf("expression", "expression", false, 0)
+                propertyDataTypeOf("expression", "expression", false)
             }
             dataFor("", "expression") {
                 // expression
@@ -93,16 +93,16 @@ class test_Dot_SyntaxAnalyser {
             }
             dataFor("", "groupExpression") {
                 // groupExpression = '(' expression ')' ;
-                propertyDataTypeOf("expression", "expression", false, 1)
+                propertyDataTypeOf("expression", "expression", false)
             }
             dataFor("", "functionCallOrIndex") {
                 // functionCall = NAME '(' argumentList ')' ;
-                propertyPrimitiveType("NAME", "String", false, 0)
-                propertyListSeparatedTypeOf("argumentList", "argument", "String", false, 2)
+                propertyPrimitiveType("NAME", "String", false)
+                propertyListSeparatedTypeOf("argumentList", "argument", "String", false)
             }
             dataFor("argumentList", "argumentList") {
                 // argumentList = [ argument / ',' ]* ;
-                propertyListSeparatedTypeOf("argument", "argument", "String", false, 0)
+                propertyListSeparatedTypeOf("argument", "argument", "String", false)
             }
             dataFor("argument", "argument") {
                 // argument = expression | colonOperator ;
@@ -110,8 +110,8 @@ class test_Dot_SyntaxAnalyser {
             }
             dataFor("", "prefixExpression") {
                 // prefixExpression = prefixOperator expression ;
-                propertyPrimitiveType("prefixOperator", "String", false, 0)
-                propertyDataTypeOf("expression", "expression", false, 1)
+                propertyPrimitiveType("prefixOperator", "String", false)
+                propertyDataTypeOf("expression", "expression", false)
             }
             stringTypeFor("prefixOperator")
             //elementType("prefixOperator") {
@@ -120,7 +120,7 @@ class test_Dot_SyntaxAnalyser {
             //}
             dataFor("", "infixExpression") {
                 // infixExpression =  [ expression / infixOperator ]2+ ;
-                propertyListSeparatedTypeOf("expression", "expression", "String", false, 0)
+                propertyListSeparatedTypeOf("expression", "expression", "String", false)
             }
             stringTypeFor("infixOperator")
             //elementType("infixOperator") {
@@ -133,22 +133,22 @@ class test_Dot_SyntaxAnalyser {
             //    propertyUnnamedPrimitiveType(StringType, false, 0)
             //}
             dataFor("", "colonOperator") {
-                propertyPrimitiveType("COLON", "String", false, 0)
+                propertyPrimitiveType("COLON", "String", false)
             }
             dataFor("", "matrix") {
                 // matrix = '['  [row / ';']*  ']' ; //strictly speaking ',' and ';' are operators in mscript for array concatination!
-                propertyListSeparatedTypeOf("row", "row", "String", false, 1)
+                propertyListSeparatedTypeOf("row", "row", "String", false)
             }
             dataFor("", "row") {
                 // row = expression (','? expression)* ;
-                propertyDataTypeOf("expression", "expression", false, 0)
-                propertyListOfTupleType("\$group", false, 1) {
+                propertyDataTypeOf("expression", "expression", false)
+                propertyListOfTupleType("\$group", false) {
                     typeRef(Grammar2TransformRuleSet.UNNAMED_PRIMITIVE_PROPERTY_NAME.value, "String", true)
                     typeRef("expression", "expression", false)
                 }
             }
             dataFor("", "literalExpression") {
-                propertyPrimitiveType("literalValue", "String", false, 0)
+                propertyPrimitiveType("literalValue", "String", false)
             }
             stringTypeFor("literalValue")
             //elementType("literalValue") {
@@ -162,7 +162,7 @@ class test_Dot_SyntaxAnalyser {
             //}
             dataFor("", "rootVariable") {
                 // rootVariable = NAME ;
-                propertyPrimitiveType("NAME", "String", false, 0)
+                propertyPrimitiveType("NAME", "String", false)
             }
             stringTypeFor("number")
             //elementType("number") {
