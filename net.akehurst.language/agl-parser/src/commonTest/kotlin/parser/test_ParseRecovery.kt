@@ -254,4 +254,37 @@ class test_ParseRecovery {
         assertEquals(expected, parse(rrsDecls, sentence, prebuilt = true).sppt?.toStringAllWithIndent("  ", true))
         assertEquals(expected, parse(rrsDecls, sentence, scanner = classic(rrsDecls)).sppt?.toStringAllWithIndent("  ", true))
     }
+
+    @Test
+    fun end_of_text_completion_after_trailing_separator() {
+        // after a separator an item is always needed, even when the list already has min items
+        val rrs = runtimeRuleSet {
+            pattern("WS", "\\s+", true)
+            sList("unit", 1, -1, "'a'", "','")
+            literal("'a'", "a")
+            literal("','", ",")
+        }
+        val r = parse(rrs, "a ,")
+        val errs = r.issues.errors
+        assertEquals(1, errs.size, errs.summary().joinToString("\n"))
+        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'a'"), errs[0].message)
+        assertEquals("a ,", assertNotNull(r.sppt).asSentence)
+    }
+
+    @Test
+    fun end_of_text_completion_tie_in_grammar_order() {
+        // two completions of length 1: the terminal that comes first in the grammar is taken (R5)
+        val rrs = runtimeRuleSet {
+            pattern("WS", "\\s+", true)
+            concatenation("unit") { literal("x"); ref("Y") }
+            choice("Y", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                literal("q")
+                literal("p")
+            }
+        }
+        val r = parse(rrs, "x")
+        val errs = r.issues.errors
+        assertEquals(1, errs.size, errs.summary().joinToString("\n"))
+        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'q'"), errs[0].message)
+    }
 }

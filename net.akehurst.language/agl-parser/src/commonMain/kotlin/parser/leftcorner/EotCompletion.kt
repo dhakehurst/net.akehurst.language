@@ -269,31 +269,50 @@ internal class EotCompletion(
      */
     fun completion(heads: Set<GrowingNodeIndex>, rules: Collection<RuntimeRule>): List<RuntimeRule>? {
         edgesFrom = leftCornerEdges(rules)
-        val upCache = HashMap<Pair<GrowingNodeIndex, RuntimeRule>, List<RuntimeRule>?>()
-        val visiting = HashSet<Pair<GrowingNodeIndex, RuntimeRule>>()
-
-        // the least word completing everything above node nu once its symbol x (the rule of one of its items) is complete
-        fun up(nu: GrowingNodeIndex, x: RuntimeRule): List<RuntimeRule>? {
-            if (x.isGoal) return emptyList()
-            val key = Pair(nu, x)
-            if (upCache.containsKey(key)) return upCache[key]
-            if (visiting.add(key).not()) return null // a cycle (empty steps) gives nothing new
-            val taus = tauFrom(x)
-            var best: List<RuntimeRule>? = null
-            for (p in previousOf(nu)) {
-                for (q in p.runtimeState.state.rulePosition) {
-                    for ((b, rest) in restsAfterNext(q, p.numNonSkipChildren)) {
-                        val tau = taus[b] ?: continue
-                        if (null == rest) continue
-                        val above = up(p, q.rule) ?: continue
-                        best = min(best, tau + rest + above)
+        // up(nu, x): the least word completing everything above node nu once its symbol x (the rule of one of its items) is complete.
+        // The (node, rule) pairs with their links form a graph that can have cycles (empty steps), so up is computed as a fixpoint
+        // (values only decrease, and shortlex is a well-order), not by a memo with cycles cut.
+        val links = HashMap<Pair<GrowingNodeIndex, RuntimeRule>, List<Pair<Pair<GrowingNodeIndex, RuntimeRule>, List<RuntimeRule>>>>()
+        val todo = ArrayDeque(heads.flatMap { nu -> nu.runtimeState.state.rulePosition.map { Pair(nu, it.rule) } })
+        while (todo.isNotEmpty()) {
+            val key = todo.removeFirst()
+            if (links.containsKey(key)) continue
+            val (nu, x) = key
+            val out = mutableListOf<Pair<Pair<GrowingNodeIndex, RuntimeRule>, List<RuntimeRule>>>()
+            if (x.isGoal.not()) {
+                val taus = tauFrom(x)
+                for (p in previousOf(nu)) {
+                    for (q in p.runtimeState.state.rulePosition) {
+                        for ((b, rest) in restsAfterNext(q, p.numNonSkipChildren)) {
+                            val tau = taus[b] ?: continue
+                            if (null == rest) continue
+                            val above = Pair(p, q.rule)
+                            out.add(Pair(above, tau + rest))
+                            todo.addLast(above)
+                        }
                     }
                 }
             }
-            visiting.remove(key)
-            upCache[key] = best
-            return best
+            links[key] = out
         }
+        val upValue = HashMap<Pair<GrowingNodeIndex, RuntimeRule>, List<RuntimeRule>>()
+        for (key in links.keys) if (key.second.isGoal) upValue[key] = emptyList()
+        var changed = true
+        while (changed) {
+            changed = false
+            for ((key, out) in links) {
+                var best = upValue[key]
+                for ((above, w) in out) {
+                    val a = upValue[above] ?: continue
+                    best = min(best, w + a)
+                }
+                if (null != best && best != upValue[key]) {
+                    upValue[key] = best
+                    changed = true
+                }
+            }
+        }
+        fun up(nu: GrowingNodeIndex, x: RuntimeRule): List<RuntimeRule>? = upValue[Pair(nu, x)]
 
         var result: List<RuntimeRule>? = null
         for (nu in heads) {
