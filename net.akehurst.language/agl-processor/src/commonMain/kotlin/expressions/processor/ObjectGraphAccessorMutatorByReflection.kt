@@ -430,11 +430,18 @@ open class ObjectGraphAccessorMutatorByReflection(
                     else -> {
                         val obj = untyped(tobj)
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
+                        val errorsBefore = issues.errors.size
                         val value = (get(obj, typeDef, propRes, propertyName) as? Mapped.Handled)?.value
                         when (propRes) {
                             null -> value?.let { toTypedObject(value, StdLibDefault.AnyType) }
-                                // could be validly null, so only issue warning
-                                ?: issueWarningReturnNothing(null, "Executing property '$propertyName' on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' results in null, using value \$nothing.")
+                                ?: when {
+                                    // the object has the property, its value is absent
+                                    hasPropertyNamed(obj, propertyName) -> nothing()
+                                    // the accessor has already reported the error
+                                    issues.errors.size > errorsBefore -> nothing()
+                                    // EP14: neither the type nor the object has the property: a type error
+                                    else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}', using value \$nothing.")
+                                }
 
                             else -> value?.let { toTypedObject(value, propRes.typeInstance) }
                                 ?: unsetPropertyValue(obj, propertyName, propRes, propRes.original)
@@ -443,6 +450,12 @@ open class ObjectGraphAccessorMutatorByReflection(
                 }
             }
         }
+    }
+
+    private fun hasPropertyNamed(obj: Any, propertyName: String): Boolean = when (obj) {
+        is AsmStructure -> obj.property.containsKey(PropertyValueName(propertyName))
+        is Map<*, *> -> obj.containsKey(propertyName)
+        else -> obj.reflect().allPropertyNames.contains(propertyName)
     }
 
     /**
@@ -562,7 +575,7 @@ open class ObjectGraphAccessorMutatorByReflection(
         val r = call(obj, typeDef, methRes, methodName, arguments)
         return when (methRes) {
             null -> when (r) {
-                Mapped.NotMine -> issueWarningReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.")
+                Mapped.NotMine -> issueErrorReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.") // EP14: a type error
                 is Mapped.Handled -> r.value?.let { toTypedObject(it, StdLibDefault.AnyType) }
                 // could be validly null
                     ?: issueWarningReturnNothing(null, "Calling method '$methodName' on '${obj::class.simpleName}' results in null, using value \$nothing.")

@@ -703,9 +703,20 @@ class ReferenceResolverSimple(
      * The reference is resolved on demand. null (the normal lookup is used) when 'nav' does not reach a reference
      */
     private fun elseChainOf(exprContext: ReferenceExpressionContext, nav: NavigationExpression): ChainLookup? {
-        val start = (nav.start as? RootExpression)?.name ?: return null
-        val props = listOf(start) + nav.parts.map { (it as? PropertyCall)?.propertyName ?: return null }
         var el: AsmStructure = structuresIn(exprContext.element).singleOrNull() ?: return null
+        val st = nav.start
+        val props = when {
+            st is RootExpression -> listOf(st.name) + nav.parts.map { (it as? PropertyCall)?.propertyName ?: return null }
+            // a cast to the type that has the property (EP20, strong typing), e.g. '(base as Ref).qualifiedName.name'
+            st is GroupExpression && st.expression is CastExpression -> {
+                el = structuresIn(evaluate(st.expression, el)).singleOrNull() ?: return null
+                resolveReferencesOf(el, scopeForElement[el] ?: exprContext.scope)
+                nav.parts.map { (it as? PropertyCall)?.propertyName ?: return null }
+            }
+
+            else -> return null
+        }
+        if (props.isEmpty()) return null
         for (pn in props.dropLast(1)) {
             el = structuresIn(evaluate(RootExpressionDefault(pn), el)).singleOrNull() ?: return null
             // the reference may be defined on any element along the navigation (e.g. 'in Ref { property qname.id ... }')

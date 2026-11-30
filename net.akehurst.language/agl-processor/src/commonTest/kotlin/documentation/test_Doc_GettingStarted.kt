@@ -149,7 +149,7 @@ class test_Doc_GettingStarted {
                 cmp str number: String
               }
               data Shape : Item {
-                
+                cmp str name: String
               }
               data Square : Shape {
                 cmp str name: String

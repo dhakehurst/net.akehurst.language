@@ -180,11 +180,6 @@ class test_ExpressionsInterpreterCombined_ByReflection {
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
                 null,
                 "Unable to evaluate property 'prop2': Property 'prop2' not found on class 'TestObj', in the expression 'prop2'"
-            ),
-            LanguageIssue(
-                LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
-                location = null,
-                message = "Executing property 'prop2' on 'TestObj' results in null, using value \$nothing, in the expression 'prop2'"
             )
         )
         test_fail(tm, self, "ns.TestObj", "prop2", Unit, expectedIssues)

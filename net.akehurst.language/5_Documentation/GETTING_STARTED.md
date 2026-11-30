@@ -129,6 +129,7 @@ Without an [asm-transform](dsl/asm-transform.md), AGL makes the types from the g
 - Literals (`'circle'`) are not stored.
 - A leaf becomes a `String`, a list becomes a `List`, an optional item becomes nullable.
 - A rule that is a choice of rules (`shape = circle | square`) becomes a supertype of its alternatives.
+  The supertype has the properties that all its alternatives have (same name and type), e.g. `Shape` has `name`.
 
 `processor.typesDomain.asString()` shows the generated types,
 and `processor.transformDomain.asString()` shows the generated asm-transform.

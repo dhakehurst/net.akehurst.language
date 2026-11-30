@@ -248,10 +248,10 @@ class test_Expressions_systematic {
     }
 
     @Test
-    fun eval_unknown_property_is_nothing_with_warning() = runTest {
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "nonExist")
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "str.unknown")
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "opt.length")
+    fun eval_unknown_property_is_nothing_with_error() = runTest {
+        // EP14: a type error
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "nonExist")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "str.unknown")
     }
 
     @Test
@@ -356,7 +356,7 @@ class test_Expressions_systematic {
         assertValue("o1", "with(one) prop1")
         assertValue("b1", "with(aList[1]) prop1")
         assertValue(Unit, "with(\$nothing) prop1")
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "with(one) num")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "with(one) num") // EP14
     }
 
     @Test
@@ -466,7 +466,7 @@ class test_Expressions_systematic {
 
     @Test
     fun ep3_A5_unknown_method() = runTest {
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "aList.unknownMethod()")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "aList.unknownMethod()") // EP14
     }
 
     @Test

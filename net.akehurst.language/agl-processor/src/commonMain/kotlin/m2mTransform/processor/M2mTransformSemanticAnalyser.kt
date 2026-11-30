@@ -35,6 +35,8 @@ import net.akehurst.language.m2mTransform.api.M2mTransformPatternRule
 import net.akehurst.language.m2mTransform.api.RuleCall
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.InterfaceType
+import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.m2mTransform.api.M2mTransformRule
 import net.akehurst.language.types.api.PropertyName
@@ -154,14 +156,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     /**
-     * a property named in an object template must be a property of the template's type (David, issue #20 ER3).
-     * Only checked for a data type without subtypes, as the property may be on a subtype otherwise.
+     * a property named in an object template must be a property of the template's type (David, issue #20 ER3),
+     * also when the type has subtypes: a property only a subtype has needs a template of that subtype (EP15, as QVT).
      */
     private fun checkTemplateProperties(def: M2mTransformRuleSet, ruleName: SimpleName, rhs: PropertyTemplateRhs) {
         when (rhs) {
             is ObjectTemplate -> {
                 val td = rhs.type?.resolvedDefinition
-                if (td is DataType && td.subtypes.isEmpty()) {
+                if (td is DataType || td is InterfaceType || td is ValueType) {
                     val props = td.type().allResolvedProperty
                     rhs.propertyTemplate.forEach { (pn, pt) ->
                         if (null == props[PropertyName(pn.value)]) {

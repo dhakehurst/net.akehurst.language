@@ -47,6 +47,9 @@ class ReferencesSemanticAnalyser(
     private companion object {
         /** special values of expressions in references, given by the resolver; their types are not known here */
         val SPECIAL_VALUES = setOf("\$owner", "\$container", "\$root", "\$previous")
+
+        /** a property type that is not known (e.g. the alternatives of a union have different types): the check stops there */
+        private val UNKNOWN: TypeInstance = StdLibDefault.AnyType
     }
 
     private val _issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
@@ -282,8 +285,9 @@ class ReferencesSemanticAnalyser(
      * the properties navigated to in 'expr' (evaluated on an element of type 'selfType') that do not exist, as messages.
      * Only navigations are checked (also those in infix, group, ternary and when expressions);
      * a navigation is checked up to the first part that is not a property, or a special value ('\$owner', '\$container', '\$root', '\$previous').
-     * Each property must be a property of the type before it (for the first: 'selfType'), of a supertype of it, or of a subtype of it
-     * (e.g. of an alternative of a grammar choice, whose supertype has no properties); for a subtype the check stops there.
+     * Each property must be a property of the type before it (for the first: 'selfType') or of a supertype of it;
+     * a property only a subtype has needs an explicit cast, e.g. '(head as Named).id' (EP20, strong typing).
+     * For a union type (e.g. of a grammar choice) the property must be a property of every alternative.
      */
     private fun missingProperties(expr: Expression?, selfType: TypeDefinition): List<String> = when (expr) {
         null -> emptyList()
@@ -306,11 +310,11 @@ class ReferencesSemanticAnalyser(
         if (start.isNothing || start.name in SPECIAL_VALUES) return null
         var type: TypeInstance = when {
             start.isSelf -> selfType.type()
-            selfType !is StructuredType -> return null
-            else -> propertyTypeOrNull(selfType.type(), start.name) ?: return when {
-                // the element may be of a subtype that has the property (e.g. an alternative of a grammar choice); the check stops
-                allSubtypesOf(selfType).any { null != propertyTypeOrNull(it.type(), start.name) } -> null
-                else -> "'${whole.asString()}': type '${selfType.name}' has no property '${start.name}'"
+            selfType !is StructuredType && selfType !is UnionType -> return null
+            else -> when (val pt = propertyTypeStrict(selfType.type(), start.name)) {
+                null -> return "'${whole.asString()}': type '${selfType.name}' has no property '${start.name}'"
+                UNKNOWN -> return null
+                else -> pt
             }
         }
         for (part in parts) {
@@ -318,11 +322,11 @@ class ReferencesSemanticAnalyser(
             if (pn.startsWith("\$")) return null
             // a type that cannot be resolved (e.g. 'List' in a types namespace that does not import std) is not checked further
             val td = type.resolvedDefinitionOrNull
-            if (td !is StructuredType) return null
-            type = propertyTypeOrNull(type, pn) ?: return when {
-                // the value may be of a subtype that has the property; its type is not known here, so the check stops
-                allSubtypesOf(td).any { null != propertyTypeOrNull(it.type(), pn) } -> null
-                else -> "'${whole.asString()}': type '${td.name}' has no property '$pn'"
+            if (td !is StructuredType && td !is UnionType) return null
+            type = when (val pt = propertyTypeStrict(type, pn)) {
+                null -> return "'${whole.asString()}': type '${td.name}' has no property '$pn'"
+                UNKNOWN -> return null
+                else -> pt
             }
         }
         return null
@@ -341,6 +345,26 @@ class ReferencesSemanticAnalyser(
             }
         }
         return result
+    }
+
+    /**
+     * the type of property 'name' of 'type' (EP20, strong typing): of a structured type, its own or a supertype's property;
+     * of a union type, a property of every alternative (UNKNOWN when their types differ, the check then stops);
+     * null if there is no such property
+     */
+    private fun propertyTypeStrict(type: TypeInstance, name: String): TypeInstance? = when (val td = type.resolvedDefinition) {
+        is UnionType -> {
+            val alts = td.alternatives.map { propertyTypeStrict(it, name) }
+            when {
+                alts.isEmpty() || alts.any { null == it } -> null
+                alts.any { it === UNKNOWN } -> UNKNOWN
+                // the same type, except that it may be nullable in some alternatives (EP22)
+                alts.map { it!!.signature(null, 0).removeSuffix("?") }.toSet().size == 1 -> alts.firstOrNull { it!!.isNullable } ?: alts.first()
+                else -> UNKNOWN
+            }
+        }
+
+        else -> propertyTypeOrNull(type, name)
     }
 
     private fun propertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (type.resolvedDefinition) {
@@ -487,9 +511,11 @@ class ReferencesSemanticAnalyser(
             }
         }
 
-        // the property of the type, else (e.g. the type of a grammar choice, whose alternatives have the property) of each subtype that has it
-        val props = _typeResolver!!.lastPropertyDeclarationFor(refExpr.referringPropertyPath, contextType.type())?.let { listOf(it) }
-            ?: allSubtypesOf(contextType).mapNotNull { _typeResolver!!.lastPropertyDeclarationFor(refExpr.referringPropertyPath, it.type()) }.distinct()
+        // the property of the type (EP20, strong typing: a property only a subtype has is not found);
+        // a subtype may declare the property itself (e.g. the alternatives of a grammar choice, EP22), so it is recorded for those too
+        val props = _typeResolver!!.lastPropertyDeclarationFor(refExpr.referringPropertyPath, contextType.type())?.let { pd ->
+            (listOf(pd) + allSubtypesOf(contextType).mapNotNull { _typeResolver!!.lastPropertyDeclarationFor(refExpr.referringPropertyPath, it.type()) }).distinct()
+        } ?: emptyList()
         when {
             props.isEmpty() -> {
                 raiseError(
