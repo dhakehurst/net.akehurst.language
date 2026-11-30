@@ -54,9 +54,9 @@ class test_ReferenceResolverSimple_container {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-                identify Package by id visibility ${'$'}container.visibility
-                identify Def by id visibility ${'$'}container.visibility
-                identify Use by id visibility ${'$'}container.visibility
+                identify Package by id visibility (${'$'}container as Member).visibility
+                identify Def by id visibility (${'$'}container as Member).visibility
+                identify Use by id visibility (${'$'}container as Member).visibility
                 identify Param by id
 
                 scope Package { }

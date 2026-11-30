@@ -85,6 +85,8 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
      * They are also given in the result of every 'process', so that they are seen. Not cleared by 'clear', as the definitions are not created again.
      */
     private val _definitionErrors = IssueHolder(LanguageProcessorPhase.ALL)
+    // set when a given transform definition has errors, see transformDomain
+    private var _transformDefinitionFailed = false
 
     private fun addDefinitionIssues(definition: String, issues: IssueCollection<LanguageIssue>) {
         this.allIssues.addAllFrom(issues)
@@ -142,9 +144,21 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     override val transformDomain: AsmTransformDomain by lazy {
         val res = configuration.transformResolver?.invoke(this)
         res?.let { addDefinitionIssues("transform definition", res.allIssues) }
-        val td = res?.asm
-            ?: AsmTransformDomainDefault.fromGrammarDomain(this.grammarDomain, this.baseTypesDomain).asm
-            ?: error("should not happen")
+        val td = when {
+            // no transform resolver: the default transform from the grammar
+            null == res -> AsmTransformDomainDefault.fromGrammarDomain(this.grammarDomain, this.baseTypesDomain).asm ?: error("should not happen")
+            // a transform definition was given but has errors: no fallback to the default transform (NC1 a),
+            // the definition errors are reported by every process call and there is no syntax analysis
+            null == res.asm -> {
+                _transformDefinitionFailed = true
+                if (res.allIssues.errors.isEmpty()) {
+                    addDefinitionIssues("transform definition", IssueHolder(LanguageProcessorPhase.ALL).also { it.error(null, "it gave no transform") })
+                }
+                AsmTransformDomainDefault(this.targetGrammar?.name ?: this.grammarDomain.name).also { it.typesDomain = this.baseTypesDomain }
+            }
+
+            else -> res.asm!!
+        }
         val complete = td.typesDomain
         _typesDefinition?.let { (refs, locMap) ->
             if (null != complete) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
@@ -176,9 +190,15 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
 
     override val syntaxAnalyser: SyntaxAnalyser<AsmType>? by lazy {
         val res = configuration.syntaxAnalyserResolver?.invoke(this)
-        // errors (e.g. no asm-transform rule set for the target grammar) are part of every process result
-        res?.let { addDefinitionIssues("syntax analyser", res.allIssues) }
-        res?.asm
+        when {
+            // the transform definition has errors (set if the resolver used the transform domain), they say why there is no syntax analyser
+            _transformDefinitionFailed -> null
+            else -> {
+                // errors (e.g. no asm-transform rule set for the target grammar) are part of every process result
+                res?.let { addDefinitionIssues("syntax analyser", res.allIssues) }
+                res?.asm
+            }
+        }
     }
 
     override val semanticAnalyser: SemanticAnalyser<AsmType, ContextType>? by lazy {

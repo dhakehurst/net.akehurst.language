@@ -11,10 +11,18 @@ import net.akehurst.language.types.asm.StdFunctionLib
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 
+/**
+ * [strict] (strong typing, EP20): a property or method that the static type does not have is an error
+ * (for a union type, a property every alternative has; the supertype of a grammar choice declares the properties all alternatives share, EP22);
+ * navigation on '\$nothing' gives '\$nothing' without an error (EP7).
+ * [specialValueTypes]: the static types of special values (e.g. '\$container' in the references DSL).
+ */
 class ExpressionTypeResolver(
     val typesDomain: TypesDomain,
     val contextNamespace: TypesNamespace,
-    val issues: IssueHolder
+    val issues: IssueHolder,
+    val strict: Boolean = false,
+    val specialValueTypes: Map<String, TypeInstance> = emptyMap()
 ) {
 
     /** types of the variables of the enclosing statement blocks, innermost last */
@@ -59,7 +67,10 @@ class ExpressionTypeResolver(
         is TernaryConditionExpression -> this.typeOfTernaryConditionFor(self)
         is InfixExpression -> this.typeOfInfixExpressionFor(self)
         is CastExpression -> this.typeOfCastExpressionFor(self)
-        is TypeTestExpression -> StdLibDefault.Boolean
+        is TypeTestExpression -> {
+            if (strict) this.expression.typeOfExpressionFor(self) // for its issues
+            StdLibDefault.Boolean
+        }
         is StatementBlockExpression -> this.typeOfStatementBlockExpressionFor(self)
         is GroupExpression -> this.typeOfGroupExpressionFor(self)
         is FunctionCall -> this.typeOfFunctionCallFor(self)
@@ -74,6 +85,8 @@ class ExpressionTypeResolver(
         this.isNothing -> StdLibDefault.NothingType
         this.isSelf -> self
         null != variableTypeOrNull(this.name) -> variableTypeOrNull(this.name)!!
+        specialValueTypes.containsKey(this.name) -> specialValueTypes[this.name]!!
+        strict -> propertyTypeOrNull(self, this.name) ?: unknownProperty(self, this.name)
         else -> {
             when (self.resolvedDefinition) {
                 is StructuredType -> {
@@ -97,6 +110,7 @@ class ExpressionTypeResolver(
             is RootExpression -> when {
                 st.isNothing -> StdLibDefault.NothingType
                 st.isSelf -> self
+                strict -> st.typeOfRootExpressionFor(self)
                 else -> {
                     self.allResolvedProperty[PropertyName(st.name)]?.typeInstance
                 }
@@ -169,11 +183,85 @@ class ExpressionTypeResolver(
     fun PropertyCall.typeOfPropertyCallFor(self: TypeInstance?): TypeInstance = when {
         // the special property '.\$type' of every value
         PropertyCallDefault.TYPE == this.propertyName && null != self -> StdLibDefault.Type.type()
+        strict && specialValueTypes.containsKey(this.propertyName) -> specialValueTypes[this.propertyName]!!
+        strict && null != self -> propertyTypeOrNull(self, this.propertyName) ?: unknownProperty(self, this.propertyName)
         else -> self?.allResolvedProperty?.get(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
     }
 
-    fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance =
-        self?.allResolvedMethod?.get(MethodName(this.methodName))?.returnType ?: StdLibDefault.NothingType
+    fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
+        strict && null != self -> typeOfMethodCallStrict(self)
+        else -> self?.allResolvedMethod?.get(MethodName(this.methodName))?.returnType ?: StdLibDefault.NothingType
+    }
+
+    /**
+     * The return type of the method; a lambda argument is typed with its parameter of the element type of a collection [self] (else Any),
+     * 'map' gives a List of the lambda's type, 'flatMap' a List of the element type of the lambda's type.
+     */
+    private fun MethodCall.typeOfMethodCallStrict(self: TypeInstance): TypeInstance {
+        if (self == StdLibDefault.NothingType) return StdLibDefault.NothingType
+        val meth = self.allResolvedMethod[MethodName(this.methodName)]
+        if (null == meth) {
+            issues.error(_location, "Type '${self.typeName.value}' has no method '${this.methodName}'")
+            return StdLibDefault.NothingType
+        }
+        val elementType = when (self.resolvedDefinitionOrNull) {
+            is CollectionType -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+            else -> StdLibDefault.AnyType
+        }
+        val argTypes = this.arguments.map { arg ->
+            when (arg) {
+                is LambdaExpression -> {
+                    _variables.add(arg.variables.associateWith { elementType })
+                    try {
+                        arg.expression.typeOfExpressionFor(self)
+                    } finally {
+                        _variables.removeAt(_variables.lastIndex)
+                    }
+                }
+
+                else -> arg.typeOfExpressionFor(self)
+            }
+        }
+        val lambdaType = this.arguments.indexOfFirst { it is LambdaExpression }.let { if (it < 0) null else argTypes[it] }
+        return when {
+            null != lambdaType && this.methodName == "map" -> StdLibDefault.List.type(listOf(lambdaType.asTypeArgument))
+            null != lambdaType && this.methodName == "flatMap" -> {
+                val et = when (lambdaType.resolvedDefinitionOrNull) {
+                    is CollectionType -> lambdaType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+                    else -> lambdaType
+                }
+                StdLibDefault.List.type(listOf(et.asTypeArgument))
+            }
+
+            else -> meth.returnType
+        }
+    }
+
+    /**
+     * the type of property [name] of [type] (EP20, strong typing): its own or a supertype's property;
+     * of a union type, a property of every alternative (their common supertype; nullable if any is nullable)
+     */
+    private fun propertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (val td = type.resolvedDefinitionOrNull) {
+        null -> null
+        is UnionType -> {
+            val alts = td.alternatives.map { propertyTypeOrNull(it, name) }
+            when {
+                alts.isEmpty() || alts.any { null == it } -> null
+                alts.map { it!!.signature(null, 0).removeSuffix("?") }.toSet().size == 1 -> alts.firstOrNull { it!!.isNullable } ?: alts.first()
+                else -> commonSuperTypeOf(alts.map { it!! })
+            }
+        }
+
+        else -> type.allResolvedProperty[PropertyName(name)]?.typeInstance
+    }
+
+    /** an error (strict), unless [self] is '\$nothing' (EP7: navigation on an absent value gives '\$nothing') */
+    private fun unknownProperty(self: TypeInstance, name: String): TypeInstance {
+        if (self != StdLibDefault.NothingType) {
+            issues.error(_location, "Type '${self.typeName.value}' has no property '$name'")
+        }
+        return StdLibDefault.NothingType
+    }
 
     fun IndexOperation.typeOfIndexOperationFor(self: TypeInstance?): TypeInstance =
         self?.typeArguments?.firstOrNull()?.type ?: StdLibDefault.NothingType
@@ -184,6 +272,7 @@ class ExpressionTypeResolver(
     }
 
     fun WhenExpression.typeOfWhenExpressionFor(self: TypeInstance): TypeInstance {
+        if (strict) this.options.forEach { it.condition.typeOfExpressionFor(self) } // for its issues
         val opts = this.options.map {
             it.expression.typeOfExpressionFor(self)
         } + this.elseOption.expression.typeOfExpressionFor(self)
@@ -193,6 +282,7 @@ class ExpressionTypeResolver(
     }
 
     fun TernaryConditionExpression.typeOfTernaryConditionFor(self: TypeInstance): TypeInstance {
+        if (strict) condition.typeOfExpressionFor(self) // for its issues
         val opts = listOf(
             trueExpression.typeOfExpressionFor(self),
             falseExpression.typeOfExpressionFor(self),
@@ -243,12 +333,16 @@ class ExpressionTypeResolver(
     fun OnExpression.typeOfOnExpressionFor(self: TypeInstance): TypeInstance =
         this.expression.typeOfExpressionFor(self)
 
-    fun LambdaExpression.typeOfLambdaExpressionFor(self: TypeInstance): TypeInstance {
-        TODO()
-    }
+    // a lambda is typed where it is an argument of a method call (its parameter types come from the method), see typeOfMethodCallStrict
+    fun LambdaExpression.typeOfLambdaExpressionFor(self: TypeInstance): TypeInstance = StdLibDefault.AnyType
 
-    fun CastExpression.typeOfCastExpressionFor(self: TypeInstance): TypeInstance =
-        this.targetType.typeOfTypeReference()
+    fun CastExpression.typeOfCastExpressionFor(self: TypeInstance): TypeInstance {
+        if (strict) {
+            this.expression.typeOfExpressionFor(self) // for its issues
+            return resolvedOrIssue(this.targetType.typeOfTypeReference()) ?: StdLibDefault.NothingType
+        }
+        return this.targetType.typeOfTypeReference()
+    }
 
     /**
      * As the interpreter: an assignment to a property of self sets that property,
