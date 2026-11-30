@@ -43,49 +43,6 @@ import kotlin.collections.component1
 import kotlin.collections.component2
 import kotlin.time.Instant
 
-object StdFunctionLibForAsmSimple : FunctionLib {
-    override val declaration: Map<String, FunctionDefinitionFloating> = mutableMapOf()
-
-    init {
-        (declaration as MutableMap)["Pair"] = FunctionDefinitionPrimitive(
-            SimpleName("Pair"),
-            listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Pair.qualifiedName, emptyList(), false),
-            null
-        ).also {
-            it.execution = { args -> Pair(args[0], args[1]) }
-        }
-        (declaration as MutableMap)["Set"] = FunctionDefinitionPrimitive(
-            SimpleName("Set"),
-            listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Set.qualifiedName, emptyList(), false),
-            null
-        ).also {
-            it.execution = { args -> args.toSet() }
-        }
-        (declaration as MutableMap)["List"] = FunctionDefinitionPrimitive(
-            SimpleName("List"),
-            listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.List.qualifiedName, emptyList(), false),
-            null
-        ).also {
-            it.execution = { args -> args }
-        }
-        (declaration as MutableMap)["Map"] = FunctionDefinitionPrimitive(
-            SimpleName("Map"),
-            listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Map.qualifiedName, emptyList(), false),
-            null
-        ).also {
-            it.execution = { args -> args.associate { a -> a as Pair<*, *> } }
-        }
-    }
-
-    override fun findFirstFunctionNamed(functionName: String): FunctionDefinitionFloating? {
-        return declaration[functionName]
-    }
-}
-
 /**
  * An ExternalGetter over AsmStructures: an adapter over an [AsmSimpleMapping] (mapping redesign S7).
  * A non-Asm object is typed by its simple class name. Association link ends are held in a link store.
@@ -142,27 +99,6 @@ class ExternalGetterAsmSimple(
     override fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Any? = _links.get(association, end, obj)
     override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) = _links.set(association, end, obj, value)
 }
-
-class ObjectGraphAsmSimple(
-    val identity: String,
-    override val nodes: Set<TypedObject>,
-    override val edges: Set<ObjectGraphEdge>
-) : ObjectGraph {
-
-    override fun hashCode(): Int = identity.hashCode()
-    override fun equals(other: Any?): Boolean = when {
-        other !is ObjectGraphAsmSimple -> false
-        else -> identity == other.identity
-    }
-
-    override fun toString(): String = "ObjectGraphAsmSimple(identity='$identity')"
-}
-
-data class ObjectGraphEdgeSimple(
-    override val source: TypedObject,
-    override val target: TypedObject,
-    override val property: PropertyDeclaration
-) : ObjectGraphEdge
 
 /**
  * reading a reference property as a value gives the referred element when the reference is resolved,

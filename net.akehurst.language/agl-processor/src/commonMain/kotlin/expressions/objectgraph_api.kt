@@ -135,8 +135,6 @@ class EvaluationContext private constructor(
     }
 }
 
-data class ExecutionResult(val value: Any?)
-
 interface ObjectGraph {
     val nodes: Set<TypedObject>
     val edges: Set<ObjectGraphEdge>
@@ -266,17 +264,6 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
 
 }
 
-interface ExternalGetterSuspending {
-    fun typeFor(obj: Any): TypeInstance
-    suspend fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any?
-    suspend fun getProperty(obj: Any, propertyName: String): Any?
-}
-
-interface PrimitiveExecutorSuspending {
-    fun propertyValue(obj: Any, typeDef: TypeDefinition, property: PropertyDeclaration): ExecutionResult?
-    suspend fun methodCall(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult?
-    fun functionCall(functionName: String, args: List<*>): ExecutionResult?
-}
 /*
 interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     val primitiveExecutor: PrimitiveExecutorSuspending
