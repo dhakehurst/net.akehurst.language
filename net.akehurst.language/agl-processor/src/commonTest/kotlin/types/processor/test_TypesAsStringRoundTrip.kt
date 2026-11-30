@@ -18,6 +18,7 @@
 package net.akehurst.language.types.processor
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.types.api.PropertyName
@@ -39,10 +40,15 @@ import kotlin.test.assertTrue
 class test_TypesAsStringRoundTrip {
 
     private companion object {
+        // generated types (e.g. from a grammar) have names with '$', allowed only with this option (TD-Q4)
+        val allowGeneratedNames = Agl.options<TypesDomain, SentenceContext> {
+            semanticAnalysis { option(AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES, true) }
+        }
+
         fun assertRoundTrip(types: TypesDomain): String {
             val expected = types.asString()
             println(expected)
-            val res = Agl.registry.agl.types.processor!!.process(expected)
+            val res = Agl.registry.agl.types.processor!!.process(expected, allowGeneratedNames)
             assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
             val parsed = assertNotNull(res.asm)
             val actual = parsed.asString()
@@ -107,6 +113,29 @@ class test_TypesAsStringRoundTrip {
         assertTrue(actual.contains("cmp var str str: String"), actual)
         assertTrue(actual.contains("cmp var str end: String"), actual)
         assertTrue(actual.contains("end owned ref var owned: A"), actual)
+    }
+
+    @Test
+    fun names_with_dollar_are_an_error_without_the_option() {
+        // TD-Q4: a user can't define a name with '$', not even one of the generated names
+        val text = """
+            namespace test
+              data A {
+                constructor(val `${'$'}value`: String)
+                var `${'$'}x`: TupleType<`${'$'}y`:String>
+              }
+              data `B${'$'}` { }
+        """.trimIndent()
+        val res = Agl.registry.agl.types.processor!!.process(text)
+        val messages = res.allIssues.errors.map { it.message }
+        assertEquals(4, messages.size, res.allIssues.toString())
+        assertTrue(messages.any { it.contains("property name '\$value'") }, messages.toString())
+        assertTrue(messages.any { it.contains("property name '\$x'") }, messages.toString())
+        assertTrue(messages.any { it.contains("tuple type argument name '\$y'") }, messages.toString())
+        assertTrue(messages.any { it.contains("type name 'B\$'") }, messages.toString())
+
+        val allowed = Agl.registry.agl.types.processor!!.process(text, allowGeneratedNames)
+        assertTrue(allowed.allIssues.errors.isEmpty(), allowed.allIssues.toString())
     }
 
     @Test
