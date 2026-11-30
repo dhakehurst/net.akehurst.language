@@ -46,6 +46,14 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
     const val NAME = "Types"
     const val goalRuleName = "unit"
 
+    /**
+     * A semantic analysis option (`option(OPTIONS_KEY_ALLOW_GENERATED_NAMES, true)`), default false.
+     * Names that contain '$' (e.g. `$value`, `$list`) are generated, e.g. by the default transform created from a grammar;
+     * a user can't define such a name, it is an error unless this option is true.
+     * Set it to parse back the text that `TypesDomain.asString()` gives for generated types (TD-Q4).
+     */
+    const val OPTIONS_KEY_ALLOW_GENERATED_NAMES = "${NAMESPACE_NAME}.${NAME}.allow.generated.names"
+
     override val identity = LanguageIdentity("${NAMESPACE_NAME}.${NAME}")
 
     override val extends by lazy { listOf(AglBase) }
