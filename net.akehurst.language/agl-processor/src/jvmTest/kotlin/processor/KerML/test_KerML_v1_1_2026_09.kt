@@ -186,14 +186,12 @@ class test_KerML_v1_1_2026_09_agl_references {
     private val processor = KerML_v1_1_2026_09.processorWithReferences()
 
     /** the references definition is checked when the processor first uses it; it must have no errors (they are also in every process result) */
-    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
     @Test
     fun references_definition_has_no_errors() {
         processor.crossReferenceDomain
         assertEquals(emptyList(), processor.allIssues.errors.map { it.message })
     }
 
-    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
 
     @Test
     fun process_library() {
@@ -202,7 +200,6 @@ class test_KerML_v1_1_2026_09_agl_references {
         assertEquals(emptyList(), errors)
     }
 
-    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
 
     @Test
     fun references_examples() {
