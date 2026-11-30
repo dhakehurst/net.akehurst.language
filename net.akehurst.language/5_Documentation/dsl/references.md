@@ -63,8 +63,10 @@ must be a property of the type before it or of a supertype of it, otherwise it i
 A property that only some subtypes have needs a cast, e.g. `(head as Named).id`.
 The supertype made for a grammar choice has the properties that all its alternatives have, so for `ext = sub | sub2`,
 `identify Ext by id` is allowed when both `Sub` and `Sub2` have an `id`; for a union type, the property must be a property of every alternative.
-The check stops at a part that is not a property (e.g. a method call) and at the special values (`$owner`, `$container`, `$root`, `$previous`);
-those parts are checked when the expression is evaluated.
+The whole expression is typed statically, including method calls (e.g. `filter`, `first`) and casts.
+A condition such as `x is T` or `filter({ r -> r is T })` does not change the static type, so use `(x as T).p` to reach a property of `T`.
+The special value `$previous` has the type of the elements its `forall` selects (the one `of-type`, else the element type of the collection);
+`$owner`, `$container` and `$root` have the type `Any`, so a property of them needs a cast, e.g. `($container as Member).visibility`.
 
 Open point (RV8): `when` is written differently in the references DSL (`... when c`, `property p when { c -> ... }`),
 in expressions (`when { c -> e  else -> e }`) and in m2m (`when { }`). Whether to make these consistent is still to be decided.

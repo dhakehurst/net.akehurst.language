@@ -48,8 +48,8 @@ class ReferencesSemanticAnalyser(
         /** special values of expressions in references, given by the resolver; their types are not known here */
         val SPECIAL_VALUES = setOf("\$owner", "\$container", "\$root", "\$previous")
 
-        /** a property type that is not known (e.g. the alternatives of a union have different types): the check stops there */
-        private val UNKNOWN: TypeInstance = StdLibDefault.AnyType
+        /** the static types of the special values outside of a 'forall' (EP24): Any, an explicit 'as' is needed to use a property */
+        private val SPECIAL_VALUE_TYPES: Map<String, TypeInstance> = SPECIAL_VALUES.associateWith { StdLibDefault.AnyType }
     }
 
     private val _issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
@@ -59,6 +59,8 @@ class ReferencesSemanticAnalyser(
     private var _grammarNamespace: TypesNamespace? = null
     /** type of the element of the 'in' block being checked ('from' and 'else' are evaluated on it, also inside a 'forall') */
     private var _inType: TypeDefinition? = null
+    /** inside a 'forall', the static type of '\$previous' (the elements the 'forall' selects), EP24 */
+    private var _previousType: TypeDefinition? = null
     private var _typeResolver: ExpressionTypeResolver? = null
     private var _typesDomain: TypesDomain? = null
 
@@ -282,54 +284,22 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * the properties navigated to in 'expr' (evaluated on an element of type 'selfType') that do not exist, as messages.
-     * Only navigations are checked (also those in infix, group, ternary and when expressions);
-     * a navigation is checked up to the first part that is not a property, or a special value ('\$owner', '\$container', '\$root', '\$previous').
-     * Each property must be a property of the type before it (for the first: 'selfType') or of a supertype of it;
-     * a property only a subtype has needs an explicit cast, e.g. '(head as Named).id' (EP20, strong typing).
-     * For a union type (e.g. of a grammar choice) the property must be a property of every alternative.
+     * the type errors of 'expr' (evaluated on an element of type 'selfType'), as messages (strong typing, EP20):
+     * the whole expression is typed by the expression type resolver, every property and method must be one of the static type
+     * (a property only some subtypes have needs a cast, e.g. '(head as Named).id'); '\$previous' has the type of the elements its 'forall' selects,
+     * the other special values have the type Any (EP24).
      */
     private fun missingProperties(expr: Expression?, selfType: TypeDefinition): List<String> = when (expr) {
         null -> emptyList()
-        is RootExpression -> listOfNotNull(missingInNavigation(expr, emptyList(), selfType, expr))
-        is NavigationExpression -> when (val st = expr.start) {
-            is RootExpression -> listOfNotNull(missingInNavigation(st, expr.parts, selfType, expr))
-            else -> missingProperties(st, selfType)
-        }
-
-        is InfixExpression -> expr.expressions.flatMap { missingProperties(it, selfType) }
-        is GroupExpression -> missingProperties(expr.expression, selfType)
-        is TernaryConditionExpression -> listOf(expr.condition, expr.trueExpression, expr.falseExpression).flatMap { missingProperties(it, selfType) }
-        is WhenExpression -> expr.options.flatMap { missingProperties(it.condition, selfType) + missingProperties(it.expression, selfType) } +
-                missingProperties(expr.elseOption.expression, selfType)
-
-        else -> emptyList() // not checked
-    }
-
-    private fun missingInNavigation(start: RootExpression, parts: List<NavigationPart>, selfType: TypeDefinition, whole: Expression): String? {
-        if (start.isNothing || start.name in SPECIAL_VALUES) return null
-        var type: TypeInstance = when {
-            start.isSelf -> selfType.type()
-            selfType !is StructuredType && selfType !is UnionType -> return null
-            else -> when (val pt = propertyTypeStrict(selfType.type(), start.name)) {
-                null -> return "'${whole.asString()}': type '${selfType.name}' has no property '${start.name}'"
-                UNKNOWN -> return null
-                else -> pt
+        else -> {
+            val ih = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            val specialValueTypes = when (val pt = _previousType) {
+                null -> SPECIAL_VALUE_TYPES
+                else -> SPECIAL_VALUE_TYPES + ("\$previous" to pt.type())
             }
+            ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, ih, strict = true, specialValueTypes = specialValueTypes).typeFor(expr, selfType.type())
+            ih.errors.map { "'${expr.asString()}': ${it.message.replaceFirstChar { c -> c.lowercaseChar() }}" }.distinct()
         }
-        for (part in parts) {
-            val pn = (part as? PropertyCall)?.propertyName ?: return null
-            if (pn.startsWith("\$")) return null
-            // a type that cannot be resolved (e.g. 'List' in a types namespace that does not import std) is not checked further
-            val td = type.resolvedDefinitionOrNull
-            if (td !is StructuredType && td !is UnionType) return null
-            type = when (val pt = propertyTypeStrict(type, pn)) {
-                null -> return "'${whole.asString()}': type '${td.name}' has no property '$pn'"
-                UNKNOWN -> return null
-                else -> pt
-            }
-        }
-        return null
     }
 
     /** the subtypes of 'type', transitively */
@@ -345,26 +315,6 @@ class ReferencesSemanticAnalyser(
             }
         }
         return result
-    }
-
-    /**
-     * the type of property 'name' of 'type' (EP20, strong typing): of a structured type, its own or a supertype's property;
-     * of a union type, a property of every alternative (UNKNOWN when their types differ, the check then stops);
-     * null if there is no such property
-     */
-    private fun propertyTypeStrict(type: TypeInstance, name: String): TypeInstance? = when (val td = type.resolvedDefinition) {
-        is UnionType -> {
-            val alts = td.alternatives.map { propertyTypeStrict(it, name) }
-            when {
-                alts.isEmpty() || alts.any { null == it } -> null
-                alts.any { it === UNKNOWN } -> UNKNOWN
-                // the same type, except that it may be nullable in some alternatives (EP22)
-                alts.map { it!!.signature(null, 0).removeSuffix("?") }.toSet().size == 1 -> alts.firstOrNull { it!!.isNullable } ?: alts.first()
-                else -> UNKNOWN
-            }
-        }
-
-        else -> propertyTypeOrNull(type, name)
     }
 
     private fun propertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (type.resolvedDefinition) {
@@ -402,6 +352,7 @@ class ReferencesSemanticAnalyser(
 
             else -> {
                 _inType = contextType
+                _previousType = null
                 for (refExpr in ref.referenceExpressionList) {
                     checkReferenceExpression(crossReferenceDomain, contextType, ref, refExpr, importedNamespaces)
                 }
@@ -479,12 +430,17 @@ class ReferencesSemanticAnalyser(
                         }
                     }
                 }.ifEmpty { listOf(loopVarType) }
+                // '\$previous' is the element selected before this one: of the one of-type, else of the element type of the collection (EP24)
+                val outerPreviousType = _previousType
                 for (filteredLoopVarType in filteredLoopVarTypes) {
+                    _previousType = outerPreviousType // the 'when' of the 'forall' is not inside it
                     checkNavigations(refExpr.condition, filteredLoopVarType, "For references in '${ref.inTypeName}', forall '${refExpr.expression}', when", refExpr)
+                    _previousType = filteredLoopVarTypes.singleOrNull() ?: loopVarType
                     for (re in refExpr.referenceExpressionList) {
                         checkReferenceExpression(crossReferenceDomain, filteredLoopVarType, ref, re, importedNamespaces)
                     }
                 }
+                _previousType = outerPreviousType
             }
         }
 
