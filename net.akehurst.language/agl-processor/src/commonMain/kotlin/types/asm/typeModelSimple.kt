@@ -459,7 +459,7 @@ class TypeParameterReference(
         TODO("not implemented")
     }
 
-    override fun signature(context: TypesNamespace?, currentDepth: Int): String = typeParameterName.value.asTypesName()
+    override fun signature(context: TypesNamespace?, currentDepth: Int): String = "${typeParameterName.value}"
 
     override fun resolved(resolvingTypeArguments: Map<TypeParameter, TypeInstance>): TypeInstance =
         context.typeParameters.firstOrNull { it.name == typeParameterName }
@@ -1339,7 +1339,7 @@ class EnumTypeSimple(
 
     override fun asStringInContext(context: TypesNamespace): String = when {
         literals.isEmpty() -> "enum ${signature(context)}"
-        else -> "enum ${signature(context)} { ${literals.joinToString(separator = ", ") { it.asTypesName() }} }"
+        else -> "enum ${signature(context)} { ${literals.joinToString(separator = ", ")} }"
     }
 
     override fun hashCode(): Int = qualifiedName.hashCode()
@@ -1638,7 +1638,7 @@ class InterfaceTypeSimple(
         val targs = if (this.typeParameters.isEmpty()) {
             ""
         } else {
-            "<" + this.typeParameters.joinToString(",") { it.name.value.asTypesName() } + ">"
+            "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
         val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
         // properties for association ends are written in the association
@@ -1716,7 +1716,7 @@ class DataTypeSimple(
         val targs = if (this.typeParameters.isEmpty()) {
             ""
         } else {
-            "<" + this.typeParameters.joinToString(",") { it.name.value.asTypesName() } + ">"
+            "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
         val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
         // a parameter that sets a property is written with the property's characteristics
@@ -1773,7 +1773,7 @@ class CollectionTypeSimple(
         val targs = if (this.typeParameters.isEmpty()) {
             ""
         } else {
-            "<" + this.typeParameters.joinToString(",") { it.name.value.asTypesName() } + ">"
+            "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
         return "collection ${signature(context)}$targs"
     }

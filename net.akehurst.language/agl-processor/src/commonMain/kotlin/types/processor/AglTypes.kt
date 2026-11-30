@@ -68,7 +68,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             singletonDefinition = 'singleton' name ;
             primitiveDefinition = 'primitive' name ;
             enumDefinition = 'enum' name enumLiterals? ;
-            enumLiterals = '{' [name / ',']+ '}' ;
+            enumLiterals = '{' [IDENTIFIER / ',']+ '}' ;
             valueDefinition = 'value' name supertypes? '(' constructorParameter ')' ;
             collectionDefinition = 'collection' name typeParameterList ;
             dataDefinition =
@@ -81,7 +81,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             interfaceBody = '{' property* '}' ;
             unionDefinition = 'union' name '{' alternatives '}' ;
             alternatives = [typeReference / '|']+ ;
-            typeParameterList = '<' [name / ',']+ '>' ;
+            typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
             supertypes = ':' [typeReference / ',']+ ;
             constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
             constructorParameter = characteristics name ':' typeReference ;
@@ -536,7 +536,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("singletonDefinition") { lit("singleton"); ref("name") }
                     concatenation("primitiveDefinition") { lit("primitive"); ref("name") }
                     concatenation("enumDefinition") { lit("enum"); ref("name"); opt { ref("enumLiterals") } }
-                    concatenation("enumLiterals") { lit("{"); spLst(1, -1) { ref("name"); lit(",") }; lit("}") }
+                    concatenation("enumLiterals") { lit("{"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit("}") }
                     concatenation("valueDefinition") { lit("value"); ref("name"); opt { ref("supertypes") }; lit("("); ref("constructorParameter"); lit(")") }
                     concatenation("collectionDefinition") { lit("collection"); ref("name"); ref("typeParameterList") }
                     concatenation("dataDefinition") {
@@ -549,7 +549,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("interfaceBody") { lit("{"); lst(0, -1) { ref("property") }; lit("}") }
                     concatenation("unionDefinition") { lit("union"); ref("name"); lit("{"); ref("alternatives"); lit("}") }
                     separatedList("alternatives", 1, -1) { ref("typeReference"); lit("|") }
-                    concatenation("typeParameterList") { lit("<"); spLst(1, -1) { ref("name"); lit(",") }; lit(">"); }
+                    concatenation("typeParameterList") { lit("<"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit(">"); }
                     concatenation("supertypes") { lit(":"); spLst(1, -1) { ref("typeReference"); lit(",") } }
                     concatenation("constructor") { lit("constructor"); lit("("); spLst(0, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
                     concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
