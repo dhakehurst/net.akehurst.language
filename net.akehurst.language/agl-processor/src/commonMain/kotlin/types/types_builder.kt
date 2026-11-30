@@ -375,89 +375,89 @@ abstract class StructuredTypeBuilder(
         }
     }
 
-    fun propertyPrimitiveType(propertyName: String, typeName: String, isNullable: Boolean, childIndex: Int): PropertyDeclaration =
-        property(propertyName, this._namespace.createTypeInstance(_structuredType.qualifiedName, typeName.asPossiblyQualifiedName, emptyList(), isNullable), childIndex)
+    fun propertyPrimitiveType(propertyName: String, typeName: String, isNullable: Boolean): PropertyDeclaration =
+        property(propertyName, this._namespace.createTypeInstance(_structuredType.qualifiedName, typeName.asPossiblyQualifiedName, emptyList(), isNullable))
 
-    fun propertyListTypeOf(propertyName: String, dataTypeName: String, nullable: Boolean, childIndex: Int): PropertyDeclaration =
-        propertyListType(propertyName, nullable, childIndex) {
+    fun propertyListTypeOf(propertyName: String, dataTypeName: String, nullable: Boolean): PropertyDeclaration =
+        propertyListType(propertyName, nullable) {
             ref(dataTypeName)
         }
 
-    fun propertyListType(propertyName: String, isNullable: Boolean, childIndex: Int, init: TypeInstanceArgBuilder.() -> Unit): PropertyDeclaration {
+    fun propertyListType(propertyName: String, isNullable: Boolean, init: TypeInstanceArgBuilder.() -> Unit): PropertyDeclaration {
         val collType = StdLibDefault.List.qualifiedName
         val tb = TypeInstanceArgBuilder(this._structuredType, this._namespace, collType, isNullable, _typeReferences)
         tb.init()
         _typeReferences.add(tb)
         val tu = tb.build()
-        return property(propertyName, tu, childIndex)
+        return property(propertyName, tu)
     }
 
     // ListSeparated
-    fun propertyListSeparatedTypeOf(propertyName: String, itemTypeName: String, separatorTypeName: String, isNullable: Boolean, childIndex: Int): PropertyDeclaration {
+    fun propertyListSeparatedTypeOf(propertyName: String, itemTypeName: String, separatorTypeName: String, isNullable: Boolean): PropertyDeclaration {
         val itemType = _namespace.findTypeNamed(itemTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(itemTypeName))
         val separatorType = _namespace.findTypeNamed(itemTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(separatorTypeName))
         val collType = StdLibDefault.ListSeparated
         val propType = collType.type(listOf(itemType.type().asTypeArgument, separatorType.type().asTypeArgument), isNullable)
-        return property(propertyName, propType, childIndex)
+        return property(propertyName, propType)
     }
 
-    fun propertyListSeparatedType(propertyName: String, isNullable: Boolean, childIndex: Int, init: TypeInstanceArgBuilder.() -> Unit): PropertyDeclaration {
+    fun propertyListSeparatedType(propertyName: String, isNullable: Boolean, init: TypeInstanceArgBuilder.() -> Unit): PropertyDeclaration {
         val collType = StdLibDefault.ListSeparated.qualifiedName
         val tb = TypeInstanceArgBuilder(this._structuredType, this._namespace, collType, isNullable, _typeReferences)
         tb.init()
         _typeReferences.add(tb)
         val tu = tb.build()
-        return property(propertyName, tu, childIndex)
+        return property(propertyName, tu)
 
         // val propType = collType.type(listOf(itemType.type().asTypeArgument, separatorType.type().asTypeArgument), isNullable)
-        // return property(propertyName, propType, childIndex)
+        // return property(propertyName, propType)
     }
 
     // Tuple
-    fun propertyListOfTupleType(propertyName: String, isNullable: Boolean, childIndex: Int, init: TypeInstanceArgNamedBuilder.() -> Unit = {}): PropertyDeclaration {
+    fun propertyListOfTupleType(propertyName: String, isNullable: Boolean, init: TypeInstanceArgNamedBuilder.() -> Unit = {}): PropertyDeclaration {
         val tt = StdLibDefault.TupleType
         val b = TypeInstanceArgNamedBuilder(this._structuredType, this._namespace, tt, isNullable, _typeReferences)
         b.init()
         val tti = b.build()
         val collType = StdLibDefault.List
         val t = collType.type(listOf(tti.asTypeArgument))
-        return property(propertyName, t, childIndex)
+        return property(propertyName, t)
     }
 
-    fun propertyTupleType(propertyName: String, isNullable: Boolean, childIndex: Int, init: TypeInstanceArgNamedBuilder.() -> Unit): PropertyDeclaration {
+    fun propertyTupleType(propertyName: String, isNullable: Boolean, init: TypeInstanceArgNamedBuilder.() -> Unit): PropertyDeclaration {
         val tt = StdLibDefault.TupleType
         val b = TypeInstanceArgNamedBuilder(this._structuredType, this._namespace, tt, isNullable, _typeReferences)
         b.init()
         val tti = b.build()
-        return property(propertyName, tti, childIndex)
+        return property(propertyName, tti)
     }
 
     /*
-        fun propertyUnionType(propertyName: String,  typeName: String, isNullable: Boolean, childIndex: Int, init: SubtypeListBuilder.() -> Unit): PropertyDeclaration {
+        fun propertyUnionType(propertyName: String,  typeName: String, isNullable: Boolean, init: SubtypeListBuilder.() -> Unit): PropertyDeclaration {
             val b = SubtypeListBuilder(_namespace, _typeReferences)
             b.init()
             val stu = b.build()
             val t = _namespace.findOwnedOrCreateUnionType(SimpleName(typeName))
             stu.forEach { t.addAlternative(it) }
-            return property(propertyName, t.type(emptyList(), isNullable), childIndex)
+            return property(propertyName, t.type(emptyList(), isNullable))
         }
     */
-    fun propertyDataTypeOf(propertyName: String, typeName: String, isNullable: Boolean, childIndex: Int): PropertyDeclaration {
+    fun propertyDataTypeOf(propertyName: String, typeName: String, isNullable: Boolean): PropertyDeclaration {
         val pqn = typeName.asPossiblyQualifiedName
         val t = _namespace.findTypeNamed(pqn)
             ?: _namespace.findOwnedOrCreateDataTypeNamed(pqn.simpleName)
         val ti = t.type(isNullable = isNullable)  //_namespace.createTypeInstance(null, elementTypeName.asPossiblyQualifiedName, emptyList(), isNullable)
-        return property(propertyName, ti, childIndex)
+        return property(propertyName, ti)
     }
 
-    fun propertyUnionTypeOf(propertyName: String, typeName: String, isNullable: Boolean, childIndex: Int): PropertyDeclaration {
+    fun propertyUnionTypeOf(propertyName: String, typeName: String, isNullable: Boolean): PropertyDeclaration {
         val pqn = typeName.asPossiblyQualifiedName
         val t = _namespace.findTypeNamed(pqn)
             ?: _namespace.findOwnedOrCreateUnionTypeNamed(pqn.simpleName) { ut ->
                 // alternatives added later!
             }
         val ti = t.type(isNullable = isNullable)  //_namespace.createTypeInstance(null, elementTypeName.asPossiblyQualifiedName, emptyList(), isNullable)
-        return property(propertyName, ti, childIndex)
+        return property(propertyName, ti)
     }
 
     fun propertyByEvaluation(
@@ -476,10 +476,9 @@ abstract class StructuredTypeBuilder(
         return _structuredType.appendPropertyPrimitive(PropertyName(propertyName), ti, description)
     }
 
-    fun property(propertyName: String, typeUse: TypeInstance, childIndex: Int): PropertyDeclaration {
-        check(childIndex >= _structuredType.property.size) { "Incorrect property index" }
+    fun property(propertyName: String, typeUse: TypeInstance): PropertyDeclaration {
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
-        return _structuredType.appendPropertyStored(PropertyName(propertyName), typeUse, characteristics, childIndex)
+        return _structuredType.appendPropertyStored(PropertyName(propertyName), typeUse, characteristics)
     }
 
     fun methodPrimitive(
@@ -514,8 +513,8 @@ class TupleTypeBuilder(
     protected val _typeReferences: MutableList<TypeInstanceArgBuilder>
 ) {
 
-    fun propertyPrimitiveType(propertyName: String, typeName: String, isNullable: Boolean, childIndex: Int): PropertyDeclaration =
-        property(propertyName, this._namespace.createTypeInstance(_structuredType, typeName.asPossiblyQualifiedName, emptyList(), isNullable), childIndex)
+    fun propertyPrimitiveType(propertyName: String, typeName: String, isNullable: Boolean): PropertyDeclaration =
+        property(propertyName, this._namespace.createTypeInstance(_structuredType, typeName.asPossiblyQualifiedName, emptyList(), isNullable))
 
 
     fun build(): TupleType {

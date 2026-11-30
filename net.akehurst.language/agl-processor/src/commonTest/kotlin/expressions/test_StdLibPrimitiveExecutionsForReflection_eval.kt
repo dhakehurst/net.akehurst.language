@@ -59,7 +59,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyListTypeOf("list", "std.String", false, 0)
+                    propertyListTypeOf("list", "std.String", false)
                 }
             }
         }
@@ -73,7 +73,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -86,7 +86,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -99,7 +99,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -112,7 +112,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -125,7 +125,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -138,7 +138,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -151,7 +151,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -164,7 +164,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -177,7 +177,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObjSet") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }
@@ -190,7 +190,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false, 0)
+                    propertyListTypeOf("list", StdLibDefault.String.qualifiedTypeName.value, false)
                 }
             }
         }

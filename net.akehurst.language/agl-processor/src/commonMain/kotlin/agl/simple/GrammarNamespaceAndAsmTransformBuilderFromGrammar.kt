@@ -148,9 +148,43 @@ internal class GrammarDomain2TransformDomain(
         val g2ts = g2ns.map { it.build() }
         g2ts.forEach { it.buildTypesForRules() }
         g2ts.forEach { it.build() }
+        pullUpCommonProperties(g2ts.flatMap { it.choiceSupertypes })
         return transDomain
     }
 
+}
+
+/**
+ * EP22 (strong typing): the supertype made for a grammar choice declares the properties that all its alternatives have
+ * (same name, same type, same characteristics), e.g. for 'ext = sub | sub2' the type Ext gets 'id' if Sub and Sub2 both have it.
+ * Repeated until nothing changes, so a choice whose alternatives are choices also gets them.
+ */
+private fun pullUpCommonProperties(choiceSupertypes: List<DataType>) {
+    var changed = true
+    while (changed) {
+        changed = false
+        for (dt in choiceSupertypes) {
+            val subs = dt.subtypes.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType }
+            if (subs.isEmpty() || subs.size != dt.subtypes.size) continue
+            val first = subs.first()
+            for ((pn, pd) in first.allProperty) {
+                if (dt.allProperty.containsKey(pn)) continue
+                // the same type, except that it may be nullable in some alternatives (then it is nullable in the supertype)
+                val sig = pd.typeInstance.signature(null, 0).removeSuffix("?")
+                val others = subs.map { it.allProperty[pn] }
+                val all = others.all { o -> null != o && o.typeInstance.signature(null, 0).removeSuffix("?") == sig && o.characteristics == pd.characteristics }
+                if (all) {
+                    val nullable = others.any { it!!.typeInstance.isNullable }
+                    val ti = when {
+                        nullable && pd.typeInstance.isNullable.not() -> pd.typeInstance.resolvedDefinition.type(pd.typeInstance.typeArguments, true)
+                        else -> pd.typeInstance
+                    }
+                    dt.appendPropertyStored(pn, ti, pd.characteristics)
+                    changed = true
+                }
+            }
+        }
+    }
 }
 
 internal class Grammar2Namespaces(
@@ -259,6 +293,9 @@ internal class Grammar2TransformRuleSet(
     private val _grRuleNameToType = mutableMapOf<GrammarRuleName, TypeInstance>()
     private val _grRuleItemToType = mutableMapOf<RuleItem, TypeInstance>()
     private val _grRuleNameToTrRule = mutableMapOf<GrammarRuleName, AsmTransformationRule>()
+
+    /** the data types made as the supertype of the alternatives of a grammar choice (EP22) */
+    val choiceSupertypes = mutableListOf<DataType>()
     private val _grRuleItemToTrRule = mutableMapOf<RuleItem, AsmTransformationRule>()
 
     // owning grammar rule name -> next integer to use
@@ -740,14 +777,8 @@ internal class Grammar2TransformRuleSet(
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         val pd = et.findOwnedPropertyOrNull(uniqueName)
-            ?: et.appendPropertyStored(uniqueName, type, characteristics, freePropertyIndex(et, childIndex))
+            ?: et.appendPropertyStored(uniqueName, type, characteristics)
         return pd
-    }
-
-    // a user declared property may already use the index, then use the next free one (properties are stored by index)
-    private fun freePropertyIndex(et: StructuredType, childIndex: Int): Int = when {
-        et.property.any { it.index == childIndex } -> -1
-        else -> childIndex
     }
 
     private fun <TP : DataType, TR : AsmTransformationRule> findOrCreateTrRule(rule: GrammarRule, cnm: ConstructAndModify<TP, TR>): AsmTransformationRule {
@@ -897,6 +928,7 @@ internal class Grammar2TransformRuleSet(
                             },
                             modify = { tr ->
                                 val dt = tr.resolvedType.resolvedDefinition as DataType
+                                if (choiceSupertypes.none { it === dt }) choiceSupertypes.add(dt)
                                 val dti = dt.namespace.createTypeInstance(null,dt.qualifiedName)
                                 subtypeTransforms.forEach {
                                     val subType = it.resolvedType.resolvedDefinition as DataType
@@ -1692,7 +1724,7 @@ internal class Grammar2TransformRuleSet(
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         if (null == et.findOwnedPropertyOrNull(uniqueName)) {
-            et.appendPropertyStored(uniqueName, type, characteristics, freePropertyIndex(et, childIndex))
+            et.appendPropertyStored(uniqueName, type, characteristics)
         }
         //(trRule as TransformationRuleAbstract).appendAssignment(lhsPropertyName = uniqueName, rhs = rhsExpression)
         val variable = VariableDefinitionDefault(uniqueName.value, null)

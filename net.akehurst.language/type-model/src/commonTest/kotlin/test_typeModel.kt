@@ -30,7 +30,7 @@ class test_typeModel {
         val tm = typeModel("name", true) {
             namespace("ns") {
                 dataType("Person") {
-                    propertyPrimitiveType("name", "String", false, 0)
+                    propertyPrimitiveType("name", "String", false)
                 }
             }
         }

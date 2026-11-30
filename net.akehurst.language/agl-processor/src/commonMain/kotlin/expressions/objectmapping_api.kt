@@ -17,10 +17,12 @@
 
 package net.akehurst.language.objectgraph.api
 
+import net.akehurst.language.types.api.AssociationEnd
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
+import net.akehurst.language.types.api.TypesAssociation
 
 /**
  * The answer of an [ObjectMapping] to a request: the request is handled, with this value,
@@ -72,14 +74,32 @@ interface ObjectMapping {
     fun callMethod(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> = Mapped.NotMine
     suspend fun callMethodSuspend(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> =
         callMethod(obj, typeDef, method, methodName, args)
+
+    /**
+     * the value of the association-owned [end] of [obj]; not handled by default, then the accessor-mutator's own link store holds it (R7).
+     * A mapping handles link ends only if the objects it maps hold their links elsewhere (e.g. an ExternalGetter with its own store).
+     */
+    fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.NotMine
+    suspend fun getLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = getLinkEnd(association, end, obj)
+
+    /** sets the association-owned [end] of [obj] to [value], see [getLinkEnd] */
+    fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.NotMine
+    suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = setLinkEnd(association, end, obj, value)
 }
 
 /**
  * The chain of [ObjectMapping]s an accessor-mutator uses: the mappings are asked in order, the first that handles a request wins (D2).
+ * Given to an accessor-mutator, it holds the mappings after std values and the bindings given with the types builder,
+ * which every accessor-mutator asks first (S6-Q1). It holds no state of its own, so it may be shared by several accessor-mutators;
+ * each accessor-mutator holds its own association links (R7).
+ * Ready-made policies are made by the functions on [Companion], e.g. `ObjectMappingPolicy.asmSimple(...)`, `ObjectMappingPolicy.reflection(...)`.
  */
 class ObjectMappingPolicy(
     val mappings: List<ObjectMapping>
 ) {
+    /** ready-made policies are extension functions of this object */
+    companion object {}
+
     /** the first handled answer of [request] asked of each mapping in order, or [Mapped.NotMine] if no mapping handles it */
     inline fun <T> first(request: (mapping: ObjectMapping) -> Mapped<T>): Mapped<T> {
         for (m in mappings) {

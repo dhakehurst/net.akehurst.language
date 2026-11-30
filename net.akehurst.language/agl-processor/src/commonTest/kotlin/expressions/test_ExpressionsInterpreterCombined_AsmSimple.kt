@@ -65,7 +65,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -97,7 +97,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -112,7 +112,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -127,7 +127,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -146,7 +146,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -165,7 +165,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -184,7 +184,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -210,7 +210,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("prop1", "String", false, 0)
+                    propertyListTypeOf("prop1", "String", false)
                 }
             }
         }
@@ -236,7 +236,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("prop1", "String", false, 0)
+                    propertyListTypeOf("prop1", "String", false)
                 }
             }
         }
@@ -262,7 +262,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("prop1", "String", false, 0)
+                    propertyListTypeOf("prop1", "String", false)
                 }
             }
         }
@@ -288,7 +288,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("prop1", "String", false, 0)
+                    propertyListTypeOf("prop1", "String", false)
                 }
             }
         }
@@ -307,10 +307,10 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("aList", "A", false, 0)
+                    propertyListTypeOf("aList", "A", false)
                 }
                 data("A") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -339,10 +339,10 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("aList", "A", false, 0)
+                    propertyListTypeOf("aList", "A", false)
                 }
                 data("A") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -371,10 +371,10 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("aList", "A", false, 0)
+                    propertyListTypeOf("aList", "A", false)
                 }
                 data("A") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }
@@ -391,10 +391,10 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("Test") {
-                    propertyListTypeOf("aList", "A", false, 0)
+                    propertyListTypeOf("aList", "A", false)
                 }
                 data("A") {
-                    propertyPrimitiveType("prop1", "String", false, 0)
+                    propertyPrimitiveType("prop1", "String", false)
                 }
             }
         }

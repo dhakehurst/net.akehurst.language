@@ -34,6 +34,7 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.processor.*
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -44,7 +45,9 @@ import net.akehurst.language.types.asm.StdLibDefault
 
 class SemanticAnalyserSimple(
     val typesDomain: TypesDomain,
-    val crossReferenceDomain: CrossReferenceDomain
+    val crossReferenceDomain: CrossReferenceDomain,
+    /** how the objects are accessed; null for the default, AsmStructures only (D9) */
+    val mappingPolicy: ObjectMappingPolicy? = null
 ) : SemanticAnalyser<Asm, SentenceContext> {
 
     companion object {
@@ -192,7 +195,7 @@ class SemanticAnalyserSimple(
     private val _conformingTypeNames = mutableMapOf<QualifiedName, List<String>>()
 
     private val _accessor by lazy {
-        objectGraphSimpleAsm(typesDomain, null, _issues, _locationMap)
+        ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _issues, _locationMap))
     }
     private val _interpreter by lazy {
         ExpressionsInterpreterOverTypedObjectCombined(_accessor)

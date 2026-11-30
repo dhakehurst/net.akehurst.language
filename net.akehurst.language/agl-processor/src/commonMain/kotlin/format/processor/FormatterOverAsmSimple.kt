@@ -22,7 +22,9 @@ import net.akehurst.language.api.processor.Formatter
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.asm.api.Asm
 import net.akehurst.language.base.api.PossiblyQualifiedName
-import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
+import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+import net.akehurst.language.expressions.processor.asmSimple
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.agl.util.ReentrantLockCommon
@@ -34,10 +36,15 @@ class FormatterOverAsmSimple(
     override val formatDomain: AglFormatDomain,
     val typesDomain: TypesDomain,
     val issues: IssueHolder,
-    locationMap: LocationMap
+    locationMap: LocationMap,
+    /** how the objects are accessed; null for the default, AsmStructures only (D9) */
+    mappingPolicy: ObjectMappingPolicy? = null
 ) : Formatter {
 
-    private val _formatter = FormatterOverTypedObject(formatDomain, objectGraphSimpleAsm(typesDomain, null,issues, locationMap))
+    private val _formatter = FormatterOverTypedObject(
+        formatDomain,
+        ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, issues, locationMap))
+    )
 
     // the object graph (with its issues and location map) is shared by all calls, so one format at a time
     private val _lock = ReentrantLockCommon()

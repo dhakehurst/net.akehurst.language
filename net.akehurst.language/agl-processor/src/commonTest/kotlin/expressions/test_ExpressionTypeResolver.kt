@@ -35,7 +35,7 @@ class test_ExpressionTypeResolver {
         val tm = typesDomain("Test", true) {
             namespace("test") {
                 data("Test") {
-                    propertyListType("list", false, 0) {
+                    propertyListType("list", false) {
                         this.ref("String")
                     }
                 }
@@ -57,7 +57,7 @@ class test_ExpressionTypeResolver {
         val tm = typesDomain("Test", true) {
             namespace("test") {
                 data("Test") {
-                    propertyListType("list", false, 0) {
+                    propertyListType("list", false) {
                         this.ref("String")
                     }
                 }
@@ -80,7 +80,7 @@ class test_ExpressionTypeResolver {
         val tm = typesDomain("Test", true) {
             namespace("test") {
                 data("Test") {
-                    propertyListType("list", false, 0) {
+                    propertyListType("list", false) {
                         this.ref("String")
                     }
                 }
@@ -103,7 +103,7 @@ class test_ExpressionTypeResolver {
         val tm = typesDomain("Test", true) {
             namespace("test") {
                 data("Test") {
-                    propertyListType("list", false, 0) {
+                    propertyListType("list", false) {
                         this.ref("String")
                     }
                 }

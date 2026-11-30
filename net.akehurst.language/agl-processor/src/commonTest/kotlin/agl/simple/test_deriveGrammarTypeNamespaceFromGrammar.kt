@@ -94,8 +94,8 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 stringTypeFor("NAME")
                 stringTypeFor("NUMBER")
                 dataFor("S", "S") {
-                    propertyPrimitiveType("id", "String", false, 0)
-                    propertyListType("\$choiceList", false, 1) {
+                    propertyPrimitiveType("id", "String", false)
+                    propertyListType("\$choiceList", false) {
                         ref("S$1")
                     }
                 }
@@ -104,12 +104,12 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                     typeRef("B",false)
                 }
                 dataFor("A", "A") {
-                    propertyPrimitiveType("name", "String", false, 0)
-                    propertyPrimitiveType("number", "String", false, 1)
+                    propertyPrimitiveType("name", "String", false)
+                    propertyPrimitiveType("number", "String", false)
                 }
                 dataFor("B", "B") {
-                    propertyPrimitiveType("name", "String", false, 0)
-                    propertyPrimitiveType("name2", "String", false, 1)
+                    propertyPrimitiveType("name", "String", false)
+                    propertyPrimitiveType("name2", "String", false)
                 }
             }
         }
@@ -149,12 +149,12 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             }
             dataFor("SA", "SA") {
                 supertypes("S")
-                propertyDataTypeOf("s", "S", false, 0)
-                propertyDataTypeOf("a", "A", false, 1)
+                propertyDataTypeOf("s", "S", false)
+                propertyDataTypeOf("a", "A", false)
             }
             dataFor("A", "A") {
                 supertypes("S")
-                propertyPrimitiveType("a", "String", false, 0)
+                propertyPrimitiveType("a", "String", false)
             }
         }
         val expected = grammarTypeModel(
@@ -168,19 +168,19 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             }
             dataFor("SBC", "SBC") {
                 supertypes("S")
-                propertyDataTypeOf("s", "S", false, 0)
-                propertyDataTypeOf("bc", "BC", false, 1)
+                propertyDataTypeOf("s", "S", false)
+                propertyDataTypeOf("bc", "BC", false)
             }
             dataFor("BC", "BC") {
                 subtypes("B", "C")
             }
             dataFor("C", "C") {
                 supertypes("BC")
-                propertyDataTypeOf("s", "test.I.S", false, 1)
+                propertyDataTypeOf("s", "test.I.S", false)
             }
             dataFor("B", "B") {
                 supertypes("S", "BC")
-                propertyDataTypeOf("s", "test.I.S", false, 1)
+                propertyDataTypeOf("s", "test.I.S", false)
             }
         }
 
@@ -223,10 +223,10 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 subtypes("B", "C")
             }
             dataFor("C", "C") {
-                propertyPrimitiveType("s", "S", false, 1)
+                propertyPrimitiveType("s", "S", false)
             }
             dataFor("B", "B") {
-                propertyPrimitiveType("s", "S", false, 1)
+                propertyPrimitiveType("s", "S", false)
             }
         }
 
@@ -261,11 +261,11 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val expected = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("exprList", "ExprList", false, 0)
+                    propertyDataTypeOf("exprList", "ExprList", false)
                 }
                 dataFor("exprList", "ExprList") {
-                    propertyDataTypeOf("expr", "Expr", false, 0)
-                    propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false, 1) {
+                    propertyDataTypeOf("expr", "Expr", false)
+                    propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
                         typeRef("expr", "Expr", false)
                     }
                 }
@@ -278,21 +278,21 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 }
                 dataFor("var", "Var") {
                     supertypes("Root")
-                    propertyPrimitiveType("name", "String", false, 0)
+                    propertyPrimitiveType("name", "String", false)
                 }
                 dataFor("literal", "Literal") {
                     supertypes("Root")
-                    propertyPrimitiveType("number", "String", false, 0)
+                    propertyPrimitiveType("number", "String", false)
                 }
                 dataFor("mul", "Mul") {
                     supertypes("Expr")
-                    propertyDataTypeOf("expr", "Expr", false, 0)
-                    propertyDataTypeOf("expr2", "Expr", false, 2)
+                    propertyDataTypeOf("expr", "Expr", false)
+                    propertyDataTypeOf("expr2", "Expr", false)
                 }
                 dataFor("add", "Add") {
                     supertypes("Expr")
-                    propertyDataTypeOf("expr", "Expr", false, 0)
-                    propertyDataTypeOf("expr2", "Expr", false, 2)
+                    propertyDataTypeOf("expr", "Expr", false)
+                    propertyDataTypeOf("expr2", "Expr", false)
                 }
             }
         }
@@ -329,11 +329,11 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val expected = typesDomain("FromGrammarParsedGrammarUnit", true) {
             grammarTypeNamespace("test.Test") {
                 dataFor("S", "S") {
-                    propertyDataTypeOf("exprList", "ExprList", false, 0)
+                    propertyDataTypeOf("exprList", "ExprList", false)
                 }
                 dataFor("exprList", "ExprList") {
-                    propertyDataTypeOf("expr", "Expr", false, 0)
-                    propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false, 1) {
+                    propertyDataTypeOf("expr", "Expr", false)
+                    propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
                         typeRef("expr", "Expr", false)
                     }
                 }
@@ -346,11 +346,11 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 }
                 dataFor("var", "Var") {
                     supertypes("Root")
-                    propertyPrimitiveType("name", "String", false, 0)
+                    propertyPrimitiveType("name", "String", false)
                 }
                 dataFor("literal", "Literal") {
                     supertypes("Root")
-                    propertyPrimitiveType("number", "String", false, 0)
+                    propertyPrimitiveType("number", "String", false)
                 }
                 dataFor("mul", "Mul") {
                     supertypes("Expr")

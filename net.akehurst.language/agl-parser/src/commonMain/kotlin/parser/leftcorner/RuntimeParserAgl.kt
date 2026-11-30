@@ -90,7 +90,12 @@ internal class RuntimeParserAgl(
             val reportErrors: Boolean,
             val reportGrammarAmbiguities: Boolean,
             val allowEOTAfterSkip: Boolean,
-            val snapshoGss: Boolean
+            val snapshoGss: Boolean,
+            /**
+             * error recovery (issue #20): run the core rules without preference filters (formal proof Def relaxed, Remark recdisamb).
+             * Merge decisions and the self-nesting drops ([heightOnlyNests], [nestsListAtStart]) are kept.
+             */
+            val noPreference: Boolean = false
         )
 
         //val normalArgs = GrowArgs(true, false, false, false, true)
@@ -114,6 +119,42 @@ internal class RuntimeParserAgl(
 
     val failedReasons = mutableMapOf<Int, MutableList<FailedParseReason>>()
 
+    /**
+     * Error recovery (issue #20), viability run (formal proof Def relaxed, Lemma viable, Cor failpos).
+     * [maxViable] is the largest position j at which the relaxed parser P^j has a node:
+     * the end (after skip) of a processed head, or of a WIDTH leaf whose only failure was its guard check at that end.
+     * When [viabilityAt] >= 0 the parse stops after position [viabilityAt] (set [ParseGraph.relaxedAt] to the same position);
+     * the incomplete heads ending there do not consume a token, their WIDTH terminals are collected in [viableTerminals]
+     * and their rules in [viableRules].
+     */
+    var trackViability = false
+    var maxViable = -1; private set
+    var viabilityAt = -1
+    val viableTerminals = mutableSetOf<RuntimeRule>()
+    val viableRules = mutableSetOf<RuntimeRule>()
+
+    private fun viable(position: Int) {
+        if (position > maxViable) maxViable = position
+    }
+
+    /** at the position the viability run stops: collect the WIDTH terminals and only take empty WIDTHs, true if the head was handled */
+    private fun collectViableAt(head: GrowingNodeIndex, transitions: List<Transition>, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs): Boolean {
+        if (viabilityAt < 0 || head.nextInputPositionAfterSkip != viabilityAt) return false
+        var grown = false
+        for (tr in transitions) {
+            if (ParseAction.WIDTH == tr.action) {
+                val t = tr.target.firstRule
+                if (t.isEmptyTerminal || t.isEmptyListTerminal) {
+                    grown = doWidth(head, tr, possibleEndOfText, parseArgs) || grown
+                } else {
+                    viableTerminals.add(t)
+                    viableRules.addAll(head.state.runtimeRulesAsSet)
+                }
+            }
+        }
+        return grown
+    }
+
     // set by another thread
     @Volatile
     private var interruptedMessage: String? = null
@@ -133,6 +174,7 @@ internal class RuntimeParserAgl(
         val skipScanner = when (scanner) {
             is ScannerOnDemand -> ScannerOnDemand(this.scanner.regexEngine, skipStateSet.usedTerminalRules.toList(), this.scanner.literalOverLongerPattern)
             is ScannerClassic -> scanner //ScannerClassic(this.scanner.sentence.text, skipStateSet.usedTerminalRules.toList())
+            is ScannerRepair -> scanner.forSkip(skipStateSet.usedTerminalRules.toList())
             else -> error("subtype of Scanner unsupported - ${scanner::class.simpleName}")
         }
         RuntimeParserAgl(sentence, true, it, null, false, skipStateSet.userGoalRule, skipScanner, _issues)
@@ -273,7 +315,9 @@ internal class RuntimeParserAgl(
             }
 
             val head = this.graph.peekNextHead
+            if (viabilityAt >= 0 && head.nextInputPositionAfterSkip > viabilityAt) break
             this.graph.startGrowing(head)
+            if (trackViability) viable(head.nextInputPositionAfterSkip)
 
             // (2026-11-22, David Q12) no 'doneEmpties' shortcut any more: dropping an empty head whose state and previous pairs were seen
             // chose trees and dropped stacks (formal proof C2, Thm 47), and it saved no measurable work; it is redundant in the model (§12)
@@ -312,6 +356,11 @@ internal class RuntimeParserAgl(
             val transitions = head.runtimeState.transitionsGoal(stateSet.startState)
             val trans2 = resolveTransitionAmbiguity(runtimeContext, transitions, possibleEndOfText, parseArgs)
             if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "Choices:\n${trans2.joinToString(separator = "\n") { "  $it" }}" }
+            if (viabilityAt == head.nextInputPositionAfterSkip) {
+                val g = collectViableAt(head, trans2, possibleEndOfText, parseArgs)
+                if (g.not()) doNoTransitionsTaken(head)
+                return g
+            }
             for (tr in trans2) {
                 val b = when (tr.action) {
                     ParseAction.WIDTH -> doWidth(head, tr, possibleEndOfText, parseArgs)
@@ -335,6 +384,10 @@ internal class RuntimeParserAgl(
             val transitions = head.runtimeState.transitionsInComplete(previous.state)
             val trans2 = resolveTransitionAmbiguity(runtimeContext, transitions, possibleEndOfText, parseArgs)
             if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "Choices:\n${trans2.joinToString(separator = "\n") { "  $it" }}" }
+            if (viabilityAt == head.nextInputPositionAfterSkip) {
+                grown = collectViableAt(head, trans2, possibleEndOfText, parseArgs) || grown
+                continue
+            }
             for (tr in trans2) {
                 val b = when (tr.action) {
                     ParseAction.WIDTH -> doWidth(head, tr, possibleEndOfText, parseArgs)
@@ -586,7 +639,7 @@ internal class RuntimeParserAgl(
         // (as resolvePrecedence does with sibling stacks when states are not merged).
         // Without preference rules, choose separately for each rule position, as if previous were not merged.
         val resolvedPerPrevRp = when {
-            null != this.stateSet.precedenceRulesFor(head.state) -> {
+            parseArgs.noPreference.not() && null != this.stateSet.precedenceRulesFor(head.state) -> {
                 val resolved = resolveTransitionAmbiguity(runtimeContext, transitions, possibleEndOfText, parseArgs)
                 transitionsByPreviousRulePosition(previous.state, resolved)
             }
@@ -779,6 +832,8 @@ internal class RuntimeParserAgl(
                     atEnd -> transitions
                     // no preference rule for the head: the filter keeps every candidate (Def 55), so no static guard is needed
                     null == this.stateSet.precedenceRulesFor(runtimeContext.head.state) -> transitions
+                    // error recovery viability run: the core rules, no filter (formal proof Def relaxed)
+                    parseArgs.noPreference -> transitions
                     else -> resolvePrecedence(transitions.map { Pair(it, staticGuard(it, runtimeContext)) }, runtimeContext, possibleEndOfText, parseArgs)
                 }
                 val transWithValidLookahead = transitionsWithValidLookahead(runtimeContext, kept, possibleEndOfText, parseArgs)
@@ -1366,6 +1421,8 @@ internal class RuntimeParserAgl(
                             val nextInputPosition = l.nextInputPosition //TODO: should just be/pass nextInputPositionAfterSkip ?
                             if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
                             this.graph.pushToStackOf(head, transition.target, setOf(LookaheadSet.EMPTY), startPosition, nextInputPosition, skipData)
+                        } else if ((trackViability || graph.relaxedAt >= 0) && relaxedWidth(head, transition, l, possibleEndOfText, parseArgs)) {
+                            true
                         } else {
                             // use the failure position of the skip parse done for this token (parseSkipIfAny above),
                             // not whatever skip parse ran last (which differs when the skip result came from the cache)
@@ -1382,6 +1439,25 @@ internal class RuntimeParserAgl(
                     false
                 }
             }
+        }
+    }
+
+    /**
+     * Error recovery (formal proof Def relaxed): the WIDTH leaf [l] failed only its guard check at its end.
+     * Its end is the position after the skip that follows it, parsed without an end-of-skip lookahead
+     * (the skip parse with the guard as its end lookahead fails as well when the guard fails).
+     * Records that end as viable, and at [ParseGraph.relaxedAt] (where every check counts as passed) takes the WIDTH.
+     */
+    private fun relaxedWidth(head: GrowingNodeIndex, transition: Transition, l: SpptDataNode, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs): Boolean {
+        val runtimeLhs = head.runtimeState.runtimeLookaheadSet
+        val (skipData, skipFailed) = parseSkipIfAny(head.nextInputPositionAfterSkip, l.nextInputPosition, runtimeLhs, LookaheadSet.ANY, possibleEndOfText, parseArgs)
+        if (skipFailed && l.isEmptyMatch.not()) return false
+        val end = skipData?.root?.nextInputNoSkip ?: l.nextInputPosition
+        if (trackViability) viable(end)
+        return if (end == graph.relaxedAt) {
+            this.graph.pushToStackOf(head, transition.target, setOf(LookaheadSet.EMPTY), l.startPosition, l.nextInputPosition, skipData)
+        } else {
+            false
         }
     }
 

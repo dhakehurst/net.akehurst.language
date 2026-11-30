@@ -38,11 +38,11 @@ class test_Expressions_docsBugs {
     private val tm = typesDomain("test", true) {
         namespace("ns") {
             data("Test") {
-                propertyPrimitiveType("num", "Integer", false, 0)
-                propertyListTypeOf("aList", "A", false, 1)
+                propertyPrimitiveType("num", "Integer", false)
+                propertyListTypeOf("aList", "A", false)
             }
             data("A") {
-                propertyPrimitiveType("prop1", "String", false, 0)
+                propertyPrimitiveType("prop1", "String", false)
             }
         }
     }
@@ -130,11 +130,12 @@ class test_Expressions_docsBugs {
     }
 
     @Test
-    fun unknown_property_on_String_is_nothing() {
+    fun unknown_property_on_String_is_nothing_with_error() {
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val interpreter = ExpressionsInterpreterOverTypedObjectCombined(objectGraphSimpleAsm(tm, null, issues, LocationMapDefault()))
         val actual = interpreter.evaluateStr(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, StdLibDefault.AnyType)), "'abc'.foo")
         assertEquals(Unit, actual.untyped)
-        assertEquals(1, issues.warnings.size, issues.toString())
+        // EP14: an unknown property is a type error
+        assertEquals(1, issues.errors.size, issues.toString())
     }
 }

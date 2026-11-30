@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 /**
  * errors in a definition of the language (here the references) are in the result of every 'process',
- * and an identify path may go through the supertype of a grammar choice to a property of one of its alternatives
+ * and an identify path through the supertype of a grammar choice to a property of only one of its alternatives needs a cast (EP20, strong typing)
  */
 class test_LanguageProcessor_definitionErrors {
 
@@ -57,9 +57,17 @@ class test_LanguageProcessor_definitionErrors {
     }
 
     @Test
-    fun identify_through_choice_supertype() {
+    fun identify_through_choice_supertype__cast() {
         // 'head' has the type Head (the supertype of the choice alternatives Named and Unnamed), only Named has 'id'
-        assertEquals(emptyList(), errorsFor("namespace test.Test\n  identify Block by head.id", "block a block _"))
+        assertEquals(emptyList(), errorsFor("namespace test.Test\n  identify Block by (head as Named).id", "block a block _"))
+    }
+
+    @Test
+    fun identify_through_choice_supertype__no_cast_is_error() {
+        // EP20: Head has no property 'id' (only its alternative Named has), a static error
+        val processor = Agl.processorFromStringSimple(grammarStr, referenceStr = CrossReferenceString("namespace test.Test\n  identify Block by head.id")).processor!!
+        val errors = processor.process("block a", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } }).allIssues.errors.map { it.message }
+        assertTrue(errors.any { it.contains("'head.id' not found for identifying property of 'Block'") }, errors.toString())
     }
 
     @Test

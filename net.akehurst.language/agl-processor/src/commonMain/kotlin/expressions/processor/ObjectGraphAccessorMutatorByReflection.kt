@@ -116,47 +116,122 @@ class ExternalGetterByReflection(
         setProperty(obj, propertyName, isReference, value)
 }
 
+/**
+ * An accessor-mutator over AsmStructures (D9 default for the analysers, asm_builder and FormatterOverAsmSimple):
+ * the [ObjectMappingPolicy.Companion.asmSimple] policy, or, if an [externalGetter] is given, that ExternalGetter (as before S6).
+ */
 fun objectGraphSimpleAsm(
     typesDomain: TypesDomain,
     crossRefs: CrossReferenceDomain?,
     issues: IssueHolder,
     locationMap: LocationMap,
-    externalGetter: ExternalGetter = ExternalGetterAsmSimple(typesDomain, crossReferenceDomain = crossRefs, issues, locationMap),
+    externalGetter: ExternalGetter? = null,
     functionLib: FunctionLib = StdFunctionLib
-) = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, externalGetter, functionLib)
+): ObjectGraphAccessorMutatorByReflection = when (externalGetter) {
+    null -> ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, ObjectMappingPolicy.asmSimple(typesDomain, crossRefs, issues, locationMap), functionLib)
+    else -> ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, externalGetter, functionLib)
+}
 
-open class ObjectGraphAccessorMutatorByReflection
-@JvmOverloads //ensure the Java has overloads using the default values
-constructor(
+/**
+ * Accesses and mutates objects through a chain of mappings (mapping redesign):
+ * std values, AsmStructure types by name and the bindings given with the types builder (also those of the std types) come first,
+ * then the mappings of the [mappingPolicy] (S6-Q1).
+ * Association-owned ends are held in this accessor-mutator's own link store, unless a mapping handles them (R7).
+ */
+open class ObjectGraphAccessorMutatorByReflection(
     typesDomain: TypesDomain,
     issues: IssueHolder,
     locationMap: LocationMap,
-    override val externalGetter: ExternalGetter = ExternalGetterByReflection(typesDomain, issues),
+    val mappingPolicy: ObjectMappingPolicy,
     override val functionLib: FunctionLib = StdFunctionLib
 ) : ObjectGraphAccessorMutatorCommonByReflectionAbstract<Any>(typesDomain, issues, locationMap), ObjectGraphAccessorMutator {
 
     /**
-     * The chain of mappings this accessor-mutator is made of (mapping redesign S2 to S5): std values, AsmStructure types by name,
-     * the bindings given with the types builder (also those of the std types), the ExternalGetter (which handles every request but method calls),
-     * then reflection, for method calls on Kotlin objects.
-     * There is no PrimitiveExecutor (S5, D5): the std types declare bindings for all its former entries.
+     * Over an [externalGetter] (as before S6): the ExternalGetter handles every request but method calls,
+     * which reflection handles for Kotlin objects; association-owned ends are held by the ExternalGetter.
      */
-    val mappingPolicy: ObjectMappingPolicy by lazy {
-        val nothingWithError: (String) -> Any? = { message -> issueErrorReturnNothing(null, message) }
+    @JvmOverloads //ensure the Java has overloads using the default values
+    constructor(
+        typesDomain: TypesDomain,
+        issues: IssueHolder,
+        locationMap: LocationMap,
+        externalGetter: ExternalGetter = ExternalGetterByReflection(typesDomain, issues),
+        functionLib: FunctionLib = StdFunctionLib
+    ) : this(typesDomain, issues, locationMap, ObjectMappingPolicy.ofExternalGetter(typesDomain, issues, externalGetter), functionLib) {
+        _externalGetter = externalGetter
+    }
+
+    private var _externalGetter: ExternalGetter? = null
+
+    /** the ExternalGetter this accessor-mutator was made with, else one that asks this accessor-mutator's chain (S7) */
+    override val externalGetter: ExternalGetter by lazy { _externalGetter ?: ExternalGetterOverChain() }
+
+    /** an ExternalGetter that asks the chain of this accessor-mutator, for code that uses the ExternalGetter of an accessor-mutator */
+    private inner class ExternalGetterOverChain : ExternalGetter {
+        override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance = this@ObjectGraphAccessorMutatorByReflection.typeFor(obj, ifNotFound)
+
+        override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+            val td = typesDomain.findByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
+            return (chain.first { it.create(td, constructorArgs) } as? Mapped.Handled)?.value
+        }
+
+        override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+            val td = typesDomain.findByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
+            return (chain.firstSuspend { it.createSuspend(td, constructorArgs) } as? Mapped.Handled)?.value
+        }
+
+        override fun getProperty(obj: Any, propertyName: String): Any? = (chain.first { it.getProperty(obj, null, null, propertyName) } as? Mapped.Handled)?.value
+        override suspend fun getPropertySuspend(obj: Any, propertyName: String): Any? = (chain.firstSuspend { it.getPropertySuspend(obj, null, null, propertyName) } as? Mapped.Handled)?.value
+
+        override fun setProperty(obj: Any, propertyName: String, isReference: Boolean, value: Any?) {
+            chain.first { it.setProperty(obj, null, null, propertyName, isReference, value) }
+        }
+
+        override suspend fun setPropertySuspend(obj: Any, propertyName: String, isReference: Boolean, value: Any?) {
+            chain.firstSuspend { it.setPropertySuspend(obj, null, null, propertyName, isReference, value) }
+        }
+
+        override fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Any? = linkEnd(association, end, obj)
+        override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) = this@ObjectGraphAccessorMutatorByReflection.setLinkEnd(association, end, obj, value)
+    }
+
+    /** association-owned ends not handled by a mapping (R7) */
+    private val _links = AssociationLinkStore()
+
+    /** the whole chain: the mappings every accessor-mutator asks first, then those of the [mappingPolicy] */
+    internal val chain: ObjectMappingPolicy by lazy {
         ObjectMappingPolicy(
             listOf(
                 StdMapping { o, nf -> typeFor(o, nf) },
                 AsmStructureTypeMapping { qn -> typeOfQualifiedNameOrNull(qn) },
-                BuilderBindingMapping(nothingWithError),
-                ExternalGetterMapping(externalGetter),
-                ReflectionMapping(typesDomain, issues, nothingWithError = nothingWithError)
-            )
+                BuilderBindingMapping { message -> issueErrorReturnNothing(null, message) }
+            ) + mappingPolicy.mappings
         )
+    }
+
+    private fun linkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Any? =
+        when (val r = chain.first { it.getLinkEnd(association, end, obj) }) {
+            is Mapped.Handled -> r.value
+            Mapped.NotMine -> _links.get(association, end, obj)
+        }
+
+    private fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) {
+        if (chain.first { it.setLinkEnd(association, end, obj, value) } is Mapped.NotMine) _links.set(association, end, obj, value)
+    }
+
+    private suspend fun linkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any): Any? =
+        when (val r = chain.firstSuspend { it.getLinkEndSuspend(association, end, obj) }) {
+            is Mapped.Handled -> r.value
+            Mapped.NotMine -> _links.get(association, end, obj)
+        }
+
+    private suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) {
+        if (chain.firstSuspend { it.setLinkEndSuspend(association, end, obj, value) } is Mapped.NotMine) _links.set(association, end, obj, value)
     }
 
     override fun typeFor(obj: Any?, ifNotFound: TypeInstance): TypeInstance = when (obj) {
         null -> StdLibDefault.NothingType
-        else -> when (val r = mappingPolicy.first { it.typeOf(obj, ifNotFound) }) {
+        else -> when (val r = chain.first { it.typeOf(obj, ifNotFound) }) {
             is Mapped.Handled -> r.value
             Mapped.NotMine -> ifNotFound
         }
@@ -170,7 +245,7 @@ constructor(
 
     override fun executeMethod(tobj: TypedObject, methodName: String, args: List<TypedObject>): TypedObject =
         executeMethodInternal(tobj, methodName, args, { decl -> null != decl.executionTyped }, { decl, o, a -> decl.executionTyped!!.invoke(o, a) }) { obj, td, m, n, a ->
-            mappingPolicy.first { it.callMethod(obj, td, m, n, a) }
+            chain.first { it.callMethod(obj, td, m, n, a) }
         }
 
     override fun callFunction(function: FunctionDefinitionFloating, args: List<TypedObject>, typeReferenceResolver: (TypeReference) -> TypeInstance): TypedObject =
@@ -184,7 +259,7 @@ constructor(
 
     override fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
         createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
-            mappingPolicy.first { it.create(td, args) }
+            chain.first { it.create(td, args) }
         }
 
     /**
@@ -195,8 +270,8 @@ constructor(
      * }
      */
     override fun getProperty(tobj: TypedObject, propertyName: String): TypedObject =
-        getPropertyInternal(tobj, propertyName, externalGetter::getLinkEnd) { obj, td, p, n ->
-            mappingPolicy.first { it.getProperty(obj, td, p, n) }
+        getPropertyInternal(tobj, propertyName, ::linkEnd) { obj, td, p, n ->
+            chain.first { it.getProperty(obj, td, p, n) }
         }
 
     override fun getPropertyAsReference(tobj: TypedObject, propertyName: String): TypedObject {
@@ -218,8 +293,8 @@ constructor(
     }
 
     override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, externalGetter::setLinkEnd) { obj, td, p, n, r, v ->
-            mappingPolicy.first { it.setProperty(obj, td, p, n, r, v) }
+        setPropertyInternal(tobj, propertyName, value, ::setLinkEnd) { obj, td, p, n, r, v ->
+            chain.first { it.setProperty(obj, td, p, n, r, v) }
         }
 
     // --- Suspend ---
@@ -231,17 +306,17 @@ constructor(
 
     override suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject =
         createStructureValueInternal(possiblyQualifiedTypeName, constructorArgs) { td, args ->
-            mappingPolicy.firstSuspend { it.createSuspend(td, args) }
+            chain.firstSuspend { it.createSuspend(td, args) }
         }
 
     override suspend fun getPropertySuspend(tobj: TypedObject, propertyName: String): TypedObject =
-        getPropertyInternal(tobj, propertyName, { a, e, o -> externalGetter.getLinkEndSuspend(a, e, o) }) { obj, td, p, n ->
-            mappingPolicy.firstSuspend { it.getPropertySuspend(obj, td, p, n) }
+        getPropertyInternal(tobj, propertyName, { a, e, o -> linkEndSuspend(a, e, o) }) { obj, td, p, n ->
+            chain.firstSuspend { it.getPropertySuspend(obj, td, p, n) }
         }
 
     override suspend fun setPropertySuspend(tobj: TypedObject, propertyName: String, value: TypedObject) =
-        setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> externalGetter.setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
-            mappingPolicy.firstSuspend { it.setPropertySuspend(obj, td, p, n, r, v) }
+        setPropertyInternal(tobj, propertyName, value, { a, e, o, v -> setLinkEndSuspend(a, e, o, v) }) { obj, td, p, n, r, v ->
+            chain.firstSuspend { it.setPropertySuspend(obj, td, p, n, r, v) }
         }
 
 
@@ -257,7 +332,7 @@ constructor(
                 }
             }
         ) { obj, td, m, n, a ->
-            mappingPolicy.firstSuspend { it.callMethodSuspend(obj, td, m, n, a) }
+            chain.firstSuspend { it.callMethodSuspend(obj, td, m, n, a) }
         }
 
     override suspend fun callFunctionSuspend(function: FunctionDefinitionFloating, args: List<TypedObject>, typeReferenceResolver: (TypeReference) -> TypeInstance): TypedObject =
@@ -281,11 +356,19 @@ constructor(
 
         val obj = when (typeDef) {
             is SingletonType -> typeDef.objectInstance()
-            is StructuredType -> (create(
-                typeDef,
-                // plain values (deep unwrap, as for method and function arguments), e.g. a List argument is not a List<TypedObject>
-                constructorArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
-            ) as? Mapped.Handled)?.value ?: issueErrorReturnNothing(null, "Creating Structure '${typeDef.qualifiedName.value}' results in null, using value \$nothing.")
+            is StructuredType -> {
+                val v = (create(
+                    typeDef,
+                    // plain values (deep unwrap, as for method and function arguments), e.g. a List argument is not a List<TypedObject>
+                    constructorArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
+                ) as? Mapped.Handled)?.value
+                when {
+                    null == v -> issueErrorReturnNothing(null, "Creating Structure '${typeDef.qualifiedName.value}' results in null, using value \$nothing.")
+                    // \$nothing, from a mapping that reported why
+                    Unit == v -> return nothing()
+                    else -> v
+                }
+            }
 
             is InterfaceType -> error("Should not create an instance of an InterfaceType")
             is CollectionType -> error("use 'createCollection' for CollectionType")
@@ -347,11 +430,18 @@ constructor(
                     else -> {
                         val obj = untyped(tobj)
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
+                        val errorsBefore = issues.errors.size
                         val value = (get(obj, typeDef, propRes, propertyName) as? Mapped.Handled)?.value
                         when (propRes) {
                             null -> value?.let { toTypedObject(value, StdLibDefault.AnyType) }
-                                // could be validly null, so only issue warning
-                                ?: issueWarningReturnNothing(null, "Executing property '$propertyName' on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' results in null, using value \$nothing.")
+                                ?: when {
+                                    // the object has the property, its value is absent
+                                    hasPropertyNamed(obj, propertyName) -> nothing()
+                                    // the accessor has already reported the error
+                                    issues.errors.size > errorsBefore -> nothing()
+                                    // EP14: neither the type nor the object has the property: a type error
+                                    else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}', using value \$nothing.")
+                                }
 
                             else -> value?.let { toTypedObject(value, propRes.typeInstance) }
                                 ?: unsetPropertyValue(obj, propertyName, propRes, propRes.original)
@@ -360,6 +450,12 @@ constructor(
                 }
             }
         }
+    }
+
+    private fun hasPropertyNamed(obj: Any, propertyName: String): Boolean = when (obj) {
+        is AsmStructure -> obj.property.containsKey(PropertyValueName(propertyName))
+        is Map<*, *> -> obj.containsKey(propertyName)
+        else -> obj.reflect().allPropertyNames.contains(propertyName)
     }
 
     /**
@@ -464,7 +560,7 @@ constructor(
 
     /**
      * Method call order (S4): a typed execution (in [executeMethodInternal]), then the mappings: an untyped execution,
-     * the PrimitiveExecutor, then reflection by name for a Kotlin object.
+     * then reflection by name for a Kotlin object.
      */
     private inline fun executeMethodUntypedInternal(
         tobj: TypedObject,
@@ -479,7 +575,7 @@ constructor(
         val r = call(obj, typeDef, methRes, methodName, arguments)
         return when (methRes) {
             null -> when (r) {
-                Mapped.NotMine -> issueWarningReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.")
+                Mapped.NotMine -> issueErrorReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}', using value \$nothing.") // EP14: a type error
                 is Mapped.Handled -> r.value?.let { toTypedObject(it, StdLibDefault.AnyType) }
                 // could be validly null
                     ?: issueWarningReturnNothing(null, "Calling method '$methodName' on '${obj::class.simpleName}' results in null, using value \$nothing.")

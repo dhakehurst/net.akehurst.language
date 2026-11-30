@@ -244,7 +244,7 @@ class FormatterOverTypedObject(
                                 }
 
                                 else -> {
-                                    val objectGraph = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap)
+                                    // self is accessed as the rest of the format is (S6)
                                     val outputName = Agl.format(outputFmtDom.asm!!, objectGraph, self)
                                     when {
                                         outputName.issues.errors.isNotEmpty() || null == outputName.sentence -> {

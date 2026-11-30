@@ -310,7 +310,6 @@ interface TypeDefinition : Definition<TypeDefinition> {
      */
     fun conformsTo(other: TypeDefinition): Boolean
 
-    fun getOwnedPropertyByIndexOrNull(i: Int): PropertyDeclaration?
     fun findOwnedPropertyOrNull(name: PropertyName): PropertyDeclaration?
     fun findAllPropertyOrNull(name: PropertyName): PropertyDeclaration?
     fun findOwnedMethodOrNull(name: MethodName): MethodDefinition?
@@ -355,10 +354,10 @@ interface StructuredType : TypeDefinition {
     fun propertiesWithCharacteristic(chr: PropertyCharacteristic): List<PropertyDeclaration>
 
     /**
-     * append property at the next index
+     * append a stored property, after the existing ones
      */
     fun appendPropertyStored(
-        name: PropertyName, typeInstance: TypeInstance, characteristics: Set<PropertyCharacteristic>, index: Int = -1,
+        name: PropertyName, typeInstance: TypeInstance, characteristics: Set<PropertyCharacteristic>,
         accessor: ((self: Any) -> Any?)? = null,
         mutator: ((self: Any, value: Any?) -> Unit)? = null
     ): PropertyDeclaration
@@ -444,11 +443,6 @@ interface PropertyDeclaration {
     val description: String
 
     val opposite: List<PropertyDeclaration>
-
-    // Important: indicates the child number in an SPPT,
-    // assists SimpleAST generation,
-    // indicates order of constructor params
-    val index: Int
 
     /**
      * information about this property

@@ -20,6 +20,8 @@ package net.akehurst.language.agl
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.completion.processor.completionProviderWithDefinitions
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+import net.akehurst.language.expressions.processor.reflection
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.agl.processor.*
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
 import net.akehurst.language.agl.simple.SentenceContextAny
@@ -434,10 +436,22 @@ object Agl {
         return result
     }
 
-    /** format a Kotlin object [self] (accessed by reflection) with [template] (format DSL) */
-    fun <SelfType : Any> formatByReflection(template: FormatString, typesDomain: TypesDomain, self: SelfType, options: FormatOptions<Any> = FormatOptionsDefault()): FormatResult {
+    /**
+     * format a Kotlin object [self] with [template] (format DSL);
+     * the objects are accessed with [mappingPolicy], by default by reflection, with AsmStructures for types without a class (D9)
+     */
+    fun <SelfType : Any> formatByReflection(
+        template: FormatString,
+        typesDomain: TypesDomain,
+        self: SelfType,
+        options: FormatOptions<Any> = FormatOptionsDefault(),
+        mappingPolicy: ObjectMappingPolicy? = null
+    ): FormatResult {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.FORMAT)
-        val objectGraph = ObjectGraphAccessorMutatorByReflection(typesDomain, issueHolder, options.locationMap ?: LocationMapDefault())
+        val objectGraph = ObjectGraphAccessorMutatorByReflection(
+            typesDomain, issueHolder, options.locationMap ?: LocationMapDefault(),
+            mappingPolicy ?: ObjectMappingPolicy.reflection(typesDomain, issueHolder)
+        )
         return formatWithTemplate(template, typesDomain, objectGraph, self, options)
     }
 

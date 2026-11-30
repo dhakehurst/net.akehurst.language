@@ -45,8 +45,8 @@ class test_ExecutionTrace {
         val tm = typesDomain("test", true) {
             namespace("ns") {
                 data("TestObj") {
-                    propertyPrimitiveType("name", "std.String", false, 0)
-                    propertyListTypeOf("list", "std.String", false, 1)
+                    propertyPrimitiveType("name", "std.String", false)
+                    propertyListTypeOf("list", "std.String", false)
                 }
             }
         }
