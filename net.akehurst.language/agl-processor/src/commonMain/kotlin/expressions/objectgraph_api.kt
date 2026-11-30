@@ -137,15 +137,6 @@ class EvaluationContext private constructor(
 
 data class ExecutionResult(val value: Any?)
 
-interface PrimitiveExecutor {
-    fun propertyValue(obj: Any, typeDef: TypeDefinition, property: PropertyDeclaration): ExecutionResult?
-    fun methodCall(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult?
-    fun functionCall(functionName: String, args: List<*>): ExecutionResult?
-
-    suspend fun methodCallSuspend(obj: Any, typeDef: TypeDefinition, method: MethodDefinition, args: List<*>): ExecutionResult?
-
-}
-
 interface ObjectGraph {
     val nodes: Set<TypedObject>
     val edges: Set<ObjectGraphEdge>
