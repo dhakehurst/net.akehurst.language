@@ -243,11 +243,6 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
             // the first feature of a chain in a connector end's ReferenceSubsetting ('connector a ::> a.x to b') is resolved from the
             // Connector's owningNamespace: the references DSL cannot express this yet
             "examples/Simple Tests/ArgumentResolution.kerml",
-            // TODO(KerML v1.1 thread): 'general.last' / 'chainingFeature.last' navigate a resolved reference (a Feature) where a list is expected,
-            // an error since unknown properties are errors (EP14, 2026-11-29); before it was a warning
-            "examples/Named Collection Members Example/VehicleTanks.kerml",
-            "examples/Variable Feature Examples/TimeVaryingCarDriver.kerml",
-            "examples/Variable Feature Examples/TimeVaryingFeatures.kerml",
             // others, not analysed yet
             "examples/Association Examples/ProductSelection_N_ary.kerml",
         )

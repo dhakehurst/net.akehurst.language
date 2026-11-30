@@ -61,8 +61,9 @@ namespace KerML.Root.Namespaces
     identify Element by declaredName | declaredShortName
         | when { $self is Feature -> when {
                 ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
-                ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.size > 0 -> ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.first.ownedRelationship.last.chainingFeature.last
-                else -> ownedRelationship.filter({ r -> r is Redefinition }).first.general.last
+                // before resolution the name is the list of the name's parts; after it, the resolved Feature (its declared name)
+                ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.size > 0 -> when { (ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.first.ownedRelationship.last.chainingFeature is Feature) -> (ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.first.ownedRelationship.last.chainingFeature as Feature).declaredName else -> ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.first.ownedRelationship.last.chainingFeature.last }
+                else -> when { (ownedRelationship.filter({ r -> r is Redefinition }).first.general is Feature) -> (ownedRelationship.filter({ r -> r is Redefinition }).first.general as Feature).declaredName else -> ownedRelationship.filter({ r -> r is Redefinition }).first.general.last }
             } else -> $nothing }
         visibility $container.visibility
     // An alias: a Membership that is not an OwningMembership gives another name to its memberElement (KerML 7.2.5.3).
