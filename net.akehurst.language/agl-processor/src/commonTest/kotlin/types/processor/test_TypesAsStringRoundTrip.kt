@@ -391,4 +391,48 @@ class test_TypesAsStringRoundTrip {
         assertSame(c, domain.resolveTypeDefinitionOrNull(cType))
         assertRoundTrip(domain)
     }
+
+    @Test
+    fun TD1_duplicate_property_is_an_error_not_an_exception() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              data A {
+                a: String
+                a: Integer
+              }
+        """.trimIndent())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("Property 'a' of 'test.A' is already declared by a property"), res.allIssues.toString())
+    }
+
+    @Test
+    fun TD2_property_with_the_name_of_a_constructor_property_is_an_error_not_an_exception() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              data A {
+                constructor(val a: String)
+                a: String
+              }
+        """.trimIndent())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("already declared by a constructor parameter"), res.allIssues.toString())
+    }
+
+    @Test
+    fun TD7_enum_literals_and_type_parameters_that_are_not_identifiers() {
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                enum("E", listOf("a", "b c", "\$d"))
+                data("A") {
+                    typeParameters("T", "\$U")
+                    propertyOf(setOf(VAR, CMP, STR), "t", "\$U")
+                }
+            }
+        }
+        val actual = assertRoundTrip(types)
+        assertTrue(actual.contains("enum E { a, `b c`, `\$d` }"), actual)
+        assertTrue(actual.contains("data A<T,`\$U`>"), actual)
+        assertTrue(actual.contains("cmp var str t: `\$U`"), actual)
+    }
 }
+
