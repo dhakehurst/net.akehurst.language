@@ -287,4 +287,24 @@ class test_ParseRecovery {
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
         assertEquals(true, errs[0].message.endsWith("possible fix: insert 'q'"), errs[0].message)
     }
+
+    @Test
+    fun end_of_text_completion_hidden_left_recursion() {
+        // S = A ; A = E B 'x' ; B = E A 'y' | 'b' ; E = <empty> : left recursion behind an empty prefix (empty steps in the stacks)
+        val rrs = runtimeRuleSet {
+            pattern("WS", "\\s+", true)
+            concatenation("S") { ref("A") }
+            concatenation("A") { ref("E"); ref("B"); literal("x") }
+            choice("B", RuntimeRuleChoiceKind.LONGEST_PRIORITY) {
+                concatenation { ref("E"); ref("A"); literal("y") }
+                concatenation { literal("b") }
+            }
+            concatenation("E") { empty() }
+        }
+        fun fix(sentence: String) = LeftCornerParser(onDemand(rrs), rrs)
+            .parse(sentence, ParseOptionsDefault(goalRuleName = "S", errorRecoveryMaxRepairs = 10))
+            .issues.errors.map { it.message.substringAfter("possible fix: ", "") }
+        assertEquals(listOf("insert 'b' 'x'"), fix(""))
+        assertEquals(listOf("insert 'x'"), fix("b x y"))
+    }
 }
