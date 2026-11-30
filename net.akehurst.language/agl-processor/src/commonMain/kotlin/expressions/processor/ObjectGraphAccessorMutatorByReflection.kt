@@ -547,7 +547,7 @@ open class ObjectGraphAccessorMutatorByReflection(
 
     /**
      * Method call order (S4): a typed execution (in [executeMethodInternal]), then the mappings: an untyped execution,
-     * the PrimitiveExecutor, then reflection by name for a Kotlin object.
+     * then reflection by name for a Kotlin object.
      */
     private inline fun executeMethodUntypedInternal(
         tobj: TypedObject,

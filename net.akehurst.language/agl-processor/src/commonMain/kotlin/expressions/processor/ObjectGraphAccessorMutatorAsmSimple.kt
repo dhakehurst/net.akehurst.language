@@ -241,6 +241,10 @@ object StdFunctionLibForAsmSimple : FunctionLib {
     }
 }
 
+/**
+ * An ExternalGetter over AsmStructures: an adapter over an [AsmSimpleMapping] (mapping redesign S7).
+ * A non-Asm object is typed by its simple class name. Association link ends are held in a link store.
+ */
 class ExternalGetterAsmSimple(
     val typesDomain: TypesDomain,
     val crossReferenceDomain: CrossReferenceDomain?,
@@ -248,103 +252,37 @@ class ExternalGetterAsmSimple(
     val locationMap: LocationMap,
 ) : ExternalGetter {
 
-    private val _interpreter = ExpressionsInterpreterOverTypedObjectCombined(ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, this))
+    val asmSimpleMapping = AsmSimpleMapping(typesDomain, crossReferenceDomain, issues, locationMap)
 
-    override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance {
-        val tp = when {
-            obj is AsmStructure -> {
-                val qn = obj.qualifiedTypeName
-                typesDomain.findByQualifiedNameOrNull(qn)
-            }
-            obj is AsmReference -> {
-                obj.value?.qualifiedTypeName ?.let {
-                    typesDomain.findByQualifiedNameOrNull(it)
-                }
-            }
-            else -> {
-                typesDomain.findFirstDefinitionByNameOrNull(SimpleName(obj::class.simpleName!!)) //TODO: use qualified name when kotlin-common supports it
-            }
-        }
-        return when (tp) {
-            null -> {
+    override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance =
+        when (val r = asmSimpleMapping.typeOf(obj, ifNotFound)) {
+            is Mapped.Handled -> r.value
+            Mapped.NotMine -> when {
+                obj is AsmStructure || obj is AsmReference -> null
+                else -> typesDomain.findFirstDefinitionByNameOrNull(SimpleName(obj::class.simpleName!!))?.type() //TODO: use qualified name when kotlin-common supports it
+            } ?: run {
                 issues.warn(null, "ExternalGetterAsmSimple cannot get type for ${obj::class.simpleName}, using '${ifNotFound.typeName.value}'")
                 ifNotFound
             }
+        }
 
-            else -> tp.type()
+    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+        val typeDef = typesDomain.findByQualifiedNameOrNull(qualifiedName)
+        return when (typeDef) {
+            // no type: a structure with the arguments as they are
+            null -> AsmStructureSimple(qualifiedName).also { obj -> constructorArgs.forEach { (k, v) -> obj.setProperty(PropertyValueName(k), v) } }
+            else -> (asmSimpleMapping.create(typeDef, constructorArgs) as Mapped.Handled).value
         }
     }
 
-    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): AsmValue {
-        val obj = AsmStructureSimple(qualifiedName)
-        val objType = typesDomain.findByQualifiedNameOrNull(qualifiedName)?.type()
-        constructorArgs.forEach { (k, v) ->
-            // a constructor argument for a reference property is stored as a reference (as setProperty does),
-            // when the referred object has a semantic identity
-            val isReference = objType?.allResolvedProperty?.get(PropertyName(k))?.isReference ?: false
-            val value = when {
-                isReference && v is AsmStructure -> v.semanticQualifiedPath?.joinToString(separator = ".")?.let { AsmReferenceSimple(it, v) } ?: v
-                else -> v
-            }
-            obj.setProperty(PropertyValueName(k), value)
-        }
-
-        crossReferenceDomain?.let {
-            val id = SemanticAnalyserSimple.identifyingValueInFor(_interpreter, crossReferenceDomain, CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME, obj)
-            when (id) {
-                is String -> obj.semanticQualifiedPath = listOf(id) //TODO: list of string returned from identifyingValueInFor
-            }
-        }
-
-        return obj
-    }
-
-    override fun getProperty(obj: Any, propertyName: String): Any? {
-        return when {
-            obj is Unit -> null
-            obj is AsmStructure -> {
-                val v = obj.getPropertyOrNull(PropertyValueName(propertyName))
-                when (v) {
-                    is AsmStructure -> v
-                    is AsmReference -> v.resolvedOrSelf()
-                    is AsmList -> v.referredOrRaw()
-                    else -> v?.raw
-                }
-            }
-            obj is AsmReference -> obj.value?.let {
-                val v = it.property[PropertyValueName(propertyName)]?.value
-                when (v) {
-                    is AsmStructure -> v
-                    is AsmReference -> v.resolvedOrSelf()
-                    is AsmList -> v.referredOrRaw()
-                    else -> v?.raw
-                }
-            }
-            // not an ASM object, the caller gives a warning and uses $nothing
-            else -> null
-        }
-    }
+    // not an ASM object (e.g. Unit): null, the caller gives a warning and uses $nothing
+    override fun getProperty(obj: Any, propertyName: String): Any? =
+        (asmSimpleMapping.getProperty(obj, null, null, propertyName) as? Mapped.Handled)?.value
 
     override fun setProperty(obj: Any, propertyName: String, isReference: Boolean, value: Any?) {
-        return when {
-            obj is AsmStructure -> {
-                val v = when {
-                    null == value -> Unit
-                    value is AsmValue -> value.raw
-                    else -> value //AsmAnySimple(value)
-                }
-                val v2 = when {
-                    isReference && v is AsmStructure -> {
-                        val refStr = v.semanticQualifiedPath?.joinToString(separator = ".")
-                        refStr?.let { AsmReferenceSimple(refStr, v) } ?: error("Cannot create reference for ${v} it has no semanticQualifiedPath")
-                    }
-
-                    else -> v
-                }
-                obj.setProperty(PropertyValueName(propertyName), v2)
-            }
-
-            else -> TODO()
+        when (asmSimpleMapping.setProperty(obj, null, null, propertyName, isReference, value)) {
+            is Mapped.Handled -> Unit
+            Mapped.NotMine -> TODO()
         }
     }
 
