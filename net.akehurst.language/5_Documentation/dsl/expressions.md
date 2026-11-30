@@ -35,7 +35,23 @@ val objectGraph = objectGraphSimpleAsm(processor.typesDomain, null, issues, Loca
 Agl.executeExpression(objectGraph, asm.root[0], "item[0].name").untyped   // "c"
 ```
 
-For Kotlin objects use `ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap)` instead.
+For Kotlin objects use `ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, ObjectMappingPolicy.reflection(typesDomain, issues))` instead.
+
+### How objects are mapped to types
+
+An accessor-mutator reads, writes, creates and calls objects through an `ObjectMappingPolicy`: an ordered list of `ObjectMapping`s.
+For each request the mappings are asked in order, and the first that answers `Mapped.Handled` wins; one that answers `Mapped.NotMine` passes it on.
+Every accessor-mutator first asks the std values, AsmStructure types and the bindings given with the types builder (accessors, mutators, constructor and method executions), then the mappings of its policy.
+
+| Policy | Mappings | Used by default for |
+|---|---|---|
+| `ObjectMappingPolicy.asmSimple(types, crossRefs, issues, locationMap)` | AsmStructures only | the syntax and semantic analysers, `objectGraphSimpleAsm`, `FormatterOverAsmSimple` |
+| `ObjectMappingPolicy.reflection(types, issues, packageRules)` | Kotlin objects by reflection, then AsmStructures for types without a class | `Agl.formatByReflection`, datastores |
+
+A type is found for a Kotlin object by its declared `implementation` class, then by its qualified class name (with the `packageRules`, pairs of types namespace and Kotlin package), then by its simple name (a warning if several types have it).
+Write your own `ObjectMapping` (implement only the operations it handles, the others default to `NotMine`) and put it before the defaults, e.g. `ObjectMappingPolicy(listOf(MyMapping) + ObjectMappingPolicy.reflection(types, issues).mappings)`.
+The analysers, formatters and `Agl.formatByReflection` take an optional `mappingPolicy`; a datastore gives its own mappings with `mappingPolicy()`.
+An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
 
 ## Syntax
 
