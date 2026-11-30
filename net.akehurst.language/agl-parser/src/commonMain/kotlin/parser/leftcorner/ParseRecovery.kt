@@ -16,6 +16,7 @@
 
 package net.akehurst.language.parser.leftcorner
 
+import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.automaton.api.AutomatonKind
@@ -37,6 +38,7 @@ import net.akehurst.language.scanner.common.ScannerOnDemand
 import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sentence.common.SentenceDefault
 import net.akehurst.language.sppt.api.LeafData
+import net.akehurst.language.sppt.api.SharedPackedParseTree
 import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
 
 /*
@@ -118,6 +120,29 @@ internal class RepairedInput(
         return when (val s = segments[i]) {
             is RepairSegment.Original -> s.wStart + (p - starts[i])
             is RepairSegment.Placeholder -> s.wPosition
+        }
+    }
+
+    /**
+     * pi for an end position: the position in w just after the character of w' before [p] (0 at the start).
+     * It differs from [toOriginal] only where text was removed at [p]: then [toOriginalEnd] is before and [toOriginal] after the removed text.
+     */
+    fun toOriginalEnd(p: Int): Int {
+        if (p <= 0) return 0
+        val i = segmentIndexAt(p - 1)
+        return when (val s = segments[i]) {
+            is RepairSegment.Original -> s.wStart + (p - 1 - starts[i]) + 1
+            is RepairSegment.Placeholder -> s.wPosition
+        }
+    }
+
+    /** the removed spans of w, each with the position of w' where it was: (position in w', start in w, end in w), in order */
+    val removed: List<Triple<Int, Int, Int>> by lazy {
+        val boundaries = (listOf(0, length) + starts.toList()).distinct().sorted()
+        boundaries.mapNotNull { s ->
+            val from = toOriginalEnd(s)
+            val to = toOriginal(s)
+            if (from < to) Triple(s, from, to) else null
         }
     }
 
@@ -304,7 +329,13 @@ internal class ParseRecovery(
     )
 
     private data class Viability(val position: Int, val coreAccepts: Boolean)
-    private data class Candidates(val terminals: List<RuntimeRule>, val rules: Set<RuntimeRule>)
+    private class Candidates(
+        val terminals: List<RuntimeRule>,
+        val rules: Set<RuntimeRule>,
+        /** the incomplete heads at f of P^f and the previous nodes of the GSS, for the end-of-text completion */
+        val heads: Set<GrowingNodeIndex>,
+        val previousOf: (GrowingNodeIndex) -> Set<GrowingNodeIndex>
+    )
     private data class Trial(val input: RepairedInput, val editEnd: Int, val hint: String, val location: Pair<Int, Int>)
 
     private val noPreferenceArgs = RuntimeParserAgl.Companion.GrowArgs(true, false, false, false, false, false, false, false, noPreference = true)
@@ -313,7 +344,10 @@ internal class ParseRecovery(
         parser.createRuntimeParserFor(input.sentence, goalRuleName, scannerFor(input), automatonKind, options.cacheSkip, IssueHolder(LanguageProcessorPhase.PARSE), options.interrupt)
 
     /** the normal parse (with filters) of [input] accepts */
-    private fun accepts(input: RepairedInput): Boolean = parser.acceptsFor(input.sentence, newRuntimeParser(input), options)
+    private fun accepts(input: RepairedInput): Boolean = null != treeOf(input)
+
+    /** the tree of the normal parse (with filters) of [input], in positions of w'; null if it does not accept */
+    private fun treeOf(input: RepairedInput): SharedPackedParseTree? = parser.treeFor(input.sentence, newRuntimeParser(input), options)
 
     /** f(w') = max { j | Viable(j) } (Cor failpos), from the parser without preference filters; null if that parse could not finish */
     private fun failurePosition(input: RepairedInput): Viability? {
@@ -337,13 +371,15 @@ internal class ParseRecovery(
         val rp = newRuntimeParser(input)
         rp.viabilityAt = f
         rp.graph.relaxedAt = f
+        rp.collectViableHeads = f >= input.length
         val eot = setOf(LookaheadSet.EOT)
         return try {
             rp.start(0, eot, noPreferenceArgs)
             while (rp.graph.hasNextHead && rp.graph.nextHeadNextInputPosition <= f) {
                 rp.grow3(eot, noPreferenceArgs)
             }
-            Candidates(rp.viableTerminals.sortedWith(terminalOrder), rp.viableRules)
+            if (rp.collectViableHeads) rp.refreshViablePrevious()
+            Candidates(rp.viableTerminals.sortedWith(terminalOrder), rp.viableRules, rp.viableHeads.toSet()) { rp.viablePrevious[it] ?: emptySet() }
         } catch (e: ParserWontStopException) {
             null
         }
@@ -387,29 +423,58 @@ internal class ParseRecovery(
         issues.error(location, message, expected)
     }
 
-    fun run() {
+    /**
+     * Failure at the end of the text (f = n, formal proof §sec:eotcompl, Lemma eotcompl): insert the shortlex-least completion u*
+     * at n, n+1, ... (one issue listing u*). The parser without filters accepts w#; when the normal parse (with preference filters)
+     * rejects it, the issue is given without a fix and there is no tree. No later error can exist, so the search ends.
+     */
+    private fun endOfText(input: RepairedInput, f: Int, cands: Candidates?): Result {
+        val u = cands?.let { c -> EotCompletion(c.previousOf, terminalOrder).completion(c.heads, runtimeRuleSet.runtimeRules) }
+        if (null == u || u.isEmpty()) {
+            report(input, f, cands, null, 0)
+            return Result(null, true)
+        }
+        var completed = input
+        u.forEachIndexed { i, t -> completed = completed.insert(f + i, t) }
+        val tree = treeOf(completed)
+        return if (null != tree) {
+            report(input, f, cands, "insert ${u.joinToString(separator = " ") { it.tag }}", 0)
+            Result(RepairTreeMapper(completed, runtimeRuleSet).map(tree), true)
+        } else {
+            report(input, f, cands, null, 0)
+            Result(null, true)
+        }
+    }
+
+    /**
+     * [sppt]: the tree of the repaired sentence mapped back to the original sentence (RC8, RC9), null when there is none;
+     * [reported]: an issue was reported (false only when the first parse without preference filters accepts, i.e. the filters rejected every tree)
+     */
+    data class Result(val sppt: SharedPackedParseTree?, val reported: Boolean)
+
+    fun run(): Result {
         var input = RepairedInput.identity(sentence)
         var repairs = 0
         while (true) {
-            if (repairs > 0 && accepts(input)) return
+            if (repairs > 0) {
+                val tree = treeOf(input)
+                if (null != tree) return Result(RepairTreeMapper(input, runtimeRuleSet).map(tree), true)
+            }
             val v = failurePosition(input)
             if (null == v) {
                 // the parse without preference filters could not finish (parser step limit): report as today, at the start of the search
                 report(input, 0, null, null, 0)
-                return
+                return Result(null, true)
             }
-            if (v.coreAccepts) return
+            if (v.coreAccepts) return Result(null, repairs > 0)
             val f = v.position
             val cands = candidates(input, f)
-            if (f >= input.length) {
-                // end of text: no later error exists, the search ends (RC1, errors only)
-                report(input, f, cands, null, 0)
-                return
-            }
             if (repairs >= maxRepairs) {
-                issues.error(sentence.locationFor(input.toOriginal(f), 0), IssueMessage.parseRecoveryStopped(maxRepairs))
-                return
+                if (f >= input.length) report(input, f, cands, null, 0) // the last error, reported as without recovery
+                else issues.error(sentence.locationFor(input.toOriginal(f), 0), IssueMessage.parseRecoveryStopped(maxRepairs))
+                return Result(null, true)
             }
+            if (f >= input.length) return endOfText(input, f, cands)
             val terms = cands?.terminals ?: emptyList()
             val g = input.firstNonPlaceholderAtOrAfter(f)
             val trials = mutableListOf<Trial>()
@@ -431,7 +496,7 @@ internal class ParseRecovery(
             val chosen = trials.firstOrNull { passes(it) } ?: deleteTrial
             if (null == chosen) {
                 report(input, f, cands, null, 0)
-                return
+                return Result(null, true)
             }
             report(input, f, cands, chosen.hint, chosen.location.second)
             input = chosen.input
