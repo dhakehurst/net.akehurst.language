@@ -391,4 +391,30 @@ class test_TypesAsStringRoundTrip {
         assertSame(c, domain.resolveTypeDefinitionOrNull(cType))
         assertRoundTrip(domain)
     }
+
+    @Test
+    fun TD1_duplicate_property_is_an_error_not_an_exception() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              data A {
+                a: String
+                a: Integer
+              }
+        """.trimIndent())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("Property 'a' of 'test.A' is already declared by a property"), res.allIssues.toString())
+    }
+
+    @Test
+    fun TD2_property_with_the_name_of_a_constructor_property_is_an_error_not_an_exception() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              data A {
+                constructor(val a: String)
+                a: String
+              }
+        """.trimIndent())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("already declared by a constructor parameter"), res.allIssues.toString())
+    }
 }

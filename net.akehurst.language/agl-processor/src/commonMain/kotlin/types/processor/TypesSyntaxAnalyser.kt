@@ -350,7 +350,14 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
 
        return { owner: StructuredType ->
             val typeInstance = typeRef.toTypeInstance(owner)
+            val existing = owner.findOwnedPropertyOrNull(name)
             when {
+                // TD1/TD2: an issue, not an exception; the first declaration is kept
+                null != existing -> {
+                    val what = if (existing.isConstructor) "a constructor parameter" else "a property"
+                    issues.error(locationForNode(sentence, nodeInfo.node), "Property '${name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
+                    existing
+                }
                 // as the types builder does (derivedPropertyOf), the expression is not part of the text
                 characteristics.contains(PropertyCharacteristic.DERIVED) -> owner.appendPropertyDerived(name, typeInstance, "", "")
                 else -> owner.appendPropertyStored(name, typeInstance, characteristics)

@@ -37,7 +37,8 @@ class CompleteTreeDataNode(
     override val nextInputPosition: Int,
     override val nextInputNoSkip: Int,
     override val option: OptionNum,
-    override val dynamicPriority: List<Int>
+    override val dynamicPriority: List<Int>,
+    override val isRepair: Boolean = false
 ) : SpptDataNode {
 
     // TODO: complete tree nodes are shared by rule and span. The formal exact-result theorem for preference rules assumes nodes
@@ -53,7 +54,7 @@ class CompleteTreeDataNode(
         else -> true
     }
 
-    override fun toString(): String = "CN(${rule.tag}|${option},$startPosition-$nextInputPosition)"
+    override fun toString(): String = "CN(${rule.tag}|${option},$startPosition-$nextInputPosition${if (isRepair) ",repair" else ""})"
 }
 
 fun treeData(forStateSetNumber: Int): TreeData = TreeDataComplete2(forStateSetNumber)
