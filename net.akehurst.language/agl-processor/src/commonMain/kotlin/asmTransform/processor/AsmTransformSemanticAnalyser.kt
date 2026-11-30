@@ -504,6 +504,35 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     }
 
     /**
+     * a type created by '#create-missing-types' gets the supertypes that the type with its name has in the default transform (NC2 a),
+     * e.g. the type of an alternative of a choice rule is a subtype of the type of the choice rule.
+     * A supertype is the type with that qualified name in the types (e.g. an interface provided in a types string, David U20 A),
+     * else it is cloned from the default transform.
+     */
+    private fun addSupertypesFromDefault(t: DataType) {
+        val grmDecl = transformFromGrammar.value.typesDomain?.findFirstDefinitionByPossiblyQualifiedNameOrNull(t.qualifiedName) ?: return
+        grmDecl.supertypes.forEach { st ->
+            val stDecl = st.resolvedDefinitionOrNull ?: return@forEach
+            cloneSupertypesFromDefault(stDecl)
+            val target = _typesDomain.findNamespaceOrNull(stDecl.namespace.qualifiedName)?.findOwnedTypeNamed(stDecl.name)
+                ?: stDecl.findInOrCloneTo(_typesDomain)
+            when (target) {
+                is DataType -> {
+                    t.addSupertype(target.type())
+                    target.addSubtype(t.type())
+                }
+
+                is InterfaceType -> {
+                    t.addSupertype(target.type())
+                    if (target.subtypes.none { it.resolvedDefinitionOrNull == t }) target.addSubtype(t.type())
+                }
+
+                else -> Unit // e.g. a union, the alternatives are given by the union
+            }
+        }
+    }
+
+    /**
      * the supertypes of a type from the default transform must also exist,
      * even if the rule that created them was overridden (e.g. a choice rule whose type is rewritten)
      */
@@ -616,7 +645,9 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         expr is CreateObjectExpression -> {
                             val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
                             val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues)
+                            val isNew = null == gtns.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                            if (isNew) addSupertypesFromDefault(t)
 
                             val params = expr.constructorArguments.map { ass ->
                                 val pName = TmParameterName(ass.variable.name)
