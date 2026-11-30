@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 /**
  * The special values '$owner', '$container' and '$root' in 'identify ... by':
- * '$container' is the element that contains the element in the ASM, '$owner' the element that owns the scope it is in, '$root' the root element.
+ * '$container' is the element that contains the element in the ASM, '$owner' the element that owns the scope it is in, '$root' the root element. They have the static type Any, so a property of them needs a cast, e.g. '($owner as Block).id' (EP24).
  */
 class test_SemanticAnalyserSimple_identifySpecialValues {
 
@@ -72,8 +72,8 @@ class test_SemanticAnalyserSimple_identifySpecialValues {
     @Test
     fun owner() {
         // named by its owner (the block): 'def x' in block 'b' is named 'b'
-        assertEquals(emptyList(), errorsFor(refs("identify Def by ${'$'}owner.id"), "u block b { wrap w { def x use b } }"))
-        val errors = errorsFor(refs("identify Def by ${'$'}owner.id"), "u block b { wrap w { def x use x } }")
+        assertEquals(emptyList(), errorsFor(refs("identify Def by (${'$'}owner as Block).id"), "u block b { wrap w { def x use b } }"))
+        val errors = errorsFor(refs("identify Def by (${'$'}owner as Block).id"), "u block b { wrap w { def x use x } }")
         assertEquals(1, errors.size, errors.toString())
         assertTrue(errors[0].contains("'x'"), errors.toString())
     }
@@ -81,12 +81,12 @@ class test_SemanticAnalyserSimple_identifySpecialValues {
     @Test
     fun container() {
         // named by its container (the wrap, which has no scope): 'def x' in wrap 'w' is named 'w'
-        assertEquals(emptyList(), errorsFor(refs("identify Def by ${'$'}container.id"), "u block b { wrap w { def x use w } }"))
+        assertEquals(emptyList(), errorsFor(refs("identify Def by (${'$'}container as Wrap).id"), "u block b { wrap w { def x use w } }"))
     }
 
     @Test
     fun root() {
         // named by the root element: 'def x' in sentence 'u ...' is named 'u'
-        assertEquals(emptyList(), errorsFor(refs("identify Def by ${'$'}root.id"), "u block b { wrap w { def x use u } }"))
+        assertEquals(emptyList(), errorsFor(refs("identify Def by (${'$'}root as Unit).id"), "u block b { wrap w { def x use u } }"))
     }
 }

@@ -120,7 +120,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             whenOption = expression '->' expression ;
             whenOptionElse = 'else' '->' expression ;
             
-            cast = expression 'as' typeReference ;
+            cast = expression CAST_OPERATOR typeReference ;
+            leaf CAST_OPERATOR = 'as?' | 'as' ;
             typeTest = expression 'is' typeReference ;
             
             group = '(' expression ')' ;
@@ -239,9 +240,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp val str rhs: Expression
           }
           data CastExpressionDefault : CastExpression {
-            constructor(expression: Expression, targetType: TypeReference)
+            constructor(expression: Expression, targetType: TypeReference, isSafe: Boolean)
             ref val str expression: Expression
             ref val str targetType: TypeReference
+            ref val str isSafe: Boolean
           }
           data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
             constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List)
@@ -516,7 +518,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     concatenation("whenOptionElse") {
                         lit("else"); lit("->"); ref("expression")
                     }
-                    concatenation("cast") { ref("expression"); lit("as"); ref("typeReference") }
+                    concatenation("cast") { ref("expression"); ref("CAST_OPERATOR"); ref("typeReference") }
+                    choice("CAST_OPERATOR", isLeaf = true) {
+                        lit("as?")
+                        lit("as")
+                    }
                     concatenation("typeTest") { ref("expression"); lit("is"); ref("typeReference") }
                     concatenation("group") { lit("("); ref("expression"); lit(")") }
                     concatenation("propertyCall") {
@@ -857,9 +863,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "expression", "Expression")
                         parameter(setOf(), "targetType", "TypeReference")
+                        parameter(setOf(), "isSafe", "Boolean")
                     }
                     propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
                     propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
+                    propertyOf(setOf(VAL, REF, STR), "isSafe", "Boolean", false)
                 }
                 data("AssignmentStatementDefault") {
                     supertype("AssignmentStatement")
