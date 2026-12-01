@@ -61,10 +61,11 @@ namespace KerML.Root.Namespaces
     identify Element by declaredName | declaredShortName
         | when { $self is Feature -> when {
                 ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
-                ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.size > 0 -> ownedRelationship.filter({ r -> r is Redefinition }).first.ownedRelatedElement.first.ownedRelationship.last.chainingFeature.last
-                else -> ownedRelationship.filter({ r -> r is Redefinition }).first.general.last
+                // before resolution the name is the list of the name's parts; after it, the resolved Feature (its declared name)
+                (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.size > 0 -> when { (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature is Feature) -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as std.List<std.String>).last }
+                else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as std.List<std.String>).last }
             } else -> $nothing }
-        visibility $container.visibility
+        visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
     // An alias: a Membership that is not an OwningMembership gives another name to its memberElement (KerML 7.2.5.3).
     // (An OwningMembership has no memberName of its own, it is derived from the owned member, so it gives no alias.)
     identify Membership by memberName | memberShortName visibility visibility alias-for memberElement
@@ -74,6 +75,9 @@ namespace KerML.Root.Namespaces
         // 'recursive' (::**) also imports the nested namespaces. The local Namespace of an Import is the importOwningNamespace (8.2.3.5.2).
         import forall ownedRelationship of-type NamespaceImport members-of importedNamespace recursive isRecursive == true visibility visibility
         import forall ownedRelationship of-type MembershipImport element importedMembership recursive isRecursive == true visibility visibility
+        // KerML 7.2.5.4: a filtered import ('import P::**[@M];') imports the members of its owned filter Package, which imports P itself
+        // OPEN: the filter conditions are not evaluated (they need metadata evaluation), so all the members of P are imported
+        import forall ownedRelationship of-type NamespaceImport members-of ownedRelatedElement.first visibility visibility when ownedRelatedElement.size > 0
     }
 
     scope Type {
@@ -109,8 +113,16 @@ namespace KerML.Root.Namespaces
     scope Metaclass { inherit named Metaobjects.Metaobject }
     scope Feature {
         // the members of a chained Feature ('f.a') are those of its last chaining feature
-        inherit members-of ownedRelationship.filter({ r -> r is FeatureChaining }).last.chainingFeature
+        inherit members-of (ownedRelationship.filter({ r -> r is FeatureChaining }).last as FeatureChaining).chainingFeature
             when ownedRelationship.filter({ r -> r is FeatureChaining }).size > 0
+        // KerML 8.3.3.3 checkFeatureParameterRedefinition: a parameter (a directed Feature, not the result) of a Behavior or Step
+        // redefines the parameter at the same position of each of its owner's general Behaviors / Steps (an explicit redefinition is found first)
+        inherit by-position when when {
+            ($container is ReturnParameterMembership) -> false
+            ($owner is Behavior) -> (direction != $nothing)
+            ($owner is Step) -> (direction != $nothing)
+            else -> false
+        }
         inherit named Base.things
     }
     scope Step { inherit named Performances.performances }
@@ -127,7 +139,9 @@ namespace KerML.Root.Namespaces
         // $owner is the owning Type (the scope the relationship is in), $owner.$owner the Namespace that owns it.
         // KerML 8.2.3.5.1: the redefinedFeature (here 'general' of a Redefinition) is resolved with each general Type of the owningType
         // of the owning Feature in turn as the local Namespace ('from inherited' = each inherited scope in order, then outwards).
-        // OPEN: KerML 8.2.3.5.2, a ReferenceSubsetting of an end Feature of a Connector is resolved from the owningNamespace of the Connector.
+        // KerML 8.2.3.5.2: a ReferenceSubsetting of an end Feature of a Connector is resolved from the owningNamespace of the Connector ($owner.$owner.$owner).
+        // OPEN: the same holds for the first chaining feature of a feature chain owned by that ReferenceSubsetting ('connector a ::> a.x to b'),
+        // which the references DSL cannot yet express (the 'forall' over the FeatureChainings uses the normal lookup for the first one).
         in Specialization {
             // a Specialization declared as a member (in an OwningMembership) has as local Namespace its owningNamespace,
             // i.e. the scope it is in, so it uses the normal lookup
@@ -135,6 +149,8 @@ namespace KerML.Root.Namespaces
                 ($container is OwningMembership) and ($self is Subsetting) -> refers-to Feature
                 $container is OwningMembership -> refers-to Type
                 $self is Redefinition -> refers-to Feature from inherited $owner.$owner
+                when { ($self is ReferenceSubsetting) -> when { (($owner as Feature).isEnd == true) -> ($owner.$owner is Connector) else -> false } else -> false }
+                    -> refers-to Feature from $owner.$owner.$owner
                 $self is FeatureTyping -> refers-to Type from $owner.$owner
                 $self is Subsetting -> refers-to Feature from $owner.$owner
                 else -> refers-to Type from $owner.$owner
@@ -188,8 +204,8 @@ namespace KerML.Root.Namespaces
         in MembershipImport { property importedMembership refers-to Element }
         // KerML 8.2.3.5.2: the local Namespace of a Membership is its membershipOwningNamespace (the scope it is in).
         // OPEN: for a FeatureReferenceExpression / InstantiationExpression the spec skips those namespaces outwards
-        // (the non-invocation Namespace); a FeatureChainExpression whose argument is another kind of expression (e.g. 'A().y') is
-        // resolved by the normal lookup, the spec resolves it in the result parameter of the argument expression.
+        // (the non-invocation Namespace); a FeatureChainExpression whose argument is another kind of expression (not a feature reference,
+        // feature chain or instantiation) is resolved by the normal lookup, the spec resolves it in the result parameter of the argument expression.
         // KerML 8.2.3.5.2: the target feature of a FeatureChainExpression ('a.b') is resolved in the feature its argument refers to
         // (the 'a' of a FeatureReferenceExpression, or the target feature of an argument that is itself a FeatureChainExpression);
         // its argument is in the first ownedRelationship (a ParameterMembership), the target in a Membership after it.
@@ -197,10 +213,15 @@ namespace KerML.Root.Namespaces
         // (an OwningMembership or ParameterMembership has no memberElement of its own, so there is nothing to resolve)
         in Membership {
             property memberElement when {
-                when { $container is FeatureChainExpression -> ($container.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is FeatureReferenceExpression) else -> false }
-                    -> refers-to Feature from $container.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.memberElement
-                when { $container is FeatureChainExpression -> ($container.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is FeatureChainExpression) else -> false }
-                    -> refers-to Feature from $container.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.last.memberElement
+                when { $container is FeatureChainExpression -> (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is FeatureReferenceExpression) else -> false }
+                    -> refers-to Feature from (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first as Membership).memberElement
+                when { $container is FeatureChainExpression -> (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is FeatureChainExpression) else -> false }
+                    -> refers-to Feature from (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.last as Membership).memberElement
+                // an InvocationExpression / ConstructorExpression argument ('A().y', 'new A().y'): its first ownedRelationship is the
+                // Membership of the instantiated type, the result parameter is of that type (an OperatorExpression is not one)
+                // OPEN: for an invoked Function the result parameter is typed by the Function's result, not by the Function
+                when { $container is FeatureChainExpression -> when { (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is OperatorExpression) -> false (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is TriggerInvocationExpression) -> false else -> (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is InstantiationExpression) } else -> false }
+                    -> refers-to Feature from (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first as Membership).memberElement
                 else -> refers-to Element
             }
         }

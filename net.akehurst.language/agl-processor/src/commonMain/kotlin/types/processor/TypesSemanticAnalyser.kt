@@ -34,6 +34,8 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.ValueType
+import net.akehurst.language.types.api.EnumType
+import net.akehurst.language.types.api.TupleTypeInstance
 import net.akehurst.language.types.asm.TypeInstanceSimple
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.SimpleName
@@ -46,6 +48,53 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
 
     companion object {
         const val OPTION_INCLUDE_STD = "include-std"
+
+
+        private fun isGeneratedName(name: String) = name.contains('$')
+
+        /** an error for each name in [asm] that only a generated type can have, see [AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES] */
+        fun checkNoGeneratedNames(asm: TypesDomain, locationMap: LocationMap?): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            fun error(item: Any, owner: Any?, what: String, name: String) = issues.error(
+                locationMap?.get(item) ?: owner?.let { locationMap?.get(it) },
+                "The $what name '$name' contains '$', such names are only generated and can't be defined"
+            )
+            fun checkTypeInstance(item: Any, owner: Any, ti: TypeInstance) {
+                if (ti is TupleTypeInstance) {
+                    ti.typeArguments.forEach { if (isGeneratedName(it.name.value)) error(item, owner, "tuple type argument", it.name.value) }
+                }
+                ti.typeArguments.forEach { checkTypeInstance(item, owner, it.type) }
+            }
+            asm.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                if (isGeneratedName(ns.qualifiedName.value)) error(ns, null, "namespace", ns.qualifiedName.value)
+                ns.ownedTypes.forEach { td ->
+                    if (isGeneratedName(td.name.value)) error(td, null, "type", td.name.value)
+                    td.typeParameters.forEach { if (isGeneratedName(it.name.value)) error(td, null, "type parameter", it.name.value) }
+                    if (td is EnumType) td.literals.forEach { if (isGeneratedName(it)) error(td, null, "enum literal", it) }
+                    td.supertypes.forEach { checkTypeInstance(td, td, it) }
+                    if (td is UnionType) td.alternatives.forEach { checkTypeInstance(td, td, it) }
+                    td.property.forEach { p ->
+                        if (isGeneratedName(p.name.value)) error(p, td, "property", p.name.value)
+                        checkTypeInstance(p, td, p.typeInstance)
+                    }
+                    val constructors = when (td) {
+                        is DataType -> td.constructors
+                        is ValueType -> td.constructors
+                        else -> emptyList()
+                    }
+                    constructors.forEach { c ->
+                        c.parameters.forEach { pd ->
+                            // a parameter that sets a property is already checked with the property
+                            if (null == pd.property) {
+                                if (isGeneratedName(pd.name.value)) error(pd, td, "constructor parameter", pd.name.value)
+                                checkTypeInstance(pd, td, pd.typeInstance)
+                            }
+                        }
+                    }
+                }
+            }
+            return issues
+        }
 
         /**
          * The type references written in [definition] (property, constructor parameter, supertype and union alternative types).
@@ -129,6 +178,9 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
     // a type reference that is not found (e.g. 'id: Strin') can't be checked here: std, the grammar namespaces and the types
     // created from the grammar are added to the domain after this analysis, see [checkTypeReferencesFound], called by the language processor.
     override fun analyse(sentenceIdentity: Any?, asm: TypesDomain, locationMap: LocationMap?, options: SemanticAnalysisOptions<SentenceContext>): SemanticAnalysisResult {
+        if (options.other[AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES] as Boolean? != true) {
+            _issues.addAllFrom(checkNoGeneratedNames(asm, locationMap))
+        }
         if (asm.options.includeStd) {
             asm.addNamespace(StdLibDefault)
         }

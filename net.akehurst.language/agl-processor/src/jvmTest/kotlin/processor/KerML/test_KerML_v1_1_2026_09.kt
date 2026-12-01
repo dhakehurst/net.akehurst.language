@@ -186,14 +186,14 @@ class test_KerML_v1_1_2026_09_agl_references {
     private val processor = KerML_v1_1_2026_09.processorWithReferences()
 
     /** the references definition is checked when the processor first uses it; it must have no errors (they are also in every process result) */
-    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
+    @Ignore // TODO(SysML v2.1 thread): references.agl-ref of the agl variant does not meet the EP24 check yet (2026-11-30): '$container' is Any, so '$container.memberPrefix' needs a cast; waiting for David's decision on how to type it (V23)
     @Test
     fun references_definition_has_no_errors() {
         processor.crossReferenceDomain
         assertEquals(emptyList(), processor.allIssues.errors.map { it.message })
     }
 
-    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
+    @Ignore // TODO(SysML v2.1 thread): references.agl-ref of the agl variant does not meet the EP24 check yet (2026-11-30): '$container' is Any, so '$container.memberPrefix' needs a cast; waiting for David's decision on how to type it (V23)
 
     @Test
     fun process_library() {
@@ -202,7 +202,7 @@ class test_KerML_v1_1_2026_09_agl_references {
         assertEquals(emptyList(), errors)
     }
 
-    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
+    @Ignore // TODO(SysML v2.1 thread): references.agl-ref of the agl variant does not meet the EP24 check yet (2026-11-30): '$container' is Any, so '$container.memberPrefix' needs a cast; waiting for David's decision on how to type it (V23)
 
     @Test
     fun references_examples() {
@@ -238,33 +238,32 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
             "examples/Simple Tests/FeatureInheritance.kerml",
             // two imported memberships with the same name (the Pilot takes the first, SPEC_ISSUES 1)
             "examples/Simple Tests/Imports.kerml",
-            // TODO(KerML v1.1 thread): 'general.last' / 'chainingFeature.last' navigate a resolved reference (a Feature) where a list is expected,
-            // an error since unknown properties are errors (EP14, 2026-11-29); before it was a warning
-            "examples/Named Collection Members Example/VehicleTanks.kerml",
-            "examples/Variable Feature Examples/TimeVaryingCarDriver.kerml",
-            "examples/Variable Feature Examples/TimeVaryingFeatures.kerml",
+            // the implied specialization of SemanticMetadata (baseType) needs the metadata expression to be evaluated
+            "examples/Simple Tests/MetadataTest.kerml",
+            // the first feature of a chain in a connector end's ReferenceSubsetting ('connector a ::> a.x to b') is resolved from the
+            // Connector's owningNamespace: the references DSL cannot express this yet
+            "examples/Simple Tests/ArgumentResolution.kerml",
             // others, not analysed yet
             "examples/Association Examples/ProductSelection_N_ary.kerml",
-            "examples/Behavior Examples/TakePicture.kerml",
-            "examples/Simple Tests/ArgumentResolution.kerml",
-            "examples/Simple Tests/Behaviors.kerml",
-            "examples/Simple Tests/Expressions.kerml",
-            "examples/Simple Tests/Filtering.kerml",
-            "examples/Simple Tests/MetadataTest.kerml",
+            // the effective name of a redefining feature uses the name of the redefined feature while that reference is not resolved yet
+            // ('general' as a List<String>): with the EP24 static check this needs a cast that gives $nothing at run time
+            // (TODO(SysML v2.1 thread): waiting for the decision on what a reference property gives before it is resolved, EP25)
+            "examples/KerML Spec Annex A Examples/A-3-5-TimingForStructures.kerml",
+            "examples/KerML Spec Annex A Examples/A-3-8-ChangingFeatureValues.kerml",
+            "examples/Simple Tests/Redefinition.kerml",
+            "examples/Variable Feature Examples/TimeVaryingCarDriver.kerml",
         )
     }
 
     private val processor = KerML_v1_1_2026_09.processorStdMetamodelWithReferences()
 
     /** the references definition is checked when the processor first uses it; it must have no errors (they are also in every process result) */
-    @Ignore // TODO(KerML v1.1 thread): references.agl-ref of the std-metamodel variant does not meet strict typing yet (EP20/EP24, 2026-11-30): '$container' is Any, a 'when { $container is X -> ... }' or a 'filter({ r -> r is X })' does not narrow the type, an explicit 'as' is needed
     @Test
     fun references_definition_has_no_errors() {
         processor.crossReferenceDomain
         assertEquals(emptyList(), processor.allIssues.errors.map { it.message })
     }
 
-    @Ignore // TODO(KerML v1.1 thread): references.agl-ref of the std-metamodel variant does not meet strict typing yet (EP20/EP24, 2026-11-30): '$container' is Any, a 'when { $container is X -> ... }' or a 'filter({ r -> r is X })' does not narrow the type, an explicit 'as' is needed
     @Test
     fun process_library() {
         val ctx = net.akehurst.language.agl.simple.contextAsmSimple()
@@ -272,7 +271,6 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
         assertEquals(emptyList(), errors)
     }
 
-    @Ignore // TODO(KerML v1.1 thread): references.agl-ref of the std-metamodel variant does not meet strict typing yet (EP20/EP24, 2026-11-30): '$container' is Any, a 'when { $container is X -> ... }' or a 'filter({ r -> r is X })' does not narrow the type, an explicit 'as' is needed
     @Test
     fun references_examples() {
         val libCtx = net.akehurst.language.agl.simple.contextAsmSimple()

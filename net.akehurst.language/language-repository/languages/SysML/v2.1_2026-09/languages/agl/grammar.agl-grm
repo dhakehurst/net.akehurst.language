@@ -1138,8 +1138,20 @@ grammar SysMLStructure : Attributes, Connections {
         | OccurrenceUsageElement
     ;
     OccurrenceUsageMember = MemberPrefix OccurrenceUsageElement ;
+    // the alternatives of StructureUsageElement, not '= StructureUsageElement': a choice of one alternative makes a node of its own,
+    // so an element would not be directly in its ...Member (e.g. '$container.memberPrefix' in the references)
     OccurrenceUsageElement
-        = StructureUsageElement
+        = OccurrenceUsage
+        | IndividualUsage
+        | PortionUsage
+        | EventOccurrenceUsage
+        | ItemUsage
+        | PartUsage
+        | PortUsage
+        | ConnectionUsage
+        | InterfaceUsage
+        | AllocationUsage
+        | FlowUsage
     ;
     StructureUsageElement
         = OccurrenceUsage

@@ -19,6 +19,9 @@ package net.akehurst.language.types
 
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.types.processor.AglTypes
+import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,7 +51,8 @@ class test_TypesAsStringRoundTripFromGrammars {
             if (null == p || p.issues.errors.isNotEmpty() || null == p.processor) continue // grammar has errors
             count++
             val expected = p.processor!!.typesDomain.asString()
-            val res = Agl.registry.agl.types.processor!!.process(expected)
+            // generated names (with '$') are allowed only with this option (TD-Q4)
+            val res = Agl.registry.agl.types.processor!!.process(expected, Agl.options<TypesDomain, SentenceContext> { semanticAnalysis { option(AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES, true) } })
             assertTrue(res.allIssues.errors.isEmpty(), "${f.path}: ${res.allIssues}")
             assertEquals(expected, res.asm!!.asString(), f.path)
         }

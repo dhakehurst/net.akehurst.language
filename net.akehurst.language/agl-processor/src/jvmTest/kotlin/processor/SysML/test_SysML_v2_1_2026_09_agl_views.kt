@@ -193,7 +193,7 @@ class test_SysML_v2_1_2026_09_agl_views {
     /**
      * a view uses the references of the language; the libraries and the other files are processed with the full language
      */
-    @Ignore // TODO(SysML/KerML thread): references.agl-ref of the agl variant does not meet strict typing yet (EP20, 2026-11-29): navigation through a grammar choice to a property of only some alternatives needs 'as'
+    @Ignore // TODO(SysML v2.1 thread): references.agl-ref of the agl variant does not meet the EP24 check yet (2026-11-30): '$container' is Any, so '$container.memberPrefix' needs a cast; waiting for David's decision on how to type it (V23)
     @Test
     fun views_references() {
         val kermlProcessor = KerML_v1_1_2026_09.processorWithReferences()
