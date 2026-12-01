@@ -108,8 +108,8 @@ class test_TypesAsStringRoundTrip {
             }
         }
         val actual = assertRoundTrip(types)
-        assertTrue(actual.contains("constructor(val str `\$value`: String)"), actual)
-        assertTrue(actual.contains("cmp var str `\$group`: String"), actual)
+        assertTrue(actual.contains("constructor(val str \$value: String)"), actual)
+        assertTrue(actual.contains("cmp var str \$group: String"), actual)
         assertTrue(actual.contains("cmp var str str: String"), actual)
         assertTrue(actual.contains("cmp var str end: String"), actual)
         assertTrue(actual.contains("end owned ref var owned: A"), actual)
@@ -121,18 +121,20 @@ class test_TypesAsStringRoundTrip {
         val text = """
             namespace test
               data A {
-                constructor(val `${'$'}value`: String)
-                var `${'$'}x`: TupleType<`${'$'}y`:String>
+                constructor(val ${'$'}value: String)
+                var ${'$'}x: TupleType<${'$'}y:String>
               }
-              data `B${'$'}` { }
+              data ${'$'}B { }
+              data B${'$'}1 { }
         """.trimIndent()
         val res = Agl.registry.agl.types.processor!!.process(text)
         val messages = res.allIssues.errors.map { it.message }
-        assertEquals(4, messages.size, res.allIssues.toString())
+        assertEquals(5, messages.size, res.allIssues.toString())
         assertTrue(messages.any { it.contains("property name '\$value'") }, messages.toString())
         assertTrue(messages.any { it.contains("property name '\$x'") }, messages.toString())
         assertTrue(messages.any { it.contains("tuple type argument name '\$y'") }, messages.toString())
-        assertTrue(messages.any { it.contains("type name 'B\$'") }, messages.toString())
+        assertTrue(messages.any { it.contains("type name '\$B'") }, messages.toString())
+        assertTrue(messages.any { it.contains("type name 'B\$1'") }, messages.toString())
 
         val allowed = Agl.registry.agl.types.processor!!.process(text, allowGeneratedNames)
         assertTrue(allowed.allIssues.errors.isEmpty(), allowed.allIssues.toString())
@@ -156,7 +158,7 @@ class test_TypesAsStringRoundTrip {
         val res = Agl.processorFromStringSimple(net.akehurst.language.api.processor.GrammarString(grammarStr))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val actual = assertRoundTrip(assertNotNull(res.processor).typesDomain)
-        assertTrue(actual.contains("`\$group`: TupleType<>?"), actual)
+        assertTrue(actual.contains("\$group: TupleType<>?"), actual)
         assertTrue(actual.contains("TupleType<expr:Expr, expr2:Expr>"), actual)
     }
 

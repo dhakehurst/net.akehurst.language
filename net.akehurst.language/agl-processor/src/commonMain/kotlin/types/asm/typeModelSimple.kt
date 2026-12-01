@@ -68,16 +68,12 @@ internal fun Set<PropertyCharacteristic>.asTypesString(): String = listOf(
     PropertyCharacteristic.STORED, PropertyCharacteristic.DERIVED, PropertyCharacteristic.IDENTITY
 ).filter { this.contains(it) }.joinToString(separator = " ") { it.asString() }
 
-private val TYPES_IDENTIFIER = Regex("[a-zA-Z_][a-zA-Z_0-9-]*")
-
 /**
- * a name as written in the AglTypes language: between backticks if it is not an IDENTIFIER (e.g. contains '$').
+ * a name as written in the AglTypes language: as it is, there is no quoting (TD-Q2).
+ * A generated name (e.g. '$value' or 'Rule$1') can only be parsed with AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES.
  * Keywords need no quotes, where a name is expected they are parsed as a name.
  */
-internal fun String.asTypesName(): String = when {
-    TYPES_IDENTIFIER.matches(this) -> this
-    else -> "`$this`"
-}
+internal fun String.asTypesName(): String = this
 
 /** each part as asTypesName */
 internal fun QualifiedName.asTypesName(): String = this.parts.joinToString(separator = ".") { it.value.asTypesName() }

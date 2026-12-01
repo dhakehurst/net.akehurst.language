@@ -70,4 +70,4 @@ The standard types (`String`, `Integer`, `Real`, `Boolean`, `Any`, `List`, `Set`
 A type found by its simple name is searched for in the namespace's own types, then its imports, and in the other namespaces of the domain, with `std` always searched last,
 so a type of a language hides a `std` type with the same name (e.g. KerML `Type` and `std.Type`); use the qualified name `std.Type` for the std one.
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
-A name that is not an identifier is written in backticks, for example `` `$value` ``.
+A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.

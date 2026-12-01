@@ -48,7 +48,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
 
     /**
      * A semantic analysis option (`option(OPTIONS_KEY_ALLOW_GENERATED_NAMES, true)`), default false.
-     * Names that contain '$' (e.g. `$value`, `$list`) are generated, e.g. by the default transform created from a grammar;
+     * Names that contain '$' (e.g. `$value`, `$list`, `Rule$1`) are generated, e.g. by the default transform created from a grammar;
      * a user can't define such a name, it is an error unless this option is true.
      * Set it to parse back the text that `TypesDomain.asString()` gives for generated types (TD-Q4).
      */
@@ -105,9 +105,10 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             // only binary associations, n-ary associations are not yet possible
             association = 'association' '{' associationEnd associationEnd '}' ;
             associationEnd = 'end' 'owned'? characteristics name ':' typeReference ;
-            // a name that is not an IDENTIFIER (e.g. contains '$') is written between backticks
-            name = IDENTIFIER | QUOTED_NAME ;
-            leaf QUOTED_NAME = "`[^`]+`" ;
+            // a generated name, e.g. from a grammar's default transform: a property '${'$'}value' or a type 'Rule${'$'}1'
+            // only allowed with option OPTIONS_KEY_ALLOW_GENERATED_NAMES
+            name = IDENTIFIER | GENERATED_NAME ;
+            leaf GENERATED_NAME = "\${'$'}[a-zA-Z_][a-zA-Z_0-9-]*|[a-zA-Z_][a-zA-Z_0-9-]*\${'$'}[0-9]+" ;
           }
       """.trimIndent()
 
@@ -583,9 +584,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("associationEnd") { lit("end"); opt { lit("owned") }; ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
                     choice("name") {
                         ref("IDENTIFIER")
-                        ref("QUOTED_NAME")
+                        ref("GENERATED_NAME")
                     }
-                    concatenation("QUOTED_NAME", isLeaf = true) { pat("`[^`]+`") }
+                    concatenation("GENERATED_NAME", isLeaf = true) { pat("\\\$[a-zA-Z_][a-zA-Z_0-9-]*|[a-zA-Z_][a-zA-Z_0-9-]*\\\$[0-9]+") }
                 }
             }
         }
