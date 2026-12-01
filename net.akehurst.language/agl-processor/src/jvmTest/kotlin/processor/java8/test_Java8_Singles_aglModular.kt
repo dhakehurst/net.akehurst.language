@@ -33,10 +33,10 @@ import net.akehurst.language.sentence.api.InputLocation
 import org.junit.jupiter.api.Timeout
 import kotlin.test.*
 
-class test_Java8_Singles_aglOptm {
+class test_Java8_Singles_aglModular {
 
     companion object {
-        val grammarFile = "/Java/version_8/languages/aglOptm/grammar.agl-grm"
+        val grammarFile = "/Java/version_8/languages/aglModular/grammar.agl-grm"
         val grammarStr = this::class.java.getResource(grammarFile)?.readText() ?: error("file not found '$grammarFile'")
         val proc: LanguageProcessor<Asm, SentenceContext> = createJava8Processor(grammarFile, true)
 

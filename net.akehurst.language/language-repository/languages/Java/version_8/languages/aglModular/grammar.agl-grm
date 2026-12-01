@@ -15,8 +15,12 @@
  */
 
  /*
- * This may be more permissive than the other ambiguous grammar
- * derived from [https://docs.oracle.com/javase/specs/jls/se8/html/jls-19.html]
+ * Java 8 'aglModular' variant: the language cut into grammar modules (extends / embedded),
+ * using the OnDemand scanner, to show AGL features while staying readable with acceptable performance.
+ * Ambiguity is allowed, and keywords are not reserved (a keyword may be used as an identifier).
+ * Otherwise it should accept the language of [https://docs.oracle.com/javase/specs/jls/se8/html/jls-19.html]
+ * TODO: some constructs still accept or reject sentences differently from the JLS (being fixed).
+ * Other variants: aglSpec (close copy of the JLS grammar), aglOptm (fastest AGL parse).
  */
 namespace net.akehurst.language.java8
 
