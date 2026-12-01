@@ -290,9 +290,8 @@ grammar Expressions {
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null),
                     "Failed to match {<GOAL>} at: 0b01^2",
                     setOf(
-                        "<EOT>", "'['", "'?'", "'.'", "'::'", "ASSIGNMENT_OPERATOR", "POSTFIX_OPERATOR",
-                        "'||'", "'&&'", "'|'", "'^'", "'&'", "INFIX_OPERATOR_EQUALITY", "'instanceOf'",
-                        "INFIX_OPERATOR_RELATIONAL", "INFIX_OPERATOR_BIT_SHIFT", "INFIX_OPERATOR_ADDITIVE", "INFIX_OPERATOR_MULTIPLICATIVE"
+                        "<EOT>", "'['", "'?'", "'.'", "'::'", "POSTFIX_OPERATOR",
+                        "INFIX_OPERATOR_HIGH", "'instanceof'", "INFIX_OPERATOR_LOW"
                     )
                 )
             ), result.issues.errors
@@ -338,7 +337,7 @@ public class BadBinaryLiterals {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads) // 2 heads because it could be a function call at start
+        assertEquals(1, result.sppt!!.maxNumHeads)
     }
 
     @Test
@@ -758,7 +757,7 @@ class A {
         val sentence = """
             action.accept(cb.getUnchecked(i++))
         """.trimIndent()
-        val goal = "Navigations"
+        val goal = "Expression"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -794,7 +793,7 @@ class A {
         val sentence = """
             cb.getUnchecked(i++)
         """.trimIndent()
-        val goal = "Navigations"
+        val goal = "Expression"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -812,7 +811,7 @@ class A {
         val sentence = """
             cb.getUnchecked(i)
         """.trimIndent()
-        val goal = "Navigations"
+        val goal = "Expression"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -830,7 +829,7 @@ class A {
         val sentence = """
             getUnchecked(i++)
         """.trimIndent()
-        val goal = "NavigableExpression"
+        val goal = "MethodInvocation"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -848,7 +847,7 @@ class A {
         val sentence = """
             getUnchecked(i)
         """.trimIndent()
-        val goal = "NavigableExpression"
+        val goal = "MethodInvocation"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -891,7 +890,7 @@ class A {
         val sentences = listOf(
             "int", "int[]", "int@An[]", "int@An[]@An[]@An[]",
             "A", "A.B.C", "A", "A.@An B.@An C",
-            "A<>", "A<?>", "A<? extends B>"
+            "A<?>", "A<? extends B>"
         )
         val goal = "TypeReference"
         for (sentence in sentences) {

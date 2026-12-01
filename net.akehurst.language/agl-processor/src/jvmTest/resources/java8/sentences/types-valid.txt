@@ -19,9 +19,7 @@ a1b2b3
 _abc
 a_c_d
 a_1_2_3
-™
 
-C<>
 C<T>
 C<T,U,V>
 P.C
