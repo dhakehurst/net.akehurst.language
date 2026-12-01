@@ -165,7 +165,7 @@ class test_Java8_Singles_aglSpec {
             listOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null),
-                    "0b01^2",
+                    "Failed to match {<GOAL>} at: 0b01^2",
                     setOf(
                         "<EOT>",
                         "'.'",
@@ -230,7 +230,7 @@ public class BadBinaryLiterals {
             listOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(799, 28, 16, 1, null),
-                    "...t1 = 0b01.^01;  // no...",
+                    "Failed to match {ClassInstanceCreationExpression | FieldAccess | MethodInvocation} at: ...t1 = 0b01.^01;  // no...",
                     setOf("IDENTIFIER", "'new'", "'<'")
                 )
             ), result.issues.errors
