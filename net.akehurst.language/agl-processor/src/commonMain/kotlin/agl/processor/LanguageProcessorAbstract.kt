@@ -347,7 +347,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         val parseResult = this.parse(sentence, opts.parse)
         // TODO(issue #20, RC8): process the repaired tree. With parse error recovery (ParseOptions.errorRecoveryMaxRepairs > 0),
         //  parse() returns the tree of the repaired sentence together with the parse errors; for now it is not analysed here.
-        //  Later step: run syntax and semantic analysis on the repaired tree (partial ASM), so every syntax analyser must accept
+        //  Decided (1 Dec 2026): process() keeps stopping at parse errors by default (an ASM from a guessed repair is not trustworthy
+        //  for batch use such as m2m or generation). When the editor/LSP work needs it, add an opt-in option to
+        //  run syntax and semantic analysis on the repaired tree (partial ASM), so every syntax analyser must accept
         //  the zero-width repair leaves (SpptDataNode.isRepair) and the <ERROR> skip leaves, and reference errors caused by a repair must not add noise.
         val sppt = parseResult.sppt
         return if (null == sppt || parseResult.issues.errors.isNotEmpty() || opts.syntaxAnalysis.enabled.not()) {
