@@ -82,6 +82,9 @@ interface AsmReference {
     val reference: String
     val value: AsmStructure?
 
+    /** the reference as it was written in the sentence (a String or a List<String>), before it was converted to a reference */
+    val written: Any get() = reference
+
     fun resolveAs(value: AsmStructure?)
 }
 

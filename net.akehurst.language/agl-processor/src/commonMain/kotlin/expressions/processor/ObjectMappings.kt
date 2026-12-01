@@ -22,6 +22,12 @@ import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.asm.api.AsmList
+import net.akehurst.language.asm.api.AsmListSeparated
+import net.akehurst.language.asm.api.AsmPrimitive
+import net.akehurst.language.asm.simple.isStdString
+import net.akehurst.language.types.api.CollectionType
+import net.akehurst.language.types.api.StructuredType
+import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.AsmValue
@@ -396,16 +402,70 @@ class AsmSimpleMapping(
     }
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (obj) {
-        is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName))))
-        is AsmReference -> Mapped.Handled(obj.value?.let { storedValue(it.property[PropertyValueName(propertyName)]?.value) })
+        is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName)), property?.typeInstance ?: declaredTypeOf(obj, propertyName)))
+        is AsmReference -> Mapped.Handled(obj.value?.let { storedValue(it.property[PropertyValueName(propertyName)]?.value, property?.typeInstance ?: declaredTypeOf(it, propertyName)) })
         else -> Mapped.NotMine
     }
 
-    private fun storedValue(v: Any?): Any? = when (v) {
-        is AsmStructure -> v
-        is AsmReference -> v.resolvedOrSelf()
-        is AsmList -> v.referredOrRaw()
-        else -> v?.raw
+    /** the declared type of property 'propertyName' of the type of 'obj' (when the caller does not give the property, e.g. through an ExternalGetter) */
+    private fun declaredTypeOf(obj: AsmStructure, propertyName: String): TypeInstance? =
+        typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)?.type()?.allResolvedProperty?.get(PropertyName(propertyName))?.typeInstance
+
+    /**
+     * the value of a property, of its declared type 'declared' (EP26, David 2026-12-01): the value does not depend on whether a reference is resolved yet.
+     * A reference property declared with a name type (String or a collection of String, e.g. the types derived from a grammar) gives the name as written;
+     * one declared with the referred type (e.g. 'ref general: Type') gives the referred element, \$nothing until it is resolved.
+     * With no declared type (property not found) a reference gives the referred element.
+     */
+    private fun storedValue(v: Any?, declared: TypeInstance?): Any? {
+        val kind = refValueKind(declared)
+        return when (v) {
+            is AsmStructure -> v
+            is AsmReference -> when (kind) {
+                RefValueKind.NAME -> v.written
+                else -> v.resolvedOrSelf()
+            }
+
+            is AsmList -> when {
+                v is AsmListSeparated -> v.raw
+                v.elements.any { it is AsmReference } -> when (kind) {
+                    RefValueKind.NAME -> v.elements.map { el -> if (el is AsmReference) el.written else el.raw }
+                    else -> v.elements.mapNotNull { el -> if (el is AsmReference) el.value else el.raw }
+                }
+                // a reference not yet converted, declared with the referred type: not a value of that type
+                RefValueKind.TARGET == kind && v.elements.isNotEmpty() && v.elements.all { it is AsmPrimitive && it.isStdString } -> when {
+                    declared?.resolvedDefinition is CollectionType -> emptyList<Any>()
+                    else -> Unit
+                }
+
+                else -> v.raw
+            }
+
+            // a reference not yet converted (the name as written), declared with the referred type: \$nothing until it is resolved
+            is AsmPrimitive -> when {
+                RefValueKind.TARGET == kind && v.isStdString -> Unit
+                else -> v.raw
+            }
+
+            else -> v?.raw
+        }
+    }
+
+    private enum class RefValueKind { NAME, TARGET, UNKNOWN }
+
+    /** NAME if 'declared' is String or a collection of String, TARGET if it is (a collection of) a structured type, otherwise UNKNOWN */
+    private fun refValueKind(declared: TypeInstance?): RefValueKind {
+        if (null == declared) return RefValueKind.UNKNOWN
+        val td = declared.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
+        val elTd = when (td) {
+            is CollectionType -> declared.typeArguments.firstOrNull()?.type?.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
+            else -> td
+        }
+        return when {
+            elTd == StdLibDefault.String.resolvedDefinition -> RefValueKind.NAME
+            elTd is StructuredType || elTd is UnionType -> RefValueKind.TARGET
+            else -> RefValueKind.UNKNOWN
+        }
     }
 
     override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> {

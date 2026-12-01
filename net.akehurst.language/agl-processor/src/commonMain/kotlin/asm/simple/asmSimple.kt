@@ -312,7 +312,8 @@ object AnyExt {
 
 class AsmReferenceSimple(
     override val reference: String,
-    override var value: AsmStructure?
+    override var value: AsmStructure?,
+    override val written: Any = reference
 ) : AsmValueAbstract(), AsmReference {
 
     override val qualifiedTypeName: QualifiedName
@@ -497,7 +498,7 @@ class AsmStructurePropertySimple(
 
             v is List<*> && v.all { it is String } -> {
                 val refValue = v.joinToString(separator = ".") { it as String }
-                val ref = AsmReferenceSimple(refValue, referredValue)
+                val ref = AsmReferenceSimple(refValue, referredValue, v)
                 this.value = ref
             }
 
@@ -511,7 +512,7 @@ class AsmStructurePropertySimple(
 
             v is AsmList && v.elements.all { (it is AsmPrimitive) && it.isStdString } -> {
                 val refValue = v.elements.joinToString(separator = ".") { (it as AsmPrimitive).value as String }
-                val ref = AsmReferenceSimple(refValue, referredValue)
+                val ref = AsmReferenceSimple(refValue, referredValue, v.elements.map { (it as AsmPrimitive).value as String })
                 this.value = ref
             }
 

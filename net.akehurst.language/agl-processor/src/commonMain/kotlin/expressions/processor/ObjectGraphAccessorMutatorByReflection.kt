@@ -22,6 +22,8 @@ import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.asm.api.AsmList
+import net.akehurst.language.asm.api.AsmPrimitive
+import net.akehurst.language.asm.simple.isStdString
 import net.akehurst.language.asm.api.AsmListSeparated
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
@@ -288,6 +290,10 @@ open class ObjectGraphAccessorMutatorByReflection(
                 val listType = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]?.typeInstance ?: StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
                 createCollection(listType, v.elements.map { toTypedObject(it, listType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType) })
             }
+            // a reference not yet converted by the resolver is the name as written (EP26: '.p' gives \$nothing for it when p is declared with the referred type)
+            v is AsmPrimitive && v.isStdString -> toTypedObject(v.raw, StdLibDefault.String)
+            v is AsmList && v !is AsmListSeparated && v.elements.isNotEmpty() && v.elements.all { (it as? AsmValue)?.isStdString == true } ->
+                toTypedObject(v.raw, StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)))
             else -> getProperty(tobj, propertyName)
         }
     }
