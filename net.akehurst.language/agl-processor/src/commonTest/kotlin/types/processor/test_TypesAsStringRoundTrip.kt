@@ -116,6 +116,68 @@ class test_TypesAsStringRoundTrip {
     }
 
     @Test
+    fun methods_from_builder() {
+        // TD-Q1 (a): a method is declared with its name, parameters and return type
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                interface_("I") {
+                    propertyOf(setOf(VAL), "name", "String")
+                    methodPrimitive("size", "Integer")
+                }
+                data("A") {
+                    supertype("I")
+                    propertyOf(setOf(VAR, CMP, STR), "s", "String")
+                    methodPrimitive("startsWith", "Boolean") { parameter("prefix", "String") }
+                    methodPrimitive("sub", "List") {
+                        parameter("from", "Integer")
+                        parameter("to", "Integer", true)
+                    }
+                }
+            }
+        }
+        val actual = assertRoundTrip(types)
+        assertTrue(actual.contains("fun size(): Integer"), actual)
+        assertTrue(actual.contains("fun startsWith(prefix: String): Boolean"), actual)
+        assertTrue(actual.contains("fun sub(from: Integer, to: Integer?): List"), actual)
+    }
+
+    @Test
+    fun methods_parsed() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              interface I {
+                fun size(): Integer
+              }
+              data A : I {
+                var s: String
+                fun startsWith(prefix: String): Boolean
+                fun at(index: Integer, default: String?): String?
+              }
+        """.trimIndent())
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        val a = assertNotNull(res.asm).findFirstDefinitionByPossiblyQualifiedNameOrNull("test.A".asPossiblyQualifiedName) as StructuredType
+        val m = assertNotNull(a.findOwnedMethodOrNull(net.akehurst.language.types.api.MethodName("at")))
+        assertEquals(listOf("index", "default"), m.parameters.map { it.name.value })
+        assertEquals(true, m.parameters[1].typeInstance.isNullable)
+        assertEquals("String", m.returnType.typeName.value)
+        assertEquals(true, m.returnType.isNullable)
+        assertRoundTrip(res.asm!!)
+    }
+
+    @Test
+    fun method_duplicate_is_an_error() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              data A {
+                fun f(): String
+                fun f(x: String): String
+              }
+        """.trimIndent())
+        val messages = res.allIssues.errors.map { it.message }
+        assertTrue(messages.any { it.contains("Method 'f' of 'test.A' is already declared") }, messages.toString())
+    }
+
+    @Test
     fun names_with_dollar_are_an_error_without_the_option() {
         // TD-Q4: a user can't define a name with '$', not even one of the generated names
         val text = """

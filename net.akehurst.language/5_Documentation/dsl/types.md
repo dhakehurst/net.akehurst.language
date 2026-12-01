@@ -52,12 +52,14 @@ val typesDomain = Agl.registry.agl.types.processor!!.process(types).asm!!
 | `enum Name { A, B }` | an enumeration |
 | `value Name(val p: T)` | a value type with one constructor parameter |
 | `collection Name<E>` | a collection type |
-| `data Name<T> : Super { constructor(...) properties }` | a class with properties |
-| `interface Name : Super { properties }` | an interface |
+| `data Name<T> : Super { constructor(...) properties methods }` | a class with properties and methods |
+| `interface Name : Super { properties methods }` | an interface |
 | `union Name { A \| B }` | one of the listed types |
 | `association { end a: A  end b: B }` | a two-way link between two types |
 
 A property is `characteristics name: Type`, where `Type?` is nullable and `List<T>` is a list.
+
+A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
 
 | Characteristic | Meaning |
 |---|---|
