@@ -170,7 +170,7 @@ class test_Java8_Singles_antlrOptm {
             listOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null),
-                    "0b01^2",
+                    "Failed to match {<GOAL>} at: 0b01^2",
                     setOf(
                         "<EOT>", "'.'", "'['", "'++'", "'--'", "'*'", "'/'", "'%'", "'+'", "'-'", "'<'", "'>'", "'<='", "'>='", "INSTANCEOF",
                         "'=='", "'!='", "'&'", "'^'", "'|'", "'&&'", "'||'", "'?'",
@@ -211,7 +211,7 @@ public class BadBinaryLiterals {
             listOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(799, 28, 16, 1, null),
-                    "...t1 = 0b01.^01;  // no...",
+                    "Failed to match {expression} at: ...t1 = 0b01.^01;  // no...",
                     setOf("IDENTIFIER", "THIS", "SUPER", "NEW", "'<'")
                 )
             ), result.issues.errors
