@@ -1778,7 +1778,8 @@ class CollectionTypeSimple(
         } else {
             "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
-        return "collection ${signature(context)}$targs"
+        val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
+        return "collection ${signature(context)}$targs$sups"
     }
 }
 

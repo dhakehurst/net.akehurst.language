@@ -215,13 +215,15 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // collectionDefinition = 'collection' IDENTIFIER typeParameterList ;
+    // collectionDefinition = 'collection' name typeParameterList supertypes? ;
     private fun collectionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> CollectionType {
         val name = SimpleName(children[1] as String)
         val tParams = (children[2] as List<String>).map { TypeParameterSimple(SimpleName((it))) }
+        val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
         return { namespace: TypesNamespace ->
             CollectionTypeSimple(namespace, name).also { td ->
                 tParams.forEach { td.addTypeParameter(it) }
+                supertypes.forEach { td.addSupertype(createTypeInstance(namespace, td, it)) }
                 setLocationFor(td, nodeInfo, sentence)
             }
         }
