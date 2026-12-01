@@ -532,22 +532,7 @@ class PrimitiveTypeBuilder(
 
     private val _type = _namespace.findOwnedOrCreatePrimitiveTypeNamed(_name)
 
-    /*
-    fun supertypes(vararg superTypes: String) {
-        superTypes.forEach {
-            val pqn = it.asPossiblyQualifiedName
-            val ti = _namespace.createTypeInstance(_type, pqn, emptyList(), false)
-            _type.addSupertype(ti)
-        }
-    }
-*/
-    fun supertype(typeDeclarationName: String, init: TypeInstanceArgBuilder.() -> Unit = {}) {
-        val pqn = typeDeclarationName.asPossiblyQualifiedName
-        val tb = TypeInstanceArgBuilder(this._type, this._namespace, pqn, false, _typeReferences)
-        tb.init()
-        val ti = tb.build()
-        _type.addSupertype(ti)
-    }
+    // a primitive type has no supertypes (TD4 b, David 2026-12-01): semantically complex, not needed, and not in the types DSL
 
     //TODO
     /*
