@@ -108,11 +108,73 @@ class test_TypesAsStringRoundTrip {
             }
         }
         val actual = assertRoundTrip(types)
-        assertTrue(actual.contains("constructor(val str `\$value`: String)"), actual)
-        assertTrue(actual.contains("cmp var str `\$group`: String"), actual)
+        assertTrue(actual.contains("constructor(val str \$value: String)"), actual)
+        assertTrue(actual.contains("cmp var str \$group: String"), actual)
         assertTrue(actual.contains("cmp var str str: String"), actual)
         assertTrue(actual.contains("cmp var str end: String"), actual)
         assertTrue(actual.contains("end owned ref var owned: A"), actual)
+    }
+
+    @Test
+    fun methods_from_builder() {
+        // TD-Q1 (a): a method is declared with its name, parameters and return type
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                interface_("I") {
+                    propertyOf(setOf(VAL), "name", "String")
+                    methodPrimitive("size", "Integer")
+                }
+                data("A") {
+                    supertype("I")
+                    propertyOf(setOf(VAR, CMP, STR), "s", "String")
+                    methodPrimitive("startsWith", "Boolean") { parameter("prefix", "String") }
+                    methodPrimitive("sub", "List") {
+                        parameter("from", "Integer")
+                        parameter("to", "Integer", true)
+                    }
+                }
+            }
+        }
+        val actual = assertRoundTrip(types)
+        assertTrue(actual.contains("fun size(): Integer"), actual)
+        assertTrue(actual.contains("fun startsWith(prefix: String): Boolean"), actual)
+        assertTrue(actual.contains("fun sub(from: Integer, to: Integer?): List"), actual)
+    }
+
+    @Test
+    fun methods_parsed() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              interface I {
+                fun size(): Integer
+              }
+              data A : I {
+                var s: String
+                fun startsWith(prefix: String): Boolean
+                fun at(index: Integer, default: String?): String?
+              }
+        """.trimIndent())
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        val a = assertNotNull(res.asm).findFirstDefinitionByPossiblyQualifiedNameOrNull("test.A".asPossiblyQualifiedName) as StructuredType
+        val m = assertNotNull(a.findOwnedMethodOrNull(net.akehurst.language.types.api.MethodName("at")))
+        assertEquals(listOf("index", "default"), m.parameters.map { it.name.value })
+        assertEquals(true, m.parameters[1].typeInstance.isNullable)
+        assertEquals("String", m.returnType.typeName.value)
+        assertEquals(true, m.returnType.isNullable)
+        assertRoundTrip(res.asm!!)
+    }
+
+    @Test
+    fun method_duplicate_is_an_error() {
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              data A {
+                fun f(): String
+                fun f(x: String): String
+              }
+        """.trimIndent())
+        val messages = res.allIssues.errors.map { it.message }
+        assertTrue(messages.any { it.contains("Method 'f' of 'test.A' is already declared") }, messages.toString())
     }
 
     @Test
@@ -121,18 +183,20 @@ class test_TypesAsStringRoundTrip {
         val text = """
             namespace test
               data A {
-                constructor(val `${'$'}value`: String)
-                var `${'$'}x`: TupleType<`${'$'}y`:String>
+                constructor(val ${'$'}value: String)
+                var ${'$'}x: TupleType<${'$'}y:String>
               }
-              data `B${'$'}` { }
+              data ${'$'}B { }
+              data B${'$'}1 { }
         """.trimIndent()
         val res = Agl.registry.agl.types.processor!!.process(text)
         val messages = res.allIssues.errors.map { it.message }
-        assertEquals(4, messages.size, res.allIssues.toString())
+        assertEquals(5, messages.size, res.allIssues.toString())
         assertTrue(messages.any { it.contains("property name '\$value'") }, messages.toString())
         assertTrue(messages.any { it.contains("property name '\$x'") }, messages.toString())
         assertTrue(messages.any { it.contains("tuple type argument name '\$y'") }, messages.toString())
-        assertTrue(messages.any { it.contains("type name 'B\$'") }, messages.toString())
+        assertTrue(messages.any { it.contains("type name '\$B'") }, messages.toString())
+        assertTrue(messages.any { it.contains("type name 'B\$1'") }, messages.toString())
 
         val allowed = Agl.registry.agl.types.processor!!.process(text, allowGeneratedNames)
         assertTrue(allowed.allIssues.errors.isEmpty(), allowed.allIssues.toString())
@@ -156,7 +220,7 @@ class test_TypesAsStringRoundTrip {
         val res = Agl.processorFromStringSimple(net.akehurst.language.api.processor.GrammarString(grammarStr))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val actual = assertRoundTrip(assertNotNull(res.processor).typesDomain)
-        assertTrue(actual.contains("`\$group`: TupleType<>?"), actual)
+        assertTrue(actual.contains("\$group: TupleType<>?"), actual)
         assertTrue(actual.contains("TupleType<expr:Expr, expr2:Expr>"), actual)
     }
 

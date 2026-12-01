@@ -48,7 +48,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
 
     /**
      * A semantic analysis option (`option(OPTIONS_KEY_ALLOW_GENERATED_NAMES, true)`), default false.
-     * Names that contain '$' (e.g. `$value`, `$list`) are generated, e.g. by the default transform created from a grammar;
+     * Names that contain '$' (e.g. `$value`, `$list`, `Rule$1`) are generated, e.g. by the default transform created from a grammar;
      * a user can't define such a name, it is an error unless this option is true.
      * Set it to parse back the text that `TypesDomain.asString()` gives for generated types (TD-Q4).
      */
@@ -83,10 +83,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
               'data' name typeParameterList? supertypes? '{'
                 constructor*
                 property*
+                method*
               '}'
             ;
             interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
-            interfaceBody = '{' property* '}' ;
+            interfaceBody = '{' property* method* '}' ;
             unionDefinition = 'union' name '{' alternatives '}' ;
             alternatives = [typeReference / '|']+ ;
             typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
@@ -94,6 +95,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
             constructorParameter = characteristics name ':' typeReference ;
             property = characteristics name ':' typeReference ;
+            // a method declaration, its implementation is given by the (Kotlin) mapping of the type
+            method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+            methodParameter = name ':' typeReference ;
             typeReference = possiblyQualifiedName typeArgumentList? '?'?;
             typeArgumentList = '<' [ typeArgument / ',']* '>' ;
             typeArgument = typeArgumentName? typeReference ;
@@ -105,9 +109,10 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             // only binary associations, n-ary associations are not yet possible
             association = 'association' '{' associationEnd associationEnd '}' ;
             associationEnd = 'end' 'owned'? characteristics name ':' typeReference ;
-            // a name that is not an IDENTIFIER (e.g. contains '$') is written between backticks
-            name = IDENTIFIER | QUOTED_NAME ;
-            leaf QUOTED_NAME = "`[^`]+`" ;
+            // a generated name, e.g. from a grammar's default transform: a property '${'$'}value' or a type 'Rule${'$'}1'
+            // only allowed with option OPTIONS_KEY_ALLOW_GENERATED_NAMES
+            name = IDENTIFIER | GENERATED_NAME ;
+            leaf GENERATED_NAME = "\${'$'}[a-zA-Z_][a-zA-Z_0-9-]*|[a-zA-Z_][a-zA-Z_0-9-]*\${'$'}[0-9]+" ;
           }
       """.trimIndent()
 
@@ -551,10 +556,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         lit("data"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; lit("{");
                         lst(0, -1) { ref("constructor") };
                         lst(0, -1) { ref("property") };
+                        lst(0, -1) { ref("method") };
                         lit("}")
                     }
                     concatenation("interfaceDefinition") { lit("interface"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; opt { ref("interfaceBody") } }
-                    concatenation("interfaceBody") { lit("{"); lst(0, -1) { ref("property") }; lit("}") }
+                    concatenation("interfaceBody") { lit("{"); lst(0, -1) { ref("property") }; lst(0, -1) { ref("method") }; lit("}") }
                     concatenation("unionDefinition") { lit("union"); ref("name"); lit("{"); ref("alternatives"); lit("}") }
                     separatedList("alternatives", 1, -1) { ref("typeReference"); lit("|") }
                     concatenation("typeParameterList") { lit("<"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit(">"); }
@@ -562,6 +568,8 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("constructor") { lit("constructor"); lit("("); spLst(0, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
                     concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
                     concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
+                    concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference") }
+                    concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference") }
                     concatenation("typeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
                     concatenation("typeArgumentList") { lit("<"); spLst(0, -1) { ref("typeArgument"); lit(",") }; lit(">") }
                     concatenation("typeArgument") { opt { ref("typeArgumentName") }; ref("typeReference") }
@@ -583,9 +591,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("associationEnd") { lit("end"); opt { lit("owned") }; ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
                     choice("name") {
                         ref("IDENTIFIER")
-                        ref("QUOTED_NAME")
+                        ref("GENERATED_NAME")
                     }
-                    concatenation("QUOTED_NAME", isLeaf = true) { pat("`[^`]+`") }
+                    concatenation("GENERATED_NAME", isLeaf = true) { pat("\\\$[a-zA-Z_][a-zA-Z_0-9-]*|[a-zA-Z_][a-zA-Z_0-9-]*\\\$[0-9]+") }
                 }
             }
         }

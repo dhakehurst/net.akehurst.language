@@ -77,6 +77,14 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         if (isGeneratedName(p.name.value)) error(p, td, "property", p.name.value)
                         checkTypeInstance(p, td, p.typeInstance)
                     }
+                    td.method.forEach { m ->
+                        if (isGeneratedName(m.name.value)) error(m, td, "method", m.name.value)
+                        m.parameters.forEach { pd ->
+                            if (isGeneratedName(pd.name.value)) error(m, td, "method parameter", pd.name.value)
+                            checkTypeInstance(m, td, pd.typeInstance)
+                        }
+                        checkTypeInstance(m, td, m.returnType)
+                    }
                     val constructors = when (td) {
                         is DataType -> td.constructors
                         is ValueType -> td.constructors
@@ -112,6 +120,10 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         else -> Unit
                     }
                     td.property.forEach { p -> add(p, p.typeInstance, "(of property '${p.name.value}' of '${td.name.value}')") }
+                    td.method.forEach { m ->
+                        m.parameters.forEach { pd -> add(m, pd.typeInstance, "(of parameter '${pd.name.value}' of method '${m.name.value}' of '${td.name.value}')") }
+                        add(m, m.returnType, "(the return type of method '${m.name.value}' of '${td.name.value}')")
+                    }
                     val constructors = when (td) {
                         is DataType -> td.constructors
                         is ValueType -> td.constructors

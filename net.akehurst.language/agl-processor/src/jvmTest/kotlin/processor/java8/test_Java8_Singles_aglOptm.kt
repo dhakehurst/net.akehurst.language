@@ -289,7 +289,11 @@ grammar Expressions {
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null),
                     "Failed to match {<GOAL>} at: 0b01^2",
-                    setOf("'.'", "ASSIGNMENT_OPERATOR", "'::'", "'?'", "INFIX_OPERATOR", "POSTFIX_OPERATOR", "'['", "<EOT>")
+                    setOf(
+                        "<EOT>", "'['", "'?'", "'.'", "'::'", "ASSIGNMENT_OPERATOR", "POSTFIX_OPERATOR",
+                        "'||'", "'&&'", "'|'", "'^'", "'&'", "INFIX_OPERATOR_EQUALITY", "'instanceOf'",
+                        "INFIX_OPERATOR_RELATIONAL", "INFIX_OPERATOR_BIT_SHIFT", "INFIX_OPERATOR_ADDITIVE", "INFIX_OPERATOR_MULTIPLICATIVE"
+                    )
                 )
             ), result.issues.errors
         )
