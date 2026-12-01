@@ -158,6 +158,12 @@ In a chain, `&` applies to the one property it is written in front of, and what 
 `a.&b.reference.last` is the last part of the name of `b`, resolved or not; `a.&b.value.c` is `c` of the element `b` refers to.
 `a.&b.c` is an error, `c` is not a property of a reference.
 With `&`, a property declared `ref` gives a `Reference<T>`, `T` its declared type (a `List<Reference<T>>` for a collection property), even before the reference is converted.
+Assigning to a single-valued property declared `ref` (in an asm-transform or m2m transform) stores a reference:
+an assigned reference (`general := x.&general`) is copied, the same name parts and the referred element if it is resolved;
+an assigned name (`String` or `List<String>`) gives an unresolved reference with those parts; an assigned element gives a reference to it.
+To copy a reference before it is resolved, use `&`: without it, `x.general` is the referred element, `$nothing` until resolved
+(tested in `agl-processor/src/commonTest/kotlin/asmTransform/test_AsmTransform_referenceAssignment.kt`).
+
 A list that holds references (e.g. one created by a transform) declared with the referred element type gives the referred elements, without the unresolved ones;
 declared with a name type it gives the names as written; with `&` it gives the list of references.
 
