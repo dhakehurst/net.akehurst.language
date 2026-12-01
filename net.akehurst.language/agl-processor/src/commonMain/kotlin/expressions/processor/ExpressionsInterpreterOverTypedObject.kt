@@ -161,7 +161,7 @@ open class ExpressionsInterpreterOverTypedObject(
     private fun evaluatePropertyName(obj: TypedObject, propertyName: PropertyName): TypedObject {
         return when {
             objectGraph.isNothing(obj) -> {
-                issues.warn(null, $$"Cannot get property '$${propertyName.value}' on $nothing, returning $nothing.")
+                // EP25 (David 2026-11-30): \$nothing propagates through navigation with no issue
                 objectGraph.nothing()
             }
 
@@ -174,7 +174,7 @@ open class ExpressionsInterpreterOverTypedObject(
     private fun evaluateMethodCall(evc: EvaluationContext, obj: TypedObject, methodName: MethodName, args: List<Expression>): TypedObject {
         return when {
             objectGraph.isNothing(obj) -> {
-                issues.warn(null, $$"Cannot call method '$${methodName.value}' on $nothing, returning $nothing.")
+                // EP25 (David 2026-11-30): \$nothing propagates through navigation with no issue
                 objectGraph.nothing()
             }
 

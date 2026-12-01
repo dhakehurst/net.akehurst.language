@@ -428,14 +428,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun possiblyQualifiedName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PossiblyQualifiedName =
         (children as List<String>).joinToString(separator = "").asPossiblyQualifiedName
 
-    // name = IDENTIFIER | QUOTED_NAME ;
-    private fun name(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String {
-        val text = children[0] as String
-        return when {
-            text.length >= 2 && text.startsWith('`') && text.endsWith('`') -> text.substring(1, text.length - 1)
-            else -> text
-        }
-    }
+    // name = IDENTIFIER | GENERATED_NAME ;
+    private fun name(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
+        children[0] as String
 
     private fun createTypeInstance(ns: TypesNamespace, contextType: TypeDefinition, tInfo:TypeRefInfo) : TypeInstance {
         val targs = tInfo.args.map { createTypeInstance(ns,contextType, it).asTypeArgument }

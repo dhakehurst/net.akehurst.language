@@ -613,4 +613,44 @@ class test_Expressions_systematic {
         assertNothingWithIssue(LanguageIssueKind.WARNING, "aList[0] as B")
         assertNothingWithIssue(LanguageIssueKind.WARNING, "num as String")
     }
+
+    // ---------------- safe cast 'as?' (David 2026-11-30): as 'as', but a failed cast gives $nothing with no warning ----------------
+
+    @Test
+    fun safe_cast() = runTest {
+        assertValue("b1", "(aList[1] as? B).prop1")
+        assertValue(Unit, "aList[0] as? B")
+        assertValue(Unit, "num as? String")
+        assertValue(Unit, "\$nothing as? A")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[0] as? Unknown")
+    }
+
+    // ---------------- EP25 (David 2026-11-30): navigation on $nothing gives $nothing with no issue ----------------
+
+    @Test
+    fun ep25_navigation_on_nothing_no_issue() = runTest {
+        assertValue(Unit, "\$nothing.prop1")
+        assertValue(Unit, "\$nothing.size()")
+        assertValue(Unit, "\$nothing[0]")
+        assertValue(Unit, "\$nothing.\$type")
+        assertValue(Unit, "(aList[0] as? B).prop2")
+    }
+
+    @Test
+    fun ep25_failed_cast_then_navigation__one_warning() = runTest {
+        for (s in listOf(false, true)) {
+            val r = eval("(aList[0] as B).prop2", s)
+            assertEquals(1, r.issues.size, r.issues.toString())
+            assertEquals(LanguageIssueKind.WARNING, r.issues[0].first)
+        }
+    }
+
+    @Test
+    fun safe_cast_language() {
+        val asm = parse("a as? B")
+        assertTrue(asm is CastExpression && asm.isSafe, "'a as? B' gives a safe cast")
+        assertTrue((parse("a as B") as CastExpression).isSafe.not(), "'a as B' is not a safe cast")
+        assertEquals("a as? B", asm.asString(Indent(), emptyList()))
+        assertEquals("ns.B", typeOf("aList[1] as? B").qualifiedTypeName.value)
+    }
 }

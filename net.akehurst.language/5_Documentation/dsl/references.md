@@ -60,7 +60,7 @@ There is at most one `scope T { }` block and one `in T { }` block per type in a 
 and a property appears at most once in a block (use `property p when { ... }` to choose between targets); otherwise it is an error.
 A property used for a type `T` (in `identify T`, a `scope T { }` block or an `in T { }` block), and each property after it in a navigation,
 must be a property of the type before it or of a supertype of it, otherwise it is an error (strong typing).
-A property that only some subtypes have needs a cast, e.g. `(head as Named).id`.
+A property that only some subtypes have needs a cast, e.g. `(head as Named).id`; use `as?` (e.g. `(head as? Named).id`) when some elements are expected not to be of that type, so a failed cast gives `$nothing` with no warning.
 The supertype made for a grammar choice has the properties that all its alternatives have, so for `ext = sub | sub2`,
 `identify Ext by id` is allowed when both `Sub` and `Sub2` have an `id`; for a union type, the property must be a property of every alternative.
 The whole expression is typed statically, including method calls (e.g. `filter`, `first`) and casts.
