@@ -311,10 +311,13 @@ object AnyExt {
 }
 
 class AsmReferenceSimple(
-    override val reference: String,
+    override val reference: List<String>,
     override var value: AsmStructure?,
     override val written: Any = reference
 ) : AsmValueAbstract(), AsmReference {
+
+    /** a reference written as one string, its parts are separated by '.' */
+    constructor(reference: String, value: AsmStructure?) : this(reference.split('.'), value, reference)
 
     override val qualifiedTypeName: QualifiedName
         get() = when (value) {
@@ -327,7 +330,7 @@ class AsmReferenceSimple(
     }
 
     override fun asString(indent: Indent): String = when (value) {
-        null -> "<unresolved> &$reference"
+        null -> "<unresolved> &$referenceString"
         else -> "&{'${value!!.parsePath.toString()}' : ${value!!.typeName}}"
     }
 
@@ -345,7 +348,7 @@ class AsmReferenceSimple(
     }
 
     override fun toString(): String = when (value) {
-        null -> "<unresolved> &$reference"
+        null -> "<unresolved> &$referenceString"
         else -> "&{'${value!!.qualifiedName(".") ?: value!!.syntaxAnalyserPath?.value ?: value!!.parsePath}' : ${value!!.typeName}}"
     }
 }
@@ -497,8 +500,8 @@ class AsmStructurePropertySimple(
             }
 
             v is List<*> && v.all { it is String } -> {
-                val refValue = v.joinToString(separator = ".") { it as String }
-                val ref = AsmReferenceSimple(refValue, referredValue, v)
+                @Suppress("UNCHECKED_CAST")
+                val ref = AsmReferenceSimple(v as List<String>, referredValue, v)
                 this.value = ref
             }
 
@@ -511,8 +514,8 @@ class AsmStructurePropertySimple(
             }
 
             v is AsmList && v.elements.all { (it is AsmPrimitive) && it.isStdString } -> {
-                val refValue = v.elements.joinToString(separator = ".") { (it as AsmPrimitive).value as String }
-                val ref = AsmReferenceSimple(refValue, referredValue, v.elements.map { (it as AsmPrimitive).value as String })
+                val parts = v.elements.map { (it as AsmPrimitive).value as String }
+                val ref = AsmReferenceSimple(parts, referredValue, parts)
                 this.value = ref
             }
 

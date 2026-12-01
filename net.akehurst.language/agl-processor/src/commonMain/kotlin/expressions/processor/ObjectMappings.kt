@@ -355,6 +355,9 @@ fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, issues: I
  * Objects that are AsmStructures (D8, R23): their type by name, their stored property values, and new AsmStructures.
  * [create] always handles, so it is the last mapping asked to create a structure.
  */
+const val REFERENCE_PROPERTY_REFERENCE = "reference"
+const val REFERENCE_PROPERTY_VALUE = "value"
+
 class AsmSimpleMapping(
     val typesDomain: TypesDomain,
     /** if given, a created AsmStructure is given the identity (semanticQualifiedPath) its identifying expression gives in the root scope */
@@ -373,7 +376,11 @@ class AsmSimpleMapping(
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> {
         val td = when (obj) {
             is AsmStructure -> typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)
-            is AsmReference -> obj.value?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }
+            // a reference itself ('a.&b') is a std Reference of the type of the element it refers to (Any until resolved)
+            is AsmReference -> {
+                val refTo = obj.value?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType
+                return Mapped.Handled(StdLibDefault.Reference.type(listOf(refTo.asTypeArgument)))
+            }
             else -> return Mapped.NotMine
         }
         return td?.let { Mapped.Handled(it.type()) } ?: Mapped.NotMine
@@ -403,7 +410,13 @@ class AsmSimpleMapping(
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (obj) {
         is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName)), property?.typeInstance ?: declaredTypeOf(obj, propertyName)))
-        is AsmReference -> Mapped.Handled(obj.value?.let { storedValue(it.property[PropertyValueName(propertyName)]?.value, property?.typeInstance ?: declaredTypeOf(it, propertyName)) })
+        // a reference itself ('a.&b'), the properties of std Reference: its name parts and the element it refers to (\$nothing until resolved)
+        is AsmReference -> when (propertyName) {
+            REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference)
+            REFERENCE_PROPERTY_VALUE -> Mapped.Handled(obj.value ?: Unit)
+            else -> Mapped.NotMine
+        }
+
         else -> Mapped.NotMine
     }
 

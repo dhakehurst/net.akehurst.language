@@ -103,7 +103,7 @@ class test_ExpressionsInterpreter_asmReference {
         assertTrue(issues1.errors.isEmpty(), issues1.toString())
         assertSame(req, (ref.self as AsmReference).value)
 
-        val (targetId, issues2) = eval(link, "\$self.&target.id")
+        val (targetId, issues2) = eval(link, "\$self.&target.value.id")
         assertTrue(issues2.errors.isEmpty(), issues2.toString())
         assertEquals("SYS-6", targetId.self)
     }
@@ -136,10 +136,37 @@ class test_ExpressionsInterpreter_asmReference {
         assertTrue(issues2.errors.isEmpty(), issues2.toString())
         assertTrue(navRef.self is AsmReference, navRef.toString())
 
-        // navigating on from the reference still reaches the referred element's properties
-        val (id, issues3) = eval(link, "\$self.&target.id")
+        // the reference's own properties: 'value' is the referred element, 'reference' the parts of the name
+        val (id, issues3) = eval(link, "\$self.&target.value.id")
         assertTrue(issues3.errors.isEmpty(), issues3.toString())
         assertEquals("SYS-6", id.self)
+        val (refName, issues4) = eval(link, "\$self.&target.reference")
+        assertTrue(issues4.errors.isEmpty(), issues4.toString())
+        assertEquals(listOf("SYS-6"), refName.untyped)
+    }
+
+    @Test
+    fun ampersand__unresolved__reference_and_value() {
+        val res = processor.process("link satisfies SYS-7", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        val link = items(res.asm!!.root.first() as AsmStructure).first()
+        val (refName, issues1) = eval(link, "&target.reference")
+        assertTrue(issues1.all.isEmpty(), issues1.toString())
+        assertEquals(listOf("SYS-7"), refName.untyped)
+        val (last, issues2) = eval(link, "&target.reference.last")
+        assertTrue(issues2.all.isEmpty(), issues2.toString())
+        assertEquals("SYS-7", last.self)
+        val (value, issues3) = eval(link, "&target.value")
+        assertTrue(issues3.all.isEmpty(), issues3.toString())
+        assertEquals(Unit, value.self)
+    }
+
+    @Test
+    fun ampersand__other_property__is_an_error() {
+        val res = processor.process("req SYS-6 link satisfies SYS-6", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        val (_, link) = items(res.asm!!.root.first() as AsmStructure)
+        // 'id' is a property of the referred element, not of the reference
+        val (_, issues) = eval(link, "&target.id")
+        assertTrue(issues.errors.isNotEmpty(), issues.toString())
     }
 
     @Test

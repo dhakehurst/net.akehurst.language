@@ -82,6 +82,11 @@ class ExpressionTypeResolver(
         typesDomain.findByQualifiedNameOrNull(this.qualifiedTypeName)?.type() ?: StdLibDefault.NothingType
 
     fun RootExpression.typeOfRootExpressionFor(self: TypeInstance): TypeInstance = when {
+        this.asReference -> asReferenceType(self, this.name, this.typeOfRootExpressionValueFor(self))
+        else -> this.typeOfRootExpressionValueFor(self)
+    }
+
+    private fun RootExpression.typeOfRootExpressionValueFor(self: TypeInstance): TypeInstance = when {
         this.isNothing -> StdLibDefault.NothingType
         this.isSelf -> self
         null != variableTypeOrNull(this.name) -> variableTypeOrNull(this.name)!!
@@ -181,6 +186,28 @@ class ExpressionTypeResolver(
     }
 
     fun PropertyCall.typeOfPropertyCallFor(self: TypeInstance?): TypeInstance = when {
+        this.asReference && null != self -> asReferenceType(self, this.propertyName, this.typeOfPropertyCallValueFor(self))
+        else -> this.typeOfPropertyCallValueFor(self)
+    }
+
+    /**
+     * '&p' / 'a.&p' on a property declared 'ref': std Reference<T> (a List of them for a collection property), T the declared (element) type.
+     * Otherwise the type of the value of p.
+     */
+    private fun asReferenceType(self: TypeInstance, name: String, valueType: TypeInstance): TypeInstance {
+        val pd = self.allResolvedProperty[PropertyName(name)]
+        return when {
+            null == pd || pd.isReference.not() -> valueType
+            valueType.resolvedDefinitionOrNull is CollectionType -> {
+                val el = valueType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+                StdLibDefault.List.type(listOf(StdLibDefault.Reference.type(listOf(el.asTypeArgument)).asTypeArgument))
+            }
+
+            else -> StdLibDefault.Reference.type(listOf(valueType.asTypeArgument))
+        }
+    }
+
+    private fun PropertyCall.typeOfPropertyCallValueFor(self: TypeInstance?): TypeInstance = when {
         // the special property '.\$type' of every value
         PropertyCallDefault.TYPE == this.propertyName && null != self -> StdLibDefault.Type.type()
         strict && specialValueTypes.containsKey(this.propertyName) -> specialValueTypes[this.propertyName]!!
