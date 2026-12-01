@@ -304,11 +304,13 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         return WhenOptionElseDefault(expression)
     }
 
-    // cast = expression 'as' typeReference ;
+    // cast = expression CAST_OPERATOR typeReference ;
+    // leaf CAST_OPERATOR = 'as?' | 'as' ;
     private fun cast(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CastExpression {
         val expression = children[0] as Expression
+        val isSafe = "as?" == children[1] as String
         val pqn = children[2] as TypeReference
-        return CastExpressionDefault(expression, pqn)
+        return CastExpressionDefault(expression, pqn, isSafe)
     }
 
     // typeTest = expression 'is' typeReference ;

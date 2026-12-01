@@ -73,7 +73,8 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 | `{ x -> expr }` | lambda, e.g. for `map` and `filter` |
 | `{ x, acc -> expr }` | lambda with two parameters, for `foldRight` |
 | `with(e) expr` | evaluate `expr` with `e` as the current object |
-| `e as T`, `e is T` | cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `$nothing as T` is `$nothing` |
+| `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `e as? T` is the same but gives no warning, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing` |
+| navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
 | `T() { p := e ... }` | create an object of type `T` and set its properties |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
 | `{ x := e ... expr }` | block with local variables |
@@ -135,7 +136,7 @@ namespace std
 ```
 
 For example `$self.$type.property.map { p -> p.name }`, `x.$type.findPropertyByName('radius').getValue(x)`,
-`when { p.type.isCollection -> ... }`. `$nothing.$type` is `$nothing` (with a warning).
+`when { p.type.isCollection -> ... }`. `$nothing.$type` is `$nothing`.
 The same works in [m2m transforms](m2m-transform.md), on source and target objects.
 A type name is found in the language's own namespaces before `std`, so a language with its own `Type` (e.g. KerML)
 writes `std.Type` for the reflection type.

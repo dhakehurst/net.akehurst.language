@@ -95,6 +95,17 @@ class test_ReferenceResolverSimple_scopeImportThroughCast {
     }
 
     @Test
+    fun safe_cast_fails__no_cast_warning() {
+        val p = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString(referenceStr.value.replace("(typeRef as Qref)", "(typeRef as? Qref)"))).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+        val r = p.process("def A { def M } sub B { use M } of *", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertEquals(1, r.allIssues.errors.size, r.allIssues.toString())
+        assertTrue(r.allIssues.warnings.none { it.message.contains("Cannot cast") }, r.allIssues.toString())
+    }
+
+    @Test
     fun not_found() {
         val e = errors("def A { def M } sub B { use N } of ref A")
         assertEquals(1, e.size, e.toString())

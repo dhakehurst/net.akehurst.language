@@ -492,14 +492,17 @@ val InfixExpression.groupedByPrecedence: Expression
 
 class CastExpressionDefault(
     override val expression: Expression,
-    override val targetType: TypeReference
+    override val targetType: TypeReference,
+    override val isSafe: Boolean = false
 ) : CastExpression {
+    private val op get() = if (isSafe) "as?" else "as"
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         val ttn = targetType.asString(indent, imports)
-        return "${expression.asString(indent, imports)} as $ttn"
+        return "${expression.asString(indent, imports)} $op $ttn"
     }
 
-    override fun toString(): String = "$expression as $targetType"
+    override fun toString(): String = "$expression $op $targetType"
 }
 
 class TypeTestExpressionDefault(

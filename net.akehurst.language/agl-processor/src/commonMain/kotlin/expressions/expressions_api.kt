@@ -181,6 +181,8 @@ interface InfixExpression : Expression {
 interface CastExpression : Expression {
     val expression: Expression
     val targetType: TypeReference
+    /** 'as?': a value that is not of the target type gives \$nothing with no warning ('as' gives a warning) */
+    val isSafe: Boolean
 }
 
 interface TypeTestExpression : Expression {

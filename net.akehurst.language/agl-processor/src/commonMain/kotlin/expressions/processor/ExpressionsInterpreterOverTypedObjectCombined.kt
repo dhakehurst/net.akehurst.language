@@ -773,7 +773,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     private fun evaluateRuntimeTypeOf(obj: TypedObject): TypedObject = when {
         objectGraph.isNothing(obj) -> {
-            issues.warn(null, $$"Cannot get property '$${PropertyCallDefault.TYPE}' on $nothing, returning $nothing.")
+            // EP25 (David 2026-11-30): \$nothing propagates through navigation with no issue
             objectGraph.nothing()
         }
 
@@ -823,7 +823,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         return when {
             objectGraph.isNothing(obj) -> {
-                issues.warn(null, $$"Cannot get property '$${propertyName.value}' on $nothing, returning $nothing.")
+                // EP25 (David 2026-11-30): \$nothing propagates through navigation with no issue
                 objectGraph.nothing()
             }
 
@@ -843,7 +843,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         return when {
             objectGraph.isNothing(obj) -> {
-                issues.warn(null, $$"Cannot call method '$${methodName.value}' on $nothing, returning $nothing.")
+                // EP25 (David 2026-11-30): \$nothing propagates through navigation with no issue
                 objectGraph.nothing()
             }
 
@@ -863,6 +863,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
     ): TypedObject {
         return when {
+            // EP25 (David 2026-11-30): \$nothing propagates through navigation with no issue
+            objectGraph.isNothing(obj) -> objectGraph.nothing()
             obj.type.resolvedDefinition.conformsTo(StdLibDefault.List) -> when (indices.size) {
                 1 -> {
                     val idx = eval(evc, indices[0])
@@ -1026,10 +1028,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
             ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.possiblyQualifiedName.value}")
-        // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning
+        // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning.
+        // 'e as? T' gives $nothing with no warning, for a cast that is expected to fail for some values (e.g. a choice of alternatives)
         return when {
             objectGraph.isNothing(exprResult) -> exprResult
             exprResult.type.conformsTo(tgtType) -> objectGraph.cast(exprResult, tgtType)
+            expression.isSafe -> objectGraph.nothing()
             else -> {
                 issueWarn(expression, "Cannot cast a value of type '${exprResult.type.qualifiedTypeName.value}' to '${tgtType.qualifiedTypeName.value}', using value \$nothing")
                 objectGraph.nothing()

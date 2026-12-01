@@ -68,12 +68,13 @@ class test_AsmTransform_evaluationIssueLocation {
     }
 
     @Test
-    fun property_on_nothing__warning_at_transformed_node() {
-        val issues = issuesFor("  item: X() { n := \$nothing.foo }", "a bob 12")
+    fun out_of_domain_value__warning_at_transformed_node() {
+        // 'x' - 'y' is out of the domain of String '-' (EP10/EP12): a warning (a property of \$nothing is no issue, EP25)
+        val issues = issuesFor("  item: X() { n := 'x' - 'y' }", "a bob 12")
         assertEquals(1, issues.size, issues.joinToString("\n"))
         val iss = issues[0]
         assertEquals(LanguageIssueKind.WARNING, iss.kind)
-        assertTrue(iss.message.contains("in the expression 'X() { n := \$nothing.foo }'"), iss.message)
+        assertTrue(iss.message.contains("in the expression 'X() { n := 'x' - 'y' }'"), iss.message)
         assertNotNull(iss.location, iss.toString())
     }
 
