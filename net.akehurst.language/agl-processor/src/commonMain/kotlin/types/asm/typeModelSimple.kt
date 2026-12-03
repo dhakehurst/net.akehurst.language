@@ -1779,7 +1779,10 @@ class CollectionTypeSimple(
             "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
         val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
-        return "collection ${signature(context)}$targs$sups"
+        val members = this.property.filter { it.opposite.isEmpty() }.map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") } +
+                methodsAsTypesString(context)
+        val body = if (members.isEmpty()) "" else members.joinToString(prefix = " {\n    ", separator = "\n    ", postfix = "\n  }")
+        return "collection ${signature(context)}$targs$sups$body"
     }
 }
 

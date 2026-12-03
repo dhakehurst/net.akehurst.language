@@ -51,7 +51,7 @@ val typesDomain = Agl.registry.agl.types.processor!!.process(types).asm!!
 | `singleton Name` | a type with one instance |
 | `enum Name { A, B }` | an enumeration |
 | `value Name(val p: T)` | a value type with one constructor parameter |
-| `collection Name<E> : Super<E>` | a collection type, the supertypes are optional |
+| `collection Name<E> : Super<E> { properties methods }` | a collection type, the supertypes and body are optional |
 | `data Name<T> : Super { constructor(...) properties methods }` | a class with properties and methods |
 | `interface Name : Super { properties methods }` | an interface |
 | `union Name { A \| B }` | one of the listed types |
