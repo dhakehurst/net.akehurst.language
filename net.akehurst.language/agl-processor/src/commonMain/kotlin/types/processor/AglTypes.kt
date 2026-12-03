@@ -88,7 +88,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             ;
             interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
             interfaceBody = '{' property* method* '}' ;
-            // TODO (enhancement, TD6, David 3 December 2026): type parameters on unions, e.g. 'union Name<T> { A<T> | B }'
+            // TODO #71: type parameters on unions, e.g. 'union Name<T> { A<T> | B }'
             unionDefinition = 'union' name '{' alternatives '}' ;
             alternatives = [typeReference / '|']+ ;
             typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
