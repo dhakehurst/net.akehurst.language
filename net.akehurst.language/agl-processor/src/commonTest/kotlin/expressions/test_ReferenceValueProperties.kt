@@ -91,6 +91,11 @@ class test_ReferenceValueProperties {
         assertTrue(issues3.all.isEmpty(), issues3.toString())
         assertEquals(Unit, value.self)
 
+        // without '&', a property declared with the referred type: \$nothing until it is resolved (EP26)
+        val (general, issues4) = eval(f, "general")
+        assertTrue(issues4.all.isEmpty(), issues4.toString())
+        assertEquals(Unit, general.self)
+
     }
 
     @Test

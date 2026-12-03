@@ -392,9 +392,11 @@ class AsmSimpleMapping(
         constructorArgs.forEach { (k, v) ->
             // a constructor argument for a reference property is stored as a reference (as setProperty does),
             // when the referred object has a semantic identity
-            val isReference = objType.allResolvedProperty[PropertyName(k)]?.isReference ?: false
+            val declared = objType.allResolvedProperty[PropertyName(k)]
+            val isReference = declared?.isReference ?: false
             val value = when {
                 isReference && v is AsmStructure -> v.semanticQualifiedPath?.joinToString(separator = ".")?.let { AsmReferenceSimple(it, v) } ?: v
+                isReference -> referenceValueFor(v, declared?.typeInstance) ?: v
                 else -> v
             }
             obj.setProperty(PropertyValueName(k), value)
@@ -418,6 +420,22 @@ class AsmSimpleMapping(
         }
 
         else -> Mapped.NotMine
+    }
+
+    /**
+     * EP27 (David 2026-12-01): the value stored in a single-valued reference property (declared type 'declared') when 'value' is assigned to it:
+     * a copy of an assigned reference ('a.&b': the same name parts, and the referred element if resolved),
+     * or, when declared with the referred type (not a name type, e.g. 'ref id: String'), an unresolved reference with the parts of an assigned name
+     * (String or List<String>); otherwise null (stored as it is)
+     */
+    private fun referenceValueFor(value: Any?, declared: TypeInstance?): AsmReference? = when {
+        declared?.resolvedDefinitionOrNull is CollectionType -> null
+        value is AsmReference -> AsmReferenceSimple(value.reference, value.value, value.written)
+        RefValueKind.TARGET != refValueKind(declared) -> null
+        value is String -> AsmReferenceSimple(value, null)
+        value is List<*> && value.isNotEmpty() && value.all { it is String } -> @Suppress("UNCHECKED_CAST") (value as List<String>).let { AsmReferenceSimple(it, null, it) }
+        value is AsmPrimitive && value.isStdString -> AsmReferenceSimple(value.value as String, null)
+        else -> null
     }
 
     /** the declared type of property 'propertyName' of the type of 'obj' (when the caller does not give the property, e.g. through an ExternalGetter) */
@@ -455,6 +473,20 @@ class AsmSimpleMapping(
             }
 
             // a reference not yet converted (the name as written), declared with the referred type: \$nothing until it is resolved
+            is String -> when (kind) {
+                RefValueKind.TARGET -> Unit
+                else -> v
+            }
+
+            is List<*> -> when {
+                RefValueKind.TARGET == kind && v.isNotEmpty() && v.all { it is String } -> when {
+                    declared?.resolvedDefinition is CollectionType -> emptyList<Any>()
+                    else -> Unit
+                }
+
+                else -> v
+            }
+
             is AsmPrimitive -> when {
                 RefValueKind.TARGET == kind && v.isStdString -> Unit
                 else -> v.raw
@@ -487,13 +519,17 @@ class AsmSimpleMapping(
             is AsmReference -> obj.value ?: return Mapped.Handled(Unit)
             else -> return Mapped.NotMine
         }
+        val declared = property ?: target.qualifiedTypeName.let { typesDomain.findByQualifiedNameOrNull(it) }?.type()?.allResolvedProperty?.get(PropertyName(propertyName))
+        val isRef = isReference || true == declared?.isReference
+        val refValue = if (isRef) referenceValueFor(value, declared?.typeInstance) else null
         val v = when {
+            null != refValue -> refValue
             null == value -> Unit
             value is AsmValue -> value.raw
             else -> value
         }
         val v2 = when {
-            isReference && v is AsmStructure -> {
+            isRef && v is AsmStructure -> {
                 val refStr = v.semanticQualifiedPath?.joinToString(separator = ".")
                 refStr?.let { AsmReferenceSimple(refStr, v) } ?: error("Cannot create reference for ${v} it has no semanticQualifiedPath")
             }

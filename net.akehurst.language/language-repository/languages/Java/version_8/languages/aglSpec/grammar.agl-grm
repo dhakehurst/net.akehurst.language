@@ -20,7 +20,7 @@
 namespace net.akehurst.language.java8
 
 grammar Java8AglSpec {
-    skip leaf WHITESPACE = "\s+" ;
+    skip leaf WHITESPACE = "[ \t\f\r\n]+" ;
     skip leaf COMMENT_SINGLE_LINE = "//[^\r\n]*" ;
     skip leaf COMMENT_MULTI_LINE = "/\*[^*]*\*+([^*/][^*]*\*+)*/" ;
 
@@ -41,10 +41,11 @@ grammar Java8AglSpec {
     TypeDeclaration = ClassDeclaration | InterfaceDeclaration | ';' ;
 
     // --- Identifiers ---
+    // JLS 3.8: Character.isJavaIdentifierStart / isJavaIdentifierPart, approximated by Unicode categories
+    // (the identifier-ignorable control characters are not included)
     leaf IDENTIFIER = JAVA_LETTER JAVA_LETTER_OR_DIGIT* ;
-    leaf JAVA_LETTER_OR_DIGIT = JAVA_LETTER | "[0-9]" ;
-    leaf JAVA_LETTER= UNICODE_LETTER | '$' | '_' ;
-    leaf UNICODE_LETTER = "[A-Za-z]" ; //TODO: add unicode chars !
+    leaf JAVA_LETTER = "[\p{L}\p{Nl}\p{Sc}\p{Pc}]" ;
+    leaf JAVA_LETTER_OR_DIGIT = "[\p{L}\p{Nl}\p{Sc}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}]" ;
 
     // --- Literals ---
     Literal
@@ -70,20 +71,29 @@ grammar Java8AglSpec {
 
     leaf INTEGER_TYPE_SUFFIX = 'l' | 'L' ;
 
-    leaf FLOATING_POINT_LITERAL
-     = "[0-9]+" "[fdFD]"
-     | "[0-9]+[eE][+-]?[0-9]+" "[fdFD]"?
-     | "[0-9]*[.][0-9]*" "[eE][+-]?(0|[1-9])+"? "[fdFD]"?
-     ;
+    leaf FLOATING_POINT_LITERAL = DECIMAL_FLOATING_POINT_LITERAL | HEX_FLOATING_POINT_LITERAL ;
+    leaf DECIMAL_FLOATING_POINT_LITERAL
+      = DIGITS '.' DIGITS? EXPONENT? FLOAT_TYPE_SUFFIX?
+      | '.' DIGITS EXPONENT? FLOAT_TYPE_SUFFIX?
+      | DIGITS EXPONENT FLOAT_TYPE_SUFFIX?
+      | DIGITS EXPONENT? FLOAT_TYPE_SUFFIX
+      ;
+    leaf HEX_FLOATING_POINT_LITERAL = HEX_SIGNIFICAND BINARY_EXPONENT FLOAT_TYPE_SUFFIX? ;
+    leaf HEX_SIGNIFICAND = "0[xX]" HEX_DIGITS? '.' HEX_DIGITS | "0[xX]" HEX_DIGITS '.'? ;
+    leaf DIGITS = "[0-9]([0-9_]*[0-9])?" ;
+    leaf HEX_DIGITS = "[0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?" ;
+    leaf EXPONENT = "[eE][+-]?" DIGITS ;
+    leaf BINARY_EXPONENT = "[pP][+-]?" DIGITS ;
+    leaf FLOAT_TYPE_SUFFIX = "[fFdD]" ;
 
     leaf BOOLEAN_LITERAL   = 'true' | 'false' ;
-    leaf CHARACTER_LITERAL = "'" ("[^'\r\n\\\\]" | ESCAPE_SEQUENCE) "'" ;
+    leaf CHARACTER_LITERAL = "'" ("[^'\r\n\\]" | ESCAPE_SEQUENCE) "'" ;
     leaf ESCAPE_SEQUENCE
-        = '\\' "[btnfr\x27\\\\]"
+        = '\\' "[btnfr\x22\x27\\]"
         | '\\' ("[0-3]"? "[0-7]")? "[0-7]"
         | '\\' 'u'+ "[0-9a-fA-F]{4}"
         ;
-    leaf STRING_LITERAL    = "\"([^\"\\\\]|\\.)*\"" ;
+    leaf STRING_LITERAL    = '"' ("[^\x22\r\n\\]" | ESCAPE_SEQUENCE)* '"' ;
     leaf NULL_LITERAL      = 'null' ;
 
     // --- Types ---
@@ -106,7 +116,7 @@ grammar Java8AglSpec {
 
     TypeParameter = TypeParameterModifier* IDENTIFIER TypeBound? ;
     TypeParameterModifier = Annotation ;
-    TypeBound = 'extends' TypeVariable | 'extends' ClassOrInterfaceType AdditionalBound? ;
+    TypeBound = 'extends' TypeVariable | 'extends' ClassOrInterfaceType AdditionalBound* ;
     AdditionalBound = '&' InterfaceType ;
 
     TypeArguments = '<' TypeArgumentList '>' ;
@@ -146,7 +156,7 @@ grammar Java8AglSpec {
        | InterfaceDeclaration
        | ';'
        ;
-    FieldDeclaration = FieldModifier* UnannType VariableDeclaratorList ;
+    FieldDeclaration = FieldModifier* UnannType VariableDeclaratorList ';' ;
     FieldModifier = Annotation | 'public' | 'protected' | 'private' | 'static' | 'final' | 'transient' | 'volatile' ;
     VariableDeclaratorList = VariableDeclarator (',' VariableDeclarator)* ;
     VariableDeclarator = VariableDeclaratorId ('=' VariableInitializer)? ;
@@ -227,7 +237,7 @@ grammar Java8AglSpec {
       | InterfaceDeclaration
       | ';'
       ;
-    ConstantDeclaration = ConstantModifier* UnannType VariableDeclaratorList ;
+    ConstantDeclaration = ConstantModifier* UnannType VariableDeclaratorList ';' ;
     ConstantModifier = Annotation | 'public' | 'static' | 'final' ;
     InterfaceMethodDeclaration = InterfaceMethodModifier* MethodHeader MethodBody ;
     InterfaceMethodModifier =  Annotation | 'public' | 'abstract' | 'default' | 'static' | 'strictfp' ;
@@ -383,7 +393,7 @@ grammar Java8AglSpec {
     UnqualifiedClassInstanceCreationExpression
       = 'new' TypeArguments? ClassOrInterfaceTypeToInstantiate '(' ArgumentList? ')' ClassBody? ;
     ClassOrInterfaceTypeToInstantiate = Annotation* IDENTIFIER ('.' Annotation* IDENTIFIER)* TypeArgumentsOrDiamond? ;
-    TypeArgumentsOrDiamond = TypeArguments | '<>' ;
+    TypeArgumentsOrDiamond = TypeArguments | '<' '>' ;
     FieldAccess
       = Primary '.' IDENTIFIER
       | 'super' '.' IDENTIFIER

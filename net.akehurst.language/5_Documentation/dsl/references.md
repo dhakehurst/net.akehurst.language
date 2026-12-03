@@ -66,7 +66,8 @@ The supertype made for a grammar choice has the properties that all its alternat
 The whole expression is typed statically, including method calls (e.g. `filter`, `first`) and casts.
 A condition such as `x is T` or `filter({ r -> r is T })` does not change the static type, so use `(x as T).p` to reach a property of `T`.
 The special value `$previous` has the type of the elements its `forall` selects (the one `of-type`, else the element type of the collection);
-`$owner`, `$container` and `$root` have the type `Any`, so a property of them needs a cast, e.g. `($container as Member).visibility`.
+`$container` has the type of the elements that can contain the element (the types with a composite property that can hold it), or a union of them when there are several: `$container.visibility` is allowed when all of them have `visibility`, otherwise a cast is needed, e.g. `($container as? Member).visibility` (tested in `test_ReferencesSemanticAnalyser_containerType.kt`).
+`$owner` and `$root` have the type `Any`, so a property of them needs a cast, e.g. `($owner as Block).id`.
 
 Open point (RV8): `when` is written differently in the references DSL (`... when c`, `property p when { c -> ... }`),
 in expressions (`when { c -> e  else -> e }`) and in m2m (`when { }`). Whether to make these consistent is still to be decided.
