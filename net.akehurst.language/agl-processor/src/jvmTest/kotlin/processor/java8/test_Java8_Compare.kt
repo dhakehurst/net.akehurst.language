@@ -56,6 +56,7 @@ class test_Java8_Compare {
 
         var aglSpecProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/aglSpec/grammar.agl-grm", true)
         var aglModularProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/aglModular/grammar.agl-grm", true)
+        var aglOptmProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/aglOptm/grammar.agl-grm", true)
 
         var antlrSpecProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/antlrSpec/grammar.agl-grm")
         var antlrOptmProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/antlrOptm/grammar.agl-grm")
@@ -164,6 +165,13 @@ class test_Java8_Compare {
     @Timeout(60)
     fun aglModular(data: Data) {
         this.testParse(data,aglModularProcessor, true)
+    }
+
+    @ParameterizedTest(name = "{index} {0}")
+    @MethodSource("data")
+    @Timeout(60)
+    fun aglOptm(data: Data) {
+        this.testParse(data,aglOptmProcessor, true)
     }
 
     @ParameterizedTest(name = "{index} {0}")
