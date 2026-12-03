@@ -133,7 +133,7 @@ namespace net.akehurst.language.kerML
         QualifiedName: (children.filter({ y -> y == child[0] }).filter({ y -> when { y != $nothing -> (y.child[0] != $nothing) else -> false } }).map({ g -> '$::' }) + child[1].children.map({ x1 -> x1.child[0] }) + children.filter({ y -> y == child[2] })) as Any
         Import: (when {
             child[3] is MembershipImport -> MembershipImport(_identity := $path) {
-                importedMembership := child[3].importedMembership
+                importedMembership := child[3].&importedMembership
                 isRecursive := child[3].isRecursive
                 visibility := child[0]
                 isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
@@ -141,7 +141,7 @@ namespace net.akehurst.language.kerML
                 ownedRelationship := child[4].ownedRelationship
             }
             child[3] is NamespaceImport -> NamespaceImport(_identity := $path) {
-                importedNamespace := child[3].importedNamespace
+                importedNamespace := child[3].&importedNamespace
                 isRecursive := child[3].isRecursive
                 visibility := child[0]
                 isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
@@ -215,9 +215,9 @@ namespace net.akehurst.language.kerML
         Specialization: Specialization(_identity := $path) {
             declaredShortName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }
             declaredName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }
-            specific := child[2].specific
+            specific := child[2].&specific
             ownedRelatedElement := child[2].ownedRelatedElement + child[4].ownedRelatedElement + child[5].ownedRelatedElement
-            general := child[4].general
+            general := child[4].&general
             ownedRelationship := child[5].ownedRelationship
         }
         OwnedSpecialization: child[0] as Any
@@ -423,44 +423,44 @@ namespace net.akehurst.language.kerML
             declaredShortName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }
             declaredName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }
             typedFeature := child[2]
-            general := child[4].general
+            general := child[4].&general
             ownedRelatedElement := child[4].ownedRelatedElement + child[5].ownedRelatedElement
             ownedRelationship := child[5].ownedRelationship
         }
         OwnedFeatureTyping: FeatureTyping(_identity := $path) {
-            general := child[0].general
+            general := child[0].&general
             ownedRelatedElement := child[0].ownedRelatedElement
         }
         Subsetting: Subsetting(_identity := $path) {
             declaredShortName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }
             declaredName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }
-            specific := child[2].specific
+            specific := child[2].&specific
             ownedRelatedElement := child[2].ownedRelatedElement + child[4].ownedRelatedElement + child[5].ownedRelatedElement
-            general := child[4].general
+            general := child[4].&general
             ownedRelationship := child[5].ownedRelationship
         }
         OwnedSubsetting: Subsetting(_identity := $path) {
-            general := child[0].general
+            general := child[0].&general
             ownedRelatedElement := child[0].ownedRelatedElement
         }
         OwnedReferenceSubsetting: ReferenceSubsetting(_identity := $path) {
-            general := child[0].general
+            general := child[0].&general
             ownedRelatedElement := child[0].ownedRelatedElement
         }
         OwnedCrossSubsetting: CrossSubsetting(_identity := $path) {
-            general := child[0].general
+            general := child[0].&general
             ownedRelatedElement := child[0].ownedRelatedElement
         }
         Redefinition: Redefinition(_identity := $path) {
             declaredShortName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }
             declaredName := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }
-            specific := child[2].specific
+            specific := child[2].&specific
             ownedRelatedElement := child[2].ownedRelatedElement + child[4].ownedRelatedElement + child[5].ownedRelatedElement
-            general := child[4].general
+            general := child[4].&general
             ownedRelationship := child[5].ownedRelationship
         }
         OwnedRedefinition: Redefinition(_identity := $path) {
-            general := child[0].general
+            general := child[0].&general
             ownedRelatedElement := child[0].ownedRelatedElement
         }
         OwnedFeatureChain: child[0] as Any
