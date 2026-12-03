@@ -101,6 +101,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private val Map_typeName = SimpleName("Map")
     private val Type_typeName = SimpleName("Type")
     private val Property_typeName = SimpleName("Property")
+    private val Reference_typeName = SimpleName("Reference")
 
     init {
         val nsb = TypeNamespaceBuilder(QualifiedName("std"), emptyList(), this)
@@ -463,6 +464,20 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     executionTypedSuspend { self, args -> Property_getValueTypedSuspend(self, args) }
                 }
             }
+            // the value of a reference property read with '&' ('a.&b'), T is the declared type of the property
+            interface_(Reference_typeName.value, net.akehurst.language.asm.api.AsmReference::class) {
+                typeParameters("T")
+                propertyPrimitive<net.akehurst.language.asm.api.AsmReference, List<String>>(
+                    "reference", "List", false, "The parts of the name the reference was written with, e.g. ['A','B'] for 'A.B'.",
+                    accessor = { self -> self.reference }
+                ) {
+                    typeArgument("String")
+                }
+                propertyPrimitive<net.akehurst.language.asm.api.AsmReference, Any?>(
+                    "value", "T", true, "The element the reference refers to, \$nothing until it is resolved.",
+                    accessor = { self -> self.value }
+                )
+            }
         }
         nsb.build()
     }
@@ -503,6 +518,9 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
     /** reflection: the type of a value, given by '.\$type' */
     val Type by lazy { super.findOwnedInterfaceTypeNamedOrNull(Type_typeName)!! }
+
+    /** the value of a reference property read with '&' ('a.&b') */
+    val Reference by lazy { super.findOwnedInterfaceTypeNamedOrNull(Reference_typeName)!! }
 
     /** reflection: a property of a type */
     val Property by lazy { super.findOwnedInterfaceTypeNamedOrNull(Property_typeName)!! }

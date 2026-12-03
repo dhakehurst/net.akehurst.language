@@ -79,8 +79,15 @@ interface AsmPrimitive : AsmValue {
 }
 
 interface AsmReference {
-    val reference: String
+    /** the parts of the reference name, e.g. ["A","B"] for a reference written 'A.B' or as the list ["A","B"] */
+    val reference: List<String>
     val value: AsmStructure?
+
+    /** the reference as it was written in the sentence (a String or a List<String>), before it was converted to a reference */
+    val written: Any
+
+    /** the reference as a single string, the parts joined with '.' */
+    val referenceString: String get() = reference.joinToString(separator = ".")
 
     fun resolveAs(value: AsmStructure?)
 }

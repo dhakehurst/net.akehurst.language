@@ -352,9 +352,9 @@ class ReferenceResolverSimple(
                 val raw: TypedObject = when {
                     isList -> _interpreter.objectGraph.createCollection(
                         StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)),
-                        pv.reference.split(".").map { _interpreter.objectGraph.typedAs(it, StdLibDefault.String) }
+                        pv.reference.map { _interpreter.objectGraph.typedAs(it, StdLibDefault.String) }
                     )
-                    else -> _interpreter.objectGraph.typedAs(pv.reference, StdLibDefault.String)
+                    else -> _interpreter.objectGraph.typedAs(pv.referenceString, StdLibDefault.String)
                 }
                 evaluateReferring(EvaluationContext.ofSelf(raw), NavigationExpressionDefault(RootExpressionDefault.SELF, trailing)).self
             }
@@ -673,7 +673,7 @@ class ReferenceResolverSimple(
 
     /** the last part of the name an element import refers to its element by, null if it is not a reference */
     private fun importedNameOf(si: ScopeImport, impEl: AsmStructure): String? =
-        (evaluate(si.target, impEl) as? AsmReference)?.let { ref -> _lookedUpNameOf[ref]?.lastOrNull() ?: ref.reference.split(".").last() }
+        (evaluate(si.target, impEl) as? AsmReference)?.let { ref -> _lookedUpNameOf[ref]?.lastOrNull() ?: ref.reference.last() }
 
     private fun descendantScopes(s: Scope): List<Scope> = s.childScopes.values.flatMap { listOf(it) + descendantScopes(it) }
 
@@ -762,7 +762,7 @@ class ReferenceResolverSimple(
         val v = inEl?.let { evaluate(nav, it) }
         val el = when (v) {
             is AsmReference -> v.value ?: run {
-                raiseError(self, "Cannot resolve reference to ${v.reference}")
+                raiseError(self, "Cannot resolve reference to ${v.referenceString}")
                 return null
             }
 

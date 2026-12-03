@@ -145,14 +145,24 @@ The examples are tested in `agl-processor/src/commonTest/kotlin/expressions/test
 ## References
 
 A property that refers to another element (see [references](references.md)) holds a reference.
-Reading it gives the element it refers to: `l.target` is the referred element, and `l.target.id` its `id`.
+Reading it gives a value of the property's declared type, whether or not the reference is resolved yet (strong typing):
+- declared with a name type (`String`, or a collection of `String`, e.g. the types derived from a grammar): the name as written, e.g. `l.target` is `'SYS-6'`;
+- declared with the referred type (e.g. `ref target: Requirement`): the referred element, `$nothing` until the reference is resolved.
+
 Put `&` in front of the property name to get the reference itself: `l.&target` (or `&target` for a property of the current object).
-In a chain, `&` applies to the one property it is written in front of: `a.&b.c` reads `b` as a reference and then navigates to `c` of the element it refers to.
-Reading an unresolved reference without `&` gives `$nothing`; with `&` it gives the (unresolved) reference.
-A list that holds references (e.g. one created by a transform) gives the referred elements, without the unresolved ones; with `&` it gives the list of references.
+The reference is a value of the std type `Reference<T>`, with two properties:
+- `reference`: the parts of the name the reference was written with, a `List<String>`; a name written as one string is split on `.`, e.g. `'P.A'` gives `['P', 'A']`;
+- `value`: the element it refers to, `$nothing` until the reference is resolved.
+
+In a chain, `&` applies to the one property it is written in front of, and what follows reads the properties of the reference:
+`a.&b.reference.last` is the last part of the name of `b`, resolved or not; `a.&b.value.c` is `c` of the element `b` refers to.
+`a.&b.c` is an error, `c` is not a property of a reference.
+With `&`, a property declared `ref` gives a `Reference<T>`, `T` its declared type (a `List<Reference<T>>` for a collection property), even before the reference is converted.
+A list that holds references (e.g. one created by a transform) declared with the referred element type gives the referred elements, without the unresolved ones;
+declared with a name type it gives the names as written; with `&` it gives the list of references.
 
 The [references](references.md) and [format](format.md) processors work on the referring side, so they read the last property of their expressions with `&`
 (a reference is formatted as the text that refers to the element).
-The examples are tested in `agl-processor/src/commonTest/kotlin/expressions/test_ExpressionsInterpreter_asmReference.kt`.
+The examples are tested in `agl-processor/src/commonTest/kotlin/expressions/test_ExpressionsInterpreter_asmReference.kt` and `test_ReferenceValueProperties.kt`.
 
 A file can define functions: `fun name(p: Type): Type = expression`.

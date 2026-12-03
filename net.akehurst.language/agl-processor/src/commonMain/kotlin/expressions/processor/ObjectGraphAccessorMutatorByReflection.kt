@@ -22,6 +22,8 @@ import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.asm.api.AsmList
+import net.akehurst.language.asm.api.AsmPrimitive
+import net.akehurst.language.asm.simple.isStdString
 import net.akehurst.language.asm.api.AsmListSeparated
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
@@ -276,20 +278,60 @@ open class ObjectGraphAccessorMutatorByReflection(
 
     override fun getPropertyAsReference(tobj: TypedObject, propertyName: String): TypedObject {
         val obj = untyped(tobj)
-        val v = when (obj) {
-            is AsmStructure -> obj.getPropertyOrNull(PropertyValueName(propertyName))
-            is AsmReference -> obj.value?.getPropertyOrNull(PropertyValueName(propertyName))
-            else -> null
-        }
+        // a reference itself ('a.&b.&c'): its own properties, as without '&'
+        if (obj !is AsmStructure) return getProperty(tobj, propertyName)
+        val v = obj.getPropertyOrNull(PropertyValueName(propertyName))
+        val declared = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]
+        val declaredRef = true == declared?.isReference
         return when {
-            v is AsmReference -> toTypedObject(v, allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]?.typeInstance ?: StdLibDefault.AnyType)
+            v is AsmReference -> toTypedObject(v, referenceTypeFor(declared?.typeInstance))
             // a list that holds references: the references themselves
             v is AsmList && v !is AsmListSeparated && v.elements.any { it is AsmReference } -> {
-                val listType = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]?.typeInstance ?: StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
-                createCollection(listType, v.elements.map { toTypedObject(it, listType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType) })
+                val elRefType = referenceTypeFor(declared?.typeInstance?.typeArguments?.firstOrNull()?.type)
+                createCollection(StdLibDefault.List.type(listOf(elRefType.asTypeArgument)), v.elements.map { toTypedObject(it, elRefType) })
             }
+            // a name the resolver has not converted to a reference (yet)
+            null != unconvertedName(v) -> {
+                val name = unconvertedName(v)!!
+                when {
+                    // in a property declared 'ref': an unresolved reference (a List of them for a collection property)
+                    declaredRef && name is String -> toTypedObject(AsmReferenceSimple(name, null), referenceTypeFor(declared.typeInstance))
+                    declaredRef && declared.typeInstance.resolvedDefinitionOrNull is CollectionType -> {
+                        val elRefType = referenceTypeFor(declared.typeInstance.typeArguments.firstOrNull()?.type)
+                        createCollection(StdLibDefault.List.type(listOf(elRefType.asTypeArgument)), (name as List<*>).map { toTypedObject(AsmReferenceSimple(it as String, null), elRefType) })
+                    }
+
+                    declaredRef -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val parts = name as List<String>
+                        toTypedObject(AsmReferenceSimple(parts, null, parts), referenceTypeFor(declared.typeInstance))
+                    }
+                    // in a property not declared 'ref' (e.g. the types derived from a grammar): the name as written
+                    name is String -> toTypedObject(name, StdLibDefault.String)
+                    else -> toTypedObject(name, StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)))
+                }
+            }
+
             else -> getProperty(tobj, propertyName)
         }
+    }
+
+    /** a String or List<String> value (raw or as Asm values), that is a name not (yet) converted to a reference, otherwise null */
+    private fun unconvertedName(v: Any?): Any? = when {
+        v is String -> v
+        v is AsmPrimitive && v.isStdString -> v.value as String
+        v is List<*> && v.isNotEmpty() && v.all { it is String } -> v
+        v is AsmList && v !is AsmListSeparated && v.elements.isNotEmpty() && v.elements.all { (it as? AsmValue)?.isStdString == true } -> v.elements.map { (it as AsmPrimitive).value as String }
+        else -> null
+    }
+
+    /** std Reference<T>, T is 'refTo' if it is a structured or union type, otherwise Any */
+    private fun referenceTypeFor(refTo: TypeInstance?): TypeInstance {
+        val t = when (refTo?.resolvedDefinitionOrNull) {
+            is StructuredType, is UnionType -> refTo
+            else -> StdLibDefault.AnyType
+        }
+        return StdLibDefault.Reference.type(listOf(t.asTypeArgument))
     }
 
     override fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject) =

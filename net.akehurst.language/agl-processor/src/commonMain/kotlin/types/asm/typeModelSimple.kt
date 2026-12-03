@@ -75,6 +75,12 @@ internal fun Set<PropertyCharacteristic>.asTypesString(): String = listOf(
  */
 internal fun String.asTypesName(): String = this
 
+/** the methods of this type as written in the AglTypes language, e.g. 'fun startsWith(prefix: String): Boolean' (TD-Q1) */
+internal fun TypeDefinition.methodsAsTypesString(context: TypesNamespace): List<String> = this.method.map { m ->
+    val params = m.parameters.joinToString(separator = ", ") { "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}" }
+    "fun ${m.name.value.asTypesName()}($params): ${m.returnType.signature(context, 0)}"
+}
+
 /** each part as asTypesName */
 internal fun QualifiedName.asTypesName(): String = this.parts.joinToString(separator = ".") { it.value.asTypesName() }
 
@@ -1640,8 +1646,9 @@ class InterfaceTypeSimple(
         // properties for association ends are written in the association
         val props = this.property
             .filter { it.opposite.isEmpty() }
-            .joinToString(separator = "\n    ") { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") }
-        return "interface ${name.value.asTypesName()}${targs}${sups} {\n    $props\n  }"
+            .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}:${it.typeInstance.signature(context, 0)}") }
+        val body = (props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
+        return "interface ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
 
     override fun hashCode(): Int = qualifiedName.hashCode()
@@ -1724,7 +1731,7 @@ class DataTypeSimple(
         val props = this.property
             .filter { setByConstructor.contains(it).not() && it.opposite.isEmpty() }
             .map { asTypesString(it.characteristics, "${it.name.value.asTypesName()}: ${it.typeInstance.signature(context, 0)}") }
-        val body = (cons + props).joinToString(separator = "\n    ")
+        val body = (cons + props + methodsAsTypesString(context)).joinToString(separator = "\n    ")
         return "data ${name.value.asTypesName()}${targs}${sups} {\n    $body\n  }"
     }
 
@@ -1771,7 +1778,8 @@ class CollectionTypeSimple(
         } else {
             "<" + this.typeParameters.joinToString(",") { it.name.value } + ">"
         }
-        return "collection ${signature(context)}$targs"
+        val sups = if (this.supertypes.isEmpty()) "" else " : " + this.supertypes.sortedBy { it.signature(context, 0) }.joinToString { it.signature(context, 0) }
+        return "collection ${signature(context)}$targs$sups"
     }
 }
 

@@ -155,7 +155,7 @@ class FormatterOverTypedObject(
             null -> ""
             else -> when {
                 // a reference is formatted as the text that refers, not as the element it refers to (whether resolved or not)
-                self.self is AsmReference -> (self.self as AsmReference).reference
+                self.self is AsmReference -> (self.self as AsmReference).referenceString
                 self.type.isCollection && self.type.typeArguments.isNotEmpty() -> {
                     val selfRaw = self.self
                     val (coll, elType) = when {
@@ -169,7 +169,7 @@ class FormatterOverTypedObject(
                         else -> {
                             val formatRule = findRuleFor(formatSetName, elType)
                             coll.joinToString("") {
-                                if (it is AsmReference) return@joinToString it.reference
+                                if (it is AsmReference) return@joinToString it.referenceString
                                 val typedElem = self.accessor.toTypedObject(it, elType)
                                 val elemEvc = evc.childSelf(typedElem)
                                 val resStr = when (formatRule) {
@@ -531,7 +531,7 @@ class FormatterOverTypedObject(
     private fun formatTemplateElementExpressionSimple(formatSetName: PossiblyQualifiedName, evc: EvaluationContext, templateElement: TemplateElementExpressionProperty): String {
         val value = getNamedValue(evc, templateElement.propertyName)
         return when {
-            value.self is AsmReference -> (value.self as AsmReference).reference
+            value.self is AsmReference -> (value.self as AsmReference).referenceString
             value.type.isPrimitive -> objectGraph.valueOf(value).toString()
             else -> formatEvc(formatSetName, evc.childSelf(value))
         }
@@ -582,7 +582,7 @@ class FormatterOverTypedObject(
         val v = formatEvaluateExpression(formatSetName, evc, templateElement.expression)
         val value = objectGraph.valueOf(v)
         return when (value) {
-            is AsmReference -> value.reference
+            is AsmReference -> value.referenceString
             else -> value as String
         }
     }

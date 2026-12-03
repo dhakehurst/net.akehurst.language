@@ -78,15 +78,17 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             enumDefinition = 'enum' name enumLiterals? ;
             enumLiterals = '{' [IDENTIFIER / ',']+ '}' ;
             valueDefinition = 'value' name supertypes? '(' constructorParameter ')' ;
-            collectionDefinition = 'collection' name typeParameterList ;
+            collectionDefinition = 'collection' name typeParameterList supertypes? ;
             dataDefinition =
               'data' name typeParameterList? supertypes? '{'
                 constructor*
                 property*
+                method*
               '}'
             ;
             interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
-            interfaceBody = '{' property* '}' ;
+            interfaceBody = '{' property* method* '}' ;
+            // TODO #71: type parameters on unions, e.g. 'union Name<T> { A<T> | B }'
             unionDefinition = 'union' name '{' alternatives '}' ;
             alternatives = [typeReference / '|']+ ;
             typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
@@ -94,6 +96,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
             constructorParameter = characteristics name ':' typeReference ;
             property = characteristics name ':' typeReference ;
+            // a method declaration, its implementation is given by the (Kotlin) mapping of the type
+            method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+            methodParameter = name ':' typeReference ;
             typeReference = possiblyQualifiedName typeArgumentList? '?'?;
             typeArgumentList = '<' [ typeArgument / ',']* '>' ;
             typeArgument = typeArgumentName? typeReference ;
@@ -547,15 +552,16 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("enumDefinition") { lit("enum"); ref("name"); opt { ref("enumLiterals") } }
                     concatenation("enumLiterals") { lit("{"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit("}") }
                     concatenation("valueDefinition") { lit("value"); ref("name"); opt { ref("supertypes") }; lit("("); ref("constructorParameter"); lit(")") }
-                    concatenation("collectionDefinition") { lit("collection"); ref("name"); ref("typeParameterList") }
+                    concatenation("collectionDefinition") { lit("collection"); ref("name"); ref("typeParameterList"); opt { ref("supertypes") } }
                     concatenation("dataDefinition") {
                         lit("data"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; lit("{");
                         lst(0, -1) { ref("constructor") };
                         lst(0, -1) { ref("property") };
+                        lst(0, -1) { ref("method") };
                         lit("}")
                     }
                     concatenation("interfaceDefinition") { lit("interface"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; opt { ref("interfaceBody") } }
-                    concatenation("interfaceBody") { lit("{"); lst(0, -1) { ref("property") }; lit("}") }
+                    concatenation("interfaceBody") { lit("{"); lst(0, -1) { ref("property") }; lst(0, -1) { ref("method") }; lit("}") }
                     concatenation("unionDefinition") { lit("union"); ref("name"); lit("{"); ref("alternatives"); lit("}") }
                     separatedList("alternatives", 1, -1) { ref("typeReference"); lit("|") }
                     concatenation("typeParameterList") { lit("<"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit(">"); }
@@ -563,6 +569,8 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("constructor") { lit("constructor"); lit("("); spLst(0, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
                     concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
                     concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
+                    concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference") }
+                    concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference") }
                     concatenation("typeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
                     concatenation("typeArgumentList") { lit("<"); spLst(0, -1) { ref("typeArgument"); lit(",") }; lit(">") }
                     concatenation("typeArgument") { opt { ref("typeArgumentName") }; ref("typeReference") }

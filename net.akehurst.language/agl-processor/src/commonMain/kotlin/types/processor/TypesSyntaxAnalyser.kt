@@ -100,6 +100,8 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::constructor)
         super.register(this::constructorParameter)
         super.register(this::property)
+        super.register(this::method)
+        super.register(this::methodParameter)
         super.register(this::characteristics)
         super.register(this::cmp_ref)
         super.register(this::val_var)
@@ -213,13 +215,15 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // collectionDefinition = 'collection' IDENTIFIER typeParameterList ;
+    // collectionDefinition = 'collection' name typeParameterList supertypes? ;
     private fun collectionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> CollectionType {
         val name = SimpleName(children[1] as String)
         val tParams = (children[2] as List<String>).map { TypeParameterSimple(SimpleName((it))) }
+        val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
         return { namespace: TypesNamespace ->
             CollectionTypeSimple(namespace, name).also { td ->
                 tParams.forEach { td.addTypeParameter(it) }
+                supertypes.forEach { td.addSupertype(createTypeInstance(namespace, td, it)) }
                 setLocationFor(td, nodeInfo, sentence)
             }
         }
@@ -244,7 +248,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val name = SimpleName(children[1] as String)
         val tParams = children[2] as List<String>? ?: emptyList()
         val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
-        val property = children[4] as List<((InterfaceType) -> PropertyDeclaration)>? ?: emptyList()
+        val body = children[4] as Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
+        val property = body?.first ?: emptyList()
+        val methods = body?.second ?: emptyList()
         return { namespace: TypesNamespace ->
             InterfaceTypeSimple(namespace, name).also { ift ->
                 tParams.forEach { tp -> ift.addTypeParameter(TypeParameterSimple(SimpleName((tp))) )}
@@ -255,19 +261,21 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 property.forEach {
                     it.invoke(ift).also { p -> setResolvers(p.typeInstance, ift) }
                 }
+                methods.forEach { it.invoke(ift) }
             }.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
 
-    // interfaceBody = '{' property* '}' ;
-    private fun interfaceBody(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<((InterfaceType) -> PropertyDeclaration)> =
-        children[1] as List<((InterfaceType) -> PropertyDeclaration)>
+    // interfaceBody = '{' property* method* '}' ;
+    private fun interfaceBody(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>> =
+        Pair(children[1] as List<((InterfaceType) -> PropertyDeclaration)>, children[2] as List<(StructuredType) -> MethodDefinition?>)
 
     /*
      dataDefinition =
        'data' IDENTIFIER typeParameterList? supertypes? '{'
           constructor*
           property*
+          method*
        '}'
     ;*/
     private fun dataDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> DataType {
@@ -276,6 +284,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
         val constructors = children[5] as List<List<(TypeDefinition) -> ParameterDeclaration>>
         val property = children[6] as List<((DataType) -> PropertyDeclaration)>
+        val methods = children[7] as List<(StructuredType) -> MethodDefinition?>
 
         return { ns: TypesNamespace ->
             val dt = DataTypeSimple(ns, name)
@@ -292,6 +301,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 val p = it.invoke(dt)
                 setResolvers(p.typeInstance, dt)
             }
+            methods.forEach { it.invoke(dt) }
             dt.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
@@ -364,6 +374,36 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             }.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
+
+    // method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+    private fun method(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StructuredType) -> MethodDefinition? {
+        val name = MethodName(children[1] as String)
+        val params = (children[3] as List<Any>).toSeparatedList<Any, Pair<String, TypeRefInfo>, String>().items
+        val returnRef = children[6] as TypeRefInfo
+        return { owner: StructuredType ->
+            when {
+                // as TD1: an issue, not an exception; the first declaration is kept
+                null != owner.findOwnedMethodOrNull(name) -> {
+                    issues.error(locationForNode(sentence, nodeInfo.node), "Method '${name.value}' of '${owner.qualifiedName.value}' is already declared")
+                    null
+                }
+
+                else -> {
+                    val pds = params.map { (pn, pt) -> ParameterDefinitionSimple(TmParameterName(pn), pt.toTypeInstance(owner), null) }
+                    owner.appendMethodPrimitive(name, pds, returnRef.toTypeInstance(owner), "")
+                        .also { m ->
+                            pds.forEach { setResolvers(it.typeInstance, owner) }
+                            setResolvers(m.returnType, owner)
+                            setLocationFor(m, nodeInfo, sentence)
+                        }
+                }
+            }
+        }
+    }
+
+    // methodParameter = name ':' typeReference ;
+    private fun methodParameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<String, TypeRefInfo> =
+        Pair(children[0] as String, children[2] as TypeRefInfo)
 
     // characteristics = cmp_ref? val_var? str_drv? 'idn'? ;  (a fixed order, so e.g. stored and derived can't both be given)
     private fun characteristics(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Set<PropertyCharacteristic> {
