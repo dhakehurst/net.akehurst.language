@@ -55,7 +55,7 @@ class test_Java8_Compare {
     companion object {
 
         var aglSpecProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/aglSpec/grammar.agl-grm", true)
-        var aglOptmProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/aglOptm/grammar.agl-grm", true)
+        var aglModularProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/aglModular/grammar.agl-grm", true)
 
         var antlrSpecProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/antlrSpec/grammar.agl-grm")
         var antlrOptmProcessor: LanguageProcessor<Asm, SentenceContext> = createJava8Processor("/Java/version_8/languages/antlrOptm/grammar.agl-grm")
@@ -112,8 +112,9 @@ class test_Java8_Compare {
             col.add(arrayOf(Data("", "compilationUnit", "package x; @interface CAT { CAT2[] value(); }")))
             col.add(arrayOf(Data("", "compilationUnit", "public class ConstructorAccess { class Inner { private Inner() { if (x.i != 42 || x.c != 'x') { } } } }")))
             col.add(arrayOf(Data("", "block", "{ Map.@An Entry<Object,Object> x; }")))
-            col.add(arrayOf(Data("", "block", "{ (a)=(b)=1; }")))
-            col.add(arrayOf(Data("", "block", "{ (a) = (b) = 1; }")))
+            // not valid JLS SE 8 syntax (an assignment's LeftHandSide cannot be parenthesised), although javac accepts it
+            //col.add(arrayOf(Data("", "block", "{ (a)=(b)=1; }")))
+            //col.add(arrayOf(Data("", "block", "{ (a) = (b) = 1; }")))
             col.add(arrayOf(Data("", "block", "{ ls.add(\"Smalltalk rules!\"); }")))
             col.add(arrayOf(Data("", "block", "{ this.j = i; this.b = true; this.c = c; ConstructorAccess.this.i = i; }")))
             col.add(arrayOf(Data("", "expression", "args[0]")))
@@ -161,8 +162,8 @@ class test_Java8_Compare {
     @ParameterizedTest(name = "{index} {0}")
     @MethodSource("data")
     @Timeout(60)
-    fun aglOptm(data: Data) {
-        this.testParse(data,aglOptmProcessor, true)
+    fun aglModular(data: Data) {
+        this.testParse(data,aglModularProcessor, true)
     }
 
     @ParameterizedTest(name = "{index} {0}")

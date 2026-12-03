@@ -116,6 +116,30 @@ class test_TypesAsStringRoundTrip {
     }
 
     @Test
+    fun collection_supertypes() {
+        // TD5 (a): as std List<E> : Collection<E>
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                collection("Coll", listOf("E"))
+                collection("MyList", listOf("E")) { supertype("Coll") { ref("E") } }
+                collection("MyMap", listOf("K", "V")) { supertype("Coll") { ref("K") } }
+            }
+        }
+        val actual = assertRoundTrip(types)
+        assertTrue(actual.contains("collection MyList<E> : Coll<E>"), actual)
+        assertTrue(actual.contains("collection MyMap<K,V> : Coll<K>"), actual)
+
+        val res = Agl.registry.agl.types.processor!!.process("""
+            namespace test
+              collection Coll<E>
+              collection MyList<E> : Coll<E>
+        """.trimIndent())
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        val myList = assertNotNull(res.asm).findFirstDefinitionByPossiblyQualifiedNameOrNull("test.MyList".asPossiblyQualifiedName)!!
+        assertEquals(listOf("Coll"), myList.supertypes.map { it.typeName.value })
+    }
+
+    @Test
     fun methods_from_builder() {
         // TD-Q1 (a): a method is declared with its name, parameters and return type
         val types = typesDomain("Test", true) {
