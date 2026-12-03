@@ -1,0 +1,493 @@
+/**
+ * Copyright (C) 2020 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+ /*
+ * Java 8 'aglModular' variant: the language cut into grammar modules (extends / embedded),
+ * using the OnDemand scanner, to show AGL features while staying readable with acceptable performance.
+ * Ambiguity is allowed, and keywords are not reserved (a keyword may be used as an identifier).
+ * Otherwise it should accept the language of [https://docs.oracle.com/javase/specs/jls/se8/html/jls-19.html]
+ * Known difference besides keywords: unicode escapes (JLS 3.3) are only handled inside character and string literals.
+ * Other variants: aglSpec (close copy of the JLS grammar), aglOptm (fastest AGL parse).
+ */
+namespace net.akehurst.language.java8
+
+grammar Base {
+    skip leaf WHITESPACE = "[ \t\f\r\n]+" ;
+    skip leaf COMMENT_SINGLE_LINE = "//[^\r\n]*" ;
+    skip leaf COMMENT_MULTI_LINE = "/[*][^*]*[*]+([^*/][^*]*[*]+)*/" ;
+
+    // JLS 3.8: Character.isJavaIdentifierStart / isJavaIdentifierPart, approximated by Unicode categories
+    // (the identifier-ignorable control characters are not included)
+    leaf IDENTIFIER = JAVA_LETTER JAVA_LETTER_OR_DIGIT* ;
+    leaf JAVA_LETTER = "[\p{L}\p{Nl}\p{Sc}\p{Pc}]" ;
+    leaf JAVA_LETTER_OR_DIGIT = "[\p{L}\p{Nl}\p{Sc}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}]" ;
+
+    QualifiedName = [ IDENTIFIER / '.' ]+ ;
+
+}
+
+grammar Literals {
+    Literal
+      = INTEGER_LITERAL
+      | FLOATING_POINT_LITERAL
+      | BOOLEAN_LITERAL
+      | CHARACTER_LITERAL
+      | STRING_LITERAL
+      | NULL_LITERAL
+      ;
+
+    leaf INTEGER_LITERAL
+      = HEX_NUMERAL
+      | OCT_NUMERAL
+      | BINARY_NUMERAL
+      | DECIMAL_NUMERAL
+      ;
+
+    leaf DECIMAL_NUMERAL = "(0|[1-9]([0-9_]*[0-9])?)" INTEGER_TYPE_SUFFIX? ;
+    leaf HEX_NUMERAL     = "0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?" INTEGER_TYPE_SUFFIX? ;
+    leaf OCT_NUMERAL     = "0_*[0-7]([0-7_]*[0-7])?" INTEGER_TYPE_SUFFIX? ;
+    leaf BINARY_NUMERAL  = "0[bB][01]([01_]*[01])?" INTEGER_TYPE_SUFFIX? ;
+
+    leaf INTEGER_TYPE_SUFFIX = 'l' | 'L' ;
+
+    leaf FLOATING_POINT_LITERAL = DECIMAL_FLOATING_POINT_LITERAL | HEX_FLOATING_POINT_LITERAL ;
+    leaf DECIMAL_FLOATING_POINT_LITERAL
+      = DIGITS '.' DIGITS? EXPONENT? FLOAT_TYPE_SUFFIX?
+      | '.' DIGITS EXPONENT? FLOAT_TYPE_SUFFIX?
+      | DIGITS EXPONENT FLOAT_TYPE_SUFFIX?
+      | DIGITS EXPONENT? FLOAT_TYPE_SUFFIX
+      ;
+    leaf HEX_FLOATING_POINT_LITERAL = HEX_SIGNIFICAND BINARY_EXPONENT FLOAT_TYPE_SUFFIX? ;
+    leaf HEX_SIGNIFICAND = "0[xX]" HEX_DIGITS? '.' HEX_DIGITS | "0[xX]" HEX_DIGITS '.'? ;
+    leaf DIGITS = "[0-9]([0-9_]*[0-9])?" ;
+    leaf HEX_DIGITS = "[0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?" ;
+    leaf EXPONENT = "[eE][+-]?" DIGITS ;
+    leaf BINARY_EXPONENT = "[pP][+-]?" DIGITS ;
+    leaf FLOAT_TYPE_SUFFIX = "[fFdD]" ;
+
+    leaf BOOLEAN_LITERAL   = 'true' | 'false' ;
+    leaf CHARACTER_LITERAL = "'" ("[^'\r\n\\]" | ESCAPE_SEQUENCE) "'" ;
+    leaf ESCAPE_SEQUENCE
+        = '\\' "[btnfr\x22\x27\\]"
+        | '\\' ("[0-3]"? "[0-7]")? "[0-7]"
+        | '\\' 'u'+ "[0-9a-fA-F]{4}"
+        ;
+    leaf STRING_LITERAL    = '"' ("[^\x22\r\n\\]" | ESCAPE_SEQUENCE)* '"' ;
+    leaf NULL_LITERAL      = 'null' ;
+}
+
+grammar Annotations : Base, Literals {
+    Annotation = '@' QualifiedName AnnotationArgs? ;
+    AnnotationArgs = '(' (ElementValue | ElementValuePairList) ')' ;
+    ElementValuePairList = [ ElementValuePair / ',' ]* ;
+    ElementValuePair = IDENTIFIER '=' ElementValue ;
+    // overridden in expressions
+    ElementValue = Literal | ElementValueArrayInitializer | Annotation ;
+    ElementValueArrayInitializer = '{' ElementValueList ','? '}' ;
+    ElementValueList = [ ElementValue / ',' ]* ;
+}
+
+grammar Types : Annotations {
+
+    // a type without leading annotations (JLS UnannType), as used after modifiers in declarations
+    TypeReference = TypeReferenceNonArray Dims? ;
+    Dims = (Annotation* '[' ']')+ ;
+    TypeReferenceNonArray = QualifiedTypeReference | PrimitiveTypeReference ;
+
+    PrimitiveTypeReference = PRIMITIVE_TYPE_LITERAL ;
+    QualifiedTypeReference = UnannClassifierTypeReference ( '.' [ ClassifierTypeReference / '.' ]+)? ;
+    UnannClassifierTypeReference = IDENTIFIER TypeArguments? ;
+    ClassifierTypeReference = Annotation* UnannClassifierTypeReference ;
+
+    // types that may have leading annotations (JLS Type, ReferenceType, ClassType, ArrayType)
+    AnnotatedType = Annotation* TypeReference ;
+    ReferenceType = ClassType Dims? | ArrayType ;
+    ClassType = Annotation* QualifiedTypeReference ;
+    ArrayType = Annotation* TypeReferenceNonArray Dims ;
+    AdditionalBound = '&' ClassType ;
+
+    TypeArguments = '<' TypeArgumentList '>' ;
+    TypeArgumentList = [ TypeArgument / ',']+ ;
+    TypeArgument = ReferenceType | Wildcard ;
+    Wildcard = Annotation* '?' WildcardBounds? ;
+    WildcardBounds = ('extends' | 'super') ReferenceType ;
+
+    leaf PRIMITIVE_TYPE_LITERAL = NumericType | 'boolean' ;
+    leaf NumericType = IntegralType | FloatingPointType ;
+    leaf IntegralType = 'byte' | 'short' | 'int' | 'long' | 'char' ;
+    leaf FloatingPointType = 'float' | 'double' ;
+}
+
+grammar Expressions : Types {
+
+    // from Annotations
+    override ElementValue = ConditionalExpression | ElementValueArrayInitializer | Annotation ;
+
+    // The categories below are those of JLS 15 that change which sentences are valid:
+    // a lambda or an assignment cannot be an operand, an assignment needs a variable on the left,
+    // and after 'instanceof Type' only relational or lower operators may follow.
+    // Otherwise operators are flat lists; operator precedence is left to semantic analysis.
+    Expression = LambdaExpression | Assignment | ConditionalExpression ;
+
+    LambdaExpression = LambdaParameters '->' LambdaBody ;
+    LambdaParameters
+      = IDENTIFIER
+      | '(' FormalParameterList? ')'
+      | '(' InferredFormalParameterList ')'
+      ;
+    InferredFormalParameterList = [IDENTIFIER / ',']+ ;
+    // overridden in BlocksAndStatements
+    LambdaBody = Expression ;
+
+    Assignment = LeftHandSide ASSIGNMENT_OPERATOR Expression ;
+    LeftHandSide = QualifiedName | FieldAccess | ArrayAccess ;
+    leaf ASSIGNMENT_OPERATOR
+      = '>>>=' | '>>=' | '<<='
+      | '=' | '+=' | '-=' | '*=' | '/=' | '%='
+      | '&=' | '|=' | '^='
+      ;
+
+    ConditionalExpression = InfixExpression | TernaryIf ;
+    TernaryIf = InfixExpression '?' Expression ':' (ConditionalExpression | LambdaExpression) ;
+
+    InfixExpression = [ InstanceOfExpression / INFIX_OPERATOR_LOW ]+ ;
+    InstanceOfExpression = InfixExpressionHigh ('instanceof' ReferenceType)* ;
+    InfixExpressionHigh = [ UnaryExpression / INFIX_OPERATOR_HIGH ]+ ;
+    // relational and lower
+    leaf INFIX_OPERATOR_LOW = '||' | '&&' | '|' | '^' | '&' | '==' | '!=' | '<=' | '>=' | '<' | '>' ;
+    // higher than relational
+    leaf INFIX_OPERATOR_HIGH = '>>>' | '>>' | '<<' | '+' | '-' | '*' | '/' | '%' ;
+
+    UnaryExpression = PREFIX_OPERATOR UnaryExpression | UnaryExpressionNotPlusMinus ;
+    leaf PREFIX_OPERATOR = '++' | '--' | '+' | '-' ;
+    UnaryExpressionNotPlusMinus
+      = PREFIX_OPERATOR_NOT UnaryExpression
+      | PostfixExpression
+      | CastExpression
+      ;
+    leaf PREFIX_OPERATOR_NOT = '~' | '!' ;
+    PostfixExpression = PostfixOperand POSTFIX_OPERATOR* ;
+    PostfixOperand = Primary | QualifiedName ;
+    leaf POSTFIX_OPERATOR = '++' | '--' ;
+
+    CastExpression
+      = '(' Annotation* PrimitiveTypeReference ')' UnaryExpression
+      | '(' ReferenceType AdditionalBound* ')' (UnaryExpressionNotPlusMinus | LambdaExpression)
+      ;
+
+    Primary = PrimaryNoNewArray | ArrayCreationExpression ;
+    PrimaryNoNewArray
+      = Literal
+      | ClassLiteral
+      | 'this'
+      | QualifiedName '.' 'this'
+      | GroupedExpression
+      | InstanceCreation
+      | FieldAccess
+      | ArrayAccess
+      | MethodInvocation
+      | MethodReference
+      ;
+    GroupedExpression = '(' Expression ')' ;
+
+    ClassLiteral
+      = (QualifiedName | PrimitiveTypeReference) ('[' ']')* '.' 'class'
+      | 'void' '.' 'class'
+      ;
+
+    InstanceCreation = ((QualifiedName | Primary) '.')? 'new' TypeArguments? ClassOrInterfaceTypeToInstantiate ArgumentList ClassBody? ;
+    // overridden in Classes
+    ClassBody = '{' '}' ;
+    ClassOrInterfaceTypeToInstantiate = Annotation* IDENTIFIER ('.' Annotation* IDENTIFIER)* TypeArgumentsOrDiamond? ;
+    TypeArgumentsOrDiamond = TypeArguments | '<' '>' ;
+
+    FieldAccess
+      = Primary '.' IDENTIFIER
+      | 'super' '.' IDENTIFIER
+      | QualifiedName '.' 'super' '.' IDENTIFIER
+      ;
+
+    ArrayAccess = (QualifiedName | PrimaryNoNewArray) '[' Expression ']' ;
+
+    MethodInvocation
+      = IDENTIFIER ArgumentList
+      | MethodInvocationTarget '.' TypeArguments? IDENTIFIER ArgumentList
+      ;
+    MethodInvocationTarget = QualifiedName | Primary | 'super' | QualifiedName '.' 'super' ;
+    ArgumentList = '(' Arguments ')' ;
+    Arguments = [ Expression / ',' ]* ;
+
+    MethodReference
+      = MethodReferenceTarget '::' TypeArguments? IDENTIFIER
+      | ClassType '::' TypeArguments? 'new'
+      | ArrayType '::' 'new'
+      ;
+    MethodReferenceTarget = QualifiedName | ReferenceType | Primary | 'super' | QualifiedName '.' 'super' ;
+
+    ArrayCreationExpression
+      = 'new' Annotation* TypeReferenceNonArray DimExprs Dims?
+      | 'new' Annotation* TypeReferenceNonArray Dims ArrayInitializer
+      ;
+    DimExprs = DimExpr+ ;
+    DimExpr = Annotation* '[' Expression ']' ;
+
+    ArrayInitializer = '{' VariableInitializerList ','? '}' ;
+    VariableInitializerList = [ VariableInitializer / ',' ]* ;
+    VariableInitializer = Expression | ArrayInitializer ;
+
+    FormalParameterList
+      = (ReceiverParameter | FormalParameter) (',' FormalParameter)* (',' VarargsParameter)?
+      | VarargsParameter
+      ;
+    FormalParameter = VariableModifier* TypeReference VariableDeclaratorId ;
+    VarargsParameter = VariableModifier* TypeReference Annotation* '...' VariableDeclaratorId ;
+    ReceiverParameter = Annotation* TypeReference (IDENTIFIER '.')? 'this' ;
+
+    VariableModifier = Annotation | 'final' ;
+    VariableDeclaratorId = IDENTIFIER Dims? ;
+    VariableDeclaratorList = [ VariableDeclarator / ',' ]+ ;
+    VariableDeclarator = VariableDeclaratorId ('=' VariableInitializer)? ;
+
+    ConstantExpression = Expression ;
+}
+
+grammar BlocksAndStatements : Expressions {
+
+    // from Expressions
+    override LambdaBody = Expression | Block ;
+
+    Block = '{' BlockStatements '}' ;
+    BlockStatements = BlockStatement* ;
+    // overridden in classes
+    BlockStatement = LocalVariableDeclarationStatement | Statement ;
+    LocalVariableDeclarationStatement = LocalVariableDeclaration ';' ;
+    LocalVariableDeclaration = VariableModifier* TypeReference VariableDeclaratorList ;
+    Statement
+      = StatementWithoutTrailingSubstatement
+      | LabeledStatement
+      | IfThenStatement
+      | IfThenElseStatement
+      | WhileStatement
+      | ForStatement
+      ;
+    StatementNoShortIf
+      = StatementWithoutTrailingSubstatement
+      | LabeledStatementNoShortIf
+      | IfThenElseStatementNoShortIf
+      | WhileStatementNoShortIf
+      | ForStatementNoShortIf
+      ;
+    StatementWithoutTrailingSubstatement
+      = Block
+      | EmptyStatement
+      | ExpressionStatement
+      | AssertStatement
+      | SwitchStatement
+      | DoStatement
+      | BreakStatement
+      | ContinueStatement
+      | ReturnStatement
+      | SynchronizedStatement
+      | ThrowStatement
+      | TryStatement
+      ;
+    EmptyStatement = ';' ;
+    LabeledStatement = IDENTIFIER ':' Statement ;
+    LabeledStatementNoShortIf = IDENTIFIER ':' StatementNoShortIf ;
+    ExpressionStatement = StatementExpression ';' ;
+    StatementExpression
+      = Assignment
+      | PREFIX_INC_DEC UnaryExpression
+      | PostfixOperand POSTFIX_OPERATOR+
+      | MethodInvocation
+      | InstanceCreation
+      ;
+    leaf PREFIX_INC_DEC = '++' | '--' ;
+    IfThenStatement = 'if' '(' Expression ')' Statement ;
+    IfThenElseStatement = 'if' '(' Expression ')' StatementNoShortIf 'else' Statement ;
+    IfThenElseStatementNoShortIf = 'if' '(' Expression ')' StatementNoShortIf 'else' StatementNoShortIf ;
+    AssertStatement
+     = 'assert' Expression (':' Expression)? ';'
+     ;
+    SwitchStatement = 'switch' '(' Expression ')' SwitchBlock ;
+    SwitchBlock = '{' SwitchBlockStatementGroup* SwitchLabel* '}' ;
+    SwitchBlockStatementGroup = SwitchLabels BlockStatements ;
+    SwitchLabels = SwitchLabel+ ;
+    SwitchLabel
+      = 'case' ConstantExpression ':'
+      | 'case' EnumConstantName ':'
+      | 'default' ':'
+      ;
+    EnumConstantName = IDENTIFIER ;
+    WhileStatement = 'while' '(' Expression ')' Statement ;
+    WhileStatementNoShortIf = 'while' '(' Expression ')' StatementNoShortIf ;
+    DoStatement = 'do' Statement 'while' '(' Expression ')' ';' ;
+    ForStatement = BasicForStatement | EnhancedForStatement ;
+    ForStatementNoShortIf = BasicForStatementNoShortIf | EnhancedForStatementNoShortIf ;
+    BasicForStatement = 'for' '(' ForInit? ';' Expression? ';' ForUpdate? ')' Statement ;
+    BasicForStatementNoShortIf = 'for' '(' ForInit? ';' Expression? ';' ForUpdate? ')' StatementNoShortIf ;
+    ForInit = StatementExpressionList | LocalVariableDeclaration ;
+    ForUpdate = StatementExpressionList ;
+    StatementExpressionList = [StatementExpression /',' ]+ ;
+    EnhancedForStatement = 'for' '(' VariableModifier* TypeReference VariableDeclaratorId ':' Expression ')' Statement ;
+    EnhancedForStatementNoShortIf = 'for' '(' VariableModifier* TypeReference VariableDeclaratorId ':' Expression ')' StatementNoShortIf ;
+    BreakStatement = 'break' IDENTIFIER? ';' ;
+    ContinueStatement = 'continue' IDENTIFIER? ';' ;
+    ReturnStatement = 'return' Expression? ';' ;
+    ThrowStatement = 'throw' Expression ';' ;
+    SynchronizedStatement = 'synchronized' '(' Expression ')' Block ;
+    TryStatement
+      = 'try' Block Catches
+      | 'try' Block Catches? Finally
+      | TryWithResourcesStatement
+      ;
+    Catches = CatchClause CatchClause* ;
+    CatchClause = 'catch' '(' CatchFormalParameter ')' Block ;
+    CatchFormalParameter = VariableModifier* CatchType VariableDeclaratorId ;
+    CatchType = QualifiedTypeReference ('|' ClassType)* ;
+    Finally = 'finally' Block ;
+    TryWithResourcesStatement = 'try' ResourceSpecification Block Catches? Finally? ;
+    ResourceSpecification = '(' ResourceList ';'? ')' ;
+    ResourceList = Resource (';' Resource)* ;
+    Resource = VariableModifier* TypeReference VariableDeclaratorId '=' Expression ;
+}
+
+grammar Classes : BlocksAndStatements {
+
+    // from BlocksAndStatements
+    override BlockStatement = LocalVariableDeclarationStatement | ClassDeclaration | Statement ;
+    // from Expressions
+    override ClassBody = '{' ClassBodyDeclaration* '}' ;
+
+    ClassDeclaration = NormalClassDeclaration | EnumDeclaration ;
+    NormalClassDeclaration = ClassModifier* 'class' IDENTIFIER TypeParameters? Superclass? Superinterfaces? ClassBody ;
+    ClassModifier = Annotation | CLASS_MODIFIER ;
+    leaf CLASS_MODIFIER = 'public' | 'protected' | 'private' | 'abstract' | 'static' | 'final' | 'strictfp' ;
+    TypeParameters = '<' TypeParameterList '>' ;
+    TypeParameterList = [ TypeParameter / ',' ]+ ;
+    Superclass = 'extends' ClassType ;
+    Superinterfaces = 'implements' InterfaceTypeList ;
+    InterfaceTypeList = [ ClassType / ',' ]+ ;
+
+    TypeParameter = Annotation* IDENTIFIER TypeBound? ;
+    TypeBound = 'extends' ClassType AdditionalBound* ;
+
+    ClassBodyDeclaration
+       = ClassMemberDeclaration
+       | InstanceInitializer
+       | StaticInitializer
+       | ConstructorDeclaration
+       ;
+    // overridden in Interfaces
+    ClassMemberDeclaration
+       = FieldDeclaration
+       | MethodDeclaration
+       | ClassDeclaration
+       | ';'
+       ;
+    FieldDeclaration = FieldModifier* TypeReference VariableDeclaratorList ';' ;
+    FieldModifier = Annotation | FIELD_MODIFIER ;
+    leaf FIELD_MODIFIER = 'public' | 'protected' | 'private' | 'static' | 'final' | 'transient' | 'volatile' ;
+
+    MethodDeclaration = MethodModifier* MethodHeader MethodBody ;
+    MethodModifier  = Annotation | METHOD_MODIFIER ;
+    leaf METHOD_MODIFIER = 'public' | 'protected' | 'private' | 'abstract'
+      | 'static' | 'final' | 'synchronized' | 'native' | 'strictfp'
+      ;
+    MethodHeader
+      = Result MethodDeclarator Throws?
+      | TypeParameters Annotation* Result MethodDeclarator Throws?
+      ;
+    Result = TypeReference | 'void' ;
+    MethodDeclarator = IDENTIFIER '(' FormalParameterList? ')' Dims? ;
+
+    Throws = 'throws' ExceptionTypeList ;
+    ExceptionTypeList = [ ExceptionType / ',' ]+ ;
+    ExceptionType = ClassType ;
+    MethodBody = Block | ';' ;
+    InstanceInitializer = Block ;
+    StaticInitializer = 'static' Block ;
+    ConstructorDeclaration = ConstructorModifier* ConstructorDeclarator Throws? ConstructorBody ;
+    ConstructorModifier = Annotation | CONSTRUCTOR_MODIFIER ;
+    leaf CONSTRUCTOR_MODIFIER = 'public' | 'protected' | 'private' ;
+    ConstructorDeclarator = TypeParameters? SimpleTypeName '(' FormalParameterList? ')' ;
+    SimpleTypeName = IDENTIFIER ;
+    ConstructorBody = '{' ExplicitConstructorInvocation? BlockStatements? '}' ;
+    ExplicitConstructorInvocation
+      = TypeArguments? 'this' ArgumentList ';'
+      | ((QualifiedName | Primary) '.')? TypeArguments? 'super' ArgumentList ';'
+      ;
+    EnumDeclaration = ClassModifier* 'enum' IDENTIFIER Superinterfaces? EnumBody ;
+    EnumBody = '{' EnumConstantList? ','? EnumBodyDeclarations? '}' ;
+    EnumConstantList = [ EnumConstant / ',' ]+ ;
+    EnumConstant = EnumConstantModifier* IDENTIFIER ArgumentList? ClassBody? ;
+    EnumConstantModifier = Annotation ;
+    EnumBodyDeclarations = ';' ClassBodyDeclaration* ;
+}
+
+grammar Interfaces : Classes {
+    // from Classes
+    override ClassMemberDeclaration
+                = FieldDeclaration
+                | MethodDeclaration
+                | ClassDeclaration
+                | InterfaceDeclaration
+                | ';'
+                ;
+
+    InterfaceDeclaration = NormalInterfaceDeclaration | AnnotationTypeDeclaration ;
+    NormalInterfaceDeclaration = InterfaceModifier* 'interface' IDENTIFIER TypeParameters? ExtendsInterfaces? InterfaceBody ;
+    InterfaceModifier = Annotation | INTERFACE_MODIFIER ;
+    leaf INTERFACE_MODIFIER = 'public' | 'protected' | 'private' | 'abstract' | 'static' | 'strictfp' ;
+    ExtendsInterfaces = 'extends' InterfaceTypeList ;
+    InterfaceBody = '{' InterfaceMemberDeclaration* '}' ;
+    InterfaceMemberDeclaration
+      = ConstantDeclaration
+      | InterfaceMethodDeclaration
+      | ClassDeclaration
+      | InterfaceDeclaration
+      | ';'
+      ;
+    ConstantDeclaration = ConstantModifier* TypeReference VariableDeclaratorList ';' ;
+    ConstantModifier = Annotation | CONSTANT_MODIFIER ;
+    leaf CONSTANT_MODIFIER = 'public' | 'static' | 'final' ;
+    InterfaceMethodDeclaration = InterfaceMethodModifier* MethodHeader MethodBody ;
+    InterfaceMethodModifier =  Annotation | 'public' | 'abstract' | 'default' | 'static' | 'strictfp' ;
+    AnnotationTypeDeclaration = InterfaceModifier* '@' 'interface' IDENTIFIER AnnotationTypeBody ;
+    AnnotationTypeBody = '{' AnnotationTypeMemberDeclaration* '}' ;
+    AnnotationTypeMemberDeclaration
+      = AnnotationTypeElementDeclaration
+      | ConstantDeclaration
+      | ClassDeclaration
+      | InterfaceDeclaration
+      | ';'
+      ;
+    AnnotationTypeElementDeclaration = AnnotationTypeElementModifier* TypeReference IDENTIFIER '(' ')' Dims? DefaultValue? ';' ;
+    AnnotationTypeElementModifier = Annotation | ANNOTATION_MODIFIER ;
+    leaf ANNOTATION_MODIFIER = 'public' | 'abstract' ;
+    DefaultValue = 'default' ElementValue ;
+}
+
+grammar Packages : Interfaces {
+    CompilationUnit = PackageDeclaration? ImportDeclaration* TypeDeclaration* ;
+    PackageDeclaration = PackageModifier* 'package' [IDENTIFIER / '.']+ ';' ;
+    PackageModifier = Annotation ;
+    ImportDeclaration
+      = 'import' QualifiedName ( '.' '*' )? ';'
+      | 'import' 'static' QualifiedName '.' (IDENTIFIER | '*') ';'
+      ;
+    TypeDeclaration = ClassDeclaration | InterfaceDeclaration | ';' ;
+}

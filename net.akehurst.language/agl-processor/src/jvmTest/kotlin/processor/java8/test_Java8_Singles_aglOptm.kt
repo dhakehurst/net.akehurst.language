@@ -78,7 +78,7 @@ class test_Java8_Singles_aglOptm {
         // expect WIDTH ambiguity as 'true' could be a type name
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
     }
 
     @Test//(timeout = 5000)
@@ -108,7 +108,7 @@ class test_Java8_Singles_aglOptm {
         val result = p.parse(sentence, Agl.parseOptions { goalRuleName(goal) })//TODO: use build
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
     }
 
     @Test
@@ -240,7 +240,7 @@ grammar Expressions {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads) // 2 heads because of 'int'
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
     }
 
     @Test
@@ -251,7 +251,7 @@ grammar Expressions {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)  // 2 heads because of 'int'
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
     }
 
     @Test
@@ -262,7 +262,7 @@ grammar Expressions {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)  // 2 heads because of 'int'
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
     }
 
     @Test
@@ -273,7 +273,7 @@ grammar Expressions {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)  // 2 heads because of 'int'
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
     }
 
     @Test
@@ -290,9 +290,8 @@ grammar Expressions {
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null),
                     "Failed to match {<GOAL>} at: 0b01^2",
                     setOf(
-                        "<EOT>", "'['", "'?'", "'.'", "'::'", "ASSIGNMENT_OPERATOR", "POSTFIX_OPERATOR",
-                        "'||'", "'&&'", "'|'", "'^'", "'&'", "INFIX_OPERATOR_EQUALITY", "'instanceOf'",
-                        "INFIX_OPERATOR_RELATIONAL", "INFIX_OPERATOR_BIT_SHIFT", "INFIX_OPERATOR_ADDITIVE", "INFIX_OPERATOR_MULTIPLICATIVE"
+                        "<EOT>", "'.'", "'['", "'::'", "'++'", "'--'", "'>>>'", "'>>'", "'<<'", "'+'", "'-'", "'*'", "'/'", "'%'",
+                        "'instanceof'", "'||'", "'&&'", "'|'", "'^'", "'&'", "'=='", "'!='", "'<='", "'>='", "'<'", "'>'", "'?'"
                     )
                 )
             ), result.issues.errors
@@ -338,7 +337,7 @@ public class BadBinaryLiterals {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads) // 2 heads because it could be a function call at start
+        assertEquals(1, result.sppt!!.maxNumHeads)
     }
 
     @Test
@@ -425,7 +424,7 @@ public class BadBinaryLiterals {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
 
         val resultStr = result.sppt!!.asSentence
         assertEquals(sentence, resultStr)
@@ -434,7 +433,7 @@ public class BadBinaryLiterals {
     @Test
     @Timeout(60)
     fun FormalParameterList__varargsParameter() {
-        val sentence = "A... this"
+        val sentence = "A... a" // aglModular tests "A... this", which is not JLS (VariableDeclaratorId is an Identifier)
         val goal = "FormalParameterList"
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -698,7 +697,7 @@ class CharBufferSpliterator implements Spliterator.OfInt {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
 
         val resultStr = result.sppt!!.asSentence
         assertEquals(sentence, resultStr)
@@ -721,7 +720,7 @@ class A {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.errors.isEmpty(), result.issues.errors.toString())
         assertNotNull(result.sppt)
-        assertEquals(3, result.sppt!!.maxNumHeads)
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
 
         val resultStr = result.sppt!!.asSentence
         assertEquals(sentence, resultStr)
@@ -745,7 +744,7 @@ class A {
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
         assertNotNull(result.sppt)
-        assertEquals(2, result.sppt!!.maxNumHeads)
+        assertEquals(1, result.sppt!!.maxNumHeads) // aglOptm: keywords are reserved, so no keyword/identifier ambiguity
 
         val resultStr = result.sppt!!.asSentence
         assertEquals(sentence, resultStr)
@@ -758,7 +757,7 @@ class A {
         val sentence = """
             action.accept(cb.getUnchecked(i++))
         """.trimIndent()
-        val goal = "Navigations"
+        val goal = "Expression"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -794,7 +793,7 @@ class A {
         val sentence = """
             cb.getUnchecked(i++)
         """.trimIndent()
-        val goal = "Navigations"
+        val goal = "Expression"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -812,7 +811,7 @@ class A {
         val sentence = """
             cb.getUnchecked(i)
         """.trimIndent()
-        val goal = "Navigations"
+        val goal = "Expression"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -830,7 +829,7 @@ class A {
         val sentence = """
             getUnchecked(i++)
         """.trimIndent()
-        val goal = "NavigableExpression"
+        val goal = "MethodInvocation"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -848,7 +847,7 @@ class A {
         val sentence = """
             getUnchecked(i)
         """.trimIndent()
-        val goal = "NavigableExpression"
+        val goal = "MethodInvocation"
 
         val result = proc.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertTrue(result.issues.isEmpty(), result.issues.toString())
@@ -879,11 +878,12 @@ class A {
 
     @Test
     fun withNoWhitespace() {
+        // JLS 3.2 longest match: 'classclass' is one identifier, so this is not a class declaration.
         val sentence = "classclass{voidvoid(){}}"
         val result = proc.parse(sentence)
-        assertTrue(result.issues.isEmpty(), result.issues.toString())
-        assertNotNull(result.sppt)
-        assertEquals(1, result.sppt!!.maxNumHeads)
+        assertNull(result.sppt)
+        assertEquals(1, result.issues.errors.size, result.issues.toString())
+        assertEquals(0, result.issues.errors.first().location?.position) // Classic scanner: 'classclass' is one IDENTIFIER token
     }
 
     @Test
@@ -891,7 +891,7 @@ class A {
         val sentences = listOf(
             "int", "int[]", "int@An[]", "int@An[]@An[]@An[]",
             "A", "A.B.C", "A", "A.@An B.@An C",
-            "A<>", "A<?>", "A<? extends B>"
+            "A<?>", "A<? extends B>"
         )
         val goal = "TypeReference"
         for (sentence in sentences) {
@@ -958,7 +958,7 @@ class A {
 
     @Test
     fun Expression__Primary() {
-        val sentences = listOf("(A)", "A.class", "A", "int", "a", "1", "this", "super", "(1)")
+        val sentences = listOf("(A)", "A.class", "A", "a", "1", "this", "(1)") // 'int' and 'super' are not expressions in JLS; aglOptm rejects them
         val goal = "Expression"
         for (sentence in sentences) {
             println("sentence = '$sentence'")

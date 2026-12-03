@@ -40,6 +40,9 @@ import net.akehurst.language.reference.api.ReferenceExpression
 import net.akehurst.language.reference.asm.*
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.TypesNamespaceSimple
+import net.akehurst.language.types.asm.UnionTypeSimple
+import net.akehurst.language.base.api.Import
 
 class ReferencesSemanticAnalyser(
 ) : SemanticAnalyser<CrossReferenceDomain, SentenceContext> {
@@ -67,6 +70,8 @@ class ReferencesSemanticAnalyser(
     override fun clear() {
         _grammarNamespace = null
         _typesDomain = null
+        _containerTypes.clear()
+        _containerTypesNamespace = null
         _locationMap = null
         _issues.clear()
         _resolvedReferences.clear()
@@ -287,18 +292,58 @@ class ReferencesSemanticAnalyser(
      * the type errors of 'expr' (evaluated on an element of type 'selfType'), as messages (strong typing, EP20):
      * the whole expression is typed by the expression type resolver, every property and method must be one of the static type
      * (a property only some subtypes have needs a cast, e.g. '(head as Named).id'); '\$previous' has the type of the elements its 'forall' selects,
-     * the other special values have the type Any (EP24).
+     * '\$container' the union of the types that can contain an element of 'selfType' (EP29), the other special values have the type Any (EP24).
      */
     private fun missingProperties(expr: Expression?, selfType: TypeDefinition): List<String> = when (expr) {
         null -> emptyList()
         else -> {
             val ih = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            val withContainer = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(selfType))
             val specialValueTypes = when (val pt = _previousType) {
-                null -> SPECIAL_VALUE_TYPES
-                else -> SPECIAL_VALUE_TYPES + ("\$previous" to pt.type())
+                null -> withContainer
+                else -> withContainer + ("\$previous" to pt.type())
             }
             ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, ih, strict = true, specialValueTypes = specialValueTypes).typeFor(expr, selfType.type())
             ih.errors.map { "'${expr.asString()}': ${it.message.replaceFirstChar { c -> c.lowercaseChar() }}" }.distinct()
+        }
+    }
+
+    private val _containerTypes = mutableMapOf<TypeDefinition, TypeInstance>()
+    private var _containerTypesNamespace: TypesNamespace? = null
+
+    /**
+     * EP29 (David 2026-12-03): the static type of '\$container' for an element of type 'type': the types (not of std) that have a composite property
+     * whose type (or element type, or a union alternative) 'type' or one of its subtypes conforms to; one type, or a union of them; Any if there are none.
+     * A property of '\$container' is then allowed when all of them have it (EP20).
+     */
+    private fun containerTypeOf(type: TypeDefinition): TypeInstance = _containerTypes.getOrPut(type) {
+        val selfTypes = listOf(type) + allSubtypesOf(type)
+        fun expand(t: TypeInstance?): List<TypeDefinition> {
+            val d = t?.resolvedDefinitionOrNull ?: return emptyList()
+            return when (d) {
+                is CollectionType -> expand(t.typeArguments.firstOrNull()?.type)
+                is UnionType -> d.alternatives.flatMap { expand(it) }
+                else -> listOf(d)
+            }
+        }
+        val containers = _typesDomain!!.namespace
+            .filter { it.qualifiedName != StdLibDefault.qualifiedName }
+            .flatMap { it.ownedTypes }
+            .filterIsInstance<StructuredType>()
+            .filter { c ->
+                c.type().allResolvedProperty.values.any { p ->
+                    p.isReference.not() && expand(p.typeInstance).any { pt -> selfTypes.any { st -> st.conformsTo(pt) } }
+                }
+            }
+        when (containers.size) {
+            0 -> StdLibDefault.AnyType
+            1 -> containers.first().type()
+            else -> {
+                val ns = _containerTypesNamespace ?: TypesNamespaceSimple(QualifiedName("\$containerTypes"), import = listOf(Import(StdLibDefault.qualifiedName.value))).also { _containerTypesNamespace = it }
+                UnionTypeSimple(ns, SimpleName("\$Container\$" + type.qualifiedName.value.replace('.', '_'))).also { u ->
+                    containers.forEach { u.addAlternative(it.type()) }
+                }.type()
+            }
         }
     }
 

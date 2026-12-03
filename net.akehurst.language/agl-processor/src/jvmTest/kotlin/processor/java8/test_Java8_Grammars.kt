@@ -45,8 +45,8 @@ class test_Java8_Grammars {
 
     @Test
     @Timeout(60)
-    fun aglOptm() {
-        val grammarStr = this::class.java.getResource("/Java/version_8/languages/aglOptm/grammar.agl-grm").readText()
+    fun aglModular() {
+        val grammarStr = this::class.java.getResource("/Java/version_8/languages/aglModular/grammar.agl-grm").readText()
         val result = Agl.registry.agl.grammar.processor!!.process(
             sentence = grammarStr,
             options = Agl.options {
