@@ -140,6 +140,24 @@ class test_TypesAsStringRoundTrip {
     }
 
     @Test
+    fun collection_properties_and_methods() {
+        // TD11 (a): as std List<E> with 'first' and methods
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                collection("Coll", listOf("E"))
+                collection("MyList", listOf("E")) {
+                    supertype("Coll") { ref("E") }
+                    propertyOf(setOf(VAL, STR), "first", "E")
+                    methodPrimitive("get", "E") { parameter("index", "Integer") }
+                }
+            }
+        }
+        val actual = assertRoundTrip(types)
+        assertTrue(actual.contains("collection Coll<E>\n"), actual)
+        assertTrue(actual.contains("collection MyList<E> : Coll<E> {\n    val str first: E\n    fun get(index: Integer): E\n  }"), actual)
+    }
+
+    @Test
     fun methods_from_builder() {
         // TD-Q1 (a): a method is declared with its name, parameters and return type
         val types = typesDomain("Test", true) {

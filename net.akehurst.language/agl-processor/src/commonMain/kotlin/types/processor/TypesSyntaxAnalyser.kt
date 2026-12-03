@@ -215,15 +215,19 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // collectionDefinition = 'collection' name typeParameterList supertypes? ;
+    // collectionDefinition = 'collection' name typeParameterList supertypes? interfaceBody? ;
     private fun collectionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> CollectionType {
         val name = SimpleName(children[1] as String)
         val tParams = (children[2] as List<String>).map { TypeParameterSimple(SimpleName((it))) }
         val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
+        // TD11 (a): a collection has properties and methods, as an interface
+        val body = children[4] as Pair<List<((StructuredType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
         return { namespace: TypesNamespace ->
             CollectionTypeSimple(namespace, name).also { td ->
                 tParams.forEach { td.addTypeParameter(it) }
                 supertypes.forEach { td.addSupertype(createTypeInstance(namespace, td, it)) }
+                body?.first?.forEach { it.invoke(td).also { p -> setResolvers(p.typeInstance, td) } }
+                body?.second?.forEach { it.invoke(td) }
                 setLocationFor(td, nodeInfo, sentence)
             }
         }
