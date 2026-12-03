@@ -878,11 +878,13 @@ class A {
 
     @Test
     fun withNoWhitespace() {
+        // JLS 3.2 longest match: 'classclass' is one identifier, so this is not a class declaration.
+        // AGL skipRequiredBetweenTokens (default true) likewise prevents splitting it into 'class' 'class'.
         val sentence = "classclass{voidvoid(){}}"
         val result = proc.parse(sentence)
-        assertTrue(result.issues.isEmpty(), result.issues.toString())
-        assertNotNull(result.sppt)
-        assertEquals(1, result.sppt!!.maxNumHeads)
+        assertNull(result.sppt)
+        assertEquals(1, result.issues.errors.size, result.issues.toString())
+        assertEquals(5, result.issues.errors.first().location?.position)
     }
 
     @Test
