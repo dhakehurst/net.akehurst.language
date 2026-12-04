@@ -576,6 +576,13 @@ internal class ParseGraph(
     }
 
     /**
+     * Every incomplete node created in this parse (and not dropped from the index for streaming) with the state, start and
+     * next input position of [gn], whatever its runtime lookahead, including [gn]; also those no longer in the GSS.
+     */
+    fun incompleteGroupOf(gn: GrowingNodeIndex): List<GrowingNodeIndex> =
+        this._incompleteByPosition[Pair(gn.startPosition, gn.nextInputPositionAfterSkip)]?.filter { it.state == gn.state } ?: emptyList()
+
+    /**
      * Other incomplete nodes still in the GSS that cover the same input as 'gn'
      * (same start, same next input position, same number of children) but are in a different parser state.
      */

@@ -146,7 +146,7 @@ internal class ParseStreamer(
         if (lowestHead - prunedUpTo >= PRUNE_STEP) {
             prunedUpTo = lowestHead
             rp.dropCachesBefore(lowestHead)
-            graph.dropIncompleteIndexBefore(lowestHead)
+            graph.dropIncompleteIndexBefore(rp.skipRequiredKeepFrom(lowestHead)) // keep what skip-required checks still read
         }
         if (lagWarned.not()) {
             val headPos = heads.maxOf { it.nextInputPositionAfterSkip }
