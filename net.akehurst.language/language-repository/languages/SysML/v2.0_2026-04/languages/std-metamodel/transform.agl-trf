@@ -253,7 +253,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing }) + children.filter({ y -> y == child[2] and y != $nothing })
         }
         ParameterRedefinition: Redefinition(_identity := $path) {
-            redefinedFeature := child[0]
+            general := child[0]
         }
         BodyExpression: FeatureReferenceExpression(_identity := $path) {
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing })
@@ -379,14 +379,14 @@ namespace net.akehurst.language.sysML
         }
         Import: (when {
             child[3] is MembershipImport -> MembershipImport(_identity := $path) {
-                importedMembership := child[3].importedMembership
+                importedMembership := child[3].&importedMembership
                 isRecursive := child[3].isRecursive
                 visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }
                 isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
                 ownedRelationship := child[4].ownedRelationship
             }
             child[3] is NamespaceImport -> NamespaceImport(_identity := $path) {
-                importedNamespace := child[3].importedNamespace
+                importedNamespace := child[3].&importedNamespace
                 isRecursive := child[3].isRecursive
                 ownedRelatedElement := child[3].ownedRelatedElement
                 visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }
@@ -499,6 +499,7 @@ namespace net.akehurst.language.sysML
         ConnectorEnd: ReferenceUsage(_identity := $path) {
             ownedRelationship := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].children.filter({ y -> y == child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + children.filter({ y -> y == child[2] and y != $nothing })
             declaredName := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].child[0] else -> $nothing }
+            isEnd := true
         }
         OwnedCrossMultiplicityMember: OwningMembership(_identity := $path) {
             ownedRelatedElement := children.filter({ y -> y == child[0] and y != $nothing })
@@ -570,7 +571,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing })
         }
         FlowFeatureRedefinition: Redefinition(_identity := $path) {
-            redefinedFeature := child[0]
+            general := child[0]
         }
         ValuePart: Feature(_identity := $path) {
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing })
@@ -639,12 +640,12 @@ namespace net.akehurst.language.sysML
         }
         FilterPackageImport: (when {
             child[0] is MembershipImport -> MembershipImport(_identity := $path) {
-                importedMembership := child[0].importedMembership
+                importedMembership := child[0].&importedMembership
                 isRecursive := child[0].isRecursive
                 visibility := 'public'
             }
             child[0] is NamespaceImport -> NamespaceImport(_identity := $path) {
-                importedNamespace := child[0].importedNamespace
+                importedNamespace := child[0].&importedNamespace
                 isRecursive := child[0].isRecursive
                 ownedRelatedElement := child[0].ownedRelatedElement
                 visibility := 'public'
@@ -2255,12 +2256,12 @@ namespace net.akehurst.language.sysML
         }
         Expose: (when {
             child[1].child[0] is MembershipExpose -> MembershipExpose(_identity := $path) {
-                importedMembership := child[1].child[0].importedMembership
+                importedMembership := child[1].child[0].&importedMembership
                 isRecursive := child[1].child[0].isRecursive
                 ownedRelationship := child[2].ownedRelationship
             }
             child[1].child[0] is NamespaceExpose -> NamespaceExpose(_identity := $path) {
-                importedNamespace := child[1].child[0].importedNamespace
+                importedNamespace := child[1].child[0].&importedNamespace
                 isRecursive := child[1].child[0].isRecursive
                 ownedRelatedElement := child[1].child[0].ownedRelatedElement
                 ownedRelationship := child[2].ownedRelationship
@@ -2268,11 +2269,11 @@ namespace net.akehurst.language.sysML
             else -> $nothing
         }) as Any
         MembershipExpose: MembershipExpose(_identity := $path) {
-            importedMembership := child[0].importedMembership
+            importedMembership := child[0].&importedMembership
             isRecursive := child[0].isRecursive
         }
         NamespaceExpose: NamespaceExpose(_identity := $path) {
-            importedNamespace := child[0].importedNamespace
+            importedNamespace := child[0].&importedNamespace
             isRecursive := child[0].isRecursive
             ownedRelatedElement := child[0].ownedRelatedElement
         }

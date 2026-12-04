@@ -48,7 +48,7 @@ private fun String.asTypeParameterReferenceOrNewTypeInstance(namespace: TypesNam
             val tp = typeDef?.typeParameters?.firstOrNull { it.name == pqn }
             when {
                 null == tp || null == typeDef -> namespace.createTypeInstance(typeDef?.qualifiedName, pqn, typeArgs, nullable)
-                else -> TypeParameterReference(typeDef, tp.name)
+                else -> TypeParameterReference(typeDef, tp.name, nullable)
             }
         }
     }
@@ -934,7 +934,7 @@ class TypeInstanceArgBuilder(
                 val tp = context?.typeParameters?.firstOrNull { it.name == possiblyQualifiedName }
                 when {
                     null == tp -> _namespace.createTypeInstance(context?.qualifiedName, possiblyQualifiedName, _args, nullable)
-                    else -> TypeParameterReference(context, tp.name)
+                    else -> TypeParameterReference(context, tp.name, nullable)
                 }
             }
         }

@@ -241,7 +241,6 @@ class test_SysML_v2_1_2026_09_agl_references {
         return ctx
     }
 
-    @Ignore // TODO(SysML v2.1 thread): references.agl-ref of the agl variant does not meet the EP24 check yet (2026-11-30): '$container' is Any, so '$container.memberPrefix' needs a cast; waiting for David's decision on how to type it (V23)
 
     @Test
     fun process_library() {
@@ -249,14 +248,12 @@ class test_SysML_v2_1_2026_09_agl_references {
     }
 
     /** the references definition is checked when the processor first uses it; it must have no errors (they are also in every process result) */
-    @Ignore // TODO(SysML v2.1 thread): references.agl-ref of the agl variant does not meet the EP24 check yet (2026-11-30): '$container' is Any, so '$container.memberPrefix' needs a cast; waiting for David's decision on how to type it (V23)
     @Test
     fun references_definition_has_no_errors() {
         processor.crossReferenceDomain
         assertEquals(emptyList(), processor.allIssues.errors.map { it.message })
     }
 
-    @Ignore // TODO(SysML v2.1 thread): references.agl-ref of the agl variant does not meet the EP24 check yet (2026-11-30): '$container' is Any, so '$container.memberPrefix' needs a cast; waiting for David's decision on how to type it (V23)
 
     @Test
     fun references_examples() {

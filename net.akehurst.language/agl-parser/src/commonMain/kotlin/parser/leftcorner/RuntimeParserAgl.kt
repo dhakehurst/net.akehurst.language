@@ -220,7 +220,127 @@ internal class RuntimeParserAgl(
         RuntimeParserAgl(sentence, true, it, null, false, skipStateSet.userGoalRule, skipScanner, _issues)
     }
 
+    // --- skip required between tokens (grammar option skipRequiredBetweenTokens) ---
+    // A leaf t over [s,e) with no skip after it is rejected on a stack below it when a terminal x that can follow t
+    // matches longer than t at s (e.g. S = 'key' ID on "keyid": ID matches "keyid"). Which x can follow is decided on
+    // the GSS, not on the runtime lookahead (that grows with lookahead merged into the automaton by earlier parses, so
+    // the result depended on the history of the processor): for a previous N of the leaf, the union of the follow of t
+    // over every path through every node with N's (state, start, next position), whatever its runtime lookahead.
+    // That set of paths depends only on the input before s, so it is read when the leaf is grown (at e > s, when every
+    // node at s and its previous links are final), and nodes removed from the GSS before then are kept as snapshots.
+    private val skipCheckDeferred: Boolean = null != skipParser && this.stateSet.runtimeRuleSet.skipRequiredBetweenTokens
+    private val _scRemoved = hashMapOf<GrowingNodeIndex, Set<GrowingNodeIndex>>()
+    private val _scRemovedAt = hashMapOf<Int, MutableList<GrowingNodeIndex>>()
+    private val _scPending = hashSetOf<Triple<net.akehurst.language.automaton.leftcorner.ParserState, Int, Int>>()
+    private var _scPhase = 0
+    private fun scKey(n: GrowingNodeIndex) = Triple(n.state, n.startPosition, n.nextInputPositionAfterSkip)
+
+    init {
+        this.graph._gss.onRemove = { n, prev ->
+            if (skipCheckDeferred && prev.isNotEmpty()) {
+                val r = _scRemoved[n]
+                _scRemoved[n] = if (null == r) prev else r + prev
+                _scRemovedAt.getOrPut(_scPhase) { mutableListOf() }.add(n)
+            }
+        }
+    }
+
+    private fun scClear() {
+        _scFollowBelow.clear()
+        _scInProgress.clear()
+        _scMl.clear(); _scMlPos = -1
+        _scRemoved.clear()
+        _scRemovedAt.clear()
+        _scPending.clear()
+    }
+
+    /** all previous links that [node] has had while a skip-required check may still read them */
+    private fun scPreviousOf(node: GrowingNodeIndex): Set<GrowingNodeIndex> {
+        val live = this.graph.previousOf(node)
+        val removed = _scRemoved[node]
+        return if (null == removed) live else live + removed
+    }
+
+    /**
+     * true when [leaf] (no skip after it) must not grow over its previous [previous]: some terminal that can follow
+     * the leaf on a path through a node with [previous]'s (state, start, next position) matches longer than the leaf at its start.
+     */
+    private fun skipRequiredFails(leaf: GrowingNodeIndex, previous: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>): Boolean {
+        val t = leaf.state.firstRule
+        val s = leaf.startPosition
+        val len = leaf.nextInputPositionBeforeSkip - s
+        val members = this.graph.incompleteGroupOf(previous).ifEmpty { listOf(previous) }
+        val checked = hashSetOf<RuntimeRule>()
+        return members.any { m -> scFollowBelow(m, t, possibleEndOfText).any { x -> checked.add(x) && scLonger(x, s, len) } }
+    }
+
+    // matched lengths at one position, as many heads at a position check the same terminals
+    private var _scMlPos = -1
+    private val _scMl = hashMapOf<RuntimeRule, Int>()
+    private fun scLonger(x: RuntimeRule, s: Int, len: Int): Boolean {
+        if (s != _scMlPos) {
+            _scMl.clear(); _scMlPos = s
+        }
+        return _scMl.getOrPut(x) { this.graph.scanner.matchedLength(sentence, s, x) } > len
+    }
+
+    // the follow of [rule] read in [node]'s state, going down the GSS while it reaches the end of the rules there.
+    // Only asked for nodes before the current position, whose previous links are final, so it is kept for the parse.
+    private val _scFollowBelow = hashMapOf<Pair<GrowingNodeIndex, RuntimeRule>, Set<RuntimeRule>>()
+    private val _scInProgress = hashSetOf<Pair<GrowingNodeIndex, RuntimeRule>>()
+    private var _scCycle = false
+
+    private fun scFollowBelow(node: GrowingNodeIndex, rule: RuntimeRule, possibleEndOfText: Set<LookaheadSet>): Set<RuntimeRule> {
+        val key = Pair(node, rule)
+        _scFollowBelow[key]?.let { return it }
+        if (_scInProgress.add(key).not()) {
+            // a cycle of previous links (within one position): the result found from the outer call covers it
+            _scCycle = true
+            return emptySet()
+        }
+        val outer = _scInProgress.size == 1
+        if (outer) _scCycle = false
+        val res = hashSetOf<RuntimeRule>()
+        fun addEot() = possibleEndOfText.forEach { res.addAll(it.content) }
+        for (rp0 in node.state.rulePosition) {
+            val f = followInItem(rp0, rule)
+            res.addAll(f.content)
+            if (f.includesEOT) addEot()
+            if (f.includesRT) {
+                val prevs = scPreviousOf(node)
+                if (prevs.isEmpty()) addEot() else for (p in prevs) res.addAll(scFollowBelow(p, rp0.rule, possibleEndOfText))
+            }
+        }
+        _scInProgress.remove(key)
+        // a result found inside a cycle can miss what the cycle adds, so it is kept only for the outer call
+        if (_scCycle.not() || outer) _scFollowBelow[key] = res
+        return res
+    }
+
+    /**
+     * true when a terminal that can follow [t] inside the items of [head]'s state (not below it) matches longer than [t] at [s].
+     * Every node with [head]'s state has these items, so such a terminal is in the union that [skipRequiredFails] reads
+     * for every previous of the leaf: the leaf can be rejected at once, without waiting for the GSS at [s] to be final.
+     */
+    private fun skipRequiredFailsInState(head: GrowingNodeIndex, t: RuntimeRule, s: Int, len: Int): Boolean =
+        head.state.rulePosition.any { rp0 -> followInItem(rp0, t).content.any { x -> scLonger(x, s, len) } }
+
+    /** the smallest position from which the GSS index must be kept for the skip-required checks still to be done, given the lowest head at [position] */
+    internal fun skipRequiredKeepFrom(position: Int): Int = _scPending.minOfOrNull { it.second }?.coerceAtMost(position) ?: position
+
+    /** [leaf] has been grown at its end position: forget what no later skip-required check can read */
+    private fun skipRequiredDone(leaf: GrowingNodeIndex) {
+        val e = leaf.nextInputPositionAfterSkip
+        _scPending.remove(scKey(leaf))
+        _scPending.removeAll { it.third < e } // leaves dropped before they were grown
+        if (_scPending.isEmpty()) {
+            val old = _scRemovedAt.keys.filter { it < e }
+            old.forEach { ph -> _scRemovedAt.remove(ph)!!.forEach { _scRemoved.remove(it) } }
+        }
+    }
+
     fun reset() {
+        scClear()
         this._skip_cache.clear()
         this._skip_failedAt_cache.clear()
         this._lastSkipFailedAtPosition = null
@@ -357,6 +477,7 @@ internal class RuntimeParserAgl(
             val head = this.graph.peekNextHead
             if (viabilityAt >= 0 && head.nextInputPositionAfterSkip > viabilityAt) break
             this.graph.startGrowing(head)
+            _scPhase = head.nextInputPositionAfterSkip
             if (trackViability) viable(head.nextInputPositionAfterSkip)
 
             // (2026-11-22, David Q12) no 'doneEmpties' shortcut any more: dropping an empty head whose state and previous pairs were seen
@@ -448,9 +569,16 @@ internal class RuntimeParserAgl(
         var headGrownGraft = false
         val prevSet = this.graph.previousOf(head)
         val dropPrevs = mutableMapOf<GrowingNodeIndex, Boolean>()
+        val skipCheck = skipCheckDeferred && head.isLeaf && head.isEmptyMatch.not() && head.nextInputPositionBeforeSkip == head.nextInputPositionAfterSkip
+                && (graph.relaxedAt < 0 || head.nextInputPositionAfterSkip != graph.relaxedAt)
         for (previous in prevSet) {
             var prevGrownHeight = false
             var prevGrownGraft = false
+            if (skipCheck && skipRequiredFails(head, previous, possibleEndOfText)) {
+                recordFailedSkipRequired(growArgs, head, previous)
+                dropPrevs[previous] = true
+                continue
+            }
             val prevPrevSet = this.graph.previousOf(previous)
             if (prevPrevSet.isEmpty()) {
                 val (h, g) = growComplete2(head, previous, null, possibleEndOfText, growArgs)
@@ -502,6 +630,7 @@ internal class RuntimeParserAgl(
             }
         }
 
+        if (skipCheck) skipRequiredDone(head)
         return headGrownHeight || headGrownGraft
     }
 
@@ -1189,6 +1318,42 @@ internal class RuntimeParserAgl(
         }
     }
 
+
+    /**
+     * The follow of [rule] where it is expected in the closure of the single rule position [rp0];
+     * RT in the result stands for the follow of [rp0]'s rule (what is below it on the stack).
+     */
+    private fun followInItem(rp0: RulePositionRuntime, rule: RuntimeRule): LookaheadSetPart {
+        val key = Pair(rp0, rule)
+        return this.stateSet.followInItemCache[key] ?: AutomatonBuildLock.withLock {
+            this.stateSet.followInItemCache.getOrPut(key) { followInItemCalc(rp0, rule) }
+        }
+    }
+
+    private fun followInItemCalc(rp0: RulePositionRuntime, rule: RuntimeRule): LookaheadSetPart {
+        val fol = hashMapOf<RulePositionRuntime, LookaheadSetPart>()
+        val work = ArrayDeque<RulePositionRuntime>()
+        fol[rp0] = LookaheadSetPart.RT
+        work.add(rp0)
+        var result = LookaheadSetPart.EMPTY
+        while (work.isNotEmpty()) {
+            val rp = work.removeFirst()
+            val f = fol[rp]!!
+            val followOfItem = rp.next().map { n -> AutomatonBuildLock.withLock { this.stateSet.firstOf.expectedAt(n, f) } }.fold(LookaheadSetPart.EMPTY) { x, y -> x.union(y) }
+            if (rp.items.contains(rule)) result = result.union(followOfItem)
+            rp.items.filter { it.isNonTerminal }.forEach { x ->
+                x.rulePositionsAtStart.forEach { rpS ->
+                    val old = fol[rpS]
+                    val nw = old?.union(followOfItem) ?: followOfItem
+                    if (old != nw) {
+                        fol[rpS] = nw; work.add(rpS)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
     private val _bodyTerminals = hashMapOf<Pair<RulePositionRuntime, RuntimeRule>, Set<RuntimeRule>>()
 
     private fun bodyTerminals(rp: RulePositionRuntime, contextRule: RuntimeRule): Set<RuntimeRule> = _bodyTerminals.getOrPut(Pair(rp, contextRule)) { bodyTerminalsCalc(rp, contextRule) }
@@ -1341,6 +1506,7 @@ internal class RuntimeParserAgl(
             //val nextToProcess = this.graph.nextToProcess()
             val head = this.graph.peekNextHead
             this.graph.startGrowing(head)
+            _scPhase = head.nextInputPositionAfterSkip
             checkForTerminationRequest()
             // val grown = this.growNormal(nextToProcess, possibleEndOfText, growArgs)
             val grown = growHead(head, possibleEndOfText, growArgs)
@@ -1360,6 +1526,7 @@ internal class RuntimeParserAgl(
             //val nextToProcess = this.graph.nextToProcess()
             val head = this.graph.peekNextHead
             this.graph.startGrowing(head)
+            _scPhase = head.nextInputPositionAfterSkip
             checkForTerminationRequest()
             //val grown = this.growNormal(nextToProcess, possibleEndOfText, growArgs)
             val grown = growHead(head, possibleEndOfText, growArgs)
@@ -1446,7 +1613,10 @@ internal class RuntimeParserAgl(
                     }
                     val runtimeLhs = head.runtimeState.runtimeLookaheadSet
 
-                    val (skipData, skipFailed) = parseSkipIfAny(head.nextInputPositionAfterSkip, l.nextInputPosition, runtimeLhs, lh, possibleEndOfText, parseArgs)
+                    val (skipData, skipFailed0) = parseSkipIfAny(head.nextInputPositionAfterSkip, l.nextInputPosition, runtimeLhs, lh, possibleEndOfText, parseArgs)
+                    // skip required after the leaf: rejected here when the conflict is within the head's state, otherwise when the leaf is grown
+                    val skipFailed = skipFailed0 || (skipCheckDeferred && null == skipData && l.isEmptyMatch.not()
+                            && skipRequiredFailsInState(head, transition.target.firstRule, l.startPosition, l.nextInputPosition - l.startPosition))
                     if (skipFailed.not() || l.isEmptyMatch) { //TODO: check for isEmptyMatch feels like a hack!
                         val nextInputPositionAfterSkip = skipData?.root?.nextInputNoSkip ?: l.nextInputPosition
                         // allowEOTAfterSkip: accept the real end of the text, see matchedLookahead
@@ -1460,6 +1630,7 @@ internal class RuntimeParserAgl(
                             val startPosition = l.startPosition
                             val nextInputPosition = l.nextInputPosition //TODO: should just be/pass nextInputPositionAfterSkip ?
                             if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
+                            if (skipCheckDeferred && null == skipData && l.isEmptyMatch.not()) _scPending.add(Triple(transition.target, startPosition, nextInputPosition))
                             this.graph.pushToStackOf(head, transition.target, setOf(LookaheadSet.EMPTY), startPosition, nextInputPosition, skipData)
                         } else if ((trackViability || graph.relaxedAt >= 0) && relaxedWidth(head, transition, l, possibleEndOfText, parseArgs)) {
                             true
@@ -1624,30 +1795,12 @@ internal class RuntimeParserAgl(
                 setOf(lhs)
             }
 
-            //check if skip node is required - i.e. if parsing last token could overlap next token without a skip
-            // OPEN ISSUE (2026-11-04): this cannot tell 'keyid' (skip wanted between keyword and ID) from Xml '>' then
+            // whether a skip is required after the last token is not decided here but on the GSS, see skipRequiredFails.
+            // OPEN ISSUE (2026-11-04): the check cannot tell 'keyid' (skip wanted between keyword and ID) from Xml '>' then
             // CHARDATA "[^<]+" (no skip wanted); both look the same from the terminals. For now the grammar option
             // '#skipRequiredBetweenTokens: false' turns the check off per grammar. A finer, per-terminal setting may be needed.
-            var needSkip = false
-            if (this.stateSet.runtimeRuleSet.skipRequiredBetweenTokens) for (lh in skipLh) {
-                for (lhr in lh.content) {
-                    val ml = this.graph.scanner.matchedLength(sentence, lastTokenStart, lhr)
-                    when {
-                        lastTokenStart + ml > atPosition -> needSkip = true
-                        else -> Unit
-                    }
-                }
-            }
-
             val skipData = this.tryParseSkipUntilNone(skipLh, atPosition, parseArgs)
-
-            when {
-                needSkip && null == skipData -> {
-                    Pair(skipData, true)
-                }
-
-                else -> Pair(skipData, false)
-            }
+            Pair(skipData, false)
         }
     }
 
@@ -1657,6 +1810,7 @@ internal class RuntimeParserAgl(
      * (and if they are, e.g. for error messages, they are just computed again).
      */
     internal fun dropCachesBefore(position: Int) {
+        _scFollowBelow.clear()
         this._skip_cache.keys.removeAll { it.first < position }
         this._skip_failedAt_cache.keys.removeAll { it.first < position }
         when (val sc = this.graph.scanner) {
@@ -1863,6 +2017,16 @@ internal class RuntimeParserAgl(
             }
             val skipTerms = skipStateSet?.firstTerminals ?: emptySet()
             failedReasonsAdd(FailedParseExpectedSkipAfter(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, skipTerms))
+        }
+    }
+
+    private fun recordFailedSkipRequired(parseArgs: GrowArgs, leaf: GrowingNodeIndex, previous: GrowingNodeIndex) {
+        if (parseArgs.reportErrors) {
+            // the WIDTH transition from [previous] that read [leaf]
+            val pps = this.graph.previousOf(previous)
+            val trs = if (pps.isEmpty()) previous.runtimeState.transitionsGoal(stateSet.startState) else pps.flatMap { previous.runtimeState.transitionsInComplete(it.state) }
+            val tr = trs.firstOrNull { it.action == ParseAction.WIDTH && it.target == leaf.state }
+            if (null != tr) recordFailedExpectedSkipAfter(parseArgs, previous, leaf.complete, tr)
         }
     }
 

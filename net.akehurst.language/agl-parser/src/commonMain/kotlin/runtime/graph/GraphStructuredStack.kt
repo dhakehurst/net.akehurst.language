@@ -35,6 +35,9 @@ class GraphStructuredStack<E>(
 
     private val _previous = previous
 
+    /** called with its previous nodes for every node removed from the GSS; see RuntimeParserAgl skip-required check */
+    var onRemove: ((E, Set<E>) -> Unit)? = null
+
     /**
      * when (count[node]) {
      *   null -> node is not in the GSS
@@ -168,6 +171,7 @@ class GraphStructuredStack<E>(
                 // node is a head, so remove it
                 _count.remove(head)
                 val prev = _previous.remove(head)!!.toMutableSet()
+                onRemove?.invoke(head, prev)
                 prev.forEach {
                     val c = this._count[it]!!
                     this._count[it] = c - 1
@@ -233,6 +237,7 @@ class GraphStructuredStack<E>(
                 // so remove it and decrement count for each of its prevs
                 _count.remove(node)
                 val prev = _previous.remove(node)!!
+                onRemove?.invoke(node, prev)
                 prev.forEach {
                     val c = this._count[it]!!
                     this._count[it] = c - 1
