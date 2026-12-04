@@ -1,0 +1,93 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.asmTransform.processor
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.api.processor.AsmTransformString
+import net.akehurst.language.api.processor.GrammarString
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * NC6 (a): at run time a list may be typed List<Any>, 'c as List<T>' is defined when every element is a T.
+ */
+class test_AsmTransform_castCollection {
+
+    private companion object {
+        val GRAMMAR = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                qref = [reference / '::']+ ;
+                reference = NAME ;
+                leaf NAME = "[a-z]+" ;
+            }
+        """.trimIndent()
+
+        fun process(partsExpression: String, sentence: String = "a :: b") = Agl.processorFromStringSimple(
+            GrammarString(GRAMMAR),
+            transformStr = AsmTransformString(
+                """
+                #create-missing-types
+                #override-default-transform
+                namespace test
+                asm-transform Test {
+                    qref: QualifiedReference() { parts := $partsExpression }
+                    reference: Reference() { to := child[0] as String }
+                }
+                """.trimIndent()
+            )
+        ).also { assertTrue(it.issues.errors.isEmpty(), it.issues.toString()) }.processor!!.process(sentence)
+    }
+
+    @Test
+    fun all_elements_conform__cast_succeeds() {
+        val res = process("children.items as List<Reference>")
+        assertTrue(res.allIssues.errors.isEmpty() && res.allIssues.warnings.isEmpty(), res.allIssues.toString())
+        val expected = """
+            :QualifiedReference {
+              parts = [
+                :Reference {
+                  to = 'a'
+                }
+                :Reference {
+                  to = 'b'
+                }
+              ]
+            }
+        """.trimIndent()
+        assertEquals(expected, res.asm!!.asString().trim())
+    }
+
+    @Test
+    fun supertype_collection__cast_succeeds() {
+        val res = process("children.items as Collection<Reference>")
+        assertTrue(res.allIssues.errors.isEmpty() && res.allIssues.warnings.isEmpty(), res.allIssues.toString())
+    }
+
+    @Test
+    fun an_element_does_not_conform__warning_and_nothing() {
+        val res = process("children.items as List<String>")
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        val warnings = res.allIssues.warnings.map { it.message }
+        assertEquals(1, warnings.size, warnings.toString())
+        assertTrue(warnings[0].startsWith("Cannot cast a value of type 'std.List<std.Any>' to 'std.List<std.String>', using value \$nothing"), warnings[0])
+        assertTrue(res.asm!!.asString().contains("parts = \$nothing"), res.asm!!.asString())
+    }
+}
