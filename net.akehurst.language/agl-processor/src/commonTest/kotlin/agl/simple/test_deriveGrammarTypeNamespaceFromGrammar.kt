@@ -397,8 +397,9 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val baseNs = actual.findNamespaceOrNull(QualifiedName("test.Base"))!!
         val derivedNs = actual.findNamespaceOrNull(QualifiedName("test.Derived"))!!
 
-        // inherited rules (A, B, C) are not overridden in Derived, so their types are only in Base
-        assertEquals(setOf("P", "D"), derivedNs.ownedTypes.map { it.name.value }.toSet())
+        // inherited rules (A, B, C) do not reach the overridden P, so their types are only in Base;
+        // S reaches P, so Derived has its own copy of S (EP31 b)
+        assertEquals(setOf("S", "P", "D"), derivedNs.ownedTypes.map { it.name.value }.toSet())
         assertEquals(setOf("S", "P", "A", "B", "C"), baseNs.ownedTypes.map { it.name.value }.toSet())
         val b = baseNs.findOwnedTypeNamed(SimpleName("B")) as DataType
         assertEquals(listOf("c"), b.property.map { it.name.value })
@@ -444,5 +445,49 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val d = derivedNs.findOwnedTypeNamed(SimpleName("D")) as DataType
         assertEquals(listOf(derivedP), d.supertypes.map { it.resolvedDefinition })
         assertTrue(d.conformsTo(baseP))
+    }
+
+    @Test
+    fun override_choice__inherited_rule_reaching_override_is_copied() {
+        // EP31 b (David 2026-12-03): an inherited rule that reaches an overridden rule is re-derived
+        // in the extending grammar's namespace; the copy is a new type, not a subtype of the base type
+        val grammarStr = """
+            namespace test
+            grammar Base {
+                S = 'x' Q ;
+                Q = 'q' P ;
+                P = A | B ;
+                A = 'a' ;
+                B = 'b' ;
+            }
+            grammar Derived : Base {
+                override P = A | B | D ;
+                D = 'd' ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+
+        val actual = result.processor!!.typesDomain
+        val baseNs = actual.findNamespaceOrNull(QualifiedName("test.Base"))!!
+        val derivedNs = actual.findNamespaceOrNull(QualifiedName("test.Derived"))!!
+        assertEquals(setOf("S", "Q", "P", "D"), derivedNs.ownedTypes.map { it.name.value }.toSet())
+        assertEquals(setOf("S", "Q", "P", "A", "B"), baseNs.ownedTypes.map { it.name.value }.toSet())
+
+        val baseQ = baseNs.findOwnedTypeNamed(SimpleName("Q")) as DataType
+        val derivedQ = derivedNs.findOwnedTypeNamed(SimpleName("Q")) as DataType
+        val baseP = baseNs.findOwnedTypeNamed(SimpleName("P"))!!
+        val derivedP = derivedNs.findOwnedTypeNamed(SimpleName("P"))!!
+        assertEquals(baseP, baseQ.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName("p"))!!.typeInstance.resolvedDefinition)
+        assertEquals(derivedP, derivedQ.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName("p"))!!.typeInstance.resolvedDefinition)
+        val derivedS = derivedNs.findOwnedTypeNamed(SimpleName("S")) as DataType
+        assertEquals(derivedQ, derivedS.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName("q"))!!.typeInstance.resolvedDefinition)
+        assertTrue(derivedQ.supertypes.isEmpty())
+
+        // a sentence of Derived is built with the copied types
+        val sentence = result.processor!!.process("xqd", Agl.options { parse { goalRuleName("S") } })
+        assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
+        assertEquals("test.Derived.S", (sentence.asm!!.root[0] as net.akehurst.language.asm.api.AsmStructure).qualifiedTypeName.value)
     }
 }
