@@ -461,12 +461,18 @@ class TypeParameterReference(
         TODO("not implemented")
     }
 
-    override fun signature(context: TypesNamespace?, currentDepth: Int): String = "${typeParameterName.value}"
+    override fun signature(context: TypesNamespace?, currentDepth: Int): String = if (isNullable) "${typeParameterName.value}?" else typeParameterName.value
 
+    // 'E?' resolved with E = T gives T?
     override fun resolved(resolvingTypeArguments: Map<TypeParameter, TypeInstance>): TypeInstance =
         context.typeParameters.firstOrNull { it.name == typeParameterName }
             ?.let { resolvingTypeArguments[it] }
+            ?.let { if (isNullable) it.nullable() else it }
             ?: error("Cannot resolve TypeArgument named '$typeParameterName' in context of '${context.qualifiedName}'")
+
+    // there is no definition to create a type from
+    override fun notNullable(): TypeInstance = if (isNullable) TypeParameterReference(context, typeParameterName, false) else this
+    override fun nullable(): TypeInstance = if (isNullable) this else TypeParameterReference(context, typeParameterName, true)
 
     override fun possiblyQualifiedNameInContext(context: TypesNamespace): PossiblyQualifiedName = typeParameterName
 
@@ -478,15 +484,16 @@ class TypeParameterReference(
         )
     }
 
-    override fun hashCode(): Int = listOf(context, typeParameterName).hashCode()
+    override fun hashCode(): Int = listOf(context, typeParameterName, isNullable).hashCode()
     override fun equals(other: Any?): Boolean = when {
         other !is TypeParameterReference -> false
         this.context != other.context -> false
         this.typeParameterName != other.typeParameterName -> false
+        this.isNullable != other.isNullable -> false
         else -> true
     }
 
-    override fun toString(): String = "${typeParameterName.value}"
+    override fun toString(): String = signature(null, 0)
 }
 
 data class TypeArgumentSimple(

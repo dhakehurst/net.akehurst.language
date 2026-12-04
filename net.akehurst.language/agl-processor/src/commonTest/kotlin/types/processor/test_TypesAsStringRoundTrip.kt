@@ -158,6 +158,23 @@ class test_TypesAsStringRoundTrip {
     }
 
     @Test
+    fun nullable_type_parameter_from_builder() {
+        // a property or type argument whose type is a nullable type parameter keeps the '?'
+        val types = typesDomain("Test", true) {
+            namespace("test") {
+                data("Box") {
+                    typeParameters("T")
+                    propertyOf(setOf(VAR, STR), "value", "T", true)
+                    propertyOf(setOf(VAR, STR), "items", "List") { typeArgument("T", true) }
+                }
+            }
+        }
+        val actual = assertRoundTrip(types)
+        assertTrue(actual.contains("var str value: T?"), actual)
+        assertTrue(actual.contains("var str items: List<T?>"), actual)
+    }
+
+    @Test
     fun methods_from_builder() {
         // TD-Q1 (a): a method is declared with its name, parameters and return type
         val types = typesDomain("Test", true) {

@@ -54,9 +54,9 @@ class test_KerML_std_metamodel_values {
             // 'true' is a Boolean, not the String 'true'
             assertTrue(asm.contains("value = true") && !asm.contains("value = 'true'"), "LiteralBoolean value is not a Boolean ($version):\n$asm")
             // 'import A::*[@F]': a NamespaceImport of a filter package, which owns the import of 'A' and the filter
-            assertTrue(asm.contains("importedNamespace = [ 'A' ]") && asm.contains(":ElementFilterMembership") && asm.contains("type = [ 'F' ]"), "filtered import missing ($version):\n$asm")
-            // global name '$::A::B' (q58): '$::' is kept as the first name part
-            assertTrue(Regex("""\[\s*'\$::'\s+'A'\s+'B'\s*]""").containsMatchIn(asm), "global name prefix missing ($version):\n$asm")
+            assertTrue(asm.contains("importedNamespace = <unresolved> &A") && asm.contains(":ElementFilterMembership") && asm.contains("type = <unresolved> &F"), "filtered import missing ($version):\n$asm")
+            // global name '$::A::B' (q58): '$::' is kept as the first name part (an unresolved reference prints its name parts joined by '.', EP27)
+            assertTrue(asm.contains("<unresolved> &\$::.A.B"), "global name prefix missing ($version):\n$asm")
         }
     }
 
