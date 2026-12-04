@@ -79,33 +79,35 @@ private class LazyUnderBuildLock<T>(initializer: () -> T) : Lazy<T> {
 
 /**
  * A map that may be read while another thread writes to it (writes must be done under [AutomatonBuildLock]).
- * Keeps the order in which keys were first added (like [mutableMapOf]).
- * Each write copies the map, so use it for small maps that are read much more often than written.
+ * Keeps the order in which keys were first added (like [mutableMapOf]) for [keys], [values] and [entries].
+ * get/containsKey/set/remove cost O(1) (a write used to copy the whole map, which made building a large automaton quadratic);
+ * [keys], [values] and [entries] sort by insertion order, so they cost O(n log n): use them rarely (statistics, debugging).
  */
-internal class CopyOnWriteMap<K, V> {
+internal class InsertionOrderedConcurrentMap<K : Any, V : Any> {
+    private class Entry<V>(val seq: Long, val value: V)
+
+    private val _map = concurrentMutableMapOf<K, Entry<V>>()
+
     @Volatile
-    private var _map: Map<K, V> = emptyMap()
+    private var _nextSeq = 0L
 
     val size: Int get() = _map.size
-    val keys: Set<K> get() = _map.keys
-    val values: Collection<V> get() = _map.values
-    val entries: Set<Map.Entry<K, V>> get() = _map.entries
+    private val ordered: List<Map.Entry<K, Entry<V>>> get() = _map.entries.toList().sortedBy { it.value.seq }
+    val keys: Set<K> get() = ordered.mapTo(LinkedHashSet()) { it.key }
+    val values: Collection<V> get() = ordered.map { it.value.value }
+    val entries: Set<Map.Entry<K, V>> get() = ordered.associateTo(LinkedHashMap()) { it.key to it.value.value }.entries
 
-    operator fun get(key: K): V? = _map[key]
+    operator fun get(key: K): V? = _map[key]?.value
     fun containsKey(key: K): Boolean = _map.containsKey(key)
 
     operator fun set(key: K, value: V) {
-        val m = LinkedHashMap(_map)
-        m[key] = value
-        _map = m
+        // a key keeps its first position when its value is replaced (as in a LinkedHashMap)
+        val seq = _map[key]?.seq ?: _nextSeq++
+        _map[key] = Entry(seq, value)
     }
 
     fun remove(key: K) {
-        if (_map.containsKey(key)) {
-            val m = LinkedHashMap(_map)
-            m.remove(key)
-            _map = m
-        }
+        _map.remove(key)
     }
 }
 
