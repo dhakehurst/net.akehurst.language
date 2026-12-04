@@ -16,7 +16,7 @@ Where it is behind is raw speed, error recovery and community size.
    left recursion and ambiguous grammars and produces a shared packed parse tree (SPPT).
    ANTLR (ALL(*)) and Langium/Xtext (Chevrotain/ANTLR based) reject or need rewrites for some grammars;
    ANTLR only supports direct left recursion. The real peers here are Spoofax (SGLR), Iguana (GLL) and tree-sitter (GLR).
-2. **Declarative ambiguity resolution.** Preference rules, with "last choice option wins" as the default, are similar
+2. **Declarative ambiguity resolution.** Preference rules, with keywords first and then "last choice option wins" as the default, are similar
    to SDF priorities. ANTLR has only ordered alternatives and predicates.
 3. **Runtime grammars, no code generation step.** A grammar can be loaded or changed while the program runs.
    ANTLR, tree-sitter and Xtext all generate code. Only parser combinators and Spoofax's interpreted SGLR are similar.

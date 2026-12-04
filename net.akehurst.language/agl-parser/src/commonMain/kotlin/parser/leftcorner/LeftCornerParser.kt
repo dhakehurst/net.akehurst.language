@@ -250,6 +250,7 @@ class LeftCornerParser(
         val match = rp.graph.treeData.complete
 
         return if (match.root != null) {
+            rp.graph.keywordReadOut()
             if (null != streamer) {
                 streamer.finish(rp.graph.treeData)
                 ParseResultDefault(null, issues)

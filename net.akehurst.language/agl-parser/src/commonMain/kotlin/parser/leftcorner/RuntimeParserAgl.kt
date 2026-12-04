@@ -493,6 +493,8 @@ internal class RuntimeParserAgl(
                 progressSteps[head] = progStep + 1
             }
         }
+        // every head at this position has been grown (keyword tree choice, see ParseGraph.kwEndOfPosition)
+        this.graph.kwEndOfPosition()
         return steps
     }
 
@@ -1871,6 +1873,7 @@ internal class RuntimeParserAgl(
         return when {
             skipParser.graph.goals.isEmpty() -> null
             else -> {
+                skipParser.graph.keywordReadOut()
                 skipParser.graph.treeData.complete
             }
         }
@@ -1924,6 +1927,7 @@ internal class RuntimeParserAgl(
                         //val match = embeddedParser.longestMatch(seasons, maxNumHeads, true) as SPPTBranch?
                         val match = embeddedParser.graph.treeData.complete
                         if (match.root != null) {
+                            embeddedParser.graph.keywordReadOut()
                             // for expectedAt (allowEOTAfterSkip): the embedded text could also continue,
                             // keep what the embedded parser expected, at the position it expected it
                             if (parseArgs.allowEOTAfterSkip) {

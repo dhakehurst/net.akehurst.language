@@ -142,6 +142,21 @@ class TreeDataComplete2(
         this._embeddedFor.remove(node)
     }
 
+    /**
+     * Used when the tree is read out (keyword tree choice): the stored node of the same rule and span as [node]
+     * gets [alternatives] instead of what it has. When the preferred node for its rule and start is this node,
+     * it becomes [preferredInstance] (the node with the option and priorities of the chosen alternative).
+     * A preferred node of another span is left as it is.
+     */
+    fun replaceAlternatives(node: SpptDataNode, preferredInstance: SpptDataNode?, alternatives: List<Pair<OptionNum, List<SpptDataNode>>>) {
+        if (this._complete.containsKey(node).not()) return
+        val alts = mutableMapOf<OptionNum, List<SpptDataNode>>()
+        alternatives.forEach { (o, ch) -> alts[o] = ch }
+        this._complete.remove(node)
+        this._complete[preferredInstance ?: node] = alts
+        if (null != preferredInstance && this._preferred[node.preferred] == node) this._preferred[node.preferred] = preferredInstance
+    }
+
     private fun setEmbeddedChild(parent: SpptDataNode, child: SpptDataNode) {
         val completeChildren = listOf(child)
         this.setCompletedBy(parent, completeChildren, true)  //might it ever not be preferred!

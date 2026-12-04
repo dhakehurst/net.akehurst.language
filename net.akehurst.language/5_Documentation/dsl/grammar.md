@@ -81,6 +81,21 @@ b = 'x' ;
 
 `x` parses as `S { b { 'x' } }`. With `a || b` the parse tree keeps both: `S|0 { a { 'x' } }` and `S|1 { b { 'x' } }`.
 
+Before that rule, a tree that reads a keyword wins over one that reads the same text another way.
+A keyword is a literal, or a `leaf` that matches a finite set of texts (e.g. `leaf BOOL = 'true' | 'false'`),
+where it is the longest token at that place in the text and no token that starts one character before runs across its start
+(so the `.` in `0.0` and the `int` in `xint` are not keywords). Keywords need no declaration.
+
+```agl
+T = user | builtIn ;
+builtIn = 'int' | 'real' ;
+user = NAME ;
+leaf NAME = "[a-z]+" ;
+```
+
+`int` parses as `T { builtIn { 'int' } }` whatever the order of the options, and `intx` as `T { user { NAME : 'intx' } }`.
+Where the trees differ in several places, the keyword that starts first decides (a longer one first when two start at the same place).
+
 ## Preference rules
 
 A preference rule chooses between alternatives that overlap, for example operator precedence.
