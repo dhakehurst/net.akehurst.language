@@ -109,4 +109,24 @@ class test_AsmTransformSemanticAnalyser_createMissingTypesSupertypes {
         assertEquals(listOf("A", "B", "C"), definition.subtypes.map { it.typeName.value }.sorted())
         assertEquals(listOf("Definition"), (type(proc, "test.Test.C") as DataType).supertypes.map { it.typeName.value })
     }
+
+    @Test
+    fun created_type_with_other_name__supertypes_matched_by_rule() {
+        // rule C creates 'Cee' (not 'C'): it gets the supertypes of the default type of rule C (NC4)
+        val types = """
+            #override-default-types
+            namespace test.Test
+              import std
+              interface Definition { name: String }
+              data A : Definition { }
+        """.trimIndent()
+        val transform = TRANSFORM.replace("C: C() {", "C: Cee() {")
+        val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
+        assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
+        val proc = pr.processor!!
+        check(proc, "c x", "Cee")
+        assertEquals(listOf("Definition"), (type(proc, "test.Test.Cee") as DataType).supertypes.map { it.typeName.value })
+        val definition = type(proc, "test.Test.Definition") as InterfaceType
+        assertTrue(definition.subtypes.map { it.typeName.value }.contains("Cee"), definition.subtypes.toString())
+    }
 }
