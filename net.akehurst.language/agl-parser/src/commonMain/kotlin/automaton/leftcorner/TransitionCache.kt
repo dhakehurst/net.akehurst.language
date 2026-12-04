@@ -17,7 +17,7 @@
 package net.akehurst.language.automaton.leftcorner
 
 import net.akehurst.language.agl.util.Debug
-import net.akehurst.language.agl.util.CopyOnWriteMap
+import net.akehurst.language.agl.util.InsertionOrderedConcurrentMap
 import net.akehurst.language.automaton.api.ParseAction
 import net.akehurst.language.automaton.api.TransitionContext
 
@@ -123,12 +123,12 @@ class TransitionCacheLC1 : TransitionCache {
     // transitions referenced here
     //private val _transitionsByPrevious: MutableMap<ParserState, MutableList<Transition>> = mutableMapOf()
     // written under AutomatonBuildLock, read without it (by parses running in parallel), so values are never changed, only replaced
-    private val _transitionsCompleteByPrevious = CopyOnWriteMap<CompleteKey, List<Transition>>()
-    private val _transitionsIncompleteByPrevious = CopyOnWriteMap<ParserState, List<Transition>>()
+    private val _transitionsCompleteByPrevious = InsertionOrderedConcurrentMap<CompleteKey, List<Transition>>()
+    private val _transitionsIncompleteByPrevious = InsertionOrderedConcurrentMap<ParserState, List<Transition>>()
 
     // contexts whose transitions have all been added
-    private val _calculatedComplete = CopyOnWriteMap<CompleteKey, Boolean>()
-    private val _calculatedIncomplete = CopyOnWriteMap<ParserState, Boolean>()
+    private val _calculatedComplete = InsertionOrderedConcurrentMap<CompleteKey, Boolean>()
+    private val _calculatedIncomplete = InsertionOrderedConcurrentMap<ParserState, Boolean>()
 
     private val _allBuiltIncomplete get() = _transitionsIncompleteByPrevious.values.flatten()
     private val _allBuiltComplete get() = _transitionsCompleteByPrevious.values.flatten()

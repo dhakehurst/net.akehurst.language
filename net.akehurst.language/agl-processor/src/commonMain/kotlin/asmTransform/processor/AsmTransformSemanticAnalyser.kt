@@ -504,13 +504,20 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     }
 
     /**
-     * a type created by '#create-missing-types' gets the supertypes that the type with its name has in the default transform (NC2 a),
+     * a type created by '#create-missing-types' in the rule 'r: T() { ... }' gets the supertypes that,
+     * in the default transform, the type of rule 'r' has (NC4, matched by rule) and the type named 'T' has (NC2 a, matched by name),
      * e.g. the type of an alternative of a choice rule is a subtype of the type of the choice rule.
      * A supertype is the type with that qualified name in the types (e.g. an interface provided in a types string, David U20 A),
      * else it is cloned from the default transform.
      */
-    private fun addSupertypesFromDefault(t: DataType) {
-        val grmDecl = transformFromGrammar.value.typesDomain?.findFirstDefinitionByPossiblyQualifiedNameOrNull(t.qualifiedName) ?: return
+    private fun addSupertypesFromDefault(t: DataType, trs: AsmTransformRuleSet, trr: AsmTransformationRule) {
+        val byRule = transformFromGrammar.value.findNamespaceOrNull(trs.namespace.qualifiedName)?.findDefinitionOrNull(trs.name)
+            ?.rules?.get(trr.grammarRuleName)?.let { if (it.isResolved) it.resolvedType.resolvedDefinitionOrNull else null }
+        val byName = transformFromGrammar.value.typesDomain?.findFirstDefinitionByPossiblyQualifiedNameOrNull(t.qualifiedName)
+        listOfNotNull(byRule, byName).distinct().forEach { addSupertypesOf(t, it) }
+    }
+
+    private fun addSupertypesOf(t: DataType, grmDecl: TypeDefinition) {
         grmDecl.supertypes.forEach { st ->
             val stDecl = st.resolvedDefinitionOrNull ?: return@forEach
             cloneSupertypesFromDefault(stDecl)
@@ -647,7 +654,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues)
                             val isNew = null == gtns.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
-                            if (isNew) addSupertypesFromDefault(t)
+                            if (isNew) addSupertypesFromDefault(t, trs, trr)
 
                             val params = expr.constructorArguments.map { ass ->
                                 val pName = TmParameterName(ass.variable.name)
