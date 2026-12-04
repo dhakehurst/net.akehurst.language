@@ -91,6 +91,9 @@ class ParserStateSet(
 
     internal val firstOf = FirstOf()
 
+    /** RuntimeParserAgl.followInItem results; they depend only on the grammar (rule positions and FIRST), so are shared by every parse */
+    internal val followInItemCache = net.akehurst.language.agl.util.concurrentMutableMapOf<Pair<RulePositionRuntime, net.akehurst.language.agl.runtime.structure.RuntimeRule>, LookaheadSetPart>()
+
     /*
     internal val firstTerminals by lazyMutableMapNotNull<RulePosition, List<RuntimeRule>> { rp ->
         when (rp.runtimeRule.kind) {
