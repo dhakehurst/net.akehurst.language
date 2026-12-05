@@ -18,4 +18,7 @@ The mapping choices are those of `../std-metamodel` (see its README). Difference
   (the standard grammar nests a filter package for each filter; the BNF allows both);
 - SysML prefix metadata (`#M`) is a list in `ownedRelatedElement` (the standard grammar sets a single value, the BNF uses `=`).
 
+The agl grammar reads `a.b.c` as one `FeatureChainExpression` with the chain `b.c`; the transform nests it as the standard grammar does:
+`FeatureChainExpression(FeatureChainExpression(a, b), c)`.
+
 There are no references for these types yet.
