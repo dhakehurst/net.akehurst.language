@@ -89,7 +89,7 @@ Expressions are written in the [expressions](expressions.md) language. Their spe
 | `$container` | the object that contains `$self` in the ASM (`$nothing` for the root) |
 | `$owner` | the object that owns the scope `$self` is in (the namespace owner, not the ASM container) |
 | `$root` | the root object of the sentence of `$self`; `from $root` is the root scope |
-| `$previous` | in a `forall`, the element before this one (`from $previous.p`: the members of what `p` of the previous element refers to) |
+| `$previous` | in a `forall`, the element before this one (`from $previous.p`: the members of what `p` of the previous element refers to). In the `when` conditions inside a `forall` it is `$nothing` for the first element, so the first element can be treated differently, e.g. `property id when { $previous == $nothing -> refers-to F from $owner.$owner  else -> refers-to F from $previous.id }` (see `test_ReferenceResolverSimple_previousInWhen`) |
 
 `.$container` and `.$owner` are also properties of every object, e.g. `$owner.$owner`.
 
