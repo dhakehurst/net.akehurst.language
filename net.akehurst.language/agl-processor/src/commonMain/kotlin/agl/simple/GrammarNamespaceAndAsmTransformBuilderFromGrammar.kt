@@ -329,6 +329,7 @@ internal class Grammar2TransformRuleSet(
      * or an inherited rule that uses a rule overridden here (EP30/EP31 b); otherwise the grammar that defines the rule,
      * or an extended grammar that already derived it again with the same resolution of the rules it uses
      */
+    // TODO #73: copies of the same rule in several extending grammars cannot share declarations (references, is/as)
     internal fun ownerFor(rule: GrammarRule): Grammar2TransformRuleSet = when {
         rule.grammar.qualifiedName == this.grammar.qualifiedName -> this
         _retypedInherited.any { it === rule } -> this
