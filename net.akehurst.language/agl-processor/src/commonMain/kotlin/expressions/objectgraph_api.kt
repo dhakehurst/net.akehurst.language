@@ -152,6 +152,9 @@ interface ObjectGraphAccessorMutatorCommon {
     var typesDomain: TypesDomain
     val createdStructuresByType: Map<TypeInstance, List<Any>>
 
+    /** forget the structures recorded in [createdStructuresByType], e.g. at the start of a new syntax analysis, so they do not accumulate over all the sentences processed */
+    fun clearCreatedStructures() {}
+
     fun typeFor(obj: Any?, ifNotFound: TypeInstance): TypeInstance
     fun toTypedObject(obj: Any?, ifNotFound: TypeInstance): TypedObject
     fun untyped(typedObj: TypedObject): Any

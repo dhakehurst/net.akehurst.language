@@ -178,6 +178,10 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
     override val createdStructuresByType = mutableMapOf<TypeInstance, List<StructureType>>()
 
+    override fun clearCreatedStructures() {
+        createdStructuresByType.clear()
+    }
+
     fun issueError(obj: Any?, message: String) {
         val loc = obj?.let { locationMap[obj] }
         issues.error(loc, message)
