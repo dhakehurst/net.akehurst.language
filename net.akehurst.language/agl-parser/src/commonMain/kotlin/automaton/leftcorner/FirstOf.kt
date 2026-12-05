@@ -133,7 +133,7 @@ internal class FirstOf(
                                         this._readEmbedded = true
                                         val embSS = rhs.embeddedRuntimeRuleSet.fetchStateSetFor(rhs.embeddedStartRule.tag, AutomatonKind.LOOKAHEAD_1)
                                         val f = embSS.firstOf.firstOfNotEmpty(
-                                            rhs.embeddedStartRule,
+                                            embSS.canonicalUserGoalRule,
                                             doneRp,
                                             hashMapOf()
                                         )

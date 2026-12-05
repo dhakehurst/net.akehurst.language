@@ -206,7 +206,7 @@ class LeftCornerParser(
         var seasons = 1
         var maxNumHeads = 0
         val streamListener = options.streamListener
-        val streamer = streamListener?.let { ParseStreamer(it, sentence, issues, options.streamLagWarningLimit) }
+        val streamer = streamListener?.let { ParseStreamer(it, sentence, issues, options.streamLagWarningLimit, this.runtimeRuleSet) }
         if (null != streamer) {
             rp.graph.onAmbiguity = { existing, newChildren -> streamer.ambiguity(existing, newChildren) }
             streamer.start(rp.graph)
@@ -255,7 +255,9 @@ class LeftCornerParser(
                 streamer.finish(rp.graph.treeData)
                 ParseResultDefault(null, issues)
             } else {
-                val sppt = SPPTFromTreeData(match, sentence, seasons, maxNumHeads)
+                // a parse over shared (canonical) rules gives its tree with the rule set's own rules (SX3)
+                val td = if (FamilyTreeMapper.needsMapping(this.runtimeRuleSet)) FamilyTreeMapper.map(match, this.runtimeRuleSet) else match
+                val sppt = SPPTFromTreeData(td, sentence, seasons, maxNumHeads)
                 ParseResultDefault(sppt, issues)
             }
         } else {
@@ -543,7 +545,7 @@ class LeftCornerParser(
         }
         // if the text parsed is a complete sentence, then end-of-text is a valid next 'terminal'
         val eotSpines: Set<RuntimeSpine> = when {
-            rp.graph.goals.isNotEmpty() && rp.graph.goalMatchedAll -> setOf(RuntimeSpineEndOfText(rp.stateSet.finishRulePosition, usedPosition))
+            rp.graph.goals.isNotEmpty() && rp.graph.goalMatchedAll -> setOf(ownSpine(RuntimeSpineEndOfText(rp.stateSet.finishRulePosition, usedPosition), rp.stateSet.runtimeRuleSet))
             else -> emptySet()
         }
         return eotSpines + if (rp.failedReasons.isEmpty()) {
@@ -556,18 +558,29 @@ class LeftCornerParser(
                 l.addAll(it.value)
                 map[it.key] = l
             }
+            // each reason with the rule set of the parse that gave it (an embedded failure: the embedded rule set)
             val validFailReasons = map[map.keys.max()]?.flatMap {
                 when (it) {
-                    is FailedParseReasonEmbedded -> it.embededFailedParseReasons.filter { it.skipFailure.not() && it.failedAtPosition == usedPosition }
+                    is FailedParseReasonEmbedded -> {
+                        val embeddedRuleSet = (it.transition.target.runtimeRules.first().rhs as RuntimeRuleRhsEmbedded).embeddedRuntimeRuleSet
+                        it.embededFailedParseReasons.filter { it.skipFailure.not() && it.failedAtPosition == usedPosition }.map { Pair(it, embeddedRuleSet) }
+                    }
+
                     else -> when {
-                        it.skipFailure.not() && it.failedAtPosition == usedPosition -> listOf(it)
+                        it.skipFailure.not() && it.failedAtPosition == usedPosition -> listOf(Pair(it, rp.stateSet.runtimeRuleSet))
                         else -> emptyList()
                     }
                 }
             } ?: emptyList()
             // parse might fail BEFORE the requested 'position' - so filter to get {} if it does
-            validFailReasons.map { it.spine }.toSet()
+            validFailReasons.map { (r, rs) -> ownSpine(r.spine, rs) }.toSet()
         }
+    }
+
+    /** a spine of a parse of [ruleSet] over shared (canonical) rules is given with the rule set's own rules (SX3) */
+    private fun ownSpine(spine: RuntimeSpine, ruleSet: RuntimeRuleSet): RuntimeSpine = when (val fam = ruleSet.family) {
+        null -> spine
+        else -> RuntimeSpineOwn(spine, fam)
     }
 
     override fun expectedTerminalsAt(sentenceText: String, position: Int, options: ParseOptions): Set<Rule> {

@@ -39,7 +39,9 @@ class ParserStateSet(
     val automatonKind: AutomatonKind,
     preBuilt: Boolean,
     /** the states, transitions and lookahead sets; shared by every goal rule of the rule set (Lemma 'Locality of the automaton') */
-    val core: AutomatonCore = AutomatonCore(number, runtimeRuleSet, isSkip, automatonKind)
+    val core: AutomatonCore = AutomatonCore(number, runtimeRuleSet, isSkip, automatonKind),
+    /** the goal rule as a rule of the core's rule set; differs from [userGoalRule] when the rule set shares a canonical rule set with others */
+    val canonicalUserGoalRule: RuntimeRule = userGoalRule
 ) : Automaton, LookaheadSetFactory {
 
     init {
@@ -52,7 +54,7 @@ class ParserStateSet(
     var preBuilt = preBuilt; private set
     internal val buildCache: BuildCache get() = core.buildCache
 
-    val usedRules: Set<RuntimeRule> by lazyUnderBuildLock { this.runtimeRuleSet.calcUsedRules(this.startState.runtimeRules.first()) }
+    val usedRules: Set<RuntimeRule> by lazyUnderBuildLock { this.core.runtimeRuleSet.calcUsedRules(this.startState.runtimeRules.first()) }
     val usedTerminalRules: Set<RuntimeRule> by lazyUnderBuildLock { this.usedRules.filter { it.isTerminal }.toSet() }
     val usedNonTerminalRules: Set<RuntimeRule> by lazyUnderBuildLock { this.usedRules.filter { it.isNonTerminal }.toSet() }
     val firstTerminals: Set<RuntimeRule> by lazyUnderBuildLock { this.startState.transitionsGoal(this.startState).map { it.target.firstRule }.toSet() }
@@ -68,7 +70,7 @@ class ParserStateSet(
     val allBuiltStates: List<ParserState> get() = core.allBuiltStates
     val allBuiltTransitions: Set<Transition> get() = core.allBuiltTransitions
 
-    val goalRule by lazyUnderBuildLock { runtimeRuleSet.goalRuleFor[userGoalRule] }
+    val goalRule by lazyUnderBuildLock { core.runtimeRuleSet.goalRuleFor[canonicalUserGoalRule] }
     val startRulePosition by lazyUnderBuildLock { RulePositionRuntime(goalRule as RuntimeRule, RulePosition.OPTION_NONE, RulePosition.START_OF_RULE) }
     val finishRulePosition by lazyUnderBuildLock { RulePositionRuntime(goalRule as RuntimeRule, RulePosition.OPTION_NONE, RulePosition.END_OF_RULE) }
     val startState: ParserState by lazyUnderBuildLock {

@@ -124,6 +124,9 @@ class RuntimeRuleRhsEmbedded(
         )
     }
 
+    /** the start rule as a rule of the embedded rule set's automaton (its canonical rule when the embedded rule set shares one, see RuntimeRuleSetFamily) */
+    val canonicalEmbeddedStartRule: RuntimeRule get() = embeddedRuntimeRuleSet.family?.toCanonical(embeddedStartRule) ?: embeddedStartRule
+
     override val asString: String get() = "EMBED ::${embeddedStartRule.tag}"
 
     override fun toString(): String = "EMBED ${embeddedRuntimeRuleSet.number}::${embeddedStartRule.tag}[${embeddedStartRule.number}]"

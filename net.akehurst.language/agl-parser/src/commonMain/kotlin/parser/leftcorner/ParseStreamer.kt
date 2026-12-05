@@ -19,6 +19,10 @@ package net.akehurst.language.parser.leftcorner
 
 import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
 import net.akehurst.language.agl.runtime.graph.ParseGraph
+import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
+import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.parser.api.ParseStreamListener
 import net.akehurst.language.parser.api.Rule
@@ -45,7 +49,9 @@ internal class ParseStreamer(
     private val listener: ParseStreamListener,
     private val sentence: Sentence,
     private val issues: IssueHolder,
-    private val lagWarningLimit: Int
+    private val lagWarningLimit: Int,
+    /** the rule set parsed; when it shares a canonical rule set, nodes are sent with its own rules (see [FamilyTreeMapper]) */
+    private val ruleSet: RuntimeRuleSet
 ) {
 
     private companion object {
@@ -309,8 +315,18 @@ internal class ParseStreamer(
         val treeData: TreeData,
         val growing: TreeDataGrowing<GrowingNodeIndex, SpptDataNode>?,
         val expanded: Boolean,
-        val numChildren: Int
+        val numChildren: Int,
+        /** the rule set whose parse gave [treeData] */
+        val ruleSet: RuntimeRuleSet
     )
+
+    /** the node as sent to the listener: with the own rule of [rs] when the parse of [rs] ran over canonical rules */
+    private fun own(node: SpptDataNode, rs: RuntimeRuleSet): SpptDataNode {
+        val fam = rs.family ?: return node
+        val rule = node.rule as RuntimeRule
+        val own = fam.toOwn(rule)
+        return if (own === rule) node else CompleteTreeDataNode(own, node.startPosition, node.nextInputPosition, node.nextInputNoSkip, node.option, node.dynamicPriority, node.isRepair)
+    }
 
     /**
      * Send [top] and every node below it that has not been sent yet, in post-order.
@@ -319,14 +335,14 @@ internal class ParseStreamer(
      */
     private fun sendSubtree(growing: TreeDataGrowing<GrowingNodeIndex, SpptDataNode>?, treeData: TreeData, top: SpptDataNode) {
         val stack = ArrayList<Item>()
-        stack.add(Item(top, treeData, growing, false, 0))
+        stack.add(Item(top, treeData, growing, false, 0, ruleSet))
         while (stack.isNotEmpty()) {
             val item = stack.removeAt(stack.lastIndex)
             val node = item.node
             val td = item.treeData
             when {
                 item.expanded -> {
-                    if (node.rule.isEmbedded) listener.endEmbedded(node) else listener.branch(node, item.numChildren)
+                    if (node.rule.isEmbedded) listener.endEmbedded(own(node, item.ruleSet)) else listener.branch(own(node, item.ruleSet), item.numChildren)
                     markSent(node)
                     td.skipDataAfter(node)?.let { sendSkip(it) }
                     // a zero-length node can be a child in more than one place, so keep it
@@ -336,20 +352,21 @@ internal class ParseStreamer(
                 node.rule.isEmbedded -> {
                     val emb = td.embeddedFor(node)
                     if (null == emb) {
-                        listener.leaf(node)
+                        listener.leaf(own(node, item.ruleSet))
                         markSent(node)
                         td.skipDataAfter(node)?.let { sendSkip(it) }
                     } else {
                         // the embedded tree is sent whole, after its initial skip
-                        listener.beginEmbedded(node)
-                        stack.add(Item(node, td, item.growing, true, 1))
-                        stack.add(Item(emb.userRoot, emb, null, false, 0))
+                        listener.beginEmbedded(own(node, item.ruleSet))
+                        val embeddedRuleSet = ((node.rule as RuntimeRule).rhs as RuntimeRuleRhsEmbedded).embeddedRuntimeRuleSet
+                        stack.add(Item(node, td, item.growing, true, 1, item.ruleSet))
+                        stack.add(Item(emb.userRoot, emb, null, false, 0, embeddedRuleSet))
                         emb.initialSkip?.let { sendSkip(it) }
                     }
                 }
 
                 node.rule.isTerminal -> {
-                    listener.leaf(node)
+                    listener.leaf(own(node, item.ruleSet))
                     markSent(node)
                     td.skipDataAfter(node)?.let { sendSkip(it) }
                     (td as? TreeDataComplete2)?.removeSent(node)
@@ -369,9 +386,9 @@ internal class ParseStreamer(
                         else -> alternatives.firstOrNull()?.second ?: emptyList()
                     }
                     val unsent = unsentChildrenOf(chain, children)
-                    stack.add(Item(node, td, item.growing, true, children.size))
+                    stack.add(Item(node, td, item.growing, true, children.size, item.ruleSet))
                     for (i in unsent.indices.reversed()) {
-                        stack.add(Item(unsent[i], td, item.growing, false, 0))
+                        stack.add(Item(unsent[i], td, item.growing, false, 0, item.ruleSet))
                     }
                 }
             }

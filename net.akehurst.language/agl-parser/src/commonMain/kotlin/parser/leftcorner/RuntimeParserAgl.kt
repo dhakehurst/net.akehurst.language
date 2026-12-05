@@ -2191,7 +2191,7 @@ internal class RuntimeParserAgl(
                     parseArgs.snapshoGss -> this.graph._gss.snapshotFor(head) ?: emptyMap()
                     else -> emptyMap()
                 }
-                failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, pos, head, transition, gssSnapshot, failedEmbeddedReasons[pos]!!))
+                failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, pos, head, transition, gssSnapshot, failedEmbeddedReasons[pos]!!, this.stateSet))
             }
         }
     }
@@ -2205,7 +2205,7 @@ internal class RuntimeParserAgl(
             }
             // embedded parser may not have recorded any reasons
             val fr = failedEmbeddedReasons.keys.maxOrNull()?.let { failedEmbeddedReasons[it] } ?: emptyList()
-            failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, fr))
+            failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, fr, this.stateSet))
         }
     }
 

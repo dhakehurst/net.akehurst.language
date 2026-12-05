@@ -78,3 +78,26 @@ internal class RuntimeSpineEndOfText(
 
     override fun toString(): String = "RTSpine@$usedPosition <EOT> ${elements.joinToString(separator = "->") { it.toString() }}"
 }
+
+/**
+ * a spine of a parse over shared (canonical) rules, given with the own rules of the rule set parsed (see RuntimeRuleSetFamily)
+ */
+internal class RuntimeSpineOwn(
+    val spine: RuntimeSpine,
+    private val family: RuntimeRuleSetFamilyMember
+) : RuntimeSpine {
+    override val usedPosition: Int get() = spine.usedPosition
+    override val nextChildNumber: Int get() = spine.nextChildNumber
+    override val expectedNextTerminals: Set<RuntimeRule> by lazy { spine.expectedNextTerminals.map { family.toOwnOrSelf(it as RuntimeRule) }.toSet() }
+    override val elements: List<RulePositionRuntime> by lazy {
+        spine.elements.map { rp -> RulePositionRuntime(family.toOwn(rp.rule as RuntimeRule), rp.option, rp.position) }
+    }
+
+    override fun hashCode(): Int = spine.hashCode()
+    override fun equals(other: Any?): Boolean = when (other) {
+        !is RuntimeSpineOwn -> false
+        else -> this.spine == other.spine
+    }
+
+    override fun toString(): String = "RTSpine(own) ${elements.joinToString(separator = "->") { it.toString() }}"
+}

@@ -118,7 +118,9 @@ internal class FailedParseReasonEmbedded(
     head: GrowingNodeIndex,
     transition: Transition,
     gssSnapshot: Map<GrowingNodeIndex, Set<GrowingNodeIndex>>,
-    val embededFailedParseReasons: List<FailedParseReason>
+    val embededFailedParseReasons: List<FailedParseReason>,
+    /** the (outer) automaton of the parse that failed; its rule set has the skip rules */
+    private val stateSet: ParserStateSet
 ) : FailedParseReason(fromSkipParser, failedAtPosition, head, transition, gssSnapshot) {
 
     override val spine by lazy { spineFor(embededFailedParseReasons) }
@@ -137,7 +139,7 @@ internal class FailedParseReasonEmbedded(
         val x = embeddedReasons.map { it.spine }
         val embeddedRuntimeRuleSet = embeddedRhs.embeddedRuntimeRuleSet
         val embeddedTerms = embeddedRuntimeRuleSet.fetchStateSetFor(embeddedRhs.embeddedStartRule.tag, head.state.core.automatonKind).usedTerminalRules
-        val skipTerms = head.state.core.runtimeRuleSet.skipParserStateSet?.usedTerminalRules ?: emptySet()
+        val skipTerms = stateSet.runtimeRuleSet.skipParserStateSet?.usedTerminalRules ?: emptySet()
         val exp = x.flatMap { it.expectedNextTerminals }.minus(skipTerms.minus(embeddedTerms)).toSet()
         return RuntimeSpineDefault(head, gssSnapshot, exp, head.numNonSkipChildren)
     }
