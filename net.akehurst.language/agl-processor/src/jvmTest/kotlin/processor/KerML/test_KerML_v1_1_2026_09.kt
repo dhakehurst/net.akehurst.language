@@ -237,8 +237,6 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
             "examples/Simple Tests/Imports.kerml",
             // the implied specialization of SemanticMetadata (baseType) needs the metadata expression to be evaluated
             "examples/Simple Tests/MetadataTest.kerml",
-            // others, not analysed yet
-            "examples/Association Examples/ProductSelection_N_ary.kerml",
         )
     }
 

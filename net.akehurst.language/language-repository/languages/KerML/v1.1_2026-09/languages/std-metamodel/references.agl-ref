@@ -117,10 +117,18 @@ namespace KerML.Root.Namespaces
             when ownedRelationship.filter({ r -> r is FeatureChaining }).size > 0
         // KerML 8.3.3.3 checkFeatureParameterRedefinition: a parameter (a directed Feature, not the result) of a Behavior or Step
         // redefines the parameter at the same position of each of its owner's general Behaviors / Steps (an explicit redefinition is found first)
+        // KerML 8.3.3.3 checkFeatureEndRedefinition: an end Feature redefines the end Feature at the same position of each general of its owningType.
+        // KerML 8.3.3.3 checkFeatureOwnedCrossFeatureRedefinitionSpecialization: the cross feature owned by an end Feature (here: the member Feature
+        // named by the last name of the end's CrossSubsetting, 'crosses e::c.x') subsets the cross feature of each end Feature that its end redefines.
         inherit by-position when when {
             ($container is ReturnParameterMembership) -> false
             ($owner is Behavior) -> (direction != $nothing)
             ($owner is Step) -> (direction != $nothing)
+            isEnd == true -> true
+            (($owner as? Feature).isEnd == true) -> when {
+                ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).general != $nothing) -> (declaredName == (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).&general.reference.last)
+                else -> (declaredName == ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).ownedRelatedElement.first.ownedRelationship.last as? FeatureChaining).&chainingFeature.reference.last)
+            }
             else -> false
         }
         inherit named Base.things
