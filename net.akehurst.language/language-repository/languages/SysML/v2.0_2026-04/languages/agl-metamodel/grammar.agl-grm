@@ -979,7 +979,7 @@ grammar Metadata : DefinitionAndUsage {
 // The definition and usage rules are all in the module grammars, so a view has the same element types (and references) as SysMLv2_0.
 // They are placed before SysMLv2_0, so that SysMLv2_0, the last grammar, stays the default target grammar.
 // A keyword of a part that a view does not include is not a keyword in that view (it is read as a name).
-// The views are maintained by hand: when a choice of SysMLv2_0 changes, change the views too (test_SysML_..._agl_views checks them).
+// The views are maintained by hand: when a choice of SysMLv2_0 changes, change the views too (test_SysML_v2_0_2026_04_agl_metamodel_views checks them).
 
 // State machine view: packages, attributes, occurrences/items/parts/ports, actions, calculations/constraints, states and successions.
 // (the choices of SysMLv2_0 without the parts not in Attributes, Connections, Calculations, States and without AllocationDefinition, AllocationUsage, BindingConnectorAsUsage, ConnectionDefinition, ConnectionUsage, FlowDefinition, FlowUsage, InterfaceDefinition, InterfaceUsage, Message, SuccessionFlowUsage)
