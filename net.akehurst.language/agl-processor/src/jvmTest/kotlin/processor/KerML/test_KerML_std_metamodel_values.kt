@@ -26,16 +26,17 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * values in the ASM of the 'std-metamodel' variants (standard grammar + asm-transform onto the metamodel types):
- * multiplicity bounds, Boolean literal values, and the filter package of an import with filters
+ * values in the ASM of the 'std-metamodel' variants (standard grammar + asm-transform onto the metamodel types)
+ * and of the 'agl-metamodel' variant (agl grammar + asm-transform onto the metamodel types):
+ * multiplicity bounds, Boolean literal values, the filter package of an import with filters, the global name prefix
  */
 class test_KerML_std_metamodel_values {
 
     companion object {
         val SENTENCE = "package P { public import A::*[@F]; feature f [1..2]; feature b = true; feature g : $::A::B; }"
 
-        fun asmText(version: String): String {
-            val dir = File("../language-repository/languages/KerML/$version/languages/std-metamodel")
+        fun asmText(version: String, variant: String): String {
+            val dir = File("../language-repository/languages/KerML/$version/languages/$variant")
             val res = Agl.processorFromStringSimple(
                 GrammarString(File(dir, "grammar.agl-grm").readText()),
                 typeStr = TypesString(File(dir, "types.agl-typ").readText()),
@@ -47,8 +48,8 @@ class test_KerML_std_metamodel_values {
             return r.asm!!.asString().lines().filter { !it.trim().startsWith("_identity") }.joinToString("\n")
         }
 
-        fun check(version: String) {
-            val asm = asmText(version)
+        fun check(version: String, variant: String = "std-metamodel") {
+            val asm = asmText(version, variant)
             // multiplicity '[1..2]': both bounds
             assertTrue(asm.contains("value = 1") && asm.contains("value = 2"), "multiplicity bounds missing ($version):\n$asm")
             // 'true' is a Boolean, not the String 'true'
@@ -65,4 +66,7 @@ class test_KerML_std_metamodel_values {
 
     @Test
     fun v1_1_2026_09() = check("v1.1_2026-09")
+
+    @Test
+    fun v1_0_2026_04_agl_metamodel() = check("v1.0_2026-04", "agl-metamodel")
 }

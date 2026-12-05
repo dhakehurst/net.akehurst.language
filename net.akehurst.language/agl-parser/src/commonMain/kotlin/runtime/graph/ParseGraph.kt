@@ -34,6 +34,13 @@ import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.api.TreeData
 import net.akehurst.language.sppt.treedata.TreeDataGrowing
 import net.akehurst.language.sppt.treedata.compareChildAlternatives
+import net.akehurst.language.sppt.treedata.ChildChain
+import net.akehurst.language.sppt.treedata.TreeDataComplete2
+import net.akehurst.language.parser.api.OptionNum
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
+import net.akehurst.language.scanner.api.MatchableKind
+import net.akehurst.language.scanner.api.Matchable
+import net.akehurst.language.regex.agl.regexMatcher
 
 internal class ParseGraph(
     val sentence: Sentence,
@@ -164,7 +171,307 @@ internal class ParseGraph(
         }
     }, keepRegrowHeads = true)
 
-    var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber)
+    var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true }
+
+    // ---- keyword tree choice (formal proof §sec:kwpref, Def kwkey, Def kwmerge, Lemma kw; David Q17 and P3, 2026-12-04) ----
+    // Where two trees of the same node (same rule and span) differ, the one whose keyword leaves come first wins
+    // (see compareKeywordKeys), then the other merge decisions. During the parse every such tree is kept
+    // (_kwCandidates, and ChildChain.group for growing nodes); the choice is made, bottom-up, when the tree is read out
+    // (keywordReadOut, kwResolve), when the trees below are final.
+
+    private val _isKeywordTerminal = hashMapOf<RuntimeRule, Boolean>()
+    private fun isKeywordTerminal(rule: RuntimeRule): Boolean = _isKeywordTerminal.getOrPut(rule) {
+        val rhs = rule.rhs
+        when {
+            rule.isEmptyTerminal || rule.isEmptyListTerminal -> false
+            rhs !is RuntimeRuleRhsTerminal -> false
+            else -> {
+                val m = rhs.matchable
+                when {
+                    null == m -> false
+                    MatchableKind.LITERAL == m.kind -> true
+                    // a leaf that is a choice of literals ('int' | 'real') has a finite language
+                    MatchableKind.REGEX == m.kind -> try { regexMatcher(m.expression.escapedForRegex).maxLength >= 0 } catch (e: Throwable) { false }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    // the terminals of each rule set (its skip terminals included, embedded grammars excluded: those are other rule sets),
+    // literals by their first character, so that only those that can match are tried
+    private class KwTerminals(val literalsByFirstChar: Map<Char, List<Matchable>>, val patterns: List<Matchable>)
+    private val _kwTerminals = hashMapOf<Int, KwTerminals>()
+    private fun kwTerminals(ruleSetNumber: Int): KwTerminals = _kwTerminals.getOrPut(ruleSetNumber) {
+        val own = this.scanner.matchables.filter { it.ruleSetNumber == ruleSetNumber }
+        KwTerminals(
+            own.filter { it.kind == MatchableKind.LITERAL && it.expression.value.isNotEmpty() }.groupBy { it.expression.value[0] },
+            own.filter { it.kind == MatchableKind.REGEX }
+        )
+    }
+    private val _longestAt = hashMapOf<Long, Int>()
+
+    /** the length of the longest match at [position] of a terminal of the rule set [ruleSetNumber] (skip included), -1 if none */
+    private fun longestMatchAt(ruleSetNumber: Int, position: Int): Int = _longestAt.getOrPut((ruleSetNumber.toLong() shl 32) or position.toLong()) {
+        val t = kwTerminals(ruleSetNumber)
+        var max = -1
+        if (position < sentence.text.length) t.literalsByFirstChar[sentence.text[position]]?.forEach { max = maxOf(max, it.matchedLength(sentence, position)) }
+        t.patterns.forEach { m ->
+            val agl = m.aglMatcher
+            val len = when (agl) {
+                null -> m.matchedLength(sentence, position)
+                else -> agl.matchAt(sentence.text, position)?.matchedText?.length?.let { if (0 == it) -1 else it } ?: -1
+            }
+            max = maxOf(max, len)
+        }
+        max
+    }
+
+    /**
+     * The local token-start condition of a keyword leaf at [position] (formal proof, Def kwkey, condition L2):
+     * no terminal of the leaf's own grammar (skip included) has a match starting one character before that runs across [position],
+     * so a keyword inside an identifier, a number ("0.0") or an operator run does not count.
+     * Only one position is looked at, so the scanning stays on demand.
+     */
+    private fun noMatchRunsAcross(ruleSetNumber: Int, position: Int): Boolean = position == 0 || longestMatchAt(ruleSetNumber, position - 1) <= 1
+
+    /**
+     * intervals (start, end) of the keyword leaves of the trees of [nodes], in order (the trees below are resolved first).
+     * When [raw], every non-empty leaf of a finite-language terminal: the keyword conditions on an interval
+     * (longest match, token start) depend only on the interval, so equal raw keys give equal keys.
+     */
+    private fun keywordKey(nodes: List<SpptDataNode>, raw: Boolean): List<Pair<Int, Int>> {
+        val out = mutableListOf<Pair<Int, Int>>()
+        val onPath = mutableSetOf<SpptDataNode>()
+        fun walk(n: SpptDataNode) {
+            val r = n.rule as RuntimeRule
+            if (r.isTerminal) {
+                val len = n.nextInputNoSkip - n.startPosition
+                if (len > 0 && isKeywordTerminal(r) && (raw || (len >= longestMatchAt(r.ruleSetNumber, n.startPosition) && noMatchRunsAcross(r.ruleSetNumber, n.startPosition)))) out.add(Pair(n.startPosition, n.nextInputNoSkip))
+                return
+            }
+            if (r.isEmbedded) return
+            if (onPath.add(n).not()) return
+            kwResolve(n)
+            val alts = this.treeData.complete.childrenFor(n)
+            if (alts.isNotEmpty()) alts[0].second.forEach { walk(it) }
+            onPath.remove(n)
+        }
+        nodes.forEach { walk(it) }
+        return out
+    }
+
+    /** > 0 prefers [ka]: at the first interval (start ascending, longer first) in only one key, that key wins */
+    private fun compareKeywordKeys(ka: List<Pair<Int, Int>>, kb: List<Pair<Int, Int>>): Int {
+        var x = 0
+        var y = 0
+        while (x < ka.size && y < kb.size) {
+            val p = ka[x]
+            val q = kb[y]
+            when {
+                p == q -> { x++; y++ }
+                p.first < q.first || (p.first == q.first && p.second > q.second) -> return 1
+                else -> return -1
+            }
+        }
+        return when {
+            x < ka.size -> 1
+            y < kb.size -> -1
+            else -> 0
+        }
+    }
+
+    /**
+     * The keyword keys of [lists] (children of the same node, so over the same span).
+     * Only the part where the lists differ is walked: the key of a list is the keys of its children in order,
+     * and a common prefix and suffix of children add the same intervals before and after, which does not change the order.
+     */
+    private fun keywordKeys(lists: List<List<SpptDataNode>>): List<List<Pair<Int, Int>>> {
+        if (lists.size < 2) return lists.map { emptyList() }
+        if (lists.all { it == lists[0] }) return lists.map { emptyList() }
+        val minSize = lists.minOf { it.size }
+        var pre = 0
+        while (pre < minSize && lists.all { it[pre] == lists[0][pre] }) pre++
+        var suf = 0
+        while (suf < minSize - pre && lists.all { it[it.size - 1 - suf] == lists[0][lists[0].size - 1 - suf] }) suf++
+        val middles = lists.map { it.subList(pre, it.size - suf) }
+        // usually the trees have the same keyword leaves: then the (costly) keyword conditions are not needed
+        val raw = middles.map { keywordKey(it, true) }
+        if (raw.all { it == raw[0] }) return lists.map { emptyList() }
+        return middles.map { keywordKey(it, false) }
+    }
+
+    private class KwCandidate(val parent: SpptDataNode, val option: OptionNum, val list: List<SpptDataNode>?, val chain: ChildChain<SpptDataNode>?) {
+        /** the children chosen during the parse */
+        val online: List<SpptDataNode> get() = list ?: chain!!.toList()
+    }
+
+    // the trees of each complete node (rule and span) where the tree choice is made when the tree is read out
+    private val _kwCandidates = hashMapOf<SpptDataNode, MutableList<KwCandidate>>()
+    private val _kwResolved = hashSetOf<SpptDataNode>()
+    private val _kwChainBest = hashMapOf<ChildChain<SpptDataNode>, List<SpptDataNode>>()
+    private val _kwGroupsInProgress = mutableListOf<MutableList<ChildChain<SpptDataNode>>>()
+
+    /** a same-span merge of [newParent] into [existing]: keep the stored trees (the first time) and the new one */
+    private fun kwRecordMerge(existing: SpptDataNode, newParent: SpptDataNode, newList: List<SpptDataNode>?, newChain: ChildChain<SpptDataNode>?) {
+        if (this.treeData.keywordReadOut.not()) return
+        val cands = _kwCandidates.getOrPut(newParent) { mutableListOf() }
+        if (cands.isEmpty()) {
+            for ((opt, ch) in this.treeData.complete.childrenFor(existing)) cands.add(KwCandidate(existing, opt, ch, null))
+        }
+        cands.add(KwCandidate(newParent, newParent.option, newList, newChain))
+    }
+
+    // complete nodes whose last child is empty, completed at the current position: the growing node before that child
+    // ends at this position too, and can still be reached by another derivation (a group, see ChildChain.group)
+    private val _kwPendingEmptyTail = mutableListOf<Pair<SpptDataNode, ChildChain<SpptDataNode>>>()
+
+    /** the tree of [node] was set afresh; keep its chain when a choice in it can only be made when the tree is read out */
+    private fun kwRecordFresh(node: SpptDataNode, chain: ChildChain<SpptDataNode>?) {
+        if (this.treeData.keywordReadOut.not()) return
+        if (_kwCandidates.isNotEmpty()) _kwCandidates.remove(node)
+        if (null != chain) {
+            if (this.treeData.chainNeedsReadOut(chain)) {
+                _kwCandidates[node] = mutableListOf(KwCandidate(node, node.option, null, chain))
+            } else if (chain.head.startPosition == chain.head.nextInputNoSkip) {
+                _kwPendingEmptyTail.add(Pair(node, chain))
+            }
+        }
+    }
+
+    /**
+     * Called when every head at the current position has been grown: no growing node that ends here is reached again.
+     * A node completed here with an empty last child is kept for the read-out choice when a growing node in its chain
+     * got a group after the node was completed (and the node still has that tree).
+     */
+    fun kwEndOfPosition() {
+        if (_kwPendingEmptyTail.isEmpty()) return
+        for ((node, chain) in _kwPendingEmptyTail) {
+            if (this.treeData.chainNeedsReadOut(chain).not()) continue
+            val list = chain.toList()
+            val cands = _kwCandidates[node]
+            if (null == cands) {
+                val stored = this.treeData.complete.childrenFor(node)
+                if (stored.any { it.first == node.option && it.second == list }) _kwCandidates[node] = mutableListOf(KwCandidate(node, node.option, null, chain))
+            } else {
+                // a merge took the stored tree as a list: use the chain instead, so the choices in it are made at read-out
+                val i = cands.indexOfFirst { null == it.chain && it.option == node.option && it.list == list }
+                if (i >= 0) cands[i] = KwCandidate(cands[i].parent, cands[i].option, null, chain)
+            }
+        }
+        _kwPendingEmptyTail.clear()
+    }
+
+    /**
+     * Makes the keyword tree choice of every node that has more than one tree. Called before the tree is read out,
+     * when no node gets another tree. Each node takes, from its trees, those with the greatest keyword key over the final
+     * trees below it; of those the one chosen during the parse when it is one of them, otherwise the greatest
+     * by the merge decisions (formal proof C2). For an ambiguous choice rule all of them are kept.
+     */
+    fun keywordReadOut() {
+        if (_kwCandidates.isEmpty()) return
+        for (k in _kwCandidates.keys.toList()) kwResolve(k)
+        _kwCandidates.clear()
+        _kwResolved.clear()
+        _kwChainBest.clear()
+    }
+
+    /** makes the keyword tree choice for [node] (and the nodes below it), see [keywordReadOut] */
+    fun kwResolve(node: SpptDataNode) {
+        if (_kwCandidates.isEmpty()) return
+        val cands = _kwCandidates[node] ?: return
+        if (_kwResolved.add(node).not()) return
+        val stored = this.treeData.complete.childrenFor(node)
+        if (stored.isEmpty()) return
+        val onlineChildren = cands.map { it.online }
+        val lists = cands.map { c -> if (null == c.chain) c.list!! else kwBestChain(c.chain) }
+        // the same children everywhere (e.g. the same tree reached twice): nothing to choose
+        if (1 == stored.size && lists.all { it == stored[0].second } && cands.all { it.option == stored[0].first }) return
+        val current = if (1 == stored.size) cands.indices.firstOrNull { cands[it].option == stored[0].first && onlineChildren[it] == stored[0].second } else null
+        // never take a tree that leads back to this node over the same span (loop-free tree, David Q11)
+        val ok = cands.indices.filter { it == current || leadsBackTo(node, lists[it]).not() }
+        if (ok.isEmpty()) return
+        val keys = keywordKeys(ok.map { lists[it] })
+        var maxKey = keys[0]
+        for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
+        val top = ok.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }.map { ok[it] }
+        val rule = node.rule as RuntimeRule
+        val isAmbiguousChoice = rule.isChoice && (rule.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
+        val chosen: List<Pair<OptionNum, List<SpptDataNode>>>
+        val preferredInstance: SpptDataNode?
+        if (isAmbiguousChoice) {
+            chosen = top.map { Pair(cands[it].option, lists[it]) }.distinctBy { it.first }
+            preferredInstance = null
+        } else {
+            val best = when {
+                null != current && top.contains(current) -> current
+                else -> top.reduce { b, x -> if (kwCompareC2(cands[x], lists[x], cands[b], lists[b]) > 0) x else b }
+            }
+            chosen = listOf(Pair(cands[best].option, lists[best]))
+            preferredInstance = if (cands[best].option == cands[best].parent.option) cands[best].parent else null
+        }
+        if (chosen != stored) (this.treeData.complete as TreeDataComplete2).replaceAlternatives(node, preferredInstance, chosen)
+    }
+
+    /** the merge decisions (formal proof C2) between two trees of the same node: > 0 prefers [a] */
+    private fun kwCompareC2(a: KwCandidate, aChildren: List<SpptDataNode>, b: KwCandidate, bChildren: List<SpptDataNode>): Int {
+        if (a.parent.option == a.option && b.parent.option == b.option) {
+            val md = this.mergeDecision(b.parent, a.parent)
+            when (md.choice) {
+                MergeChoice.PREFER_NEW -> return 1
+                MergeChoice.PREFER_EXISTING -> return -1
+                else -> Unit
+            }
+        }
+        return compareChildAlternatives(aChildren, bChildren)
+    }
+
+    /**
+     * The children of the chain [chain] with the choice made at each growing node that more than one derivation reached
+     * (see [ChildChain.group]): greatest keyword key, then the chain chosen during the parse when it is one of those,
+     * otherwise the greatest by [compareChildAlternatives]. All the chains of a group get the same suffix, so the choice
+     * at each growing node does not depend on what comes after it.
+     */
+    private fun kwBestChain(chain: ChildChain<SpptDataNode>): List<SpptDataNode> {
+        _kwChainBest[chain]?.let { return it }
+        // walk back to the nearest chain that has a group, the cells after it have no choice
+        val tail = ArrayList<SpptDataNode>()
+        var c: ChildChain<SpptDataNode>? = chain
+        while (null != c && null == c.group) {
+            tail.add(c.head)
+            c = c.prev
+        }
+        tail.reverse()
+        val prefix: List<SpptDataNode> = when {
+            null == c -> emptyList()
+            // a group reached again inside its own choice (e.g. empty list items with a capped list size, so a chain
+            // and its extension are at the same growing node): no choice inside the cycle, the chain as parsed
+            _kwGroupsInProgress.any { it === c.group } -> return c.toList() + tail
+            else -> _kwChainBest[c] ?: kwBestGroupMember(c)
+        }
+        val res = prefix + tail
+        _kwChainBest[chain] = res
+        return res
+    }
+
+    private fun kwBestGroupMember(c: ChildChain<SpptDataNode>): List<SpptDataNode> {
+        val members = c.group!!
+        _kwGroupsInProgress.add(members)
+        val lists = members.map { m -> (m.prev?.let { kwBestChain(it) } ?: emptyList()) + m.head }
+        _kwGroupsInProgress.removeAt(_kwGroupsInProgress.lastIndex)
+        val own = members.indexOfFirst { it === c }
+        val keys = keywordKeys(lists)
+        var maxKey = keys[0]
+        for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
+        val top = lists.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }
+        val best = when {
+            top.contains(own) -> own
+            else -> top.reduce { b, x -> if (compareChildAlternatives(lists[x], lists[b]) > 0) x else b }
+        }
+        val res = lists[best]
+        _kwChainBest[c] = res
+        return res
+    }
 
     /**
      * incomplete growing nodes by (startPosition, nextInputPositionAfterSkip).
@@ -270,7 +577,12 @@ internal class ParseGraph(
         this._gss.clear()
         this._goals.clear()
         this._incompleteByPosition.clear()
-        this.treeData = TreeDataGrowing(stateSetNumber)
+        this.treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true }
+        this._longestAt.clear()
+        this._kwCandidates.clear()
+        this._kwResolved.clear()
+        this._kwChainBest.clear()
+        this._kwPendingEmptyTail.clear()
     }
 
     /**
@@ -687,13 +999,17 @@ internal class ParseGraph(
             val existingComplete = this.treeData.preferred(newParent)
             if (null != existingComplete) {
                 // already completed this parent - should we use new or existing parent
+                val isLoop = leadsBackTo(newParent, listOf(child))
                 val md = when {
                     // loop-free tree (David Q11, 2026-11-22): never take an alternative that leads back to this node over the same span
-                    leadsBackTo(newParent, listOf(child)) -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
+                    isLoop -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
                     else -> this.mergeDecision(existingComplete, newParent)
                 }
+                // keyword tree choice: a tree of the same node is kept, the choice is made when the tree is read out
+                val sameSpan = existingComplete == newParent
+                if (sameSpan && isLoop.not()) kwRecordMerge(existingComplete, newParent, listOf(child), null)
                 //println("MergeDecision-F on ${existingComplete} vs $newParent = ${md.choice} : ${md.reason} ${md.text}")
-                when (md.choice) {
+                val res = when (md.choice) {
                     MergeChoice.PREFER_NEW -> preferNewCompleteParentFirstChild(existingComplete, parent, child, previous)
                     MergeChoice.PREFER_EXISTING -> preferExistingCompleteParentFirstChild(existingComplete, parent, child, previous)
                     MergeChoice.KEEP_BOTH_AS_ALTERNATIVES -> {
@@ -706,8 +1022,11 @@ internal class ParseGraph(
                         //keepBothCompleteParentsFirstChild(existingComplete, parent, child, previous)
                     }
                 }
+                if (sameSpan.not() && (MergeChoice.PREFER_NEW == md.choice || MergeChoice.KEEP_BOTH_AS_ALTERNATIVES == md.choice)) kwRecordFresh(newParent, null)
+                res
             } else {
                 this.treeData.setFirstChildForComplete(newParent, child, false)
+                kwRecordFresh(newParent, null)
                 this.addGrowingHead(previous, parent)
                 true
             }
@@ -755,13 +1074,20 @@ internal class ParseGraph(
             val newParent = parent.complete
             val existingComplete = this.treeData.preferred(newParent)
             if (null != existingComplete) {
+                val isLoop = leadsBackTo(newParent, listOf(child))
                 val md = when {
                     // loop-free tree, see growNextParent (only the last child can span the whole node)
-                    leadsBackTo(newParent, listOf(child)) -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
+                    isLoop -> MergeDecision(emptyList(), MergeChoice.PREFER_EXISTING, "new alternative is a loop")
                     else -> this.mergeDecision(existingComplete, newParent)
                 }
+                // keyword tree choice: a tree of the same node is kept, the choice is made when the tree is read out
+                val sameSpan = existingComplete == newParent
+                if (sameSpan && isLoop.not()) {
+                    val prevChain = this.treeData.growingChainOf(previous)
+                    if (null != prevChain) kwRecordMerge(existingComplete, newParent, null, prevChain.append(child)) else kwRecordMerge(existingComplete, newParent, listOf(child), null)
+                }
                 //println("MergeDecision-N on ${existingComplete} vs $newParent = ${md.choice} : ${md.reason} ${md.text}")
-                when (md.choice) {
+                val res = when (md.choice) {
                     MergeChoice.PREFER_NEW -> preferNewCompleteParentLastChild(previous, parent, child, prevPrev)
                     MergeChoice.PREFER_EXISTING -> preferExistingCompleteParentLastChild(existingComplete, previous, parent, child, prevPrev)
                     MergeChoice.KEEP_BOTH_AS_ALTERNATIVES -> {
@@ -774,8 +1100,11 @@ internal class ParseGraph(
                         //keepBothCompleteParentsLastChild(previous, parent, child, prevPrev)
                     }
                 }
+                if (sameSpan.not() && (MergeChoice.PREFER_NEW == md.choice || MergeChoice.KEEP_BOTH_AS_ALTERNATIVES == md.choice)) kwRecordFresh(newParent, this.treeData.lastCompletedChain)
+                res
             } else {
                 this.treeData.setNextChildForCompleteParent(previous, newParent, child, false)
+                kwRecordFresh(newParent, this.treeData.lastCompletedChain)
                 this.addGrowingHead(prevPrev, parent)
                 true
             }

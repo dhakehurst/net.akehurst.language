@@ -302,6 +302,8 @@ namespace net.akehurst.language.kerML
             superclassifier := child[0]
         }
         Feature: Feature(_identity := $path) {
+            isConstant := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isConstant  when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 0) else -> false } -> child[0].child[0].child[0].isConstant  child[0].$alternative == 0 -> child[0].child[0].isConstant else -> $nothing }
+            isVariable := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isVariable  when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 0) else -> false } -> child[0].child[0].child[0].isVariable  child[0].$alternative == 0 -> child[0].child[0].isVariable else -> $nothing }
             isEnd := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 0) else -> false } -> child[0].child[0].child[0].isEnd  child[0].$alternative == 0 -> child[0].child[0].isEnd else -> $nothing }
             ownedRelationship := when { child[0].$alternative == 0 -> child[0].child[0].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[0].$alternative == 0 -> (child[0].child[1].$alternative == 1) else -> false } -> child[0].child[1].children.filter({ y -> y == child[0].child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { child[0].$alternative == 0 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> when { child[0].child[2].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[0].child[2].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[0].$alternative == 1 -> child[0].child[1].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[2].ownedRelationship
             direction := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].direction  child[0].$alternative == 0 -> child[0].child[0].direction else -> $nothing }
@@ -309,8 +311,6 @@ namespace net.akehurst.language.kerML
             isAbstract := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isAbstract  child[0].$alternative == 0 -> child[0].child[0].isAbstract else -> $nothing }
             isComposite := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isComposite  child[0].$alternative == 0 -> child[0].child[0].isComposite else -> $nothing }
             isPortion := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isPortion  child[0].$alternative == 0 -> child[0].child[0].isPortion else -> $nothing }
-            isVariable := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isVariable  child[0].$alternative == 0 -> child[0].child[0].isVariable else -> $nothing }
-            isConstant := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isConstant  child[0].$alternative == 0 -> child[0].child[0].isConstant else -> $nothing }
             isSufficient := when { child[0].$alternative == 1 -> child[0].child[1].isSufficient  when { child[0].$alternative == 0 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[2].child[0].isSufficient else -> $nothing }
             declaredShortName := when { child[0].$alternative == 1 -> child[0].child[1].declaredShortName  when { child[0].$alternative == 0 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[2].child[0].declaredShortName else -> $nothing }
             declaredName := when { child[0].$alternative == 1 -> child[0].child[1].declaredName  when { child[0].$alternative == 0 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[2].child[0].declaredName else -> $nothing }
@@ -332,6 +332,8 @@ namespace net.akehurst.language.kerML
             isConstant := when { when { when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false } -> (child[4].child[0].$alternative == 1) else -> false } -> (child[4].child[0].child[0] != $nothing) else -> $nothing }
         }
         FeaturePrefix: tuple {
+            isConstant := when { child[0].$alternative == 1 -> child[0].child[0].isConstant  child[0].$alternative == 0 -> child[0].child[0].isConstant else -> $nothing }
+            isVariable := when { child[0].$alternative == 1 -> child[0].child[0].isVariable  child[0].$alternative == 0 -> child[0].child[0].isVariable else -> $nothing }
             isEnd := when { child[0].$alternative == 0 -> child[0].child[0].isEnd else -> $nothing }
             ownedRelationship := when { when { child[0].$alternative == 0 -> (when { child[0].child[1] != $nothing -> (child[0].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[1].children.filter({ y -> y == child[0].child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + child[1].children.map({ x1 -> x1 })
             direction := when { child[0].$alternative == 1 -> child[0].child[0].direction else -> $nothing }
@@ -339,8 +341,6 @@ namespace net.akehurst.language.kerML
             isAbstract := when { child[0].$alternative == 1 -> child[0].child[0].isAbstract else -> $nothing }
             isComposite := when { child[0].$alternative == 1 -> child[0].child[0].isComposite else -> $nothing }
             isPortion := when { child[0].$alternative == 1 -> child[0].child[0].isPortion else -> $nothing }
-            isVariable := when { child[0].$alternative == 1 -> child[0].child[0].isVariable else -> $nothing }
-            isConstant := when { child[0].$alternative == 1 -> child[0].child[0].isConstant else -> $nothing }
         }
         OwnedCrossFeatureMember: OwningMembership(_identity := $path) {
             ownedRelatedElement := children.filter({ y -> y == child[0] and y != $nothing })
@@ -529,6 +529,8 @@ namespace net.akehurst.language.kerML
             declaredName := child[3].declaredName
         }
         Connector: Connector(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + when { when { child[2].$alternative == 0 -> (when { child[2].child[0] != $nothing -> (child[2].child[0].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[0].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[0].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[2].$alternative == 1 -> child[2].child[0].ownedRelationship else -> children.filter({ y -> false }) } + child[3].ownedRelationship
             direction := child[0].direction
@@ -536,8 +538,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := when { child[2].$alternative == 1 -> child[2].child[0].isSufficient  when { child[2].$alternative == 0 -> (when { child[2].child[0] != $nothing -> (child[2].child[0].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[0].child[0].isSufficient else -> $nothing }
             declaredShortName := when { child[2].$alternative == 1 -> child[2].child[0].declaredShortName  when { child[2].$alternative == 0 -> (when { child[2].child[0] != $nothing -> (child[2].child[0].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[0].child[0].declaredShortName else -> $nothing }
             declaredName := when { child[2].$alternative == 1 -> child[2].child[0].declaredName  when { child[2].$alternative == 0 -> (when { child[2].child[0] != $nothing -> (child[2].child[0].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[0].child[0].declaredName else -> $nothing }
@@ -576,6 +576,8 @@ namespace net.akehurst.language.kerML
             ownedRelationship := children.filter({ y -> y == child[0] and y != $nothing })
         }
         BindingConnector: BindingConnector(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship
             direction := child[0].direction
@@ -583,8 +585,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := child[2].isSufficient
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
@@ -600,6 +600,8 @@ namespace net.akehurst.language.kerML
             isUnique := when { $alternative == 0 -> child[0].isUnique else -> $nothing }
         }
         Succession: Succession(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship
             direction := child[0].direction
@@ -607,8 +609,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := child[2].isSufficient
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
@@ -631,6 +631,8 @@ namespace net.akehurst.language.kerML
             declaredName := child[2].declaredName
         }
         Step: Step(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship
             direction := child[0].direction
@@ -638,8 +640,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := child[2].isSufficient
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
@@ -666,6 +666,8 @@ namespace net.akehurst.language.kerML
             ownedRelatedElement := children.filter({ y -> y == child[1] and y != $nothing })
         }
         Expression: Expression(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship
             direction := child[0].direction
@@ -673,8 +675,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := child[2].isSufficient
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
@@ -689,6 +689,8 @@ namespace net.akehurst.language.kerML
             declaredName := child[2].declaredName
         }
         BooleanExpression: BooleanExpression(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship
             direction := child[0].direction
@@ -696,8 +698,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := child[2].isSufficient
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
@@ -705,6 +705,8 @@ namespace net.akehurst.language.kerML
             isUnique := child[2].isUnique
         }
         Invariant: Invariant(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false } -> when { child[4].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[4].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[5].ownedRelationship
             direction := child[0].direction
@@ -712,8 +714,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isNegated := when { when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> (child[2].child[0].$alternative == 1) else -> false } -> (child[2].child[0].child[0] != $nothing) else -> $nothing }
             isSufficient := when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> child[3].child[0].isSufficient else -> $nothing }
             declaredShortName := when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> child[3].child[0].declaredShortName else -> $nothing }
@@ -963,6 +963,8 @@ namespace net.akehurst.language.kerML
             declaredName := child[2].declaredName
         }
         Flow: Flow(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship
             direction := child[0].direction
@@ -970,8 +972,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := child[2].isSufficient
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
@@ -979,6 +979,8 @@ namespace net.akehurst.language.kerML
             isUnique := child[2].isUnique
         }
         SuccessionFlow: SuccessionFlow(_identity := $path) {
+            isConstant := child[0].isConstant
+            isVariable := child[0].isVariable
             isEnd := child[0].isEnd
             ownedRelationship := child[0].ownedRelationship + child[3].ownedRelationship + child[4].ownedRelationship
             direction := child[0].direction
@@ -986,8 +988,6 @@ namespace net.akehurst.language.kerML
             isAbstract := child[0].isAbstract
             isComposite := child[0].isComposite
             isPortion := child[0].isPortion
-            isVariable := child[0].isVariable
-            isConstant := child[0].isConstant
             isSufficient := child[3].isSufficient
             declaredShortName := child[3].declaredShortName
             declaredName := child[3].declaredName

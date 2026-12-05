@@ -130,6 +130,8 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
     override fun <T : Any> clear(done: Set<SyntaxAnalyser<T>>) {
         super.clear(done)
         this._trf.clear()
+        // the object graph lives as long as the processor, the structures of the previous sentence must not be kept
+        this.objectGraph.clearCreatedStructures()
         this._asm = null
     }
 

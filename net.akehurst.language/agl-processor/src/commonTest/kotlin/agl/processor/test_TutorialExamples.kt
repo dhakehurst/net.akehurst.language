@@ -26,7 +26,7 @@ class test_TutorialExamples {
 
 
     @Test
-    fun example3_int_as_userDefinedType() {
+    fun example3_int_keyword_wins_over_last_option() {
         val grammarStr = """
             namespace test
             grammar Test {
@@ -45,7 +45,8 @@ class test_TutorialExamples {
 
         val actual = result.sppt!!.toStringAll.trim()
 
-        val expected = "typeReference { userDefinedType { NAME : 'int' } }"
+        // 'int' is a keyword, so the tree that reads it as one wins over the last choice option (keyword tree choice)
+        val expected = "typeReference { builtInType { 'int' } }"
 
         assertEquals(expected, actual)
     }

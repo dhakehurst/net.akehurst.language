@@ -22,6 +22,8 @@ import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.parser.api.Rule
 import net.akehurst.language.regex.api.Regex
 import net.akehurst.language.regex.api.RegexEngine
+import net.akehurst.language.regex.api.RegexMatcher
+import net.akehurst.language.regex.agl.regexMatcher
 import net.akehurst.language.regex.api.UnescapedValue
 import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sppt.api.LeafData
@@ -131,6 +133,18 @@ class Matchable(
             val m = _regEx!!.matchAt(sentence.text, atPosition)
             val len = m?.matchedText?.length ?: -1
             if (0 == len) -1 else len
+        }
+    }
+
+    /**
+     * The REGEX as an agl-regex matcher (an NFA, Kotlin Regex semantics), null if not a REGEX or not supported by agl-regex.
+     * Used where a pattern is tried at positions the scanner itself does not try (keyword tree choice): the platform
+     * Regex of the JVM recurses per character for some patterns and can overflow the stack on a long match.
+     */
+    val aglMatcher: RegexMatcher? by lazy {
+        when (kind) {
+            MatchableKind.REGEX -> try { regexMatcher(expression.escapedForRegex) } catch (e: Throwable) { null }
+            else -> null
         }
     }
 

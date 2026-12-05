@@ -358,6 +358,34 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return decl.type(targs, typeReference.isNullable)
     }
 
+    /** qualified name with the type arguments, e.g. 'std.List<std.Any>' */
+    private fun qualifiedSignature(t: TypeInstance): String = t.qualifiedTypeName.value + when {
+        t.typeArguments.isEmpty() -> ""
+        else -> t.typeArguments.joinToString(prefix = "<", postfix = ">") { qualifiedSignature(it.type) }
+    } + if (t.isNullable) "?" else ""
+
+    /**
+     * true if 'obj' is a collection whose collection type conforms to that of 'tgtType' (e.g. List to List or Collection),
+     * 'tgtType' has one type argument T, and every element of 'obj' conforms to T ($nothing elements only if T is nullable)
+     */
+    private fun isCollectionWithElementsConformingTo(obj: TypedObject, tgtType: TypeInstance): Boolean {
+        val tgtDecl = tgtType.resolvedDefinitionOrNull as? CollectionType ?: return false
+        val objDecl = obj.type.resolvedDefinitionOrNull as? CollectionType ?: return false
+        if (objDecl.conformsTo(tgtDecl).not()) return false
+        if (tgtType.typeArguments.size != 1) return false
+        val elementType = tgtType.typeArguments[0].type
+        var all = true
+        obj.forEachIndexed { _, el ->
+            if (all) {
+                all = when {
+                    objectGraph.isNothing(el) -> elementType.isNullable
+                    else -> el.type.conformsTo(elementType)
+                }
+            }
+        }
+        return all
+    }
+
     private fun castListElement(obj: TypedObject, elem: TypedObject): TypedObject {
         val listElementType = obj.type.typeArguments.getOrNull(0)?.type
             ?: StdLibDefault.AnyType
@@ -1033,9 +1061,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when {
             objectGraph.isNothing(exprResult) -> exprResult
             exprResult.type.conformsTo(tgtType) -> objectGraph.cast(exprResult, tgtType)
+            // NC6 (a): the type of a collection at run time may not say what its elements are (e.g. List<Any>),
+            // so 'c as List<T>' is defined when c is a List and every element is a T
+            isCollectionWithElementsConformingTo(exprResult, tgtType) -> objectGraph.cast(exprResult, tgtType)
             expression.isSafe -> objectGraph.nothing()
             else -> {
-                issueWarn(expression, "Cannot cast a value of type '${exprResult.type.qualifiedTypeName.value}' to '${tgtType.qualifiedTypeName.value}', using value \$nothing")
+                issueWarn(expression, "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}', using value \$nothing")
                 objectGraph.nothing()
             }
         }
