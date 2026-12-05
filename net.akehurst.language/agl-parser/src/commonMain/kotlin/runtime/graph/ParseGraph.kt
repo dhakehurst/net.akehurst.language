@@ -39,6 +39,7 @@ import net.akehurst.language.sppt.treedata.TreeDataComplete2
 import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
 import net.akehurst.language.scanner.api.MatchableKind
+import net.akehurst.language.scanner.api.Matchable
 import net.akehurst.language.regex.agl.regexMatcher
 
 internal class ParseGraph(
@@ -197,26 +198,42 @@ internal class ParseGraph(
         }
     }
 
+    // the terminals of each rule set (its skip terminals included, embedded grammars excluded: those are other rule sets),
     // literals by their first character, so that only those that can match are tried
-    private val _literalsByFirstChar by lazy {
-        this.scanner.matchables.filter { it.kind == MatchableKind.LITERAL && it.expression.value.isNotEmpty() }.groupBy { it.expression.value[0] }
+    private class KwTerminals(val literalsByFirstChar: Map<Char, List<Matchable>>, val patterns: List<Matchable>)
+    private val _kwTerminals = hashMapOf<Int, KwTerminals>()
+    private fun kwTerminals(ruleSetNumber: Int): KwTerminals = _kwTerminals.getOrPut(ruleSetNumber) {
+        val own = this.scanner.matchables.filter { it.ruleSetNumber == ruleSetNumber }
+        KwTerminals(
+            own.filter { it.kind == MatchableKind.LITERAL && it.expression.value.isNotEmpty() }.groupBy { it.expression.value[0] },
+            own.filter { it.kind == MatchableKind.REGEX }
+        )
     }
-    private val _patterns by lazy { this.scanner.matchables.filter { it.kind == MatchableKind.REGEX } }
-    private val _longestAt = hashMapOf<Int, Int>()
-    private fun longestMatchAt(position: Int): Int = _longestAt.getOrPut(position) {
+    private val _longestAt = hashMapOf<Long, Int>()
+
+    /** the length of the longest match at [position] of a terminal of the rule set [ruleSetNumber] (skip included), -1 if none */
+    private fun longestMatchAt(ruleSetNumber: Int, position: Int): Int = _longestAt.getOrPut((ruleSetNumber.toLong() shl 32) or position.toLong()) {
+        val t = kwTerminals(ruleSetNumber)
         var max = -1
-        if (position < sentence.text.length) _literalsByFirstChar[sentence.text[position]]?.forEach { max = maxOf(max, it.matchedLength(sentence, position)) }
-        _patterns.forEach { max = maxOf(max, it.matchedLength(sentence, position)) }
+        if (position < sentence.text.length) t.literalsByFirstChar[sentence.text[position]]?.forEach { max = maxOf(max, it.matchedLength(sentence, position)) }
+        t.patterns.forEach { m ->
+            val agl = m.aglMatcher
+            val len = when (agl) {
+                null -> m.matchedLength(sentence, position)
+                else -> agl.matchAt(sentence.text, position)?.matchedText?.length?.let { if (0 == it) -1 else it } ?: -1
+            }
+            max = maxOf(max, len)
+        }
         max
     }
 
     /**
      * The local token-start condition of a keyword leaf at [position] (formal proof, Def kwkey, condition L2):
-     * no terminal (skip included) has a match starting one character before that runs across [position],
+     * no terminal of the leaf's own grammar (skip included) has a match starting one character before that runs across [position],
      * so a keyword inside an identifier, a number ("0.0") or an operator run does not count.
      * Only one position is looked at, so the scanning stays on demand.
      */
-    private fun noMatchRunsAcross(position: Int): Boolean = position == 0 || longestMatchAt(position - 1) <= 1
+    private fun noMatchRunsAcross(ruleSetNumber: Int, position: Int): Boolean = position == 0 || longestMatchAt(ruleSetNumber, position - 1) <= 1
 
     /**
      * intervals (start, end) of the keyword leaves of the trees of [nodes], in order (the trees below are resolved first).
@@ -230,7 +247,7 @@ internal class ParseGraph(
             val r = n.rule as RuntimeRule
             if (r.isTerminal) {
                 val len = n.nextInputNoSkip - n.startPosition
-                if (len > 0 && isKeywordTerminal(r) && (raw || (len >= longestMatchAt(n.startPosition) && noMatchRunsAcross(n.startPosition)))) out.add(Pair(n.startPosition, n.nextInputNoSkip))
+                if (len > 0 && isKeywordTerminal(r) && (raw || (len >= longestMatchAt(r.ruleSetNumber, n.startPosition) && noMatchRunsAcross(r.ruleSetNumber, n.startPosition)))) out.add(Pair(n.startPosition, n.nextInputNoSkip))
                 return
             }
             if (r.isEmbedded) return
@@ -382,7 +399,7 @@ internal class ParseGraph(
         val isAmbiguousChoice = rule.isChoice && (rule.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
         val chosen: List<Pair<OptionNum, List<SpptDataNode>>>
         val preferredInstance: SpptDataNode?
-        if (isAmbiguousChoice && stored.size > 1) {
+        if (isAmbiguousChoice) {
             chosen = top.map { Pair(cands[it].option, lists[it]) }.distinctBy { it.first }
             preferredInstance = null
         } else {

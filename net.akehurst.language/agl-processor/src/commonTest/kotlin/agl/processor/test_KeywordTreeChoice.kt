@@ -59,4 +59,30 @@ class test_KeywordTreeChoice {
     @Test
     fun literal_choice_leaf_is_a_keyword() =
         assertEquals("T { builtIn { BI : 'real' } }", parse(grammar("builtIn | user", "builtIn = BI ; leaf BI = 'int' | 'real' ;"), "real"))
+
+    // the keyword conditions use only the terminals of the leaf's own grammar: a wide terminal of an embedded grammar
+    // ([^<]+ matches from the space before 'int') must not stop 'int' being a keyword in the outer grammar
+    @Test
+    fun embedded_grammar_terminals_do_not_count() {
+        val grammarStr = """
+            namespace test
+            grammar Inner {
+                S = TEXT ;
+                leaf TEXT = "[^<]+" ;
+            }
+            grammar Outer {
+                skip leaf WS = "\s+" ;
+                S = 'a' T | '<' Inner::S '>' ;
+                T = builtIn | user ;
+                builtIn = 'int' | 'real' ;
+                user = NAME ;
+                leaf NAME = "[a-z]+" ;
+            }
+        """.trimIndent()
+        val res = Agl.processorFromString<Any, Any>(grammarStr)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val result = res.processor!!.parse("a int")
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        assertTrue(result.sppt!!.toStringAll.contains("builtIn { 'int' }"), result.sppt!!.toStringAll)
+    }
 }
