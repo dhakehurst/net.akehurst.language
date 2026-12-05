@@ -471,15 +471,7 @@ namespace net.akehurst.language.sysML
         }
         SequenceExpression: child[1] as Any
         SequenceExpressionList: child[0].children.items.front.foldRight(child[0].children.items.last, { x, acc -> OperatorExpression(_identity := $path) { operator := ','  ownedRelationship := List(FeatureMembership(_identity := $path) { ownedRelatedElement := List(x) }, FeatureMembership(_identity := $path) { ownedRelatedElement := List(acc) }) } }) as Any
-        FeatureChainExpression: FeatureChainExpression(_identity := $path) {
-            ownedRelationship := List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := List(Feature(_identity := $path) {
-            ownedRelationship := List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := List(child[0]).filter({ y -> y != $nothing })
-        }).filter({ y -> y != $nothing })
-        }).filter({ y -> y != $nothing })
-        }).filter({ y -> y != $nothing }) + List((when { child[2].&general != $nothing -> Membership(_identity := $path) { memberElement := child[2].&general } else -> OwningMembership(_identity := $path) { ownedRelatedElement := child[2].ownedRelatedElement } })).filter({ y -> y != $nothing })
-        }
+        FeatureChainExpression: (when { child[2].&general != $nothing -> List(child[2].&general) else -> child[2].ownedRelatedElement.first.ownedRelationship.map({ c -> (c as FeatureChaining).&chainingFeature }) }).foldRight(List(), { x, acc -> acc + List(x) }).foldRight(child[0], { x, acc -> FeatureChainExpression(_identity := $path) { ownedRelationship := List(ParameterMembership(_identity := $path) { ownedRelatedElement := List(Feature(_identity := $path) { ownedRelationship := List(FeatureValue(_identity := $path) { ownedRelatedElement := List(acc) }) }) }, Membership(_identity := $path) { memberElement := x }) } }) as Any
         CollectExpression: CollectExpression(_identity := $path) {
             ownedRelationship := List(ParameterMembership(_identity := $path) {
             ownedRelatedElement := List(Feature(_identity := $path) {
