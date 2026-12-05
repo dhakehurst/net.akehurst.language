@@ -27,7 +27,7 @@ import net.akehurst.language.automaton.leftcorner.LookaheadSetPart.Companion.uni
 import net.akehurst.language.parser.api.RulePosition
 
 internal class BuildCacheLC1(
-    stateSet: ParserStateSet
+    stateSet: AutomatonCore
 ) : BuildCacheAbstract(stateSet) {
 
     private companion object {
@@ -230,13 +230,14 @@ internal class BuildCacheLC1(
     //    to-state-rule-positions -> HeightGraftInfo
     private val _heightOrGraftInto = mutableMapOf<Triple<List<RulePositionRuntime>, List<RulePositionRuntime>, List<RuntimeRule>>, MutableMap<Set<RulePositionRuntime>, TransInfo>>()
 
-    private val _allRulePositionsForStates: List<RulePositionRuntime>
-        get() = this.stateSet.usedNonTerminalRules
+    private fun allRulePositionsForStates(goal: ParserStateSet): List<RulePositionRuntime> =
+        goal.usedNonTerminalRules
             .flatMap { it.rulePositionsNotAtStart } +
-                this.stateSet.usedTerminalRules.map { it.asTerminalRulePosition }
+                goal.usedTerminalRules.map { it.asTerminalRulePosition }
 
-    init {
-        this._mergedStates[stateSet.startRulePosition] = StateInfo(setOf(stateSet.startRulePosition))
+    /** called for the start rule position of every goal rule that uses this automaton (its start state is never merged) */
+    internal fun addGoalStart(startRulePosition: RulePositionRuntime) {
+        this._mergedStates[startRulePosition] = StateInfo(setOf(startRulePosition))
     }
 
     override fun clearAndOff() {
@@ -252,7 +253,7 @@ internal class BuildCacheLC1(
         return sis.first()
     }
 
-    override fun stateInfo(): Set<StateInfo> = this.stateInfo4()
+    override fun stateInfo(goal: ParserStateSet): Set<StateInfo> = this.stateInfo4(goal)
 
     /*
         private fun mergeStates(unmerged: Map<RulePosition, PossibleState>): Set<StateInfo> {
@@ -790,13 +791,13 @@ internal class BuildCacheLC1(
         }
     */
 
-    private fun stateInfo4(): Set<StateInfo> {
-        val startRulePosition = this.stateSet.startRulePosition
+    private fun stateInfo4(goal: ParserStateSet): Set<StateInfo> {
+        val startRulePosition = goal.startRulePosition
         val context = startRulePosition
         val parentNextFollow = LookaheadSetPart.EOT
         firstFollowCache.processAllClosures(context, startRulePosition, parentNextFollow)
 
-        val mergedStateInfos = calcStateInfos()
+        val mergedStateInfos = calcStateInfos(goal)
         for (stateInfo in mergedStateInfos) {
             val transInfo = mutableSetOf<TransInfo>()
             for (srcRp in stateInfo.rulePositions) {
@@ -916,8 +917,8 @@ internal class BuildCacheLC1(
         return mergedSateInfoCanMerge.toSet() + stateInfoNotMerged.toSet()
     }
 
-    private fun calcStateInfos(): Set<StateInfo> {
-        val stateRps = this._allRulePositionsForStates
+    private fun calcStateInfos(goal: ParserStateSet): Set<StateInfo> {
+        val stateRps = this.allRulePositionsForStates(goal)
         val merged = mergeStates(stateRps)
         return merged
     }

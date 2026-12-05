@@ -23,6 +23,7 @@ import net.akehurst.language.agl.util.concurrentMutableMapOf
 import net.akehurst.language.agl.util.lazyUnderBuildLock
 import net.akehurst.language.automaton.api.Automaton
 import net.akehurst.language.automaton.api.AutomatonKind
+import net.akehurst.language.automaton.leftcorner.AutomatonCore
 import net.akehurst.language.automaton.leftcorner.ParserStateSet
 import net.akehurst.language.parser.api.PrefRule
 import net.akehurst.language.parser.api.Rule
@@ -172,6 +173,9 @@ class RuntimeRuleSet(
     // userGoalRule -> ParserStateSet
     // read without a lock by parses running in parallel, written under AutomatonBuildLock
     private val states_cache = concurrentMutableMapOf<String, ParserStateSet>()
+
+    // the automaton core shared by all (non-skip) goal rules of this rule set, per automaton kind; only changed under AutomatonBuildLock
+    private val goalAutomatonCore = mutableMapOf<AutomatonKind, AutomatonCore>()
     private val skipStateSet = mutableMapOf<RuntimeRule, ParserStateSet>()
 
     /**
@@ -338,7 +342,9 @@ class RuntimeRuleSet(
         return this.states_cache[userGoalRuleName] ?: AutomatonBuildLock.withLock {
             var stateSet = this.states_cache[userGoalRuleName]
             if (null == stateSet) {
-                stateSet = ParserStateSet(nextStateSetNumber++, this, this.findRuntimeRule(userGoalRuleName), false, automatonKind, false)
+                // all goal rules of this rule set share one automaton core (Lemma 'Locality of the automaton')
+                val core = this.goalAutomatonCore.getOrPut(automatonKind) { AutomatonCore(nextStateSetNumber++, this, false, automatonKind) }
+                stateSet = ParserStateSet(nextStateSetNumber++, this, this.findRuntimeRule(userGoalRuleName), false, automatonKind, false, core)
                 this.states_cache[userGoalRuleName] = stateSet
             }
             stateSet

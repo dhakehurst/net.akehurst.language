@@ -27,16 +27,17 @@ import net.akehurst.language.parser.api.*
 class ParserState(
     override val number: StateNumber,
     override val rulePosition: List<RulePositionRuntime>, //must be a list (not a set) so that we can index against Growing children
-    val stateSet: ParserStateSet
+    /** the shared automaton of the rule set; a state is shared by every goal rule of the rule set (Lemma 'Locality of the automaton') */
+    val core: AutomatonCore
 ) : AutomatonState {
 
     companion object {
-        fun LookaheadSetPart.lhs(stateSet: ParserStateSet): LookaheadSet {
-            return stateSet.createLookaheadSet(this.includesRT, this.includesEOT, this.matchANY, this.content)
+        fun LookaheadSetPart.lhs(factory: LookaheadSetFactory): LookaheadSet {
+            return factory.createLookaheadSet(this.includesRT, this.includesEOT, this.matchANY, this.content)
         }
     }
 
-    val outTransitions: TransitionCache = when (this.stateSet.automatonKind) {
+    val outTransitions: TransitionCache = when (this.core.automatonKind) {
         AutomatonKind.LOOKAHEAD_NONE -> TODO() //TransitionCacheLC0()
         AutomatonKind.LOOKAHEAD_SIMPLE -> TODO()
         AutomatonKind.LOOKAHEAD_1 -> TransitionCacheLC1()
@@ -62,7 +63,7 @@ class ParserState(
     val isGoal = this.firstRule.isGoal
 
     internal fun createLookaheadSet(includesUP: Boolean, includeEOT: Boolean, matchAny: Boolean, content: Set<RuntimeRule>): LookaheadSet =
-        this.stateSet.createLookaheadSet(includesUP, includeEOT, matchAny, content)
+        this.core.createLookaheadSet(includesUP, includeEOT, matchAny, content)
 
     // transitions are calculated (and cached) on demand, under AutomatonBuildLock so that parallel parses can share the automaton.
     // Finding cached transitions does not take the lock, they are found only once all transitions of the context are added.
@@ -71,8 +72,8 @@ class ParserState(
             this.outTransitions.findTransitionForIncompleteByPrevious(previous) ?: run {
                 // the transitions may already be there (added when the automaton was built), otherwise calculate them
                 if (this.outTransitions.hasTransitionForIncomplete(previous).not()) {
-                    if (Debug.CHECK) check(this.stateSet.preBuilt.not()) { "Transitions not built for $this -previous-> $previous" }
-                    val filteredTransitions = this.stateSet.runtimeTransitionCalculator.calTransitionsForGoal(this, previous).toList()
+                    if (Debug.CHECK) check(this.core.preBuilt.not()) { "Transitions not built for $this -previous-> $previous" }
+                    val filteredTransitions = this.core.runtimeTransitionCalculator.calTransitionsForGoal(this, previous).toList()
                     filteredTransitions.forEach { this.outTransitions.addTransitionForIncomplete(previous, it) }
                 }
                 this.outTransitions.calculatedIncomplete(previous)
@@ -84,8 +85,8 @@ class ParserState(
             this.outTransitions.findTransitionForIncompleteByPrevious(previous) ?: run {
                 // the transitions may already be there (added when the automaton was built), otherwise calculate them
                 if (this.outTransitions.hasTransitionForIncomplete(previous).not()) {
-                    if (Debug.CHECK) check(this.stateSet.preBuilt.not()) { "Transitions not built for $this -previous-> $previous" }
-                    val filteredTransitions = this.stateSet.runtimeTransitionCalculator.calcTransitionsForInComplete(this, previous).toList()
+                    if (Debug.CHECK) check(this.core.preBuilt.not()) { "Transitions not built for $this -previous-> $previous" }
+                    val filteredTransitions = this.core.runtimeTransitionCalculator.calcTransitionsForInComplete(this, previous).toList()
                     filteredTransitions.forEach { this.outTransitions.addTransitionForIncomplete(previous, it) }
                 }
                 this.outTransitions.calculatedIncomplete(previous)
@@ -97,23 +98,23 @@ class ParserState(
             this.outTransitions.findTransitionForCompleteByPrevious(previous, prevPrev) ?: run {
                 // the transitions may already be there (added when the automaton was built), otherwise calculate them
                 if (this.outTransitions.hasTransitionForComplete(previous, prevPrev).not()) {
-                    if (Debug.CHECK) check(this.stateSet.preBuilt.not()) { "Transitions not built for $this -previous-> $previous" }
-                    val filteredTransitions = this.stateSet.runtimeTransitionCalculator.calcTransitionsForComplete(this, previous, prevPrev).toList()
+                    if (Debug.CHECK) check(this.core.preBuilt.not()) { "Transitions not built for $this -previous-> $previous" }
+                    val filteredTransitions = this.core.runtimeTransitionCalculator.calcTransitionsForComplete(this, previous, prevPrev).toList()
                     filteredTransitions.forEach { this.outTransitions.addTransitionForComplete(previous, prevPrev, it) }
                 }
                 this.outTransitions.calculatedComplete(previous, prevPrev)
             }
         }
 
-    override fun hashCode(): Int = this.number.value + this.stateSet.number * 31
+    override fun hashCode(): Int = this.number.value + this.core.number * 31
 
     override fun equals(other: Any?): Boolean = when {
         other !is ParserState -> false
         this.number.value != other.number.value -> false
-        this.stateSet.number != other.stateSet.number -> false
+        this.core.number != other.core.number -> false
         else -> true
     }
 
-    override fun toString(): String = "State(${this.number.value}/${this.stateSet.number}-${rulePosition})"
+    override fun toString(): String = "State(${this.number.value}/${this.core.number}-${rulePosition})"
 
 }
