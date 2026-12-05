@@ -102,6 +102,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         _locationMap = null
         _rulesForUnknownGrammarRule.clear()
         _typeOnlyRulesInError.clear()
+        _copiedDefaultRules.clear()
         __asm = null
         transformFromGrammar.reset()
     }
@@ -593,6 +594,21 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         }
     }
 
+    // default rules copied into rule sets by '#override-default-transform' (not written by the user)
+    private val _copiedDefaultRules = mutableSetOf<AsmTransformationRule>()
+
+    /** a rule set that 'trs' extends (transitively) has a rule, written by the user (not a copied default), for grammar rule 'name' */
+    private fun isWrittenInExtended(trs: AsmTransformRuleSet, name: GrammarRuleName, visited: MutableSet<AsmTransformRuleSet> = mutableSetOf()): Boolean =
+        trs.extends.mapNotNull { _asm.resolveReference(it) }.any { ext ->
+            when {
+                visited.add(ext).not() -> false
+                else -> when (val r = ext.findOwnedTrRuleForGrammarRuleNamedOrNull(name)) {
+                    null -> isWrittenInExtended(ext, name, visited)
+                    else -> _copiedDefaultRules.none { it === r }
+                }
+            }
+        }
+
     private fun overrideDefaultRuleSet(trs: AsmTransformRuleSet) {
         when {
             trs.options.overrideDefault -> {
@@ -603,11 +619,16 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         else -> _issues.error(_locationMap?.get(trs), "No default ruleset with name '${trs.qualifiedName}' found")
                     }
                     else -> {
+                        val ownRuleNames = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)?.grammarRule?.map { it.name }?.toSet() ?: emptySet()
                         for (grmRl in grmRs.rules.values) {
                             when {
                                 trs.rules.containsKey(grmRl.grammarRuleName) -> Unit  // overridden, do not copy default rule
+                                // the default rule of an inherited grammar rule re-derived in this grammar (EP31 b):
+                                // a rule written for it in an extended rule set is used, not this default
+                                grmRl.grammarRuleName !in ownRuleNames && isWrittenInExtended(trs, grmRl.grammarRuleName) -> Unit
                                 else -> {
                                     // rule not overridden so use default rule
+                                    _copiedDefaultRules.add(grmRl)
                                     trs.setRule(grmRl)
                                     // and its type, which is in the types of the default transform
                                     findOrCloneFromDefaultTypeForTransformRule(grmRl.resolvedType.qualifiedTypeName, trs, grmRl)

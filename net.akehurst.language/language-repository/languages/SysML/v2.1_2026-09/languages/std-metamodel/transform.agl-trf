@@ -908,6 +908,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -953,6 +955,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             isOrdered := when { when { child[2].$alternative == 1 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered else -> $nothing }
             isUnique := when { when { child[2].$alternative == 1 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique else -> $nothing }
             declaredShortName := when { when { child[2].$alternative == 1 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].declaredShortName else -> $nothing }
@@ -988,6 +992,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1011,6 +1017,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1040,6 +1048,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1066,6 +1076,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := when { child[1].$alternative == 0 -> child[1].child[1].declaredShortName else -> $nothing }
             declaredName := when { child[1].$alternative == 0 -> child[1].child[1].declaredName else -> $nothing }
             isOrdered := when { child[1].$alternative == 0 -> child[1].child[1].isOrdered else -> $nothing }
@@ -1148,6 +1160,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1200,6 +1214,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[1].declaredShortName
             declaredName := child[1].declaredName
             isOrdered := child[1].isOrdered
@@ -1230,6 +1246,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1258,6 +1276,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1273,6 +1293,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[3].declaredShortName
             declaredName := child[3].declaredName
             isOrdered := child[3].isOrdered
@@ -1340,6 +1362,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1362,6 +1386,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             isOrdered := child[2].isOrdered
             isUnique := child[2].isUnique
             declaredShortName := child[2].declaredShortName
@@ -1392,6 +1418,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredShortName else -> $nothing }
             declaredName := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredName else -> $nothing }
             isOrdered := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].isOrdered else -> $nothing }
@@ -1416,6 +1444,8 @@ namespace net.akehurst.language.sysML
             isVariation := child[0].isVariation
             isConstant := child[0].isConstant
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship
             isComposite := (child[1] != $nothing)
             declaredShortName := child[2].declaredShortName
@@ -1430,6 +1460,8 @@ namespace net.akehurst.language.sysML
             isVariation := child[0].isVariation
             isConstant := child[0].isConstant
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship
             isComposite := (child[1] != $nothing)
             declaredShortName := child[2].declaredShortName
@@ -1444,6 +1476,8 @@ namespace net.akehurst.language.sysML
             isVariation := child[0].isVariation
             isConstant := child[0].isConstant
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship
             isComposite := (child[1] != $nothing)
             declaredShortName := child[2].declaredShortName
@@ -1458,6 +1492,8 @@ namespace net.akehurst.language.sysML
             isVariation := child[0].isVariation
             isConstant := child[0].isConstant
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             ownedRelationship := child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship
             isComposite := (child[1] != $nothing)
             declaredShortName := child[2].declaredShortName
@@ -1475,6 +1511,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[1].declaredShortName
             declaredName := child[1].declaredName
             isOrdered := child[1].isOrdered
@@ -1520,6 +1558,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredShortName else -> $nothing }
             declaredName := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredName else -> $nothing }
             isOrdered := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].isOrdered else -> $nothing }
@@ -1558,6 +1598,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[1].declaredShortName
             declaredName := child[1].declaredName
             isOrdered := child[1].isOrdered
@@ -1589,6 +1631,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredShortName else -> $nothing }
             declaredName := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredName else -> $nothing }
             isOrdered := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].isOrdered else -> $nothing }
@@ -1604,6 +1648,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[0].declaredShortName
             declaredName := child[0].declaredName
             isOrdered := child[0].isOrdered
@@ -1635,6 +1681,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[0].declaredShortName
             declaredName := child[0].declaredName
             isOrdered := child[0].isOrdered
@@ -1650,6 +1698,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[0].declaredShortName
             declaredName := child[0].declaredName
             isOrdered := child[0].isOrdered
@@ -1767,6 +1817,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1787,6 +1839,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             isOrdered := when { child[2].$alternative == 1 -> child[2].child[1].isOrdered  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered else -> $nothing }
             isUnique := when { child[2].$alternative == 1 -> child[2].child[1].isUnique  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique else -> $nothing }
             declaredShortName := when { child[2].$alternative == 1 -> child[2].child[1].declaredShortName else -> $nothing }
@@ -1872,6 +1926,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1906,6 +1962,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -1921,6 +1979,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             isNegated := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
             isOrdered := when { child[3].$alternative == 1 -> child[3].child[1].isOrdered  when { child[3].$alternative == 0 -> (when { child[3].child[1] != $nothing -> (child[3].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[3].child[1].child[0].isOrdered else -> $nothing }
             isUnique := when { child[3].$alternative == 1 -> child[3].child[1].isUnique  when { child[3].$alternative == 0 -> (when { child[3].child[1] != $nothing -> (child[3].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[3].child[1].child[0].isUnique else -> $nothing }
@@ -2017,6 +2077,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -2032,6 +2094,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             isNegated := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
             isOrdered := when { child[4].$alternative == 1 -> child[4].child[1].isOrdered  when { child[4].$alternative == 0 -> (when { child[4].child[1] != $nothing -> (child[4].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[4].child[1].child[0].isOrdered else -> $nothing }
             isUnique := when { child[4].$alternative == 1 -> child[4].child[1].isUnique  when { child[4].$alternative == 0 -> (when { child[4].child[1] != $nothing -> (child[4].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[4].child[1].child[0].isUnique else -> $nothing }
@@ -2068,6 +2132,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -2091,6 +2157,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -2131,6 +2199,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -2154,6 +2224,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -2189,6 +2261,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[3].declaredShortName
             declaredName := child[3].declaredName
             isOrdered := child[3].isOrdered
@@ -2204,6 +2278,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             isOrdered := when { child[2].$alternative == 1 -> child[2].child[2].isOrdered  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered else -> $nothing }
             isUnique := when { child[2].$alternative == 1 -> child[2].child[2].isUnique  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique else -> $nothing }
             declaredShortName := when { child[2].$alternative == 1 -> child[2].child[2].declaredShortName else -> $nothing }
@@ -2244,6 +2320,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].declaredShortName else -> $nothing }
             declaredName := when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].declaredName else -> $nothing }
             isOrdered := when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].isOrdered else -> $nothing }
@@ -2296,6 +2374,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered
@@ -2319,6 +2399,8 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := child[0].isIndividual
+            portionKind := child[0].portionKind
+            isPortion := child[0].isPortion
             declaredShortName := child[2].declaredShortName
             declaredName := child[2].declaredName
             isOrdered := child[2].isOrdered

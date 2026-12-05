@@ -4064,7 +4064,9 @@ namespace net.akehurst.language.sysML
         NonBehaviorBodyItem: tuple {
             ownedRelationship := when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 5 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() }
         }
-        RequirementBodyItem: child[0] as Any
+        RequirementBodyItem: (when { $alternative == 0 -> child[0] else -> Type(_identity := $path) {
+            ownedRelationship := when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }
+        } }) as Any
         ExpressionBody: Expression(_identity := $path) {
             ownedRelationship := child[1].ownedRelationship
         }

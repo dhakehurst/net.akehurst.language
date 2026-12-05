@@ -61,9 +61,9 @@ namespace KerML.Root.Namespaces
     identify Element by declaredName | declaredShortName
         | when { $self is Feature -> when {
                 ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
-                // before resolution the name is the list of the name's parts; after it, the resolved Feature (its declared name)
-                (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.size > 0 -> when { (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature is Feature) -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as std.List<std.String>).last }
-                else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as std.List<std.String>).last }
+                // before resolution the name is the written name of the reference (its last part); after it, the resolved Feature (its declared name)
+                (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.size > 0 -> when { (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature is Feature) -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.last }
+                else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).&general.reference.last }
             } else -> $nothing }
         visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
     // An alias: a Membership that is not an OwningMembership gives another name to its memberElement (KerML 7.2.5.3).
@@ -117,10 +117,18 @@ namespace KerML.Root.Namespaces
             when ownedRelationship.filter({ r -> r is FeatureChaining }).size > 0
         // KerML 8.3.3.3 checkFeatureParameterRedefinition: a parameter (a directed Feature, not the result) of a Behavior or Step
         // redefines the parameter at the same position of each of its owner's general Behaviors / Steps (an explicit redefinition is found first)
+        // KerML 8.3.3.3 checkFeatureEndRedefinition: an end Feature redefines the end Feature at the same position of each general of its owningType.
+        // KerML 8.3.3.3 checkFeatureOwnedCrossFeatureRedefinitionSpecialization: the cross feature owned by an end Feature (here: the member Feature
+        // named by the last name of the end's CrossSubsetting, 'crosses e::c.x') subsets the cross feature of each end Feature that its end redefines.
         inherit by-position when when {
             ($container is ReturnParameterMembership) -> false
             ($owner is Behavior) -> (direction != $nothing)
             ($owner is Step) -> (direction != $nothing)
+            isEnd == true -> true
+            (($owner as? Feature).isEnd == true) -> when {
+                ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).general != $nothing) -> (declaredName == (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).&general.reference.last)
+                else -> (declaredName == ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).ownedRelatedElement.first.ownedRelationship.last as? FeatureChaining).&chainingFeature.reference.last)
+            }
             else -> false
         }
         inherit named Base.things
@@ -140,8 +148,7 @@ namespace KerML.Root.Namespaces
         // KerML 8.2.3.5.1: the redefinedFeature (here 'general' of a Redefinition) is resolved with each general Type of the owningType
         // of the owning Feature in turn as the local Namespace ('from inherited' = each inherited scope in order, then outwards).
         // KerML 8.2.3.5.2: a ReferenceSubsetting of an end Feature of a Connector is resolved from the owningNamespace of the Connector ($owner.$owner.$owner).
-        // OPEN: the same holds for the first chaining feature of a feature chain owned by that ReferenceSubsetting ('connector a ::> a.x to b'),
-        // which the references DSL cannot yet express (the 'forall' over the FeatureChainings uses the normal lookup for the first one).
+        // The same holds for the first chaining feature of a feature chain owned by that ReferenceSubsetting ('connector a ::> a.x to b'), see 'in Feature' below.
         in Specialization {
             // a Specialization declared as a member (in an OwningMembership) has as local Namespace its owningNamespace,
             // i.e. the scope it is in, so it uses the normal lookup
@@ -196,7 +203,17 @@ namespace KerML.Root.Namespaces
         }
         // KerML 8.2.3.5.2: the first chaining feature is resolved as if the owning relationship of the chained feature were the
         // context relationship (normal lookup); each later one in the previous chaining feature.
-        in Feature { forall ownedRelationship of-type FeatureChaining { property chainingFeature refers-to Feature from $previous.chainingFeature } }
+        // So when the chained feature is owned by the ReferenceSubsetting of an end Feature of a Connector, the first chaining feature
+        // is resolved from the owningNamespace of the Connector. The condition is evaluated on the FeatureChaining: its containers are the
+        // chained Feature, the ReferenceSubsetting, the end Feature, the EndFeatureMembership, the Connector. The 'from' is evaluated on the
+        // chained Feature, so the Connector is its 4th container and the owningNamespace of the Connector the 6th (after its OwningMembership).
+        in Feature { forall ownedRelationship of-type FeatureChaining {
+            property chainingFeature when {
+                when { ($previous == $nothing) and ($container.$container is ReferenceSubsetting) -> when { (($container.$container.$container as? Feature).isEnd == true) -> ($container.$container.$container.$container.$container is Connector) else -> false } else -> false }
+                    -> refers-to Feature from $container.$container.$container.$container.$container.$container
+                else -> refers-to Feature from $previous.chainingFeature
+            }
+        } }
         // KerML 8.2.3.5.2: the local Namespace of an Import is the importOwningNamespace (the scope it is in)
         in NamespaceImport { property importedNamespace refers-to Namespace }
         // KerML 8.2.3.5.1: the importedMembership is the Membership itself, not its memberElement.

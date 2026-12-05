@@ -1260,16 +1260,18 @@ class ReferenceResolverSimple(
     private fun evaluateReferring(evc: EvaluationContext, expr: Expression): TypedObject =
         _interpreter.evaluateExpression(evc, expr.withLastStepAsReference())
 
-    private fun evaluate(expr: Expression?, self: AsmStructure): Any? = when (expr) {
+    /** inside a 'forall' ('forall' = true), '\$previous' is the element before 'self' ('\$nothing' for the first element), EP34 */
+    private fun evaluate(expr: Expression?, self: AsmStructure, forall: Boolean = false, previous: AsmStructure? = null): Any? = when (expr) {
         null -> null
         else -> {
             recordContainersFor(self)
+            val special = mapOf(
+                CONTAINER to typedOf(containerOf(self)),
+                OWNER to typedOf(ownerOf(self)),
+                ROOT to typedOf(rootOf(self))
+            )
             val evc = EvaluationContext.ofSelf(
-                typedOf(self), mapOf(
-                    CONTAINER to typedOf(containerOf(self)),
-                    OWNER to typedOf(ownerOf(self)),
-                    ROOT to typedOf(rootOf(self))
-                )
+                typedOf(self), if (forall) special + (SCOPE_PREVIOUS to typedOf(previous)) else special
             )
             val v = evaluateReferring(evc, expr).self
             when (v) {
@@ -1285,16 +1287,16 @@ class ReferenceResolverSimple(
                 && candidates.map { (it as ReferenceExpressionProperty).referringPropertyPath.asString() }.distinct().size == 1
                 && candidates.dropLast(1).all { null != (it as ReferenceExpressionProperty).condition }
 
-    private fun conditionHolds(refExpr: ReferenceExpression, self: Any): Boolean {
+    private fun conditionHolds(refExpr: ReferenceExpression, self: Any, forall: Boolean = false, previous: AsmStructure? = null): Boolean {
         val cond = (refExpr as? ReferenceExpressionProperty)?.condition ?: return true
         return when (self) {
-            is AsmStructure -> evaluate(cond, self) == true
+            is AsmStructure -> evaluate(cond, self, forall, previous) == true
             else -> false
         }
     }
 
     /** for each property, the first of its 'property' lines whose condition holds; other reference expressions unchanged */
-    private fun applicable(list: List<ReferenceExpression>, self: Any): List<ReferenceExpression> {
+    private fun applicable(list: List<ReferenceExpression>, self: Any, forall: Boolean = false, previous: AsmStructure? = null): List<ReferenceExpression> {
         val done = mutableSetOf<String>()
         return list.filter { re ->
             when (re) {
@@ -1302,7 +1304,7 @@ class ReferenceResolverSimple(
                     val key = re.referringPropertyPath.asString()
                     when {
                         done.contains(key) -> false
-                        conditionHolds(re, self) -> {
+                        conditionHolds(re, self, forall, previous) -> {
                             done.add(key); true
                         }
 
@@ -1347,7 +1349,7 @@ class ReferenceResolverSimple(
                 val elStr = (el as? TypedObject)?.self as? AsmStructure ?: el as? AsmStructure
                 if (usesPrevious && null != elStr) _referencesHandled.add(elStr)
                 val elContext = ReferenceExpressionContext(sentenceContext.element, sentenceContext.scope, previous)
-                val applicableHere = applicable(refExpr.referenceExpressionList, el)
+                val applicableHere = applicable(refExpr.referenceExpressionList, el, true, previous)
                 if (null != elStr) {
                     applicableHere.filterIsInstance<ReferenceExpressionPropertyDefault>().forEach { re ->
                         _setByForall.getOrPut(elStr) { mutableSetOf() }.add(re.referringPropertyPath.asString())

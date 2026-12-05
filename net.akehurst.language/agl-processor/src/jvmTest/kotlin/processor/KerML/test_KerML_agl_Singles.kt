@@ -182,7 +182,7 @@ class test_KerML_agl_Singles {
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
                 InputLocation(17, 1, 2, 16, null),
-                "'String' with type 'net.akehurst.language.kerML.Classes.DataType' already exists in scope /", null
+                "'String' with type 'net.akehurst.language.kerML.KerMLv1_1.DataType' already exists in scope /", null
             )
         )
 

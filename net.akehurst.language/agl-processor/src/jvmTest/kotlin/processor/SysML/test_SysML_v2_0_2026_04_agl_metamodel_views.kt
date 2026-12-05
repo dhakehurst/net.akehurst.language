@@ -17,35 +17,34 @@ package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.KerML.KerML_v1_0_2026_04
-import net.akehurst.language.agl.processor.ProcessResultDefault
-import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
-import net.akehurst.language.agl.simple.contextAsmSimple
-import net.akehurst.language.api.processor.CrossReferenceString
+import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.LanguageProcessor
 import net.akehurst.language.api.processor.StyleString
+import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
-import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Tests the sub-language (view) grammars of the 'agl' grammar: SysMLStateMachine, SysMLStructure, SysMLActivity, SysMLSequence, SysMLRequirements.
+ * Tests the sub-language (view) grammars of the 'agl-metamodel' variant: SysMLStateMachine, SysMLStructure, SysMLActivity, SysMLSequence, SysMLRequirements.
  * A view is selected with the configuration 'targetGrammarName'. It accepts only its part of SysML,
  * so errors and completion are for that part only.
+ * Every view creates the same metamodel types as the full language (SysMLv2_0), so a sentence of a view gives the same ASM with both.
  */
-class test_SysML_v2_0_2026_04_agl_views {
+class test_SysML_v2_0_2026_04_agl_metamodel_views {
 
     private companion object {
         val languageDir = File("../language-repository/languages/SysML/v2.0_2026-04")
-        val grammarDir = File(languageDir, "languages/agl")
+        val grammarDir = File(languageDir, "languages/agl-metamodel")
         val validDir = File(languageDir, "valid")
         val grammarStr by lazy { File(grammarDir, "grammar.agl-grm").readText() }
         val styleStr by lazy { File(grammarDir, "style.agl-sty").readText() }
-        val referenceStr by lazy { File(grammarDir, "references.agl-ref").readText() }
+        val typesStr by lazy { File(grammarDir, "types.agl-typ").readText() }
+        val transformStr by lazy { File(grammarDir, "transform.agl-trf").readText() }
 
         val exampleFiles by lazy { listOf("examples", "training", "validation").flatMap { KerML_v1_0_2026_04.sentenceFiles(File(validDir, it), "sysml") } }
 
@@ -124,6 +123,8 @@ class test_SysML_v2_0_2026_04_agl_views {
     private fun processor(targetGrammar: String?): LanguageProcessor<Asm, SentenceContext> {
         val res = Agl.processorFromStringSimple(
             GrammarString(grammarStr),
+            typeStr = TypesString(typesStr),
+            transformStr = AsmTransformString(transformStr),
             styleStr = StyleString(styleStr),
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 targetGrammar?.let { targetGrammarName(it) }
@@ -190,51 +191,37 @@ class test_SysML_v2_0_2026_04_agl_views {
     }
 
     /**
-     * a view uses the references of the language; the libraries and the other files are processed with the full language
+     * a view creates the same metamodel types as the full language: its ASM of a sentence is the full language's ASM
+     * (semantic analysis off: there are no references for the metamodel types yet; '_identity' is the path in the parse tree, which differs)
      */
     @Test
-    fun views_references() {
-        val kermlProcessor = KerML_v1_0_2026_04.processorWithReferences()
-        fun withReferences(targetGrammar: String?): LanguageProcessor<Asm, SentenceContext> {
-            val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain
-            val res = Agl.processorFromStringSimple(
-                GrammarString(grammarStr),
-                styleStr = StyleString(styleStr),
-                configurationBase = Agl.configuration(Agl.configurationSimple()) {
-                    targetGrammar?.let { targetGrammarName(it) }
-                    typesResolver { ProcessResultDefault(kermlProcessor.typesDomain) }
-                    crossReferenceResolver { p ->
-                        val r = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), CrossReferenceString(referenceStr))
-                        r.asm?.merge(kermlCrossReferenceDomain)
-                        r
-                    }
-                }
-            )
-            assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-            return res.processor!!
+    fun views_same_asm() {
+        fun asmText(p: LanguageProcessor<Asm, SentenceContext>, text: String): Pair<String, List<String>> {
+            val r = p.process(text, Agl.options { semanticAnalysis { enabled(false) } })
+            val asm = r.asm?.asString()?.lines()?.filter { !it.trim().startsWith("_identity") }?.joinToString("\n") ?: ""
+            return Pair(asm, r.allIssues.errors.map { "${it.location?.line}:${it.location?.column} ${it.message}" })
         }
 
-        val fullRefs = withReferences(null)
-        val ctx = contextAsmSimple()
-        assertEquals(emptyList(), KerML_v1_0_2026_04.processLibrary(kermlProcessor, ctx))
-        val sysmlLib = KerML_v1_0_2026_04.sentenceFiles(File(validDir, "library"), "sysml")
-        assertEquals(emptyList(), KerML_v1_0_2026_04.processFiles(fullRefs, sysmlLib, ctx, false))
-
-        val failed = views.flatMap { v ->
-            val viewRefs = withReferences(v.grammar)
-            assertEquals(emptyList(), viewRefs.allIssues.errors.map { it.message })
+        val problems = views.flatMap { v ->
             val files = v.exampleFiles.filterNot { it.relativeTo(validDir).invariantSeparatorsPath in v.notOnly }
-            // the files that a file uses (other example files) are in the full language, so they are processed with the full language
             files.mapNotNull { f ->
-                val fctx = ctx.union(contextAsmSimple())
-                KerML_v1_0_2026_04.processFiles(fullRefs, KerML_v1_0_2026_04.usedFiles(f, exampleFiles), fctx, false)
-                val errors = KerML_v1_0_2026_04.processFiles(viewRefs, listOf(f), fctx, true).map { it.message }
                 val path = f.relativeTo(validDir).invariantSeparatorsPath
-                // files that have reference errors with the full language too are not checked
-                val fullErrors = errors.isNotEmpty() && KerML_v1_0_2026_04.processFiles(fullRefs, listOf(f), fctx, true).isNotEmpty()
-                if (errors.isEmpty() || fullErrors) null else "$v: '$path': ${errors.take(2)}"
+                val text = f.readText()
+                val (viewAsm, viewErrors) = asmText(processor(v), text)
+                val (fullAsm, fullErrors) = asmText(full, text)
+                when {
+                    viewErrors.isNotEmpty() -> "$v: '$path': ${viewErrors.take(2)}"
+                    fullErrors.isNotEmpty() -> "$v: '$path' (full language): ${fullErrors.take(2)}"
+                    viewAsm != fullAsm -> {
+                        val vl = viewAsm.lines()
+                        val fl = fullAsm.lines()
+                        val i = vl.zip(fl).indexOfFirst { it.first != it.second }.let { if (it < 0) minOf(vl.size, fl.size) else it }
+                        "$v: '$path': ASM differs from the full language's at line ${i + 1}:\n  view: ${vl.subList(maxOf(0, i - 3), minOf(vl.size, i + 3)).joinToString("\n        ")}\n  full: ${fl.subList(maxOf(0, i - 3), minOf(fl.size, i + 3)).joinToString("\n        ")}"
+                    }
+                    else -> null
+                }
             }
         }
-        assertEquals(emptyList(), failed, failed.joinToString("\n"))
+        assertEquals(emptyList(), problems, problems.joinToString("\n"))
     }
 }

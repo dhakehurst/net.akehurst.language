@@ -237,18 +237,6 @@ class test_KerML_v1_1_2026_09_std_metamodel_references {
             "examples/Simple Tests/Imports.kerml",
             // the implied specialization of SemanticMetadata (baseType) needs the metadata expression to be evaluated
             "examples/Simple Tests/MetadataTest.kerml",
-            // the first feature of a chain in a connector end's ReferenceSubsetting ('connector a ::> a.x to b') is resolved from the
-            // Connector's owningNamespace: the references DSL cannot express this yet
-            "examples/Simple Tests/ArgumentResolution.kerml",
-            // others, not analysed yet
-            "examples/Association Examples/ProductSelection_N_ary.kerml",
-            // the effective name of a redefining feature uses the name of the redefined feature while that reference is not resolved yet
-            // ('general' as a List<String>): with the EP24 static check this needs a cast that gives $nothing at run time
-            // (TODO(SysML v2.1 thread): waiting for the decision on what a reference property gives before it is resolved, EP25)
-            "examples/KerML Spec Annex A Examples/A-3-5-TimingForStructures.kerml",
-            "examples/KerML Spec Annex A Examples/A-3-8-ChangingFeatureValues.kerml",
-            "examples/Simple Tests/Redefinition.kerml",
-            "examples/Variable Feature Examples/TimeVaryingCarDriver.kerml",
         )
     }
 

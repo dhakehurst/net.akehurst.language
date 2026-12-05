@@ -296,6 +296,56 @@ internal class Grammar2TransformRuleSet(
 
     /** the data types made as the supertype of the alternatives of a grammar choice (EP22) */
     val choiceSupertypes = mutableListOf<DataType>()
+
+    /**
+     * EP30/EP31 (b) (David 2026-12-03): inherited rules whose type is derived again in this grammar, because a rule they use
+     * (directly or through other rules) is overridden here, so their types (owned by this grammar's types namespace) use the overriding types
+     */
+    private val _retypedInherited = mutableSetOf<GrammarRule>()
+    private val _ownerCache = mutableMapOf<GrammarRule, Grammar2TransformRuleSet>()
+
+    /** the rules (by name) reachable from the rhs of 'rule', each as resolved in 'context' (not following embedded grammars) */
+    private fun reachableResolved(rule: GrammarRule, context: Grammar): Map<GrammarRuleName, GrammarRule> {
+        val result = mutableMapOf<GrammarRuleName, GrammarRule>()
+        val todo = ArrayDeque(listOf(rule))
+        while (todo.isNotEmpty()) {
+            val r = todo.removeFirst()
+            for (nt in r.rhs.allNonTerminal) {
+                val ref = nt.referencedRuleOrNull(context) ?: continue
+                if (result.containsKey(ref.name).not()) {
+                    result[ref.name] = ref
+                    todo.addLast(ref)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun sameResolution(a: Map<GrammarRuleName, GrammarRule>, b: Map<GrammarRuleName, GrammarRule>) =
+        a.size == b.size && a.all { (n, r) -> b[n] === r }
+
+    /**
+     * the rule set whose types namespace owns the type of 'rule' (as used in this grammar): this one for a rule of this grammar,
+     * or an inherited rule that uses a rule overridden here (EP30/EP31 b); otherwise the grammar that defines the rule,
+     * or an extended grammar that already derived it again with the same resolution of the rules it uses
+     */
+    // TODO #73: copies of the same rule in several extending grammars cannot share declarations (references, is/as)
+    internal fun ownerFor(rule: GrammarRule): Grammar2TransformRuleSet = when {
+        rule.grammar.qualifiedName == this.grammar.qualifiedName -> this
+        _retypedInherited.any { it === rule } -> this
+        else -> _ownerCache.getOrPut(rule) {
+            val here = reachableResolved(rule, this.grammar)
+            val defining = grm2Ns[rule.grammar.qualifiedName]?.g2rs
+                ?: error("Grammar2TransformRuleSet not created for '${rule.grammar.qualifiedName.value}'.")
+            when {
+                sameResolution(reachableResolved(rule, rule.grammar), here) -> defining
+                else -> this.grammar.allExtendsResolved
+                    .mapNotNull { grm2Ns[it.qualifiedName]?.g2rs }
+                    .firstOrNull { p -> p._retypedInherited.any { it === rule } && sameResolution(reachableResolved(rule, p.grammar), here) }
+                    ?: this.also { _retypedInherited.add(rule) }
+            }
+        }
+    }
     private val _grRuleItemToTrRule = mutableMapOf<RuleItem, AsmTransformationRule>()
 
     // owning grammar rule name -> next integer to use
@@ -311,12 +361,22 @@ internal class Grammar2TransformRuleSet(
             val tt = typeForRhs(gr, gr.rhs)
             _grRuleNameToType[gr.name] = tt
         }
+        // inherited rules that use a rule overridden here (EP30/EP31 b), also those not reached from this grammar's own rules
+        val inherited = grammar.allResolvedGrammarRule.filter { it.isSkip.not() && it.isLeaf.not() && it.grammar.qualifiedName != grammar.qualifiedName }
+        for (gr in inherited) {
+            if (ownerFor(gr) === this && null == _grRuleNameToType[gr.name]) {
+                _grRuleNameToType[gr.name] = typeForRhs(gr, gr.rhs)
+            }
+        }
     }
 
     fun build(): AsmTransformRuleSet {
         //val nonSkipRules = grammar.allResolvedGrammarRule.filter { it.isSkip.not() }
         val nonSkipRules = grammar.resolvedGrammarRule.filter { it.isSkip.not() }
         for (gr in nonSkipRules) {
+            createOrFindTrRuleForGrammarRule(gr)
+        }
+        for (gr in _retypedInherited.toList()) {
             createOrFindTrRuleForGrammarRule(gr)
         }
         val trRules = mutableListOf<AsmTransformationRule>()
@@ -519,11 +579,10 @@ internal class Grammar2TransformRuleSet(
             null == refRule -> StdLibDefault.NothingType
             refRule.isLeaf ->StdLibDefault.String
             refRule.rhs is EmptyRule -> StdLibDefault.NothingType
-            refRule.grammar.qualifiedName != this.grammar.qualifiedName -> {
-                // rule is inherited (not overridden here), its type is owned by the grammar that defines the rule
-                val owner = grm2Ns[refRule.grammar.qualifiedName]?.g2rs
-                    ?: error("Grammar2TransformRuleSet not created for '${refRule.grammar.qualifiedName.value}'.")
-                owner.typeForRhs(refRule, refRule.rhs)
+            refRule.grammar.qualifiedName != this.grammar.qualifiedName && ownerFor(refRule) !== this -> {
+                // rule is inherited (not overridden here, and uses no rule overridden here), its type is owned by the grammar that defines the rule
+                // (or an extended grammar that derived it again)
+                ownerFor(refRule).typeForRhs(refRule, refRule.rhs)
             }
             else -> {
                 typeForRhs(refRule,refRule.rhs)
@@ -806,9 +865,10 @@ internal class Grammar2TransformRuleSet(
     }
 
     fun findTrRuleForGrammarRuleOrNull(gr: GrammarRule): AsmTransformationRule? {
+        val owner = ownerFor(gr)
         return when {
-            gr.grammar.qualifiedName == this.grammarTypeNamespace.qualifiedName -> _grRuleNameToTrRule[gr.name]
-            else -> grm2Ns[gr.grammar.qualifiedName]?.g2rs?.findTrRuleForGrammarRuleOrNull(gr)
+            owner === this -> _grRuleNameToTrRule[gr.name]
+            else -> owner.findTrRuleForGrammarRuleOrNull(gr)
                 ?: error("TransformationRule not found for '${gr.grammar.qualifiedName}.${gr.name}'")
         }
     }
