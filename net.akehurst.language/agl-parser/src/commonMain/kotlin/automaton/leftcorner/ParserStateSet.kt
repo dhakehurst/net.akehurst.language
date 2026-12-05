@@ -37,28 +37,20 @@ class ParserStateSet(
     val userGoalRule: RuntimeRule,
     val isSkip: Boolean,
     val automatonKind: AutomatonKind,
-    preBuilt: Boolean
-) : Automaton {
+    preBuilt: Boolean,
+    /** the states, transitions and lookahead sets; shared by every goal rule of the rule set (Lemma 'Locality of the automaton') */
+    val core: AutomatonCore = AutomatonCore(number, runtimeRuleSet, isSkip, automatonKind)
+) : Automaton, LookaheadSetFactory {
 
-    // the automaton is built on demand, possibly by several parses at the same time:
-    // what is built is changed only under AutomatonBuildLock, finding what is already built does not need the lock
-    private var nextLookaheadSetId = 0
-    private val lookaheadSets = concurrentMutableMapOf<LookaheadSetKey, LookaheadSet>()
-    private var nextStateNumber = 0
+    init {
+        core.addGoal(this)
+    }
 
-    private data class LookaheadSetKey(val includeRT: Boolean, val includeEOT: Boolean, val matchAny: Boolean, val content: Set<RuntimeRule>)
-
-    internal val runtimeTransitionCalculator = RuntimeTransitionCalculator(this)
+    internal val runtimeTransitionCalculator get() = core.runtimeTransitionCalculator
 
     @Volatile
     var preBuilt = preBuilt; private set
-    internal val buildCache: BuildCache by lazyUnderBuildLock {
-        when (automatonKind) {
-            AutomatonKind.LOOKAHEAD_NONE -> TODO() //BuildCacheLC0(this)
-            AutomatonKind.LOOKAHEAD_SIMPLE -> TODO()
-            AutomatonKind.LOOKAHEAD_1 -> BuildCacheLC1(this)
-        }
-    }
+    internal val buildCache: BuildCache get() = core.buildCache
 
     val usedRules: Set<RuntimeRule> by lazyUnderBuildLock { this.runtimeRuleSet.calcUsedRules(this.startState.runtimeRules.first()) }
     val usedTerminalRules: Set<RuntimeRule> by lazyUnderBuildLock { this.usedRules.filter { it.isTerminal }.toSet() }
@@ -72,27 +64,23 @@ class ParserStateSet(
         }.toSet()
     }
 
-    /*
-     * A collection of RulePositions identifies a Parser state.
-     * similar to LR(0) states
-     * Lookahead on the transitions allows for equivalence to LR(1)
-     */
-    private val _statesByRulePosition = mutableMapOf<List<RulePositionRuntime>, ParserState>()
-    private val _states = mutableListOf<ParserState>()
-
-    val allBuiltStates: List<ParserState> get() = AutomatonBuildLock.withLock { this._states.toList() }
-    val allBuiltTransitions: Set<Transition> get() = this.allBuiltStates.flatMap { it.outTransitions.allBuiltTransitions }.toSet()
+    /** the states of the shared core: the states of this goal and of the other goal rules of the rule set that use the same core */
+    val allBuiltStates: List<ParserState> get() = core.allBuiltStates
+    val allBuiltTransitions: Set<Transition> get() = core.allBuiltTransitions
 
     val goalRule by lazyUnderBuildLock { runtimeRuleSet.goalRuleFor[userGoalRule] }
     val startRulePosition by lazyUnderBuildLock { RulePositionRuntime(goalRule as RuntimeRule, RulePosition.OPTION_NONE, RulePosition.START_OF_RULE) }
     val finishRulePosition by lazyUnderBuildLock { RulePositionRuntime(goalRule as RuntimeRule, RulePosition.OPTION_NONE, RulePosition.END_OF_RULE) }
-    val startState: ParserState by lazyUnderBuildLock { this.createState(listOf(startRulePosition)) }
+    val startState: ParserState by lazyUnderBuildLock {
+        (this.buildCache as BuildCacheLC1).addGoalStart(startRulePosition)
+        this.createState(listOf(startRulePosition))
+    }
     val finishState: ParserState by lazyUnderBuildLock { this.createState(listOf(finishRulePosition)) }
 
-    internal val firstOf = FirstOf()
+    internal val firstOf get() = core.firstOf
 
     /** RuntimeParserAgl.followInItem results; they depend only on the grammar (rule positions and FIRST), so are shared by every parse */
-    internal val followInItemCache = net.akehurst.language.agl.util.concurrentMutableMapOf<Pair<RulePositionRuntime, net.akehurst.language.agl.runtime.structure.RuntimeRule>, LookaheadSetPart>()
+    internal val followInItemCache get() = core.followInItemCache
 
     /*
     internal val firstTerminals by lazyMutableMapNotNull<RulePosition, List<RuntimeRule>> { rp ->
@@ -139,77 +127,17 @@ class ParserStateSet(
     //internal fun createLookaheadSet(content: Set<RuntimeRule>): LookaheadSet = this.runtimeRuleSet.createLookaheadSet(content) //TODO: Maybe cache here rather than in rrs
     //fun createWithParent(upLhs: LookaheadSet, parentLookahead: LookaheadSet): LookaheadSet = this.runtimeRuleSet.createWithParent(upLhs, parentLookahead)
 
-    internal fun createState(rulePositions: List<RulePositionRuntime>): ParserState = AutomatonBuildLock.withLock {
-        if (Debug.CHECK) check(this._statesByRulePosition.contains(rulePositions).not()) { "State already created for $rulePositions" }
-        val existing = this._statesByRulePosition[rulePositions]
-        if (null != existing) {
-            existing
-        } else {
-            val state = ParserState(StateNumber(this.nextStateNumber++), rulePositions.toList(), this)
-            this._statesByRulePosition[rulePositions] = state
-            this._states.add(state.number.value, state)
-            state
-        }
-    }
+    internal fun createState(rulePositions: List<RulePositionRuntime>): ParserState = core.createState(rulePositions)
+    internal fun createMergedState(rulePositions: List<RulePositionRuntime>): ParserState = core.createMergedState(rulePositions)
+    internal fun fetchState(rulePositions: List<RulePositionRuntime>): ParserState? = core.fetchState(rulePositions)
+    internal fun fetchOrCreateMergedState(rulePositions: List<RulePositionRuntime>): ParserState = core.fetchOrCreateMergedState(rulePositions)
+    internal fun fetchCompatibleState(rulePositions: List<RulePositionRuntime>): ParserState? = core.fetchCompatibleState(rulePositions)
+    internal fun fetchCompatibleOrCreateState(rulePositions: List<RulePositionRuntime>): ParserState = core.fetchCompatibleOrCreateState(rulePositions)
 
-    internal fun createMergedState(rulePositions: List<RulePositionRuntime>): ParserState = AutomatonBuildLock.withLock {
-        if (Debug.CHECK) check(this._statesByRulePosition.contains(rulePositions).not()) { "State already created for $rulePositions" }
-        val existing = this._statesByRulePosition[rulePositions]
-        if (null != existing) {
-            existing
-        } else {
-            val si = this.buildCache.mergedStateInfoFor(rulePositions)
-            val state = createState(si.rulePositions.toList())
-            state
-        }
-    }
+    override fun createLookaheadSet(includeRT: Boolean, includeEOT: Boolean, matchAny: Boolean, content: Set<RuntimeRule>): LookaheadSet =
+        core.createLookaheadSet(includeRT, includeEOT, matchAny, content)
 
-    internal fun fetchState(rulePositions: List<RulePositionRuntime>): ParserState? =
-        this.allBuiltStates.firstOrNull { it.rulePosition.toSet() == rulePositions.toSet() }
-
-    internal fun fetchOrCreateMergedState(rulePositions: List<RulePositionRuntime>): ParserState =
-        fetchState(rulePositions) ?: this.createMergedState(rulePositions)
-
-    internal fun fetchCompatibleState(rulePositions: List<RulePositionRuntime>): ParserState? {
-        val existing = this.allBuiltStates.firstOrNull {
-            it.rulePosition.containsAll(rulePositions)
-        }
-        return existing
-    }
-
-    internal fun fetchCompatibleOrCreateState(rulePositions: List<RulePositionRuntime>): ParserState =
-        fetchCompatibleState(rulePositions) ?: this.createMergedState(rulePositions)
-
-    internal fun createLookaheadSet(includeRT: Boolean, includeEOT: Boolean, matchAny: Boolean, content: Set<RuntimeRule>): LookaheadSet {
-        return when {
-            content.isEmpty() -> when {
-                matchAny -> LookaheadSet.ANY
-                includeRT && includeEOT.not() && matchAny.not() -> LookaheadSet.RT
-                includeRT.not() && includeEOT && matchAny.not() -> LookaheadSet.EOT
-                includeRT.not() && includeEOT.not() && matchAny.not() -> LookaheadSet.EMPTY
-                includeRT && includeEOT.not() && matchAny.not() -> LookaheadSet.RT
-                includeRT && includeEOT && matchAny.not() -> LookaheadSet.RT_EOT
-                else -> error("Internal Error: situation not handled")
-            }
-
-            else -> {
-                val key = LookaheadSetKey(includeRT, includeEOT, matchAny, content)
-                this.lookaheadSets[key] ?: AutomatonBuildLock.withLock {
-                    this.lookaheadSets[key] ?: run {
-                        val num = this.nextLookaheadSetId++
-                        val lhs = LookaheadSet(num, includeRT, includeEOT, matchAny, content)
-                        this.lookaheadSets[key] = lhs
-                        lhs
-                    }
-                }
-            }
-        }
-    }
-
-    internal fun createLookaheadSet(part: LookaheadSetPart): LookaheadSet = createLookaheadSet(part.includesRT, part.includesEOT, part.matchANY, part.content)
-
-    fun precedenceRulesFor(sourceState: ParserState): RuntimePreferenceRule? =
-        sourceState.runtimeRules.firstNotNullOfOrNull { src -> this.runtimeRuleSet.precedenceRulesFor(src) } //FIXME: if more than one rule has precedence rules ?
+    fun precedenceRulesFor(sourceState: ParserState): RuntimePreferenceRule? = core.precedenceRulesFor(sourceState)
 
     fun build(): ParserStateSet = AutomatonBuildLock.withLock {
         if (this.preBuilt.not()) {
@@ -226,10 +154,10 @@ class ParserStateSet(
 
     private fun buildAndTraverse() {
         // this.buildCache.buildCaches()
-        val stateInfos = this.buildCache.stateInfo()
+        val stateInfos = this.buildCache.stateInfo(this)
         for (si in stateInfos) {
             if (si.rulePositions != this.startState.rulePosition) {
-                if (Debug.CHECK) check(this._statesByRulePosition.any { it.key.toSet() == si.rulePositions }.not()) { "State already created for $si.rulePositions" }
+                // the state may already exist: built on demand, or by another goal rule of the rule set that shares the core
                 val state = this.fetchCompatibleOrCreateState(si.rulePositions.toList())
             }
         }
@@ -348,7 +276,7 @@ class ParserStateSet(
     // Automaton
 
     override val ruleSet: RuleSet get() = this.runtimeRuleSet
-    override val state: Set<AutomatonState> get() = _states.toSet()
+    override val state: Set<AutomatonState> get() = this.allBuiltStates.toSet()
     override val transition: Set<AutomatonTransition> get() = this.allBuiltTransitions
 
     override fun asString(withStates: Boolean) = usedAutomatonToString(withStates)

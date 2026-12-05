@@ -17,11 +17,12 @@
 package net.akehurst.language.automaton.leftcorner
 
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.agl.util.Debug
 import net.akehurst.language.automaton.api.ParseAction
 import net.akehurst.language.automaton.leftcorner.ParserState.Companion.lhs
 
 internal class RuntimeTransitionCalculator(
-    val stateSet: ParserStateSet
+    val stateSet: AutomatonCore
 ) {
 
     //internal fun calcFilteredTransitions(prevPrev: ParserState, previousState: ParserState, sourceState: ParserState): Set<Transition> {
@@ -191,7 +192,9 @@ internal class RuntimeTransitionCalculator(
     }
 
     private fun createGoalTransition3(sourceState: ParserState, hg: TransInfo): Transition {
-        val to = this.stateSet.finishState
+        // the target is the finish state of the goal rule of this transition (every goal rule has its own goal rule, so its own finish state)
+        if (Debug.CHECK) check(hg.to.size == 1 && hg.to.first().isGoal && hg.to.first().isAtEnd) { "Internal Error: GOAL transition must end at the finish of a goal rule: ${hg.to}" }
+        val to = this.stateSet.createState(hg.to.toList())
         //// must compute lookaheadInfo, because for embedded grammars, guard for completion of GOAL is not necessarily EOT
         //val lookaheadInfo = hg.lhs.map { Lookahead(it.guard.lhs(this.stateSet), LookaheadSet.EMPTY) }.toSet()
         val lookaheadInfo = hg.lookahead.map { Lookahead(LookaheadSet.EOT, LookaheadSet.EMPTY) }.toSet()

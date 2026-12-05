@@ -336,9 +336,9 @@ class LeftCornerParser(
 
     private fun createRuntimeParser(sentence: Sentence, goalRuleName: String, scanner: Scanner, automatonKind: AutomatonKind, cacheSkip: Boolean, issues: IssueHolder, interrupt: ParseInterrupt?): RuntimeParserAgl {
         val goalRule = this.runtimeRuleSet.findRuntimeRule(goalRuleName)
-        val s0 = runtimeRuleSet.fetchStateSetFor(goalRuleName, automatonKind).startState
+        val stateSet = runtimeRuleSet.fetchStateSetFor(goalRuleName, automatonKind)
         val skipStateSet = runtimeRuleSet.skipParserStateSet
-        return RuntimeParserAgl(sentence, false, s0.stateSet, skipStateSet, cacheSkip, goalRule, scanner, issues).also { it.parseInterrupt = interrupt }
+        return RuntimeParserAgl(sentence, false, stateSet, skipStateSet, cacheSkip, goalRule, scanner, issues).also { it.parseInterrupt = interrupt }
     }
 
     private fun addParseIssue(

@@ -29,7 +29,7 @@ class Lookahead(
 ) : LookaheadGuard {
     companion object {
         val EMPTY = Lookahead(LookaheadSet.EMPTY, LookaheadSet.EMPTY)
-        fun merge(automaton: ParserStateSet, initial: Set<Lookahead>): Set<Lookahead> {
+        fun merge(automaton: LookaheadSetFactory, initial: Set<Lookahead>): Set<Lookahead> {
             return when (initial.size) {
                 1 -> initial
                 else -> {
@@ -107,7 +107,7 @@ class LookaheadSet(
         val RT_EOT = LookaheadSet(-5, true, true, false, emptySet())
         val UNCACHED_NUMBER = -6
 
-        fun createFromRuntimeRules(automaton: ParserStateSet, fullContent: Set<RuntimeRule>): LookaheadSet {
+        fun createFromRuntimeRules(automaton: LookaheadSetFactory, fullContent: Set<RuntimeRule>): LookaheadSet {
             return when {
                 fullContent.isEmpty() -> LookaheadSet.EMPTY
                 else -> {
@@ -211,21 +211,21 @@ class LookaheadSet(
         }
     }
 
-    fun intersect(automaton: ParserStateSet, lookahead: LookaheadSet): LookaheadSet {
+    fun intersect(automaton: LookaheadSetFactory, lookahead: LookaheadSet): LookaheadSet {
         val rt = this.includesRT && lookahead.includesRT
         val eot = this.includesEOT && lookahead.includesEOT
         val ma = this.matchANY && lookahead.matchANY
         return automaton.createLookaheadSet(rt, eot, ma, this.content.intersect(lookahead.content))
     }
 
-    fun union(automaton: ParserStateSet, lookahead: LookaheadSet): LookaheadSet {
+    fun union(automaton: LookaheadSetFactory, lookahead: LookaheadSet): LookaheadSet {
         val rt = this.includesRT || lookahead.includesRT
         val eot = this.includesEOT || lookahead.includesEOT
         val ma = this.matchANY || lookahead.matchANY
         return automaton.createLookaheadSet(rt, eot, ma, this.content.union(lookahead.content))
     }
 
-    fun unionContent(automaton: ParserStateSet, additionalContent: Set<RuntimeRule>): LookaheadSet {
+    fun unionContent(automaton: LookaheadSetFactory, additionalContent: Set<RuntimeRule>): LookaheadSet {
         val rt = this.includesRT
         val eot = this.includesEOT
         val ma = this.matchANY

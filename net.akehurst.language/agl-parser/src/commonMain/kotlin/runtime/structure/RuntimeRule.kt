@@ -144,6 +144,9 @@ class RuntimeRule(
         other !is RuntimeRule -> false
         this.ruleSetNumber != other.ruleSetNumber -> false
         this.number != other.number -> false
+        // every user goal rule has its own goal rule (all numbered GOAL_RULE_NUMBER); they are different rules, so the goal states of
+        // different goal rules of a rule set are different states of its shared automaton (Lemma 'Locality of the automaton')
+        RuntimeRuleSet.GOAL_RULE_NUMBER == this.number -> (this.rhs as? RuntimeRuleRhsGoal)?.userGoalRuleItem == (other.rhs as? RuntimeRuleRhsGoal)?.userGoalRuleItem
         else -> true
     }
 

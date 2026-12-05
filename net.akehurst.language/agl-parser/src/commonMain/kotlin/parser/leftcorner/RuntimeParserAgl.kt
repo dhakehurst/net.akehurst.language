@@ -1888,16 +1888,16 @@ internal class RuntimeParserAgl(
 
         val embeddedRuntimeRuleSet = embeddedRhs.embeddedRuntimeRuleSet
         val embeddedStartRule = embeddedRhs.embeddedStartRule
-        val embeddedS0 = embeddedRuntimeRuleSet.fetchStateSetFor(embeddedStartRule.tag, this.stateSet.automatonKind).startState
+        val embeddedStateSet = embeddedRuntimeRuleSet.fetchStateSetFor(embeddedStartRule.tag, this.stateSet.automatonKind)
         val embeddedSkipStateSet = embeddedRuntimeRuleSet.skipParserStateSet
-        val embeddedParser = RuntimeParserAgl(sentence, false, embeddedS0.stateSet, embeddedSkipStateSet, this.cacheSkip, embeddedStartRule, this.scanner, _issues)
+        val embeddedParser = RuntimeParserAgl(sentence, false, embeddedStateSet, embeddedSkipStateSet, this.cacheSkip, embeddedStartRule, this.scanner, _issues)
         val skipTerms = this.skipStateSet?.firstTerminals ?: emptySet()
         val endingLookahead = transition.lookaheadGuard.first().guardLookaheadSet //should ony ever be one
-        val embeddedPossibleEOT = endingLookahead.unionContent(embeddedS0.stateSet, skipTerms)
+        val embeddedPossibleEOT = endingLookahead.unionContent(embeddedStateSet, skipTerms)
         // Embedded text could end with this.skipTerms or lh from transition
         val embeddedEOT = runtimeLookaheadSet.flatMap { rt ->
             possibleEndOfText.map { eot ->
-                embeddedPossibleEOT.resolve(eot, rt).lhs(embeddedS0.stateSet)
+                embeddedPossibleEOT.resolve(eot, rt).lhs(embeddedStateSet)
             }
         }.toSet()
         return Pair(embeddedParser, embeddedEOT)
@@ -1933,12 +1933,12 @@ internal class RuntimeParserAgl(
                             if (parseArgs.allowEOTAfterSkip) {
                                 recordSucceededEmbeddedExpectations(parseArgs, head, transition, embeddedParser.failedReasons)
                             }
-                            val embeddedS0 = embeddedParser.stateSet.startState
+                            val embeddedStateSet = embeddedParser.stateSet
                             val ni = match.root?.nextInputPosition!! // will always have value if root not null
                             //TODO: parse skipNodes
                             val skipLh = head.runtimeState.runtimeLookaheadSet.flatMap { rt ->
                                 possibleEndOfText.map { eot ->
-                                    endingLookahead.resolve(eot, rt).lhs(embeddedS0.stateSet)
+                                    endingLookahead.resolve(eot, rt).lhs(embeddedStateSet)
                                 }
                             }.toSet()
                             val skipData = this.tryParseSkipUntilNone(skipLh, ni, parseArgs)//, lh) //TODO: does the result get reused?
@@ -2058,7 +2058,7 @@ internal class RuntimeParserAgl(
                 parseArgs.snapshoGss -> this.graph._gss.snapshotFor(head) ?: emptyMap()
                 else -> emptyMap()
             }
-            failedReasonsAdd(FailedParseReasonLookahead(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, runtimeLhs, possibleEndOfText))
+            failedReasonsAdd(FailedParseReasonLookahead(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, runtimeLhs, possibleEndOfText, this.stateSet))
         }
     }
 
@@ -2099,7 +2099,7 @@ internal class RuntimeParserAgl(
                 parseArgs.snapshoGss -> this.graph._gss.snapshotFor(head) ?: emptyMap()
                 else -> emptyMap()
             }
-            failedReasonsAdd(FailedParseReasonLookahead(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, runtimeLhs, possibleEndOfText))
+            failedReasonsAdd(FailedParseReasonLookahead(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, runtimeLhs, possibleEndOfText, this.stateSet))
         }
     }
 
@@ -2121,7 +2121,7 @@ internal class RuntimeParserAgl(
                 parseArgs.snapshoGss -> this.graph._gss.snapshotFor(head) ?: emptyMap()
                 else -> emptyMap()
             }
-            failedReasonsAdd(FailedParseReasonLookahead(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, runtimeLhs, possibleEndOfText))
+            failedReasonsAdd(FailedParseReasonLookahead(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, runtimeLhs, possibleEndOfText, this.stateSet))
         }
     }
 }

@@ -21,6 +21,7 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
 import net.akehurst.language.agl.runtime.structure.RuntimeSpineDefault
 import net.akehurst.language.automaton.leftcorner.LookaheadSet
+import net.akehurst.language.automaton.leftcorner.ParserStateSet
 import net.akehurst.language.automaton.leftcorner.Transition
 
 internal sealed class FailedParseReason(
@@ -44,7 +45,9 @@ internal class FailedParseReasonLookahead(
     transition: Transition,
     gssSnapshot: Map<GrowingNodeIndex, Set<GrowingNodeIndex>>,
     val runtimeLhs: Set<LookaheadSet>,
-    val possibleEndOfText: Set<LookaheadSet>
+    val possibleEndOfText: Set<LookaheadSet>,
+    /** the goal automaton of the parse (states are shared by the goal rules of a rule set, so the goal is not known from the state) */
+    val stateSet: ParserStateSet
 ) : FailedParseReason(fromSkipParser, failedAtPosition, head, transition, gssSnapshot) {
 
     override val spine: RuntimeSpineDefault by lazy {
@@ -55,8 +58,8 @@ internal class FailedParseReasonLookahead(
                 }
             }
         }.toSet()
-        val terms = head.state.stateSet.usedTerminalRules
-        val embeddedSkipTerms = head.state.stateSet.embeddedRuntimeRuleSet.flatMap { it.skipTerminals }.toSet()
+        val terms = stateSet.usedTerminalRules
+        val embeddedSkipTerms = stateSet.embeddedRuntimeRuleSet.flatMap { it.skipTerminals }.toSet()
         val exp = expected.minus(embeddedSkipTerms.minus(terms))
 
         RuntimeSpineDefault(head, gssSnapshot, exp, head.numNonSkipChildren + 1)
@@ -129,12 +132,12 @@ internal class FailedParseReasonEmbedded(
         // Outer skip terms are part of the 'possibleEndOfText' and thus could be in the expected terms
         // if these skip terms are not part of the embedded 'normal' terms...remove them
         val embeddedRhs = transition.target.runtimeRules.first().rhs as RuntimeRuleRhsEmbedded // should only ever be one
-        val embeddedStateSet = embeddedRhs.embeddedRuntimeRuleSet.fetchStateSetFor(embeddedRhs.embeddedStartRule.tag, head.state.stateSet.automatonKind)
-        //val x = findNextExpectedAfterError3(sentence, embededFailedParseReasons, head.state.stateSet.automatonKind, embeddedStateSet, failedAtPosition)
+        val embeddedStateSet = embeddedRhs.embeddedRuntimeRuleSet.fetchStateSetFor(embeddedRhs.embeddedStartRule.tag, head.state.core.automatonKind)
+        //val x = findNextExpectedAfterError3(sentence, embededFailedParseReasons, head.state.core.automatonKind, embeddedStateSet, failedAtPosition)
         val x = embeddedReasons.map { it.spine }
         val embeddedRuntimeRuleSet = embeddedRhs.embeddedRuntimeRuleSet
-        val embeddedTerms = embeddedRuntimeRuleSet.fetchStateSetFor(embeddedRhs.embeddedStartRule.tag, head.state.stateSet.automatonKind).usedTerminalRules
-        val skipTerms = head.state.stateSet.runtimeRuleSet.skipParserStateSet?.usedTerminalRules ?: emptySet()
+        val embeddedTerms = embeddedRuntimeRuleSet.fetchStateSetFor(embeddedRhs.embeddedStartRule.tag, head.state.core.automatonKind).usedTerminalRules
+        val skipTerms = head.state.core.runtimeRuleSet.skipParserStateSet?.usedTerminalRules ?: emptySet()
         val exp = x.flatMap { it.expectedNextTerminals }.minus(skipTerms.minus(embeddedTerms)).toSet()
         return RuntimeSpineDefault(head, gssSnapshot, exp, head.numNonSkipChildren)
     }
