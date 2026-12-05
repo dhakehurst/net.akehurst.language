@@ -132,6 +132,9 @@ internal class ParseStreamer(
         for (d in dominatorsBottomFirst) {
             if (d.isComplete) continue // a complete head, what it becomes part of is not known yet
             val cells = unsentCells(growing.growingChainOf(d))
+            // a growing node reached by more than one derivation: which children it has is chosen when the tree is read out,
+            // so nothing from here on can be sent yet (see ChildChain.group)
+            if (cells.any { null != it.group }) break
             for (cell in cells) {
                 // a node ending at the frontier is held back: a zero-length node there (e.g. an empty optional)
                 // can still be re-parsed by a head starting at the frontier
@@ -353,6 +356,8 @@ internal class ParseStreamer(
                 }
 
                 else -> {
+                    // the keyword tree choice of this node is made before it is sent (see ParseGraph.keywordReadOut)
+                    if (null != item.growing) graph?.kwResolve(node)
                     val alternatives = td.childrenFor(node)
                     if (alternatives.size > 1) ambiguity(node)
                     if (stopped) return

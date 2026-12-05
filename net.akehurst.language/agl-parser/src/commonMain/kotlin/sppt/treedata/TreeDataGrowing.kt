@@ -51,6 +51,16 @@ internal class ChildChain<CN> private constructor(
     fun append(child: CN): ChildChain<CN> = ChildChain(child, this, size + 1)
 
     /**
+     * The chains (this one included) of the same growing node that two or more derivations reached, when the tree
+     * choice between them is made when the tree is read out (keyword tree choice, see ParseGraph.keywordReadOut).
+     * Shared by all of them, so a chain extended from any of them sees every alternative.
+     */
+    var group: MutableList<ChildChain<CN>>? = null
+
+    /** set when a chain before this one had a group when this one was made (see TreeDataGrowing.groupBelowNow) */
+    var groupBelow: Boolean = false
+
+    /**
      * Materialise the chain into a [List] in insertion order
      * (oldest first, most-recent last). Single allocation, O(size).
      */
@@ -183,9 +193,10 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
         if (this._growingChildren.containsKey(oldParent)) {
             val chain = this._growingChildren[oldParent]
             // O(1) append; old parent's chain is unchanged (structurally shared).
-            val extended = chain?.append(nextChild) ?: ChildChain.of(nextChild)
+            val extended = extend(chain, nextChild)
             // O(n) materialisation, once, when promoting to `complete`.
             this.complete.setChildren(newParent, extended.toList(), isAlternative)
+            this.lastCompletedChain = extended
             if (recordCompleteChains) this._completeChains[newParent] = extended
             //extended.toList().forEach { this.incrementParents(it) }
         } else {
@@ -198,11 +209,50 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
         if (Debug.CHECK) check(this._growingChildren.containsKey(oldParent)) { "no growing entry for $oldParent" }
         val chain = this._growingChildren[oldParent]
         // O(1) append; old parent's chain is unchanged (structurally shared).
-        val extended = chain?.append(nextChild) ?: ChildChain.of(nextChild)
+        val extended = extend(chain, nextChild)
         this.addGrowingChildren(newParent, extended)
     }
 
+    /**
+     * Set when the keyword tree choice is made when the tree is read out (see ParseGraph.keywordReadOut):
+     * chains of the same growing node are then kept together (see [ChildChain.group]).
+     */
+    var keywordReadOut = false
+
+    /** number of groups of chains made (see [ChildChain.group]) */
+    var groupCount = 0
+        private set
+
+    /** the chain of children given to the complete node by the last [setNextChildForCompleteParent] */
+    internal var lastCompletedChain: ChildChain<CN>? = null
+        private set
+
     private fun compareAlternatives(a: List<CN>, b: List<CN>): Int = compareChildAlternatives(a, b)
+
+    /**
+     * true when the choice of children in [chain] can only be made when the tree is read out:
+     * a growing node in it was reached by more than one derivation (see [ChildChain.group]).
+     */
+    internal fun chainNeedsReadOut(chain: ChildChain<CN>): Boolean = 0 != groupCount && groupBelowNow(chain)
+
+    /**
+     * true when [chain] or a chain before it has a group. [ChildChain.groupBelow] is set when a chain is made; only a growing
+     * node that ends at the current position can still get a group after that, i.e. one before a run of empty children.
+     */
+    private fun groupBelowNow(chain: ChildChain<CN>): Boolean {
+        var c: ChildChain<CN>? = chain
+        while (null != c) {
+            if (null != c.group || c.groupBelow) return true
+            if (c.head.startPosition != c.head.nextInputNoSkip) return false
+            c = c.prev
+        }
+        return false
+    }
+
+    private fun extend(chain: ChildChain<CN>?, child: CN): ChildChain<CN> = when (chain) {
+        null -> ChildChain.of(child)
+        else -> chain.append(child).also { if (0 != groupCount) it.groupBelow = groupBelowNow(chain) }
+    }
 /*
     fun inGrowingParentChildAt(parent: GN, childIndex: Int): CN? {
         val children = this._growingChildren[parent]
@@ -292,6 +342,14 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
             // keeping all chains and choosing when the node completes, because both chains get the same suffix
             // (the choice is extension stable), without keeping more than one chain.
             if (compareAlternatives(children.toList(), existing.toList()) <= 0) this._growingChildren[parent] = existing
+            if (keywordReadOut) {
+                // keep both: the keyword tree choice between them is made when the tree is read out
+                val g = existing.group ?: mutableListOf(existing).also { existing.group = it; groupCount++ }
+                if (g.none { it === children || sameChain(it, children) }) {
+                    g.add(children)
+                    children.group = g
+                }
+            }
         }
     }
 
@@ -312,3 +370,6 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
     }
 
 }
+
+
+

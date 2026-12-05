@@ -160,10 +160,15 @@ tasks.named<Test>("jvmTest") {
     }
 }
 
-val sonatype_pwd = null/*creds.forKey("SONATYPE_PASSWORD")*/
-    ?: getProjectProperty("SONATYPE_PASSWORD")
-    ?: error("Must set project property with Sonatype Password (-P SONATYPE_PASSWORD=<...> or set in ~/.gradle/gradle.properties)")
-project.ext.set("signing.password", sonatype_pwd)
+// the Sonatype password is only needed when signing (i.e. publishing), not for normal builds and tests
+val sonatype_pwd = getProjectProperty("SONATYPE_PASSWORD")
+if (null != sonatype_pwd) project.ext.set("signing.password", sonatype_pwd)
+gradle.taskGraph.whenReady {
+    val signing = allTasks.any { it.project == project && it.name.matches(Regex("sign(.)+")) }
+    if (signing && null == sonatype_pwd) {
+        error("Must set project property with Sonatype Password (-P SONATYPE_PASSWORD=<...> or set in ~/.gradle/gradle.properties)")
+    }
+}
 
 signing {
     setRequired({ gradle.taskGraph.hasTask("uploadArchives") })
