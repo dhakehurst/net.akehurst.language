@@ -27,6 +27,8 @@ import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.language.grammar.api.Choice
+import net.akehurst.language.grammar.api.NonTerminal
 import net.akehurst.language.base.api.isSimpleName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.agl.simple.Grammar2TypesDomainMapping
@@ -156,6 +158,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         trr.resolveTypeAs(ti)
                     }
                     checkCreatedObjectProperties(trs)
+                }
+            }
+            for (trns in asm.namespace) {
+                for (trs in trns.definition) {
+                    replaceUnionAlternativesWithTransformTypes(trs)
                 }
             }
             // in case new namespaces/types were created TODO: maybe only if OPTION_CREATE_TYPES specified
@@ -552,6 +559,36 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     null -> stDecl.findInOrCloneTo(_typesDomain)
                     else -> Unit // the provided type is used (David U20 A)
                 }
+            }
+        }
+    }
+
+    /**
+     * The default type of a choice rule can be a union, with at each position the default type of that alternative.
+     * When the transform gives the rule of an alternative another type (e.g. 'literal: LiteralExpression() { ... }',
+     * created by '#create-missing-types' or provided in a types definition), that type replaces the default type
+     * at the same position in the union (NC7), so that e.g. 'child[0] as Expression' gives the object.
+     * Only for a union copied from the default transform (by '#override-default-transform'), and only for
+     * alternatives whose transform rule is written by the user.
+     */
+    private fun replaceUnionAlternativesWithTransformTypes(trs: AsmTransformRuleSet) {
+        if (trs.options.overrideDefault.not()) return
+        val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
+        for (trr in trs.rules.values) {
+            if (_copiedDefaultRules.none { it === trr } || trr.isResolved.not()) continue
+            val defaultType = trr.resolvedType.resolvedDefinitionOrNull as? UnionType ?: continue
+            // the clone in the types of this transform, not the union of the default transform
+            val union = _typesDomain.findByQualifiedNameOrNull(defaultType.qualifiedName) as? UnionType ?: continue
+            val choice = grammar.findAllResolvedGrammarRule(trr.grammarRuleName)?.rhs as? Choice ?: continue
+            if (choice.alternative.size != union.alternatives.size) continue
+            choice.alternative.forEachIndexed { i, item ->
+                val altRuleName = (item as? NonTerminal)?.ruleReference ?: return@forEachIndexed
+                val altRule = trs.findAllTrRuleForGrammarRuleNamedOrNull(altRuleName) ?: return@forEachIndexed
+                if (_copiedDefaultRules.any { it === altRule } || altRule.isResolved.not()) return@forEachIndexed
+                val t = altRule.resolvedType
+                val tDecl = t.resolvedDefinitionOrNull ?: return@forEachIndexed
+                if (tDecl == StdLibDefault.NothingType.resolvedDefinition) return@forEachIndexed
+                if (union.alternatives[i].resolvedDefinitionOrNull != tDecl) union.replaceAlternative(i, t)
             }
         }
     }
