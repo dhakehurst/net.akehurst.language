@@ -334,7 +334,15 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
     private fun addGrowingChildren(parent: GN, children: ChildChain<CN>) {
         // one map lookup in the usual case (parent not there yet)
         val existing = this._growingChildren.put(parent, children)
-        if (null != existing && existing !== children && sameChain(existing, children).not()) {
+        if (null == existing || existing === children) return
+        val existingGroup = existing.group
+        if (sameChain(existing, children) || (null != existingGroup && existingGroup.any { it === children || sameChain(it, children) })) {
+            // the same children reached this growing node again (e.g. regrown from an ambiguity further down):
+            // keep the stored chain, it carries the group of alternatives kept for the keyword read-out
+            this._growingChildren[parent] = existing
+            return
+        }
+        run {
             // two derivations reached the same growing node: keep the better chain, using an order independent rule,
             // so that the tree does not depend on the order of the parse (e.g. pre-built vs on-demand automaton).
             // For an unbounded list the node identity caps the number of children (see GrowingNodeIndex.listSize),

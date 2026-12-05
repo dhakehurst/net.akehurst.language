@@ -85,4 +85,32 @@ class test_KeywordTreeChoice {
         assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
         assertTrue(result.sppt!!.toStringAll.contains("builtIn { 'int' }"), result.sppt!!.toStringAll)
     }
+
+    // the reading with keywords 'yes' and 'if' and the reading with one long name meet at the growing node of S;
+    // the extra ambiguity (condLeave | condFree | condBecomes) makes the same children reach that node again,
+    // which must not lose the alternatives kept there for the keyword read-out
+    @Test
+    fun alternatives_kept_when_same_children_reach_growing_node_again() {
+        val grammarStr = """
+            namespace test
+            grammar Rep {
+              skip leaf WS = "\s+" ;
+              S = 'begin' expr clause? tail? ;
+              tail = 'finally' expr ;
+              expr = ref | lit ;
+              lit = BOOL ;
+              ref = NAME+ ;
+              clause = 'if' [cond / 'or']+ ;
+              cond = condAfter | condLeave | condFree | condBecomes ;
+              condAfter = 'after' expr 'ends' 'if' cond ;
+              condLeave = 'leaving' ref 'happens' ;
+              condFree = 'leaving' NAME+ 'happens' ;
+              condBecomes = 'leaving' expr 'happens' ;
+              leaf BOOL = "yes|no" ;
+              leaf NAME = "[a-z0-9]+" ;
+            }
+        """.trimIndent()
+        val actual = parse(grammarStr, "begin yes if after x ends if leaving y happens")
+        assertTrue(actual.contains("expr { lit {\n    BOOL : 'yes'") && actual.contains("condAfter"), actual)
+    }
 }
