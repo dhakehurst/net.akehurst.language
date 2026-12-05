@@ -212,7 +212,12 @@ class test_SysML_v2_0_2026_04_agl_metamodel_views {
                 when {
                     viewErrors.isNotEmpty() -> "$v: '$path': ${viewErrors.take(2)}"
                     fullErrors.isNotEmpty() -> "$v: '$path' (full language): ${fullErrors.take(2)}"
-                    viewAsm != fullAsm -> "$v: '$path': ASM differs from the full language's at line ${viewAsm.lines().zip(fullAsm.lines()).indexOfFirst { it.first != it.second } + 1}"
+                    viewAsm != fullAsm -> {
+                        val vl = viewAsm.lines()
+                        val fl = fullAsm.lines()
+                        val i = vl.zip(fl).indexOfFirst { it.first != it.second }.let { if (it < 0) minOf(vl.size, fl.size) else it }
+                        "$v: '$path': ASM differs from the full language's at line ${i + 1}:\n  view: ${vl.subList(maxOf(0, i - 3), minOf(vl.size, i + 3)).joinToString("\n        ")}\n  full: ${fl.subList(maxOf(0, i - 3), minOf(fl.size, i + 3)).joinToString("\n        ")}"
+                    }
                     else -> null
                 }
             }
