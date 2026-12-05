@@ -192,12 +192,17 @@ class ExpressionTypeResolver(
 
     /**
      * '&p' / 'a.&p' on a property declared 'ref': std Reference<T> (a List of them for a collection property), T the declared (element) type.
-     * Otherwise the type of the value of p.
+     * On a property not declared 'ref': an error, the type is Nothing (EP35, David 2026-12-05).
+     * Otherwise (no such property, already reported) the type of the value of p.
      */
     private fun asReferenceType(self: TypeInstance, name: String, valueType: TypeInstance): TypeInstance {
         val pd = self.allResolvedProperty[PropertyName(name)]
         return when {
-            null == pd || pd.isReference.not() -> valueType
+            null == pd -> valueType
+            pd.isReference.not() -> {
+                issues.error(_location, "'&$name': property '$name' of '${self.typeName.value}' is not declared 'ref', '&' gives the reference of a 'ref' property")
+                StdLibDefault.NothingType
+            }
             valueType.resolvedDefinitionOrNull is CollectionType -> {
                 val el = valueType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
                 StdLibDefault.List.type(listOf(StdLibDefault.Reference.type(listOf(el.asTypeArgument)).asTypeArgument))

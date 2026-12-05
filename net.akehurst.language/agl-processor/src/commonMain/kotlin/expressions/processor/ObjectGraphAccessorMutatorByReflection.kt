@@ -284,6 +284,8 @@ open class ObjectGraphAccessorMutatorByReflection(
         val declared = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]
         val declaredRef = true == declared?.isReference
         return when {
+            // '&' on a property not declared 'ref': \$nothing (EP35, the type resolver reports the error)
+            null != declared && declaredRef.not() -> nothing()
             v is AsmReference -> toTypedObject(v, referenceTypeFor(declared?.typeInstance))
             // a list that holds references: the references themselves
             v is AsmList && v !is AsmListSeparated && v.elements.any { it is AsmReference } -> {

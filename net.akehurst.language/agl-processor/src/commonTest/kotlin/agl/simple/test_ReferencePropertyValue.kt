@@ -35,8 +35,9 @@ import kotlin.test.assertTrue
 
 /**
  * EP26 (David 2026-12-01): reading a reference property 'p' gives a value of the declared type of 'p',
- * whether or not the reference is resolved yet. A property declared with a name type (here List<String>, derived from the grammar)
- * gives the name as written; '.&p' gives the reference itself.
+ * whether or not the reference is resolved yet; '.&p' gives the reference itself.
+ * EP36/EP37 (David 2026-12-05): a property derived from the grammar that the references definition refers to
+ * (here 'path', List<String>) becomes a 'ref' property of the referred to type, so 'p' is the referred element.
  */
 class test_ReferencePropertyValue {
 
@@ -60,7 +61,7 @@ class test_ReferencePropertyValue {
             """
             namespace test.Test
                 identify Def by id
-                identify Red by qref.path.last
+                identify Red by qref.&path.reference.last
                 references {
                     in Qref { property path refers-to Def }
                 }
@@ -73,7 +74,7 @@ class test_ReferencePropertyValue {
     }
 
     @Test
-    fun name_typed_reference_property_gives_the_written_name_after_resolution() {
+    fun derived_reference_property_gives_the_referred_element__written_name_from_the_reference() {
         val result = processor.process("def A redefines ref A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val red = ((result.asm!!.root[0] as AsmStructure).getProperty(PropertyValueName("item")) as List<*>)[1] as AsmStructure
@@ -85,8 +86,11 @@ class test_ReferencePropertyValue {
         val redType = processor.typesDomain.findByQualifiedNameOrNull(QualifiedName("test.Test.Red"))!!.type()
         val evc = EvaluationContext.ofSelf(interpreter.objectGraph.toTypedObject(red, redType))
 
-        assertEquals(listOf("A"), interpreter.evaluateStr(evc, "qref.path").untyped)
-        assertEquals("A", interpreter.evaluateStr(evc, "qref.path.last").untyped)
+        // EP37 (David 2026-12-05): 'path', derived from the grammar, is changed by the references definition into 'ref path: Def',
+        // so 'qref.path' is the Def and the written name is that of the reference
+        val def = ((result.asm!!.root[0] as AsmStructure).getProperty(PropertyValueName("item")) as List<*>)[0] as AsmStructure
+        assertTrue(interpreter.evaluateStr(evc, "qref.path").self === def)
+        assertEquals("A", interpreter.evaluateStr(evc, "qref.&path.reference.last").untyped)
         assertTrue(interpreter.evaluateStr(evc, "qref.&path").self is AsmReference)
         assertEquals(emptyList(), issues.all.toList())
     }

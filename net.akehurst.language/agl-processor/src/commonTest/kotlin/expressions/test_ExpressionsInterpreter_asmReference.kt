@@ -88,16 +88,20 @@ class test_ExpressionsInterpreter_asmReference {
     }
 
     @Test
-    fun resolved_reference__declared_String__gives_the_written_name() {
+    fun resolved_reference__derived_property__gives_the_referred_element() {
         val res = processor.process("req SYS-6 link satisfies SYS-6", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
 
         val (req, link) = items(res.asm!!.root.first() as AsmStructure)
         assertTrue(link.getProperty(PropertyValueName("target")) is AsmReference)
 
+        // EP36/EP37 (David 2026-12-05): 'target', derived from the grammar, is changed by the references definition into 'ref target: Requirement'
         val (target, issues) = eval(link, "target")
         assertTrue(issues.errors.isEmpty(), issues.toString())
-        assertEquals("SYS-6", target.self)
+        assertSame(req, target.self)
+        val (written, issuesW) = eval(link, "&target.reference.last")
+        assertTrue(issuesW.errors.isEmpty(), issuesW.toString())
+        assertEquals("SYS-6", written.self)
 
         val (ref, issues1) = eval(link, "&target")
         assertTrue(issues1.errors.isEmpty(), issues1.toString())
@@ -109,12 +113,12 @@ class test_ExpressionsInterpreter_asmReference {
     }
 
     @Test
-    fun unresolved_reference__declared_String__gives_the_written_name() {
+    fun unresolved_reference__derived_property__gives_nothing() {
         val res = processor.process("link satisfies SYS-7", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         val link = items(res.asm!!.root.first() as AsmStructure).first()
         val (target, issues) = eval(link, "target")
-        assertEquals("SYS-7", target.self, target.toString())
-        assertTrue(issues.all.isEmpty(), issues.toString())
+        assertEquals(Unit, target.self, target.toString())
+        assertTrue(issues.errors.isEmpty(), issues.toString())
         // with '&' it is the (unresolved) reference
         val (ref, _) = eval(link, "&target")
         assertTrue(ref.self is AsmReference, ref.toString())

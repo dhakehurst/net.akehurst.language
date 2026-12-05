@@ -594,7 +594,11 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
     private fun setPropertyLocationsFor(structure: AsmStructure, children: List<ChildData>, sentence: Sentence) {
         val used = mutableSetOf<Int>()
         structure.propertyOrdered.forEach { prop ->
-            val pv = prop.value
+            // a name in a 'ref' property is held as an (unresolved) reference (EP36), its location is that of the name as written
+            val pv = when (val v = prop.value) {
+                is AsmReference -> v.written
+                else -> v
+            }
             val isText = pv is String || (pv is List<*> && pv.isNotEmpty() && pv.all { it is String })
             if (isText) {
                 val idx = children.indices.firstOrNull { i -> i !in used && children[i].value?.self == pv }

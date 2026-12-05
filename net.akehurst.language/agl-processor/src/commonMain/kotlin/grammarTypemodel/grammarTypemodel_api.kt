@@ -22,6 +22,12 @@ import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesNamespace
 
+/**
+ * key of [net.akehurst.language.types.api.PropertyDeclaration.metaInfo] marking a property derived from a grammar rule (not declared by the user).
+ * The references definition changes such a property, when it refers to something, into a 'ref' property of the referred to type (EP36/EP37).
+ */
+const val META_INFO_DERIVED_FROM_GRAMMAR = "derivedFromGrammar"
+
 //TODO: why is this needed..the grammar->Type mapping should be in the transform !
 interface GrammarTypesNamespace : TypesNamespace {
     /**

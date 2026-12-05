@@ -71,7 +71,7 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use when id != 'skip' { property id refers-to Def } }
+                    in Unit { forall member of-type Use when &id.reference.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
         assertEquals(emptyList(), errorsFor(refs, "def a use a use skip"))
@@ -83,7 +83,7 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use when id != 'skip' { property id refers-to Def } }
+                    in Unit { forall member of-type Use when &id.reference.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
         val errors = errorsFor(refs, "def a use b use skip")
@@ -112,11 +112,11 @@ class test_ReferenceResolverSimple_forallWhen {
             namespace test.Test
                 identify Def by id
                 references {
-                    in Unit { forall member of-type Use when id != 'skip' { property id refers-to Def } }
+                    in Unit { forall member of-type Use when &id.reference.last != 'skip' { property id refers-to Def } }
                 }
         """.trimIndent()
         val p = processor(refs)
         val str = p.crossReferenceDomain!!.asString()
-        assertTrue(str.contains("forall member of-type Use when id != 'skip' {"), str)
+        assertTrue(str.contains("forall member of-type Use when &id.reference.last != 'skip' {"), str)
     }
 }

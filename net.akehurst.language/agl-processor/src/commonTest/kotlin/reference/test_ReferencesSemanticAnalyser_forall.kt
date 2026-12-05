@@ -57,11 +57,11 @@ class test_ReferencesSemanticAnalyser_forall {
                 cmp things: List<Thing>
               }
               data Item {
-                cmp str id: String
+                ref str id: String
               }
               interface Thing
               data Named : Thing {
-                cmp str id: String
+                ref str id: String
               }
             """.trimIndent()
         )

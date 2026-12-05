@@ -77,6 +77,13 @@ A String value is split on '.' into the parts of a qualified name (`a.b.c` is `c
 A List of Strings is used as the parts as it is (no split), so a language whose names may contain '.'
 can use a List property, or end the navigation with method calls that give a List.
 A referring property that is not set (e.g. an optional reference that the sentence does not give) has nothing to resolve and gives no error (see `test_ReferenceResolverSimple_unsetReference`).
+
+Types derived from a grammar have `String` (or `List<String>`) properties for the names in a sentence.
+Each such property that a `property ... refers-to T` line refers to becomes a `ref` property of type `T` (a union of the types for `A | B`), see [expressions](expressions.md#references).
+In the `property <navigation> refers-to` line itself the navigation is read on the name as written (it says how the name becomes a reference, e.g. `property name.removeSurrounding('\'')`);
+everywhere else (`identify`, `from`, `when`, the scope imports) the property is the referred element, and the name as written is `&p.reference`,
+e.g. `identify Red by qref.&path.reference.last` (see `test_ReferencePropertyValue`).
+In types given in advance (a types definition) a referring property must be declared `ref`, otherwise it is an error.
 Names are looked up in the current scope, then in the enclosing scopes.
 A reference never resolves to an object whose name is computed from that same reference (that would be circular),
 e.g. with `identify Perform by target.name` and `in Perform { property target.name refers-to Action }`, in `perform tp` the reference `tp` skips the perform itself

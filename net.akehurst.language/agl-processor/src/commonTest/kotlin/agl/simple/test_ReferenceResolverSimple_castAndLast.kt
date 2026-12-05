@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 /**
  * With strong typing (EP20) a property of one alternative of a choice is reached with an explicit cast.
- * - An element named by a reference reached through a cast (e.g. 'identify Perform by (typeRef as Qref).path.last')
+ * - An element named by a reference reached through a cast (e.g. 'identify Perform by (typeRef as Qref).&path.reference.last')
  *   must not resolve its own reference to itself.
  * - In an 'inherit members-of' target, 'last' (and 'first') is that of the list, not a property of each element
  *   (e.g. 'members-of qref.last.path').
@@ -61,9 +61,9 @@ class test_ReferenceResolverSimple_castAndLast {
                 identify Def by id
                 identify Part by id
                 identify Sub by id
-                identify Perform by (typeRef as Qref).path.last
+                identify Perform by (typeRef as Qref).&path.reference.last
                 scope Def { identify Def by id }
-                scope Part { identify Def by id identify Perform by (typeRef as Qref).path.last }
+                scope Part { identify Def by id identify Perform by (typeRef as Qref).&path.reference.last }
                 scope Sub { identify Def by id inherit members-of qref.last.path }
                 scope Perform { inherit members-of (typeRef as Qref).path }
                 references {

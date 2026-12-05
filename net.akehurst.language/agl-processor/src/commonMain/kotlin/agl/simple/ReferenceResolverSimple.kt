@@ -35,6 +35,8 @@ import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.expressions.asm.withLastStepAsReference
+import net.akehurst.language.types.api.PropertyDeclarationResolved
+import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.processor.*
 import net.akehurst.language.issues.api.LanguageIssueKind
@@ -85,6 +87,7 @@ class ReferenceResolverSimple(
     private val _issues = _accessor.issues
     /** the interpreter for expressions in references, with the special properties '.\$container' and '.\$owner' of every element */
     private val _interpreter: ExpressionsInterpreterOverTypedObjectCombined = object : ExpressionsInterpreterOverTypedObjectCombined(_accessor) {
+        override val referenceOfOtherPropertyIsValue: Boolean get() = true
         override fun evaluateSpecialProperty(obj: TypedObject, name: String): TypedObject? = when (name) {
             CONTAINER -> typedOf(structuresIn(obj).singleOrNull()?.let { containerOf(it) })
             OWNER -> typedOf(structuresIn(obj).singleOrNull()?.let { ownerOf(it) })
@@ -347,7 +350,10 @@ class ReferenceResolverSimple(
                         (path.parts.last() as PropertyCall).propertyName
                     )
                 }
-                val declaredType = owner.type.resolvedDefinition.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(propName))?.typeInstance
+                // a property derived from the grammar and changed into a 'ref' property (EP36/EP37): the type of the name as written
+                val declared = owner.type.resolvedDefinition.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(propName))
+                val declaredType = ((declared as? PropertyDeclarationResolved)?.original as? PropertyDeclarationStored ?: declared as? PropertyDeclarationStored)?.writtenNameType
+                    ?: declared?.typeInstance
                 val isList = declaredType?.resolvedDefinition?.conformsTo(StdLibDefault.List) ?: false
                 val raw: TypedObject = when {
                     isList -> _interpreter.objectGraph.createCollection(

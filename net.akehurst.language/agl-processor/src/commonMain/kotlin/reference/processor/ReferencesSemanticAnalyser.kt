@@ -30,6 +30,8 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
+import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
+import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.reference.api.ScopeImportKind
 import net.akehurst.language.issues.api.LanguageIssueKind
@@ -89,6 +91,79 @@ class ReferencesSemanticAnalyser(
         if (typesDomainItem!=null && typesDomainItem.isNotEmpty() && typesDomainItem.first().item is TypesDomain) {
             val typesDomain = typesDomainItem.first().item as TypesDomain //TODO: maybe not the first ?
             _typesDomain = typesDomain
+            // EP36/EP37: a property derived from the grammar that refers to something becomes a 'ref' property of the referred to type(s);
+            // the referring properties are collected by a first pass, then the definition is checked against the changed types
+            _collectReferringProperties = mutableMapOf()
+            checkAll(asm, typesDomain)
+            val referring = _collectReferringProperties!!
+            _collectReferringProperties = null
+            _issues.clear()
+            _resolvedReferences.clear()
+            _containerTypes.clear()
+            _containerTypesNamespace = null
+            changeToReferenceProperties(referring)
+            checkAll(asm, typesDomain)
+        } else {
+            _issues.raise(
+                LanguageIssueKind.WARNING,
+                LanguageProcessorPhase.SEMANTIC_ANALYSIS,
+                null,
+                "No sentence context provided, cannot perform semantic analysis. If you do not want to do semantic analysis then switch it off."
+            )
+        }
+
+        return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
+    }
+
+    /** derived (from the grammar) referring property -> the referred to types, while collecting (first pass), else null */
+    private var _collectReferringProperties: MutableMap<PropertyDeclaration, MutableSet<TypeDefinition>>? = null
+
+    private fun isDerivedFromGrammar(pd: PropertyDeclaration) = "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR]
+
+    /**
+     * EP36/EP37 (David 2026-12-05): each derived referring property becomes a 'ref' property whose type is the referred to type
+     * (a union of them if several, a List of it for a collection of names is not done: a List<String> value is a qualified name, one reference)
+     */
+    private fun changeToReferenceProperties(referring: Map<PropertyDeclaration, Set<TypeDefinition>>) {
+        referring.forEach { (pd, targets) ->
+            val stored = pd as? PropertyDeclarationStored ?: return@forEach
+            val owner = pd.owner
+            val targetType = when (targets.size) {
+                1 -> targets.first().type(isNullable = pd.typeInstance.isNullable)
+                else -> {
+                    // a union of the referred to types, in the namespace of the owner of the property
+                    val ns: TypesNamespace? = owner.namespace
+                    val name = SimpleName("\$" + owner.name.value + "_" + pd.name.value)
+                    val union = ns?.findOwnedOrCreateUnionTypeNamed(name) { u ->
+                        targets.sortedBy { it.qualifiedName.value }.forEach { u.addAlternative(it.type()) }
+                    }
+                    union?.type(emptyList(), pd.typeInstance.isNullable) ?: StdLibDefault.AnyType
+                }
+            }
+            stored.changeToReference(targetType)
+        }
+        // a property of a choice supertype that all its alternatives have (EP22) is changed too, when the alternatives' are all changed to the same type
+        var changed = true
+        while (changed) {
+            changed = false
+            val supers = referring.keys.flatMap { pd -> (pd.owner as? StructuredType)?.supertypes?.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType } ?: emptyList() }.distinct()
+            for (st in supers) {
+                for (spd in st.property.filterIsInstance<PropertyDeclarationStored>()) {
+                    if (spd.isReference || !isDerivedFromGrammar(spd)) continue
+                    val subProps = st.subtypes.mapNotNull { (it.resolvedDefinitionOrNull as? StructuredType)?.findAllPropertyOrNull(spd.name) }
+                    val types = subProps.map { it.typeInstance.signature(null, 0).removeSuffix("?") }.distinct()
+                    if (subProps.size == st.subtypes.size && subProps.all { it.isReference } && types.size == 1) {
+                        val nullable = spd.typeInstance.isNullable || subProps.any { it.typeInstance.isNullable }
+                        val t = subProps.first().typeInstance
+                        spd.changeToReference(t.resolvedDefinition.type(t.typeArguments, nullable))
+                        changed = true
+                    }
+                }
+            }
+        }
+    }
+
+    private fun checkAll(asm: CrossReferenceDomain, typesDomain: TypesDomain) {
             asm.declarationsForNamespace.values.forEach {
                 val importedNamespaces = it.importedNamespaces.mapNotNull { impNs ->
                     val ns = typesDomain.findNamespaceOrNull(impNs.asQualifiedName)
@@ -114,16 +189,6 @@ class ReferencesSemanticAnalyser(
                     }
                 }
             }
-        } else {
-            _issues.raise(
-                LanguageIssueKind.WARNING,
-                LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null,
-                "No sentence context provided, cannot perform semantic analysis. If you do not want to do semantic analysis then switch it off."
-            )
-        }
-
-        return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
     }
 
     private fun raiseError(obj: Any?, message: String) {
@@ -526,8 +591,21 @@ class ReferencesSemanticAnalyser(
             }
 
             else -> {
-                val qualifiedTypeNames = refExpr.refersToTypeName.mapNotNull { findReferredToType(it, importedNamespaces)?.qualifiedName }
+                val referredToTypes = refExpr.refersToTypeName.mapNotNull { findReferredToType(it, importedNamespaces) }
+                val qualifiedTypeNames = referredToTypes.map { it.qualifiedName }
+                val collect = _collectReferringProperties
                 props.forEach { prop ->
+                    val original = (prop as? PropertyDeclarationResolved)?.original ?: prop
+                    when {
+                        null != collect -> if (isDerivedFromGrammar(original)) collect.getOrPut(original) { mutableSetOf() }.addAll(referredToTypes)
+                        // types given (not derived from the grammar) are taken as correct: a referring property must be declared 'ref' (EP36)
+                        original.isReference.not() && isDerivedFromGrammar(original).not() -> raiseError(
+                            ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference"),
+                            "For references in '${ref.inTypeName}' referring property '${refExpr.referringPropertyNavigation}' of '${original.owner.qualifiedName.value}' is not declared 'ref'"
+                        )
+                    }
+                }
+                if (null == collect) props.forEach { prop ->
                     (crossReferenceDomain as CrossReferenceDomainDefault).addRecordReferenceForProperty(prop.owner.qualifiedName, prop.name.value, qualifiedTypeNames)
                 }
             }

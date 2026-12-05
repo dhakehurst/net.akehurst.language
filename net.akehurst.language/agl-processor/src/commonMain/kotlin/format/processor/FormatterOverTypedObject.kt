@@ -49,6 +49,9 @@ class FormatterOverTypedObject(
     objectGraph: ObjectGraphAccessorMutator
 ) : ExpressionsInterpreterOverTypedObjectCombined(objectGraph), Formatter {
 
+    // the referring side of references: '&p' gives the reference of a 'ref' property, the value of any other
+    override val referenceOfOtherPropertyIsValue: Boolean get() = true
+
     companion object {
         const val EVC_FORMAT_SET_NAME = "§EVC_FORMAT_SET_NAME"
         const val EOL_NAME = $$"$EOL"
@@ -617,7 +620,7 @@ class FormatterOverTypedObject(
                     null -> objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "")
                     else -> {
                         // a reference is formatted as the text that refers, not as the element it refers to
-                        objectGraph.getPropertyAsReference(self, name)
+                        propertyAsReference(self, name)
                     }
                 }
             }

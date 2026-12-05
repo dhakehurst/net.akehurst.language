@@ -1871,10 +1871,29 @@ abstract class PropertyDeclarationAbstract() : PropertyDeclaration {
 class PropertyDeclarationStored(
     override val owner: StructuredType,
     override val name: PropertyName,
-    override val typeInstance: TypeInstance,
-    override val characteristics: Set<PropertyCharacteristic>
+    typeInstance: TypeInstance,
+    characteristics: Set<PropertyCharacteristic>
 ) : PropertyDeclarationAbstract() {
     override val description: String = "Stored property value."
+
+    override var typeInstance: TypeInstance = typeInstance
+        private set
+    override var characteristics: Set<PropertyCharacteristic> = characteristics
+        private set
+
+    /** for a property changed into a 'ref' property by [changeToReference], its type before (the type of the name as written, String or List<String>), else null */
+    var writtenNameType: TypeInstance? = null
+        private set
+
+    /**
+     * changes this property into a 'ref' property of type [referredToType] (in place, so every user of the declaration sees it);
+     * used by the references definition for a property derived from a grammar that refers to something (EP36/EP37)
+     */
+    fun changeToReference(referredToType: TypeInstance) {
+        if (null == writtenNameType) writtenNameType = this.typeInstance
+        this.typeInstance = referredToType
+        this.characteristics = this.characteristics - PropertyCharacteristic.COMPOSITE + PropertyCharacteristic.REFERENCE
+    }
 
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
@@ -1883,7 +1902,7 @@ class PropertyDeclarationStored(
                     this.name,
                     this.typeInstance.findInOrCloneTo(other),
                     this.characteristics
-                )
+                ).also { (it as? PropertyDeclarationAbstract)?.metaInfo?.putAll(this.metaInfo) }
             }
 }
 

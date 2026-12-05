@@ -189,6 +189,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     override val syntaxAnalyser: SyntaxAnalyser<AsmType>? by lazy {
+        // the references definition changes the referring properties of types derived from the grammar into 'ref' properties (EP36),
+        // so it is analysed before any sentence is transformed into an asm
+        this.crossReferenceDomain
         val res = configuration.syntaxAnalyserResolver?.invoke(this)
         when {
             // the transform definition has errors (set if the resolver used the transform domain), they say why there is no syntax analyser

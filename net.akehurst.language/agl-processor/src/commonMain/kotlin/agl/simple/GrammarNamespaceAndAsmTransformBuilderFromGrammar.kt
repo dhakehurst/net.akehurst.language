@@ -31,6 +31,8 @@ import net.akehurst.language.expressions.api.NavigationPart
 import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
+import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
+import net.akehurst.language.types.asm.PropertyDeclarationAbstract
 import net.akehurst.language.grammarTypemodel.asm.GrammarTypesNamespaceSimple
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -179,7 +181,11 @@ private fun pullUpCommonProperties(choiceSupertypes: List<DataType>) {
                         nullable && pd.typeInstance.isNullable.not() -> pd.typeInstance.resolvedDefinition.type(pd.typeInstance.typeArguments, true)
                         else -> pd.typeInstance
                     }
-                    dt.appendPropertyStored(pn, ti, pd.characteristics)
+                    val pulledUp = dt.appendPropertyStored(pn, ti, pd.characteristics)
+                    // derived from the grammar if the properties of the alternatives are (EP36)
+                    if (others.all { "true" == it!!.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] }) {
+                        (pulledUp as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")
+                    }
                     changed = true
                 }
             }
@@ -831,12 +837,17 @@ internal class Grammar2TransformRuleSet(
         }
     }
 
+    /** a property derived from the grammar, the references definition may change it into a 'ref' property (EP36) */
+    private fun markDerived(pd: PropertyDeclaration) {
+        (pd as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")
+    }
+
     private fun createUniquePropertyDeclaration(et: StructuredType, name: PropertyName, type: TypeInstance, childIndex: Int): PropertyDeclaration {
         val uniqueName = createUniquePropertyNameFor(et, name)
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         val pd = et.findOwnedPropertyOrNull(uniqueName)
-            ?: et.appendPropertyStored(uniqueName, type, characteristics)
+            ?: et.appendPropertyStored(uniqueName, type, characteristics).also { markDerived(it) }
         return pd
     }
 
@@ -1784,7 +1795,7 @@ internal class Grammar2TransformRuleSet(
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         if (null == et.findOwnedPropertyOrNull(uniqueName)) {
-            et.appendPropertyStored(uniqueName, type, characteristics)
+            markDerived(et.appendPropertyStored(uniqueName, type, characteristics))
         }
         //(trRule as TransformationRuleAbstract).appendAssignment(lhsPropertyName = uniqueName, rhs = rhsExpression)
         val variable = VariableDefinitionDefault(uniqueName.value, null)

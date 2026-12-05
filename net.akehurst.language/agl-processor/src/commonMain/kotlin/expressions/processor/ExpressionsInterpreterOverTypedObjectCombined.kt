@@ -55,6 +55,26 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     val traceListener: ExecutionTraceListener? = null
 ) {
 
+    /**
+     * true for an interpreter of a processor on the referring side of references (reference resolution, formatting), where '&p'
+     * gives the reference of a 'ref' property and the value of any other property; else '&p' on a property not declared 'ref' gives \$nothing (EP35)
+     */
+    protected open val referenceOfOtherPropertyIsValue: Boolean = false
+
+    private fun isNotReferenceProperty(obj: TypedObject, name: String): Boolean =
+        false == obj.type.allResolvedProperty[net.akehurst.language.types.api.PropertyName(name)]?.isReference
+
+    protected fun propertyAsReference(obj: TypedObject, name: String): TypedObject = when {
+        referenceOfOtherPropertyIsValue && isNotReferenceProperty(obj, name) -> obj.getProperty(name)
+        else -> objectGraph.getPropertyAsReference(obj, name)
+    }
+
+    private suspend fun propertyAsReferenceSuspend(obj: TypedObject, name: String): TypedObject = when {
+        referenceOfOtherPropertyIsValue && isNotReferenceProperty(obj, name) -> obj.getPropertySuspend(name)
+        else -> objectGraph.getPropertyAsReferenceSuspend(obj, name)
+    }
+
+
     val issues get() = objectGraph.issues
     val locationMap: LocationMap get() = objectGraph.locationMap
     val typesDomain get() = objectGraph.typesDomain
@@ -173,10 +193,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evaluateFunctionCallInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { f, a, r -> objectGraph.callFunction(f, a, r) }
 
     private fun evaluateRootExpression(evc: EvaluationContext, expression: RootExpression): TypedObject =
-        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) objectGraph.getPropertyAsReference(o, n) else o.getProperty(n) }
+        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) propertyAsReference(o, n) else o.getProperty(n) }
 
     private fun evaluateNavigation(evc: EvaluationContext, expression: NavigationExpression): TypedObject =
-        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpression(c, x) }, { o, n, r -> if (r) objectGraph.getPropertyAsReference(o, n) else o.getProperty(n) }) { o, n, a -> o.executeMethod(n, a) }
+        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpression(c, x) }, { o, n, r -> if (r) propertyAsReference(o, n) else o.getProperty(n) }) { o, n, a -> o.executeMethod(n, a) }
 
     private fun evaluateTernaryCondition(evc: EvaluationContext, expression: TernaryConditionExpression): TypedObject =
         evaluateTernaryConditionInternal(evc, expression) { c, x -> evaluateExpression(c, x) }
@@ -277,10 +297,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evaluateFunctionCallInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { f, a, r -> objectGraph.callFunctionSuspend(f, a, r) }
 
     private suspend fun evaluateRootExpressionSuspend(evc: EvaluationContext, expression: RootExpression): TypedObject =
-        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) objectGraph.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }
+        evaluateRootExpressionInternal(evc, expression) { o, n, r -> if (r) propertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }
 
     private suspend fun evaluateNavigationSuspend(evc: EvaluationContext, expression: NavigationExpression): TypedObject =
-        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }, { o, n, r -> if (r) objectGraph.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }) { o, n, a -> o.executeMethodSuspend(n, a) }
+        evaluateNavigationInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }, { o, n, r -> if (r) propertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }) { o, n, a -> o.executeMethodSuspend(n, a) }
 
     private suspend fun evaluateTernaryConditionSuspend(evc: EvaluationContext, expression: TernaryConditionExpression): TypedObject =
         evaluateTernaryConditionInternal(evc, expression) { c, x -> evaluateExpressionSuspend(c, x) }
