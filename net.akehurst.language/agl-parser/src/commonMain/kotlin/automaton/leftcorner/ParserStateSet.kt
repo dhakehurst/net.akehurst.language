@@ -170,14 +170,20 @@ class ParserStateSet(
                 val lhs = ti.lookahead.map { Lookahead(it.guard.lhs(this), it.up.lhs(this)) }.toSet()
                 // Iterate atomic (prevPrev, prev) pairs — never the Cartesian product of two
                 // independent sets, which would fabricate stack triples that cannot occur.
-                for (pp in ti.prevPairs) {
-                    val prev = this.fetchCompatibleState(pp.prev.toList()) ?: error("Internal error, state not created for ${pp.prev}")
-                    when {
-                        state.isNotAtEnd -> state.outTransitions.createTransitionForIncomplete(prev, from, action, to, lhs)
-                        else -> {
+                // All contexts of one TransInfo are added in one call (the same as adding them one at a time, in this order).
+                when {
+                    state.isNotAtEnd -> {
+                        val prevs = ti.prevPairs.map { pp -> this.fetchCompatibleState(pp.prev.toList()) ?: error("Internal error, state not created for ${pp.prev}") }
+                        state.outTransitions.createTransitionForIncompleteAll(prevs, from, action, to, lhs)
+                    }
+
+                    else -> {
+                        val contexts = ti.prevPairs.map { pp ->
+                            val prev = this.fetchCompatibleState(pp.prev.toList()) ?: error("Internal error, state not created for ${pp.prev}")
                             val prevPrev = this.fetchCompatibleState(pp.prevPrev.toList()) ?: error("Internal error, state not created for ${pp.prevPrev}")
-                            state.outTransitions.createTransitionForComplete(prev, prevPrev, from, action, to, lhs)
+                            CompleteKey(prev, prevPrev)
                         }
+                        state.outTransitions.createTransitionForCompleteAll(contexts, from, action, to, lhs)
                     }
                 }
             }

@@ -95,6 +95,10 @@ class AutomatonCore(
     private val _statesByRulePosition = mutableMapOf<List<RulePositionRuntime>, ParserState>()
     private val _states = mutableListOf<ParserState>()
 
+    // the states that contain each rule position, in the order they were created (the order of _states), so that
+    // fetchState and fetchCompatibleState find the same state as a scan of _states would, without scanning all states
+    private val _statesContaining = mutableMapOf<RulePositionRuntime, MutableList<ParserState>>()
+
     val allBuiltStates: List<ParserState> get() = AutomatonBuildLock.withLock { this._states.toList() }
     val allBuiltTransitions: Set<Transition> get() = this.allBuiltStates.flatMap { it.outTransitions.allBuiltTransitions }.toSet()
 
@@ -111,6 +115,7 @@ class AutomatonCore(
             val state = ParserState(StateNumber(this.nextStateNumber++), rulePositions.toList(), this)
             this._statesByRulePosition[rulePositions] = state
             this._states.add(state.number.value, state)
+            for (rp in state.rulePosition.toSet()) this._statesContaining.getOrPut(rp) { mutableListOf() }.add(state)
             state
         }
     }
@@ -126,17 +131,26 @@ class AutomatonCore(
         }
     }
 
-    internal fun fetchState(rulePositions: List<RulePositionRuntime>): ParserState? =
-        this.allBuiltStates.firstOrNull { it.rulePosition.toSet() == rulePositions.toSet() }
+    // the first state (in the order of _states) with exactly these rule positions;
+    // every such state contains rulePositions[0], so only the states containing it need to be looked at
+    internal fun fetchState(rulePositions: List<RulePositionRuntime>): ParserState? = AutomatonBuildLock.withLock {
+        val rps = rulePositions.toSet()
+        when {
+            rulePositions.isEmpty() -> this._states.firstOrNull { it.rulePosition.toSet() == rps }
+            else -> this._statesContaining[rulePositions[0]]?.firstOrNull { it.rulePosition.toSet() == rps }
+        }
+    }
 
     internal fun fetchOrCreateMergedState(rulePositions: List<RulePositionRuntime>): ParserState =
         fetchState(rulePositions) ?: this.createMergedState(rulePositions)
 
-    internal fun fetchCompatibleState(rulePositions: List<RulePositionRuntime>): ParserState? {
-        val existing = this.allBuiltStates.firstOrNull {
-            it.rulePosition.containsAll(rulePositions)
+    // the first state (in the order of _states) that contains all these rule positions;
+    // every such state contains rulePositions[0], so only the states containing it need to be looked at
+    internal fun fetchCompatibleState(rulePositions: List<RulePositionRuntime>): ParserState? = AutomatonBuildLock.withLock {
+        when {
+            rulePositions.isEmpty() -> this._states.firstOrNull()
+            else -> this._statesContaining[rulePositions[0]]?.firstOrNull { it.rulePosition.containsAll(rulePositions) }
         }
-        return existing
     }
 
     internal fun fetchCompatibleOrCreateState(rulePositions: List<RulePositionRuntime>): ParserState =
