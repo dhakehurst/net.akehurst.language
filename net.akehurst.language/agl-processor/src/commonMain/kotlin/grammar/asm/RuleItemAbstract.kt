@@ -33,6 +33,22 @@ sealed class RuleItemAbstract : RuleItem {
 
 }
 
+/**
+ * text of an item where the grammar syntax needs a single item (an item of a concatenation, a list item or separator,
+ * an alternative of a choice). The parser stores a grouped choice '( a | b )' as a bare Choice (no Group),
+ * so a Choice (or a Concatenation of more than one item) must be printed inside parentheses here,
+ * otherwise the printed grammar has a different meaning.
+ */
+internal fun RuleItem.asNestedString(): String = when (this) {
+    is Choice -> "( $this )"
+    is Concatenation -> when (this.items.size) {
+        1 -> this.items[0].asNestedString()
+        else -> "( $this )"
+    }
+
+    else -> this.toString()
+}
+
 class ConcatenationDefault(override val items: List<RuleItem>) : RuleItemAbstract(), Concatenation {
 
     override val allTerminal: Set<Terminal> by lazy {
@@ -68,7 +84,7 @@ class ConcatenationDefault(override val items: List<RuleItem>) : RuleItemAbstrac
 
     override fun itemsForChild(childNumber: Int): Set<RuleItem> = this.items.getOrNull(childNumber)?.let { setOf(it) } ?: emptySet()
 
-    override fun toString(): String = this.items.joinToString(separator = " ")
+    override fun toString(): String = this.items.joinToString(separator = " ") { it.asNestedString() }
 
 }
 
@@ -112,12 +128,24 @@ sealed class ChoiceAbstract(
         else -> emptySet()
     }
 
-    override fun toString(): String = this.alternative.joinToString(separator = " | ")
+    protected abstract val separatorText: String
+
+    override fun toString(): String = this.alternative.joinToString(separator = " $separatorText ") {
+        when (it) {
+            is Choice -> "( $it )"
+            else -> it.toString()
+        }
+    }
 
 }
 
-class ChoiceLongestDefault(override val alternative: List<RuleItem>) : ChoiceAbstract(alternative), ChoiceLongest {}
-class ChoiceAmbiguousDefault(override val alternative: List<RuleItem>) : ChoiceAbstract(alternative), ChoiceAmbiguous {}
+class ChoiceLongestDefault(override val alternative: List<RuleItem>) : ChoiceAbstract(alternative), ChoiceLongest {
+    override val separatorText: String get() = "|"
+}
+
+class ChoiceAmbiguousDefault(override val alternative: List<RuleItem>) : ChoiceAbstract(alternative), ChoiceAmbiguous {
+    override val separatorText: String get() = "||"
+}
 
 sealed class ConcatenationItemAbstract : RuleItemAbstract(), ConcatenationItem {}
 
@@ -315,7 +343,10 @@ class NonTerminalDefault(
         error("subitem ${index} not found")
     }
 
-    override fun toString(): String = ruleReference.value
+    override fun toString(): String = when (targetGrammar) {
+        null -> ruleReference.value
+        else -> "${targetGrammar.nameOrQName}.${ruleReference.value}"
+    }
 }
 
 class EmbeddedDefault(
@@ -350,7 +381,7 @@ class EmbeddedDefault(
         error("subitem ${index} not found")
     }
 
-    override fun toString(): String = "${embeddedGrammarReference.nameOrQName}.$embeddedGoalName"
+    override fun toString(): String = "${embeddedGrammarReference.nameOrQName}::$embeddedGoalName"
 }
 
 sealed class ListOfItemsAbstract(
@@ -397,7 +428,7 @@ class SimpleListDefault(
             -1 == max -> " $min+"
             else -> " $min..$max"
         }
-        return "$item$mult"
+        return "${item.asNestedString()}$mult"
     }
 }
 
@@ -448,6 +479,34 @@ class SeparatedListDefault(
             -1 == max -> " $min+"
             else -> " $min..$max"
         }
-        return "[$item / $separator]$mult"
+        return "[${item.asNestedString()} / ${separator.asNestedString()}]$mult"
+    }
+}
+/**
+ * The rule item that a concatenation is reduced to, as the grammar parser (AglGrammarSyntaxAnalyser) does it
+ * for the rhs of a rule, an alternative of a choice and the content of a group;
+ * the grammar builder does the same, so that a built grammar and a parsed grammar are the same.
+ * A concatenation of one item is that item, unless the item is a group of a concatenation;
+ * a group of a choice is the choice.
+ */
+fun Concatenation.reduced(): RuleItem {
+    return when (this.items.size) {
+        1 -> when (val item = this.items[0]) {
+            is TangibleItem -> item
+            is OptionalItem -> item
+            is ListOfItems -> item
+            is Choice -> item
+            is Group -> {
+                val content = item.groupedContent
+                when (content) {
+                    is Choice -> content
+                    else -> this
+                }
+            }
+
+            else -> error("Internal Error: subtype of ConcatenationItem not handled - ${item::class.simpleName}")
+        }
+
+        else -> this
     }
 }
