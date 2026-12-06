@@ -195,7 +195,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             cmp val str item:RuleItem
           }
           interface NonTerminal : TangibleItem {
-            cmp val str targetGrammar:GrammarReference
+            cmp val str targetGrammar:GrammarReference?
           }
           interface NormalRule : GrammarRule {
             
@@ -309,9 +309,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor()
           }
           data NonTerminalDefault : NonTerminal, TangibleItemAbstract {
-            constructor(targetGrammar: GrammarReference, ruleReference: GrammarRuleName)
+            constructor(targetGrammar: GrammarReference?, ruleReference: GrammarRuleName)
             cmp val str ruleReference: GrammarRuleName
-            cmp val str targetGrammar: GrammarReference
+            cmp val str targetGrammar: GrammarReference?
           }
           data NormalRuleDefault : GrammarRuleAbstract, NormalRule {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
@@ -333,6 +333,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             ref val str isOverride: Boolean
             ref val str isSkip: Boolean
             cmp val str name: GrammarRuleName
+            cmp var str overriddenRhs: RuleItem
             ref val str overrideKind: OverrideKind
             cmp val str rhs: RuleItem
           }
@@ -695,7 +696,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 }
                 interface_("NonTerminal") {
                     supertype("TangibleItem")
-                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "GrammarReference", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "GrammarReference", true)
                 }
                 interface_("ListOfItems") {
                     supertype("ConcatenationItem")
@@ -872,6 +873,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, REF, STR), "isOverride", "Boolean", false)
                     propertyOf(setOf(VAL, REF, STR), "isSkip", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "name", "GrammarRuleName", false)
+                    propertyOf(setOf(VAR, CMP, STR), "overriddenRhs", "RuleItem", false)
                     propertyOf(setOf(VAL, REF, STR), "overrideKind", "OverrideKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
                 }
@@ -903,11 +905,11 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("TangibleItemAbstract")
                     supertype("NonTerminal")
                     constructor_ {
-                        parameter(setOf(), "targetGrammar", "GrammarReference")
+                        parameter(setOf(), "targetGrammar", "GrammarReference", true)
                         parameter(setOf(), "ruleReference", "GrammarRuleName")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "ruleReference", "GrammarRuleName", false)
-                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "GrammarReference", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "GrammarReference", true)
                 }
                 data("ListOfItemsAbstract") {
                     supertype("ConcatenationItemAbstract")

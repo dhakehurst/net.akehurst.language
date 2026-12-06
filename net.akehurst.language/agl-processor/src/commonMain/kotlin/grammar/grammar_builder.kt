@@ -112,8 +112,13 @@ class GrammarBuilder(
     name: SimpleName,
 ) {
 
-    private val _grammar = GrammarDefault(namespace, name, OptionHolderDefault(null, emptyMap()))
+    private val _options = mutableMapOf<String, String>()
+    private val _grammar = GrammarDefault(namespace, name, OptionHolderDefault(null, _options))
     private val _terminals = mutableMapOf<String, Terminal>()
+
+    fun option(key: String, value: String) {
+        _options[key] = value
+    }
 
     fun extends(nameOrQName: String) {
         _grammar.extends.add(GrammarReferenceDefault(_grammar.namespace, nameOrQName.asPossiblyQualifiedName))
@@ -171,6 +176,16 @@ class GrammarBuilder(
         ib.init()
         val items = ib.build()
         val rhs = ChoiceLongestDefault(items)
+        val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
+        _grammar.grammarRule.add(gr)
+    }
+
+    /** a rule whose rhs is an ambiguous choice (alternatives separated by '||') **/
+    fun choiceAmbiguous(grammarRuleName: String, overrideKind: OverrideKind? = null, isSkip: Boolean = false, isLeaf: Boolean = false, init: ChoiceItemBuilder.() -> Unit) {
+        val ib = ChoiceItemBuilder(_grammar.namespace)
+        ib.init()
+        val items = ib.build()
+        val rhs = ChoiceAmbiguousDefault(items)
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
         _grammar.grammarRule.add(gr)
     }
@@ -271,6 +286,12 @@ open class SimpleItemsBuilder(
         addItem(NonTerminalDefault(null, GrammarRuleName(ruleReference)))
     }
 
+    /** ref(erence) to grammar rule [ruleReference] in grammar [grammarReference] - qualified non-terminal **/
+    fun ref(ruleReference: String, grammarReference: String) {
+        val gr = GrammarReferenceDefault(localNamespace, grammarReference.asPossiblyQualifiedName)
+        addItem(NonTerminalDefault(gr, GrammarRuleName(ruleReference)))
+    }
+
     /** a grouped concatenation **/
     fun grp(init: ConcatenationItemBuilder.() -> Unit) {
         val gb = ConcatenationItemBuilder(localNamespace)
@@ -285,6 +306,13 @@ open class SimpleItemsBuilder(
         gb.init()
         val groupedContent = gb.build()
         addItem(GroupDefault(groupedContent))
+    }
+
+    /** a grouped ambiguous choice **/
+    fun chcAmbiguous(init: GroupChoiceBuilder.() -> Unit) {
+        val gb = GroupChoiceBuilder(localNamespace)
+        gb.init()
+        addItem(GroupDefault(ChoiceAmbiguousDefault(gb.alternatives)))
     }
 
     open fun build(): List<RuleItem> {
@@ -407,6 +435,21 @@ class PreferenceRuleBuilder(
                 choiceNumber = choiceNumber,
                 onTerminals = terminals.map { TerminalDefault(UnescapedLiteral(it).escapedFoAgl, false) },
                 Associativity.RIGHT
+            )
+        )
+    }
+
+    /** an option whose 'on' items (terminals or non-terminals) are given by [onItems] */
+    fun option(associativity: Associativity, spine: List<String>, choiceIndicator: ChoiceIndicator, choiceNumber: Int, onItems: SimpleItemsBuilder.() -> Unit) {
+        val b = SimpleItemsBuilder(grammar.namespace)
+        b.onItems()
+        optionList.add(
+            PreferenceOptionDefault(
+                spine = SpineDefault(spine.map { NonTerminalDefault(null, GrammarRuleName(it)) }),
+                choiceIndicator = choiceIndicator,
+                choiceNumber = choiceNumber,
+                onTerminals = b.build().map { it as SimpleItem },
+                associativity
             )
         )
     }
