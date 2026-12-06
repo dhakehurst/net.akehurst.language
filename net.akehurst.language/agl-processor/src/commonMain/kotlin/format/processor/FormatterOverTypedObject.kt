@@ -419,7 +419,7 @@ class FormatterOverTypedObject(
                         previousWasEmpty = true
                     } else {
                         val res2 = when (previousWasEmpty) {
-                            true -> res.trimStart('\n')
+                            true -> dropEmptyExpressionLine(sb, res) ?: res.trimStart('\n')
                             else -> res
                         }
                         val withPrefixRemoved = if (elem is TemplateElementText) {
@@ -437,7 +437,12 @@ class FormatterOverTypedObject(
 
                 // handle last element
                 if (formatExpr.content.last() is TemplateElementText) {
-                    val lastContent = formatTemplateContent(formatSetName, evc, formatExpr.content.last())
+                    val lastContent = formatTemplateContent(formatSetName, evc, formatExpr.content.last()).let {
+                        when {
+                            previousWasEmpty -> dropEmptyExpressionLine(sb, it) ?: it
+                            else -> it
+                        }
+                    }
                     val lc = removePrefixFromAllLines(lastContent, prefix)
                     val trimmedLast = if (lc.contains("\n") && lc.substringAfterLast("\n").isBlank()) {
                         lc.substringBeforeLast("\n")
@@ -454,6 +459,28 @@ class FormatterOverTypedObject(
         }
 
         return sb.toString()
+    }
+
+    /**
+     * An expression that stood alone on its line formatted to "" (the text before it, already in [sb], ends with
+     * a line holding only whitespace, and [followingText] starts a new line): drop that whole line,
+     * i.e. its indentation and the EOL that starts it (or, for the first line, the EOL that ends it).
+     * Returns the following text to append, or null if the expression did not stand alone on its line.
+     */
+    private fun dropEmptyExpressionLine(sb: StringBuilder, followingText: String): String? {
+        if (followingText.startsWith('\n')) {
+            val eolIndex = sb.lastIndexOf("\n")
+            if (sb.substring(eolIndex + 1).isBlank()) {
+                return if (eolIndex >= 0) {
+                    sb.setLength(eolIndex)
+                    followingText
+                } else {
+                    sb.setLength(0)
+                    followingText.removePrefix("\n")
+                }
+            }
+        }
+        return null
     }
 
     private fun computePrefix(texts: Collection<String>): String {
