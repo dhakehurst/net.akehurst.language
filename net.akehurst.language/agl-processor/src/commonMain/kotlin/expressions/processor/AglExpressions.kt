@@ -28,6 +28,7 @@ import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.processor.AglBase
 import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.grammar.api.Associativity
 import net.akehurst.language.grammar.api.ChoiceIndicator
 import net.akehurst.language.grammar.api.OverrideKind
 import net.akehurst.language.grammar.builder.grammarDomain
@@ -571,7 +572,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     // (no lines for '->' are needed: with longest match '-' is never the token where '->' is, so an infix expression cannot continue there)
                     preference("expression") {
                         optionRight(listOf("ternaryConditionExpression"), ChoiceIndicator.NONE, -1, listOf("?"))
-                        optionRight(listOf("infixExpression"), ChoiceIndicator.ITEM, -1, listOf("INFIX_OPERATOR"))
+                        option(Associativity.RIGHT, listOf("infixExpression"), ChoiceIndicator.ITEM, -1) { ref("INFIX_OPERATOR") }
                     }
                 }
             }
