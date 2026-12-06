@@ -58,6 +58,10 @@ The choice does not depend on the order in which the parser finds the alternativ
 
 Possible future enhancement: a syntax for a non-greedy list.
 
+When the same text can be split into the items of one list in more than one way, the split with more items wins,
+so lists stay flat. With `E = P | I ; I = [E / '+']2+ ;`, `a + b + c` parses as one `I` with three `E` items,
+not as an `I` nested inside another `I`. In the same way, with `F = M+ ; M = R | R? 'o' | 'o' ;`, `R o` gives two `M` items.
+
 ## skip and leaf
 
 - `skip` rules (typically white space and comments) may appear between any two tokens.

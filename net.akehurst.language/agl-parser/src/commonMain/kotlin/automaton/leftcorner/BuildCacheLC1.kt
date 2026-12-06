@@ -220,15 +220,15 @@ internal class BuildCacheLC1(
 
     }
 
-    private val _calcClosureLR0 = mutableMapOf<RulePositionRuntime, Set<RulePositionRuntime>>()
-    private val _closureItems = mutableMapOf<Pair<ParserState, ParserState>, List<ClosureItemLC1>>()
+    private var _calcClosureLR0 = mutableMapOf<RulePositionRuntime, Set<RulePositionRuntime>>()
+    private var _closureItems = mutableMapOf<Pair<ParserState, ParserState>, List<ClosureItemLC1>>()
 
 
-    private val _mergedStates = mutableMapOf<RulePositionRuntime, StateInfo>()
+    private var _mergedStates = mutableMapOf<RulePositionRuntime, StateInfo>()
 
     // Pair( listOf(RulePositions-of-previous-state), listOf(RuntimeRules-of-fromState) ) -> mapOf
     //    to-state-rule-positions -> HeightGraftInfo
-    private val _heightOrGraftInto = mutableMapOf<Triple<List<RulePositionRuntime>, List<RulePositionRuntime>, List<RuntimeRule>>, MutableMap<Set<RulePositionRuntime>, TransInfo>>()
+    private var _heightOrGraftInto = mutableMapOf<Triple<List<RulePositionRuntime>, List<RulePositionRuntime>, List<RuntimeRule>>, MutableMap<Set<RulePositionRuntime>, TransInfo>>()
 
     private val _allRulePositionsForStates: List<RulePositionRuntime>
         get() = this.stateSet.usedNonTerminalRules
@@ -239,10 +239,16 @@ internal class BuildCacheLC1(
         this._mergedStates[stateSet.startRulePosition] = StateInfo(setOf(stateSet.startRulePosition))
     }
 
+    // Called when the full build has finished: the automaton then holds every state and transition, so the build's working data
+    // is not needed and is dropped (it was most of the memory of a fully built automaton). The maps are replaced, not cleared,
+    // because a cleared HashMap keeps its table. Anything calculated on demand later fills them again:
+    // firstFollowCache by processClosureFor, _mergedStates by widthInto and heightOrGraftInto.
     override fun clearAndOff() {
-        //TODO
-        _calcClosureLR0.clear()
-        _closureItems.clear()
+        _calcClosureLR0 = mutableMapOf()
+        _closureItems = mutableMapOf()
+        _mergedStates = mutableMapOf()
+        _heightOrGraftInto = mutableMapOf()
+        firstFollowCache = FirstFollowCache3()
         _cacheOff = true
     }
 

@@ -35,6 +35,7 @@ import net.akehurst.language.sppt.api.TreeData
 import net.akehurst.language.sppt.treedata.TreeDataGrowing
 import net.akehurst.language.sppt.treedata.compareChildAlternatives
 import net.akehurst.language.sppt.treedata.ChildChain
+import net.akehurst.language.sppt.treedata.compareGrowingAlternatives
 import net.akehurst.language.sppt.treedata.TreeDataComplete2
 import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
@@ -171,7 +172,7 @@ internal class ParseGraph(
         }
     }, keepRegrowHeads = true)
 
-    var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true }
+    var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.isListNode = { gn -> gn.runtimeState.state.firstRule.isList } }
 
     // ---- keyword tree choice (formal proof §sec:kwpref, Def kwkey, Def kwmerge, Lemma kw; David Q17 and P3, 2026-12-04) ----
     // Where two trees of the same node (same rule and span) differ, the one whose keyword leaves come first wins
@@ -459,15 +460,13 @@ internal class ParseGraph(
         _kwGroupsInProgress.add(members)
         val lists = members.map { m -> (m.prev?.let { kwBestChain(it) } ?: emptyList()) + m.head }
         _kwGroupsInProgress.removeAt(_kwGroupsInProgress.lastIndex)
-        val own = members.indexOfFirst { it === c }
         val keys = keywordKeys(lists)
         var maxKey = keys[0]
         for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
         val top = lists.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }
-        val best = when {
-            top.contains(own) -> own
-            else -> top.reduce { b, x -> if (compareChildAlternatives(lists[x], lists[b]) > 0) x else b }
-        }
+        // the merge order among the chains with the greatest key (not the chain this one was extended from:
+        // it may have been extended before a better chain reached the node)
+        val best = top.reduce { b, x -> if (compareGrowingAlternatives(lists[x], lists[b], c.groupOfList) > 0) x else b }
         val res = lists[best]
         _kwChainBest[c] = res
         return res
@@ -577,7 +576,7 @@ internal class ParseGraph(
         this._gss.clear()
         this._goals.clear()
         this._incompleteByPosition.clear()
-        this.treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true }
+        this.treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.isListNode = { gn -> gn.runtimeState.state.firstRule.isList } }
         this._longestAt.clear()
         this._kwCandidates.clear()
         this._kwResolved.clear()
@@ -853,11 +852,11 @@ internal class ParseGraph(
                 }
             }
 
+            // list: longest, then more children (lists produce flat lists, David P7), then the order independent child rule
+            // (see chooseUndecidableCompleteParent*), the same order as for growing list nodes (compareGrowingAlternatives)
             newParent.rule.isList -> mergeDecisionOnLength(existingParent, newParent, emptyList()) { rl1 ->
                 mergeDecisionOnNumberOfChildren(existingParent, newParent, rl1) { rl2 ->
-                    mergeDecisionOnDynamicPriority(existingParent, newParent, rl2) { rl3 ->
-                        MergeDecision(rl3, MergeChoice.UNDECIDABLE, "${newParent.dynamicPriority} == ${existingParent.dynamicPriority}")
-                    }
+                    MergeDecision(rl2, MergeChoice.UNDECIDABLE, "same length and number of children")
                 }
             }
 
