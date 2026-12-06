@@ -66,7 +66,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
             templateExpressionEmbedded = '${'$'}{' $NAME::embeddedExpression '}' ;
             
             leaf DOLLAR_IDENTIFIER = "[$][a-zA-Z_][a-zA-Z_0-9-]*" ;
-            leaf RAW_TEXT = "([^$\"\\]|\\.)+" ;
+            leaf RAW_TEXT = "([^$\"\\]+|\\.)+" ;
         }
         
         grammar $NAME : ${AglExpressions.NAME} {
@@ -152,7 +152,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
                     }
                     concatenation("DOLLAR_IDENTIFIER", isLeaf = true) { pat("[$][a-zA-Z_][a-zA-Z_0-9-]*") }
                     concatenation("RAW_TEXT", isLeaf = true) {
-                        pat("([^\$\"\\\\]|\\\\.)+")
+                        pat("([^\$\"\\\\]+|\\\\.)+")
                     }
                 }
                 grammar(NAME) {

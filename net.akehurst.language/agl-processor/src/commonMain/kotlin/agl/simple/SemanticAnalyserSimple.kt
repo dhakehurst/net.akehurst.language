@@ -30,6 +30,7 @@ import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.asm.api.*
 import net.akehurst.language.asm.simple.isStdString
+import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.Expression
@@ -152,13 +153,27 @@ class SemanticAnalyserSimple(
                     }
                 }
                 val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp).self
-                when {
-                    value is String -> value
-                    value is AsmPrimitive && value.isStdString -> value.value as String
-                    value is AsmList && value.elements.all { it is AsmPrimitive && it.isStdString } -> value.elements.map { (it as AsmPrimitive).value as String }
-                    value is AsmAny && value.value is String -> value.value
-                    else -> null
-                }
+                identifyingValueFrom(value)
+            }
+        }
+
+        /** a String or a List of String (e.g. the written name of a reference, 'p.&r.reference') as an identifying value, else null */
+        private fun identifyingValueFrom(value: Any?): Any? {
+            fun str(v: Any?): String? = when {
+                v is String -> v
+                v is TypedObject -> str(v.self)
+                v is AsmPrimitive && v.isStdString -> v.value as String
+                v is AsmAny && v.value is String -> v.value as String
+                else -> null
+            }
+            val list = when (value) {
+                is AsmList -> value.elements
+                is List<*> -> value
+                else -> null
+            }
+            return when (list) {
+                null -> str(value)
+                else -> list.map { str(it) ?: return null }
             }
         }
 
@@ -172,13 +187,7 @@ class SemanticAnalyserSimple(
                         else -> {
                             val elType = interpreter.typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
                             val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp).self
-                            when {
-                                value is String -> value
-                                value is AsmPrimitive && value.isStdString -> value.value as String
-                                value is AsmList && value.elements.all { it is AsmPrimitive && it.isStdString } -> value.elements.map { (it as AsmPrimitive).value as String }
-                                value is AsmAny && value.value is String -> value.value
-                                else -> null//error("Cannot get identifying value for $value")
-                            }
+                            identifyingValueFrom(value)
                         }
                     }
                 }
