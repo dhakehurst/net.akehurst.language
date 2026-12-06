@@ -105,7 +105,9 @@ internal class RuntimeParserAgl(
 
     }
 
-    val graph = ParseGraph(sentence, scanner, this.stateSet.number)
+    // when the rule set shares a canonical rule set (RuntimeRuleSetFamily), its non-skip leaves carry canonical rules and its skip leaves its own:
+    // both are terminals of the same grammar for the keyword conditions
+    val graph = ParseGraph(sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) })
 
     // memo of matchedLookahead's resolved sets, a pure function of the lookahead sets (one parse)
     private val _matchedLookaheadResolved = hashMapOf<LookaheadSetsKey, Pair<LookaheadSetPart, LookaheadSetPart>>()
