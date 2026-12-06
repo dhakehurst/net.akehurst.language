@@ -57,6 +57,9 @@ internal class ChildChain<CN> private constructor(
      */
     var group: MutableList<ChildChain<CN>>? = null
 
+    /** set on the chains of a [group] when the growing node is a node of a list rule (see [compareGrowingAlternatives]) */
+    var groupOfList: Boolean = false
+
     /** set when a chain before this one had a group when this one was made (see TreeDataGrowing.groupBelowNow) */
     var groupBelow: Boolean = false
 
@@ -105,6 +108,17 @@ internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNod
         if (x.option != y.option) return x.option.asIndex.compareTo(y.option.asIndex)
     }
     return a.size.compareTo(b.size)
+}
+
+/**
+ * The choice between two child lists of the same growing node (formal proof C2: one order per node, extension stable).
+ * For a node of a list rule more children wins first (lists produce flat lists, David P7, 2026-12-05), as in the merge of
+ * complete list nodes (ParseGraph.mergeDecision); then [compareChildAlternatives].
+ * Adding the same children to both keeps the order, so choosing when the node is reached twice is the same as choosing at completion.
+ */
+internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, isList: Boolean): Int = when {
+    isList && a.size != b.size -> a.size.compareTo(b.size)
+    else -> compareChildAlternatives(a, b)
 }
 
 class TreeDataGrowing<GN, CN : SpptDataNode>(
@@ -227,7 +241,8 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
     internal var lastCompletedChain: ChildChain<CN>? = null
         private set
 
-    private fun compareAlternatives(a: List<CN>, b: List<CN>): Int = compareChildAlternatives(a, b)
+    /** true when the growing node is a node of a list rule, see [compareGrowingAlternatives] */
+    var isListNode: (GN) -> Boolean = { false }
 
     /**
      * true when the choice of children in [chain] can only be made when the tree is read out:
@@ -334,17 +349,27 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
     private fun addGrowingChildren(parent: GN, children: ChildChain<CN>) {
         // one map lookup in the usual case (parent not there yet)
         val existing = this._growingChildren.put(parent, children)
-        if (null != existing && existing !== children && sameChain(existing, children).not()) {
+        if (null == existing || existing === children) return
+        val existingGroup = existing.group
+        if (sameChain(existing, children) || (null != existingGroup && existingGroup.any { it === children || sameChain(it, children) })) {
+            // the same children reached this growing node again (e.g. regrown from an ambiguity further down):
+            // keep the stored chain, it carries the group of alternatives kept for the keyword read-out
+            this._growingChildren[parent] = existing
+            return
+        }
+        run {
             // two derivations reached the same growing node: keep the better chain, using an order independent rule,
             // so that the tree does not depend on the order of the parse (e.g. pre-built vs on-demand automaton).
             // For an unbounded list the node identity caps the number of children (see GrowingNodeIndex.listSize),
             // so the two chains may have a different number of children. The choice is still the same as
             // keeping all chains and choosing when the node completes, because both chains get the same suffix
             // (the choice is extension stable), without keeping more than one chain.
-            if (compareAlternatives(children.toList(), existing.toList()) <= 0) this._growingChildren[parent] = existing
+            val isList = isListNode(parent)
+            if (compareGrowingAlternatives(children.toList(), existing.toList(), isList) <= 0) this._growingChildren[parent] = existing
             if (keywordReadOut) {
                 // keep both: the keyword tree choice between them is made when the tree is read out
-                val g = existing.group ?: mutableListOf(existing).also { existing.group = it; groupCount++ }
+                val g = existing.group ?: mutableListOf(existing).also { existing.group = it; existing.groupOfList = isList; groupCount++ }
+                children.groupOfList = isList
                 if (g.none { it === children || sameChain(it, children) }) {
                     g.add(children)
                     children.group = g

@@ -30,7 +30,8 @@ internal abstract class BuildCacheAbstract(
 
     protected var _cacheOff = true
 
-    protected val firstFollowCache = FirstFollowCache3()
+    // replaced (not cleared) by clearAndOff, so that the memory of its maps is freed too
+    protected var firstFollowCache = FirstFollowCache3()
 
     //TODO: use smaller array for done, but would to map rule number!
     private val _firstOfNotEmpty = Array<FirstOfResult?>(this.stateSet.runtimeRuleSet.runtimeRules.size, { null })
