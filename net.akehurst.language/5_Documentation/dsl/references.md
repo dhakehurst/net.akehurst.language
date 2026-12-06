@@ -83,11 +83,15 @@ Each such property that a `property ... refers-to T` line refers to becomes a `r
 In the `property <navigation> refers-to` line itself the navigation is read on the name as written (it says how the name becomes a reference, e.g. `property name.removeSurrounding('\'')`);
 everywhere else (`identify`, `from`, `when`, the scope imports) the property is the referred element, and the name as written is `&p.reference`,
 e.g. `identify Red by qref.&path.reference.last` (see `test_ReferencePropertyValue`).
+`&p.reference` is a List of Strings, so, like any identifying value that is a List of Strings, it is a qualified path through nested scopes (EP40);
+for a simple name use `.last` (see `test_ReferenceResolverSimple_namedByReferenceEvaluated`).
 In types given in advance (a types definition) a referring property must be declared `ref`, otherwise it is an error.
 Names are looked up in the current scope, then in the enclosing scopes.
 A reference never resolves to an object whose name is computed from that same reference (that would be circular),
 e.g. with `identify Perform by target.name` and `in Perform { property target.name refers-to Action }`, in `perform tp` the reference `tp` skips the perform itself
 and the lookup goes on outwards (see `test_ReferenceResolverSimple_namedByReference`).
+The name counts as computed from the reference when evaluating the identifying expression reads the referring property of the referring object,
+so only the list elements it actually reads count (`first`, `last`, `get(i)`, `[i]`, inside a lambda; see `test_ReferenceResolverSimple_namedByReferenceEvaluated`).
 Expressions are written in the [expressions](expressions.md) language. Their special values are all elements:
 
 | Special value | Meaning |

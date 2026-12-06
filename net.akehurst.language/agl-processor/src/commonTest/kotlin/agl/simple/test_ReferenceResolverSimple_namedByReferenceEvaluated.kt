@@ -90,4 +90,14 @@ class test_ReferenceResolverSimple_namedByReferenceEvaluated {
 
     @Test
     fun named_by_map_over_all__neither_resolves_to_it() = test("ref.map({ it -> it.&id.reference.last }).first", "def p { perform x x }", listOf(NOT_RESOLVED_X, NOT_RESOLVED_X))
+
+    // EP40 (David 2026-12-06): the written name of a reference ('&id.reference') is a List<String>, and like any List<String> identifying value
+    // it is a qualified path through nested scopes; Perform has no scope, so it cannot be named by it ('.last' gives the simple name)
+    @Test
+    fun named_by_written_name_list__is_a_qualified_path() = test(
+        "ref.first.&id.reference", "def p { perform x x }", listOf(
+            "Cannot create a local reference in '/p' for item with type 'test.Test.Perform' because there is no scope defined for the type, although its identifying expression evaluates to a List<String>",
+            NOT_RESOLVED_X, NOT_RESOLVED_X
+        )
+    )
 }
