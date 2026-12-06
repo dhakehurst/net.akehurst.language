@@ -315,6 +315,8 @@ abstract class GrammarAbstract(
         sb.append(optionsAsString(options, ni))
         val rulesStr = grammarRule.joinToString(separator = "\n") { "${ni}${it.asString(ni)}" }
         sb.append(rulesStr)
+        // preference rules are held separately from the grammar rules, so they are printed after all grammar rules
+        preferenceRule.forEach { sb.append("\n${ni}${it.asString(ni)}") }
         sb.append("\n$indent}")
         return sb.toString()
     }

@@ -44,7 +44,17 @@ data class PreferenceOptionDefault(
 ) : PreferenceOption {
 
     override fun asString(indent: Indent, imports: List<Import>): String {
-        return "$spine $choiceNumber 'on' ${onTerminals.joinToString(separator = ", ")} $associativity ;"
+        val spineStr = spine.parts.joinToString(separator = " <- ")
+        val choiceStr = when (choiceIndicator) {
+            ChoiceIndicator.NONE -> ""
+            ChoiceIndicator.NUMBER -> " $choiceNumber"
+            ChoiceIndicator.EMPTY, ChoiceIndicator.ITEM -> " ${choiceIndicator.name}"
+        }
+        val assocStr = when (associativity) {
+            Associativity.LEFT -> "left"
+            Associativity.RIGHT -> "right"
+        }
+        return "$indent$spineStr$choiceStr on ${onTerminals.joinToString(separator = ", ")} $assocStr"
     }
 
 }

@@ -112,8 +112,14 @@ data class OverrideRuleDefault(
         var f = ""
         if (isSkip) f += "skip "
         if (isLeaf) f += "leaf "
-        val rhsStr = rhs.toString() //TODO: rhs.asString(indent)
-        return "override $f$name = $rhsStr ;"
+        val op = when (overrideKind) {
+            OverrideKind.REPLACE -> "="
+            OverrideKind.SUBSTITUTION -> "=="
+            OverrideKind.APPEND_ALTERNATIVE -> "+=|"
+        }
+        // print what was written (the operator and its rhs), not the resolved rhs, so the text round-trips
+        val rhsStr = overriddenRhs.toString() //TODO: rhs.asString(indent)
+        return "override $f$name $op $rhsStr ;"
     }
 
     override fun hashCode(): Int = listOf(name, grammar).hashCode()
