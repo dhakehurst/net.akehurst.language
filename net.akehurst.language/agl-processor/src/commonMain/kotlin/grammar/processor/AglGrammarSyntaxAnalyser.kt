@@ -227,7 +227,7 @@ internal class AglGrammarSyntaxAnalyser(
         return { grm ->
             val rhs = rhsFunc.invoke(grm)
             when (rhs) {
-                is Concatenation -> reduceConcatenation(rhs)
+                is Concatenation -> rhs.reduced()
                 else -> rhs
             }.also { setLocationFor(it, target, sentence) }
         }
@@ -247,7 +247,7 @@ internal class AglGrammarSyntaxAnalyser(
     private fun simpleChoice(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (Grammar) -> RuleItem {
         val simpleChoice = (children as List<Any>).toSeparatedList<Any, ((Grammar) -> Concatenation), String>()
         return { grm ->
-            val alternative = simpleChoice.items.map { reduceConcatenation(it.invoke(grm)) }
+            val alternative = simpleChoice.items.map { it.invoke(grm).reduced() }
             ChoiceLongestDefault(alternative).also { setLocationFor(it, target, sentence) }
         }
     }
@@ -256,7 +256,7 @@ internal class AglGrammarSyntaxAnalyser(
     private fun ambiguousChoice(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (Grammar) -> RuleItem {
         val ambiguousChoice = (children as List<Any>).toSeparatedList<Any, ((Grammar) -> Concatenation), String>()
         return { grm ->
-            val alternative = ambiguousChoice.items.map { reduceConcatenation(it.invoke(grm)) }
+            val alternative = ambiguousChoice.items.map { it.invoke(grm).reduced() }
             ChoiceAmbiguousDefault(alternative).also { setLocationFor(it, target, sentence) }
         }
     }
@@ -374,7 +374,7 @@ internal class AglGrammarSyntaxAnalyser(
             when (groupContent) {
                 is Choice -> groupContent
                 is Concatenation -> {
-                    val reduced = reduceConcatenation(groupContent)
+                    val reduced = groupContent.reduced()
                     GroupDefault(reduced)
                 }
 
@@ -496,26 +496,5 @@ internal class AglGrammarSyntaxAnalyser(
     private fun associativity(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         children[0] as String
 
-    private fun reduceConcatenation(concat: Concatenation): RuleItem {
-        return when (concat.items.size) {
-            1 -> when (concat.items[0]) {
-                is TangibleItem -> concat.items[0]
-                is OptionalItem -> concat.items[0]
-                is ListOfItems -> concat.items[0]
-                is Choice -> concat.items[0]
-                is Group -> {
-                    val content = (concat.items[0] as Group).groupedContent
-                    when (content) {
-                        is Choice -> content
-                        else -> concat
-                    }
-                }
-
-                else -> error("Internal Error: subtype of ConcatenationItem not handled - ${concat.items[0]::class.simpleName}")
-            }
-
-            else -> concat
-        }
-    }
 
 }

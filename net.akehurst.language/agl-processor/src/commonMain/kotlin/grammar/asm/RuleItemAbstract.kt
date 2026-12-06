@@ -451,3 +451,31 @@ class SeparatedListDefault(
         return "[$item / $separator]$mult"
     }
 }
+/**
+ * The rule item that a concatenation is reduced to, as the grammar parser (AglGrammarSyntaxAnalyser) does it
+ * for the rhs of a rule, an alternative of a choice and the content of a group;
+ * the grammar builder does the same, so that a built grammar and a parsed grammar are the same.
+ * A concatenation of one item is that item, unless the item is a group of a concatenation;
+ * a group of a choice is the choice.
+ */
+fun Concatenation.reduced(): RuleItem {
+    return when (this.items.size) {
+        1 -> when (val item = this.items[0]) {
+            is TangibleItem -> item
+            is OptionalItem -> item
+            is ListOfItems -> item
+            is Choice -> item
+            is Group -> {
+                val content = item.groupedContent
+                when (content) {
+                    is Choice -> content
+                    else -> this
+                }
+            }
+
+            else -> error("Internal Error: subtype of ConcatenationItem not handled - ${item::class.simpleName}")
+        }
+
+        else -> this
+    }
+}

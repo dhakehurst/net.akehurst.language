@@ -194,7 +194,8 @@ class GrammarBuilder(
         val ib = ConcatenationItemBuilder(_grammar.namespace)
         ib.init()
         val items = ib.build()
-        val rhs = ConcatenationDefault(items)
+        // reduced as the grammar parser does, e.g. a single item is the rhs itself
+        val rhs = ConcatenationDefault(items).reduced()
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
         _grammar.grammarRule.add(gr)
     }
@@ -243,7 +244,8 @@ class GrammarBuilder(
     }
 
     fun preference(itemReference: String, init: PreferenceRuleBuilder.() -> Unit) {
-        val forItem = NonTerminalDefault(_grammar.selfReference, GrammarRuleName(itemReference))
+        // as the grammar parser does, the non-terminal has no grammar reference
+        val forItem = NonTerminalDefault(null, GrammarRuleName(itemReference))
         val prb = PreferenceRuleBuilder(_grammar, forItem)
         prb.init()
         val pr = prb.build()
@@ -258,10 +260,11 @@ open class SimpleItemsBuilder(
     val localNamespace: Namespace<Grammar>
 ) {
 
-    private val items = mutableListOf<SimpleItem>()
+    // a simple item, or a group, which may be a choice (a grouped choice is the choice itself, as the grammar parser does)
+    private val items = mutableListOf<RuleItem>()
 
     protected open fun addItem(item: RuleItem) {
-        items.add(item as SimpleItem)
+        items.add(item)
     }
 
     fun lit(unescapedValue: String) {
@@ -297,22 +300,23 @@ open class SimpleItemsBuilder(
         val gb = ConcatenationItemBuilder(localNamespace)
         gb.init()
         val items = gb.build()
-        addItem(GroupDefault(ConcatenationDefault(items)))
+        // as the grammar parser does, the content is reduced
+        addItem(GroupDefault(ConcatenationDefault(items).reduced()))
     }
 
     /** a grouped choice **/
     fun chc(init: GroupChoiceBuilder.() -> Unit) {
         val gb = GroupChoiceBuilder(localNamespace)
         gb.init()
-        val groupedContent = gb.build()
-        addItem(GroupDefault(groupedContent))
+        // as the grammar parser does, a grouped choice is the choice itself (not wrapped in a Group)
+        addItem(gb.build())
     }
 
     /** a grouped ambiguous choice **/
     fun chcAmbiguous(init: GroupChoiceBuilder.() -> Unit) {
         val gb = GroupChoiceBuilder(localNamespace)
         gb.init()
-        addItem(GroupDefault(ChoiceAmbiguousDefault(gb.alternatives)))
+        addItem(ChoiceAmbiguousDefault(gb.alternatives))
     }
 
     open fun build(): List<RuleItem> {
@@ -332,7 +336,8 @@ class ChoiceItemBuilder(localNamespace: Namespace<Grammar>) : SimpleItemsBuilder
         val b = ConcatenationItemBuilder(super.localNamespace)
         b.init()
         val items = b.build()
-        addItem(ConcatenationDefault(items))
+        // as the grammar parser does, an alternative is reduced, e.g. a single item is the alternative itself
+        addItem(ConcatenationDefault(items).reduced())
     }
 
     override fun build(): List<RuleItem> {
@@ -399,7 +404,8 @@ class GroupChoiceBuilder(val localNamespace: Namespace<Grammar>) {
         val b = ConcatenationItemBuilder(localNamespace)
         b.init()
         val items = b.build()
-        val alt = ConcatenationDefault(items)
+        // as the grammar parser does, an alternative is reduced, e.g. a single item is the alternative itself
+        val alt = ConcatenationDefault(items).reduced()
         alternatives.add(alt)
     }
 
