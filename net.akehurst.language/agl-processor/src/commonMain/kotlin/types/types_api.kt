@@ -419,6 +419,9 @@ interface UnionType : TypeDefinition {
 
     fun addAlternative(value: TypeInstance)
 
+    /** replace the alternative at 'index' (the position is kept, it is the option index in the SPPT) */
+    fun replaceAlternative(index: Int, value: TypeInstance)
+
     override fun findInOrCloneTo(other: TypesDomain): UnionType
 }
 
