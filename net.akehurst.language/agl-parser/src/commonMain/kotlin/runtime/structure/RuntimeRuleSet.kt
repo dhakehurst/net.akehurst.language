@@ -23,6 +23,7 @@ import net.akehurst.language.agl.util.concurrentMutableMapOf
 import net.akehurst.language.agl.util.lazyUnderBuildLock
 import net.akehurst.language.automaton.api.Automaton
 import net.akehurst.language.automaton.api.AutomatonKind
+import net.akehurst.language.automaton.leftcorner.AutomatonCore
 import net.akehurst.language.automaton.leftcorner.ParserStateSet
 import net.akehurst.language.parser.api.PrefRule
 import net.akehurst.language.parser.api.Rule
@@ -172,6 +173,26 @@ class RuntimeRuleSet(
     // userGoalRule -> ParserStateSet
     // read without a lock by parses running in parallel, written under AutomatonBuildLock
     private val states_cache = concurrentMutableMapOf<String, ParserStateSet>()
+
+    // the automaton cores shared by the (non-skip) goal rules of this rule set, per automaton kind; only changed under AutomatonBuildLock.
+    // Goals built on demand share one core, goals built in advance (buildFor) share another: a build in advance gives each transition
+    // the follow of the contexts of its own goal in place of the runtime placeholder, so its transitions hold only for the goals built
+    // into the core, and a goal built on demand must not find them (it could have a context, e.g. the end of text, that they lack).
+    private val goalAutomatonCore = mutableMapOf<AutomatonKind, AutomatonCore>()
+    private val preBuiltGoalAutomatonCore = mutableMapOf<AutomatonKind, AutomatonCore>()
+
+    /** must be called under AutomatonBuildLock */
+    internal fun goalAutomatonCoreFor(automatonKind: AutomatonKind, forPreBuiltGoals: Boolean): AutomatonCore = when {
+        forPreBuiltGoals -> this.preBuiltGoalAutomatonCore.getOrPut(automatonKind) { AutomatonCore(nextStateSetNumber++, this, false, automatonKind, true) }
+        else -> this.goalAutomatonCore.getOrPut(automatonKind) { AutomatonCore(nextStateSetNumber++, this, false, automatonKind, false) }
+    }
+
+    /** must be called under AutomatonBuildLock */
+    private fun createGoalStateSet(userGoalRuleName: String, automatonKind: AutomatonKind, forPreBuilt: Boolean): ParserStateSet {
+        // all goal rules of this rule set share one automaton core (Lemma 'Locality of the automaton'), see [goalAutomatonCore]
+        val core = this.goalAutomatonCoreFor(automatonKind, forPreBuilt)
+        return ParserStateSet(nextStateSetNumber++, this, this.findRuntimeRule(userGoalRuleName), false, automatonKind, false, core)
+    }
     private val skipStateSet = mutableMapOf<RuntimeRule, ParserStateSet>()
 
     /**
@@ -321,9 +342,22 @@ class RuntimeRuleSet(
         }
     }
 */
-    fun buildFor(userGoalRuleName: String, automatonKind: AutomatonKind): ParserStateSet {
-        val ss = this.fetchStateSetFor(userGoalRuleName, automatonKind)
-        return ss.build()
+    fun buildFor(userGoalRuleName: String, automatonKind: AutomatonKind): ParserStateSet = AutomatonBuildLock.withLock {
+        val existing = this.states_cache[userGoalRuleName]
+        val ss = when {
+            null == existing -> this.createGoalStateSet(userGoalRuleName, automatonKind, true)
+            existing.core.forPreBuiltGoals -> existing
+            else -> {
+                // built on demand so far: build it in the core of the goals built in advance (see [goalAutomatonCore]).
+                // Parsers that still hold the on-demand goal keep using it, it stays correct.
+                val odCore = existing.core
+                odCore.removeGoal(existing)
+                if (odCore.goals.isEmpty() && this.goalAutomatonCore[automatonKind] === odCore) this.goalAutomatonCore.remove(automatonKind)
+                this.createGoalStateSet(userGoalRuleName, automatonKind, true)
+            }
+        }
+        this.states_cache[userGoalRuleName] = ss
+        ss.build()
     }
 
     override fun addPreBuiltFor(userGoalRuleName: String, automaton: Automaton) {
@@ -338,7 +372,7 @@ class RuntimeRuleSet(
         return this.states_cache[userGoalRuleName] ?: AutomatonBuildLock.withLock {
             var stateSet = this.states_cache[userGoalRuleName]
             if (null == stateSet) {
-                stateSet = ParserStateSet(nextStateSetNumber++, this, this.findRuntimeRule(userGoalRuleName), false, automatonKind, false)
+                stateSet = this.createGoalStateSet(userGoalRuleName, automatonKind, false)
                 this.states_cache[userGoalRuleName] = stateSet
             }
             stateSet

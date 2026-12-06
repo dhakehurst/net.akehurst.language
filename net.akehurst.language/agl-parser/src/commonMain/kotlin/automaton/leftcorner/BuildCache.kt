@@ -22,7 +22,7 @@ internal interface BuildCache {
     fun switchCacheOn()
     fun clearAndOff()
 
-    fun stateInfo(): Set<StateInfo>
+    fun stateInfo(goal: ParserStateSet): Set<StateInfo>
     fun mergedStateInfoFor(rulePositions: List<RulePositionRuntime>): StateInfo
     fun widthInto(prevState:ParserState, fromState: ParserState): Set<WidthInfo>
     fun heightOrGraftInto(prevPrev: ParserState, prevState: ParserState, fromState: ParserState) : Set<TransInfo>

@@ -25,7 +25,7 @@ internal data class FirstOfResult(val needsFirstOfParentNext: Boolean, val resul
 }
 
 internal abstract class BuildCacheAbstract(
-    val stateSet: ParserStateSet
+    val stateSet: AutomatonCore
 ) : BuildCache {
 
     protected var _cacheOff = true

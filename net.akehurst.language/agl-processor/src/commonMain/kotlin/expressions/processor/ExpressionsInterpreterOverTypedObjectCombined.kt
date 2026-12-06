@@ -814,6 +814,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     protected open fun evaluateSpecialProperty(obj: TypedObject, name: String): TypedObject? = null
 
+    /** called after each read of property 'name' of 'obj' (not '\$nothing'), with the value read; e.g. to observe which properties an evaluation reads */
+    protected open fun onPropertyRead(obj: TypedObject, name: String, value: TypedObject) {}
+
     /**
      * the value of '.\$type': the runtime type of 'obj' (a value of type 'std.Type'),
      * found from the object itself by its own accessor-mutator, not the type it was cast to or declared as.
@@ -876,7 +879,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                getProperty(obj, propertyName.value, asReference)
+                getProperty(obj, propertyName.value, asReference).also { onPropertyRead(obj, propertyName.value, it) }
             }
         }
     }

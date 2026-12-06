@@ -93,7 +93,17 @@ class ReferenceResolverSimple(
             OWNER -> typedOf(structuresIn(obj).singleOrNull()?.let { ownerOf(it) })
             else -> null
         }
+
+        override fun onPropertyRead(obj: TypedObject, name: String, value: TypedObject) {
+            _propertyReads?.add(PropertyRead(obj.self, name, value.self))
+        }
     }
+
+    /** a read of property 'name' of 'obj' that gave 'value' (untyped) */
+    private class PropertyRead(val obj: Any?, val name: String, val value: Any?)
+
+    /** while not null, the property reads of the evaluation in progress are recorded here */
+    private var _propertyReads: MutableList<PropertyRead>? = null
 
     val resolvedReferences = mutableListOf<ResolvedReference>()
 
@@ -954,8 +964,10 @@ class ReferenceResolverSimple(
 
     /**
      * true if the name by which 'f' is found is computed from the reference being resolved:
-     * the element of 'f' is or contains 'referring' (the element with the referring property), and an identifying expression
-     * of the element that gives the name navigates through 'referring' to the referring property
+     * the element of 'f' is or contains 'referring' (the element with the referring property), and evaluating an identifying expression
+     * of the element that gives the name reads the referring property of 'referring'.
+     * The property reads are those of the evaluation itself (the interpreter), so list access ('first', 'last', 'get(i)', '[i]'),
+     * lambdas ('map', 'filter', ...) etc. are followed exactly as they are evaluated.
      */
     private fun isNamedByReference(f: Found, referring: AsmStructure, refExpr: ReferenceExpressionPropertyDefault): Boolean {
         val el = elementOf(f.item) ?: return false
@@ -970,35 +982,31 @@ class ReferenceResolverSimple(
         }
         val id = crossReferenceDomain.identifyingExpressionFor(typesDomain, f.owner.forTypeName, el.qualifiedTypeName).singleOrNull ?: return false
         return id.identifiedByAlternatives.any { alt ->
-            nameValue(evaluate(alt, el)) == f.name && navigationsIn(alt).any { navigationReaches(el, it, referring, referringProps) }
+            val (value, reads) = evaluateRecordingReads(alt, el)
+            nameValue(value) == f.name && readsReferringProperty(reads, referring, referringProps)
         }
     }
 
-    /**
-     * true if navigating the property names 'nav' from 'el' reaches 'referring' and then continues with 'referringProps'
-     * ('first' and 'last' of a list are its first and last element; a property of a list is the property of each element; references are not followed)
-     */
-    private fun navigationReaches(el: AsmStructure, nav: List<String>, referring: AsmStructure, referringProps: List<String>): Boolean {
-        var values: List<Any?> = listOf(el)
-        for (i in nav.indices) {
-            if (values.any { v -> structuresIn(v).any { it === referring } } && nav.drop(i).take(referringProps.size) == referringProps) return true
-            values = values.flatMap { navigateProperty(it, nav[i]) }
-            if (values.isEmpty()) return false
+    /** the value of 'expr' for 'self', and the property reads made while evaluating it */
+    private fun evaluateRecordingReads(expr: Expression, self: AsmStructure): Pair<Any?, List<PropertyRead>> {
+        val outer = _propertyReads
+        val reads = mutableListOf<PropertyRead>()
+        _propertyReads = reads
+        try {
+            return Pair(evaluate(expr, self), reads)
+        } finally {
+            _propertyReads = outer
         }
-        return false
     }
 
-    private fun navigateProperty(v: Any?, name: String): List<Any?> = when (v) {
-        null, is AsmNothing, is AsmReference -> emptyList()
-        is TypedObject -> navigateProperty(v.self, name)
-        is AsmStructure -> v.getPropertyOrNull(PropertyValueName(name))?.let { listOf(it) } ?: emptyList()
-        is AsmList -> navigateProperty(v.elements, name)
-        is List<*> -> when (name) {
-            "first" -> listOfNotNull(v.firstOrNull())
-            "last" -> listOfNotNull(v.lastOrNull())
-            else -> v.flatMap { navigateProperty(it, name) }
+    /** true if 'reads' read 'referringProps' from 'referring': its first property of 'referring', each next one of the value of the one before */
+    private fun readsReferringProperty(reads: List<PropertyRead>, referring: AsmStructure, referringProps: List<String>): Boolean {
+        var from: List<Any?> = listOf(referring)
+        for (p in referringProps) {
+            from = reads.filter { r -> r.name == p && from.any { it === r.obj } }.map { it.value }
+            if (from.isEmpty()) return false
         }
-        else -> emptyList()
+        return true
     }
 
     /** the name given by an identifying value (a String, or the last of a List<String>) */
@@ -1009,31 +1017,6 @@ class ReferenceResolverSimple(
         is List<*> -> nameValue(v.lastOrNull())
         else -> null
     }
-
-    /** the property names of each navigation (from the element the expression is evaluated on) in 'e' */
-    private fun navigationsIn(e: Expression?): List<List<String>> = when (e) {
-        null -> emptyList()
-        is RootExpression -> if (e.isSelf || e.isNothing || e.name.startsWith("\$")) emptyList() else listOf(listOf(e.name))
-        is NavigationExpression -> {
-            val args = e.parts.filterIsInstance<MethodCall>().flatMap { mc -> mc.arguments.flatMap { navigationsIn(it) } }
-            val start = e.start
-            val own = when {
-                start is RootExpression && !(start.isSelf || start.isNothing || start.name.startsWith("\$")) ->
-                    listOf(listOf(start.name) + e.parts.filterIsInstance<PropertyCall>().map { it.propertyName })
-                // a start that is a cast or group (e.g. '(a.b as T).c', EP20 strong typing): the navigation inside it, continued with the parts
-                else -> navigationsIn(start) + listOfNotNull(valuePathOf(start)?.plus(e.parts.filterIsInstance<PropertyCall>().map { it.propertyName }))
-            }
-            own + args
-        }
-        is WhenExpression -> e.options.flatMap { navigationsIn(it.condition) + navigationsIn(it.expression) } + navigationsIn(e.elseOption.expression)
-        is InfixExpression -> e.expressions.flatMap { navigationsIn(it) }
-        is TernaryConditionExpression -> navigationsIn(e.condition) + navigationsIn(e.trueExpression) + navigationsIn(e.falseExpression)
-        is CastExpression -> navigationsIn(e.expression)
-        is GroupExpression -> navigationsIn(e.expression)
-        is TypeTestExpression -> navigationsIn(e.expression)
-        else -> emptyList()
-    }
-
 
     /** if the found item is an alias, the items for what it is an alias for (transitively), else the item itself */
     private fun aliasTargets(f: Found, seen: MutableList<AsmStructure>): List<Found> {
@@ -1140,15 +1123,6 @@ class ReferenceResolverSimple(
             val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
             structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
         }
-    }
-
-    /** the property names navigated from the element to get the value of 'e' (through casts and groups), null if 'e' is not such a navigation */
-    private fun valuePathOf(e: Expression): List<String>? = when (e) {
-        is RootExpression -> if (e.isSelf || e.isNothing || e.name.startsWith("\$")) null else listOf(e.name)
-        is NavigationExpression -> valuePathOf(e.start)?.plus(e.parts.filterIsInstance<PropertyCall>().map { it.propertyName })
-        is GroupExpression -> valuePathOf(e.expression)
-        is CastExpression -> valuePathOf(e.expression)
-        else -> null
     }
 
     /** the navigation inside a group or cast (e.g. 'typing.typeRef' of '(typing.typeRef as QualifiedName)'), null if there is none */

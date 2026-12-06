@@ -96,7 +96,7 @@ data class IncompleteKey(
 class TransitionCacheLC1 : TransitionCache {
 
     companion object {
-        private fun merge(automaton: ParserStateSet, set: Set<Transition>): Transition {
+        private fun merge(automaton: AutomatonCore, set: Set<Transition>): Transition {
             val grouped = set.groupBy { listOf(it.source, it.action, it.target) }
             val merged = grouped.map { me ->
                 val from = me.key[0] as ParserState
@@ -140,7 +140,7 @@ class TransitionCacheLC1 : TransitionCache {
     override val allPrevious: Set<TransitionPrevInfoKey> get() = (_allPreviousIncomplete + _allPreviousComplete).toSet()
 
     override fun addTransitionForComplete(previous: ParserState, prevPrev: ParserState, tr: Transition): Transition {
-        val automaton = tr.source.stateSet
+        val automaton = tr.source.core
         val key = Pair(tr.action, tr.target)
         val existing = _transitionsCompleteByTo[key]
         val ck = CompleteKey(previous, prevPrev)
@@ -162,7 +162,7 @@ class TransitionCacheLC1 : TransitionCache {
     }
 
     override fun addTransitionForIncomplete(previous: ParserState, tr: Transition): Transition {
-        val automaton = tr.source.stateSet
+        val automaton = tr.source.core
         val key = Pair(tr.action, tr.target)
         val existing = _transitionsIncompleteByTo[key]
         return if (null == existing) {
