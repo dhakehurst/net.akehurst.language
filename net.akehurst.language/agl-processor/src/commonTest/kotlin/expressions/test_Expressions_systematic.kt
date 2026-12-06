@@ -119,6 +119,14 @@ class test_Expressions_systematic {
         return ExpressionTypeResolver(tm, ns, issues).typeOfExpressionStr(expression, selfType)
     }
 
+    /** the messages of the errors the type resolver gives for 'expression' */
+    private fun typeErrorsOf(expression: String): List<String> {
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        ExpressionTypeResolver(tm, ns, issues).typeOfExpressionStr(expression, selfType)
+        return issues.errors.map { it.message }
+    }
+
     private fun parse(expression: String): Expression {
         val result = Agl.registry.agl.expressions.processor!!.process(expression)
         assertEquals(emptyList(), result.allIssues.errors.toList(), expression)
@@ -484,6 +492,43 @@ class test_Expressions_systematic {
         assertEquals(StdLibDefault.String, typeOf("{ x := 'a' x }"))
         assertEquals("ns.B", typeOf("aList[1] as B").qualifiedTypeName.value)
         assertEquals(StdLibDefault.Integer, typeOf("(aList[1] as B).prop2"))
+    }
+
+    // ---------------- EP41: a block variable's value must conform to its declared type ----------------
+
+    @Test
+    fun ep41_block_variable_declared_type() {
+        assertEquals(emptyList(), typeErrorsOf("{ x: Integer := 2 x }"))
+        assertEquals(emptyList(), typeErrorsOf("{ x: A := aList[1] as B x }"))  // a subtype conforms
+        assertEquals(emptyList(), typeErrorsOf("{ x: Any := 'a' x }"))
+        assertEquals(emptyList(), typeErrorsOf("{ x: String? := opt x }"))
+        assertEquals("ns.B", typeOf("{ x: B := aList[1] as B x }").qualifiedTypeName.value)
+        assertEquals(
+            listOf("Variable 'x' is declared 'String' but its value has type 'Integer', use 'as' to narrow"),
+            typeErrorsOf("{ x: String := 2 x }")
+        )
+        // no implied cast: a supertype value needs 'as'
+        assertEquals(
+            listOf("Variable 'x' is declared 'B' but its value has type 'A', use 'as' to narrow"),
+            typeErrorsOf("{ x: B := aList[1] x }")
+        )
+    }
+
+    // ---------------- EP42: a block never modifies self, each assignment defines a variable ----------------
+
+    @Test
+    fun ep42_block_variable_shadows_self_property() = runTest {
+        assertValue(5L, "{ num := 5 num }")
+        assertValue(3L, "{ num := 5 \$self.num }")
+        assertValue(3L, "{ x := { num := 5 num } num }") // self is not modified
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        assertEquals(StdLibDefault.String, ExpressionTypeResolver(tm, ns, issues).typeOfExpressionStr("{ num := 'a' num }", selfType))
+        assertEquals(
+            listOf("Variable 'num' shadows property 'num' of 'Test' in the block, use '\$self.num' for the property"),
+            issues.warnings.map { it.message }
+        )
+        assertEquals(emptyList(), issues.errors.toList())
     }
 
     // ---------------- EP4: and/or/xor are three-valued, $nothing is unknown ----------------
