@@ -108,8 +108,8 @@ class test_ReferenceResolverSimple_referringValue {
         )
     }
 
-    // issue #63: a String referring value is split on '.', a List<String> is used as it is (no split),
-    // so a name that contains '.' can be referred to through a List property
+    // issue #63: a referring value is never split on '.' (David 2026-12-07): a String is one name,
+    // a List<String> gives the parts of a qualified name as they are
     @Test
     fun list_value__name_containing_dot__not_split() {
         assertEquals(listOf(":Def[a.b]"), test("def 'a.b' use u : 'a.b'"))
@@ -121,8 +121,13 @@ class test_ReferenceResolverSimple_referringValue {
     }
 
     @Test
-    fun string_value__is_split_on_dot() {
-        // 'a.b' as a String is the qualified name a.b (b in a), so it finds b in package a, not a def named 'a.b'
-        assertEquals(listOf(":Def[a.b]"), test("package a { def b } ref r = 'a.b'"))
+    fun string_value__name_containing_dot__not_split() {
+        assertEquals(listOf(":Def[a.b]"), test("def 'a.b' ref r = 'a.b'"))
+    }
+
+    @Test
+    fun string_value__containing_dot__is_not_a_qualified_name() {
+        // 'a.b' as a String is the single name a.b, not b in package a
+        assertEquals(emptyList(), test("package a { def b } ref r = 'a.b'", listOf("Reference 'a.b' not resolved, to type(s) [Def] in scope '/'")))
     }
 }

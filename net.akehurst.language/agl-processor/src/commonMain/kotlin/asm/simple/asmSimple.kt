@@ -316,8 +316,8 @@ class AsmReferenceSimple(
     override val written: Any = reference
 ) : AsmValueAbstract(), AsmReference {
 
-    /** a reference written as one string, its parts are separated by '.' */
-    constructor(reference: String, value: AsmStructure?) : this(reference.split('.'), value, reference)
+    /** a reference written as one string, the whole string is one name (it is not split on '.', issue #63), a qualified name is a List<String> */
+    constructor(reference: String, value: AsmStructure?) : this(listOf(reference), value, reference)
 
     override val qualifiedTypeName: QualifiedName
         get() = when (value) {

@@ -285,8 +285,15 @@ class AsmElementSimpleBuilder(
         return list
     }
 
+    /** a reference to the element with the given name, the whole String is one name (it is not split on '.') */
     fun reference(name: String, elementReference: String) {
         val ref = AsmReferenceSimple(elementReference, null)
+        _element.setProperty(PropertyValueName(name), ref)
+    }
+
+    /** a reference to the element with the given qualified name, e.g. listOf("pkg1", "Cls1") */
+    fun reference(name: String, elementQualifiedName: List<String>) {
+        val ref = AsmReferenceSimple(elementQualifiedName, null)
         _element.setProperty(PropertyValueName(name), ref)
     }
 

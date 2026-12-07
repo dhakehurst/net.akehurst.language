@@ -2295,15 +2295,15 @@ class test_m2mTransformInterpreterCombined {
                                     propertyString("name", "Cls1")
                                     propertyListOfElement("column") {
                                         element("Column") {
-                                            reference("owner", "pkg1.Cls1")
+                                            reference("owner", listOf("pkg1", "Cls1"))
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {
-                                        reference("owner", "pkg1.Cls1")
+                                        reference("owner", listOf("pkg1", "Cls1"))
                                         propertyString("name", "_pk")
-                                        reference("column", "pkg1.Cls1._id")
+                                        reference("column", listOf("pkg1", "Cls1", "_id"))
                                         propertyString("kind", "primary")
                                     }
                                 }
@@ -2334,15 +2334,15 @@ class test_m2mTransformInterpreterCombined {
                                     propertyString("name", "Cls1")
                                     propertyListOfElement("column") {
                                         element("Column") {
-                                            reference("owner", "pkg1.Cls1")
+                                            reference("owner", listOf("pkg1", "Cls1"))
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {
-                                        reference("owner", "pkg1.Cls1")
+                                        reference("owner", listOf("pkg1", "Cls1"))
                                         propertyString("name", "_pk")
-                                        reference("column", "pkg1.Cls1._id")
+                                        reference("column", listOf("pkg1", "Cls1", "_id"))
                                         propertyString("kind", "primary")
                                     }
                                 }
