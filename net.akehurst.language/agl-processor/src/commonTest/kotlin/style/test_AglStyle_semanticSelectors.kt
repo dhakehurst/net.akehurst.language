@@ -58,10 +58,10 @@ class test_AglStyle_semanticSelectors {
     fun keywords_alone_are_rule_names() = assertEquals(
         listOf(
             AglStyleSelector("type", AglStyleSelectorKind.RULE_NAME),
-            AglStyleSelector("identify", AglStyleSelectorKind.RULE_NAME),
-            AglStyleSelector("refers-to", AglStyleSelectorKind.RULE_NAME)
+            AglStyleSelector("identify", AglStyleSelectorKind.RULE_NAME)
         ),
-        selectorsOf("type, identify, refers-to { foreground: red; }")
+        // EP48: 'refers-to' alone is not a rule name (identifiers have no '-')
+        selectorsOf("type, identify { foreground: red; }")
     )
 
     @Test

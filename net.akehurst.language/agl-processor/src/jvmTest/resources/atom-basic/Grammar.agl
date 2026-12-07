@@ -7,31 +7,31 @@ grammar AtomBasic {
     skip leaf WHITESPACE = "\s+" ;
 
     file = line+ ;
-    line = line-number statement ;
-    line-number = INTEGER ;
+    line = line_number statement ;
+    line_number = INTEGER ;
 
     statement
      = callMachineCode
      | print
-     | procedure-start
+     | procedure_start
      ;
 
     callMachineCode = 'CALL' ;
 
-    print = 'PRINT' print-arg+ ;
-    print-arg = constant | variable | print-special ;
-    print-special = '\'' | ';' | '.' | '~' | '’' ;
+    print = 'PRINT' print_arg+ ;
+    print_arg = constant | variable | print_special ;
+    print_special = '\'' | ';' | '.' | '~' | '’' ;
 
-    procedure-start = 'PROC' name parameters ;
+    procedure_start = 'PROC' name parameters ;
     parameters = '(' parameterList ')' ;
     parameterList = [name / ',']* ;
 
-    binary-operator
+    binary_operator
      = 'AND'
      | 'OR'
      ;
 
-    built-in-function-name
+    built_in_function_name
      = 'ABS'
      | 'ACS'
      ;

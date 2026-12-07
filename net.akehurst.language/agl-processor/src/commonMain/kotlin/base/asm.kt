@@ -46,10 +46,10 @@ class OptionHolderDefault(
     }
 }
 
-private val OPTION_IDENTIFIER_REGEX = Regex("[a-zA-Z_][a-zA-Z_0-9-]*")
+private val OPTION_IDENTIFIER_REGEX = Regex("[a-zA-Z_][a-zA-Z_0-9]*") // EP48: as Base IDENTIFIER
 
 /**
- * The own options of [holder] in the syntax of the base language, `option = '#' IDENTIFIER (':' optionValue)? ;`,
+ * The own options of [holder] in the syntax of the base language, `option = '#' OPTION_NAME (':' optionValue)? ;`,
  * one per line, each line starting with [indent] and ending with a newline (empty when there are no options).
  * The reverse of BaseSyntaxAnalyser.option:
  * a value `true` is written as the flag `#name`; a String is written as an IDENTIFIER when it is one

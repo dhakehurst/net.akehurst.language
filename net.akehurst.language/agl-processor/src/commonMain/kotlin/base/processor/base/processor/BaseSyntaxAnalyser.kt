@@ -78,7 +78,7 @@ class BaseSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Any>() {
         return { ns -> DefinitionDefault(ns, id).also { setLocationFor(it, nodeInfo, sentence) } }
     }
 
-    // option = '#' IDENTIFIER (':' optionValue)? ;
+    // option = '#' OPTION_NAME (':' optionValue)? ;
     private fun option(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<String, Any> {
         val name = children[1] as String
         val value = (children[2] as List<Any>?)?.let { it[1] } ?: true

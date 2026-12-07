@@ -20,7 +20,8 @@ namespace example.shapes
 | `#name` or `#name: value` | an option, at the start of the file, of a namespace, or of a definition (for example a grammar) |
 | `//`, `/* */` | comments |
 
-Names are letters, digits, `_` and `-`, starting with a letter or `_`. Qualified names use `.`.
+Names are letters, digits and `_`, starting with a letter or `_` (no `-`, so that in expressions `a-1` is `a - 1`, EP48). Qualified names use `.`.
+Option names may also contain `-`, e.g. `#override-default-transform`.
 Option values are names, `true`/`false`, numbers, or `'strings'`
 (in the DSLs built on [expressions](expressions.md) numbers are unsigned, as in expressions).
 

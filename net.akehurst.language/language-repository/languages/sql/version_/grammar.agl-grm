@@ -31,10 +31,10 @@ grammar SQL {
         | STRING
         ;
 
-    tableDefinition = CREATE TABLE table-id '(' columnDefinitionList ')' ;
+    tableDefinition = CREATE TABLE table_id '(' columnDefinitionList ')' ;
     columnDefinitionList = [columnDefinition / ',']+ ;
-    columnDefinition = column-id datatype-ref datatype-size? ;
-    datatype-size = '(' INTEGER ')' ;
+    columnDefinition = column_id datatype_ref datatype_size? ;
+    datatype_size = '(' INTEGER ')' ;
 
     columnRefOrAny = columnAny | columnRef ;
 
@@ -42,10 +42,10 @@ grammar SQL {
     columnRef = REF ;
     columnAny = '*' ;
 
-    leaf table-id = ID ;
-    leaf column-id = ID ;
+    leaf table_id = ID ;
+    leaf column_id = ID ;
     leaf REF = ID ;
-    leaf datatype-ref = ID ;
+    leaf datatype_ref = ID ;
     leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
     leaf INTEGER = "[0-9]+" ;
     leaf STRING = "'[^']*'";

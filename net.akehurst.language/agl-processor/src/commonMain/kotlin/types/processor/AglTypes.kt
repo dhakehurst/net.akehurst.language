@@ -113,7 +113,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             // a generated name, e.g. from a grammar's default transform: a property '${'$'}value' or a type 'Rule${'$'}1'
             // only allowed with option OPTIONS_KEY_ALLOW_GENERATED_NAMES
             name = IDENTIFIER | GENERATED_NAME ;
-            leaf GENERATED_NAME = "\${'$'}[a-zA-Z_][a-zA-Z_0-9-]*|[a-zA-Z_][a-zA-Z_0-9-]*\${'$'}[0-9]+" ;
+            leaf GENERATED_NAME = "\${'$'}[a-zA-Z_][a-zA-Z_0-9]*|[a-zA-Z_][a-zA-Z_0-9]*\${'$'}[0-9]+" ;
           }
       """.trimIndent()
 
@@ -594,7 +594,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         ref("IDENTIFIER")
                         ref("GENERATED_NAME")
                     }
-                    concatenation("GENERATED_NAME", isLeaf = true) { pat("\\\$[a-zA-Z_][a-zA-Z_0-9-]*|[a-zA-Z_][a-zA-Z_0-9-]*\\\$[0-9]+") }
+                    concatenation("GENERATED_NAME", isLeaf = true) { pat("\\\$[a-zA-Z_][a-zA-Z_0-9]*|[a-zA-Z_][a-zA-Z_0-9]*\\\$[0-9]+") }
                 }
             }
         }
