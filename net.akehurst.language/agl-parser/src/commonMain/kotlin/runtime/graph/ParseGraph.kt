@@ -509,6 +509,8 @@ internal class ParseGraph(
     val peekNextHead get() = this._gss.peekFirstHead!!
 
     fun startGrowing(head: GrowingNodeIndex) = this._gss.startGrowing(head)
+    fun hold(head: GrowingNodeIndex) = this._gss.hold(head)
+    fun release(head: GrowingNodeIndex) = this._gss.release(head) { n -> dropGrowingTreeData(n) }
 
     val isEmpty: Boolean get() = _gss.isEmpty && treeData.isClean
 
