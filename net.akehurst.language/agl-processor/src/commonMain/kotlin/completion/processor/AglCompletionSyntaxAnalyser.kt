@@ -159,7 +159,7 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
         return CompletionActionDecorateDefault(values["label"], values["text"], values["description"])
     }
 
-    // depth = 'depth' POSITIVE_INTEGER ;
+    // depth = 'depth' NATURAL ;
     fun depth(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CompletionAction =
         CompletionActionDepthDefault((children[1] as String).toInt())
 

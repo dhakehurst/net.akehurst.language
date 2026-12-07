@@ -85,11 +85,11 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             listOfItems = simpleList | separatedList ;
             multiplicity = '*' | '+' | '?' | range ;
             range = rangeUnBraced | rangeBraced ;
-            rangeUnBraced = POSITIVE_INTEGER rangeMax? ;
-            rangeBraced = '{' POSITIVE_INTEGER rangeMax? '}' ;
+            rangeUnBraced = NATURAL rangeMax? ;
+            rangeBraced = '{' NATURAL rangeMax? '}' ;
             rangeMax = rangeMaxUnbounded | rangeMaxBounded ;
             rangeMaxUnbounded = '+' ;
-            rangeMaxBounded = '..' POSITIVE_INTEGER_GT_ZERO ;
+            rangeMaxBounded = '..' NATURAL_GT_ZERO ;
             simpleList = simpleItemOrGroup multiplicity ;
             separatedList = '[' simpleItemOrGroup '/' simpleItemOrGroup ']' multiplicity ;
             group = '(' groupedContent ')' ;
@@ -99,11 +99,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             terminal = LITERAL | PATTERN ;
             leaf LITERAL = "${CommonRegexPatterns.LITERAL.escapedFoAgl.value}" ;
             leaf PATTERN = "${CommonRegexPatterns.PATTERN.escapedFoAgl.value}" ;
-            leaf POSITIVE_INTEGER = "[0-9]+" ;
-            leaf POSITIVE_INTEGER_GT_ZERO = "[1-9][0-9]*" ;
             preferenceRule = 'preference' simpleItem '{' preferenceOption+ '}' ;
             preferenceOption = spine choiceNumber? 'on' terminalList associativity ;
-            choiceNumber = POSITIVE_INTEGER | CHOICE_INDICATOR ;
+            choiceNumber = NATURAL | CHOICE_INDICATOR ;
             terminalList = [simpleItem / ',']+ ;
             spine = [nonTerminal / '<-']+ ;
             associativity = 'left' | 'right' ;
@@ -548,10 +546,10 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         ref("rangeBraced")
                     }
                     concatenation("rangeUnBraced") {
-                        ref("POSITIVE_INTEGER"); opt { ref("rangeMax") }
+                        ref("NATURAL"); opt { ref("rangeMax") }
                     }
                     concatenation("rangeBraced") {
-                        lit("{"); ref("POSITIVE_INTEGER"); opt { ref("rangeMax") }; lit("}")
+                        lit("{"); ref("NATURAL"); opt { ref("rangeMax") }; lit("}")
                     }
                     choice("rangeMax") {
                         ref("rangeMaxUnbounded")
@@ -559,7 +557,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     concatenation("rangeMaxUnbounded") { lit("+") }
                     concatenation("rangeMaxBounded") {
-                        lit(".."); ref("POSITIVE_INTEGER_GT_ZERO")
+                        lit(".."); ref("NATURAL_GT_ZERO")
                     }
                     concatenation("simpleList") {
                         ref("simpleItemOrGroup"); ref("multiplicity")
@@ -584,8 +582,6 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     concatenation("LITERAL", isLeaf = true) { pat(CommonRegexPatterns.LITERAL.value) }
                     concatenation("PATTERN", isLeaf = true) { pat(CommonRegexPatterns.PATTERN.value) }
-                    concatenation("POSITIVE_INTEGER", isLeaf = true) { pat("[0-9]+") }
-                    concatenation("POSITIVE_INTEGER_GT_ZERO", isLeaf = true) { pat("[1-9][0-9]*") }
 
                     concatenation("preferenceRule") {
                         lit("preference"); ref("simpleItem"); lit("{")
@@ -596,7 +592,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         ref("spine"); opt { ref("choiceNumber") }; lit("on"); ref("terminalList"); ref("associativity")
                     }
                     choice("choiceNumber") {
-                        concat { ref("POSITIVE_INTEGER") }
+                        concat { ref("NATURAL") }
                         concat { ref("CHOICE_INDICATOR") }
                     }
                     separatedList("terminalList", 1, -1) { ref("simpleItem"); lit(",") }
@@ -1108,8 +1104,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
 
                     leafStringRule("LITERAL")
                     leafStringRule("PATTERN")
-                    leafStringRule("POSITIVE_INTEGER")
-                    leafStringRule("POSITIVE_INTEGER_GT_ZERO")
+                    leafStringRule("NATURAL")
+                    leafStringRule("NATURAL_GT_ZERO")
 
                      */
                 }

@@ -73,6 +73,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             leaf BOOLEAN = "true|false" ;
             leaf INTEGER = "[-]?[0-9]+" ;
             leaf REAL = "[-]?[0-9]+[.][0-9]+" ;
+            leaf NATURAL = "[0-9]+" ;
+            leaf NATURAL_GT_ZERO = "[1-9][0-9]*" ;
+            leaf UNSIGNED_REAL = "[0-9]+[.][0-9]+" ;
             leaf STRING = "'([^'\\]+|\\.)*'" ;
           }
       """.trimIndent()
@@ -243,6 +246,10 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     concatenation("BOOLEAN", isLeaf = true) { pat("true|false") }
                     concatenation("INTEGER", isLeaf = true) { pat("[-]?[0-9]+") }
                     concatenation("REAL", isLeaf = true) { pat("[-]?[0-9]+[.][0-9]+") }
+                    // EP47 (David 2026-12-07): unsigned numbers, for languages where the sign is an operator (e.g. Expressions)
+                    concatenation("NATURAL", isLeaf = true) { pat("[0-9]+") }
+                    concatenation("NATURAL_GT_ZERO", isLeaf = true) { pat("[1-9][0-9]*") }
+                    concatenation("UNSIGNED_REAL", isLeaf = true) { pat("[0-9]+[.][0-9]+") }
                     concatenation("STRING", isLeaf = true) { pat("'([^'\\\\]+|\\\\.)*'") }
                 }
             }

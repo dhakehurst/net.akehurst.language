@@ -24,6 +24,7 @@ import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
+import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
@@ -165,6 +166,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is WhenExpression -> this.evaluateWhen(evc, expression)
                     is TernaryConditionExpression -> this.evaluateTernaryCondition(evc, expression)
                     is InfixExpression -> this.evaluateInfix(evc, expression)
+                    is PrefixExpression -> this.evaluatePrefix(evc, expression)
                     is CastExpression -> this.evaluateCast(evc, expression)
                     is TypeTestExpression -> this.evaluateTypeTest(evc, expression)
                     is GroupExpression -> this.evaluateGroup(evc, expression)
@@ -203,6 +205,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
     private fun evaluateInfix(evc: EvaluationContext, expression: InfixExpression): TypedObject =
         evaluateInfixInternal(evc, expression) { c, x -> evaluateExpression(c, x) }
+
+    private fun evaluatePrefix(evc: EvaluationContext, expression: PrefixExpression): TypedObject =
+        evaluatePrefixOperator(expression.operator, evaluateExpression(evc, expression.expression))
 
     private fun evaluateWith(evc: EvaluationContext, expression: WithExpression): TypedObject =
         evaluateWithInternal(evc, expression) { c, x -> evaluateExpression(c, x) }
@@ -269,6 +274,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is WhenExpression -> this.evaluateWhenSuspend(evc, expression)
                     is TernaryConditionExpression -> this.evaluateTernaryConditionSuspend(evc, expression)
                     is InfixExpression -> this.evaluateInfixSuspend(evc, expression)
+                    is PrefixExpression -> this.evaluatePrefixSuspend(evc, expression)
                     is CastExpression -> this.evaluateCastSuspend(evc, expression)
                     is TypeTestExpression -> this.evaluateTypeTestSuspend(evc, expression)
                     is GroupExpression -> this.evaluateGroupSuspend(evc, expression)
@@ -307,6 +313,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
     private suspend fun evaluateInfixSuspend(evc: EvaluationContext, expression: InfixExpression): TypedObject =
         evaluateInfixInternal(evc, expression) { c, x -> evaluateExpressionSuspend(c, x) }
+
+    private suspend fun evaluatePrefixSuspend(evc: EvaluationContext, expression: PrefixExpression): TypedObject =
+        evaluatePrefixOperator(expression.operator, evaluateExpressionSuspend(evc, expression.expression))
 
     private suspend fun evaluateWithSuspend(evc: EvaluationContext, expression: WithExpression): TypedObject =
         evaluateWithInternal(evc, expression) { c, x -> evaluateExpressionSuspend(c, x) }
@@ -485,6 +494,27 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private fun isNumber(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) || v.type.conformsTo(StdLibDefault.Real)
 
     private fun isBooleanOrNothing(v: TypedObject): Boolean = objectGraph.isNothing(v) || v.type.conformsTo(StdLibDefault.Boolean)
+
+    /**
+     * EP46: 'not' on a Boolean, '-' on an Integer or Real.
+     * $nothing gives $nothing (EP4/EP7: 'not $nothing' is unknown); any other type is an ERROR and gives $nothing (EP12).
+     */
+    private fun evaluatePrefixOperator(op: String, value: TypedObject): TypedObject = when {
+        objectGraph.isNothing(value) -> objectGraph.nothing()
+        PrefixExpressionDefault.NOT == op && value.type.conformsTo(StdLibDefault.Boolean) ->
+            objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, (objectGraph.untyped(value) as Boolean).not())
+
+        PrefixExpressionDefault.MINUS == op && value.type.conformsTo(StdLibDefault.Integer) ->
+            objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, -(objectGraph.untyped(value) as Long))
+
+        PrefixExpressionDefault.MINUS == op && value.type.conformsTo(StdLibDefault.Real) ->
+            objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, -(objectGraph.untyped(value) as Double))
+
+        else -> {
+            issues.error(null, "'$op' not supported for type '${value.type.qualifiedTypeName}'")
+            objectGraph.nothing()
+        }
+    }
 
     //TODO: add operator functions to StdLib
     private fun evaluateInfixOperator(lhs: TypedObject, op: String, rhs: TypedObject): TypedObject = when (op) {

@@ -256,8 +256,8 @@ grammar $NAME : Base {
 
                     leafStringRule("LITERAL")
                     leafStringRule("PATTERN")
-                    leafStringRule("POSITIVE_INTEGER")
-                    leafStringRule("POSITIVE_INTEGER_GT_ZERO")
+                    leafStringRule("NATURAL")
+                    leafStringRule("NATURAL_GT_ZERO")
 
                      */
                 }
