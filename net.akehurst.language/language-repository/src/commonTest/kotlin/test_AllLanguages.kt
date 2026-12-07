@@ -100,8 +100,8 @@ data class SentenceData(
 // one processor per grammar file and target grammar, building a processor for every sentence is too slow
 private val processorResults = mutableMapOf<Pair<String, String?>, LanguageProcessorResult<Asm, SentenceContext>>()
 
-/** names of the grammars whose language/version has the option 'references: shared-context', see [TestOptions] */
-private val sharedContextGrammars = mutableSetOf<String>()
+/** grammars whose language/version has the option 'references: shared-context', mapped to the target grammars it is limited to (empty: all), see [TestOptions] */
+private val sharedContextGrammars = mutableMapOf<String, Set<String>>()
 
 /** a language definition and the grammar to build the processor for (null for the default grammar) */
 @IsStableType
@@ -159,11 +159,15 @@ suspend fun fetchLanguageDefinition(defDir: VfsFile, skipped: Set<String>): Gram
  * - 'sentences: one-per-line' read every sentence file with one sentence per line (see [fetchSentencesOnePerLine])
  * - 'references: shared-context' the valid sentences together form one model: they are also processed into one shared context,
  *   each with its own sentence identity, so that their references are resolved and checked (see context 'references in shared context')
+ * - 'references: shared-context <targetGrammar> ...' the same, but only for the valid sentences whose goal rule is in one of the given target grammars
+ *   (e.g. when other sentence files test single patterns with placeholder names that do not form one model)
  */
 data class TestOptions(
     val skippedExtensions: Set<String>,
     val sentencesOnePerLine: Boolean,
-    val referencesInSharedContext: Boolean = false
+    val referencesInSharedContext: Boolean = false,
+    /** the target grammars the shared context is limited to, empty for all */
+    val sharedContextTargetGrammars: Set<String> = emptySet()
 )
 
 suspend fun fetchTestOptions(langDir: VfsFile): TestOptions {
@@ -178,6 +182,7 @@ suspend fun fetchTestOptions(langDir: VfsFile): TestOptions {
     val skipped = mutableSetOf<String>()
     var onePerLine = false
     var sharedContext = false
+    val sharedContextTargets = mutableSetOf<String>()
     lines.forEach { line ->
         val key = line.substringBefore(":").trim()
         val value = line.substringAfter(":", "").trim()
@@ -188,15 +193,19 @@ suspend fun fetchTestOptions(langDir: VfsFile): TestOptions {
                 else -> error("Unknown value '$value' for option 'sentences' in ${optionsFile.path}")
             }
 
-            "references" -> when (value) {
-                "shared-context" -> sharedContext = true
+            "references" -> when (value.substringBefore(" ")) {
+                "shared-context" -> {
+                    sharedContext = true
+                    sharedContextTargets.addAll(value.substringAfter(" ", "").split(" ").filter { it.isNotBlank() })
+                }
+
                 else -> error("Unknown value '$value' for option 'references' in ${optionsFile.path}")
             }
 
             else -> error("Unknown option '$line' in ${optionsFile.path}")
         }
     }
-    return TestOptions(skipped, onePerLine, sharedContext)
+    return TestOptions(skipped, onePerLine, sharedContext, sharedContextTargets)
 }
 
 suspend fun fetchGrammars(langDir: VfsFile, options: TestOptions): List<GrammarData> {
@@ -397,7 +406,7 @@ private suspend fun fetchTestData(): List<TestData> {
                 //val grammarPath = "$lang/$ver"
                 val options = fetchTestOptions(rootFs[lang][ver])
                 val grammars = fetchGrammars(rootFs[lang][ver], options)
-                if (options.referencesInSharedContext) grammars.forEach { sharedContextGrammars.add(it.name) }
+                if (options.referencesInSharedContext) grammars.forEach { sharedContextGrammars[it.name] = options.sharedContextTargetGrammars }
                 println("grammars for $lang/$ver: ${grammars.joinToString { it.name }}")
                 val validSentences = fetchSentences(rootFs[lang][ver], "valid", options)
                 //println("validSentences ${validSentences.joinToString { it.name }}")
@@ -498,7 +507,10 @@ class test_AllLanguages : FunSpec({
     // a first pass processes every sentence into one shared context (per definition), so that each sentence can refer to items of the others,
     // the test then processes each sentence again in that context and checks that it has no errors (e.g. unresolved references)
     context("references in shared context") {
-        val sharedContextTests = tests.filter { it.isValid && sharedContextGrammars.contains(it.grammar.name) }
+        val sharedContextTests = tests.filter { td ->
+            val targets = sharedContextGrammars[td.grammar.name]
+            td.isValid && null != targets && (targets.isEmpty() || targets.contains(td.sentence.targetGrammarName))
+        }
         val contexts = mutableMapOf<DefinitionData, SentenceContext>()
         suspend fun processInContext(testData: TestData, context: SentenceContext) = processorResultFor(testData).processor!!.process(
             testData.sentence.text, Agl.options {
