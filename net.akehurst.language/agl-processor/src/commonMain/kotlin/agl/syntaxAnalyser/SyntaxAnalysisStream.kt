@@ -74,6 +74,8 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
     private class PathCell(val tag: String) {
         var parent: PathCell? = null
         var listIndex = -1
+        /** for the root of an embedded tree: the embedding node, whose path the root has (as TreeDataWalkerDepthFirst) */
+        var embeddedIn: PathCell? = null
     }
 
     private class NodeInfo(
@@ -184,7 +186,8 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
         saStack.removeAt(saStack.lastIndex)
         val value = root.value?.self
         val cell = PathCell(node.rule.tag)
-        // the embedded tree has its own paths, starting at its root, so root.cell is not linked to cell
+        // the paths of the embedded tree continue the path of the embedding node (as TreeDataWalkerDepthFirst), so they are unique in the whole tree
+        root.cell.embeddedIn = cell
         if (null != value) locations.add(Located(value, cell, node))
         val typed = value?.let { syntaxAnalyser.objectGraph.toTypedObject(it, StdLibDefault.AnyType) }
         stack.add(Item(NodeInfo(node, 1), typed, cell))
@@ -235,6 +238,12 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
                     break
                 }
                 chain.add(c)
+                val emb = c.embeddedIn
+                if (null == c.parent && null != emb) {
+                    // the root of an embedded tree has the path of the embedding node
+                    base = pathOf(emb)
+                    break
+                }
                 c = c.parent
             }
             var p = base

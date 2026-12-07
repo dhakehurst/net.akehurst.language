@@ -254,7 +254,7 @@ class test_Vistraq_References {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(19, 20, 1, 1, null),
+                InputLocation(6, 7, 1, 1, null), // 'B' in "MATCH B ..." (was the location of 'A': both MATCH elements had the same embedded parse path)
                 "Reference 'B' not resolved, to type(s) [NodeType] in scope '/'",
                 null
             )
