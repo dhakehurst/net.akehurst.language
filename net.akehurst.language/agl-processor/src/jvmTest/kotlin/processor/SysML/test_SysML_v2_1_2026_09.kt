@@ -25,6 +25,8 @@ import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.LanguageProcessor
 import net.akehurst.language.api.processor.StyleString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
@@ -254,6 +256,104 @@ class test_SysML_v2_1_2026_09_agl_references {
         assertEquals(emptyList(), processor.allIssues.errors.map { it.message })
     }
 
+
+    @Test
+    fun references_examples() {
+        val libCtx = libraryContext()
+        val validDir = File(languageDir, "valid")
+        val files = listOf("examples", "training", "validation").flatMap { KerML_v1_1_2026_09.sentenceFiles(File(validDir, it), "sysml") }
+        assertTrue(files.size > 200, "example files not found in '${validDir.absolutePath}'")
+        val failed = KerML_v1_1_2026_09.filesWithReferenceErrors(processor, files, libCtx, validDir)
+        val unexpectedFailures = failed - knownFailing
+        val unexpectedPasses = knownFailing - failed
+        assertTrue(unexpectedFailures.isEmpty(), "${unexpectedFailures.size} examples have reference errors:\n${unexpectedFailures.joinToString("\n") { "\"$it\"," }}")
+        assertTrue(unexpectedPasses.isEmpty(), "examples now have no reference errors, remove them from 'knownFailing':\n${unexpectedPasses.joinToString("\n")}")
+    }
+}
+
+/**
+ * Tests the references of the 'std-metamodel' variant (the standard grammar onto the metamodel types).
+ *
+ * The SysML references (languages/std-metamodel/references.agl-ref) are merged with the KerML v1.1 std-metamodel references,
+ * which hold the rules of the KerML part of SysML. The types domain is the same for both (the SysML metamodel types include KerML's),
+ * so the KerML model libraries (.kerml) are processed by the KerML std-metamodel processor, then the SysML model libraries.
+ */
+class test_SysML_v2_1_2026_09_std_metamodel_references {
+
+    private companion object {
+        val languageDir = File("../language-repository/languages/SysML/v2.1_2026-09")
+        val dir = File(languageDir, "languages/std-metamodel")
+
+        /** relative paths (from 'valid') of example files that are known to have reference errors (see the OPEN notes in the references) */
+        val knownFailing = setOf(
+            "examples/Arrowhead Framework Example/AHFCoreLib.sysml",
+            "examples/Arrowhead Framework Example/AHFNorwayTopics.sysml",
+            "examples/Arrowhead Framework Example/AHFSequences.sysml",
+            "examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml",
+            "examples/Import Tests/PrivateImportTest.sysml",
+            "examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-2.sysml",
+            "examples/Interaction Sequencing Examples/ServerSequenceRealization-2.sysml",
+            "examples/Simple Tests/AssignmentTest.sysml",
+            "examples/Simple Tests/CalculationTest.sysml",
+            "examples/Simple Tests/StateTest.sysml",
+            "examples/Simple Tests/ViewTest.sysml",
+            "examples/Vehicle Example/SysML v2 Spec Annex A SimpleVehicleModel.sysml",
+            "training/40. Filtering/Filtering Example-1.sysml",
+            "training/40. Filtering/Filtering Example-2.sysml",
+            "training/41. Language Extension/User Keyword Example.sysml",
+            "validation/09-Verification/9-Verification-simplified.sysml",
+            "validation/10-Analysis and Trades/10a-Analysis.sysml",
+            "validation/11-View and Viewpoint/11b-Safety and Security Feature Views.sysml",
+            "validation/13-Model Containment/13a-Model Containment.sysml",
+            "validation/13-Model Containment/13b-Safety and Security Features Element Group-1.sysml",
+            "validation/13-Model Containment/13b-Safety and Security Features Element Group-2.sysml",
+            "validation/14-Language Extensions/14c-Language Extensions.sysml",
+        )
+    }
+
+    private val kermlProcessor = KerML_v1_1_2026_09.processorStdMetamodelWithReferences()
+
+    private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
+        val referenceStr = CrossReferenceString(File(dir, "references.agl-ref").readText())
+        val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain
+        val res = Agl.processorFromStringSimple(
+            GrammarString(File(dir, "grammar.agl-grm").readText()),
+            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
+            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
+            styleStr = StyleString(File(dir, "style.agl-sty").readText()),
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                crossReferenceResolver { p ->
+                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr)
+                    res.asm?.merge(kermlCrossReferenceDomain)
+                    res
+                }
+            }
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        res.processor!!
+    }
+
+    /** the KerML model libraries processed by the KerML processor, then the SysML model libraries ('valid/library') */
+    private fun libraryContext(): SentenceContext {
+        val ctx = contextAsmSimple()
+        assertEquals(emptyList(), KerML_v1_1_2026_09.processLibrary(kermlProcessor, ctx))
+        val sysmlLib = KerML_v1_1_2026_09.sentenceFiles(File(languageDir, "valid/library"), "sysml")
+        assertTrue(sysmlLib.isNotEmpty(), "library files not found in '${languageDir.absolutePath}'")
+        assertEquals(emptyList(), KerML_v1_1_2026_09.processFiles(processor, sysmlLib, ctx, false))
+        return ctx
+    }
+
+    /** the references definition is checked when the processor first uses it; it must have no errors (they are also in every process result) */
+    @Test
+    fun references_definition_has_no_errors() {
+        processor.crossReferenceDomain
+        assertEquals(emptyList(), processor.allIssues.errors.map { it.message })
+    }
+
+    @Test
+    fun process_library() {
+        libraryContext()
+    }
 
     @Test
     fun references_examples() {

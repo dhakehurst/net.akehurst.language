@@ -468,23 +468,23 @@ namespace net.akehurst.language.sysML
         }
         FeatureTyping: child[0] as Any
         OwnedFeatureTyping: FeatureTyping(_identity := $path) {
-            type := when { $alternative == 0 -> child[0] else -> $nothing }
+            general := when { $alternative == 0 -> child[0] else -> $nothing }
             ownedRelatedElement := when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }
         }
         OwnedSubsetting: Subsetting(_identity := $path) {
-            subsettedFeature := when { $alternative == 0 -> child[0] else -> $nothing }
+            general := when { $alternative == 0 -> child[0] else -> $nothing }
             ownedRelatedElement := when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }
         }
         OwnedReferenceSubsetting: ReferenceSubsetting(_identity := $path) {
-            referencedFeature := when { $alternative == 0 -> child[0] else -> $nothing }
+            general := when { $alternative == 0 -> child[0] else -> $nothing }
             ownedRelatedElement := when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }
         }
         OwnedCrossSubsetting: CrossSubsetting(_identity := $path) {
-            crossedFeature := when { $alternative == 0 -> child[0] else -> $nothing }
+            general := when { $alternative == 0 -> child[0] else -> $nothing }
             ownedRelatedElement := when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }
         }
         OwnedRedefinition: Redefinition(_identity := $path) {
-            redefinedFeature := when { $alternative == 0 -> child[0] else -> $nothing }
+            general := when { $alternative == 0 -> child[0] else -> $nothing }
             ownedRelatedElement := when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }
         }
         OwnedFeatureChain: Feature(_identity := $path) {
@@ -1057,6 +1057,7 @@ namespace net.akehurst.language.sysML
         }
         ConjugatedPortTyping: ConjugatedPortTyping(_identity := $path) {
             conjugatedPortDefinition := child[1]
+            general := $nothing
         }
         ConnectionDefinition: ConnectionDefinition(_identity := $path) {
             isAbstract := child[0].isAbstract
@@ -1311,7 +1312,7 @@ namespace net.akehurst.language.sysML
             isUnique := child[0].isUnique
         }
         FlowEndSubsetting: ReferenceSubsetting(_identity := $path) {
-            referencedFeature := when { $alternative == 0 -> child[0] else -> $nothing }
+            general := when { $alternative == 0 -> child[0] else -> $nothing }
             ownedRelatedElement := when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }
         }
         FeatureChainPrefix: Feature(_identity := $path) {
