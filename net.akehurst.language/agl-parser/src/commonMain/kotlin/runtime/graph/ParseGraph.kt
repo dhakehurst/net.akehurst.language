@@ -46,7 +46,9 @@ import net.akehurst.language.regex.agl.regexMatcher
 internal class ParseGraph(
     val sentence: Sentence,
     val scanner: Scanner,
-    val stateSetNumber: Int
+    val stateSetNumber: Int,
+    /** (own rule set number, canonical rule set number) when the parsed rule set shares a canonical rule set: both number the terminals of one grammar */
+    private val ruleSetAlias: Pair<Int, Int>? = null
 ) {
 
     companion object {
@@ -203,8 +205,10 @@ internal class ParseGraph(
     // literals by their first character, so that only those that can match are tried
     private class KwTerminals(val literalsByFirstChar: Map<Char, List<Matchable>>, val patterns: List<Matchable>)
     private val _kwTerminals = hashMapOf<Int, KwTerminals>()
-    private fun kwTerminals(ruleSetNumber: Int): KwTerminals = _kwTerminals.getOrPut(ruleSetNumber) {
-        val own = this.scanner.matchables.filter { it.ruleSetNumber == ruleSetNumber }
+    private fun grammarOf(ruleSetNumber: Int): Int = if (null != ruleSetAlias && ruleSetNumber == ruleSetAlias.first) ruleSetAlias.second else ruleSetNumber
+    private fun kwTerminals(ruleSetNumber: Int): KwTerminals = _kwTerminals.getOrPut(grammarOf(ruleSetNumber)) {
+        val g = grammarOf(ruleSetNumber)
+        val own = this.scanner.matchables.filter { grammarOf(it.ruleSetNumber) == g }
         KwTerminals(
             own.filter { it.kind == MatchableKind.LITERAL && it.expression.value.isNotEmpty() }.groupBy { it.expression.value[0] },
             own.filter { it.kind == MatchableKind.REGEX }
@@ -213,7 +217,7 @@ internal class ParseGraph(
     private val _longestAt = hashMapOf<Long, Int>()
 
     /** the length of the longest match at [position] of a terminal of the rule set [ruleSetNumber] (skip included), -1 if none */
-    private fun longestMatchAt(ruleSetNumber: Int, position: Int): Int = _longestAt.getOrPut((ruleSetNumber.toLong() shl 32) or position.toLong()) {
+    private fun longestMatchAt(ruleSetNumber: Int, position: Int): Int = _longestAt.getOrPut((grammarOf(ruleSetNumber).toLong() shl 32) or position.toLong()) {
         val t = kwTerminals(ruleSetNumber)
         var max = -1
         if (position < sentence.text.length) t.literalsByFirstChar[sentence.text[position]]?.forEach { max = maxOf(max, it.matchedLength(sentence, position)) }

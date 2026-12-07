@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleSetFamily
 import net.akehurst.language.api.processor.LanguageProcessorConfiguration
 import net.akehurst.language.grammar.api.GrammarDomain
 import net.akehurst.language.grammar.api.RuleItem
@@ -39,8 +40,10 @@ internal class LanguageProcessorDefault<AsmType:Any, ContextType : Any>(
         val allGrammars = grammarDomain.allDefinitions.flatMap { it.allResolvedEmbeddedGrammars + it }.toSet()
         val converters = allGrammars.map  { ConverterToRuntimeRules(it) }
         val grmToRrs = converters.associateBy({ it.grammar}, { it.runtimeRuleSet })
+        converters.forEach { c -> c.resolveEmbedded(grmToRrs) }
+        // equal rules of the grammars share one automaton (Lemma 'Locality of the automaton'); trees keep each grammar's own rules
+        RuntimeRuleSetFamily.share(converters.map { it.runtimeRuleSet })
         converters.forEach {c ->
-            c.resolveEmbedded(grmToRrs)
             val rrs = c.runtimeRuleSet
             val orm = c.originalRuleItemMap
             _originalRuleMap.putAll(orm)

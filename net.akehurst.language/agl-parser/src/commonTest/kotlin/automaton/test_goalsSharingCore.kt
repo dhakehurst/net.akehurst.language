@@ -102,4 +102,15 @@ class test_goalsSharingCore {
         assertTrue(ssS.preBuilt && ssA.preBuilt)
         assertEquals(true, ssS.core.preBuilt)
     }
+
+    @Test
+    fun buildFor_A_then_S() {
+        // the second build takes the union of the guards of both goals (Corollary 'Build history' (a'))
+        val rrs = rrs()
+        rrs.buildFor("A", AutomatonKind.LOOKAHEAD_1)
+        rrs.buildFor("S", AutomatonKind.LOOKAHEAD_1)
+        parse(rrs, "S", "acd;")
+        parse(rrs, "A", "acd")
+        assertSame(rrs.fetchStateSetFor("S", AutomatonKind.LOOKAHEAD_1).core, rrs.fetchStateSetFor("A", AutomatonKind.LOOKAHEAD_1).core)
+    }
 }

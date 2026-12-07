@@ -105,7 +105,9 @@ internal class RuntimeParserAgl(
 
     }
 
-    val graph = ParseGraph(sentence, scanner, this.stateSet.number)
+    // when the rule set shares a canonical rule set (RuntimeRuleSetFamily), its non-skip leaves carry canonical rules and its skip leaves its own:
+    // both are terminals of the same grammar for the keyword conditions
+    val graph = ParseGraph(sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) })
 
     // memo of matchedLookahead's resolved sets, a pure function of the lookahead sets (one parse)
     private val _matchedLookaheadResolved = hashMapOf<LookaheadSetsKey, Pair<LookaheadSetPart, LookaheadSetPart>>()
@@ -2191,7 +2193,7 @@ internal class RuntimeParserAgl(
                     parseArgs.snapshoGss -> this.graph._gss.snapshotFor(head) ?: emptyMap()
                     else -> emptyMap()
                 }
-                failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, pos, head, transition, gssSnapshot, failedEmbeddedReasons[pos]!!))
+                failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, pos, head, transition, gssSnapshot, failedEmbeddedReasons[pos]!!, this.stateSet))
             }
         }
     }
@@ -2205,7 +2207,7 @@ internal class RuntimeParserAgl(
             }
             // embedded parser may not have recorded any reasons
             val fr = failedEmbeddedReasons.keys.maxOrNull()?.let { failedEmbeddedReasons[it] } ?: emptyList()
-            failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, fr))
+            failedReasonsAdd(FailedParseReasonEmbedded(this.isSkipParser, failedAtPosition, head, transition, gssSnapshot, fr, this.stateSet))
         }
     }
 

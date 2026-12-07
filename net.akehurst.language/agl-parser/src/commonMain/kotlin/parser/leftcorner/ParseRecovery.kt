@@ -322,9 +322,11 @@ internal class ParseRecovery(
 
     private fun scannerFor(input: RepairedInput) = ScannerRepair(inner, allTerminals, input)
 
+    // a parse over shared (canonical) rules orders by the rule set's own rules, as without sharing
+    private fun own(t: RuntimeRule): RuntimeRule = runtimeRuleSet.family?.toOwnOrSelf(t) ?: t
     private val terminalOrder: Comparator<RuntimeRule> = compareBy<RuntimeRule>(
-        { if (it.ruleSetNumber == runtimeRuleSet.number) 0 else 1 },
-        { it.number }, // order of first appearance in the converted (flattened) grammar (R5)
+        { if (own(it).ruleSetNumber == runtimeRuleSet.number) 0 else 1 },
+        { own(it).number }, // order of first appearance in the converted (flattened) grammar (R5)
         { it.tag }
     )
 
@@ -429,7 +431,7 @@ internal class ParseRecovery(
      * rejects it, the issue is given without a fix and there is no tree. No later error can exist, so the search ends.
      */
     private fun endOfText(input: RepairedInput, f: Int, cands: Candidates?): Result {
-        val u = cands?.let { c -> EotCompletion(c.previousOf, terminalOrder).completion(c.heads, runtimeRuleSet.runtimeRules) }
+        val u = cands?.let { c -> EotCompletion(c.previousOf, terminalOrder).completion(c.heads, (runtimeRuleSet.family?.canonical ?: runtimeRuleSet).runtimeRules) }
         if (null == u || u.isEmpty()) {
             report(input, f, cands, null, 0)
             return Result(null, true)
