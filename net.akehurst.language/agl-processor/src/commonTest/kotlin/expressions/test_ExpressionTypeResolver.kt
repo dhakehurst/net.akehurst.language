@@ -144,4 +144,34 @@ class test_ExpressionTypeResolver {
         assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)).asTypeArgument)), actual)
     }
 
+
+    // EP45 converters keep the element type
+    @Test
+    fun typeOfExpressionStr__list_converters() {
+        val tm = typesDomain("Test", true) {
+            namespace("test") {
+                data("Test") {
+                    propertyListType("list", false) {
+                        this.ref("String")
+                    }
+                }
+            }
+        }
+        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val elType = listOf(StdLibDefault.String.asTypeArgument)
+        val cases = listOf(
+            "list.toList()" to StdLibDefault.List.type(elType),
+            "list.toSet()" to StdLibDefault.Set.type(elType),
+            "list.toOrderedSet()" to StdLibDefault.OrderedSet.type(elType),
+            "list.toOrderedSet().toList()" to StdLibDefault.List.type(elType),
+        )
+        for ((expression, expected) in cases) {
+            val issues = IssueHolder(LanguageProcessorPhase.ALL)
+            val typeResolver = ExpressionTypeResolver(tm, StdLibDefault, issues)
+            val actual = typeResolver.typeOfExpressionStr(expression, dt)
+            assertEquals(expected, actual, expression)
+            assertEquals(true, issues.errors.isEmpty(), "$expression: $issues")
+        }
+    }
+
 }

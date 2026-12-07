@@ -92,6 +92,13 @@ class test_ExpressionsInterpreter_orderedSet {
             $$"$self.$type.property.filter({ p -> p.type.isCollection }).map({ p -> p.getValue($self) })" to listOf(orderedSetOf(i2, i1, i3)),
             $$"items.$type.name" to "OrderedSet",
             $$"$self.$type.findPropertyByName('items').getValue($self).$type.name" to "OrderedSet",
+            // EP45 converters
+            "items.toList()" to listOf(i2, i1, i3),
+            $$"items.toList().$type.name" to "List",
+            "items.toSet()" to setOf(i2, i1, i3),
+            "items.toList().toOrderedSet()" to orderedSetOf(i2, i1, i3),
+            $$"items.toList().toOrderedSet().$type.name" to "OrderedSet",
+            "(items.toList() + items.toList()).toOrderedSet()" to orderedSetOf(i2, i1, i3),
         )
     }
 
