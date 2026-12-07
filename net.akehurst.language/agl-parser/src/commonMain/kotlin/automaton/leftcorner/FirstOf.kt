@@ -34,6 +34,34 @@ internal class FirstOf(
     // index by RuntimeRule.number
     private val _firstOfNotEmpty = hashMapOf<Int, FirstOfResult>()
 
+    // true if the current expectedAt call read the FIRST values of an embedded grammar; those are kept by the embedded
+    // automaton's own FirstOf between calls, so such a result is not only a function of the arguments and is not memoised
+    private var _readEmbedded = false
+
+    /**
+     * The key of a memoised [expectedAt] result: the rule position and ifReachedEnd, including the order of its terminals
+     * (the order of the terminals in the result depends on it).
+     */
+    data class ExpectedAtKey(val rulePosition: RulePositionRuntime, val includesRT: Boolean, val includesEOT: Boolean, val matchANY: Boolean, val content: List<RuntimeRule>)
+
+    /**
+     * The same as [expectedAt], with the result kept in [memo].
+     * expectedAt computes its result from scratch (it clears its working values first) and only reads the grammar,
+     * so the result is a function of its arguments, and a memoised result is the same as computing it again
+     * (the same terminals, in the same order). Results that read an embedded grammar's FIRST values are not memoised (see [_readEmbedded]).
+     */
+    fun expectedAt(rulePosition: RulePositionRuntime, ifReachedEnd: LookaheadSetPart, memo: MutableMap<ExpectedAtKey, LookaheadSetPart>): LookaheadSetPart {
+        val key = ExpectedAtKey(rulePosition, ifReachedEnd.includesRT, ifReachedEnd.includesEOT, ifReachedEnd.matchANY, ifReachedEnd.content.toList())
+        val existing = memo[key]
+        return if (null != existing) {
+            existing
+        } else {
+            val res = expectedAt(rulePosition, ifReachedEnd)
+            if (this._readEmbedded.not()) memo[key] = res
+            res
+        }
+    }
+
     /*
      * return the LookaheadSet for the given RulePosition.
      * i.e. the set of all possible Terminals that would be expected in a sentence after the given RulePosition.
@@ -43,6 +71,7 @@ internal class FirstOf(
     */
     fun expectedAt(rulePosition: RulePositionRuntime, ifReachedEnd: LookaheadSetPart): LookaheadSetPart {
         this._firstOfNotEmpty.clear()
+        this._readEmbedded = false
         // A rule met again while its first-set is being computed (recursion) gives the value of the previous pass
         // (initially: not nullable, no terminals). Repeat until the values no longer change (least fixpoint),
         // else terminals behind a nullable recursion are lost, e.g. S = 'a' N3 ; N3 = N1 N3 | <EMPTY> ; N1 = N3 'b'
@@ -101,6 +130,7 @@ internal class FirstOf(
                                     is RuntimeRuleRhsEmptyList -> nrps.addAll(rp.next())
                                     is RuntimeRuleRhsGoal -> TODO()
                                     is RuntimeRuleRhsEmbedded -> {
+                                        this._readEmbedded = true
                                         val embSS = rhs.embeddedRuntimeRuleSet.fetchStateSetFor(rhs.embeddedStartRule.tag, AutomatonKind.LOOKAHEAD_1)
                                         val f = embSS.firstOf.firstOfNotEmpty(
                                             rhs.embeddedStartRule,

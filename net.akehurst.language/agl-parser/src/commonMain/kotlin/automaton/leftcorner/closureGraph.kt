@@ -140,24 +140,31 @@ data class ParentNext(
 internal class ClosureGraph(
     rootContext: RulePositionRuntime,
     rootRulePosition: RulePositionRuntime,
-    rootParentFollow: LookaheadSetPart
+    rootParentFollow: LookaheadSetPart,
+    /** results of FirstOf.expectedAt kept between closures (see FirstOf.expectedAt with memo); null: not kept */
+    val expectedAtMemo: MutableMap<FirstOf.ExpectedAtKey, LookaheadSetPart>? = null
 ) {
 
     companion object {
 
         private val firstOf = FirstOf()
 
-        fun expectedAt(rp: RulePositionRuntime, parentExpectedAt: LookaheadSetPart): LookaheadSetPart = when {
+        private fun firstOfExpectedAt(rp: RulePositionRuntime, ifReachedEnd: LookaheadSetPart, memo: MutableMap<FirstOf.ExpectedAtKey, LookaheadSetPart>?): LookaheadSetPart = when (memo) {
+            null -> firstOf.expectedAt(rp, ifReachedEnd)
+            else -> firstOf.expectedAt(rp, ifReachedEnd, memo)
+        }
+
+        fun expectedAt(rp: RulePositionRuntime, parentExpectedAt: LookaheadSetPart, memo: MutableMap<FirstOf.ExpectedAtKey, LookaheadSetPart>? = null): LookaheadSetPart = when {
             rp.isAtEnd -> parentExpectedAt
             else -> {
                 val nexts = rp.next()
                 if (Debug.CHECK) check(nexts.isNotEmpty()) { "Internal Error: if not a terminal and not atEnd rulePosition.next() should never be empty" }
-                val allNextExpectedAt = nexts.map { firstOf.expectedAt(it, parentExpectedAt) }
+                val allNextExpectedAt = nexts.map { firstOfExpectedAt(it, parentExpectedAt, memo) }
                 allNextExpectedAt.fold(LookaheadSetPart.EMPTY) { acc, it -> acc.union(it) }
             }
         }
 
-        fun parentNext(parents: Set<ClosureItem>): Set<ParentNext> {
+        fun parentNext(parents: Set<ClosureItem>, memo: MutableMap<FirstOf.ExpectedAtKey, LookaheadSetPart>? = null): Set<ParentNext> {
             val result = mutableSetOf<ParentNext>()
             for (parent in parents) {
                 val atStart = parent.rulePosition.isAtStart
@@ -167,7 +174,7 @@ internal class ClosureGraph(
                 }
                 //TODO: can we just use parent.nextNotAtEnd here ?
                 for (prntNext in parent.rulePosition.next()) {
-                    val prntNextExpectedAt = firstOf.expectedAt(prntNext, parent.parentExpectedAt)
+                    val prntNextExpectedAt = firstOfExpectedAt(prntNext, parent.parentExpectedAt, memo)
                     val pn = ParentNext(atStart, prntNext, prntNextExpectedAt, prntNextContextExpectedAt)
                     result.add(pn)
                 }
@@ -184,7 +191,7 @@ internal class ClosureGraph(
 
             private var _resolveDownCalled = false
 
-            final override val expectedAt: LookaheadSetPart by lazy { expectedAt(rulePosition, parentExpectedAt) }
+            final override val expectedAt: LookaheadSetPart by lazy { expectedAt(rulePosition, parentExpectedAt, graph.expectedAtMemo) }
 
             override val children: Set<ClosureItem> by lazy { this.graph.childrenOf(this) }
             override val parents: Set<ClosureItem> by lazy { graph.parentsOf(this) }
@@ -194,7 +201,7 @@ internal class ClosureGraph(
             override lateinit var downInfo: Set<FirstTerminalInfo>
 
             override val parentNext: Set<ParentNext> by lazy {
-                parentNext(this.graph.parentsOf(this))
+                parentNext(this.graph.parentsOf(this), graph.expectedAtMemo)
             }
 
             override fun resolveDown() {

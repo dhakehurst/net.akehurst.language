@@ -42,6 +42,16 @@ interface TransitionCache {
         lookahead: Set<Lookahead>
     )
 
+    /**
+     * The same as calling [createTransitionForComplete] once for each context, in the order given, but the transitions
+     * stored for the contexts are only updated once, at the end (used by the full build, where one transition can have many contexts).
+     * [contexts] are (previous, prevPrev) pairs.
+     */
+    fun createTransitionForCompleteAll(contexts: List<CompleteKey>, from: ParserState, action: ParseAction, to: ParserState, lookahead: Set<Lookahead>)
+
+    /** The same as calling [createTransitionForIncomplete] once for each previous state, in the order given (see [createTransitionForCompleteAll]). */
+    fun createTransitionForIncompleteAll(previous: List<ParserState>, from: ParserState, action: ParseAction, to: ParserState, lookahead: Set<Lookahead>)
+
     //fun addTransition(previousStates: Set<ParserState>, tr: Transition): Transition
     fun addTransitionForIncomplete(previous: ParserState, tr: Transition): Transition
     fun addTransitionForComplete(previous: ParserState, prevPrev: ParserState, tr: Transition): Transition
@@ -254,5 +264,77 @@ class TransitionCacheLC1 : TransitionCache {
     override fun createTransitionForIncomplete(previous: ParserState, from: ParserState, action: ParseAction, to: ParserState, lookahead: Set<Lookahead>) {
         val trans = Transition(from, to, action, lookahead)
         this.addTransitionForIncomplete(previous, trans)
+    }
+
+    // Adding the transition for each context in turn (addTransitionForComplete) merges it with the stored one and rewrites
+    // the transition lists of all contexts merged so far, so k contexts cost O(k^2) list and map writes.
+    // Here the merges are done in the same order, giving the same transition, and the lists are written once at the end.
+    // Writing them once gives the same lists: each step only replaces the previous version of this transition
+    // (by the new one, at the end of the list) in the lists of the contexts merged so far, and adds it to the new context's list.
+    // merge only depends on the values of its arguments and the order they are iterated in, so once it returns the stored
+    // transition unchanged (equal, with the lookaheads in the same order), merging the same transition again gives the same
+    // result (and makes no new lookahead sets), and is skipped.
+    private fun sameInOrder(a: Transition, b: Transition): Boolean = a == b && a.lookaheadGuard.toList() == b.lookaheadGuard.toList()
+
+    override fun createTransitionForCompleteAll(contexts: List<CompleteKey>, from: ParserState, action: ParseAction, to: ParserState, lookahead: Set<Lookahead>) {
+        if (contexts.isEmpty()) return
+        val tr = Transition(from, to, action, lookahead)
+        val automaton = tr.source.core
+        val key = Pair(tr.action, tr.target)
+        val original = _transitionsCompleteByTo[key]
+        val prevKeys = linkedSetOf<CompleteKey>()
+        var current: Transition
+        var startIndex: Int
+        if (null == original) {
+            prevKeys.add(contexts[0])
+            current = tr
+            startIndex = 1
+        } else {
+            prevKeys.addAll(original.first)
+            current = original.second
+            startIndex = 0
+        }
+        var stable = false
+        for (i in startIndex until contexts.size) {
+            if (stable.not()) {
+                val merged = merge(automaton, setOf(tr, current))
+                if (sameInOrder(merged, current)) stable = true
+                current = merged
+            }
+            prevKeys.add(contexts[i])
+        }
+        _transitionsCompleteByTo[key] = Pair(prevKeys, current)
+        this.updateCompleteByPrevious(prevKeys, original?.second, current)
+    }
+
+    override fun createTransitionForIncompleteAll(previous: List<ParserState>, from: ParserState, action: ParseAction, to: ParserState, lookahead: Set<Lookahead>) {
+        if (previous.isEmpty()) return
+        val tr = Transition(from, to, action, lookahead)
+        val automaton = tr.source.core
+        val key = Pair(tr.action, tr.target)
+        val original = _transitionsIncompleteByTo[key]
+        val prevStates = linkedSetOf<ParserState>()
+        var current: Transition
+        var startIndex: Int
+        if (null == original) {
+            prevStates.add(previous[0])
+            current = tr
+            startIndex = 1
+        } else {
+            prevStates.addAll(original.first)
+            current = original.second
+            startIndex = 0
+        }
+        var stable = false
+        for (i in startIndex until previous.size) {
+            if (stable.not()) {
+                val merged = merge(automaton, setOf(tr, current))
+                if (sameInOrder(merged, current)) stable = true
+                current = merged
+            }
+            prevStates.add(previous[i])
+        }
+        _transitionsIncompleteByTo[key] = Pair(prevStates, current)
+        this.updateIncompleteByPrevious(prevStates, original?.second, current)
     }
 }

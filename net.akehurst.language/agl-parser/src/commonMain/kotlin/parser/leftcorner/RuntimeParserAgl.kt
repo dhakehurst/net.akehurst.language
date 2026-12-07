@@ -229,6 +229,9 @@ internal class RuntimeParserAgl(
     // That set of paths depends only on the input before s, so it is read when the leaf is grown (at e > s, when every
     // node at s and its previous links are final), and nodes removed from the GSS before then are kept as snapshots.
     private val skipCheckDeferred: Boolean = null != skipParser && this.stateSet.runtimeRuleSet.skipRequiredBetweenTokens
+
+    // nodes removed from the GSS are also needed for the group follow of skip and embedded ends (see EndOfPositionWork)
+    private val keepRemovedNodes: Boolean = skipCheckDeferred || null != skipParser || this.stateSet.usedRules.any { it.isEmbedded }
     private val _scRemoved = hashMapOf<GrowingNodeIndex, Set<GrowingNodeIndex>>()
     private val _scRemovedAt = hashMapOf<Int, MutableList<GrowingNodeIndex>>()
     private val _scPending = hashSetOf<Triple<net.akehurst.language.automaton.leftcorner.ParserState, Int, Int>>()
@@ -237,7 +240,7 @@ internal class RuntimeParserAgl(
 
     init {
         this.graph._gss.onRemove = { n, prev ->
-            if (skipCheckDeferred && prev.isNotEmpty()) {
+            if (keepRemovedNodes && prev.isNotEmpty()) {
                 val r = _scRemoved[n]
                 _scRemoved[n] = if (null == r) prev else r + prev
                 _scRemovedAt.getOrPut(_scPhase) { mutableListOf() }.add(n)
@@ -271,7 +274,7 @@ internal class RuntimeParserAgl(
         val len = leaf.nextInputPositionBeforeSkip - s
         val members = this.graph.incompleteGroupOf(previous).ifEmpty { listOf(previous) }
         val checked = hashSetOf<RuntimeRule>()
-        return members.any { m -> scFollowBelow(m, t, possibleEndOfText).any { x -> checked.add(x) && scLonger(x, s, len) } }
+        return members.any { m -> scFollowBelow(m, t, possibleEndOfText).any { x -> x !== RuntimeRuleSet.END_OF_TEXT && checked.add(x) && scLonger(x, s, len) } }
     }
 
     // matched lengths at one position, as many heads at a position check the same terminals
@@ -301,7 +304,7 @@ internal class RuntimeParserAgl(
         val outer = _scInProgress.size == 1
         if (outer) _scCycle = false
         val res = hashSetOf<RuntimeRule>()
-        fun addEot() = possibleEndOfText.forEach { res.addAll(it.content) }
+        fun addEot() = possibleEndOfText.forEach { res.addAll(it.content); if (it.includesEOT) res.add(RuntimeRuleSet.END_OF_TEXT) }
         for (rp0 in node.state.rulePosition) {
             val f = followInItem(rp0, rule)
             res.addAll(f.content)
@@ -493,7 +496,9 @@ internal class RuntimeParserAgl(
                 progressSteps[head] = progStep + 1
             }
         }
-        // every head at this position has been grown (keyword tree choice, see ParseGraph.kwEndOfPosition)
+        // every head at this position has been grown: the group follows at this position are final
+        this.doEndOfPositionWork(possibleEndOfText, growArgs)
+        // (keyword tree choice, see ParseGraph.kwEndOfPosition)
         this.graph.kwEndOfPosition()
         return steps
     }
@@ -515,6 +520,7 @@ internal class RuntimeParserAgl(
         } else {
             val runtimeContext = RuntimeContext(head, null, null)
             var grown = false
+            var deferred = false
             val transTaken = mutableSetOf<Transition>()
             val transitions = head.runtimeState.transitionsGoal(stateSet.startState)
             val trans2 = resolveTransitionAmbiguity(runtimeContext, transitions, possibleEndOfText, parseArgs)
@@ -530,16 +536,25 @@ internal class RuntimeParserAgl(
                     ParseAction.EMBED -> doEmbedded(head, tr, possibleEndOfText, parseArgs)
                     else -> error("Internal Error: should only have WIDTH or EMBED transitions here")
                 }
-                if (b) transTaken.add(tr)
-                grown = grown || b
+                if (b && _lastDeferred) {
+                    deferred = true
+                } else {
+                    if (b) transTaken.add(tr)
+                    grown = grown || b
+                }
             }
-            if (grown.not()) doNoTransitionsTaken(head)
-            grown
+            when {
+                grown -> Unit
+                deferred -> Unit // held, see doEndOfPositionWork
+                else -> doNoTransitionsTaken(head)
+            }
+            grown || deferred
         }
     }
 
     private fun growIncomplete(head: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs): Boolean {
         var grown = false
+        var deferred = false
         val prevSet = this.graph.previousOf(head)
         val transTaken = mutableSetOf<Transition>()
         for (previous in prevSet) {
@@ -557,13 +572,21 @@ internal class RuntimeParserAgl(
                     ParseAction.EMBED -> doEmbedded(head, tr, possibleEndOfText, parseArgs)
                     else -> error("Internal Error: should only have WIDTH or EMBED transitions here")
                 }
-                if (b) transTaken.add(tr)
-                grown = grown || b
+                if (b && _lastDeferred) {
+                    deferred = true
+                } else {
+                    if (b) transTaken.add(tr)
+                    grown = grown || b
+                }
             }
         }
 
-        if (grown.not()) doNoTransitionsTaken(head)
-        return grown
+        when {
+            grown -> Unit
+            deferred -> Unit // held, see doEndOfPositionWork
+            else -> doNoTransitionsTaken(head)
+        }
+        return grown || deferred
     }
 
     private fun growComplete(head: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>, growArgs: GrowArgs): Boolean {
@@ -1601,6 +1624,7 @@ internal class RuntimeParserAgl(
     private fun doWidth(
         head: GrowingNodeIndex, transition: Transition, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs
     ): Boolean {
+        _lastDeferred = false
         // Use current/growing runtimeLookahead
         return when {
             parseArgs.heightGraftOnly -> false
@@ -1608,50 +1632,145 @@ internal class RuntimeParserAgl(
             else -> {
                 val l = this.graph.scanner.findOrTryCreateLeaf(sentence, head.nextInputPositionAfterSkip, transition.target.firstRule)
                 if (null != l) {
-                    val lh1 = transition.lookaheadGuard.map { it.guardLookaheadSet }.reduce { acc, e -> acc.union(this.stateSet, e) } //TODO:reduce to 1 in SM
-                    val lh = when (parseArgs.allowEOTAfterSkip) {
-                        true -> lh1.union(this.stateSet, LookaheadSet.EOT)
-                        false -> lh1
-                    }
-                    val runtimeLhs = head.runtimeState.runtimeLookaheadSet
-
-                    val (skipData, skipFailed0) = parseSkipIfAny(head.nextInputPositionAfterSkip, l.nextInputPosition, runtimeLhs, lh, possibleEndOfText, parseArgs)
-                    // skip required after the leaf: rejected here when the conflict is within the head's state, otherwise when the leaf is grown
-                    val skipFailed = skipFailed0 || (skipCheckDeferred && null == skipData && l.isEmptyMatch.not()
-                            && skipRequiredFailsInState(head, transition.target.firstRule, l.startPosition, l.nextInputPosition - l.startPosition))
-                    if (skipFailed.not() || l.isEmptyMatch) { //TODO: check for isEmptyMatch feels like a hack!
-                        val nextInputPositionAfterSkip = skipData?.root?.nextInputNoSkip ?: l.nextInputPosition
-                        // allowEOTAfterSkip: accept the real end of the text, see matchedLookahead
-                        val atEnd = parseArgs.allowEOTAfterSkip && this.graph.scanner.isEnd(sentence, nextInputPositionAfterSkip)
-                        val hasLh = atEnd || possibleEndOfText.any { eot ->
-                            runtimeLhs.any { rt ->
-                                this.graph.isLookingAt(lh1, eot, rt, nextInputPositionAfterSkip)
-                            }
-                        }
-                        if (parseArgs.noLookahead || hasLh) {
-                            val startPosition = l.startPosition
-                            val nextInputPosition = l.nextInputPosition //TODO: should just be/pass nextInputPositionAfterSkip ?
-                            if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
-                            if (skipCheckDeferred && null == skipData && l.isEmptyMatch.not()) _scPending.add(Triple(transition.target, startPosition, nextInputPosition))
-                            this.graph.pushToStackOf(head, transition.target, setOf(LookaheadSet.EMPTY), startPosition, nextInputPosition, skipData)
-                        } else if ((trackViability || graph.relaxedAt >= 0) && relaxedWidth(head, transition, l, possibleEndOfText, parseArgs)) {
-                            true
-                        } else {
-                            // use the failure position of the skip parse done for this token (parseSkipIfAny above),
-                            // not whatever skip parse ran last (which differs when the skip result came from the cache)
-                            val pos = _lastSkipFailedAtPosition ?: nextInputPositionAfterSkip
-                            recordFailedWidthLH(parseArgs, head, pos, transition, runtimeLhs, possibleEndOfText)
-                            false
-                        }
+                    val lh = widthGuard(transition, parseArgs)
+                    val (known, skipData) = skipAfterLeafNow(lh, l, possibleEndOfText, parseArgs)
+                    if (known) {
+                        widthWithSkip(head, transition, l, skipData, possibleEndOfText, parseArgs)
                     } else {
-                        recordFailedExpectedSkipAfter(parseArgs, head, l, transition)
-                        false
+                        // the end of the skip depends on the group follow of the head, final at the end of this position
+                        _eopWidth.add(EopWidth(head, transition, l))
+                        this.graph.hold(head)
+                        _lastDeferred = true
+                        true
                     }
                 } else {
                     recordFailedWidthTo(parseArgs, head, transition)
                     false
                 }
             }
+        }
+    }
+
+    private fun widthGuard(transition: Transition, parseArgs: GrowArgs): LookaheadSet {
+        val lh1 = transition.lookaheadGuard.map { it.guardLookaheadSet }.reduce { acc, e -> acc.union(this.stateSet, e) } //TODO:reduce to 1 in SM
+        return when (parseArgs.allowEOTAfterSkip) {
+            true -> lh1.union(this.stateSet, LookaheadSet.EOT)
+            false -> lh1
+        }
+    }
+
+    /**
+     * The skip after the leaf [l] (formal proof §sec:embedmode, default mode): the longest skip whose next token can follow the leaf,
+     * where what can follow is the group follow of the head (union over every path through every node with the head's
+     * state, start and next position), not the runtime lookahead (which depends on earlier parses).
+     * Returns (true, skip) when that is known now, (false, null) when it needs the group follow (see [doEndOfPositionWork]):
+     * - no RT in the guard [lh]: the follow is in the head's items only, so the guard is the group follow;
+     * - otherwise the longest skip with any follow is taken when its next token is in the follow within the head's items,
+     *   which is in the group follow of every node of the group (proof Lemma glued (c)).
+     */
+    private fun skipAfterLeafNow(lh: LookaheadSet, l: SpptDataNode, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs): Pair<Boolean, TreeData?> {
+        if (null == skipParser) return Pair(true, null)
+        // an empty leaf must be pushed in this phase (it adds a node at this position); the skip before it already ended here
+        // as the longest skip, so none follows it (skip regions concatenate, as for an empty embedded text)
+        if (l.isEmptyMatch) {
+            _lastSkipFailedAtPosition = null // no skip parse for this token
+            return Pair(true, null)
+        }
+        val pos = l.nextInputPosition
+        return if (lh.includesRT.not()) {
+            val skipLh = if (lh.includesEOT) possibleEndOfText.map { eot -> createResolvedLookaheadSet(lh, eot, LookaheadSet.EMPTY) }.toSet() else setOf(lh)
+            Pair(true, this.tryParseSkipUntilNone(skipLh, pos, parseArgs))
+        } else {
+            val longest = this.tryParseSkipUntilNone(setOf(LookaheadSet.ANY), pos, parseArgs)
+            val e = longest?.root?.nextInputNoSkip ?: pos
+            val inItems = possibleEndOfText.any { eot -> this.graph.isLookingAt(lh, eot, LookaheadSet.EMPTY, e) }
+                    || (parseArgs.allowEOTAfterSkip && this.graph.scanner.isEnd(sentence, e))
+            if (inItems) Pair(true, longest) else Pair(false, null)
+        }
+    }
+
+    /** the group follow of [rule] read in [head]'s state (formal proof Def glued), with [RuntimeRuleSet.END_OF_TEXT] for the end of the text */
+    private fun groupFollow(head: GrowingNodeIndex, rule: RuntimeRule, possibleEndOfText: Set<LookaheadSet>): Set<RuntimeRule> {
+        val members = this.graph.incompleteGroupOf(head).ifEmpty { listOf(head) }
+        val res = hashSetOf<RuntimeRule>()
+        for (m in members) res.addAll(scFollowBelow(m, rule, possibleEndOfText))
+        return res
+    }
+
+    private fun lookaheadSetFor(ss: ParserStateSet, rules: Set<RuntimeRule>, withEot: Boolean): LookaheadSet =
+        ss.createLookaheadSet(false, withEot || rules.contains(RuntimeRuleSet.END_OF_TEXT), false, rules - RuntimeRuleSet.END_OF_TEXT)
+
+    private fun widthWithSkip(
+        head: GrowingNodeIndex, transition: Transition, l: SpptDataNode, skipData: TreeData?, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs
+    ): Boolean {
+        val lh1 = transition.lookaheadGuard.map { it.guardLookaheadSet }.reduce { acc, e -> acc.union(this.stateSet, e) }
+        val runtimeLhs = head.runtimeState.runtimeLookaheadSet
+        // skip required after the leaf: rejected here when the conflict is within the head's state, otherwise when the leaf is grown
+        val skipFailed = (skipCheckDeferred && null == skipData && l.isEmptyMatch.not()
+                && skipRequiredFailsInState(head, transition.target.firstRule, l.startPosition, l.nextInputPosition - l.startPosition))
+        return if (skipFailed.not() || l.isEmptyMatch) { //TODO: check for isEmptyMatch feels like a hack!
+            val nextInputPositionAfterSkip = skipData?.root?.nextInputNoSkip ?: l.nextInputPosition
+            // allowEOTAfterSkip: accept the real end of the text, see matchedLookahead
+            val atEnd = parseArgs.allowEOTAfterSkip && this.graph.scanner.isEnd(sentence, nextInputPositionAfterSkip)
+            val hasLh = atEnd || possibleEndOfText.any { eot ->
+                runtimeLhs.any { rt ->
+                    this.graph.isLookingAt(lh1, eot, rt, nextInputPositionAfterSkip)
+                }
+            }
+            if (parseArgs.noLookahead || hasLh) {
+                val startPosition = l.startPosition
+                val nextInputPosition = l.nextInputPosition //TODO: should just be/pass nextInputPositionAfterSkip ?
+                if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
+                if (skipCheckDeferred && null == skipData && l.isEmptyMatch.not()) _scPending.add(Triple(transition.target, startPosition, nextInputPosition))
+                this.graph.pushToStackOf(head, transition.target, setOf(LookaheadSet.EMPTY), startPosition, nextInputPosition, skipData)
+            } else if ((trackViability || graph.relaxedAt >= 0) && relaxedWidth(head, transition, l, possibleEndOfText, parseArgs)) {
+                true
+            } else {
+                // use the failure position of the skip parse done for this token,
+                // not whatever skip parse ran last (which differs when the skip result came from the cache)
+                val pos = _lastSkipFailedAtPosition ?: nextInputPositionAfterSkip
+                recordFailedWidthLH(parseArgs, head, pos, transition, runtimeLhs, possibleEndOfText)
+                false
+            }
+        } else {
+            recordFailedExpectedSkipAfter(parseArgs, head, l, transition)
+            false
+        }
+    }
+
+    // ---- work held back until every head at a position has been grown (formal proof §sec:embedmode, default mode) ----
+    // TODO #74 other modes for the end of embedded texts and skip regions (every length; longest, any follow)
+    private class EopWidth(val head: GrowingNodeIndex, val transition: Transition, val leaf: SpptDataNode)
+    private class EopEmbed(val head: GrowingNodeIndex, val transition: Transition)
+
+    private var _lastDeferred = false
+    private val _eopWidth = mutableListOf<EopWidth>()
+    private val _eopEmbed = mutableListOf<EopEmbed>()
+
+    /**
+     * Called when every head at the current position has been grown, so the group follows of the nodes at this position are final
+     * (their previous links are added only in this phase, those below them in earlier phases). The skip ends and embedded ends held back
+     * at this position are chosen now. They create nodes only after this position (an embedded text is not empty).
+     */
+    private fun doEndOfPositionWork(possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs) {
+        if (_eopWidth.isEmpty() && _eopEmbed.isEmpty()) return
+        val widths = _eopWidth.toList(); _eopWidth.clear()
+        val embeds = _eopEmbed.toList(); _eopEmbed.clear()
+        for (w in widths) {
+            val t = w.transition.target.firstRule
+            val g = groupFollow(w.head, t, possibleEndOfText)
+            val skipLh = lookaheadSetFor(this.stateSet, g, parseArgs.allowEOTAfterSkip)
+            val skipData = this.tryParseSkipUntilNone(setOf(skipLh), w.leaf.nextInputPosition, parseArgs)
+            widthWithSkip(w.head, w.transition, w.leaf, skipData, possibleEndOfText, parseArgs)
+        }
+        for (e in embeds) doEmbeddedNow(e.head, e.transition, possibleEndOfText, parseArgs)
+        // the holds end after every push, so a head is dropped only when nothing was pushed onto it
+        for (w in widths) this.graph.release(w.head)
+        for (e in embeds) this.graph.release(e.head)
+        if (skipCheckDeferred.not() && _scPending.isEmpty()) {
+            val p = _scPhase
+            val old = _scRemovedAt.keys.filter { it < p }
+            old.forEach { ph -> _scRemovedAt.remove(ph)!!.forEach { _scRemoved.remove(it) } }
         }
     }
 
@@ -1879,93 +1998,91 @@ internal class RuntimeParserAgl(
         }
     }
 
-    internal fun createEmbeddedRuntimeParser(
-        possibleEndOfText: Set<LookaheadSet>,
-        runtimeLookaheadSet: Set<LookaheadSet>,
-        transition: Transition
-    ): Pair<RuntimeParser, Set<LookaheadSet>> {
-        val embeddedRhs = transition.target.runtimeRules.first().rhs as RuntimeRuleRhsEmbedded // should only ever be one
+    // EMBED is held back to the end of the position, see doEndOfPositionWork
+    internal fun doEmbedded(
+        head: GrowingNodeIndex, transition: Transition, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs
+    ): Boolean {
+        _lastDeferred = false
+        return when {
+            parseArgs.heightGraftOnly -> false
+            else -> {
+                // the empty end (proof §sec:embedmode, empty embedded text) needs no follow: it is taken now, in this phase
+                val empty = doEmbeddedEmpty(head, transition, parseArgs)
+                // the non-empty ends need the group follow of the head, final at the end of this position
+                _eopEmbed.add(EopEmbed(head, transition))
+                this.graph.hold(head)
+                _lastDeferred = empty.not()
+                true
+            }
+        }
+    }
 
+    private fun embeddedParserFor(transition: Transition): Pair<RuntimeParserAgl, ParserStateSet> {
+        val embeddedRhs = transition.target.runtimeRules.first().rhs as RuntimeRuleRhsEmbedded // should only ever be one
         val embeddedRuntimeRuleSet = embeddedRhs.embeddedRuntimeRuleSet
         val embeddedStartRule = embeddedRhs.embeddedStartRule
         val embeddedStateSet = embeddedRuntimeRuleSet.fetchStateSetFor(embeddedStartRule.tag, this.stateSet.automatonKind)
         val embeddedSkipStateSet = embeddedRuntimeRuleSet.skipParserStateSet
-        val embeddedParser = RuntimeParserAgl(sentence, false, embeddedStateSet, embeddedSkipStateSet, this.cacheSkip, embeddedStartRule, this.scanner, _issues)
-        val skipTerms = this.skipStateSet?.firstTerminals ?: emptySet()
-        val endingLookahead = transition.lookaheadGuard.first().guardLookaheadSet //should ony ever be one
-        val embeddedPossibleEOT = endingLookahead.unionContent(embeddedStateSet, skipTerms)
-        // Embedded text could end with this.skipTerms or lh from transition
-        val embeddedEOT = runtimeLookaheadSet.flatMap { rt ->
-            possibleEndOfText.map { eot ->
-                embeddedPossibleEOT.resolve(eot, rt).lhs(embeddedStateSet)
-            }
-        }.toSet()
-        return Pair(embeddedParser, embeddedEOT)
+        return Pair(RuntimeParserAgl(sentence, false, embeddedStateSet, embeddedSkipStateSet, this.cacheSkip, embeddedStartRule, this.scanner, _issues), embeddedStateSet)
     }
 
-    // Use current/growing runtimeLookahead
-    internal fun doEmbedded(
+    /**
+     * The empty embedded text at the head's position, if the embedded goal derives it: the inner forest of the goal at that position
+     * does not depend on the end set (proof Lemma inner), so it is parsed with any end, for the inner phase at that position only.
+     * The leaf is pushed now and joins this position like an empty step.
+     */
+    private fun doEmbeddedEmpty(head: GrowingNodeIndex, transition: Transition, parseArgs: GrowArgs): Boolean {
+        val (embeddedParser, _) = embeddedParserFor(transition)
+        val startPosition = head.nextInputPositionAfterSkip
+        val anyEnd = setOf(LookaheadSet.ANY)
+        embeddedParser.start(startPosition, anyEnd, parseArgs)
+        while (embeddedParser.graph.canGrow && embeddedParser.graph.nextHeadNextInputPosition <= startPosition) {
+            embeddedParser.grow3(anyEnd, parseArgs)
+        }
+        val match = embeddedParser.graph.treeData.complete
+        return if (match.root?.nextInputPosition == startPosition && embeddedParser.graph.goals.isNotEmpty()) {
+            embeddedParser.graph.keywordReadOut()
+            this.graph.pushEmbeddedToStackOf(head, transition.target, head.runtimeState.runtimeLookaheadSet, startPosition, startPosition, match, null)
+        } else {
+            false
+        }
+    }
+
+    /**
+     * EMBED from [head] (formal proof §sec:embedmode, default mode): the embedded text takes the longest end whose next token
+     * can follow the embedded rule, i.e. is in its group follow G_E or starts outer skip; the skip after it ends on G_E.
+     * Called when the group follow of [head] is final.
+     */
+    private fun doEmbeddedNow(
         head: GrowingNodeIndex, transition: Transition, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs
     ): Boolean {
-        return when {
-            parseArgs.heightGraftOnly -> false
-            //TODO: what about an empty embedded ?
-            else -> {
-                val (embeddedParser, embeddedEOT) = createEmbeddedRuntimeParser(possibleEndOfText, head.runtimeState.runtimeLookaheadSet, transition)
-                when (embeddedParser) {
-                    is RuntimeParserAgl -> {
-                        val endingLookahead = transition.lookaheadGuard.first().guardLookaheadSet //should ony ever be one
-                        val startPosition = head.nextInputPositionAfterSkip
-                        embeddedParser.start(startPosition, embeddedEOT, parseArgs)
-                        var seasons = 1
-                        var maxNumHeads = embeddedParser.graph.numberOfHeads
-                        do {
-                            embeddedParser.grow3(embeddedEOT, parseArgs)
-                            seasons++
-                            maxNumHeads = max(maxNumHeads, embeddedParser.graph.numberOfHeads)
-                        } while (embeddedParser.graph.canGrow && (embeddedParser.graph.goals.isEmpty() || embeddedParser.graph.goalMatchedAll.not()))
-                        //val match = embeddedParser.longestMatch(seasons, maxNumHeads, true) as SPPTBranch?
-                        val match = embeddedParser.graph.treeData.complete
-                        if (match.root != null) {
-                            embeddedParser.graph.keywordReadOut()
-                            // for expectedAt (allowEOTAfterSkip): the embedded text could also continue,
-                            // keep what the embedded parser expected, at the position it expected it
-                            if (parseArgs.allowEOTAfterSkip) {
-                                recordSucceededEmbeddedExpectations(parseArgs, head, transition, embeddedParser.failedReasons)
-                            }
-                            val embeddedStateSet = embeddedParser.stateSet
-                            val ni = match.root?.nextInputPosition!! // will always have value if root not null
-                            //TODO: parse skipNodes
-                            val skipLh = head.runtimeState.runtimeLookaheadSet.flatMap { rt ->
-                                possibleEndOfText.map { eot ->
-                                    endingLookahead.resolve(eot, rt).lhs(embeddedStateSet)
-                                }
-                            }.toSet()
-                            val skipData = this.tryParseSkipUntilNone(skipLh, ni, parseArgs)//, lh) //TODO: does the result get reused?
-                            //val nextInput = skipData?.nextInputPosition ?: ni
-                            if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
-                            this.graph.pushEmbeddedToStackOf(
-                                head,
-                                transition.target,
-                                head.runtimeState.runtimeLookaheadSet,
-                                startPosition,
-                                ni,
-                                match,
-                                skipData
-                            )
-                        } else {
-                            //  could not parse embedded
-                            //this.embeddedLastDropped[transition] = embeddedParser.lastDropped
-                            recordFailedEmbedded(parseArgs, head, transition, embeddedParser.failedReasons)
-                            false
-                        }
-                    }
-                    is RuntimeParserExternal -> {
-                        TODO()
-                    }
-                    else -> error("Subtype of RuntimeParser not supported: '${embeddedParser::class.simpleName}'")
-                }
+        val (embeddedParser, embeddedStateSet) = embeddedParserFor(transition)
+        val skipTerms = this.skipStateSet?.firstTerminals ?: emptySet()
+        val gE = groupFollow(head, transition.target.firstRule, possibleEndOfText)
+        val withEot = parseArgs.allowEOTAfterSkip
+        val embeddedEOT = setOf(lookaheadSetFor(embeddedStateSet, gE + skipTerms, withEot))
+        val startPosition = head.nextInputPositionAfterSkip
+        embeddedParser.start(startPosition, embeddedEOT, parseArgs)
+        do {
+            embeddedParser.grow3(embeddedEOT, parseArgs)
+        } while (embeddedParser.graph.canGrow && (embeddedParser.graph.goals.isEmpty() || embeddedParser.graph.goalMatchedAll.not()))
+        val match = embeddedParser.graph.treeData.complete
+        val ni = match.root?.nextInputPosition
+        return if (null != ni && ni > startPosition) {
+            embeddedParser.graph.keywordReadOut()
+            // for expectedAt (allowEOTAfterSkip): the embedded text could also continue,
+            // keep what the embedded parser expected, at the position it expected it
+            if (parseArgs.allowEOTAfterSkip) {
+                recordSucceededEmbeddedExpectations(parseArgs, head, transition, embeddedParser.failedReasons)
             }
+            val skipLh = setOf(lookaheadSetFor(this.stateSet, gE, withEot))
+            val skipData = this.tryParseSkipUntilNone(skipLh, ni, parseArgs)
+            if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "For $head\n  taking: $transition" }
+            this.graph.pushEmbeddedToStackOf(head, transition.target, head.runtimeState.runtimeLookaheadSet, startPosition, ni, match, skipData)
+        } else {
+            // could not parse a non-empty embedded text (the empty one is taken in doEmbeddedEmpty)
+            recordFailedEmbedded(parseArgs, head, transition, embeddedParser.failedReasons)
+            false
         }
     }
 

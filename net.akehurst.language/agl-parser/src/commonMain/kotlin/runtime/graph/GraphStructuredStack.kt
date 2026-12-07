@@ -122,6 +122,23 @@ class GraphStructuredStack<E>(
         this._toRegrow.remove(head)
     }
 
+    /**
+     * [head] has been grown but a transition from it is taken later (at the end of its position): it is no longer a head,
+     * and its stack is kept as if it had one more node above it until [release]
+     */
+    fun hold(head: E) {
+        if (this._toRegrow.contains(head).not()) this._growingHeadHeap.remove(head)
+        val c = this._count[head] ?: return
+        this._count[head] = c + 1
+    }
+
+    /** ends one [hold] of [node]: its stack is dropped if nothing has been pushed onto it */
+    fun release(node: E, ifDropped: (n: E) -> Unit) {
+        val c = this._count[node] ?: return
+        this._count[node] = c - 1
+        if (c - 1 == 0) removeStack(node, ifDropped)
+    }
+
     fun push(currentHead: E, nextHead: E) {
         if (this._toRegrow.contains(currentHead).not()) this._growingHeadHeap.remove(currentHead)
         var set = _previous[nextHead]

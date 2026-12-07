@@ -35,6 +35,9 @@ import net.akehurst.kotlinx.collections.mutableQueueOf
 
 internal class FirstFollowCache3 {
 
+    // results of FirstOf.expectedAt, a function of its arguments (see FirstOf.expectedAt with memo), so kept by clear()
+    private val _expectedAtMemo = hashMapOf<FirstOf.ExpectedAtKey, LookaheadSetPart>()
+
     // prev/context -> ( RulePosition -> Boolean )
     private val _doneFollow by lazyMutableMapNotNull<RulePositionRuntime, MutableMap<ClosureItem, Boolean>> { mutableMapOf() }
 
@@ -98,7 +101,7 @@ internal class FirstFollowCache3 {
     //internal fun processClosureFor(context: RulePosition, rulePosition: RulePosition, nextContext:Set<RulePosition>, nextContextFollow: FollowDeferred) {
     private fun processClosureFor(context: RulePositionRuntime, rulePosition: RulePositionRuntime, parentFollow: LookaheadSetPart) {
         //val cls = ClosureItemRoot(this, context, rulePosition, parentFollow)
-        val graph = ClosureGraph(context, rulePosition, parentFollow)
+        val graph = ClosureGraph(context, rulePosition, parentFollow, _expectedAtMemo)
         val cls = graph.root
         val doit = when (this._doneFollow[context][cls]) {
             null -> true
@@ -113,7 +116,7 @@ internal class FirstFollowCache3 {
 
     fun processAllClosures(context: RulePositionRuntime, rulePosition: RulePositionRuntime, parentExpectedAt: LookaheadSetPart) {
         this.clear()
-        val graph = ClosureGraph(context, rulePosition, parentExpectedAt)
+        val graph = ClosureGraph(context, rulePosition, parentExpectedAt, _expectedAtMemo)
         calcAllClosure(graph)
     }
 
