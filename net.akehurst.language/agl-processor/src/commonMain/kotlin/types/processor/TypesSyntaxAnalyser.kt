@@ -150,6 +150,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
 
         val nsName = pqn.asQualifiedName(null)
         val namespace = TypesNamespaceSimple(nsName, optHolder, imports)
+        setLocationFor(namespace, target, sentence) // e.g. for an import that is not found
         defs.forEach { def -> def.invoke(namespace) }
         return Pair(namespace, assocs)
     }

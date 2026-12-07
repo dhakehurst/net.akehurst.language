@@ -191,12 +191,14 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
         connectionDefinitionOptionHolderParentsToThis()
     }
 
+    /**
+     * An import whose namespace is not (yet) in [domain] is left unresolved, it may be added later,
+     * e.g. by '#create-missing-types' of an asm transform; the caller reports imports that stay unresolved.
+     */
     override fun resolveImports(domain: Domain<Namespace<DT>, DT>) {
         // check explicit imports
         this.import.forEach {
-            val ns = domain.findNamespaceOrNull(it.asQualifiedName)
-                ?: error("import '$it' cannot be resolved in the namespace '${qualifiedName.value}' of TypesDomain '${domain.name.value}'")
-            _importedNamespaces[it.asQualifiedName] = ns
+            _importedNamespaces[it.asQualifiedName] = domain.findNamespaceOrNull(it.asQualifiedName)
         }
     }
 

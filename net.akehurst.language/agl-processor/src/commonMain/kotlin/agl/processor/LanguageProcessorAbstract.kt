@@ -129,12 +129,12 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     // the types definition as parsed (with its locations), its type references are checked once the transform domain has added the types from the grammar
-    private var _typesDefinition: Pair<List<TypeReferenceToCheck>, LocationMap?>? = null
+    private var _typesDefinition: Triple<TypesDomain, List<TypeReferenceToCheck>, LocationMap?>? = null
 
     override val baseTypesDomain: TypesDomain by lazy {
         val res = configuration.typesResolver?.invoke(this)
         res?.let { addDefinitionIssues("types definition", res.allIssues) }
-        res?.asm?.let { _typesDefinition = Pair(TypesSemanticAnalyser.typeReferencesIn(it), res.syntaxAnalysis?.locationMap) }
+        res?.asm?.let { _typesDefinition = Triple(it, TypesSemanticAnalyser.typeReferencesIn(it), res.syntaxAnalysis?.locationMap) }
         res?.asm?.let { td -> GrammarTypesNamespaceSimple.withGrammarNamespaces(td, this.grammarDomain.allDefinitions.map { it.qualifiedName }) }
             ?: typesDomain((this.targetGrammar?.name ?: this.grammarDomain.name).value, true) {}
     }
@@ -160,8 +160,11 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             else -> res.asm!!
         }
         val complete = td.typesDomain
-        _typesDefinition?.let { (refs, locMap) ->
-            if (null != complete) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
+        _typesDefinition?.let { (definition, refs, locMap) ->
+            if (null != complete) {
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkImportsFound(definition, locMap, complete))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
+            }
         }
         td
     }
