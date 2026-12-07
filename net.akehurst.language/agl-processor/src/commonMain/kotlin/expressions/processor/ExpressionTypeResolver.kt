@@ -22,7 +22,12 @@ class ExpressionTypeResolver(
     val contextNamespace: TypesNamespace,
     val issues: IssueHolder,
     val strict: Boolean = false,
-    val specialValueTypes: Map<String, TypeInstance> = emptyMap()
+    val specialValueTypes: Map<String, TypeInstance> = emptyMap(),
+    /**
+     * EP44: the property assignments of 'T() { p := e }' are checked against the properties of T.
+     * false where the assignments are checked otherwise, e.g. asm-transform rules (whose '#create-missing-types' creates the properties)
+     */
+    val checkCreatedObjectProperties: Boolean = true
 ) {
 
     /** types of the variables of the enclosing statement blocks, innermost last */
@@ -349,8 +354,39 @@ class ExpressionTypeResolver(
         else -> error("Unsupported Operator '$op'")
     }
 
-    fun CreateObjectExpression.typeOfCreateObjectExpressionFor(self: TypeInstance): TypeInstance =
-        typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)?.type() ?: StdLibDefault.NothingType
+    fun CreateObjectExpression.typeOfCreateObjectExpressionFor(self: TypeInstance): TypeInstance {
+        val created = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)?.type() ?: StdLibDefault.NothingType
+        if (checkCreatedObjectProperties && created != StdLibDefault.NothingType) {
+            // EP44 (David 2026-12-07): each 'p := e' must set a property of the created type, and e must conform to its type (no implied cast, as EP41);
+            // the value is evaluated where the object is created, so 'e' is typed on 'self'
+            for (ass in this.propertyAssignments) {
+                val name = ass.variable.name
+                val rhsType = ass.rhs.typeOfExpressionFor(self)
+                val pd = created.allResolvedProperty[PropertyName(name)]
+                when {
+                    null == pd -> issues.error(_location, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
+                    conformsToPropertyType(rhsType, pd).not() -> issues.error(
+                        _location,
+                        "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow"
+                    )
+                }
+            }
+        }
+        return created
+    }
+
+    /**
+     * the value type conforms to the property type; for a 'ref' property also a written name (String or List<String>, EP27)
+     * or a reference ('&', the std Reference type)
+     */
+    private fun conformsToPropertyType(valueType: TypeInstance, pd: net.akehurst.language.types.api.PropertyDeclarationResolved): Boolean = when {
+        valueType.conformsTo(pd.typeInstance) -> true
+        pd.isReference.not() -> false
+        valueType.conformsTo(StdLibDefault.String.nullable()) -> true
+        valueType.resolvedDefinitionOrNull == StdLibDefault.List && valueType.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true -> true
+        valueType.resolvedDefinitionOrNull == StdLibDefault.Reference -> true
+        else -> false
+    }
 
     fun CreateTupleExpression.typeOfCreateTupleExpressionFor(self: TypeInstance): TypeInstance {
         val args = this.propertyAssignments.map {

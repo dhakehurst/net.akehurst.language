@@ -75,7 +75,7 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 | `with(e) expr` | evaluate `expr` with `e` as the current object |
 | `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `e as? T` is the same but gives no warning, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing` |
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
-| `T() { p := e ... }` | create an object of type `T` and set its properties |
+| `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
 | `{ x := e ... expr }` | block with local variables; `x: T := e` declares the type of `x`, and the type of `e` must conform to `T`, otherwise it is an error (no implied cast, write `e as T` to narrow, EP41). Expressions do not modify anything: each `x := e` defines a variable of the block, also when `x` is a property of `$self`; the variable then shadows the property in the block (a WARNING), `$self.x` is the property (EP42). Properties are set only on new objects (`T() { p := e }`) and by the transform DSLs |
 | `$nothing` | no value |
