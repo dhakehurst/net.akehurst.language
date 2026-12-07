@@ -356,7 +356,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val modifyRules = trs.rules.values.filterIsInstance<ModifyObjectRule>().filter { it !in _rulesForUnknownGrammarRule }
         if (modifyRules.isEmpty()) return
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues)
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
         modifyRules.forEach { trr ->
             val pqn = trr.possiblyQualifiedTypeName
             val existing = _typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)
@@ -425,7 +425,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         // thus only certain expressions are valid.
         val expr = trr.expression
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues)
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
         val exprType = when {
             trr.isResolved -> trr.resolvedType
             expr is CreateObjectExpression -> {
@@ -714,7 +714,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
                         expr is CreateObjectExpression -> {
                             val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues)
+                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
                             val isNew = null == gtns.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             if (isNew) addSupertypesFromDefault(t, trs, trr)

@@ -531,6 +531,21 @@ class test_Expressions_systematic {
         assertEquals(emptyList(), issues.errors.toList())
     }
 
+    // ---------------- EP44: the property assignments of object creation are type checked ----------------
+
+    @Test
+    fun ep44_create_object_property_assignments() {
+        assertEquals(emptyList(), typeErrorsOf("A() { prop1 := 'n' }"))
+        assertEquals(emptyList(), typeErrorsOf("B() { prop1 := str  prop2 := num }")) // values typed where the object is created (self)
+        assertEquals(emptyList(), typeErrorsOf("A() { prop1 := opt as String }"))
+        assertEquals(listOf("Type 'A' has no property 'nosuch'"), typeErrorsOf("A() { nosuch := 1 }"))
+        assertEquals(listOf("Type 'A' has no property 'prop2'"), typeErrorsOf("A() { prop2 := 1 }")) // only the subtype B has it
+        assertEquals(
+            listOf("Property 'prop1' of 'A' has type 'String' but the value has type 'Integer', use 'as' to narrow"),
+            typeErrorsOf("A() { prop1 := 5 }")
+        )
+    }
+
     // ---------------- EP4: and/or/xor are three-valued, $nothing is unknown ----------------
 
     @Test
