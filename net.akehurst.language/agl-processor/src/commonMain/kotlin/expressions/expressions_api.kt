@@ -185,6 +185,15 @@ interface CastExpression : Expression {
     val isSafe: Boolean
 }
 
+/**
+ * A prefix operator applied to an expression (EP46): 'not e' (Boolean) or '-e' (Integer, Real).
+ * Binds tighter than as/is/infix/ternary, looser than navigation: '-a.b' is '-(a.b)'.
+ */
+interface PrefixExpression : Expression {
+    val operator: String
+    val expression: Expression
+}
+
 interface TypeTestExpression : Expression {
     val expression: Expression
     val targetType: TypeReference

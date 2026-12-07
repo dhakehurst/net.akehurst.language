@@ -293,7 +293,8 @@ class test_CompletionProvider {
     @Test
     fun after_refers_to__types() = testWithTypes(
         "namespace test styles Test { refers-to ",
-        listOf(typeItem("S", "test.Test.S"), typeItem("A", "test.Test.A"), typeItem("B", "test.Test.B")) + afterTypeAlone
+        // EP48: no rule can be named 'refers-to' (identifiers have no '-'), so only types follow it
+        listOf(typeItem("S", "test.Test.S"), typeItem("A", "test.Test.A"), typeItem("B", "test.Test.B"))
     )
 
     @Test

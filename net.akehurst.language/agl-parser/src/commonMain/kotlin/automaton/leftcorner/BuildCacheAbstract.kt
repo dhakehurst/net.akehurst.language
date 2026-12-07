@@ -81,9 +81,9 @@ internal abstract class BuildCacheAbstract(
                                 val embSS = item.embeddedRuntimeRuleSet!!.fetchStateSetFor(item.embeddedStartRule!!, AutomatonKind.LOOKAHEAD_1)
                                 val f =
                                     (embSS.buildCache as BuildCacheAbstract).firstOfNotEmpty(
-                                        item.embeddedStartRule,
+                                        embSS.canonicalUserGoalRule,
                                         doneRp,
-                                        BooleanArray(item.embeddedRuntimeRuleSet.runtimeRules.size)
+                                        BooleanArray(embSS.core.runtimeRuleSet.runtimeRules.size)
                                     )
                                 result = result.union(f.result)
                                 if (f.needsFirstOfParentNext) {
@@ -143,7 +143,7 @@ internal abstract class BuildCacheAbstract(
                     RuntimeRuleKind.EMBEDDED -> {
                         val embSS = item.embeddedRuntimeRuleSet!!.fetchStateSetFor(item.embeddedStartRule!!, AutomatonKind.LOOKAHEAD_1)
                         val f =
-                            (embSS.buildCache as BuildCacheAbstract).firstOfNotEmpty(item.embeddedStartRule, doneRp, BooleanArray(item.embeddedRuntimeRuleSet.runtimeRules.size))
+                            (embSS.buildCache as BuildCacheAbstract).firstOfNotEmpty(embSS.canonicalUserGoalRule, doneRp, BooleanArray(embSS.core.runtimeRuleSet.runtimeRules.size))
                         result = result.union(f.result)
                         if (f.needsFirstOfParentNext) {
                             needsNext = true

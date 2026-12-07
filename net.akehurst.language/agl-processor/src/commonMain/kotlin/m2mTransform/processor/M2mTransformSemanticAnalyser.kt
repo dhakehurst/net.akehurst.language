@@ -424,6 +424,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             }
             is TernaryConditionExpression -> { u(expr.condition); u(expr.trueExpression); u(expr.falseExpression) }
             is InfixExpression -> expr.expressions.forEach { u(it) }
+            is PrefixExpression -> u(expr.expression)
             is CastExpression -> u(expr.expression)
             is TypeTestExpression -> u(expr.expression)
             is GroupExpression -> u(expr.expression)

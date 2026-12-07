@@ -142,7 +142,8 @@ class test_Expressions_systematic {
             "prop" to RootExpression::class,
             "\$nothing" to RootExpression::class,
             "1" to LiteralExpression::class,
-            "-1" to LiteralExpression::class,
+            "-1" to PrefixExpression::class, // EP47: literals are unsigned
+            "not a" to PrefixExpression::class,
             "1.5" to LiteralExpression::class,
             "'x'" to LiteralExpression::class,
             "true" to LiteralExpression::class,
@@ -703,6 +704,100 @@ class test_Expressions_systematic {
             assertEquals(1, r.issues.size, r.issues.toString())
             assertEquals(LanguageIssueKind.WARNING, r.issues[0].first)
         }
+    }
+
+    // ---------------- EP46: prefix operators 'not' and '-'; EP47: unsigned number literals ----------------
+
+    private fun prefixShape(e: Expression): String = when (e) {
+        is PrefixExpression -> "(${e.operator} ${prefixShape(e.expression)})"
+        is InfixExpression -> e.expressions.mapIndexed { i, x -> if (i == 0) prefixShape(x) else " ${e.operators[i - 1]} ${prefixShape(x)}" }.joinToString("", "[", "]")
+        is CastExpression -> "(${prefixShape(e.expression)} as ${e.targetType.possiblyQualifiedName.value})"
+        is TypeTestExpression -> "(${prefixShape(e.expression)} is ${e.targetType.possiblyQualifiedName.value})"
+        is TernaryConditionExpression -> "(${prefixShape(e.condition)} ? ${prefixShape(e.trueExpression)} : ${prefixShape(e.falseExpression)})"
+        else -> e.asString(Indent(), emptyList())
+    }
+
+    @Test
+    fun ep46_prefix_binding() {
+        val cases = listOf(
+            "-a" to "(- a)",
+            "-3" to "(- 3)",
+            "-1.5" to "(- 1.5)",
+            "not a" to "(not a)",
+            "-a.b" to "(- a.b)",               // navigation binds tighter
+            "-a.m(1)[0]" to "(- a.m(1)[0])",
+            "-a + b" to "[(- a) + b]",
+            "a + -b" to "[a + (- b)]",
+            "a + -b * c" to "[a + (- b) * c]",
+            "-a * b + c" to "[(- a) * b + c]",
+            "a - 1" to "[a - 1]",
+            "a -1" to "[a - 1]",
+            "1 - -1" to "[1 - (- 1)]",
+            "- -a" to "(- (- a))",
+            "not not a" to "(not (not a))",
+            "not a and b" to "[(not a) and b]",
+            "a and not b or c" to "[a and (not b) or c]",
+            "-a as Integer" to "((- a) as Integer)",
+            "not a is Boolean" to "((not a) is Boolean)",
+            "not a ? b : c" to "((not a) ? b : c)",
+            "-(a + b)" to "(- (a + b))",
+        )
+        val wrong = cases.mapNotNull { (s, exp) -> prefixShape(parse(s)).let { if (it == exp) null else "'$s' gives $it, expected $exp" } }
+        assertEquals(emptyList(), wrong)
+    }
+
+    @Test
+    fun ep46_prefix_asString_round_trip() {
+        listOf("-a", "not a", "-a.b", "-a + b", "a + -b", "- -a", "not not a", "-(a + b)", "-3", "-1.5").forEach { s ->
+            assertEquals(s, parse(s).asString(Indent(), emptyList()), s)
+        }
+    }
+
+    @Test
+    fun ep46_prefix_eval() = runTest {
+        assertValue(-3L, "-3")
+        assertValue(-1.5, "-1.5")
+        assertValue(-3L, "-num")
+        assertValue(3L, "- -num")
+        assertValue(-2.5, "-real")
+        assertValue(-5L, "-num - 2")
+        assertValue(1L, "-num + 4")
+        assertValue(-6L, "-num * 2")
+        assertValue(-12L, "-(num * 4)")
+        assertValue(2L, "1 - -1")
+        assertValue(2L, "num - 1")
+        assertValue(false, "not flag")
+        assertValue(true, "not not flag")
+        assertValue(true, "not false and true")   // (not false) and true
+        assertValue(false, "not (false or true)")
+        assertValue(true, "not flag or true")
+        assertValue(true, "-num < 0")
+        assertValue(true, "-num is Integer")
+        // EP4/EP7: \$nothing stays \$nothing
+        assertValue(Unit, "not \$nothing")
+        assertValue(Unit, "-\$nothing")
+        assertValue(Unit, "-opt")
+        // a wrong operand type is \$nothing with an ERROR
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "-str")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "-flag")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "not num")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "not 'a'")
+    }
+
+    @Test
+    fun ep46_prefix_types() {
+        assertEquals(StdLibDefault.Integer, typeOf("-num"))
+        assertEquals(StdLibDefault.Integer, typeOf("-3"))
+        assertEquals(StdLibDefault.Real, typeOf("-real"))
+        assertEquals(StdLibDefault.Real, typeOf("-1.5"))
+        assertEquals(StdLibDefault.Boolean, typeOf("not flag"))
+        assertEquals(StdLibDefault.Boolean, typeOf("not \$nothing"))
+        assertEquals(StdLibDefault.Integer, typeOf("-num + 1"))
+        assertEquals(emptyList(), typeErrorsOf("-num"))
+        assertEquals(emptyList(), typeErrorsOf("not flag"))
+        assertEquals(listOf("'-' not supported for type 'String'"), typeErrorsOf("-str"))
+        assertEquals(listOf("'not' not supported for type 'Integer'"), typeErrorsOf("not num"))
+        assertEquals(listOf("'-' not supported for type 'Boolean'"), typeErrorsOf("-flag"))
     }
 
     @Test

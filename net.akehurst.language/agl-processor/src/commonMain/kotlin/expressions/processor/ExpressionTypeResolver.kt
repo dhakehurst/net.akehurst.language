@@ -4,6 +4,7 @@ import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
+import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
@@ -71,6 +72,7 @@ class ExpressionTypeResolver(
         is WhenExpression -> this.typeOfWhenExpressionFor(self)
         is TernaryConditionExpression -> this.typeOfTernaryConditionFor(self)
         is InfixExpression -> this.typeOfInfixExpressionFor(self)
+        is PrefixExpression -> this.typeOfPrefixExpressionFor(self)
         is CastExpression -> this.typeOfCastExpressionFor(self)
         is TypeTestExpression -> {
             if (strict) this.expression.typeOfExpressionFor(self) // for its issues
@@ -340,6 +342,24 @@ class ExpressionTypeResolver(
             result = typeOfInfixOperator(result, op, rhs)
         }
         return result
+    }
+
+    /**
+     * EP46: 'not' needs a Boolean and gives a Boolean, '-' needs an Integer or Real and gives the same type.
+     * An absent operand ($nothing) is allowed (EP4/EP7), any other operand type is an ERROR.
+     */
+    fun PrefixExpression.typeOfPrefixExpressionFor(self: TypeInstance): TypeInstance {
+        val t = this.expression.typeOfExpressionFor(self)
+        fun isA(st: TypeInstance) = t.conformsTo(st.nullable())
+        return when {
+            t == StdLibDefault.NothingType -> if (PrefixExpressionDefault.NOT == this.operator) StdLibDefault.Boolean else StdLibDefault.NothingType
+            PrefixExpressionDefault.NOT == this.operator && isA(StdLibDefault.Boolean) -> StdLibDefault.Boolean
+            PrefixExpressionDefault.MINUS == this.operator && (isA(StdLibDefault.Integer) || isA(StdLibDefault.Real)) -> t
+            else -> {
+                issues.error(_location, "'${this.operator}' not supported for type '${t.signature(contextNamespace, 0)}'")
+                StdLibDefault.NothingType
+            }
+        }
     }
 
     private fun typeOfInfixOperator(lhs: TypeInstance, op: String, rhs: TypeInstance): TypeInstance = when (op) {

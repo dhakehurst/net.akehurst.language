@@ -53,6 +53,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::navigationPart)
         super.register(this::ternaryConditionExpression)
         super.register(this::infixExpression)
+        super.register(this::prefixExpression)
         super.registerFor("object", this::object_)
         super.register(this::functionCall)
         super.register(this::constructorArguments)
@@ -162,7 +163,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun literalExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression =
         children[0] as Expression
 
-    // override literal = BOOLEAN | INTEGER | REAL | STRING ;
+    // override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;  (EP47: unsigned, '-' is a prefix operator)
     private fun literal(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): LiteralExpression = when (nodeInfo.alt.option.asIndex) {
         0 -> LiteralExpressionDefault(StdLibDefault.Boolean.qualifiedTypeName, (children[0] as String).toBoolean())
         1 -> LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, (children[0] as String).toLong())
@@ -232,6 +233,14 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
             }
         }
         return InfixExpressionDefault(expressions, operators)
+    }
+
+    // prefixExpression = PREFIX_OPERATOR expression ;
+    // leaf PREFIX_OPERATOR = 'not' | '-' ;
+    private fun prefixExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PrefixExpression {
+        val operator = children[0] as String
+        val expression = children[1] as Expression
+        return PrefixExpressionDefault(operator, expression)
     }
 
     // functionCall = IDENTIFIER '(' argumentList ')' ;

@@ -1435,7 +1435,7 @@ class test_Agl_processorFromStringSimple_parse {
         val pr = Agl.processorFromStringSimple(GrammarString(grammarStr))
 
         val expected = listOf(
-            parseError(InputLocation(position = 53, column = 24, line = 3, length = 1, sentenceIdentity = null), grammarStr, setOf("rangeUnBraced"), setOf("POSITIVE_INTEGER_GT_ZERO"))
+            parseError(InputLocation(position = 53, column = 24, line = 3, length = 1, sentenceIdentity = null), grammarStr, setOf("rangeUnBraced"), setOf("NATURAL_GT_ZERO"))
         )
 
         assertEquals(expected, pr.issues.errors, pr.issues.toString())

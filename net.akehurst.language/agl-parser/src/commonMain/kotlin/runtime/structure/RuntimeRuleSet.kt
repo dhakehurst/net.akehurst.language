@@ -109,11 +109,12 @@ class RuntimeRuleSet(
     val nonSkipRules: Array<RuntimeRule> by lazy { this.runtimeRules.filter { it.isSkip.not() }.toTypedArray() }
 
     // used if scanning (excluding skip)
+    // the canonical terminals if this rule set is in a family, as the parse runs over the canonical rules
     override val nonSkipTerminals: List<RuntimeRule> by lazy {
         this.runtimeRules.flatMap {
             when {
                 it.isEmbedded -> (it.rhs as RuntimeRuleRhsEmbedded).embeddedRuntimeRuleSet.nonSkipTerminals.toList()
-                it.isTerminal && it.isSkip.not() -> listOf(it)
+                it.isTerminal && it.isSkip.not() -> listOf(this.family?.toCanonical(it) ?: it)
                 else -> emptyList()
             }
         }
@@ -121,7 +122,9 @@ class RuntimeRuleSet(
 
     // used if scanning (including skip)
     override val terminals: List<RuntimeRule> by lazy {
-        this.terminalByTag.values.toList()
+        // the canonical terminals if this rule set is in a family, as the parse runs over the canonical rules
+        val fam = this.family
+        if (null == fam) this.terminalByTag.values.toList() else this.terminalByTag.values.map { fam.toCanonical(it) }
         //this.runtimeRules.flatMap {
         //    when {
         //        it.isEmbedded -> (it.rhs as RuntimeRuleRhsEmbedded).embeddedRuntimeRuleSet.terminals.toList()
@@ -190,9 +193,24 @@ class RuntimeRuleSet(
     /** must be called under AutomatonBuildLock */
     private fun createGoalStateSet(userGoalRuleName: String, automatonKind: AutomatonKind, forPreBuilt: Boolean): ParserStateSet {
         // all goal rules of this rule set share one automaton core (Lemma 'Locality of the automaton'), see [goalAutomatonCore]
-        val core = this.goalAutomatonCoreFor(automatonKind, forPreBuilt)
-        return ParserStateSet(nextStateSetNumber++, this, this.findRuntimeRule(userGoalRuleName), false, automatonKind, false, core)
+        // and rule sets of one family share the automaton cores of their canonical rule set (same Lemma)
+        val fam = this.family
+        val userGoalRule = this.findRuntimeRule(userGoalRuleName)
+        return when (fam) {
+            null -> ParserStateSet(nextStateSetNumber++, this, userGoalRule, false, automatonKind, false, this.goalAutomatonCoreFor(automatonKind, forPreBuilt))
+            else -> {
+                val core = fam.canonical.goalAutomatonCoreFor(automatonKind, forPreBuilt)
+                ParserStateSet(nextStateSetNumber++, this, userGoalRule, false, automatonKind, false, core, fam.toCanonical(userGoalRule))
+            }
+        }
     }
+
+    /**
+     * set when this rule set shares an automaton with other rule sets (see [RuntimeRuleSetFamily]);
+     * the parse then runs over the canonical rules and its trees are mapped back to the rules of this rule set
+     */
+    var family: RuntimeRuleSetFamilyMember? = null
+        internal set
     private val skipStateSet = mutableMapOf<RuntimeRule, ParserStateSet>()
 
     /**

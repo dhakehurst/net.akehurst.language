@@ -66,13 +66,18 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             import = 'import' possiblyQualifiedName ;
             definition = 'definition' IDENTIFIER ;
             possiblyQualifiedName = [IDENTIFIER / '.']+ ;
-            option = '#' IDENTIFIER (':' optionValue)? ;
+            // EP48: option names may contain '-' (e.g. #override-default-transform), identifiers may not
+            option = '#' OPTION_NAME (':' optionValue)? ;
             optionValue = IDENTIFIER | literal ;
             literal = BOOLEAN | INTEGER | REAL | STRING ;
-            leaf IDENTIFIER = "[a-zA-Z_][a-zA-Z_0-9-]*" ;
+            leaf IDENTIFIER = "[a-zA-Z_][a-zA-Z_0-9]*" ;
+            leaf OPTION_NAME = "[a-zA-Z_][a-zA-Z_0-9-]*" ;
             leaf BOOLEAN = "true|false" ;
             leaf INTEGER = "[-]?[0-9]+" ;
             leaf REAL = "[-]?[0-9]+[.][0-9]+" ;
+            leaf NATURAL = "[0-9]+" ;
+            leaf NATURAL_GT_ZERO = "[1-9][0-9]*" ;
+            leaf UNSIGNED_REAL = "[0-9]+[.][0-9]+" ;
             leaf STRING = "'([^'\\]+|\\.)*'" ;
           }
       """.trimIndent()
@@ -227,7 +232,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     concatenation("definition") { lit("definition"); ref("IDENTIFIER") }
                     separatedList("possiblyQualifiedName", 1, -1) { ref("IDENTIFIER"); lit(".") }
                     concatenation("option") {
-                        lit("#"); ref("IDENTIFIER"); opt { grp { lit(":"); ref("optionValue") } }
+                        lit("#"); ref("OPTION_NAME"); opt { grp { lit(":"); ref("optionValue") } }
                     }
                     choice("optionValue") {
                         ref("IDENTIFIER")
@@ -239,10 +244,16 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         ref("REAL")
                         ref("STRING")
                     }
-                    concatenation("IDENTIFIER", isLeaf = true) { pat("[a-zA-Z_][a-zA-Z_0-9-]*") } //TODO: do not end with '-'
+                    // EP48 (David 2026-12-07): no '-' in identifiers ('a-1' is 'a - 1' in expressions); option names may contain '-'
+                    concatenation("IDENTIFIER", isLeaf = true) { pat("[a-zA-Z_][a-zA-Z_0-9]*") }
+                    concatenation("OPTION_NAME", isLeaf = true) { pat("[a-zA-Z_][a-zA-Z_0-9-]*") }
                     concatenation("BOOLEAN", isLeaf = true) { pat("true|false") }
                     concatenation("INTEGER", isLeaf = true) { pat("[-]?[0-9]+") }
                     concatenation("REAL", isLeaf = true) { pat("[-]?[0-9]+[.][0-9]+") }
+                    // EP47 (David 2026-12-07): unsigned numbers, for languages where the sign is an operator (e.g. Expressions)
+                    concatenation("NATURAL", isLeaf = true) { pat("[0-9]+") }
+                    concatenation("NATURAL_GT_ZERO", isLeaf = true) { pat("[1-9][0-9]*") }
+                    concatenation("UNSIGNED_REAL", isLeaf = true) { pat("[0-9]+[.][0-9]+") }
                     concatenation("STRING", isLeaf = true) { pat("'([^'\\\\]+|\\\\.)*'") }
                 }
             }

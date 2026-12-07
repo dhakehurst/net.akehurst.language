@@ -99,7 +99,7 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
             itemList = '[' [expression / ',']* ']' ;
             hide = 'hide' ;
             decorate = 'decorate' propertyAssignmentBlock ;
-            depth = 'depth' POSITIVE_INTEGER ;
+            depth = 'depth' NATURAL ;
         }
     """.trimIndent()
 
@@ -186,7 +186,7 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
                     }
                     concatenation("hide") { lit("hide") }
                     concatenation("decorate") { lit("decorate"); ref("propertyAssignmentBlock") }
-                    concatenation("depth") { lit("depth"); ref("POSITIVE_INTEGER") }
+                    concatenation("depth") { lit("depth"); ref("NATURAL") }
                 }
             }
         }

@@ -9,77 +9,77 @@ grammar English {
     text = sentence* ;
 
     sentence
-        = simple-sentence
-        || compound-sentence
+        = simple_sentence
+        || compound_sentence
         ;
 
-    simple-sentence
-        = declarative-sentence
-        || interrogative-sentence
-        || imperative-sentence
-        || conditional-sentence
+    simple_sentence
+        = declarative_sentence
+        || interrogative_sentence
+        || imperative_sentence
+        || conditional_sentence
         ;
 
-    compound-sentence
-        = simple-sentence CONJUNCTION simple-sentence
-        || 'Either' declarative-sentence 'or' declarative-sentence
-        || 'Either' imperative-sentence 'or' imperative-sentence
+    compound_sentence
+        = simple_sentence CONJUNCTION simple_sentence
+        || 'Either' declarative_sentence 'or' declarative_sentence
+        || 'Either' imperative_sentence 'or' imperative_sentence
         ;
 
-    interrogative-sentence
-        = declarative-sentence '?'
+    interrogative_sentence
+        = declarative_sentence '?'
         || 'Who' predicate '?'
         || ('What' | 'Which') (ADVERB* adjective)? noun predicate '?'
         || ('What' | 'When' | 'Where' | 'Who' | 'To whom' | 'Why')?  ('do' |'does' |'don\'t' |'doesn\'t' |'did' |'didn\'t') subject predicate '?'
-        || 'Which'  noun-phrase? ('do' |'does' |'don\'t' |'doesn\'t' |'did' |'didn\'t') subject predicate '?'
+        || 'Which'  noun_phrase? ('do' |'does' |'don\'t' |'doesn\'t' |'did' |'didn\'t') subject predicate '?'
         || ('What' |'Which' |'When' |'Where' |'Who' |'To whom' | 'Why')? ('will' |'won\'t') subject predicate1 '?'
         || ('What' |'Which' |'When' |'Where' |'Who' |'To whom' | 'Why')? ('has' |'have' |'hasn\'t' |'haven\'t') subject predicate2 '?'
-        || ('What' |'Which' |'When' |'Where' |'Who' |'To whom' | 'Why')? ('are' |'is' |'was' |'were' |  'aren\'t' |'isn\'t' |'wasn\'t' |'weren\'t') subject (ADVERB* adjective | prepositional-phrase* | predicate3)? '?'
+        || ('What' |'Which' |'When' |'Where' |'Who' |'To whom' | 'Why')? ('are' |'is' |'was' |'were' |  'aren\'t' |'isn\'t' |'wasn\'t' |'weren\'t') subject (ADVERB* adjective | prepositional_phrase* | predicate3)? '?'
         ;
 
-    imperative-sentence =  imperative-predicate ;
-    imperative-predicate = imperative-verb complement ;
-    imperative-verb = VERB_INFINITIVE ;
+    imperative_sentence =  imperative_predicate ;
+    imperative_predicate = imperative_verb complement ;
+    imperative_verb = VERB_INFINITIVE ;
 
-    conditional-sentence
-        = dependent-clause ',' independent-clause
-        || independent-clause dependent-clause
+    conditional_sentence
+        = dependent_clause ',' independent_clause
+        || independent_clause dependent_clause
         ;
-    dependent-clause = ('if' | 'when') declarative-sentence ;
-    independent-clause
-        = declarative-sentence
-        || interrogative-sentence
+    dependent_clause = ('if' | 'when') declarative_sentence ;
+    independent_clause
+        = declarative_sentence
+        || interrogative_sentence
         ;
 
-    declarative-sentence = subject predicate ;
+    declarative_sentence = subject predicate ;
 
-    subject = simple-subject | compound-subject ;
+    subject = simple_subject | compound_subject ;
 
-    simple-subject = noun-phrase | NOMINATIVE_PERSONAL_PRONOUN ;
+    simple_subject = noun_phrase | NOMINATIVE_PERSONAL_PRONOUN ;
 
-    noun-phrase
+    noun_phrase
         = 'the' SPECIFIC_PROPER_NOUN
         || PROPER_NOUN
         || NON_PERSONAL_PRONOUN
-        || ARTICLE (ADVERB* compound-adjective)? compound-noun
-        || (ADVERB* compound-adjective)? COMMON_NOUN_PLURAL
-        || PROPER_NOUN_POSSESSIVE (ADVERB* compound-adjective)? compound-noun
-        || PERSONAL_PRONOUN_POSSESSIVE_ADJECTIVE (ADVERB* compound-adjective)? compound-noun
-        || ARTICLE COMMON_NOUN_POSSESSIVE  (ADVERB* compound-adjective)? compound-noun
+        || ARTICLE (ADVERB* compound_adjective)? compound_noun
+        || (ADVERB* compound_adjective)? COMMON_NOUN_PLURAL
+        || PROPER_NOUN_POSSESSIVE (ADVERB* compound_adjective)? compound_noun
+        || PERSONAL_PRONOUN_POSSESSIVE_ADJECTIVE (ADVERB* compound_adjective)? compound_noun
+        || ARTICLE COMMON_NOUN_POSSESSIVE  (ADVERB* compound_adjective)? compound_noun
         ;
 
-    compound-noun = noun prepositional-phrase* ;
-    prepositional-phrase = PREPOSITION object ;
+    compound_noun = noun prepositional_phrase* ;
+    prepositional_phrase = PREPOSITION object ;
 
-    compound-adjective = [adjective / ('and' | 'or') ]+ ;
+    compound_adjective = [adjective / ('and' | 'or') ]+ ;
 
-    compound-subject
-        = simple-subject ('and' | 'or') simple-subject
-        || 'Either' simple-subject 'or' simple-subject
-        || 'Neither' simple-subject 'nor' simple-subject
+    compound_subject
+        = simple_subject ('and' | 'or') simple_subject
+        || 'Either' simple_subject 'or' simple_subject
+        || 'Neither' simple_subject 'nor' simple_subject
         ;
 
-    predicate = (verb | verb-phrase) complement? ;
+    predicate = (verb | verb_phrase) complement? ;
 
     verb = VERB_1s_PRESENT
          || VERB_2s_PRESENT
@@ -99,23 +99,23 @@ grammar English {
     complement
         =  object? object     // indirect-object? object
         ||  ADVERB* adjective
-        ||  prepositional-phrase*
+        ||  prepositional_phrase*
         ||  'to' VERB_INFINITIVE object?
         ||  VERB_PRESENT_PARTICIPLE
         ;
 
     object =
-       simple-object | compound-object ;
+       simple_object | compound_object ;
 
 
-    simple-object
-        = noun-phrase
+    simple_object
+        = noun_phrase
         || OBJECTIVE_PERSONAL_PRONOUN
         ;
 
-    compound-object = simple-object ('and' | 'or') simple-object ;
+    compound_object = simple_object ('and' | 'or') simple_object ;
 
-    verbal-phrase
+    verbal_phrase
         = 'to' VERB_INFINITIVE complement?
         || VERB_PRESENT_PARTICIPLE complement?
         || VERB_PAST_PARTICIPLE complement?
@@ -135,7 +135,7 @@ grammar English {
     predicate3 = verb3 complement? ;
     verb3 = VERB_PRESENT_PARTICIPLE | VERB_PAST_PARTICIPLE ;
 
-    verb-phrase
+    verb_phrase
         = ('had' | 'have' | 'has') 'not'? VERB_PAST_PARTICIPLE
         || ('had' | 'have' | 'has') 'not'? 'been' (VERB_PAST_PARTICIPLE | VERB_PRESENT_PARTICIPLE)?
         || AUX_VERB 'not'? 'have' VERB_PAST_PARTICIPLE
@@ -159,10 +159,10 @@ grammar English {
         ;
 
     //TODO: need to enable some kind of function to get these words!
-    noun = noun-singular | noun-plural | noun-possessive ;
-    noun-singular = COMMON_NOUN | PROPER_NOUN ;
-    noun-plural = COMMON_NOUN_PLURAL | PROPER_NOUN_PLURAL ;
-    noun-possessive = COMMON_NOUN_POSSESSIVE | PROPER_NOUN_POSSESSIVE ;
+    noun = noun_singular | noun_plural | noun_possessive ;
+    noun_singular = COMMON_NOUN | PROPER_NOUN ;
+    noun_plural = COMMON_NOUN_PLURAL | PROPER_NOUN_PLURAL ;
+    noun_possessive = COMMON_NOUN_POSSESSIVE | PROPER_NOUN_POSSESSIVE ;
 
 
     //TODO: these should come from a dictionary not be listed here

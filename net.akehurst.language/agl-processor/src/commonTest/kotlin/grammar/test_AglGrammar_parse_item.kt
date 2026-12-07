@@ -366,7 +366,7 @@ class test_AglGrammar_parse_item {
             """
             multiplicity|3 { range {
               rangeUnBraced {
-                POSITIVE_INTEGER : '2'
+                NATURAL : '2'
                 §rangeUnBraced§opt1 { rangeMax { rangeMaxUnbounded { '+' } } }
               }
             } }
@@ -385,7 +385,7 @@ class test_AglGrammar_parse_item {
             multiplicity|3 { range {
               rangeBraced {
                 '{'
-                POSITIVE_INTEGER : '2'
+                NATURAL : '2'
                 §rangeBraced§opt1 { rangeMax { rangeMaxUnbounded { '+' } } }
                 '}'
               }
@@ -404,9 +404,9 @@ class test_AglGrammar_parse_item {
             """
             multiplicity|3 { range {
               rangeUnBraced {
-                POSITIVE_INTEGER : '2'
+                NATURAL : '2'
                 §rangeUnBraced§opt1 { rangeMax {
-                  rangeMaxBounded {'..' POSITIVE_INTEGER_GT_ZERO  : '5' }
+                  rangeMaxBounded {'..' NATURAL_GT_ZERO  : '5' }
                 } }
               }
             } }
@@ -425,9 +425,9 @@ class test_AglGrammar_parse_item {
             multiplicity|3 { range {
               rangeBraced {
                 '{'
-                POSITIVE_INTEGER : '2'
+                NATURAL : '2'
                 §rangeBraced§opt1 { rangeMax {
-                  rangeMaxBounded {'..' POSITIVE_INTEGER_GT_ZERO  : '5' }
+                  rangeMaxBounded {'..' NATURAL_GT_ZERO  : '5' }
                 } }
                 '}'
               }
@@ -1198,7 +1198,7 @@ grammar {
                 spine { nonTerminal { possiblyQualifiedName {
                   IDENTIFIER : 'x' WHITESPACE : ' '
                 } } }
-                §preferenceOption§opt1 { choiceNumber { POSITIVE_INTEGER : '2' WHITESPACE : ' ' } }
+                §preferenceOption§opt1 { choiceNumber { NATURAL : '2' WHITESPACE : ' ' } }
                 'on' WHITESPACE : ' '
                 terminalList {
                   simpleItem { terminal { LITERAL : '\'a\'' } }

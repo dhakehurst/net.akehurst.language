@@ -331,7 +331,7 @@ data class ScopeImportDefault(
     }
 
     private companion object {
-        val IDENTIFIER_REGEX = Regex("[a-zA-Z_][a-zA-Z_0-9-]*")
+        val IDENTIFIER_REGEX = Regex("[a-zA-Z_][a-zA-Z_0-9]*") // EP48: as Base IDENTIFIER
     }
 }
 
