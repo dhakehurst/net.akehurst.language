@@ -395,7 +395,7 @@ class AsmSimpleMapping(
             val declared = objType.allResolvedProperty[PropertyName(k)]
             val isReference = declared?.isReference ?: false
             val value = when {
-                isReference && v is AsmStructure -> v.semanticQualifiedPath?.joinToString(separator = ".")?.let { AsmReferenceSimple(it, v) } ?: v
+                isReference && v is AsmStructure -> v.semanticQualifiedPath?.let { AsmReferenceSimple(it, v) } ?: v
                 isReference -> referenceValueFor(v, declared?.typeInstance) ?: v
                 else -> v
             }
@@ -530,8 +530,8 @@ class AsmSimpleMapping(
         }
         val v2 = when {
             isRef && v is AsmStructure -> {
-                val refStr = v.semanticQualifiedPath?.joinToString(separator = ".")
-                refStr?.let { AsmReferenceSimple(refStr, v) } ?: error("Cannot create reference for ${v} it has no semanticQualifiedPath")
+                val path = v.semanticQualifiedPath
+                path?.let { AsmReferenceSimple(it, v) } ?: error("Cannot create reference for ${v} it has no semanticQualifiedPath")
             }
 
             else -> v

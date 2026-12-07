@@ -293,7 +293,7 @@ class ReferenceResolverSimple(
             }
             when {
                 referringValue is String -> {
-                    val qname = referringValue.split(".")
+                    val qname = listOf(referringValue)
                     handleCreateReference(scope, exprContext.scope, fromScopes, chain, self, elType, refExpr, qname)
                 }
 
@@ -303,7 +303,7 @@ class ReferenceResolverSimple(
                 }
                 // Deprecated
                 referringValue is AsmPrimitive -> {
-                    val qname = (referringValue.value as String).split(".")
+                    val qname = listOf(referringValue.value as String)
                     handleCreateReference(scope, exprContext.scope, fromScopes, chain, self, elType, refExpr, qname)
                 }
                 // Deprecated

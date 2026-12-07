@@ -131,5 +131,9 @@ class test_ReferenceResolverSimple_scopes {
     )
 
     @Test
-    fun string_qualified_name__relative() = test("package P { package R { def A } package Q { use x : R.A } }")
+    // issue #63: a name written as one String is not split on '.', so 'R.A' is one name, not A in R
+    fun string_name_containing_dot__is_one_name() = test(
+        "package P { package R { def A } package Q { use x : R.A } }",
+        listOf("Reference 'R.A' not resolved, to type(s) [Def] in scope '/P/Q'")
+    )
 }

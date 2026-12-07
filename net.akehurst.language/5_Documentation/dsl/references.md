@@ -73,9 +73,9 @@ Open point (RV8): `when` is written differently in the references DSL (`... when
 in expressions (`when { c -> e  else -> e }`) and in m2m (`when { }`). Whether to make these consistent is still to be decided.
 
 The value of the referring navigation is the name that is looked up.
-A String value is split on '.' into the parts of a qualified name (`a.b.c` is `c` in `b` in `a`).
-A List of Strings is used as the parts as it is (no split), so a language whose names may contain '.'
-can use a List property, or end the navigation with method calls that give a List.
+A String value is one name: it is never split on '.', so names may contain '.' (issue #63).
+A qualified name is given as a List of Strings, the parts as they are (e.g. a grammar rule `qname = [ID / '::']+ ;`),
+or by ending the navigation with method calls that give a List.
 A referring property that is not set (e.g. an optional reference that the sentence does not give) has nothing to resolve and gives no error (see `test_ReferenceResolverSimple_unsetReference`).
 
 Types derived from a grammar have `String` (or `List<String>`) properties for the names in a sentence.

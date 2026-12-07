@@ -126,9 +126,10 @@ class test_ReferenceValueProperties {
     }
 
     @Test
-    fun reference_string__split_on_dot() {
+    fun reference_string__not_split_on_dot() {
+        // issue #63: a name written as one String is one name, also when it contains '.'
         val ref = AsmReferenceSimple("P.A", null)
-        assertEquals(listOf("P", "A"), ref.reference)
+        assertEquals(listOf("P.A"), ref.reference)
         assertEquals("P.A", ref.referenceString)
         assertEquals("P.A", ref.written)
         assertNull(ref.value)
