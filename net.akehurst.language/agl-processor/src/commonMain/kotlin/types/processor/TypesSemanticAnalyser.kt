@@ -141,6 +141,26 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         }
 
         /**
+         * Each import of a namespace of [definition] must name a namespace of [complete], the types domain once std,
+         * the grammar namespaces and the types created by the transform are added (e.g. by '#create-missing-types').
+         * The [locationMap] is that of the types definition.
+         */
+        fun checkImportsFound(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.import.forEach { imp ->
+                    if (null == complete.findNamespaceOrNull(imp.asQualifiedName)) {
+                        issues.error(
+                            locationMap?.get(ns),
+                            "Import '${imp.value}' in namespace '${ns.qualifiedName.value}' is not found: there is no such namespace in the types definition, the grammar or the transform"
+                        )
+                    }
+                }
+            }
+            return issues
+        }
+
+        /**
          * Each type named in [refs] (and in its type arguments) must be found in [complete], the types domain once std,
          * the grammar namespaces and the types created from the grammar are added; looked up as documented in types.md:
          * own types, imports, then the other namespaces of the domain (std last).
