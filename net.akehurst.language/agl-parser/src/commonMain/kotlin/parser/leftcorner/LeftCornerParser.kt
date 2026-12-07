@@ -343,13 +343,20 @@ class LeftCornerParser(
         return RuntimeParserAgl(sentence, false, stateSet, skipStateSet, cacheSkip, goalRule, scanner, issues).also { it.parseInterrupt = interrupt }
     }
 
+    private val expectedTerminalOrder: Comparator<Rule> = compareBy<Rule>(
+        { if ((it as? RuntimeRule)?.ruleSetNumber == runtimeRuleSet.number) 0 else 1 },
+        { (it as? RuntimeRule)?.number ?: Int.MAX_VALUE }, // order of first appearance in the converted grammar
+        { it.tag }
+    )
+
     private fun addParseIssue(
         sentence: Sentence,
         lastLocation: InputLocation,
         nextExpected: List<RuntimeSpine>,
         issues: IssueHolder
     ) {
-        val expectedTerminals = nextExpected.flatMap { it.expectedNextTerminals }.toSet()
+        // a fixed order (as in ParseRecovery): the order of a lookahead set depends on which build created it first
+        val expectedTerminals = nextExpected.flatMap { it.expectedNextTerminals }.toSet().sortedWith(expectedTerminalOrder)
         val expected = expectedTerminals.map { it.tag }.toSet()
         val errorPos = lastLocation.position + lastLocation.length
         val errorLength = 1 //TODO: determine a better length
