@@ -184,6 +184,36 @@ class test_AutomatonSharingBetweenGrammars {
     }
 
     @Test
+    fun error_in_an_embedded_grammar_that_shares_rules_with_the_embedding_grammar() {
+        // E and the embedding grammar O have equal rules (one family); the error inside the embedded S is reported
+        // on the spine of O (rule T, which E does not have) with the expected terminals of E
+        val grammars = """
+            namespace test
+            grammar E {
+                skip leaf WS = "\s+" ;
+                S = Primary+ ;
+                Primary = NUM | '(' S ')' ;
+                leaf NUM = "[0-9]+" ;
+            }
+            grammar O {
+                skip leaf WS = "\s+" ;
+                T = 'h' E::S ';' S ;
+                S = Primary+ ;
+                Primary = NUM | '(' S ')' ;
+                leaf NUM = "[0-9]+" ;
+            }
+        """.trimIndent()
+        val res = Agl.processorFromStringSimple(GrammarString(grammars))
+        val p = res.processor ?: error(res.issues.toString())
+        assertNotNull(ruleSet(p, "E").family)
+        assertSame(ruleSet(p, "E").family!!.canonical, ruleSet(p, "O").family!!.canonical)
+        val pr = p.parse("h 1 ( ; 2", Agl.parseOptions { goalRuleName("T") })
+        assertTrue(pr.issues.errors.isNotEmpty(), pr.issues.toString())
+        val exp = (pr.issues.errors.first().data as Set<*>).map { it.toString() }
+        assertEquals(setOf("NUM", "'('"), exp.toSet())
+    }
+
+    @Test
     fun expectedAt_spines_have_the_rules_of_the_grammar_parsed() {
         val p = processor()
         val canonical = ruleSet(p, "G1").family!!.canonical

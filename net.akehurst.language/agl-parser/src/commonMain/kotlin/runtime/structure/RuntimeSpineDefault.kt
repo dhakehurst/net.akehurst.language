@@ -84,13 +84,18 @@ internal class RuntimeSpineEndOfText(
  */
 internal class RuntimeSpineOwn(
     val spine: RuntimeSpine,
-    private val family: RuntimeRuleSetFamilyMember
+    /** family of the rule set whose rules are the [elements] (null: not shared) */
+    private val family: RuntimeRuleSetFamilyMember?,
+    /** family of the rule set whose terminals are expected; differs from [family] for an embedded failure reported on the embedding spine */
+    private val terminalsFamily: RuntimeRuleSetFamilyMember? = family
 ) : RuntimeSpine {
     override val usedPosition: Int get() = spine.usedPosition
     override val nextChildNumber: Int get() = spine.nextChildNumber
-    override val expectedNextTerminals: Set<RuntimeRule> by lazy { spine.expectedNextTerminals.map { family.toOwnOrSelf(it as RuntimeRule) }.toSet() }
+    override val expectedNextTerminals: Set<RuntimeRule> by lazy {
+        spine.expectedNextTerminals.map { terminalsFamily?.toOwnOrSelf(it as RuntimeRule) ?: it as RuntimeRule }.toSet()
+    }
     override val elements: List<RulePositionRuntime> by lazy {
-        spine.elements.map { rp -> RulePositionRuntime(family.toOwn(rp.rule as RuntimeRule), rp.option, rp.position) }
+        spine.elements.map { rp -> RulePositionRuntime(family?.toOwn(rp.rule as RuntimeRule) ?: rp.rule as RuntimeRule, rp.option, rp.position) }
     }
 
     override fun hashCode(): Int = spine.hashCode()

@@ -302,7 +302,7 @@ class LeftCornerParser(
                         val embeddedRuleSet = (v.transition.target.runtimeRules.first().rhs as RuntimeRuleRhsEmbedded).embeddedRuntimeRuleSet
                         v.embededFailedParseReasons
                             .groupBy { Pair(it.failedAtPosition, it.skipFailure) }
-                            .map { (key, reasons) -> Triple(key.first, key.second, ownSpine(v.spineFor(reasons), embeddedRuleSet)) }
+                            .map { (key, reasons) -> Triple(key.first, key.second, ownSpine(v.spineFor(reasons), this.runtimeRuleSet, embeddedRuleSet)) }
                     }
 
                     else -> listOf(Triple(v.failedAtPosition, v.skipFailure, ownSpine(v.spine, this.runtimeRuleSet)))
@@ -588,10 +588,13 @@ class LeftCornerParser(
         }
     }
 
-    /** a spine of a parse of [ruleSet] over shared (canonical) rules is given with the rule set's own rules (SX3) */
-    private fun ownSpine(spine: RuntimeSpine, ruleSet: RuntimeRuleSet): RuntimeSpine = when (val fam = ruleSet.family) {
-        null -> spine
-        else -> RuntimeSpineOwn(spine, fam)
+    /**
+     * a spine of a parse of [ruleSet] over shared (canonical) rules is given with the rule set's own rules (SX3);
+     * an embedded failure reported on the embedding spine has the expected terminals of the embedded rule set [terminalsRuleSet]
+     */
+    private fun ownSpine(spine: RuntimeSpine, ruleSet: RuntimeRuleSet, terminalsRuleSet: RuntimeRuleSet = ruleSet): RuntimeSpine = when {
+        null == ruleSet.family && null == terminalsRuleSet.family -> spine
+        else -> RuntimeSpineOwn(spine, ruleSet.family, terminalsRuleSet.family)
     }
 
     override fun expectedTerminalsAt(sentenceText: String, position: Int, options: ParseOptions): Set<Rule> {
