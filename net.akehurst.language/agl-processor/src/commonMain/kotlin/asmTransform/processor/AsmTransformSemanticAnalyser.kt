@@ -508,6 +508,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         return when {
             null == existing -> null
             grmDecl is DataType && existing !is DataType -> existing
+            grmDecl is UnionType && existing !is UnionType -> existing // e.g. a data type provided with the name of a choice rule default union
             else -> null
         }
     }
