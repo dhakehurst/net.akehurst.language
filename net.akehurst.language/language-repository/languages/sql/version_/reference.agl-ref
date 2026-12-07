@@ -1,7 +1,7 @@
 namespace net.akehurst.language.example.SQL
-    identify TableDefinition by table_id
+    identify TableDefinition by tableId
     scope TableDefinition {
-        identify ColumnDefinition by column_id
+        identify ColumnDefinition by columnId
     }
     references {
         in Select {
