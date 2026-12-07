@@ -4,6 +4,7 @@ import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
+import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
@@ -22,7 +23,12 @@ class ExpressionTypeResolver(
     val contextNamespace: TypesNamespace,
     val issues: IssueHolder,
     val strict: Boolean = false,
-    val specialValueTypes: Map<String, TypeInstance> = emptyMap()
+    val specialValueTypes: Map<String, TypeInstance> = emptyMap(),
+    /**
+     * EP44: the property assignments of 'T() { p := e }' are checked against the properties of T.
+     * false where the assignments are checked otherwise, e.g. asm-transform rules (whose '#create-missing-types' creates the properties)
+     */
+    val checkCreatedObjectProperties: Boolean = true
 ) {
 
     /** types of the variables of the enclosing statement blocks, innermost last */
@@ -66,6 +72,7 @@ class ExpressionTypeResolver(
         is WhenExpression -> this.typeOfWhenExpressionFor(self)
         is TernaryConditionExpression -> this.typeOfTernaryConditionFor(self)
         is InfixExpression -> this.typeOfInfixExpressionFor(self)
+        is PrefixExpression -> this.typeOfPrefixExpressionFor(self)
         is CastExpression -> this.typeOfCastExpressionFor(self)
         is TypeTestExpression -> {
             if (strict) this.expression.typeOfExpressionFor(self) // for its issues
@@ -337,6 +344,24 @@ class ExpressionTypeResolver(
         return result
     }
 
+    /**
+     * EP46: 'not' needs a Boolean and gives a Boolean, '-' needs an Integer or Real and gives the same type.
+     * An absent operand ($nothing) is allowed (EP4/EP7), any other operand type is an ERROR.
+     */
+    fun PrefixExpression.typeOfPrefixExpressionFor(self: TypeInstance): TypeInstance {
+        val t = this.expression.typeOfExpressionFor(self)
+        fun isA(st: TypeInstance) = t.conformsTo(st.nullable())
+        return when {
+            t == StdLibDefault.NothingType -> if (PrefixExpressionDefault.NOT == this.operator) StdLibDefault.Boolean else StdLibDefault.NothingType
+            PrefixExpressionDefault.NOT == this.operator && isA(StdLibDefault.Boolean) -> StdLibDefault.Boolean
+            PrefixExpressionDefault.MINUS == this.operator && (isA(StdLibDefault.Integer) || isA(StdLibDefault.Real)) -> t
+            else -> {
+                issues.error(_location, "'${this.operator}' not supported for type '${t.signature(contextNamespace, 0)}'")
+                StdLibDefault.NothingType
+            }
+        }
+    }
+
     private fun typeOfInfixOperator(lhs: TypeInstance, op: String, rhs: TypeInstance): TypeInstance = when (op) {
         "==", "!=", "<", "<=", ">", ">=", "and", "or", "xor" -> StdLibDefault.Boolean
         // EP6: an Integer is promoted to Real
@@ -349,8 +374,39 @@ class ExpressionTypeResolver(
         else -> error("Unsupported Operator '$op'")
     }
 
-    fun CreateObjectExpression.typeOfCreateObjectExpressionFor(self: TypeInstance): TypeInstance =
-        typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)?.type() ?: StdLibDefault.NothingType
+    fun CreateObjectExpression.typeOfCreateObjectExpressionFor(self: TypeInstance): TypeInstance {
+        val created = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)?.type() ?: StdLibDefault.NothingType
+        if (checkCreatedObjectProperties && created != StdLibDefault.NothingType) {
+            // EP44 (David 2026-12-07): each 'p := e' must set a property of the created type, and e must conform to its type (no implied cast, as EP41);
+            // the value is evaluated where the object is created, so 'e' is typed on 'self'
+            for (ass in this.propertyAssignments) {
+                val name = ass.variable.name
+                val rhsType = ass.rhs.typeOfExpressionFor(self)
+                val pd = created.allResolvedProperty[PropertyName(name)]
+                when {
+                    null == pd -> issues.error(_location, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
+                    conformsToPropertyType(rhsType, pd).not() -> issues.error(
+                        _location,
+                        "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow"
+                    )
+                }
+            }
+        }
+        return created
+    }
+
+    /**
+     * the value type conforms to the property type; for a 'ref' property also a written name (String or List<String>, EP27)
+     * or a reference ('&', the std Reference type)
+     */
+    private fun conformsToPropertyType(valueType: TypeInstance, pd: net.akehurst.language.types.api.PropertyDeclarationResolved): Boolean = when {
+        valueType.conformsTo(pd.typeInstance) -> true
+        pd.isReference.not() -> false
+        valueType.conformsTo(StdLibDefault.String.nullable()) -> true
+        valueType.resolvedDefinitionOrNull == StdLibDefault.List && valueType.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true -> true
+        valueType.resolvedDefinitionOrNull == StdLibDefault.Reference -> true
+        else -> false
+    }
 
     fun CreateTupleExpression.typeOfCreateTupleExpressionFor(self: TypeInstance): TypeInstance {
         val args = this.propertyAssignments.map {

@@ -306,7 +306,7 @@ internal class AglGrammarSyntaxAnalyser(
     private fun range(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<Int, Int> =
         children[0] as Pair<Int, Int>
 
-    //rangeUnBraced = POSITIVE_INTEGER rangeMaxOpt ;
+    //rangeUnBraced = NATURAL rangeMaxOpt ;
     private fun rangeUnBraced(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<Int, Int> {
         val min = (children[0] as String).toInt()
         val max = if (children[1] == null) {
@@ -317,7 +317,7 @@ internal class AglGrammarSyntaxAnalyser(
         return Pair(min, max)
     }
 
-    //rangeBraced = '{' POSITIVE_INTEGER rangeMaxOpt '}' ;
+    //rangeBraced = '{' NATURAL rangeMaxOpt '}' ;
     private fun rangeBraced(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<Int, Int> {
         val min = (children[1] as String).toInt()
         val max = if (null == children[2]) {
@@ -340,7 +340,7 @@ internal class AglGrammarSyntaxAnalyser(
     //rangeMaxUnbounded = '+' ;
     private fun rangeMaxUnbounded(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Int = -1
 
-    //rangeMaxBounded = '..' POSITIVE_INTEGER ;
+    //rangeMaxBounded = '..' NATURAL ;
     private fun rangeMaxBounded(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Int =
         (children[1] as String).toInt()
 
@@ -477,7 +477,7 @@ internal class AglGrammarSyntaxAnalyser(
         return { grm -> SpineDefault(parts.map { it.invoke(grm) }) }
     }
 
-    // choiceNumber = POSITIVE_INTEGER | CHOICE_INDICATOR ;
+    // choiceNumber = NATURAL | CHOICE_INDICATOR ;
     private fun choiceNumber(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<ChoiceIndicator, Int> {
         return when (target.alt.option.asIndex) {
             0 -> Pair(ChoiceIndicator.NUMBER, (children[0] as String).toInt())

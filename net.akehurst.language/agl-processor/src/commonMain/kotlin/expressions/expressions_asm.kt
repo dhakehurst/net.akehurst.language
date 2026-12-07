@@ -505,6 +505,30 @@ class CastExpressionDefault(
     override fun toString(): String = "$expression $op $targetType"
 }
 
+class PrefixExpressionDefault(
+    override val operator: String,
+    override val expression: Expression
+) : PrefixExpression {
+    companion object {
+        const val NOT = "not"
+        const val MINUS = "-"
+    }
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val e = expression.asString(indent, imports)
+        return when {
+            NOT == operator -> "$operator $e"
+            expression is PrefixExpression -> "$operator $e" // '- -a', not '--a'
+            else -> "$operator$e"
+        }
+    }
+
+    override fun toString(): String = when {
+        NOT == operator || expression is PrefixExpression -> "$operator $expression"
+        else -> "$operator$expression"
+    }
+}
+
 class TypeTestExpressionDefault(
     override val expression: Expression,
     override val targetType: TypeReference
@@ -575,6 +599,7 @@ object ExpressionExt {
             is FunctionCall -> this.arguments.flatMap { it.freeVariables }
             is GroupExpression -> this.expression.freeVariables
             is InfixExpression -> this.expressions.flatMap { it.freeVariables }
+            is PrefixExpression -> this.expression.freeVariables
             is LambdaExpression -> this.expression.freeVariables - this.variables
             is LiteralExpression -> emptyList()
             is NavigationExpression -> this.start.freeVariables + this.parts.flatMap { part ->

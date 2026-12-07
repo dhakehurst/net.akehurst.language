@@ -64,7 +64,9 @@ internal data class AlternativesInfo(
 }
 
 internal class TreeDataWalkerDepthFirst<CN : SpptDataNode>(
-    private val treeData: TreeData
+    private val treeData: TreeData,
+    /** the path of the root of the tree: empty for a whole tree, the path of the embedding node for an embedded tree */
+    private val rootPath: ParsePath = ParsePath(emptyList())
 ) {
 
     companion object {
@@ -85,7 +87,7 @@ internal class TreeDataWalkerDepthFirst<CN : SpptDataNode>(
             userRoot.rule.isTerminal -> {
                 val urchildOfTotal = ChildInfo(0, 0, 1)
                 val altOfTotal = AltInfo(RulePosition.OPTION_NONE, 0, 1)
-                stack.push(StackInfo(false, ParsePath(emptyList()), userRoot, parentAlt, altOfTotal, urchildOfTotal, emptyMap(), -1))
+                stack.push(StackInfo(false, rootPath, userRoot, parentAlt, altOfTotal, urchildOfTotal, emptyMap(), -1))
             }
 
             else -> {
@@ -102,7 +104,7 @@ internal class TreeDataWalkerDepthFirst<CN : SpptDataNode>(
                     val urnumSkipChildren = numSkipChildren(treeData.initialSkip) +
                             children.filter { it.rule.isTerminal }
                                 .fold(0) { acc, it -> treeData.skipDataAfter(it)?.let { acc + numSkipChildren(it) } ?: acc }
-                    val stackData = StackInfo(true, ParsePath(emptyList()), userRoot, parentAlt, altOfTotal, urchildOfTotal, numChildrenAlternatives, urnumSkipChildren)
+                    val stackData = StackInfo(true, rootPath, userRoot, parentAlt, altOfTotal, urchildOfTotal, numChildrenAlternatives, urnumSkipChildren)
                     altInfo.alternatives.add(Pair(stackData, children))
                 }
             }
@@ -251,10 +253,12 @@ internal class TreeDataWalkerDepthFirst<CN : SpptDataNode>(
             val ed = treeData.embeddedFor(nodeInfo.node) ?: error("Cannot find embedded TreeData for '${nodeInfo.node}'")
             val numChildrenAlternatives = mapOf(RulePosition.OPTION_NONE to 1) //FIXME: should recalc this from embedded data
             val numSkipChildren = treeData.skipDataAfter(nodeInfo.node)?.let { numSkipChildren(it) } ?: 0
-            val embPath = nodeInfo.path //FIXME: is this correct ?
+            val embPath = nodeInfo.path
             val stackData = StackInfo(true, embPath, nodeInfo.node, nodeInfo.parentAlt, nodeInfo.alt, nodeInfo.child, numChildrenAlternatives, numSkipChildren)
             callback.beginEmbedded(stackData)
-            ed.traverseTreeDepthFirst(callback, skipDataAsTree)
+            // the paths of the embedded tree continue the path of the embedding node, so they are unique in the whole tree
+            // (e.g. the identity of an ASM element is made from its path)
+            TreeDataWalkerDepthFirst<SpptDataNode>(ed, embPath).traverse(callback, skipDataAsTree)
             this.traverseSkipData(callback, skipDataAsTree, treeData.skipDataAfter(nodeInfo.node))
             callback.endEmbedded(stackData)
         } else {

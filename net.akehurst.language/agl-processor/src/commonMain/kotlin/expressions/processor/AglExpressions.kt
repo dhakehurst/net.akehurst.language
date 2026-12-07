@@ -71,6 +71,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
               | navigationExpression
               | ternaryConditionExpression
               | infixExpression
+              | prefixExpression
               | tuple
               | object
               | with
@@ -105,6 +106,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
               | '==' | '!=' | '<=' | '>=' | '<' | '>'  // comparison
               | '/' | '*' | '%' | '+' | '-' // arithmetic
               ;
+            
+            // EP46 (David 2026-12-07): prefix operators, they bind tighter than as/is/infix/ternary, looser than navigation
+            prefixExpression = PREFIX_OPERATOR expression ;
+            leaf PREFIX_OPERATOR = 'not' | '-' ;
             
             functionCall = IDENTIFIER '(' argumentList ')' ;
             object = possiblyQualifiedName constructorArguments propertyAssignmentBlock ;
@@ -145,15 +150,16 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             typeReference = possiblyQualifiedName typeArgumentList? '?'?;
             typeArgumentList = '<' [ typeReference / ',']+ '>' ;
             
-            override literal = BOOLEAN | INTEGER | REAL | STRING ;
+            // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
+            override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;
         
             leaf SPECIAL = '$' IDENTIFIER ;
-            leaf POSITIVE_INTEGER = "[0-9]+" ;
             
-            // later lines win: the ternary binds loosest, then the infix operators
+            // later lines win: the ternary binds loosest, then the infix operators, then the prefix operators
             preference expression {
               ternaryConditionExpression on '?' right
               infixExpression ITEM on INFIX_OPERATOR right
+              prefixExpression on INFIX_OPERATOR, CAST_OPERATOR, 'is', '?' left
             }
           }
       """.trimIndent()
@@ -203,6 +209,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             
           }
           interface OnExpression : Expression {
+            cmp val str expression:Expression
+          }
+          interface PrefixExpression : Expression {
             cmp val str expression:Expression
           }
           interface PropertyCall : NavigationPart {
@@ -296,6 +305,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp val str expression: Expression
             ref var str propertyAssignments: List<AssignmentStatement>
           }
+          data PrefixExpressionDefault : PrefixExpression {
+            constructor(operator: String, expression: Expression)
+            ref val str operator: String
+            cmp val str expression: Expression
+          }
           data PropertyCallDefault : PropertyCall {
             constructor(propertyName: String)
             ref val str propertyName: String
@@ -374,6 +388,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             interface InfixExpression {
                 cmp expressions
             }
+            interface PrefixExpression {
+                cmp expression
+            }
         """.trimIndent()
 
     override val asmTransformString: String = """
@@ -439,6 +456,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         ref("navigationExpression")
                         ref("ternaryConditionExpression")
                         ref("infixExpression")
+                        ref("prefixExpression")
                         ref("tuple")
                         ref("object")
                         ref("with")
@@ -480,6 +498,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("=="); lit("!="); lit("<="); lit(">="); lit("<"); lit(">");
                         // arithmetic
                         lit("/"); lit("*"); lit("%"); lit("+"); lit("-");
+                    }
+                    // EP46 (David 2026-12-07): prefixExpression = PREFIX_OPERATOR expression ;
+                    concatenation("prefixExpression") { ref("PREFIX_OPERATOR"); ref("expression") }
+                    choice("PREFIX_OPERATOR", isLeaf = true) {
+                        lit("not"); lit("-")
                     }
                     concatenation("functionCall") {
                         ref("IDENTIFIER"); lit("("); ref("argumentList"); lit(")")
@@ -559,20 +582,22 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("<"); spLst(1, -1) { ref("typeReference"); lit(",") }; lit(">")
                     }
 
+                    // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator
                     choice("literal", OverrideKind.REPLACE) {
                         ref("BOOLEAN")
-                        ref("INTEGER")
-                        ref("REAL")
+                        ref("NATURAL")
+                        ref("UNSIGNED_REAL")
                         ref("STRING")
                     }
                     concatenation("SPECIAL", isLeaf = true) { lit("$"); ref("IDENTIFIER") }
-                    concatenation("POSITIVE_INTEGER", isLeaf = true) { pat("[0-9]+") } //TODO: move this into Base
 
                     // later lines win (formal proof Def 55): the ternary binds loosest: 'a > b ? c : d' is '(a > b) ? c : d', 'a ? b : c + d' is 'a ? b : (c + d)'
                     // (no lines for '->' are needed: with longest match '-' is never the token where '->' is, so an infix expression cannot continue there)
                     preference("expression") {
                         optionRight(listOf("ternaryConditionExpression"), ChoiceIndicator.NONE, -1, listOf("?"))
                         option(Associativity.RIGHT, listOf("infixExpression"), ChoiceIndicator.ITEM, -1) { ref("INFIX_OPERATOR") }
+                        // prefix operators bind tighter than infix/as/is/ternary: '-a + b' is '(-a) + b', 'not a as T' is '(not a) as T'
+                        option(Associativity.LEFT, listOf("prefixExpression"), ChoiceIndicator.NONE, -1) { ref("INFIX_OPERATOR"); ref("CAST_OPERATOR"); lit("is"); lit("?") }
                     }
                 }
             }
@@ -609,6 +634,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                 }
                 interface_("RootExpression") {
                     supertype("Expression")
+                }
+                interface_("PrefixExpression") {
+                    supertype("Expression")
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                 }
                 interface_("PropertyCall") {
                     supertype("NavigationPart")
@@ -742,6 +771,15 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "name", "String")
                     }
                     propertyOf(setOf(VAL, REF, STR), "name", "String", false)
+                }
+                data("PrefixExpressionDefault") {
+                    supertype("PrefixExpression")
+                    constructor_ {
+                        parameter(setOf(), "operator", "String")
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "operator", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                 }
                 data("PropertyCallDefault") {
                     supertype("PropertyCall")
