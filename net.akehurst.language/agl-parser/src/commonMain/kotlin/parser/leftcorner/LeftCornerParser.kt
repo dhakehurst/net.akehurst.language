@@ -295,13 +295,17 @@ class LeftCornerParser(
             // but in the context of the outer (embedding) rule, i.e. using the spine of the embedding head
             // (which also removes outer skip terminals that are not terminals of the embedded grammar)
             // Triple(position, isSkipFailure, spine)
-            val failures: List<Triple<Int, Boolean, RuntimeSpineDefault>> = map1.values.flatten().flatMap { v ->
+            // spines with the own rules of the rule set parsed (an embedded failure: the embedded rule set), as without sharing (SX3)
+            val failures: List<Triple<Int, Boolean, RuntimeSpine>> = map1.values.flatten().flatMap { v ->
                 when {
-                    v is FailedParseReasonEmbedded && v.embededFailedParseReasons.isNotEmpty() -> v.embededFailedParseReasons
-                        .groupBy { Pair(it.failedAtPosition, it.skipFailure) }
-                        .map { (key, reasons) -> Triple(key.first, key.second, v.spineFor(reasons)) }
+                    v is FailedParseReasonEmbedded && v.embededFailedParseReasons.isNotEmpty() -> {
+                        val embeddedRuleSet = (v.transition.target.runtimeRules.first().rhs as RuntimeRuleRhsEmbedded).embeddedRuntimeRuleSet
+                        v.embededFailedParseReasons
+                            .groupBy { Pair(it.failedAtPosition, it.skipFailure) }
+                            .map { (key, reasons) -> Triple(key.first, key.second, ownSpine(v.spineFor(reasons), embeddedRuleSet)) }
+                    }
 
-                    else -> listOf(Triple(v.failedAtPosition, v.skipFailure, v.spine))
+                    else -> listOf(Triple(v.failedAtPosition, v.skipFailure, ownSpine(v.spine, this.runtimeRuleSet)))
                 }
             }
             val map2 = failures.groupBy { it.first }

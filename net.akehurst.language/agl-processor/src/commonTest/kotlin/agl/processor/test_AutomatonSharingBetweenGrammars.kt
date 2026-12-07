@@ -149,6 +149,41 @@ class test_AutomatonSharingBetweenGrammars {
     }
 
     @Test
+    fun expected_terminals_are_ordered_by_the_rules_of_the_grammar_parsed() {
+        // H2 has the same rules as H1, but numbered in another order (leaves declared first);
+        // the expected terminals of a parse error are in the order of H2's own rules, as without sharing
+        val grammars = """
+            namespace test
+            grammar H1 {
+                skip leaf WS = "\s+" ;
+                S = Primary+ ;
+                Primary = NUM | '(' S ')' | ID ;
+                leaf NUM = "[0-9]+" ;
+                leaf ID = "[a-z]+" ;
+            }
+            grammar H2 {
+                leaf ID = "[a-z]+" ;
+                leaf NUM = "[0-9]+" ;
+                skip leaf WS = "\s+" ;
+                S = Primary+ ;
+                Primary = NUM | '(' S ')' | ID ;
+            }
+            grammar Top {
+                skip leaf WS = "\s+" ;
+                T = 'h1' H1::S ';' 'h2' H2::S ';' ;
+            }
+        """.trimIndent()
+        val res = Agl.processorFromStringSimple(GrammarString(grammars))
+        val p = res.processor ?: error(res.issues.toString())
+        val h2 = ruleSet(p, "H2")
+        assertNotNull(h2.family)
+        val pr = p.parse("h1 1 (a) ; h2 2 ( ;")
+        assertTrue(pr.issues.errors.isNotEmpty())
+        val exp = (pr.issues.errors.first().data as Set<*>).map { it.toString() }
+        assertEquals(exp.sortedBy { tag -> h2.runtimeRules.first { it.tag == tag }.number }, exp)
+    }
+
+    @Test
     fun expectedAt_spines_have_the_rules_of_the_grammar_parsed() {
         val p = processor()
         val canonical = ruleSet(p, "G1").family!!.canonical
