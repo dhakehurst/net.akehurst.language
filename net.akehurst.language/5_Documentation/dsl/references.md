@@ -79,6 +79,7 @@ can use a List property, or end the navigation with method calls that give a Lis
 A referring property that is not set (e.g. an optional reference that the sentence does not give) has nothing to resolve and gives no error (see `test_ReferenceResolverSimple_unsetReference`).
 
 Types derived from a grammar have `String` (or `List<String>`) properties for the names in a sentence.
+Properties of types created by `#create-missing-types` in an asm-transform are inferred too and count as derived (EP43).
 Each such property that a `property ... refers-to T` line refers to becomes a `ref` property of type `T` (a union of the types for `A | B`), see [expressions](expressions.md#references).
 In the `property <navigation> refers-to` line itself the navigation is read on the name as written (it says how the name becomes a reference, e.g. `property name.removeSurrounding('\'')`);
 everywhere else (`identify`, `from`, `when`, the scope imports) the property is the referred element, and the name as written is `&p.reference`,

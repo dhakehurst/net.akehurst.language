@@ -53,6 +53,7 @@ import net.akehurst.language.expressions.asm.CreateObjectExpressionDefault
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.grammar.api.GrammarDomain
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
+import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.grammarTypemodel.asm.GrammarTypesNamespaceSimple
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -690,6 +691,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         else -> ti.qualifiedTypeName.value
     } + if (ti.isNullable) "?" else ""
 
+    /** String or List<String>: the type of a name as written, which assigned to a 'ref' property gives an unresolved reference (EP27) */
+    private fun isWrittenNameType(t: TypeInstance): Boolean = t.conformsTo(StdLibDefault.String.nullable())
+            || (t.resolvedDefinitionOrNull == StdLibDefault.List && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true)
+
     private fun createMissingTypes(trs: AsmTransformRuleSet) {
         when {
             trs.options.createTypes -> {
@@ -734,7 +739,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 when {
                                     null == existingProp -> {
                                         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
-                                        t.appendPropertyStored(propName, propType, characteristics)
+                                        val pd = t.appendPropertyStored(propName, propType, characteristics)
+                                        // EP43 (David 2026-12-06): a created property is inferred, like one derived from the grammar,
+                                        // so a 'property p refers-to T' line changes it to a 'ref' property (EP36)
+                                        (pd as? PropertyDeclarationStored)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")
                                     }
 
                                     else -> when {
@@ -743,6 +751,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                         }
 
                                         propType.conformsTo(existingProp.typeInstance) -> {
+                                            // also OK
+                                        }
+
+                                        // EP27: a written name (String or List<String>) assigned to a 'ref' property is stored as an unresolved reference
+                                        existingProp.isReference && isWrittenNameType(propType) -> {
                                             // also OK
                                         }
                                         // existingProp.typeInstance.conformsTo(propType) -> {

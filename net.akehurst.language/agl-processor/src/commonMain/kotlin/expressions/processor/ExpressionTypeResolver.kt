@@ -377,8 +377,7 @@ class ExpressionTypeResolver(
     }
 
     /**
-     * As the interpreter: an assignment to a property of self sets that property,
-     * any other assignment defines a variable of the block, typed by its declared type if given, else by its value.
+     * As the interpreter: each assignment defines a variable of the block (EP42), typed by its declared type if given (EP41), else by its value.
      */
     fun StatementBlockExpression.typeOfStatementBlockExpressionFor(self: TypeInstance): TypeInstance {
         val vars = mutableMapOf<String, TypeInstance>()
@@ -387,10 +386,17 @@ class ExpressionTypeResolver(
             for (ass in this.assignment) {
                 val rhsType = ass.rhs.typeOfExpressionFor(self)
                 val name = ass.variable.name
-                val isSelfProperty = self.allResolvedProperty.containsKey(PropertyName(name))
-                if (isSelfProperty.not()) {
-                    vars[name] = ass.variable.typeRef?.typeOfTypeReference() ?: rhsType
+                // EP42 (David 2026-12-06): expressions do not modify anything, each assignment defines a variable of the block;
+                // one with the name of a property of self shadows it in the block (WARNING), '\$self.p' is the property
+                if (self.allResolvedProperty.containsKey(PropertyName(name))) {
+                    issues.warn(_location, "Variable '$name' shadows property '$name' of '${self.signature(contextNamespace, 0)}' in the block, use '\$self.$name' for the property")
                 }
+                val declared = ass.variable.typeRef?.typeOfTypeReference()
+                // EP41 (David 2026-12-06): no implied cast, the value must conform to the declared type ('e as T' narrows)
+                if (null != declared && rhsType.conformsTo(declared).not()) {
+                    issues.error(_location, "Variable '$name' is declared '${declared.signature(contextNamespace, 0)}' but its value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow")
+                }
+                vars[name] = declared ?: rhsType
             }
             return this.expression.typeOfExpressionFor(self)
         } finally {

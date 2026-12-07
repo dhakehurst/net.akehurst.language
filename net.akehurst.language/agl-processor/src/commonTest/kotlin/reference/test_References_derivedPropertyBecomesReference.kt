@@ -133,4 +133,82 @@ class test_References_derivedPropertyBecomesReference {
         val messages = r.allIssues.errors.map { it.message }
         assertTrue(messages.any { it.contains("'&id': property 'id' of 'A' is not declared 'ref'") }, messages.toString())
     }
+
+    // EP43 (David 2026-12-06): a property of a type created by '#create-missing-types' is inferred, like one derived from the grammar
+    @Test
+    fun created_missing_type_property__becomes_ref_of_the_referred_to_type() {
+        val res = Agl.processorFromStringSimple(
+            grammarStr,
+            transformStr = net.akehurst.language.api.processor.AsmTransformString(
+                """
+                #override-default-transform
+                #create-missing-types
+                namespace test
+                asm-transform Test {
+                    use: Usage() { target := child[1] as String }
+                }
+                """.trimIndent()
+            ),
+            referenceStr = CrossReferenceString(
+                """
+                namespace test.Test
+                    identify A by id
+                    references {
+                        in Usage { property target refers-to A }
+                    }
+                """.trimIndent()
+            )
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val proc = res.processor!!
+        proc.syntaxAnalyser // the references definition is analysed before any sentence is transformed
+        val target = property(proc, "test.Test.Usage", "target")
+        assertTrue(target.isReference, target.toString())
+        assertEquals("A", target.typeInstance.typeName.value, (target.typeInstance.resolvedDefinition as? UnionType)?.alternatives?.map { it.qualifiedTypeName.value }.toString())
+        val r = proc.process("a x use x", Agl.options { semanticAnalysis { sentenceContext(net.akehurst.language.agl.simple.contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+    }
+
+    // EP27 + EP36: a given 'ref' property with its real target type may be set from a written name by a '#create-missing-types' transform
+    @Test
+    fun given_ref_property__set_from_written_name_with_create_missing_types__no_error() {
+        val res = Agl.processorFromStringSimple(
+            grammarStr,
+            typeStr = TypesString(
+                """
+                namespace test.Test
+                  import std
+                  data Unit { cmp item: List<Item> }
+                  data Item {}
+                  data A : Item { cmp str id: String }
+                  data B : Item { cmp str id: String }
+                  data One : Item { cmp str id: String }
+                  data Usage : Item { ref target: A }
+                """.trimIndent()
+            ),
+            transformStr = net.akehurst.language.api.processor.AsmTransformString(
+                """
+                #override-default-transform
+                #create-missing-types
+                namespace test
+                asm-transform Test {
+                    use: Usage() { target := child[1] as String }
+                }
+                """.trimIndent()
+            ),
+            referenceStr = CrossReferenceString(
+                """
+                namespace test.Test
+                    identify A by id
+                    references {
+                        in Usage { property target refers-to A }
+                    }
+                """.trimIndent()
+            )
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val proc = res.processor!!
+        val r = proc.process("a x use x", Agl.options { semanticAnalysis { sentenceContext(net.akehurst.language.agl.simple.contextAsmSimple()) } })
+        assertEquals(emptyList(), r.allIssues.errors.map { it.message })
+    }
 }

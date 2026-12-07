@@ -244,4 +244,21 @@ class test_FormatTemplateText {
         )
     }
 
+    @Test
+    fun long_string_literal() {
+        // a long single-quoted STRING (AglBase) must not overflow the regex engine's stack either
+        val str = (1..300).joinToString(separator = "") { "abcd\\'" }
+        test(
+            format = $$"""
+                namespace test
+                fun s() = '$$str'
+                format Test {
+                  Obj -> "${s()}"
+                }
+            """.trimIndent(),
+            self = Obj(),
+            expected = (1..300).joinToString(separator = "") { "abcd'" }
+        )
+    }
+
 }

@@ -229,7 +229,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evaluateExpression(evc, expression.expression)
 
     private fun evaluateStatementBlockExpression(evc: EvaluationContext, expression: StatementBlockExpression): TypedObject =
-        evaluateStatementBlockExpressionInternal(evc, expression, { c, x -> evaluateExpression(c, x) }) { o, n, v -> o.setProperty(n, v) }
+        evaluateStatementBlockExpressionInternal(evc, expression) { c, x -> evaluateExpression(c, x) }
 
     private fun evaluateCreateTuple(evc: EvaluationContext, expression: CreateTupleExpression): TypedObject =
         evaluateCreateTupleInternal(evc, expression) { c, x -> evaluateExpression(c, x) }
@@ -333,7 +333,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         evaluateExpressionSuspend(evc, expression.expression)
 
     private suspend fun evaluateStatementBlockExpressionSuspend(evc: EvaluationContext, expression: StatementBlockExpression): TypedObject =
-        evaluateStatementBlockExpressionInternal(evc, expression, { c, x -> evaluateExpressionSuspend(c, x) }) { o, n, v -> o.setPropertySuspend(n, v) }
+        evaluateStatementBlockExpressionInternal(evc, expression) { c, x -> evaluateExpressionSuspend(c, x) }
 
     private suspend fun evaluateCreateTupleSuspend(evc: EvaluationContext, expression: CreateTupleExpression): TypedObject =
         evaluateCreateTupleInternal(evc, expression) { c, x -> evaluateExpressionSuspend(c, x) }
@@ -1111,21 +1111,14 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private inline fun evaluateStatementBlockExpressionInternal(
         evc: EvaluationContext,
         expression: StatementBlockExpression,
-        eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
-        setProperty: (obj: TypedObject, name: String, value: TypedObject) -> Unit
+        eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
     ): TypedObject {
         val newEvc = evc.child(emptyMap())
-        val self = evc.self
-        val selfTypeDef = self?.type?.resolvedDefinitionOrNull
+        // EP42 (David 2026-12-06): expressions do not modify anything, each assignment defines a variable of the block
+        // (one with the name of a property of self shadows it in the block, '\$self.p' is the property)
         for (ass in expression.assignment) {
             val rhsValue = eval(newEvc, ass.rhs)
-            val selfProp = selfTypeDef?.findAllPropertyOrNull(PropertyName(ass.variable.name))
-            when {
-                // create new variable with this name
-                selfProp == null -> newEvc.setNamedValue(ass.variable.name, rhsValue)
-                // set the property
-                else -> setProperty(self, ass.variable.name, rhsValue)
-            }
+            newEvc.setNamedValue(ass.variable.name, rhsValue)
         }
         val result = eval(newEvc, expression.expression)
         return result

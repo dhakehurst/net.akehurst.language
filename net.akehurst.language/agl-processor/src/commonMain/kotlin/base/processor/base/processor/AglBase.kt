@@ -73,7 +73,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             leaf BOOLEAN = "true|false" ;
             leaf INTEGER = "[-]?[0-9]+" ;
             leaf REAL = "[-]?[0-9]+[.][0-9]+" ;
-            leaf STRING = "'([^'\\]|\\.)*'" ;
+            leaf STRING = "'([^'\\]+|\\.)*'" ;
           }
       """.trimIndent()
 
@@ -243,7 +243,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     concatenation("BOOLEAN", isLeaf = true) { pat("true|false") }
                     concatenation("INTEGER", isLeaf = true) { pat("[-]?[0-9]+") }
                     concatenation("REAL", isLeaf = true) { pat("[-]?[0-9]+[.][0-9]+") }
-                    concatenation("STRING", isLeaf = true) { pat("'([^'\\\\]|\\\\.)*'") }
+                    concatenation("STRING", isLeaf = true) { pat("'([^'\\\\]+|\\\\.)*'") }
                 }
             }
         }

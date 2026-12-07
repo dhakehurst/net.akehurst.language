@@ -77,7 +77,7 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
 | `T() { p := e ... }` | create an object of type `T` and set its properties |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
-| `{ x := e ... expr }` | block with local variables |
+| `{ x := e ... expr }` | block with local variables; `x: T := e` declares the type of `x`, and the type of `e` must conform to `T`, otherwise it is an error (no implied cast, write `e as T` to narrow, EP41). Expressions do not modify anything: each `x := e` defines a variable of the block, also when `x` is a property of `$self`; the variable then shadows the property in the block (a WARNING), `$self.x` is the property (EP42). Properties are set only on new objects (`T() { p := e }`) and by the transform DSLs |
 | `$nothing` | no value |
 | `e.$type` | the runtime type of `e`, see [Reflection](#reflection) |
 
