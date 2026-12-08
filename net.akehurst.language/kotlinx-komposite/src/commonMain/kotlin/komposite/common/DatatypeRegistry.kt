@@ -129,6 +129,7 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
             "java.util.HashSet" to StdLibDefault.Set.qualifiedName.value,
             "java.util.LinkedHashSet" to StdLibDefault.Set.qualifiedName.value,
             "net.akehurst.language.collections.OrderedSet" to StdLibDefault.OrderedSet.qualifiedName.value,
+            "net.akehurst.kotlinx.collections.Bag" to StdLibDefault.Bag.qualifiedName.value,
             "kotlin.collections.Map" to StdLibDefault.Map.qualifiedName.value,
             "java.util.HashMap" to StdLibDefault.Map.qualifiedName.value,
             "java.util.LinkedHashMap" to StdLibDefault.Map.qualifiedName.value,
