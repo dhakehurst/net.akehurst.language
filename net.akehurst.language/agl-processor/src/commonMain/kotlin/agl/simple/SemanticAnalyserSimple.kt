@@ -167,8 +167,8 @@ class SemanticAnalyserSimple(
                 else -> null
             }
             val list = when (value) {
-                is AsmList -> value.elements
-                is List<*> -> value
+                is AsmCollection -> value.elements.toList()
+                is Collection<*> -> value.toList()
                 else -> null
             }
             return when (list) {
@@ -253,7 +253,7 @@ class SemanticAnalyserSimple(
                     v.children.forEach { walk(it) }
                 }
 
-                is AsmList -> v.elements.forEach { walk(it) }
+                is AsmCollection -> v.elements.forEach { walk(it) }
                 is Collection<*> -> v.forEach { walk(it) }
                 else -> Unit
             }
