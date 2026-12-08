@@ -47,6 +47,7 @@ namespace KerML.Root.Namespaces
     import KerML.Kernel.Interactions
     import KerML.Kernel.Expressions
     import SysML.Systems.Ports
+    import SysML.Systems.Actions
 
     // KerML: a qualified name starting with '$::' is resolved in the global Namespace (the root scopes);
     // the transform puts '$::' as the first name part (not '$': a quoted name '$' is stored as $, e.g. package '$' in Scoping.kerml)
@@ -87,12 +88,13 @@ namespace KerML.Root.Namespaces
         // Redefinition into 'general' (the BNF assigns it through GeneralType); a Subclassification has it in 'superclassifier'.
         // A general type given as a feature chain ('subsets f.a') is an owned Feature in ownedRelatedElement, 'general' is not set
         // (KerML 8.2.3.5.2 chains are owned features); it is inherited from there.
-        inherit forall ownedRelationship of-type Specialization members-of general when ($self is Subclassification) == false
+        // (a SysML ConjugatedPortTyping has its general type in conjugatedPortDefinition, a PortConjugation has no written original type:
+        //  both are in the SysML references)
+        inherit forall ownedRelationship of-type Specialization members-of general when when { ($self is Subclassification) -> false ($self is ConjugatedPortTyping) -> false else -> true }
         inherit forall ownedRelationship of-type Specialization members-of ownedRelatedElement.first
-            when when { ($self is Subclassification) -> false general != $nothing -> false else -> ownedRelatedElement.size > 0 }
+            when when { ($self is Subclassification) -> false ($self is ConjugatedPortTyping) -> false general != $nothing -> false else -> ownedRelatedElement.size > 0 }
         inherit forall ownedRelationship of-type Subclassification members-of superclassifier
-        inherit forall ownedRelationship of-type PortConjugation members-of originalPortDefinition
-        inherit forall ownedRelationship of-type Conjugation members-of originalType
+        inherit forall ownedRelationship of-type Conjugation members-of originalType when ($self is PortConjugation) == false
         // KerML 9.2: implicitly, every Type specializes Base::Anything (see the implicit specializations below)
         inherit named Base.Anything
     }
@@ -126,15 +128,27 @@ namespace KerML.Root.Namespaces
             ($owner is Step) -> (direction != $nothing)
             isEnd == true -> true
             (($owner as? Feature).isEnd == true) -> when {
+                // (an end Feature without a CrossSubsetting, e.g. its owned MetadataUsage '#cause' in an end '#cause ::> a.b')
+                (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).size == 0) -> false
                 ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).general != $nothing) -> (declaredName == (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).&general.reference.last)
                 else -> (declaredName == ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).ownedRelatedElement.first.ownedRelationship.last as? FeatureChaining).&chainingFeature.reference.last)
             }
             else -> false
         }
+        // KerML 8.3.4.8.3 checkConstructorExpressionResultSpecialization: the result of a ConstructorExpression ('new A(x = 1)') specializes the
+        // instantiatedType (the memberElement of the first ownedRelationship of the ConstructorExpression), so the features of the result
+        // (the named arguments) redefine the features of that type
+        inherit members-of (($owner as? ConstructorExpression).ownedRelationship.first as? Membership).memberElement
+            when when { ($container is ReturnParameterMembership) -> ($owner is ConstructorExpression) else -> false }
         inherit named Base.things
     }
     scope Step { inherit named Performances.performances }
     scope Expression { inherit named Performances.evaluations }
+    // KerML 8.3.4.8.8 checkInvocationExpressionSpecialization: an InvocationExpression ('F(p = a)') specializes its instantiatedType (the
+    // memberElement of its first ownedRelationship), so its features (the named arguments) redefine the features (parameters) of that type
+    // (an OperatorExpression, also an InvocationExpression, names no instantiatedType: its first ownedRelationship is a parameter)
+    scope InvocationExpression { inherit members-of (ownedRelationship.first as? Membership).memberElement
+        when when { (ownedRelationship.size == 0) -> false (ownedRelationship.first is OwningMembership) -> false else -> (ownedRelationship.first is Membership) } }
     scope BooleanExpression { inherit named Performances.booleanEvaluations }
     scope Invariant { inherit named Performances.trueEvaluations }
     scope Connector { inherit named Links.links }
@@ -182,10 +196,6 @@ namespace KerML.Root.Namespaces
             }
             property conjugatedType refers-to Type when $container is OwningMembership
         }
-        in PortConjugation { property originalPortDefinition refers-to PortDefinition from $owner.$owner }
-        // OPEN: the transform puts the name of '~P' into ConjugatedPortTyping.conjugatedPortDefinition (2.0 thread, V9), but the name
-        // denotes the PortDefinition P, whose owned ConjugatedPortDefinition is the target (its name is derived, '~' + P's name).
-        // Needs a way to refer to P and then navigate to P.conjugatedPortDefinition, or an identify for ConjugatedPortDefinition.
         in Disjoining {
             property typeDisjoined refers-to Type
             property disjoiningType refers-to Type
@@ -211,6 +221,14 @@ namespace KerML.Root.Namespaces
             property chainingFeature when {
                 when { ($previous == $nothing) and ($container.$container is ReferenceSubsetting) -> when { (($container.$container.$container as? Feature).isEnd == true) -> ($container.$container.$container.$container.$container is Connector) else -> false } else -> false }
                     -> refers-to Feature from $container.$container.$container.$container.$container.$container
+                // SysML 7.17.9: the referent chain of an assignment with a target ('assign t.f.g := v', the chained Feature is in an
+                // OwningMembership of the AssignmentActionUsage): its first chaining feature is a feature of the target t, a feature reference
+                // (the condition is evaluated on the FeatureChaining, the 'from' on the chained Feature)
+                when { ($previous == $nothing) and ($container.$container.$container is AssignmentActionUsage) -> when {
+                        ((($container.$container.$container as? AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as? ParameterMembership).ownedRelatedElement.first.ownedRelationship.size == 0) -> false
+                        else -> (((($container.$container.$container as? AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as? ParameterMembership).ownedRelatedElement.first.ownedRelationship.first as? FeatureValue).ownedRelatedElement.first is FeatureReferenceExpression)
+                    } else -> false }
+                    -> refers-to Feature from ((((($container.$container as AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as ParameterMembership).ownedRelatedElement.first.ownedRelationship.first as FeatureValue).ownedRelatedElement.first as FeatureReferenceExpression).ownedRelationship.first as Membership).memberElement
                 else -> refers-to Feature from $previous.chainingFeature
             }
         } }
