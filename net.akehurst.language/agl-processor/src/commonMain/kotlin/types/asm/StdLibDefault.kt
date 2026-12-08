@@ -22,6 +22,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
+import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.collections.transitiveClosure
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
@@ -278,6 +279,25 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     parameter("other", "Collection") { typeArgument("Any") }
                     execution { self, args -> Collection_union(methodName, self, args) }
                     executionSuspend { self, args -> Collection_union(methodName, self, args) }
+                }
+                // EP45: converters between the collection types, e.g. to assign a List to an OrderedSet property
+                methodPrimitive("toList", "List") {
+                    description("A List of the elements of this Collection, in order.")
+                    returnTypeArgument("E")
+                    execution { self, args -> Collection_convert(methodName, self, args) { it.toList() } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toList() } }
+                }
+                methodPrimitive("toSet", "Set") {
+                    description("A Set of the distinct elements of this Collection, in order.")
+                    returnTypeArgument("E")
+                    execution { self, args -> Collection_convert(methodName, self, args) { it.toSet() } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toSet() } }
+                }
+                methodPrimitive("toOrderedSet", "OrderedSet") {
+                    description("An OrderedSet of the distinct elements of this Collection, in order.")
+                    returnTypeArgument("E")
+                    execution { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
                 }
             }
             collection(Set_typeName.value, listOf("E"), kotlin.collections.Set::class) {
@@ -658,6 +678,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     /** as Kotlin: a Set of the distinct elements of self and other, in order */
     private fun Collection_union(methodName: String, self: Any, args: List<*>): Collection<*> =
         (self as Collection<*>).union(Collection_otherArgument(methodName, args))
+
+    /** 'toList', 'toSet', 'toOrderedSet': no arguments, the elements of 'self' converted by [convert] */
+    private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {
+        check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
+        return convert(self as Collection<*>)
+    }
 
     /** the elements of the value a 'flatMap' lambda gave for one element; the value must be a Collection (or $nothing, giving no elements) */
     private fun Collection_flatMapElements(methodName: String, lambdaResult: Any?): Collection<Any?> {
