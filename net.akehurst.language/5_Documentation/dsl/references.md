@@ -57,6 +57,11 @@ In the ASM, a resolved reference prints as `source = &{'c' : Circle}`.
 | `property p ... when expr` | use this line only when `expr` is true |
 | `property p when { c1 -> refers-to A from E1  c2 -> refers-to B  else -> refers-to C }` | property `p` refers to whatever the first option whose condition holds says; `else` (optional, must be last) applies when none holds |
 
+A rule of a containing element that navigates to a referring property of another element wins over that element's own rule for the property:
+with `in Ref { property id refers-to Named }` (a generic rule for every `Ref`) and `in Connect { property portRef.ref.id refers-to Port from ... }`,
+the `id` of the `Ref` in `portRef` is resolved only by the `Connect` rule (also when it is not found there); a `Ref` that no such rule covers uses the generic rule.
+The same holds for a `forall` of a containing element (see `test_ReferenceResolverSimple_specificRuleWins.kt`).
+
 There is at most one `scope T { }` block and one `in T { }` block per type in a namespace,
 and a property appears at most once in a block (use `property p when { ... }` to choose between targets); otherwise it is an error.
 A property used for a type `T` (in `identify T`, a `scope T { }` block or an `in T { }` block), and each property after it in a navigation,

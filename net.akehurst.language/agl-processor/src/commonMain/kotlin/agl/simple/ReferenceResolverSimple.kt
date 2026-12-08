@@ -217,11 +217,25 @@ class ReferenceResolverSimple(
     // elements whose references are being handled, innermost last
     private val _resolving = ArrayDeque<AsmStructure>()
 
-    // per element, the referring properties set by a 'forall' of a containing element; the element's own reference definitions for them are not used ('forall' wins)
-    private val _setByForall = mutableMapOf<AsmStructure, MutableSet<String>>()
+    /**
+     * per element, the referring properties set by a rule of a containing element: by a 'forall', or by a navigation to a property of the element
+     * (e.g. 'in C { property end.last.to refers-to I }' sets 'to' of the element 'end.last').
+     * The element's own reference definitions for them (e.g. 'in Ref { property to refers-to Referable }') are not used: the more specific rule wins.
+     */
+    private val _setByContainingRule = mutableMapOf<AsmStructure, MutableSet<String>>()
 
-    private fun isSetByForall(value: AsmStructure, refExpr: ReferenceExpression): Boolean =
-        refExpr is ReferenceExpressionPropertyDefault && _setByForall[value]?.contains(refExpr.referringPropertyPath.asString()) == true
+    private fun isSetByContainingRule(value: AsmStructure, refExpr: ReferenceExpression): Boolean =
+        refExpr is ReferenceExpressionPropertyDefault && _setByContainingRule[value]?.contains(refExpr.referringPropertyPath.asString()) == true
+
+    /** a rule of 'self' whose referring navigation ends at a property of another element (e.g. 'end.last.to'): that property of that element is set by this rule */
+    private fun markSetByContainingRule(self: Any, refExpr: ReferenceExpressionPropertyDefault) {
+        val path = refExpr.referringPropertyPath
+        if (path.parts.isEmpty()) return
+        val last = path.parts.last() as? PropertyCall ?: return
+        val selfStr = (self as? TypedObject)?.self as? AsmStructure ?: self as? AsmStructure ?: return
+        val owner = structuresIn(evaluate(NavigationExpressionDefault(path.start, path.parts.dropLast(1)), selfStr)).singleOrNull() ?: return
+        if (owner !== selfStr) _setByContainingRule.getOrPut(owner) { mutableSetOf() }.add(last.propertyName)
+    }
 
     private fun handleReferencesOf(value: AsmStructure, elScope: Scope) {
         val references = crossReferenceDomain.referencesFor(typesDomain, value.qualifiedTypeName)
@@ -229,7 +243,7 @@ class ReferenceResolverSimple(
         for (match in references) {
             when {
                 match.isAmbiguous && isConditionalChoice(match.candidates) -> {
-                    match.candidates.firstOrNull { conditionHolds(it, value) }?.takeIf { !isSetByForall(value, it) }?.let { refExpr ->
+                    match.candidates.firstOrNull { conditionHolds(it, value) }?.takeIf { !isSetByContainingRule(value, it) }?.let { refExpr ->
                         handleReferenceExpression(refExpr, ReferenceExpressionContext(value, elScope), value, type)
                     }
                 }
@@ -239,7 +253,7 @@ class ReferenceResolverSimple(
                     "Ambiguous references for type '${value.qualifiedTypeName.value}', candidates: ${match.candidates.joinToString(separator = ", ") { "'${it.asString().trim()}'" }}"
                 )
 
-                else -> match.singleOrNull?.takeIf { conditionHolds(it, value) && !isSetByForall(value, it) }?.let { refExpr ->
+                else -> match.singleOrNull?.takeIf { conditionHolds(it, value) && !isSetByContainingRule(value, it) }?.let { refExpr ->
                     handleReferenceExpression(refExpr, ReferenceExpressionContext(value, elScope), value, type)
                 }
             }
@@ -278,6 +292,7 @@ class ReferenceResolverSimple(
                 if (null == valueOfReferringProperty || Unit == valueOfReferringProperty || valueOfReferringProperty is AsmNothing) return
             }
         }
+        markSetByContainingRule(self, refExpr)
         val fromNav = refExpr.fromNavigation
         val isFromPrevious = null != fromNav && fromNav.start is RootExpression && (fromNav.start as RootExpression).name == SCOPE_PREVIOUS
         // 'from \$previous...' : resolve in the scope of the target of the reference reached from the previous element of the 'forall'
@@ -1369,7 +1384,7 @@ class ReferenceResolverSimple(
                 val applicableHere = applicable(refExpr.referenceExpressionList, el, true, previous)
                 if (null != elStr) {
                     applicableHere.filterIsInstance<ReferenceExpressionPropertyDefault>().forEach { re ->
-                        _setByForall.getOrPut(elStr) { mutableSetOf() }.add(re.referringPropertyPath.asString())
+                        _setByContainingRule.getOrPut(elStr) { mutableSetOf() }.add(re.referringPropertyPath.asString())
                     }
                 }
                 for (re in applicableHere) {
