@@ -29,6 +29,7 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.scope.api.Scope
+import net.akehurst.language.scope.api.SCOPE_FOR_TYPE_UNKNOWN
 import net.akehurst.language.types.api.TypesDomain
 
 /**
@@ -47,7 +48,9 @@ class ScopeCreator(
     /** further names of an element ('identify T by a | b': the values of b ...), it is added to the scope under each of them too */
     val otherIdentifyingValuesInFor: (inTypeName: QualifiedName, item: AsmStructure) -> List<Any> = { _, _ -> emptyList() },
     /** called for each name an element is added to a scope under, i.e. the element is declared with that name */
-    val onDeclared: (item: AsmStructure, referableName: String) -> Unit = { _, _ -> }
+    val onDeclared: (item: AsmStructure, referableName: String) -> Unit = { _, _ -> },
+    /** 'identify T by e in-scope p': the name path (the value of 'p') of the scope an element is added to, relative to the scope it would otherwise be added to; null if none */
+    val inScopePathFor: (inTypeName: QualifiedName, item: AsmStructure) -> List<String>? = { _, _ -> null }
 ) : AsmTreeWalker {
 
     companion object {
@@ -113,8 +116,11 @@ class ScopeCreator(
         containerOf[value] = if (containerStack.isEmpty) null else containerStack.peek()
         ownerOf[value] = if (value === rootElement) null else ownerOfScope[scope]
 
-        addToScope(scope, value)
-        val chScope = createScope(scope, value)
+        // the identifying expression is the one for the scope the element is in ('scope' blocks), also when 'in-scope' adds it to another scope
+        val inTypeName = scope.forTypeName
+        val addScope = if (value === rootElement) scope else inScopeOf(scope, inTypeName, value)
+        addToScope(addScope, value, inTypeName)
+        val chScope = createScope(addScope, value, inTypeName)
         if (chScope !== scope && !ownerOfScope.containsKey(chScope)) ownerOfScope[chScope] = value
         currentScope.push(chScope)
         containerStack.push(value)
@@ -133,9 +139,21 @@ class ScopeCreator(
 
     override  fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
 
-    private  fun createScope(parentScope: Scope, el: AsmStructure): Scope {
+    /**
+     * 'identify T by e in-scope p': the scope reached from 'scope' by the name path that 'p' gives for 'el' (each part a child scope, created if it does not exist);
+     * 'scope' if there is no 'in-scope' or it gives no path.
+     * Scopes of the same path in different sentences are one namespace (see ReferenceResolverSimple), so the element that owns the scope may be in another sentence.
+     */
+    private fun inScopeOf(scope: Scope, inTypeName: QualifiedName, el: AsmStructure): Scope {
+        val path = inScopePathFor.invoke(inTypeName, el)
+        return when {
+            null == path || path.isEmpty() -> scope
+            else -> path.fold(scope) { s, n -> s.createOrGetChildScope(n, SCOPE_FOR_TYPE_UNKNOWN) }
+        }
+    }
+
+    private  fun createScope(parentScope: Scope, el: AsmStructure, inTypeName: QualifiedName = parentScope.forTypeName): Scope {
         return if (crossReferenceDomain.isScopeDefinedFor(typesDomain, el.qualifiedTypeName)) {
-            val inTypeName = parentScope.forTypeName
             val refInParent = identifyingValueInFor.invoke(inTypeName, el)
             when {
                 // Nothing
@@ -191,8 +209,7 @@ class ScopeCreator(
         }
     }
 
-    private  fun addToScope(scope: Scope, el: AsmStructure) {
-        val inTypeName = scope.forTypeName
+    private  fun addToScope(scope: Scope, el: AsmStructure, inTypeName: QualifiedName = scope.forTypeName) {
         val scopeLocalReference = identifyingValueInFor.invoke(inTypeName, el)
         when {
             null == scopeLocalReference -> {

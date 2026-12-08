@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.kotlinx.utils.Indent
+import net.akehurst.language.scope.api.SCOPE_FOR_TYPE_UNKNOWN
 import net.akehurst.language.api.semanticAnalyser.CreateScopedItem
 import net.akehurst.language.api.semanticAnalyser.ResolveScopedItem
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -95,7 +96,7 @@ class SentenceContextAny(
         val rootScope = getScopeForSentenceOrNull(sentenceIdentity) ?: newScopeForSentence(sentenceIdentity)
         var scope = rootScope
         for (n in qualifiedName.dropLast(1)) {
-            scope = scope.createOrGetChildScope(n, QualifiedName("<unknown>"))
+            scope = scope.createOrGetChildScope(n, SCOPE_FOR_TYPE_UNKNOWN)
         }
         scope.addToScope(qualifiedName.last(), itemTypeName, location, item, false)
     }

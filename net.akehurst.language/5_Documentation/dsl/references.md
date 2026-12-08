@@ -43,6 +43,7 @@ In the ASM, a resolved reference prints as `source = &{'c' : Circle}`.
 | `identify T by expr` | objects of type `T` are found by the value of `expr` (usually a property, e.g. `name`) |
 | `identify T by a \| b` | alternatives: the value of the first alternative that has a value (not `$nothing`) is the name of the object, the values of the others are more names for it (the same value is used once). There is no warning when an alternative is `$nothing` |
 | `scope T { identify U by expr ... }` | an object of type `T` is a scope; the `U` objects inside it are identified there, not in the root scope. In the block, the `identify` lines come first, then the `import`/`inherit` lines |
+| `identify T by expr in-scope p` | the object is added to the scope reached by the name path `p` (a String, or a List of Strings, evaluated on the object), starting from the scope it would otherwise be added to, instead of to that scope. For a language whose elements name their owner rather than being contained in it (e.g. one statement per sentence: `port power of Heater` is a member of `Heater`). See below |
 | `references { in T { ... } }` | the reference properties of type `T` |
 | `property p refers-to A\|B` | property `p` is a reference to an `A` or a `B` |
 | `property p refers-to I` (an interface) | property `p` is a reference to an object of any type that implements `I` (e.g. a metamodel's abstract class `Element`); a target type is a data type, an interface, or a union of those (see `test_ReferenceResolverSimple_refersToInterface`) |
@@ -133,6 +134,19 @@ and only public items are visible through an import.
 Lookup order is: owned items, then inherited (`inherit forall`, then `inherit by-position`, then `inherit named`), then imported.
 If the element of an `inherit named` is not in the context (e.g. the library is not loaded), nothing is inherited from it
 and there is one warning for that rule.
+
+### Elements that name their owner (`in-scope`)
+
+Scopes follow containment: `scope T { identify U by id }` covers the `U` objects inside a `T`.
+When an element names its owner instead (for example a language with one statement per sentence, where `port power of Heater` declares a port of `Heater`),
+`identify Port by id in-scope &owner.reference` adds the port to the scope named `Heater`, not to the scope the port statement is in.
+The path is a name path, not a reference: it is evaluated while the scopes are built, before references are resolved, so use the name as written (`&p.reference` for a referring property).
+Each part of the path is a child scope, created if it does not exist yet; the element that owns it may come later in the sentence.
+Scopes with the same path in different sentences are one namespace, so the owner may also be in another sentence of the context.
+The owner's type needs a `scope` block (e.g. `scope Def { }`) for `from` to reach its scope.
+Names inside it are found with `from`, e.g. `property portRef refers-to Port from partRef.type` (the port of the type of the part).
+A name path that is `$nothing` or empty adds the element as without `in-scope`. The expression must have the type String or List<String> (strong typing).
+See `test_ReferenceResolverSimple_inScope.kt`.
 
 A complete worked example (packages, imports, specialization, redefinition, aliases, global names) is the test
 `agl-processor/src/commonTest/kotlin/agl/simple/test_ReferenceResolverSimple_imports.kt`;

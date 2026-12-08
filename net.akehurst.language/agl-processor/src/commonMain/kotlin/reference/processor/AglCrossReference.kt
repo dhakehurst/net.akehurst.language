@@ -58,8 +58,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 scopes = scope* ;
                 scope = 'scope' possiblyQualifiedTypeReference '{' identifiables scopeImports '}' ;
                 identifiables = identifiable* ;
-                identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions visibility? aliasFor? ;
+                identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
                 identifyingExpressions = [expression / '|']+ ;
+                inScope = 'in-scope' expression ;
                 visibility = 'visibility' expression ;
                 aliasFor = 'alias-for' rootOrNavigation ;
                 scopeImports = scopeImport* ;
@@ -124,6 +125,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp val str identifiedByAlternatives:List<Expression>
             cmp val str visibility:Expression?
             cmp val str aliasFor:NavigationExpression?
+            cmp val str inScope:Expression?
           }
           interface ReferenceDefinition : Formatable {
             cmp val str inTypeName:PossiblyQualifiedName
@@ -193,8 +195,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str globalPrefix: String?
           }
           data IdentifiableDefault : Identifiable {
-            constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List)
+            constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List, inScope: Expression)
             cmp val str aliasFor: NavigationExpression?
+            cmp val str inScope: Expression?
             cmp val str identifiedBy: Expression
             cmp val str identifiedByAlternatives: List<Expression>
             cmp val str typeName: PossiblyQualifiedName
@@ -274,6 +277,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 cmp identifiedByAlternatives
                 cmp visibility
                 cmp aliasFor
+                cmp inScope
             }
             interface ScopeImport {
                 cmp elements
@@ -375,9 +379,10 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     }
                     list("identifiables", 0, -1) { ref("identifiable") }
                     concatenation("identifiable") {
-                        lit("identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("identifyingExpressions"); opt { ref("visibility") }; opt { ref("aliasFor") }
+                        lit("identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("identifyingExpressions"); opt { ref("inScope") }; opt { ref("visibility") }; opt { ref("aliasFor") }
                     }
                     separatedList("identifyingExpressions", 1, -1) { ref("expression"); lit("|") }
+                    concatenation("inScope") { lit("in-scope"); ref("expression") }
                     concatenation("visibility") { lit("visibility"); ref("expression") }
                     concatenation("aliasFor") { lit("alias-for"); ref("rootOrNavigation") }
                     list("scopeImports", 0, -1) { ref("scopeImport") }
@@ -538,6 +543,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     }
                     propertyOf(setOf(VAL, CMP, STR), "visibility", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "aliasFor", "NavigationExpression", true)
+                    propertyOf(setOf(VAL, CMP, STR), "inScope", "Expression", true)
                 }
                 interface_("TypeGroup") {
                     propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
@@ -679,8 +685,10 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "visibility", "Expression")
                         parameter(setOf(), "aliasFor", "NavigationExpression")
                         parameter(setOf(), "identifiedByAlternatives", "List")
+                        parameter(setOf(), "inScope", "Expression")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "aliasFor", "NavigationExpression", true)
+                    propertyOf(setOf(VAL, CMP, STR), "inScope", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
                     propertyOf(setOf(VAL, CMP, STR), "identifiedByAlternatives", "List", false){
                         typeArgument("Expression")

@@ -39,6 +39,7 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.ReferenceExpression
+import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.reference.asm.*
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
@@ -255,6 +256,7 @@ class ReferencesSemanticAnalyser(
                 else -> {
                     checkNavigations(identifiable.visibility, identifiedType, "$msgStart, visibility of '${identifiable.typeName}'", identifiable)
                     checkNavigations(identifiable.aliasFor, identifiedType, "$msgStart, alias-for of '${identifiable.typeName}'", identifiable)
+                    checkInScope(identifiable, identifiedType, msgStart)
                 }
             }
             when {
@@ -349,6 +351,24 @@ class ReferencesSemanticAnalyser(
     /**
      * checks that the properties navigated to in 'expr' (evaluated on an element of type 'selfType') exist, an error for each that does not.
      */
+    /** 'identify T by e in-scope p': 'p' must be typed (strong typing) and give a name path, a String or a List of Strings */
+    private fun checkInScope(identifiable: Identifiable, identifiedType: TypeDefinition, msgStart: String) {
+        val expr = identifiable.inScope ?: return
+        val what = "$msgStart, in-scope of '${identifiable.typeName}'"
+        val location = ReferencesSyntaxAnalyser.PropertyValue(identifiable, "inScope").takeIf { null != _locationMap?.get(it) } ?: identifiable
+        val missing = missingProperties(expr, identifiedType)
+        when {
+            missing.isNotEmpty() -> missing.forEach { raiseError(location, "$what, $it") }
+            else -> {
+                val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
+                    .typeFor(expr, identifiedType.type())
+                val isString = { ti: TypeInstance -> ti.conformsTo(StdLibDefault.String) }
+                val isNamePath = isString(t) || (t.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && t.typeArguments.singleOrNull()?.type?.let(isString) == true)
+                if (!isNamePath) raiseError(location, "$what, '${expr.asString()}' has type '${t.signature(null, 0)}', it must be a String or a List<String> (a name path)")
+            }
+        }
+    }
+
     private fun checkNavigations(expr: Expression?, selfType: TypeDefinition, what: String, location: Any) {
         missingProperties(expr, selfType).forEach { raiseError(location, "$what, $it") }
     }

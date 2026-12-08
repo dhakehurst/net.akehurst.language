@@ -137,6 +137,25 @@ class SemanticAnalyserSimple(
             }
         }
 
+        /**
+         * 'identify T by e in-scope p': the name path that 'p' gives for 'self' (a String is a path of one name),
+         * null if the identify line for 'self' in a scope for type 'inScopeForTypeQualifiedName' has no 'in-scope' or 'p' gives no name path
+         */
+        fun inScopePathFor(
+            interpreter: ExpressionsInterpreterOverTypedObjectCombined,
+            crossReferenceDomain: CrossReferenceDomain,
+            inScopeForTypeQualifiedName: QualifiedName,
+            self: AsmStructure,
+            specialValuesFor: (AsmStructure) -> Map<String, AsmStructure?> = NO_SPECIAL_VALUES
+        ): List<String>? {
+            val exp = crossReferenceDomain.identifyingExpressionFor(interpreter.typesDomain, inScopeForTypeQualifiedName, self.qualifiedTypeName).singleOrNull?.inScope ?: return null
+            return when (val v = identifyingValueOf(interpreter, exp, self, specialValuesFor)) {
+                is String -> listOf(v)
+                is List<*> -> v.map { it as String }
+                else -> null
+            }
+        }
+
         private fun identifyingValueOf(
             interpreter: ExpressionsInterpreterOverTypedObjectCombined,
             exp: Expression?,
@@ -349,7 +368,8 @@ class SemanticAnalyserSimple(
                     { scopeType: QualifiedName, el: AsmStructure -> identifyingValueInFor(scopeType, el) },
                     _locationMap, _issues,
                     { scopeType: QualifiedName, el: AsmStructure -> identifyingValuesInFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor).drop(1) },
-                    { el: AsmStructure, name: String -> _declared.add(Pair(el, name)) }
+                    { el: AsmStructure, name: String -> _declared.add(Pair(el, name)) },
+                    { scopeType: QualifiedName, el: AsmStructure -> inScopePathFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor) }
                 )
                 _specialValuesFor = scopeCreator::specialValuesFor
                 asm.traverseDepthFirst(scopeCreator)

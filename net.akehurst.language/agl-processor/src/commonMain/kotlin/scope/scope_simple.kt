@@ -21,12 +21,16 @@ import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.scope.api.ItemInScope
 import net.akehurst.language.scope.api.Scope
+import net.akehurst.language.scope.api.SCOPE_FOR_TYPE_UNKNOWN
 
 class ScopeSimple(
     val parent: ScopeSimple?,
     val scopeIdentityInParent: String,
-    override val forTypeName: QualifiedName
+    forTypeName: QualifiedName
 ) : Scope {
+
+    override var forTypeName: QualifiedName = forTypeName
+        private set
 
     companion object {
         const val ROOT_ID = ""
@@ -85,6 +89,8 @@ class ScopeSimple(
         if (null == child) {
             child = ScopeSimple(this, childScopeIdentityInThis, forTypeName)
             this._childScopes[childScopeIdentityInThis] = child
+        } else if (SCOPE_FOR_TYPE_UNKNOWN == child.forTypeName && SCOPE_FOR_TYPE_UNKNOWN != forTypeName) {
+            child.forTypeName = forTypeName
         }
         return child
     }
