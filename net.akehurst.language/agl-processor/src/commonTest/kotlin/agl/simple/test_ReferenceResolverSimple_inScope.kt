@@ -85,10 +85,16 @@ class test_ReferenceResolverSimple_inScope {
             processor.process(sentence, Agl.options { parse { sentenceIdentity { id } }; semanticAnalysis { sentenceContext(context) } })
 
         /** processes each sentence (a sentence of its own, in order) in one context, returns the error messages of each */
-        fun test(vararg sentences: String): List<List<String>> {
+        fun test(vararg sentences: String): List<List<String>> = testGoal(null, *sentences)
+
+        /** as test, each sentence parsed from goal rule 'goal' (default: the first rule) */
+        fun testGoal(goal: String?, vararg sentences: String): List<List<String>> {
             val context = contextAsmSimple()
             return sentences.mapIndexed { i, s ->
-                val result = process(s, context, "s$i")
+                val result = when (goal) {
+                    null -> process(s, context, "s$i")
+                    else -> processor.process(s, Agl.options { parse { goalRuleName(goal); sentenceIdentity { "s$i" } }; semanticAnalysis { sentenceContext(context) } })
+                }
                 assertTrue(result.allIssues.errors.none { it.phase.name != "SEMANTIC_ANALYSIS" }, result.allIssues.toString())
                 result.allIssues.errors.map { it.message }
             }
@@ -149,6 +155,12 @@ class test_ReferenceResolverSimple_inScope {
     fun across_sentences() = assertEquals(
         listOf(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList<String>()),
         test("def Heater", "def Machine", "port power of Heater", "port power of Machine", "part h : Heater in Machine", "connect h . power in Machine")
+    )
+
+    @Test
+    fun across_sentences__each_sentence_one_statement() = assertEquals(
+        listOf(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList<String>()),
+        testGoal("statement", "def Heater", "def Machine", "port power of Heater", "port power of Machine", "part h : Heater in Machine", "connect h . power in Machine")
     )
 
     @Test

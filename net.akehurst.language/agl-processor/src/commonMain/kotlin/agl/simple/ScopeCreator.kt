@@ -118,7 +118,7 @@ class ScopeCreator(
 
         // the identifying expression is the one for the scope the element is in ('scope' blocks), also when 'in-scope' adds it to another scope
         val inTypeName = scope.forTypeName
-        val addScope = if (value === rootElement) scope else inScopeOf(scope, inTypeName, value)
+        val addScope = inScopeOf(scope, inTypeName, value) // also for the root element (e.g. a sentence that is one statement)
         addToScope(addScope, value, inTypeName)
         val chScope = createScope(addScope, value, inTypeName)
         if (chScope !== scope && !ownerOfScope.containsKey(chScope)) ownerOfScope[chScope] = value
