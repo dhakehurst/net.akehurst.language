@@ -308,6 +308,12 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
     override fun typedAs(obj: Any, type: TypeInstance): TypedObject =
         TypedObjectAny(this, type, obj)
 
+    // an enum type bound to a Kotlin enum class gives the Kotlin enum value, otherwise the name of the literal
+    override fun createEnumValue(type: EnumType, literal: String): TypedObject {
+        val value: Any = type.implementation?.let { type.valueOf<Nothing>(literal) } ?: literal
+        return typedAs(value, type.type())
+    }
+
     override fun isNothing(obj: TypedObject): Boolean = obj.self == Unit
     override fun equalTo(lhs: TypedObject, rhs: TypedObject): Boolean {
         val lhsResolved = when (lhs.self) {

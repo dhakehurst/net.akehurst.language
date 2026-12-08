@@ -122,6 +122,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 methodPrimitive("toReal", "Real", true) {
                     execution { self, args -> (self as String).toDoubleOrNull() }
                 }
+                // EP45 (David 2026-12-08): 's.toEnum<E>()' gives the literal of enum type E named by the String,
+                // the expression type resolver types it E? and the interpreter evaluates it (it needs the type argument)
+                methodPrimitive("toEnum", "Any", true) {
+                    description("The literal of the enum type given as type argument, e.g. 'child[1].toEnum<Kind>()', named by this String; \$nothing if there is no such literal.")
+                    execution { self, args -> null }
+                }
                 methodPrimitive("removeSurrounding", "String", true) {
                     parameter("delimiter", "String")
                     description("Remove the given string value from the start and end of this string, if present.")

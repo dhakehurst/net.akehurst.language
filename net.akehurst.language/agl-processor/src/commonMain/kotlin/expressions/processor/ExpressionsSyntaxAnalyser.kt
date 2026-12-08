@@ -342,11 +342,12 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         return PropertyCallDefault(id, asReference)
     }
 
-    // methodCall = '.' methodReference '(' argumentList ')'  ;
+    // methodCall = '.' methodReference typeArgumentList? '(' argumentList ')'  ;
     private fun methodCall(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): MethodCall {
         val methodReference = children[1] as String
-        val argumentList = children[3] as List<Expression>
-        return MethodCallDefault(methodReference, argumentList)
+        val typeArguments = (children[2] as List<TypeReference>?) ?: emptyList()
+        val argumentList = children[4] as List<Expression>
+        return MethodCallDefault(methodReference, argumentList, typeArguments)
     }
 
     // argumentList = [expression / ',']* ;

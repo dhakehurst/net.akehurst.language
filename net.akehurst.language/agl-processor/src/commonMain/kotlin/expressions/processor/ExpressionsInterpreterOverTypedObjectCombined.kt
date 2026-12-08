@@ -887,7 +887,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                         it.propertyName.startsWith("\$") -> evaluateSpecialProperty(acc, it.propertyName) ?: evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                         else -> evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                     }
-                    is MethodCall -> evaluateMethodCallInternal(evc, acc, MethodName(it.methodName), it.arguments, eval, executeMethod)
+                    is MethodCall -> when {
+                        METHOD_TO_ENUM == it.methodName && it.typeArguments.isNotEmpty() -> evaluateToEnum(acc, it.typeArguments[0])
+                        else -> evaluateMethodCallInternal(evc, acc, MethodName(it.methodName), it.arguments, eval, executeMethod)
+                    }
                     is IndexOperation -> evaluateIndexOperationInternal(evc, acc, it.indices, eval)
                     else -> error("should not happen")
                 }
@@ -911,6 +914,31 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> {
                 getProperty(obj, propertyName.value, asReference).also { onPropertyRead(obj, propertyName.value, it) }
             }
+        }
+    }
+
+    /** EP45 's.toEnum<E>()': the literal of enum type E named by the String 's', \$nothing with a WARNING if E has no such literal */
+    private fun evaluateToEnum(obj: TypedObject, typeArgument: TypeReference): TypedObject {
+        if (objectGraph.isNothing(obj)) return objectGraph.nothing() // EP25
+        val enumType = evaluateTypeReferenceOrNull(typeArgument, null)?.resolvedDefinitionOrNull as? EnumType
+        val name = objectGraph.valueOf(obj)
+        return when {
+            null == enumType -> {
+                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.possiblyQualifiedName.value}' is not, using value \$nothing")
+                objectGraph.nothing()
+            }
+
+            name !is String -> {
+                issues.error(null, "'$METHOD_TO_ENUM' is a method of String, not of '${obj.type.typeName.value}', using value \$nothing")
+                objectGraph.nothing()
+            }
+
+            name !in enumType.literals -> {
+                issues.warn(null, "Enum type '${enumType.name.value}' has no literal '$name', using value \$nothing") // EP12: out of domain
+                objectGraph.nothing()
+            }
+
+            else -> objectGraph.createEnumValue(enumType, name)
         }
     }
 

@@ -133,7 +133,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             group = '(' expression ')' ;
             
             propertyCall = '.' '&'? propertyReference ;
-            methodCall = '.' methodReference '(' argumentList ')' ;
+            methodCall = '.' methodReference typeArgumentList? '(' argumentList ')' ;
             argumentList = [expression / ',']* ;
             
             lambda = '{' [IDENTIFIER / ',']+ '->' expression '}' ;
@@ -291,9 +291,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str value: Any
           }
           data MethodCallDefault : MethodCall {
-            constructor(methodName: String, arguments: List)
+            constructor(methodName: String, arguments: List, typeArguments: List)
             cmp var str arguments: List<Expression>
             ref val str methodName: String
+            ref val str typeArguments: List<TypeReference>
           }
           data NavigationExpressionDefault : ExpressionAbstract, NavigationExpression {
             constructor(start: Expression, parts: List)
@@ -553,7 +554,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("."); opt { lit("&") }; ref("propertyReference")
                     }
                     concatenation("methodCall") {
-                        lit("."); ref("methodReference")
+                        lit("."); ref("methodReference"); opt { ref("typeArgumentList") }
                         lit("("); ref("argumentList"); lit(")")
                     }
                     separatedList("argumentList", 0, -1) {
@@ -816,11 +817,15 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "methodName", "String")
                         parameter(setOf(), "arguments", "List")
+                        parameter(setOf(), "typeArguments", "List")
                     }
                     propertyOf(setOf(VAR, CMP, STR), "arguments", "List", false) {
                         typeArgument("Expression")
                     }
                     propertyOf(setOf(VAL, REF, STR), "methodName", "String", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeArguments", "List", false) {
+                        typeArgument("TypeReference")
+                    }
                 }
                 data("LiteralExpressionDefault") {
                     supertype("ExpressionAbstract")

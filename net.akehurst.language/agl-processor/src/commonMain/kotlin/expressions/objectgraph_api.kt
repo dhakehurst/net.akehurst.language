@@ -180,6 +180,10 @@ interface ObjectGraphAccessorMutatorCommon {
     fun cast(tobj: TypedObject, newType: TypeInstance): TypedObject
 
     fun createPrimitiveValue(qualifiedTypeName: QualifiedName, value: Any): TypedObject
+
+    /** the value of literal [literal] of enum type [type] (EP45 'toEnum'); by default the name of the literal, typed by the enum type */
+    fun createEnumValue(type: EnumType, literal: String): TypedObject = typedAs(literal, type.type())
+
     fun createTupleValue(typeArgs:Map<String, TypeInstance>, args: Map<String, Any>): TypedObject
     fun createTupleValue(args: Map<String, TypedObject>): TypedObject
     fun createCollection(collectionType: TypeInstance, collection: Iterable<TypedObject>): TypedObject
