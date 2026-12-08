@@ -3,118 +3,118 @@ predicate | is Mary
 subject | declarative sentences
 predicate | are used to form statements
 
-noun_phrase | the Atlantic Ocean
-noun_phrase | the Sahara
-noun_phrase | John
-noun_phrase | America
-noun_phrase | Dr. Allen
-noun_phrase | State Street
-noun_phrase | a very long bridge
-noun_phrase | the book
-noun_phrase | the extremely pretty dress
-noun_phrase | very yellow flowers
-noun_phrase | books
-noun_phrase | John's very long sentence
-noun_phrase | Mary's shoes
-noun_phrase | his book
-noun_phrase | my very long hair
-noun_phrase | a dog's tail
-noun_phrase | the book's very difficult style
+nounPhrase | the Atlantic Ocean
+nounPhrase | the Sahara
+nounPhrase | John
+nounPhrase | America
+nounPhrase | Dr. Allen
+nounPhrase | State Street
+nounPhrase | a very long bridge
+nounPhrase | the book
+nounPhrase | the extremely pretty dress
+nounPhrase | very yellow flowers
+nounPhrase | books
+nounPhrase | John's very long sentence
+nounPhrase | Mary's shoes
+nounPhrase | his book
+nounPhrase | my very long hair
+nounPhrase | a dog's tail
+nounPhrase | the book's very difficult style
 
-compound_noun | Tarzan of the jungle
-compound_noun | the difficult chapter in the book
+compoundNoun | Tarzan of the jungle
+compoundNoun | the difficult chapter in the book
 
-compound_adjective | a very beautiful and intelligent lady
+compoundAdjective | a very beautiful and intelligent lady
 
-compound_subject | Someone and I
-compound_subject | Tarzan of the jungle and Dr. Allen
-compound_subject | Either John or Dr. Allen
-compound_subject | Either the lion or my small dog
-compound_subject | Neither John nor I
+compoundSubject | Someone and I
+compoundSubject | Tarzan of the jungle and Dr. Allen
+compoundSubject | Either John or Dr. Allen
+compoundSubject | Either the lion or my small dog
+compoundSubject | Neither John nor I
 
-verb_phrase | has gone
-verb_phrase | had finished
-verb_phrase | had not finished
-verb_phrase | had been studying
-verb_phrase | has been gone
-verb_phrase | have not been studying
-verb_phrase | would have gone
-verb_phrase | might have studied
-verb_phrase | would not have gone
-verb_phrase | will have been gone
-verb_phrase | should have been studying
-verb_phrase | should not have been drinking
-verb_phrase | will be gone
-verb_phrase | must be studied
-verb_phrase | will not be done
-verb_phrase | will go
-verb_phrase | must study
-verb_phrase | will not eat
-verb_phrase | ought to study
-verb_phrase | ought not drink
-verb_phrase | ought to have been studying
-verb_phrase | ought not have been drinking
-verb_phrase | do
-verb_phrase | did study
-verb_phrase | does swim
-verb_phrase | did not eat
-verb_phrase | are
-verb_phrase | is gone
-verb_phrase | were swimming
-verb_phrase | was not eating
-verb_phrase | are being
-verb_phrase | was being punished
-verb_phrase | is not being used
-verb_phrase | am going to travel
-verb_phrase | is going to study
-verb_phrase | was not going to go
+verbPhrase | has gone
+verbPhrase | had finished
+verbPhrase | had not finished
+verbPhrase | had been studying
+verbPhrase | has been gone
+verbPhrase | have not been studying
+verbPhrase | would have gone
+verbPhrase | might have studied
+verbPhrase | would not have gone
+verbPhrase | will have been gone
+verbPhrase | should have been studying
+verbPhrase | should not have been drinking
+verbPhrase | will be gone
+verbPhrase | must be studied
+verbPhrase | will not be done
+verbPhrase | will go
+verbPhrase | must study
+verbPhrase | will not eat
+verbPhrase | ought to study
+verbPhrase | ought not drink
+verbPhrase | ought to have been studying
+verbPhrase | ought not have been drinking
+verbPhrase | do
+verbPhrase | did study
+verbPhrase | does swim
+verbPhrase | did not eat
+verbPhrase | are
+verbPhrase | is gone
+verbPhrase | were swimming
+verbPhrase | was not eating
+verbPhrase | are being
+verbPhrase | was being punished
+verbPhrase | is not being used
+verbPhrase | am going to travel
+verbPhrase | is going to study
+verbPhrase | was not going to go
 
-declarative_sentence | Mary is here.
-declarative_sentence | My name is Mary.
+declarativeSentence | Mary is here.
+declarativeSentence | My name is Mary.
 
-interrogative_sentence | Where is Mary?
-interrogative_sentence | What is your name?
-interrogative_sentence | The computer is not working?
-interrogative_sentence | An actor became governor?
-interrogative_sentence | Who fixed the computer?
-interrogative_sentence | Who wants to drink water?
-interrogative_sentence | Which flower is the prettiest?
-interrogative_sentence | What bridge goes to Manhattan?
-interrogative_sentence | Where does John live?
-interrogative_sentence | Does John go to Manhattan?
-interrogative_sentence | Which flower do you like best?
-interrogative_sentence | Which didn't Mary take home?
-interrogative_sentence | What will John take to Manhattan?
-interrogative_sentence | When will he return?
-interrogative_sentence | Will John be thinking about Mary?
-interrogative_sentence | Why will John cry?
-interrogative_sentence | Why haven't the tulips flowered?
-interrogative_sentence | To whom has John sent a letter?
-interrogative_sentence | What has Mary told John?
-interrogative_sentence | Hasn't John passed the test?
-interrogative_sentence | Why is Mary cooking noodles?
-interrogative_sentence | Which are the best?
-interrogative_sentence | Are small airplanes safe?
-interrogative_sentence | Was John at Mary's party?
+interrogativeSentence | Where is Mary?
+interrogativeSentence | What is your name?
+interrogativeSentence | The computer is not working?
+interrogativeSentence | An actor became governor?
+interrogativeSentence | Who fixed the computer?
+interrogativeSentence | Who wants to drink water?
+interrogativeSentence | Which flower is the prettiest?
+interrogativeSentence | What bridge goes to Manhattan?
+interrogativeSentence | Where does John live?
+interrogativeSentence | Does John go to Manhattan?
+interrogativeSentence | Which flower do you like best?
+interrogativeSentence | Which didn't Mary take home?
+interrogativeSentence | What will John take to Manhattan?
+interrogativeSentence | When will he return?
+interrogativeSentence | Will John be thinking about Mary?
+interrogativeSentence | Why will John cry?
+interrogativeSentence | Why haven't the tulips flowered?
+interrogativeSentence | To whom has John sent a letter?
+interrogativeSentence | What has Mary told John?
+interrogativeSentence | Hasn't John passed the test?
+interrogativeSentence | Why is Mary cooking noodles?
+interrogativeSentence | Which are the best?
+interrogativeSentence | Are small airplanes safe?
+interrogativeSentence | Was John at Mary's party?
 
-imperative_sentence | Come here.
-imperative_sentence | Tell me your name.
-imperative_sentence | Spend the money!
-imperative_sentence | Go to your room!
-imperative_sentence | Look in the drawer of the dresser.
+imperativeSentence | Come here.
+imperativeSentence | Tell me your name.
+imperativeSentence | Spend the money!
+imperativeSentence | Go to your room!
+imperativeSentence | Look in the drawer of the dresser.
 
-conditional_sentence | If you cut all the trees, there will be no forest.
-conditional_sentence | If the sun is too hot, you will get burned.
-conditional_sentence | You will get burned when the sun is too hot.
-conditional_sentence | If the sun is shining, is Mary happy?
-conditional_sentence | Is Mary happy when the sun is shining?
-conditional_sentence | Mary is happy if the sun is shining.
-conditional_sentence | If the sun is too hot and you don't have an umbrella, you will get burned.
+conditionalSentence | If you cut all the trees, there will be no forest.
+conditionalSentence | If the sun is too hot, you will get burned.
+conditionalSentence | You will get burned when the sun is too hot.
+conditionalSentence | If the sun is shining, is Mary happy?
+conditionalSentence | Is Mary happy when the sun is shining?
+conditionalSentence | Mary is happy if the sun is shining.
+conditionalSentence | If the sun is too hot and you don't have an umbrella, you will get burned.
 
-compound_sentence | Come here and sit down.
-compound_sentence | My name is Mary and I live in New York.
-compound_sentence | What is your name and where do you live?
-compound_sentence | Either John will go to New York or Mary will come here.
+compoundSentence | Come here and sit down.
+compoundSentence | My name is Mary and I live in New York.
+compoundSentence | What is your name and where do you live?
+compoundSentence | Either John will go to New York or Mary will come here.
 
 sentence | I will wake up early tomorrow.
 sentence | I will wake him up early tomorrow.

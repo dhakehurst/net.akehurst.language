@@ -618,14 +618,20 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         }
     }
 
-    private fun findOrCreateGrammarTypeNamespace(qn: QualifiedName): GrammarTypesNamespace =
-        _typesDomain.findNamespaceOrNull(qn) as GrammarTypesNamespace?
+    private fun findOrCreateGrammarTypeNamespace(qn: QualifiedName): GrammarTypesNamespace {
+        val tns = _typesDomain.findNamespaceOrNull(qn) as GrammarTypesNamespace?
             ?: GrammarTypesNamespaceSimple.findOrCreateGrammarNamespace(_typesDomain, qn).also { tns ->
                 transformFromGrammar.value.typesDomain?.findNamespaceOrNull(tns.qualifiedName)?.let { gtns ->
                     gtns.import.forEach { tns.addImport(it) }
                 }
                 _typesDomain.addNamespace(tns)
             }
+        // imports may have been added after the domain's imports were resolved (e.g. for a rule set that extends another),
+        // unresolved imports would make simple std names such as in 'as Real' not resolve
+        @Suppress("UNCHECKED_CAST")
+        tns.resolveImports(_typesDomain as net.akehurst.language.base.api.Domain<net.akehurst.language.base.api.Namespace<TypeDefinition>, TypeDefinition>)
+        return tns
+    }
 
     private fun createMissingTypeNamespaces(trs: AsmTransformRuleSet) {
         when {

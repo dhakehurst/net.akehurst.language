@@ -68,10 +68,10 @@ grammar SQL {
         | STRING
         ;
 
-    tableDefinition = CREATE TABLE table_id '(' columnDefinitionList ')' ;
+    tableDefinition = CREATE TABLE tableId '(' columnDefinitionList ')' ;
     columnDefinitionList = [columnDefinition / ',']+ ;
-    columnDefinition = column_id datatype_ref datatype_size? ;
-    datatype_size = '(' INTEGER ')' ;
+    columnDefinition = columnId datatypeRef datatypeSize? ;
+    datatypeSize = '(' INTEGER ')' ;
 
     columnRefOrAny = columnAny | columnRef ;
 
@@ -79,10 +79,10 @@ grammar SQL {
     columnRef = REF ;
     columnAny = '*' ;
 
-    leaf table_id = ID ;
-    leaf column_id = ID ;
+    leaf tableId = ID ;
+    leaf columnId = ID ;
     leaf REF = ID ;
-    leaf datatype_ref = ID ;
+    leaf datatypeRef = ID ;
     leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
     leaf INTEGER = "[0-9]+" ;
     leaf STRING = "'[^']*'";
@@ -101,9 +101,9 @@ grammar SQL {
         """.trimIndent())
         val crossReferenceModelStr = CrossReferenceString("""
             namespace net.akehurst.language.SQL
-                identify TableDefinition by table_id
+                identify TableDefinition by tableId
                 scope TableDefinition {
-                    identify ColumnDefinition by column_id
+                    identify ColumnDefinition by columnId
                 }
                 references {
                     in Select {
@@ -158,22 +158,22 @@ grammar SQL {
                         propertyElementExplicitType("statement", "TableDefinition") {
                             propertyString("create", "CREATE")
                             propertyString("table", "TABLE")
-                            propertyString("table_id", "table1")
+                            propertyString("tableId", "table1")
                             propertyListOfElement("columnDefinitionList") {
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col1")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col1")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col2")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col2")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col3")
-                                    propertyString("datatype_ref", "varchar")
-                                    propertyElementExplicitType("datatype_size", "Datatype_size") {
+                                    propertyString("columnId", "col3")
+                                    propertyString("datatypeRef", "varchar")
+                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
                                         propertyString("integer", "255")
                                     }
                                 }
@@ -231,22 +231,22 @@ grammar SQL {
                         propertyElementExplicitType("statement", "TableDefinition") {
                             propertyString("create", "CREATE")
                             propertyString("table", "TABLE")
-                            propertyString("table_id", "table1")
+                            propertyString("tableId", "table1")
                             propertyListOfElement("columnDefinitionList") {
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col1")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col1")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col2")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col2")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col3")
-                                    propertyString("datatype_ref", "varchar")
-                                    propertyElementExplicitType("datatype_size", "Datatype_size") {
+                                    propertyString("columnId", "col3")
+                                    propertyString("datatypeRef", "varchar")
+                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
                                         propertyString("integer", "255")
                                     }
                                 }
@@ -284,22 +284,22 @@ grammar SQL {
                         propertyElementExplicitType("statement", "TableDefinition") {
                             propertyString("create", "CREATE")
                             propertyString("table", "TABLE")
-                            propertyString("table_id", "table1")
+                            propertyString("tableId", "table1")
                             propertyListOfElement("columnDefinitionList") {
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col1")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col1")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col2")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col2")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col3")
-                                    propertyString("datatype_ref", "varchar")
-                                    propertyElementExplicitType("datatype_size", "Datatype_size") {
+                                    propertyString("columnId", "col3")
+                                    propertyString("datatypeRef", "varchar")
+                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
                                         propertyString("integer", "255")
                                     }
                                 }
@@ -353,22 +353,22 @@ grammar SQL {
                         propertyElementExplicitType("statement", "TableDefinition") {
                             propertyString("create", "CREATE")
                             propertyString("table", "TABLE")
-                            propertyString("table_id", "table1")
+                            propertyString("tableId", "table1")
                             propertyListOfElement("columnDefinitionList") {
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col1")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col1")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col2")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col2")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col3")
-                                    propertyString("datatype_ref", "varchar")
-                                    propertyElementExplicitType("datatype_size", "Datatype_size") {
+                                    propertyString("columnId", "col3")
+                                    propertyString("datatypeRef", "varchar")
+                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
                                         propertyString("integer", "255")
                                     }
                                 }
@@ -442,22 +442,22 @@ grammar SQL {
                         propertyElementExplicitType("statement", "TableDefinition") {
                             propertyString("create", "CREATE")
                             propertyString("table", "TABLE")
-                            propertyString("table_id", "table1")
+                            propertyString("tableId", "table1")
                             propertyListOfElement("columnDefinitionList") {
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col1")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col1")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col2")
-                                    propertyString("datatype_ref", "int")
-                                    propertyString("datatype_size", null)
+                                    propertyString("columnId", "col2")
+                                    propertyString("datatypeRef", "int")
+                                    propertyString("datatypeSize", null)
                                 }
                                 element("ColumnDefinition") {
-                                    propertyString("column_id", "col3")
-                                    propertyString("datatype_ref", "varchar")
-                                    propertyElementExplicitType("datatype_size", "Datatype_size") {
+                                    propertyString("columnId", "col3")
+                                    propertyString("datatypeRef", "varchar")
+                                    propertyElementExplicitType("datatypeSize", "DatatypeSize") {
                                         propertyString("integer", "255")
                                     }
                                 }

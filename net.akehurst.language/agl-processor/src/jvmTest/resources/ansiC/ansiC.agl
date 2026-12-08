@@ -5,33 +5,33 @@ grammar C_Expression {
     skip WS = "\s+" ;
 
     expression
-      = primary_expression
-      | postfix_expression
-      | array_index_expression
-      | function_call_expression
-      | field_selector_expression
-      | unary_expression
-      | cast_expression
-      | infix_expression
-      | assignment_expression
+      = primaryExpression
+      | postfixExpression
+      | arrayIndexExpression
+      | functionCallExpression
+      | fieldSelectorExpression
+      | unaryExpression
+      | castExpression
+      | infixExpression
+      | assignmentExpression
       ;
 
-    primary_expression = ID | literal | grouped_expression ;
-    postfix_expression = expression postfix_operator ;
-    postfix_operator = '--' | '++' ;
-    array_index_expression = expression '[' expression ']' ;
-    function_call_expression = expression '(' argument_list ')' ;
-    argument_list = [ expression / ',' ]* ;
-    field_selector_expression = expression '.' ID ;
-    unary_expression = unary_operator expression ;
-    unary_operator = '+' | '-' ;
-    cast_expression = '(' type_name ')' expression ;
-    infix_expression = [ expression / infix_operator ]2+ ;
-    infix_operator = '*' | '/' | '+' | '-' ;
-    assignment_expression = expression '=' expression ;
-    grouped_expression = '(' expression ')' ;
+    primaryExpression = ID | literal | groupedExpression ;
+    postfixExpression = expression postfixOperator ;
+    postfixOperator = '--' | '++' ;
+    arrayIndexExpression = expression '[' expression ']' ;
+    functionCallExpression = expression '(' argumentList ')' ;
+    argumentList = [ expression / ',' ]* ;
+    fieldSelectorExpression = expression '.' ID ;
+    unaryExpression = unaryOperator expression ;
+    unaryOperator = '+' | '-' ;
+    castExpression = '(' typeName ')' expression ;
+    infixExpression = [ expression / infixOperator ]2+ ;
+    infixOperator = '*' | '/' | '+' | '-' ;
+    assignmentExpression = expression '=' expression ;
+    groupedExpression = '(' expression ')' ;
 
-    type_name = ID ;
+    typeName = ID ;
 
     literal
       = BOOLEAN

@@ -1,0 +1,176 @@
+/**
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// SysML references written against the metamodel types (types.agl-typ), for the 'std-metamodel' variant;
+// used together with the KerML references (../../../../KerML/v1.1_2026-09/languages/std-metamodel/references.agl-ref),
+// which hold the rules of the KerML part of SysML (names, Namespaces, Types, Features, imports, expressions).
+// Tested in agl-processor test_SysML_v2_1_2026_09_std_metamodel_references.
+// OPEN marks what is not (yet) as the spec says.
+//
+// Assumptions about the ASM made by the asm-transform: as the KerML references; in addition the names of the general Type /
+// Feature of FeatureTyping, Subsetting, ReferenceSubsetting, CrossSubsetting and Redefinition (and FlowEndSubsetting) are in
+// 'general', as in KerML (q61), and the name of a conjugated port typing '~P' is in ConjugatedPortTyping.conjugatedPortDefinition (q62).
+//
+// Spec references: SysML 2.1 Beta 2 (2026-09).
+
+namespace SysML.Systems.DefinitionAndUsage
+    import KerML.Root.Namespaces
+    import KerML.Core.Types
+    import KerML.Core.Features
+    import SysML.Systems.Actions
+    import SysML.Systems.Allocations
+    import SysML.Systems.AnalysisCases
+    import SysML.Systems.Attributes
+    import SysML.Systems.Calculations
+    import SysML.Systems.Cases
+    import SysML.Systems.Connections
+    import SysML.Systems.Constraints
+    import SysML.Systems.DefinitionAndUsage
+    import SysML.Systems.Enumerations
+    import SysML.Systems.Flows
+    import SysML.Systems.Interfaces
+    import SysML.Systems.Items
+    import SysML.Systems.Metadata
+    import SysML.Systems.Occurrences
+    import SysML.Systems.Parts
+    import SysML.Systems.Ports
+    import SysML.Systems.Requirements
+    import SysML.Systems.States
+    import SysML.Systems.UseCases
+    import SysML.Systems.VerificationCases
+    import SysML.Systems.Views
+
+    // SysML: the names of a Usage are those of an Element (as the KerML references, repeated here, as the nearest identify of a type is used),
+    // and the SysML naming features below
+    identify Usage by declaredName | declaredShortName
+        | when { $self is Feature -> when {
+                ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
+                // before resolution the name is the written name of the reference (its last part); after it, the resolved Feature (its declared name)
+                (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.size > 0 -> when { (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature is Feature) -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.last }
+                else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).&general.reference.last }
+            } else -> $nothing }
+        // SysML 8.3.6.4 Usage::namingFeature, 8.3.17.14 PerformActionUsage, 8.3.20.4 ConstraintUsage, 8.3.26.6 RenderingUsage: a variant
+        // (owned by a VariantMembership), a PerformActionUsage ('perform a.b', also exhibit / include), a ConstraintUsage owned by a
+        // RequirementConstraintMembership ('assume c') and a RenderingUsage owned by a ViewRenderingMembership ('render r') without
+        // a declared name are named by the feature their ownedReferenceSubsetting refers to (the last feature of a chain)
+        // (written name before resolution, the declared name of the resolved Feature after it, as the KerML redefinition naming)
+        // OPEN: the payload parameter of a TransitionUsage (8.3.6.3, named by the payload of its trigger) is not named
+        | when {
+            ownedRelationship.filter({ r -> r is ReferenceSubsetting }).size == 0 -> $nothing
+            when {
+                $container is VariantMembership -> true
+                $self is PerformActionUsage -> true
+                $container is ViewRenderingMembership -> true
+                $container is RequirementConstraintMembership -> ($self is ConstraintUsage)
+                else -> false
+            } -> when {
+                (ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.size > 0 -> when { ((((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature) is Feature) -> (((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.last }
+                ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).general is Feature) -> ((ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).general as Feature).declaredName
+                else -> (ownedRelationship.filter({ r -> r is ReferenceSubsetting }).first as ReferenceSubsetting).&general.reference.last
+            }
+            else -> $nothing
+        }
+        visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
+
+
+    // SysML (Semantic Library, as the Pilot Implementation's ImplicitGeneralizationMap, the 'base' kinds): a Definition / Usage of each kind
+    // (also) specializes the default library type of its kind, so it has the members of that type too.
+    // OPEN: the other implicit specializations (e.g. a PartUsage owned by a Part subsets Items::Item::subparts) are not added;
+    // the spec adds the implicit specialization only when the type has no owned specialization of that kind.
+    scope AcceptActionUsage { inherit named Actions.acceptActions }
+    scope ActionDefinition { inherit named Actions.Action }
+    scope ActionUsage { inherit named Actions.actions }
+    scope AllocationDefinition { inherit named Allocations.Allocation }
+    scope AllocationUsage { inherit named Allocations.allocations }
+    scope AnalysisCaseDefinition { inherit named AnalysisCases.AnalysisCase }
+    scope AnalysisCaseUsage { inherit named AnalysisCases.analysisCases }
+    scope AssertConstraintUsage { inherit named Constraints.assertedConstraintChecks }
+    scope AssignmentActionUsage { inherit named Actions.assignmentActions }
+    scope AttributeDefinition { inherit named Base.DataValue }
+    scope AttributeUsage { inherit named Base.dataValues }
+    scope BindingConnectorAsUsage { inherit named Links.selfLinks }
+    scope CalculationDefinition { inherit named Calculations.Calculation }
+    scope CalculationUsage { inherit named Calculations.calculations }
+    scope CaseDefinition { inherit named Cases.Case }
+    scope CaseUsage { inherit named Cases.cases }
+    scope ConcernDefinition { inherit named Requirements.ConcernCheck }
+    scope ConcernUsage { inherit named Requirements.concernChecks }
+    scope ConnectionDefinition { inherit named Connections.Connection }
+    scope ConnectionUsage { inherit named Connections.connections }
+    scope ConstraintDefinition { inherit named Constraints.ConstraintCheck }
+    scope ConstraintUsage { inherit named Constraints.constraintChecks }
+    scope FlowDefinition { inherit named Flows.MessageAction }
+    scope FlowUsage { inherit named Flows.flows }
+    scope ForLoopActionUsage { inherit named Actions.forLoopActions }
+    scope IfActionUsage { inherit named Actions.ifThenActions }
+    scope InterfaceDefinition { inherit named Interfaces.Interface }
+    scope InterfaceUsage { inherit named Interfaces.interfaces }
+    scope ItemDefinition { inherit named Items.Item }
+    scope ItemUsage { inherit named Items.items }
+    scope MetadataDefinition { inherit named Metadata.MetadataItem }
+    scope MetadataUsage { inherit named Metadata.metadataItems }
+    scope OccurrenceDefinition { inherit named Occurrences.Occurrence }
+    scope OccurrenceUsage { inherit named Occurrences.occurrences }
+    scope PartDefinition { inherit named Parts.Part }
+    scope PartUsage { inherit named Parts.parts }
+    scope PortDefinition { inherit named Ports.Port }
+    scope PortUsage { inherit named Ports.ports }
+    scope RenderingDefinition { inherit named Views.Rendering }
+    scope RenderingUsage { inherit named Views.renderings }
+    scope RequirementDefinition { inherit named Requirements.RequirementCheck }
+    scope RequirementUsage { inherit named Requirements.requirementChecks }
+    scope SatisfyRequirementUsage { inherit named Requirements.satisfiedRequirementChecks }
+    scope SendActionUsage { inherit named Actions.sendActions }
+    scope StateDefinition { inherit named States.StateAction }
+    scope StateUsage { inherit named States.stateActions }
+    scope SuccessionAsUsage { inherit named Occurrences.happensBeforeLinks }
+    scope SuccessionFlowUsage { inherit named Flows.successionFlows }
+    scope TerminateActionUsage { inherit named Actions.terminateActions }
+    scope TransitionUsage { inherit named Actions.transitionActions }
+    scope UseCaseDefinition { inherit named UseCases.UseCase }
+    scope UseCaseUsage { inherit named UseCases.useCases }
+    scope VerificationCaseDefinition { inherit named VerificationCases.VerificationCase }
+    scope VerificationCaseUsage { inherit named VerificationCases.verificationCases }
+    scope ViewDefinition { inherit named Views.View }
+    scope ViewUsage { inherit named Views.views }
+    scope ViewpointDefinition { inherit named Views.ViewpointCheck }
+    scope ViewpointUsage { inherit named Views.viewpointChecks }
+    scope WhileLoopActionUsage { inherit named Actions.whileLoopActions }
+
+    // SysML 8.2.2.12 (Note 1): a PortDefinition owns a ConjugatedPortDefinition '~P', which has the (conjugated) features of P
+    scope ConjugatedPortDefinition { inherit members-of $owner }
+    // a Usage typed by a conjugated port definition '~P' has the members of P (q62, as v2.0)
+    scope Usage { inherit forall ownedRelationship of-type ConjugatedPortTyping members-of conjugatedPortDefinition }
+
+    references {
+        // SysML 8.2.2.12 (Note 2): '~P' is resolved by resolving P (to a PortDefinition) as usual, the local Namespace is the
+        // owningNamespace of the typed Usage (as for a FeatureTyping, KerML 8.2.3.5.2)
+        // OPEN: the target is P, the spec's target is the ConjugatedPortDefinition of P (q62, as v2.0)
+        in ConjugatedPortTyping { property conjugatedPortDefinition refers-to PortDefinition from $owner.$owner }
+        // SysML 7.17.9: 'assign t.f := v': the referent f (a Membership after the target ParameterMembership) is a feature of the
+        // target t; when t is a feature reference ('counter'), f is resolved in the feature t refers to (an assignment without a
+        // target, 'assign f := v', resolves f as usual). The condition is evaluated on the Membership, the 'from' on the AssignmentActionUsage.
+        // OPEN: a target that is another kind of expression (e.g. an invocation) is not handled: f is resolved as usual.
+        in AssignmentActionUsage { forall ownedRelationship of-type Membership {
+            property memberElement refers-to Feature
+                from ((((ownedRelationship.filter({ r -> r is ParameterMembership }).first as ParameterMembership).ownedRelatedElement.first.ownedRelationship.first as FeatureValue).ownedRelatedElement.first as FeatureReferenceExpression).ownedRelationship.first as Membership).memberElement
+                when when {
+                    ($self is OwningMembership) -> false
+                    ((($container as? AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as? ParameterMembership).ownedRelatedElement.first.ownedRelationship.size == 0) -> false
+                    else -> (((($container as? AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as? ParameterMembership).ownedRelatedElement.first.ownedRelationship.first as? FeatureValue).ownedRelatedElement.first is FeatureReferenceExpression)
+                }
+        } }
+    }

@@ -3,9 +3,9 @@ namespace net.akehurst.language.sql
 grammar SQL {
     skip WS = "\s+" ;
 
-    statementList = terminated_statement+ ;
+    statementList = terminatedStatement+ ;
 
-    terminated_statement = statement ';' ;
+    terminatedStatement = statement ';' ;
     statement
         = select
         | update
@@ -13,15 +13,15 @@ grammar SQL {
         | insert
         ;
 
-    select = SELECT columns FROM table_id ;
-    update = UPDATE table_id SET column_values ;
-    delete = DELETE FROM table_id  ;
-    insert = INSERT INTO table_id '(' columns ')' VALUES '(' values ')' ;
+    select = SELECT columns FROM tableId ;
+    update = UPDATE tableId SET columnValues ;
+    delete = DELETE FROM tableId  ;
+    insert = INSERT INTO tableId '(' columns ')' VALUES '(' values ')' ;
 
 
-    columns = [column_id / ',']+ ;
-    column_values = [column_value/ ',']+ ;
-    column_value = column_id '=' value ;
+    columns = [columnId / ',']+ ;
+    columnValues = [columnValue/ ',']+ ;
+    columnValue = columnId '=' value ;
 
     values = [value /',']+ ;
     value
@@ -29,8 +29,8 @@ grammar SQL {
         | STRING
         ;
 
-    table_id = ID ;
-    column_id = '*' | ID ;
+    tableId = ID ;
+    columnId = '*' | ID ;
 
     leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
     leaf INTEGER = "[0-9]+" ;

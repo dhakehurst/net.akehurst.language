@@ -137,7 +137,15 @@ class ReferenceResolverSimple(
     override fun onPrimitive(owningProperty: AsmStructureProperty?, value: Any) {}
 
     override fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
-        val parentScope = scopeStack.peek()
+        val elScope = scopeOfChildElement(scopeStack.peek(), value)
+        scopeStack.push(elScope)
+        scopeForElement[value] = elScope
+
+        resolveReferencesOf(value, elScope)
+    }
+
+    /** the scope of element 'value', whose parent element (in the ASM) has scope 'parentScope' (as the tree walk gives it) */
+    private fun scopeOfChildElement(parentScope: Scope, value: AsmStructure): Scope {
         val inTypeName = parentScope.forTypeName
         // an element identified when the scope was built has a semantic path; its identifying value is not evaluated again,
         // because by now a referring property it uses may have become a reference (e.g. resolved on demand)
@@ -166,10 +174,24 @@ class ReferenceResolverSimple(
                 else -> TODO()
             }
         }
-        scopeStack.push(elScope)
-        scopeForElement[value] = elScope
+        return elScope
+    }
 
-        resolveReferencesOf(value, elScope)
+    /**
+     * the scope of 'el' as the tree walk gives it, also for an element the walk has not reached yet:
+     * from the nearest containing element whose scope is known, down the containment to 'el'. 'fallback' if there is no such containing element
+     */
+    private fun scopeOfElementOrUnwalked(el: AsmStructure, fallback: Scope): Scope {
+        scopeForElement[el]?.let { return it }
+        val path = mutableListOf(el)
+        var c = containerOf(el)
+        while (null != c && null == scopeForElement[c]) {
+            path.add(c)
+            c = containerOf(c)
+        }
+        var s = c?.let { scopeForElement[it] } ?: return fallback
+        for (e in path.asReversed()) s = scopeOfChildElement(s, e)
+        return s
     }
 
     // elements whose references have been handled, or are being handled (to stop cycles)
@@ -775,7 +797,13 @@ class ReferenceResolverSimple(
      */
     private fun fromScopeOf(exprContext: ReferenceExpressionContext, nav: NavigationExpression, self: Any): Scope? {
         val inEl = structuresIn(exprContext.element).singleOrNull()
-        val v = inEl?.let { evaluate(nav, it) }
+        var v = inEl?.let { evaluate(nav, it) }
+        if (null != inEl && v is AsmReference && null == v.value) {
+            // E may end at a reference of an element the tree walk has not reached yet (e.g. a child of the element of the 'in'):
+            // handle the references along E, each in the scope of its own element, then evaluate E again
+            resolveReferencesAlongInOwnScopes(nav, inEl, exprContext.scope)
+            v = evaluate(nav, inEl)
+        }
         val el = when (v) {
             is AsmReference -> v.value ?: run {
                 raiseError(self, "Cannot resolve reference to ${v.referenceString}")
@@ -1122,6 +1150,15 @@ class ReferenceResolverSimple(
         for (n in 0 until nav.parts.size) {
             val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
             structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
+        }
+    }
+
+    /** as [resolveReferencesAlong], but the references of each element are handled in the scope of that element ([scopeOfElementOrUnwalked]) */
+    private fun resolveReferencesAlongInOwnScopes(nav: NavigationExpression, el: AsmStructure, s: Scope) {
+        innerNavigationOf(nav.start)?.let { resolveReferencesAlongInOwnScopes(it, el, s) }
+        for (n in 0 until nav.parts.size) {
+            val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
+            structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeOfElementOrUnwalked(it, s)) }
         }
     }
 
