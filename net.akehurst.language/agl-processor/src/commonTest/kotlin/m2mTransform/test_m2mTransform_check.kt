@@ -148,6 +148,54 @@ class test_m2mTransform_check {
         val rc = res.relationCheck.single()
         assertEquals(1, rc.notHeld.size, res.asString())
         assertEquals(0, rc.held.size)
+        assertEquals("partner found by pivot n = 'c' but property size differs: '3' vs '4'", rc.notHeld.single().reason)
+    }
+
+    @Test
+    fun pivot_without_partner() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                pivot n:String
+                domain s c:Circle { name == n  size == z }
+                domain d disc:Disc { label == n  size == z }
+            }
+            """
+        )
+        val res = su.interpreter.check(
+            su.ruleSet,
+            mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }")), D to listOf(su.objD("Disc(label := 'x') { size := '3' }"))),
+            directions = setOf(D)
+        )
+        assertEquals("no object in domain 'd' matches: disc:Disc { label==n size==z }", res.relationCheck.single().notHeld.single().reason)
+    }
+
+    @Test
+    fun pivot_partner_where_not_holding() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                pivot n:String
+                domain s c:Circle { name == n  child == cc }
+                domain d disc:Disc { label == n  child == dc }
+                where { relate Inner { s := cc  d := dc } }
+            }
+            relation Inner {
+                domain s c:Circle { size == z }
+                domain d disc:Disc { size == z }
+            }
+            """
+        )
+        val res = su.interpreter.check(
+            su.ruleSet,
+            mapOf(
+                S to listOf(su.objS("Circle(name := 'c') { child := Circle(name := 'b') { size := '1' } }")),
+                D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'b') { size := '2' } }"))
+            ),
+            directions = setOf(D)
+        )
+        val reason = res.relationCheck.single().notHeld.single().reason!!
+        assertTrue(reason.startsWith("partner found by pivot n = 'c' but where 'relate Inner"), reason)
     }
 
     @Test

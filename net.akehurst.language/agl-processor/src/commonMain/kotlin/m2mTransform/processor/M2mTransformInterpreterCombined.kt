@@ -137,8 +137,9 @@ class M2mTransformInterpreterCombined(
             m2mExecution, rule, source, ruleArguments,
             { x, r, s -> matchSourceVariables(x, r, s) },
             { x, r, w, e -> executeWhen(x, r, w, e) },
-            { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
-        ) { x, r, w, e -> checkWhere(x, r, w, e) }
+            { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) },
+            { x, r, w, e -> checkWhere(x, r, w, e) }
+        ) { o, n -> o.getProperty(n) }
 
     private fun checkWhere(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext): Pair<EvaluationContext?, String?> =
         m2mExecution.evaluationStep(TraceStepKind.WHERE, where, evc.allVisibleNamedValues(), { whereText(owningRule, where) }) {
@@ -355,8 +356,9 @@ class M2mTransformInterpreterCombined(
             m2mExecution, rule, source, ruleArguments,
             { x, r, s -> matchSourceVariablesSuspend(x, r, s) },
             { x, r, w, e -> executeWhenSuspend(x, r, w, e) },
-            { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
-        ) { x, r, w, e -> checkWhereSuspend(x, r, w, e) }
+            { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) },
+            { x, r, w, e -> checkWhereSuspend(x, r, w, e) }
+        ) { o, n -> o.getPropertySuspend(n) }
 
     private suspend fun checkWhereSuspend(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext): Pair<EvaluationContext?, String?> =
         m2mExecution.evaluationStep(TraceStepKind.WHERE, where, evc.allVisibleNamedValues(), { whereText(owningRule, where) }) {
@@ -898,7 +900,8 @@ class M2mTransformInterpreterCombined(
         matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>) -> Map<DomainReference, TemplateMatchAlternatives>,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         matchVariablesFromRhs: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs) -> TemplateMatchAlternatives,
-        checkWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>
+        checkWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
+        getProperty: (obj: TypedObject, name: String) -> TypedObject
     ) {
         val tgtRef = m2mExecution.targetDomainRef
         val outcome = m2mExecution.checkOutcome.getOrPut(rule) { M2mTransformExecution.CheckOutcome() }
@@ -927,7 +930,7 @@ class M2mTransformInterpreterCombined(
                 continue
             }
             var found: Pair<TypedObject, TemplateMatchResult>? = null
-            var whereFailure: String? = null
+            val whereFailures = mutableMapOf<TypedObject, String>() // first failing 'where' for each candidate that matched the template
             candidateLoop@ for (cand in candidates) {
                 val tgtMatch = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), tgtOg, cand, tgtTemplate)
                 for (tm in tgtMatch.alternatives) {
@@ -950,14 +953,13 @@ class M2mTransformInterpreterCombined(
                             break@candidateLoop
                         }
 
-                        else -> if (null == whereFailure) whereFailure = failure
+                        else -> if (whereFailures.containsKey(cand).not()) whereFailures[cand] = failure
                     }
                 }
             }
             when (found) {
                 null -> {
-                    val reason = whereFailure
-                        ?: "no object in domain '${tgtRef.value}' matches: ${tgtTemplate.asString().replace(Regex("\\s+"), " ")}"
+                    val reason = notHeldReasonInternal(m2mExecution, rule, tgtTemplate, candidates, allVars, whereFailures, getProperty)
                     outcome.notHeld.add(M2mCheckBinding(srcObjects, allVars.matchedVariables, reason))
                 }
 
@@ -967,6 +969,76 @@ class M2mTransformInterpreterCombined(
                     outcome.held.add(M2mCheckBinding(objects, found.second.matchedVariables))
                 }
             }
+        }
+    }
+
+    /**
+     * check mode, the reason a binding does not hold (MT-Q31 a, David 2026-12-09):
+     * if the relation has pivots, the partner is an object of the target domain with the same pivot values; the reason names
+     * the first property of the target template that differs (source value vs partner value), or else the first 'where' that does not hold.
+     * Without a partner (or without pivots): the first 'where' that does not hold for an object that matches the template, else no object matches.
+     */
+    private inline fun notHeldReasonInternal(
+        m2mExecution: M2mTransformExecution,
+        rule: M2MTransformRelation,
+        tgtTemplate: PropertyTemplateRhs,
+        candidates: List<TypedObject>,
+        binding: TemplateMatchResult,
+        whereFailures: Map<TypedObject, String>,
+        getProperty: (obj: TypedObject, name: String) -> TypedObject
+    ): String {
+        val tgtRef = m2mExecution.targetDomainRef
+        val og = m2mExecution.targetAccessorMutator
+        val noMatch = "no object in domain '${tgtRef.value}' matches: ${tgtTemplate.asString().replace(Regex("\\s+"), " ")}"
+        // property name -> variable name, for the properties of the target template that are just a variable ('p == v')
+        val propVars: List<Pair<String, String>> = when (tgtTemplate) {
+            is ObjectTemplate -> tgtTemplate.propertyTemplate.values.mapNotNull { pt ->
+                val rhs = pt.rhs
+                when {
+                    rhs is PropertyTemplateExpression && rhs.expression is RootExpression -> Pair(pt.propertyName.value, (rhs.expression as RootExpression).name)
+                    else -> null
+                }
+            }
+
+            else -> emptyList()
+        }
+        val pivotNames = rule.pivot.keys.map { it.value }.toSet()
+        val pivotProps = propVars.filter { (_, v) -> v in pivotNames && null != binding.matchedVariables[v] }
+        val partner = when {
+            pivotProps.isEmpty() -> null
+            else -> candidates.firstOrNull { cand ->
+                pivotProps.all { (p, v) -> og.equalTo(getProperty(cand, p), binding.matchedVariables[v]!!) }
+            }
+        }
+        return when (partner) {
+            null -> candidates.firstNotNullOfOrNull { whereFailures[it] } ?: noMatch
+            else -> {
+                val pivotText = pivotProps.joinToString(separator = ", ") { (_, v) -> "$v = ${valueText(og, binding.matchedVariables[v]!!)}" }
+                val differs = propVars.firstNotNullOfOrNull { (p, v) ->
+                    val expected = binding.matchedVariables[v]
+                    when {
+                        v in pivotNames || null == expected -> null
+                        else -> {
+                            val actual = getProperty(partner, p)
+                            when {
+                                og.equalTo(actual, expected) -> null
+                                else -> "property $p differs: ${valueText(og, expected)} vs ${valueText(og, actual)}"
+                            }
+                        }
+                    }
+                }
+                val what = differs ?: whereFailures[partner] ?: "it does not match: ${tgtTemplate.asString().replace(Regex("\\s+"), " ")}"
+                "partner found by pivot $pivotText but $what"
+            }
+        }
+    }
+
+    private fun valueText(og: ObjectGraphAccessorMutator, value: TypedObject): String = when {
+        og.isNothing(value) -> "\$nothing"
+        else -> when (val v = og.valueOf(value)) {
+            is String -> "'$v'"
+            is Number, is Boolean -> v.toString()
+            else -> value.untyped.asString().trim()
         }
     }
 
