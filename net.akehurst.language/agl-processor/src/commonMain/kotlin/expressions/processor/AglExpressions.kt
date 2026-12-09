@@ -316,7 +316,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str propertyName: String
           }
           data RootExpressionDefault : ExpressionAbstract, RootExpression {
-            constructor(name: String)
+            constructor(name: String, asReference: Boolean)
+            ref val str asReference: Boolean
             ref val str name: String
           }
           data TypeReferenceDefault : TypeReference {
@@ -770,7 +771,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     supertype("RootExpression")
                     constructor_ {
                         parameter(setOf(), "name", "String")
+                        parameter(setOf(), "asReference", "Boolean")
                     }
+                    propertyOf(setOf(VAL, REF, STR), "asReference", "Boolean", false)
                     propertyOf(setOf(VAL, REF, STR), "name", "String", false)
                 }
                 data("PrefixExpressionDefault") {

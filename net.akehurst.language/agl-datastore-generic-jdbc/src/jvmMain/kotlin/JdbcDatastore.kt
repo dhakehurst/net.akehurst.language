@@ -321,12 +321,12 @@ open class JdbcDatastore(
             val fromValues = from.referencedColumns.map { row.values[it] }
             withConnection { c ->
                 val where = from.columns.joinToString(" AND ") { "${schema.quote(it)} = ?" }
-                c.prepareStatement("DELETE FROM ${schema.sqlName(m.joinTable)} WHERE $where").use { ps -> bind(ps, fromValues); ps.executeUpdate() }
+                c.prepareStatement("DELETE FROM ${schema.sqlName(m.joinTable)} WHERE $where").use { ps -> bind(ps, fromValues, from.columns.map { m.joinTable.column(it) }); ps.executeUpdate() }
                 val cols = from.columns + to.columns
                 val sql = "INSERT INTO ${schema.sqlName(m.joinTable)} (${cols.joinToString { schema.quote(it) }}) VALUES (${cols.joinToString { "?" }})"
                 c.prepareStatement(sql).use { ps ->
                     targets.distinct().forEach { t ->
-                        bind(ps, fromValues + to.referencedColumns.map { t.values[it] })
+                        bind(ps, fromValues + to.referencedColumns.map { t.values[it] }, cols.map { m.joinTable.column(it) })
                         ps.executeUpdate()
                     }
                 }
@@ -364,7 +364,7 @@ open class JdbcDatastore(
         val on = to.columns.zip(to.referencedColumns).joinToString(" AND ") { (jc, tc) -> "j.${schema.quote(jc)} = t.${schema.quote(tc)}" }
         val where = from.columns.joinToString(" AND ") { "j.${schema.quote(it)} = ?" }
         val sql = "SELECT ${target.columns.joinToString { "t." + schema.quote(it.name) }} FROM ${schema.sqlName(target)} t JOIN ${schema.sqlName(joinTable)} j ON $on WHERE $where"
-        return withConnection { c -> c.prepareStatement(sql).use { ps -> bind(ps, values); ps.executeQuery().use { rs -> rowsOf(target, rs) } } }
+        return withConnection { c -> c.prepareStatement(sql).use { ps -> bind(ps, values, from.columns.map { joinTable.column(it) }); ps.executeQuery().use { rs -> rowsOf(target, rs) } } }
     }
 
     /** the rows of 'table' whose 'columns' equal 'values' */
@@ -372,19 +372,35 @@ open class JdbcDatastore(
         val schema = schema()
         val where = columns.joinToString(" AND ") { "${schema.quote(it)} = ?" }
         val sql = "SELECT ${table.columns.joinToString { schema.quote(it.name) }} FROM ${schema.sqlName(table)} WHERE $where"
-        return withConnection { c -> c.prepareStatement(sql).use { ps -> bind(ps, values); ps.executeQuery().use { rs -> rowsOf(table, rs) } } }
+        return withConnection { c -> c.prepareStatement(sql).use { ps -> bind(ps, values, columns.map { table.column(it) }); ps.executeQuery().use { rs -> rowsOf(table, rs) } } }
     }
 
     // --- values ---
 
-    /** binds 'values' (std values, as in a JdbcRow) to the parameters of 'ps' */
-    protected fun bind(ps: PreparedStatement, values: List<Any?>) {
+    /**
+     * binds 'values' (std values, as in a JdbcRow) to the parameters of 'ps'.
+     * 'columns' (if given, in the same order) are the columns the values are for; they say how a Timestamp is bound.
+     * A Timestamp (kotlin.time.Instant) is bound as UTC, as valueOf reads it, never in the JVM's time zone:
+     * a DATE column gets its UTC date, a TIMESTAMP WITH TIME ZONE column the instant at offset UTC,
+     * any other column the UTC date and time. JDBC only takes java.time values, so they are made here.
+     */
+    protected fun bind(ps: PreparedStatement, values: List<Any?>, columns: List<JdbcColumn?> = emptyList()) {
         values.forEachIndexed { i, v ->
             when (v) {
                 null -> ps.setObject(i + 1, null)
-                is Instant -> ps.setTimestamp(i + 1, java.sql.Timestamp.from(v.toJavaInstant()))
+                is Instant -> ps.setObject(i + 1, jdbcTimestampOf(v, columns.getOrNull(i)))
                 else -> ps.setObject(i + 1, v)
             }
+        }
+    }
+
+    /** the java.time value that JDBC binds for the Timestamp 'v' in 'column' (see bind) */
+    private fun jdbcTimestampOf(v: Instant, column: JdbcColumn?): Any {
+        val utc = v.toJavaInstant().atOffset(ZoneOffset.UTC)
+        return when (column?.sqlType) {
+            Types.DATE -> utc.toLocalDate()
+            Types.TIMESTAMP_WITH_TIMEZONE -> utc
+            else -> utc.toLocalDateTime()
         }
     }
 
@@ -635,7 +651,7 @@ open class JdbcDatastore(
             val (table, key) = rowKeyOf(id) ?: return@transform
             val where = table.primaryKey.joinToString(" AND ") { "${schema.quote(it)} = ?" }
             val n = withConnection { c ->
-                c.prepareStatement("DELETE FROM ${schema.sqlName(table)} WHERE $where").use { ps -> bind(ps, key); ps.executeUpdate() }
+                c.prepareStatement("DELETE FROM ${schema.sqlName(table)} WHERE $where").use { ps -> bind(ps, key, table.primaryKey.map { table.column(it) }); ps.executeUpdate() }
             }
             if (n > 0) emit(id)
         }
@@ -651,10 +667,11 @@ open class JdbcDatastore(
         val t = row.table
         val nonKey = t.columns.map { it.name }.filter { it !in t.primaryKey }
         val keyWhere = t.primaryKey.joinToString(" AND ") { "${schema.quote(it)} = ?" }
+        val keyColumns = t.primaryKey.map { t.column(it) }
         return withConnection { c ->
             val existsSql = "SELECT 1 FROM ${schema.sqlName(t)} WHERE $keyWhere"
             fun exists(): Boolean = c.prepareStatement(existsSql).use { ps ->
-                bind(ps, row.key)
+                bind(ps, row.key, keyColumns)
                 ps.executeQuery().use { it.next() }
             }
             val updated = when {
@@ -663,7 +680,7 @@ open class JdbcDatastore(
                 else -> {
                     val sql = "UPDATE ${schema.sqlName(t)} SET ${nonKey.joinToString { "${schema.quote(it)} = ?" }} WHERE $keyWhere"
                     c.prepareStatement(sql).use { ps ->
-                        bind(ps, nonKey.map { row.values[it] } + row.key)
+                        bind(ps, nonKey.map { row.values[it] } + row.key, (nonKey + t.primaryKey).map { t.column(it) })
                         ps.executeUpdate() > 0
                     }
                 }
@@ -675,7 +692,7 @@ open class JdbcDatastore(
                     val cols = t.columns.map { it.name }
                     val sql = "INSERT INTO ${schema.sqlName(t)} (${cols.joinToString { schema.quote(it) }}) VALUES (${cols.joinToString { "?" }})"
                     c.prepareStatement(sql).use { ps ->
-                        bind(ps, cols.map { row.values[it] })
+                        bind(ps, cols.map { row.values[it] }, t.columns)
                         ps.executeUpdate()
                     }
                     null

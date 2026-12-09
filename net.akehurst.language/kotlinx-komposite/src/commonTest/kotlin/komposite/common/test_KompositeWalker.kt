@@ -24,6 +24,8 @@ import kotlin.js.JsExport
 import kotlin.jvm.JvmInline
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import net.akehurst.kotlinx.komposite.api.KompositeException
 
 @OptIn(ExperimentalJsExport::class)
 //@JsExport
@@ -75,11 +77,10 @@ class test_KompositeWalker {
 
         val data = null
         val type = reg.findFirstDefinitionByNameOrNull(SimpleName("String"))!!.type(isNullable = false)
-        sut.walk(WalkInfo(null, ""), data, type)
-
-        val expected = "null:Nothing"
-
-        assertEquals(expected, result)
+        // a null value with a non-nullable type is an error (David 9 Dec 2026)
+        val e = assertFailsWith<KompositeException> { sut.walk(WalkInfo(null, ""), data, type) }
+        assertEquals("data is null but targetType is not nullable: kotlin.String", e.message)
+        assertEquals("", result)
     }
 
     @Test

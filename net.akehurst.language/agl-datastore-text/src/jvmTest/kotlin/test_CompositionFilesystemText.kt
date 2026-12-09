@@ -91,6 +91,9 @@ class test_CompositionFilesystemText {
                 }
                 data("FileHandle") {
                     supertype("FileSystemObjectHandle")
+                    constructor_ {
+                        parameter(emptySet(), "path", "String")
+                    }
                     propertyOf(setOf(REF, VAL), "extension", "String")
                     propertyOf(setOf(REF, VAL), "content", "FileContent")
                 }
@@ -99,9 +102,17 @@ class test_CompositionFilesystemText {
                     propertyOf(setOf(REF, VAL), "asBinary", "Binary")
                 }
             }
+            namespace("net.akehurst.datastore.text") {
+                data("ParsableUnit") {
+                    constructor_ {
+                        parameter(setOf(REF, VAL), "text", "String")
+                    }
+                    propertyOf(setOf(CMP, VAR), "asm", "Any", isNullable = true)
+                }
+            }
             namespace("test.Test") {
                 data("S") {
-                    propertyOf(setOf(REF, VAR), "name", "String")
+                    propertyPrimitiveType("name", "String", false)
                 }
             }
         }
