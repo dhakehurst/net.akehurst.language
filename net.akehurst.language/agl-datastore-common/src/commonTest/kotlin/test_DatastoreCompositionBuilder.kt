@@ -60,6 +60,25 @@ class test_DatastoreCompositionBuilder {
     }
 
     @Test
+    fun duplicate_part_id_is_refused() {
+        val other = object : DatastoreProvider {
+            override val identity = DatastoreProviderIdentity("test.Other")
+            override val schema = datastoreProviderSchema {
+                datastore { }
+                access { }
+            }
+
+            override fun provide(datastoreIdentity: DatastoreIdentity, configuration: DatastoreConfiguration): Datastore = error("not used")
+        }
+        val reg = DatastoreProviderRegistryDefault().also { it.register(provider); it.register(other) }
+        listOf(IDENTITY, other.identity).forEach { secondProvider ->
+            val b = DatastoreCompositionBuilder("c1", reg).apply { datastore("a", IDENTITY) { } }
+            val e = assertFailsWith<IllegalStateException>(secondProvider.value) { b.datastore("a", secondProvider) { } }
+            assertEquals("Datastore 'a' is defined more than once", e.message)
+        }
+    }
+
+    @Test
     fun default_class() {
         val cfg = DatastoreCompositionConfigurationDefault(DatastoreCompositionIdentity("c1"), emptyMap())
         assertEquals("", cfg.name)
