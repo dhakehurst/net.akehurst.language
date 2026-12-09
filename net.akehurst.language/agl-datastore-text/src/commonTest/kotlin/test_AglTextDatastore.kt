@@ -72,10 +72,19 @@ class test_AglTextDatastore {
         val sut = prov.provide(DatastoreIdentity("test"), cfg)
 
         val actual = sut.types()
+        // the language's types (a leaf is a primitive, so a composite property), plus the input type ParsableUnit
         val expected = typesDomain("Test", true) {
+            namespace("net.akehurst.datastore.text") {
+                data("ParsableUnit") {
+                    constructor_ {
+                        parameter(setOf(REF, VAL), "text", "String")
+                    }
+                    propertyOf(setOf(CMP, VAR), "asm", "Any", isNullable = true)
+                }
+            }
             namespace("test.Test") {
                 data("S") {
-                    propertyOf(setOf(REF, VAR), "name", "String")
+                    propertyPrimitiveType("name", "String", false)
                 }
             }
         }
