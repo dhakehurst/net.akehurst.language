@@ -94,6 +94,16 @@ class test_CompositionEditorState {
                         parameter(setOf(REF, VAL), "bytes", "Any")
                     }
                 }
+                // two constructors: the one whose parameters are the constructor ends is used
+                data("Letter") {
+                    constructor_ {
+                        parameter(setOf(REF, VAL), "bytes", "Any")
+                    }
+                    constructor_ {
+                        parameter(setOf(REF, VAL), "title", "String")
+                        parameter(setOf(REF, VAL), "bytes", "Any")
+                    }
+                }
                 data("Report") {
                     constructor_ {
                         parameter(setOf(REF, VAL), "title", "String")
@@ -501,6 +511,21 @@ class test_CompositionEditorState {
         // an end whose type is a data type of the source is an association end, not a constructor argument
         sheet.typeName = "microsoft.sharepoint.Folder"
         assertEquals(emptyList(), warnings())
+    }
+
+    @Test
+    fun end_of_another_constructor_is_not_a_warning() {
+        val (s, c) = spWordState(listOf("microsoft.sharepoint.SourceFile"))
+        c.targetType = "microsoft.word.Letter"
+        c.addEnd("owner", "microsoft.sharepoint.SourceFile", "\$self")
+        c.addEnd("bytes", "Any", "content.asBytes")
+        fun warnings() = s.issues.filter { it.severity == IssueSeverity.WARNING && (it.location as? IssueLocation.Connection)?.field == ConnectionField.END_NAME }
+        assertEquals(emptyList(), warnings())
+        // 'title' is a parameter of the second constructor only
+        c.addEnd("title", "String", "name")
+        assertEquals(emptyList(), warnings())
+        c.addEnd("sheet", "String", "name")
+        assertEquals(listOf("'sheet' is not a constructor parameter of 'microsoft.word.Letter'"), warnings().map { it.message })
     }
 
     @Test
