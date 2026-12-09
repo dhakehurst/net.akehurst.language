@@ -76,6 +76,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     }
 
 
+    /**
+     * EP49: when set, the type named in 'T()', 'as T', 'is T' and type arguments is looked up with it first
+     * (e.g. by an asm-transform rule set, see findAsmTransformTypeOrNull), so that evaluation finds the type found when the expression was checked
+     */
+    var typeLookup: ((PossiblyQualifiedName) -> TypeDefinition?)? = null
+
     val issues get() = objectGraph.issues
     val locationMap: LocationMap get() = objectGraph.locationMap
     val typesDomain get() = objectGraph.typesDomain
@@ -372,7 +378,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance {
         //TODO: issues rather than exceptions!
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
+        val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
             ?: error("Type not found ${typeReference.possiblyQualifiedName}")
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
         return decl.type(targs, typeReference.isNullable)
@@ -381,7 +388,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
     private fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
+        val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
             ?: return null
         val targs = typeReference.typeArguments.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain)?.asTypeArgument ?: return null }
         return decl.type(targs, typeReference.isNullable)
@@ -1202,13 +1210,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
         createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>) -> TypedObject
     ): TypedObject {
-        val typeDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
+        val typeDef = typeLookup?.invoke(expression.possiblyQualifiedTypeName)
+            ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
         return when (typeDef) {
             null -> issueErrorReturnNothing(expression, "Type not found ${expression.possiblyQualifiedTypeName}")
             is DataType, is ValueType -> {
                 val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
                 val constructorArgs = constructorArgumentsFor(typeDef, expression.constructorArguments.map { it.variable.name }, args)
-                createStructureValue(expression.possiblyQualifiedTypeName, constructorArgs)
+                // the qualified name of the type found, so the object graph makes an object of that type (EP49)
+                createStructureValue(typeDef.qualifiedName, constructorArgs)
             }
 
             else -> issueErrorReturnNothing(expression, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")

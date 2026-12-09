@@ -45,6 +45,7 @@ import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.asm.OptionHolderDefault
+import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.api.CastExpression
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.CreateTupleExpression
@@ -165,6 +166,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             for (trns in asm.namespace) {
                 for (trs in trns.definition) {
                     replaceUnionAlternativesWithTransformTypes(trs)
+                }
+            }
+            for (trns in asm.namespace) {
+                for (trs in trns.definition) {
+                    checkTypeNames(trs)
                 }
             }
             // in case new namespaces/types were created TODO: maybe only if OPTION_CREATE_TYPES specified
@@ -330,7 +336,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
     /** nonTerm: a.b.T  =>  nonTerm: a.b.T() { ... <prop assignments from default> ...  } */
     private fun retypeCreatedObject(trs: AsmTransformRuleSet, trr: AsmTransformationRule, pqn: PossiblyQualifiedName, defRule: AsmTransformationRule, defExpr: CreateObjectExpression) {
-        val exprType = _typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)?.type() ?: StdLibDefault.NothingType
+        val exprType = _typesDomain.findAsmTransformTypeOrNull(trs, pqn)?.type() ?: StdLibDefault.NothingType
         val clonedTypeDeclOrCreated = findOrCloneFromDefaultTypeForTransformRule(pqn, trs, trr)
         val newExpr = CreateObjectExpressionDefault(pqn, defExpr.constructorArguments).also { it.propertyAssignments = defExpr.propertyAssignments }
         val newRule = asmTransformationRule(clonedTypeDeclOrCreated.type(), newExpr)
@@ -357,10 +363,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val modifyRules = trs.rules.values.filterIsInstance<ModifyObjectRule>().filter { it !in _rulesForUnknownGrammarRule }
         if (modifyRules.isEmpty()) return
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
         modifyRules.forEach { trr ->
             val pqn = trr.possiblyQualifiedTypeName
-            val existing = _typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)
+            val existing = _typesDomain.findAsmTransformTypeOrNull(trs, pqn)
                 ?: transformFromGrammar.value.typesDomain?.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)?.let { findOrCloneFromDefaultTypeForTransformRule(pqn, trs, trr) }
             val typeDecl = when {
                 null != existing -> existing
@@ -472,7 +478,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         // its own issue holder: issues in the expressions are reported where the rules are typed and evaluated
-        val res = ExpressionTypeResolver(_typesDomain, gtns, IssueHolder(LanguageProcessorPhase.ALL), checkCreatedObjectProperties = false)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, IssueHolder(LanguageProcessorPhase.ALL), checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
         for (trr in trs.rules.values) {
             if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
             val assigns = when {
@@ -499,13 +505,109 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         }
     }
 
+    /**
+     * EP49 (David 2026-12-09): every type named inside the expressions of the rules of 'trs' ('T()', 'as T', 'is T', type arguments,
+     * declared variable types) must be found by [findAsmTransformTypeOrNull], else an ERROR (not left to the evaluation).
+     * The type of a rule ('r: T() {...}', '{ T -> ...}') is checked where the rule is typed.
+     */
+    private fun checkTypeNames(trs: AsmTransformRuleSet) {
+        val lookup = typeLookupFor(trs)
+        for (trr in trs.rules.values) {
+            if (trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError) continue
+            val reported = mutableSetOf<String>()
+            fun report(name: PossiblyQualifiedName) {
+                if (null == lookup(name) && reported.add(name.value)) {
+                    _issues.error(locationOfRuleName(trr), "Type '${name.value}' not found (in the transformation rule for '${trr.grammarRuleName.value}')")
+                }
+            }
+
+            fun typeRef(tr: TypeReference?) {
+                if (null == tr) return
+                report(tr.possiblyQualifiedName)
+                tr.typeArguments.forEach { typeRef(it) }
+            }
+
+            fun expr(e: Expression?, isRuleExpression: Boolean = false) {
+                when (e) {
+                    null -> Unit
+                    is CreateObjectExpression -> {
+                        if (isRuleExpression.not()) report(e.possiblyQualifiedTypeName)
+                        e.constructorArguments.forEach { expr(it) }
+                        e.propertyAssignments.forEach { expr(it) }
+                    }
+
+                    is VariableAssignmentStatement -> {
+                        typeRef(e.variable.typeRef); expr(e.rhs)
+                    }
+
+                    is CreateTupleExpression -> e.propertyAssignments.forEach { expr(it) }
+                    is OnExpression -> {
+                        expr(e.expression); e.propertyAssignments.forEach { expr(it) }
+                    }
+
+                    is NavigationExpression -> {
+                        expr(e.start)
+                        e.parts.forEach { p ->
+                            when (p) {
+                                is MethodCall -> {
+                                    p.typeArguments.forEach { typeRef(it) }; p.arguments.forEach { expr(it) }
+                                }
+
+                                is IndexOperation -> p.indices.forEach { expr(it) }
+                                else -> Unit
+                            }
+                        }
+                    }
+
+                    is FunctionCall -> e.arguments.forEach { expr(it) }
+                    is LambdaExpression -> expr(e.expression)
+                    is StatementBlockExpression -> {
+                        e.assignment.forEach { expr(it) }; expr(e.expression)
+                    }
+
+                    is WithExpression -> {
+                        expr(e.withContext); expr(e.expression)
+                    }
+
+                    is WhenExpression -> {
+                        e.options.forEach { expr(it.condition); expr(it.expression) }; expr(e.elseOption.expression)
+                    }
+
+                    is TernaryConditionExpression -> {
+                        expr(e.condition); expr(e.trueExpression); expr(e.falseExpression)
+                    }
+
+                    is InfixExpression -> e.expressions.forEach { expr(it) }
+                    is PrefixExpression -> expr(e.expression)
+                    is CastExpression -> {
+                        expr(e.expression); typeRef(e.targetType)
+                    }
+
+                    is TypeTestExpression -> {
+                        expr(e.expression); typeRef(e.targetType)
+                    }
+
+                    is GroupExpression -> expr(e.expression)
+                    else -> Unit
+                }
+            }
+            when (trr) {
+                is ModifyObjectRule -> trr.modifyStatements.forEach { expr(it) }
+                else -> expr(trr.expression, isRuleExpression = true)
+            }
+        }
+    }
+
+    /** EP49: type names in the rules of 'trs' */
+    private fun typeLookupFor(trs: AsmTransformRuleSet): (PossiblyQualifiedName) -> TypeDefinition? = { name -> _typesDomain.findAsmTransformTypeOrNull(trs, name) }
+
     private fun typeFor(trs: AsmTransformRuleSet, trr: AsmTransformationRule): TypeInstance {
         // A TrRule needs to know the target type because this type is used
         // to define the type for a grammar Rule
         // thus only certain expressions are valid.
         val expr = trr.expression
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
         val exprType = when {
             trr.isResolved -> trr.resolvedType
             expr is CreateObjectExpression -> {
@@ -800,7 +902,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
                         expr is CreateObjectExpression -> {
                             val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
+                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
                             val isNew = null == gtns.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             if (isNew) addSupertypesFromDefault(t, trs, trr)

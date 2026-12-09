@@ -1,5 +1,6 @@
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.api.*
@@ -31,7 +32,12 @@ class ExpressionTypeResolver(
      * EP44: the property assignments of 'T() { p := e }' are checked against the properties of T.
      * false where the assignments are checked otherwise, e.g. asm-transform rules (whose '#create-missing-types' creates the properties)
      */
-    val checkCreatedObjectProperties: Boolean = true
+    val checkCreatedObjectProperties: Boolean = true,
+    /**
+     * EP49: finds the type named in 'T()', 'as T', 'is T' and type arguments, where the user of the resolver has its own lookup
+     * (e.g. an asm-transform rule set, see findAsmTransformTypeOrNull); null for the lookup in [typesDomain] / [contextNamespace]
+     */
+    val typeLookup: ((PossiblyQualifiedName) -> TypeDefinition?)? = null
 ) {
 
     /**
@@ -425,7 +431,11 @@ class ExpressionTypeResolver(
     }
 
     fun CreateObjectExpression.typeOfCreateObjectExpressionFor(self: TypeInstance): TypeInstance {
-        val created = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)?.type() ?: StdLibDefault.NothingType
+        val createdDef = when (typeLookup) {
+            null -> typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)
+            else -> typeLookup.invoke(this.possiblyQualifiedTypeName)
+        }
+        val created = createdDef?.type() ?: StdLibDefault.NothingType
         if (checkCreatedObjectProperties && created != StdLibDefault.NothingType) {
             // EP44 (David 2026-12-07): each 'p := e' must set a property of the created type, and e must conform to its type (no implied cast, as EP41);
             // the value is evaluated where the object is created, so 'e' is typed on 'self'
@@ -542,7 +552,11 @@ class ExpressionTypeResolver(
     }
 
     fun TypeReference.typeOfTypeReference(): TypeInstance {
-        //val td = typeModel.findFirstByPossiblyQualifiedOrNull(this.possiblyQualifiedName) ?: StdLibDefault.NothingType.resolvedDeclaration
+        val td = typeLookup?.invoke(this.possiblyQualifiedName)
+        if (null != td) {
+            return td.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }, this.isNullable)
+        }
+        // not found by typeLookup: an unresolved type instance (not checked further), the user of the resolver reports the name
         val targs = this.typeArguments.map {
             val argTArgs = it.typeArguments.map { it.typeOfTypeReference().asTypeArgument }
             contextNamespace.createTypeInstance(null, it.possiblyQualifiedName, argTArgs, it.isNullable)
