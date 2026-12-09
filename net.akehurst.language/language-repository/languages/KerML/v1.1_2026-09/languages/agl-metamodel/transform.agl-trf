@@ -59,9 +59,9 @@ namespace net.akehurst.language.kerML
         }
         FeatureReference: Specialization(_identity := $path) {
                 general := when { children.items.size == 1 -> children.items.first else -> $nothing }
-                ownedRelatedElement := when { children.items.size == 1 -> List() else -> List(Feature(_identity := $path) {
-                    ownedRelationship := children.items.map({ x1 -> FeatureChaining(_identity := $path) { chainingFeature := x1 } })
-                }) }
+                ownedRelatedElement := (when { children.items.size == 1 -> List() else -> List(Feature(_identity := $path) {
+                    ownedRelationship := (children.items.map({ x1 -> FeatureChaining(_identity := $path) { chainingFeature := x1 } })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+                }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
             }
     }
 
@@ -661,8 +661,8 @@ namespace net.akehurst.language.kerML
             ownedRelationship := (child[0].children.map({ x1 -> x1 }) + child[6].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (when { when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> (when { child[2].child[0].child[0] != $nothing -> (child[2].child[0].child[0].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[0].child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> (when { child[2].child[0].child[0] != $nothing -> (child[2].child[0].child[0].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[0].child[0].child[0].declaredName else -> $nothing }) as String
-            client := (child[3].children.items.map({ x1 -> x1 })).toOrderedSet()
-            supplier := (child[5].children.items.map({ x1 -> x1 })).toOrderedSet()
+            client := ((child[3].children.items.map({ x1 -> x1 })) as List<List<String>>).toOrderedSet()
+            supplier := ((child[5].children.items.map({ x1 -> x1 })) as List<List<String>>).toOrderedSet()
             ownedRelatedElement := (child[6].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         Annotation: Annotation(_identity := $path) {

@@ -337,8 +337,8 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (child[0].children.map({ x1 -> x1 }) + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
-            client := (child[2].client).toOrderedSet()
-            supplier := (child[2].supplier).toOrderedSet()
+            client := ((child[2].client) as List<List<String>>).toOrderedSet()
+            supplier := ((child[2].supplier) as List<List<String>>).toOrderedSet()
         }
         Annotation: Annotation(_identity := $path) {
             annotatedElement := (child[0]) as List<String>
@@ -593,7 +593,7 @@ namespace net.akehurst.language.sysML
             ownedRelatedElement := (children.filter({ y -> y == child[0] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         PrefixMetadataAnnotation: Annotation(_identity := $path) {
-            annotatingElement := child[1]
+            annotatingElement := (child[1]) as KerML.Root.Annotations.AnnotatingElement
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         PrefixMetadataMember: OwningMembership(_identity := $path) {
@@ -691,7 +691,7 @@ namespace net.akehurst.language.sysML
         }
         VariantUsageMember: VariantMembership(_identity := $path) {
             visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
-            ownedVariantUsage := child[2]
+            ownedVariantUsage := (child[2]) as SysML.Systems.DefinitionAndUsage.Usage
         }
         NonOccurrenceUsageMember: FeatureMembership(_identity := $path) {
             visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
