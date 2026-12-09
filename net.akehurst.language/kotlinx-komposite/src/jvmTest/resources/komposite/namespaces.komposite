@@ -1,0 +1,6 @@
+/* two namespaces,
+   with comments */
+namespace a.b
+  class A { cmp x }  // single line comment
+namespace c.d
+  interface D { ref y }
