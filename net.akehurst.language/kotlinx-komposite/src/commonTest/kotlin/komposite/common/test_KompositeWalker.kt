@@ -16,6 +16,7 @@
 
 package net.akehurst.kotlinx.komposite.common
 
+import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
@@ -34,7 +35,7 @@ data class A(
 )
 
 @JvmInline
-value class AValueClass(val value: String)
+value class AValueClass(override val value: String) : PublicValueType
 
 class test_KompositeWalker {
 
@@ -170,7 +171,7 @@ class test_KompositeWalker {
                 primitive String
             
             namespace net.akehurst.language.komposite.common
-                primitive AValueClass
+                value AValueClass(value: String)
             
         """, emptyMap()
         )
@@ -198,7 +199,7 @@ class test_KompositeWalker {
                 primitive String
             
             namespace net.akehurst.language.komposite.common
-                primitive AValueClass
+                value AValueClass(value: String)
             
         """, emptyMap()
         )
@@ -232,7 +233,7 @@ class test_KompositeWalker {
                 primitive String
             
             namespace net.akehurst.language.komposite.common
-                primitive AValueClass
+                value AValueClass(value: String)
             
         """, emptyMap()
         )
@@ -243,13 +244,17 @@ class test_KompositeWalker {
                 result += "'$data':${type.name}"
                 info
             }
+            valueType { path, info, data, type, value, mapper ->
+                result += "'$value':${type.name}"
+                info
+            }
         }
 
         val data: Any = AValueClass("Hello")
         val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
         sut.walk(WalkInfo(null, ""), data, type)
 
-        assertEquals("'AValueClass(value=Hello)':AValueClass", result)
+        assertEquals("'Hello':AValueClass", result)
     }
 
     @Test
