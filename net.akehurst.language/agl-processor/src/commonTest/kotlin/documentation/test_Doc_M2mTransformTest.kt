@@ -54,4 +54,39 @@ class test_Doc_M2mTransformTest {
         assertEquals(setOf(DomainReference("s"), DomainReference("d")), test.domainParameters.keys)
         assertEquals("agl-mtt", M2mTransformTest.FILE_EXTENSION)
     }
+
+    @Test
+    fun expectations() {
+        val transformText = """
+            namespace example
+            transform ShapesToDrawing(s:Shapes, d:Drawing) {
+              top relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+              }
+            }
+        """.trimIndent()
+        val testText = """
+            namespace example
+            transform-test ShapesToDrawingTest for ShapesToDrawing {
+              test-case WrongLabel {
+                domain s := Circle() { name := 'c' }
+                domain d := Disc() { label := 'x' }
+                expect not holds CircleDisc direction d
+              }
+              test-case ToDisc {
+                domain s := Circle() { name := 'c' }
+                expect target d := Disc() { label := 'c' }
+              }
+            }
+        """.trimIndent()
+        val m2m = Agl.registry.agl.m2mTransform.processor!!.process(transformText, Agl.options { semanticAnalysis { enabled(false) } }).asm!!
+        val result = Agl.registry.agl.m2mTransformTest.processor!!.process(
+            testText,
+            Agl.options { semanticAnalysis { sentenceContext(contextFromM2mTransformDomain(m2m)) } }
+        )
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        val test = result.asm!!.allTransformTest.first()
+        assertEquals(1, test.testCase.values.first().expectation.size)
+    }
 }

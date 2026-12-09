@@ -68,8 +68,12 @@ namespace $NAMESPACE_NAME
   grammar $NAME : Expressions {
     override definition = transformTest ;
     transformTest = 'transform-test' IDENTIFIER 'for' possiblyQualifiedName '{' testCase* '}' ;
-    testCase = 'test-case' IDENTIFIER '{' testDomain{2+} '}' ;
+    testCase = 'test-case' IDENTIFIER '{' testDomain+ expectation* '}' ;
     testDomain = 'domain' domainReference ':=' expression ;
+    expectation = expectHolds | expectTarget ;
+    expectHolds = 'expect' 'not'? 'holds' IDENTIFIER? direction? ;
+    direction = 'direction' domainReference ;
+    expectTarget = 'expect' 'target' domainReference ':=' expression ;
     leaf domainReference = IDENTIFIER ;
   }
     """.trimIndent()
@@ -130,11 +134,25 @@ namespace $NAMESPACE_NAME
                     }
                     concatenation("testCase") {
                         lit("test-case"); ref("IDENTIFIER"); lit("{")
-                        lst(2, -1) { ref("testDomain") }
+                        lst(1, -1) { ref("testDomain") }
+                        lst(0, -1) { ref("expectation") }
                         lit("}")
                     }
                     concatenation("testDomain") {
                         lit("domain"); ref("domainReference"); lit(":="); ref("expression")
+                    }
+                    choice("expectation") {
+                        ref("expectHolds")
+                        ref("expectTarget")
+                    }
+                    concatenation("expectHolds") {
+                        lit("expect"); opt { lit("not") }; lit("holds"); opt { ref("IDENTIFIER") }; opt { ref("direction") }
+                    }
+                    concatenation("direction") {
+                        lit("direction"); ref("domainReference")
+                    }
+                    concatenation("expectTarget") {
+                        lit("expect"); lit("target"); ref("domainReference"); lit(":="); ref("expression")
                     }
                     concatenation("domainReference", isLeaf = true) { ref("IDENTIFIER") }
                 }

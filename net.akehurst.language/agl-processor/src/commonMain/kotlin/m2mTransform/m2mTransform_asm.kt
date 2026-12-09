@@ -522,4 +522,16 @@ data class M2mTransformTestCaseDefault(
     override val name: SimpleName
 ) : M2mTransformTestCase {
     override val domain = mutableMapOf<DomainReference, Expression>()
+    override val expectation = mutableListOf<M2mTransformTestExpectation>()
 }
+
+data class M2mTransformTestExpectHoldsDefault(
+    override val holds: Boolean,
+    override val relation: SimpleName?,
+    override val direction: DomainReference?
+) : M2mTransformTestExpectHolds
+
+data class M2mTransformTestExpectTargetDefault(
+    override val domain: DomainReference,
+    override val expression: Expression
+) : M2mTransformTestExpectTarget

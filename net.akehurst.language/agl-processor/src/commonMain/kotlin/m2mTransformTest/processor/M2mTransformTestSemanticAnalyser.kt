@@ -29,7 +29,12 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.m2mTransform.api.DomainReference
+import net.akehurst.language.m2mTransform.api.M2MTransformRelation
 import net.akehurst.language.m2mTransform.api.M2mTransformDomain
+import net.akehurst.language.m2mTransform.api.M2mTransformTestCase
+import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectHolds
+import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectTarget
 import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
 import net.akehurst.language.m2mTransformTest.api.M2mTransformTestDefinition
 import net.akehurst.language.m2mTransformTest.api.M2mTransformTestDomain
@@ -104,6 +109,53 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
                     )
                 }
             }
+            checkExpectations(test, transform, tc)
+        }
+    }
+
+    private fun checkExpectations(test: M2mTransformTestDefinition, transform: M2mTransformRuleSet, tc: M2mTransformTestCase) {
+        val inTc = "In test-case '${tc.name.value}' of transform-test '${test.name.value}'"
+        val targetDomains = mutableSetOf<DomainReference>()
+        tc.expectation.forEach { ex ->
+            when (ex) {
+                is M2mTransformTestExpectHolds -> {
+                    ex.relation?.let { rn ->
+                        val rule = transform.allRule[rn]
+                        when {
+                            null == rule -> _issues.error(_locationMap[ex], "$inTc, transform '${transform.qualifiedName.value}' has no relation named '${rn.value}'.")
+                            rule !is M2MTransformRelation -> _issues.error(_locationMap[ex], "$inTc, rule '${rn.value}' of transform '${transform.qualifiedName.value}' is not a relation.")
+                            rule.isTop.not() -> _issues.error(_locationMap[ex], "$inTc, relation '${rn.value}' of transform '${transform.qualifiedName.value}' is not a top relation.")
+                            else -> Unit
+                        }
+                    }
+                    ex.direction?.let { dr ->
+                        if (transform.domainParameters.containsKey(dr).not()) {
+                            _issues.error(_locationMap[ex], "$inTc, direction '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
+                        }
+                    }
+                }
+
+                is M2mTransformTestExpectTarget -> {
+                    val dr = ex.domain
+                    when {
+                        transform.domainParameters.containsKey(dr).not() ->
+                            _issues.error(_locationMap[ex], "$inTc, target '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
+
+                        tc.domain.containsKey(dr) ->
+                            _issues.error(_locationMap[ex], "$inTc, domain '${dr.value}' is given and also expected as target.")
+
+                        targetDomains.add(dr).not() ->
+                            _issues.error(_locationMap[ex], "$inTc, target '${dr.value}' is expected more than once.")
+                    }
+                }
+            }
+        }
+        val hasHolds = tc.expectation.any { it is M2mTransformTestExpectHolds }
+        if (hasHolds && targetDomains.isNotEmpty()) {
+            _issues.error(_locationMap[tc], "$inTc, 'expect target' cannot be combined with 'expect holds' or 'expect not holds'.")
+        }
+        if (tc.domain.size + targetDomains.size < 2) {
+            _issues.error(_locationMap[tc], "$inTc, at least two domains must be given (or one domain and an 'expect target').")
         }
     }
 }
