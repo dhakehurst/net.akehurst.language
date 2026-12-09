@@ -94,3 +94,5 @@ To build locally the latest version, use `assemble` or `publishToMavenLocal`.
 > cd net.akehurst.language
 > ./gradlew clean assemble
 ```
+On a development branch (`*-inwork`) the SNAPSHOT versions of net.akehurst.kotlinx and the gradle plugins must be
+published to the local Maven repository first, see [Building from Source](net.akehurst.language/5_Documentation/Overview.md#building-from-source).

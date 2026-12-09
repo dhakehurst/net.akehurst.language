@@ -58,9 +58,11 @@ class test_AsmTransformSemanticAnalyser_valueTypes {
                 cmp var kind: Kind?
                 cmp var part: Part?
                 cmp var other: Item?
+                ref var others: OrderedSet<Item>
               }
               data Part {
                 cmp var name: String
+                ref var item: Item?
               }
         """.trimIndent()
 
@@ -111,5 +113,25 @@ class test_AsmTransformSemanticAnalyser_valueTypes {
         val w = warnings("children.toOrderedSet()", "$GOOD_ITEM  other := child[3]")
         assertEquals(1, w.size, w.toString())
         assertTrue(w[0].contains("'other'") && w[0].contains("Part"), w.toString())
+    }
+
+    @Test
+    fun names_given_to_ref_collection__no_warning() {
+        // a collection of written names is stored as references (as a single name, EP27)
+        assertEquals(emptyList(), warnings("children.toOrderedSet()", "$GOOD_ITEM  others := (children as List<String>).toOrderedSet()"))
+        assertEquals(emptyList(), warnings("children.toOrderedSet()", "$GOOD_ITEM  others := (children as List<List<String>>).toOrderedSet()"))
+    }
+
+    @Test
+    fun references_given_to_ref_collection__no_warning() {
+        // '.&others' is a List<Reference<Item>>
+        assertEquals(emptyList(), warnings("children.toOrderedSet()", "$GOOD_ITEM  others := ((child[3] as Item).&others).toOrderedSet()"))
+    }
+
+    @Test
+    fun untyped_elements_given_to_ref_collection__warning() {
+        val w = warnings("children.toOrderedSet()", "$GOOD_ITEM  others := children.toOrderedSet()")
+        assertEquals(1, w.size, w.toString())
+        assertTrue(w[0].contains("'others'") && w[0].contains("OrderedSet<std.Any>"), w.toString())
     }
 }

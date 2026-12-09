@@ -218,9 +218,10 @@ class test_KompositeWalker {
 
         val data = "Hello"
         val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
-        sut.walk(WalkInfo(null, ""), data, type)
-
-        assertEquals("'Hello':AValueClass", result)
+        // a plain String is not an AValueClass: the mismatch is an error (David 9 Dec 2026)
+        val e = assertFailsWith<KompositeException> { sut.walk(WalkInfo(null, ""), data, type) }
+        assertEquals("data of type 'kotlin.String' does not conform to the declared type 'net.akehurst.language.komposite.common.AValueClass'", e.message)
+        assertEquals("", result)
     }
 
     @Test

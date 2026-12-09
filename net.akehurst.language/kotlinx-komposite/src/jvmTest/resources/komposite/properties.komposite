@@ -1,0 +1,9 @@
+namespace a.b.c
+  class C {
+    cmp owned
+    ref referred
+    dis ignored
+  }
+  interface I {
+    cmp children
+  }

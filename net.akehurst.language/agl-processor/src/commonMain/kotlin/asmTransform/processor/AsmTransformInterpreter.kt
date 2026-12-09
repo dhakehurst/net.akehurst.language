@@ -20,6 +20,7 @@ package net.akehurst.language.asmTransform.processor
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asmTransform.api.AsmTransformationRule
+import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.VariableAssignmentStatement
@@ -133,7 +134,12 @@ class AsmTransformInterpreter(
         this.issues.clear()
     }
 
-     fun evaluate(evc: EvaluationContext,trRule: AsmTransformationRule): TypedObject {
+    /**
+     * [ruleSet] is the rule set that holds [trRule], its type names are looked up as when the rules were checked (EP49),
+     * null to look them up in the types domain
+     */
+    fun evaluate(evc: EvaluationContext, trRule: AsmTransformationRule, ruleSet: AsmTransformRuleSet? = null): TypedObject {
+        exprInterpreter.typeLookup = ruleSet?.let { rs -> { name -> typesDomain.findAsmTransformTypeOrNull(rs, name) } }
         val tObj = evaluateSelfStatement(evc, trRule.expression)
         val asm = tObj
         return asm

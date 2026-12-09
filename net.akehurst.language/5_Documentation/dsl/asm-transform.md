@@ -101,6 +101,18 @@ Inside a concatenation, an optional item, a list, a group or a choice is the par
 In `T() { p := e }` and in a modify rule, the type of `e` must conform to the type of property `p`, e.g. use `children.toOrderedSet()` for an `OrderedSet` property, `child[1].toEnum<Kind>()` for an enum property, or `as`.
 A value that does not conform is reported as a WARNING (to become an ERROR once the existing transforms conform).
 
+### Type names (EP49)
+
+A type name in a rule (`T()`, `as T`, `is T`, `{ T -> ... }`, a type argument such as `List<T>` or `toEnum<T>()`) is found the same way when the rules are checked and when they are evaluated.
+A qualified name (`a.b.T`) names the type directly. A simple name is looked up, in order:
+
+1. in the types of the grammar (the types of its rules, e.g. the default type of a rule that has no transformation rule of its own),
+2. in the types of the grammars it extends or embeds,
+3. in the namespaces of `import-types`, in the order written,
+4. in `std`.
+
+A name that is not found is an ERROR.
+
 ## Options
 
 Options go before `namespace` (for the whole file) or at the start of an `asm-transform` block.

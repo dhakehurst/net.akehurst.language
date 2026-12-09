@@ -15,7 +15,7 @@ import net.akehurst.datastore.api.DatastoreConfiguration
 import net.akehurst.datastore.api.DatastoreIdentity
 import net.akehurst.datastore.api.DatastoreProvider
 import net.akehurst.datastore.api.DatastoreProviderIdentity
-import net.akehurst.datastore.common.DatastoreCompositionExt.accessConfiguration
+import net.akehurst.datastore.common.DatastoreCompositionBuilderExt.accessConfiguration
 import net.akehurst.kotlinx.issues.api.IssueKind
 import net.akehurst.kotlinx.issues.ram.IssueDefault
 import net.akehurst.kotlinx.issues.ram.IssueHolder

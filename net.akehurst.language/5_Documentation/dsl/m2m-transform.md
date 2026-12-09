@@ -73,6 +73,10 @@ result.issues
 
 `Agl.transformSuspend` does the same, and uses the suspending functions of the accessors (`getPropertySuspend`, ...).
 
+The transform text is parsed on every call. To run the same transform many times, parse it once with
+`Agl.m2mTransformDomain(M2mTransformString(transform), typeDomains)` and run its `asm` with `Agl.transformDomain(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference)`
+(or `Agl.transformDomainSuspend`).
+
 The first transform in the text is run. To run another one, pass its name: `transformName = "MyLabels".asPossiblyQualifiedName` (a simple or qualified name). If no transform has that name, the result has an error issue and no targets.
 
 ## Mapping and relation
