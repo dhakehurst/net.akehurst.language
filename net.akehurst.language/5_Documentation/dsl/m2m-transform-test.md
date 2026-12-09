@@ -59,4 +59,17 @@ test.transform.resolved   // the transform under test
 test.domainParameters     // its domains
 ```
 
-AGL does not run the test cases yet (the expectations are parsed and checked, not run).
+## Running transform tests
+
+```kotlin
+val result = M2mTransformTestRunner.run(test, typeDomains = mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing))
+result.passed
+result.testCase   // for each test case: passed, failures (why it failed), the check result, the transform results
+```
+
+* The objects of each `domain` are made by evaluating its expression, with an `objectGraphSimpleAsm` of the domain's types
+  (or the accessor given in `accessorMutators`, keyed by the transform's domain name).
+* `expect holds` / `expect not holds` (and a test case with no `expect`) check the given domains with the check mode of the
+  transform (see [Checking relations](m2m-transform.md#checking-relations)); a failure lists the reason of each binding that does not hold.
+* `expect target d := e` transforms the given domains towards `d`: the created targets must equal the value of `e` (a list for
+  several targets, in order); a failure lists each property that differs, e.g. `label: expected 'x' but was 'c'`.

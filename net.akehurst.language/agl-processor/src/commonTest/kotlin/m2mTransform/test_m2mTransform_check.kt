@@ -330,4 +330,19 @@ class test_m2mTransform_check {
         val reason2 = wrongLabel.relationCheck.single().notHeld.single().reason!!
         assertTrue(reason2.endsWith("does not hold: property label differs: 'b' vs 'x'"), reason2)
     }
+
+    @Test
+    fun agl_checkDomain() {
+        val su = Setup(CIRCLE_DISC)
+        val res = Agl.checkDomain(
+            su.m2m,
+            accessorMutators = mapOf(shapes.name to su.ogS, drawing.name to su.ogD),
+            domains = mapOf(S to listOf(su.objS("Circle(name := 'c') {}")), D to listOf(su.objD("Disc(label := 'c') {}"))),
+            directions = null
+        )
+        assertTrue(res.holds, res.asString())
+        assertEquals(2, res.relationCheck.size)
+        val notFound = Agl.checkDomain(su.m2m, mapOf(shapes.name to su.ogS, drawing.name to su.ogD), emptyMap(), transformName = SimpleName("Nope"))
+        assertEquals(listOf("Transform 'Nope' not found."), notFound.issues.errors.map { it.message })
+    }
 }
