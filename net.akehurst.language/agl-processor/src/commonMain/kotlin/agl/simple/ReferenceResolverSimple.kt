@@ -252,9 +252,9 @@ class ReferenceResolverSimple(
         scopeStack.pop()
     }
 
-    override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
-    override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
     private fun handleReferenceExpression(refExpr: ReferenceExpression, sentenceContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
         when (refExpr) {

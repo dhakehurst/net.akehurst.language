@@ -32,14 +32,15 @@ interface TypesDomain : Domain<TypesNamespace, TypeDefinition> {
 
     fun findByQualifiedNameOrNull(qualifiedName: QualifiedName): TypeDefinition?
 
-    fun findFirstTypeFor(kclass: KClass<*>): TypeDefinition?
+    fun findFirstTypeFor(kclass: KClass<out Any>): TypeDefinition?
 
     fun addAllNamespaceAndResolveImports(namespaces: Iterable<TypesNamespace>)
 
     // --- DefinitionBlock ---
     override fun findNamespaceOrNull(qualifiedName: QualifiedName): TypesNamespace?
 
-    fun merge(other: TypesDomain): TypesDomain
+    /** adds the namespaces of [other] to this domain; returns this domain */
+    override fun merge(other: Domain<TypesNamespace, TypeDefinition>): TypesDomain
 
     /**
      * find a property, owned by an association in this domain (AssociationEnd.ownedByAssociation),

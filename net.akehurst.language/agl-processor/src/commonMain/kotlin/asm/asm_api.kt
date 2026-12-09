@@ -230,6 +230,6 @@ interface AsmTreeWalker {
      fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure)
      fun onProperty(owner: AsmStructure, property: AsmStructureProperty)
      fun afterStructure(owningProperty: AsmStructureProperty?, value: AsmStructure)
-     fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>)
-     fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>)
+     fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>)
+     fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>)
 }

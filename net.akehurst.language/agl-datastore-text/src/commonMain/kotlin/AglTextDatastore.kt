@@ -573,8 +573,8 @@ open class AglTextDatastore(
             override fun onNothing(owningProperty: AsmStructureProperty?, value: Unit) {}
             override fun onPrimitive(owningProperty: AsmStructureProperty?, value: Any) {}
             override fun onProperty(owner: AsmStructure, property: AsmStructureProperty) {}
-            override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
-            override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+            override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
+            override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
             override fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
                 val scopeForTypeName = scopes.last()
@@ -625,8 +625,8 @@ open class AglTextDatastore(
             override fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) = put(value)
             override fun onProperty(owner: AsmStructure, property: AsmStructureProperty) {}
             override fun afterStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {}
-            override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>) = put(value)
-            override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+            override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) = put(value)
+            override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
         })
         return result
     }

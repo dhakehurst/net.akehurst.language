@@ -237,7 +237,7 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
         return _namespace.value[nsn]?.findOwnedTypeNamed(tn)
     }
 
-    override fun findFirstTypeFor(kclass: KClass<*>): TypeDefinition? {
+    override fun findFirstTypeFor(kclass: KClass<out Any>): TypeDefinition? {
         return namespace.firstNotNullOfOrNull { ns ->
             ns.ownedTypes.firstOrNull { it.implementation == kclass } //TODO: maybe create a cache for performance
         }
@@ -248,11 +248,7 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
         this.resolveImports()
     }
 
-    override fun merge(other: Domain<TypesNamespace, TypeDefinition>): Domain<TypesNamespace, TypeDefinition> {
-        return this.merge(other)
-    }
-
-    override fun merge(other: TypesDomain): TypesDomain {
+    override fun merge(other: Domain<TypesNamespace, TypeDefinition>): TypesDomain {
         other.namespace.forEach {
             mergeNamespace(it)
         }
