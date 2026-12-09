@@ -357,7 +357,7 @@ class ExpressionTypeResolver(
             METHOD_COUNT -> if (isNothing || null != oneOf(StdLibDefault.Boolean)) declaredReturnType else wrongLambda("a Boolean")
             METHOD_SUM -> when {
                 isNothing -> StdLibDefault.Integer
-                isNumber -> number!!
+                isNumber -> if (lambdaType.isNullable) number!!.nullable() else number!! // AG2 (b): a \$nothing value gives \$nothing
                 else -> wrongLambda("an Integer or a Real")
             }
 

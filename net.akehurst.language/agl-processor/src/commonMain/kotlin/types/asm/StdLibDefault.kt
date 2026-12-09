@@ -331,25 +331,25 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     executionTypedSuspend { self, args -> Collection_countTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
                 }
                 methodPrimitive("sum", "Any") {
-                    description("The sum of the Integer or Real values the lambda '{ e -> number }' gives (\$nothing values are skipped); an Integer if all are Integers, otherwise a Real; 0 for an empty Collection.")
+                    description("The sum of the Integer or Real values the lambda '{ e -> number }' gives; an Integer if all are Integers, otherwise a Real; 0 for an empty Collection; \$nothing if any value is \$nothing.")
                     parameter("lambda", "Lambda")
                     executionTyped { self, args -> Collection_sumTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
                     executionTypedSuspend { self, args -> Collection_sumTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
                 }
                 methodPrimitive("average", "Real", true) {
-                    description("The average (a Real) of the Integer or Real values the lambda '{ e -> number }' gives (\$nothing values are skipped); \$nothing if there are none.")
+                    description("The average (a Real) of the Integer or Real values the lambda '{ e -> number }' gives; \$nothing if there are none or any is \$nothing.")
                     parameter("lambda", "Lambda")
                     executionTyped { self, args -> Collection_averageTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
                     executionTypedSuspend { self, args -> Collection_averageTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
                 }
                 methodPrimitive("min", "Any", true) {
-                    description("The smallest of the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives (\$nothing values are skipped); \$nothing if there are none.")
+                    description("The smallest of the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives; \$nothing if there are none or any is \$nothing.")
                     parameter("lambda", "Lambda")
                     executionTyped { self, args -> Collection_minMaxTyped(methodName, self, args, false) { l, el -> l.invokeTyped(el) } }
                     executionTypedSuspend { self, args -> Collection_minMaxTyped(methodName, self, args, false) { l, el -> l.invokeTypedSuspend(el) } }
                 }
                 methodPrimitive("max", "Any", true) {
-                    description("The largest of the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives (\$nothing values are skipped); \$nothing if there are none.")
+                    description("The largest of the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives; \$nothing if there are none or any is \$nothing.")
                     parameter("lambda", "Lambda")
                     executionTyped { self, args -> Collection_minMaxTyped(methodName, self, args, true) { l, el -> l.invokeTyped(el) } }
                     executionTypedSuspend { self, args -> Collection_minMaxTyped(methodName, self, args, true) { l, el -> l.invokeTypedSuspend(el) } }
@@ -765,16 +765,19 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         return self.accessor.toTypedObject(count.toLong(), StdLibDefault.Integer)
     }
 
-    /** the values the lambda gives for the elements, \$nothing values left out */
-    private inline fun aggregateValues(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): List<Any> {
+    /**
+     * the values the lambda gives for the elements; null if any is \$nothing (AG2 (b), David 2026-12-09: as the operators,
+     * an absent value makes the aggregate absent; filter first to leave such elements out)
+     */
+    private inline fun aggregateValuesOrNull(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): List<Any>? {
         val lambda = typedLambdaArgument(methodName, args)
-        return typedElements(self).mapNotNull { el ->
+        val values = mutableListOf<Any>()
+        for (el in typedElements(self)) {
             val v = invoke(lambda, el)
-            when {
-                v.isNothing -> null
-                else -> v.self
-            }
+            if (v.isNothing) return null
+            values.add(v.self)
         }
+        return values
     }
 
     private fun numberValue(methodName: String, v: Any): Number = when (v) {
@@ -785,7 +788,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     }
 
     private inline fun Collection_sumTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
-        val values = aggregateValues(methodName, self, args, invoke).map { numberValue(methodName, it) }
+        val values = aggregateValuesOrNull(methodName, self, args, invoke)?.map { numberValue(methodName, it) } ?: return self.accessor.nothing()
         val sum: Any = when {
             values.all { it is Long } -> values.sumOf { it as Long }
             else -> values.sumOf { it.toDouble() }
@@ -794,7 +797,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     }
 
     private inline fun Collection_averageTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
-        val values = aggregateValues(methodName, self, args, invoke).map { numberValue(methodName, it) }
+        val values = aggregateValuesOrNull(methodName, self, args, invoke)?.map { numberValue(methodName, it) } ?: return self.accessor.nothing()
         return when {
             values.isEmpty() -> self.accessor.nothing()
             else -> self.accessor.toTypedObject(values.sumOf { it.toDouble() } / values.size, StdLibDefault.Real)
@@ -815,7 +818,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         var result: TypedObject? = null
         for (el in typedElements(self)) {
             val v = invoke(lambda, el)
-            if (v.isNothing) continue
+            if (v.isNothing) return v // AG2 (b): an absent value makes the result absent
             val r = result
             result = when {
                 null == r -> v

@@ -118,10 +118,10 @@ class test_ExpressionsInterpreter_aggregates {
             "items.count({ e -> e.opt == 7 })" to 1L,
             "empty.count()" to 0L,
             "empty.count({ e -> e.flag })" to 0L,
-            // sum: Integer, Real, mixed, $nothing values skipped, empty
+            // sum: Integer, Real, mixed, $nothing values, empty
             "items.sum({ e -> e.amount })" to 13L,
             "items.sum({ e -> e.price })" to 8.0,
-            "items.sum({ e -> e.opt })" to 9L,
+            "items.sum({ e -> e.opt })" to null, // AG2 (b): a \$nothing value makes the result \$nothing
             "items.sum({ e -> when { e.flag -> e.amount else -> e.price } })" to 6.5,
             "ints.sum({ e -> e })" to 6L,
             "reals.sum({ e -> e })" to 4.0,
@@ -130,14 +130,17 @@ class test_ExpressionsInterpreter_aggregates {
             // average
             "items.average({ e -> e.amount })" to 3.25,
             "items.average({ e -> e.price })" to 2.0,
-            "items.average({ e -> e.opt })" to 4.5,
+            "items.average({ e -> e.opt })" to null,
+            "items.filter({ e -> e.opt != \$nothing }).average({ e -> e.opt })" to 4.5,
             "empty.average({ e -> e.amount })" to null,
-            // min / max: numbers, Strings, Timestamps, $nothing skipped, empty
+            // min / max: numbers, Strings, Timestamps, $nothing values, empty
             "items.min({ e -> e.amount })" to 1L,
             "items.max({ e -> e.amount })" to 5L,
             "items.min({ e -> e.price })" to 0.5,
             "items.max({ e -> e.price })" to 4.0,
-            "items.min({ e -> e.opt })" to 2L,
+            "items.min({ e -> e.opt })" to null,
+            "items.filter({ e -> e.opt != \$nothing }).min({ e -> e.opt })" to 2L,
+            "items.filter({ e -> e.opt != \$nothing }).max({ e -> e.opt })" to 7L,
             "items.max({ e -> e.name })" to "c1",
             "items.min({ e -> e.category })" to "A",
             "items.min({ e -> e.date })" to d3,
@@ -211,7 +214,7 @@ class test_ExpressionsInterpreter_aggregates {
         assertType("Integer", "items.count()")
         assertType("Integer", "items.count({ e -> e.flag })")
         assertType("Integer", "items.sum({ e -> e.amount })")
-        assertType("Integer", "items.sum({ e -> e.opt })")
+        assertType("Integer?", "items.sum({ e -> e.opt })")
         assertType("Real", "items.sum({ e -> e.price })")
         assertType("Real", "items.sum({ e -> e.price + e.amount })")
         assertType("Real?", "items.average({ e -> e.amount })")
