@@ -1,7 +1,9 @@
 package net.akehurst.datastore.filesystem
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import net.akehurst.datastore.api.DataItem
 import net.akehurst.datastore.api.DataItemIdentity
@@ -131,24 +133,22 @@ open class FilesystemDatastore(
                     provenance = provenanceFor(null, it)
                 )
             }
-            .asFlow()
     }
 
     /**
-     * all files and directories under 'root' (not 'root' itself), depth first, each directory's children in listContent() order.
+     * all files and directories under 'root' (not 'root' itself), depth first, each directory's children in listContent() order,
+     * each emitted as the walk finds it (a directory is listed only when the walk reaches it).
      * A directory is not entered more than once (e.g. when a symlink loops back to an ancestor).
      */
-    private suspend fun walk(root: DirectoryHandle): List<FileSystemObjectHandle> {
-        val result = mutableListOf<FileSystemObjectHandle>()
+    private fun walk(root: DirectoryHandle): Flow<FileSystemObjectHandle> = flow {
         val visited = mutableSetOf(directoryKey(root))
-        suspend fun visit(dir: DirectoryHandle) {
+        suspend fun FlowCollector<FileSystemObjectHandle>.visit(dir: DirectoryHandle) {
             for (entry in dir.listContent()) {
-                result.add(entry)
+                emit(entry)
                 if (entry is DirectoryHandle && visited.add(directoryKey(entry))) visit(entry)
             }
         }
         visit(root)
-        return result
     }
 
     /**
