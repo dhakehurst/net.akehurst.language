@@ -223,6 +223,36 @@ class test_KompositeWalker {
     }
 
     @Test
+    fun walk_primitive_AValueClass_instance_with_type() {
+        // as walk_primitive_AValueClass_with_type, but the data is a real (boxed) AValueClass value
+        val reg = DatatypeRegistry()
+        reg.registerFromAglTypesString(
+            """
+            namespace kotlin
+                primitive String
+            
+            namespace net.akehurst.language.komposite.common
+                primitive AValueClass
+            
+        """, emptyMap()
+        )
+
+        var result = ""
+        val sut = kompositeWalker<String?, String>(reg) {
+            primitive { path, info, data, type, mapper ->
+                result += "'$data':${type.name}"
+                info
+            }
+        }
+
+        val data: Any = AValueClass("Hello")
+        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
+        sut.walk(WalkInfo(null, ""), data, type)
+
+        assertEquals("'AValueClass(value=Hello)':AValueClass", result)
+    }
+
+    @Test
     fun walk_Map_no_type() {
         var result = ""
         val reg = DatatypeRegistry()
