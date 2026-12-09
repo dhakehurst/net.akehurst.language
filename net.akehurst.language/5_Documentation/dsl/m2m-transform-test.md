@@ -44,6 +44,9 @@ transform-test ShapesToDrawingTest for ShapesToDrawing {
 ```
 * Names of transform tests in a namespace, and of test cases in a transform test, must be unique.
 
+Completion (with the sentence context below) offers the names of the transform under test: its `top` relations after
+`expect holds` / `expect not holds`, and its domains after `domain`, `direction` and `expect target`.
+
 ## Processing transform tests
 
 The semantic analysis needs a sentence context that holds the transforms that are tested:

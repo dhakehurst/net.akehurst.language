@@ -26,6 +26,7 @@ import net.akehurst.language.m2mTransform.api.M2mTransformDomain
 import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectHolds
 import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectTarget
 import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.api.processor.CompletionItemKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -287,5 +288,30 @@ class test_M2mTransformTestLanguage {
             ),
             res.allIssues.errors.map { it.message }.toSet()
         )
+    }
+
+    private fun referredAt(sentence: String): List<Pair<String, String>> {
+        val res = Agl.registry.agl.m2mTransformTest.processor!!.expectedItemsAt(
+            sentence, sentence.length,
+            Agl.options { completionProvider { sentenceContext(contextFromM2mTransformDomain(m2m)) } }
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        return res.items.filter { it.kind == CompletionItemKind.REFERRED }.map { Pair(it.label, it.text) }
+    }
+
+    private val tcStart = "namespace example.test\ntransform-test T for example.ShapesToDrawing {\n  test-case C {\n    domain s := 'a'\n"
+
+    @Test
+    fun completion_relation_names() {
+        assertEquals(listOf(Pair("relation", "CircleDisc")), referredAt(tcStart + "    expect holds "))
+        assertEquals(listOf(Pair("relation", "CircleDisc")), referredAt(tcStart + "    expect not holds "))
+    }
+
+    @Test
+    fun completion_domain_names() {
+        val domains = listOf(Pair("domain", "d"), Pair("domain", "s"))
+        assertEquals(domains, referredAt(tcStart + "    domain ").sortedBy { it.second })
+        assertEquals(domains, referredAt(tcStart + "    expect holds CircleDisc direction ").sortedBy { it.second })
+        assertEquals(domains, referredAt(tcStart + "    expect target ").sortedBy { it.second })
     }
 }

@@ -49,6 +49,22 @@ fun contextFromM2mTransformDomain(m2m: M2mTransformDomain): SentenceContext = Se
 }
 
 /**
+ * the transform under test of [test]: a qualified name as it is; a simple name in the namespace of the test, then in each imported
+ * namespace (first import first)
+ */
+internal fun findTransformUnderTest(sentenceContext: SentenceContext, test: M2mTransformTestDefinition): M2mTransformRuleSet? {
+    val pqn = test.transform.nameOrQName
+    val candidates = when (pqn) {
+        is QualifiedName -> listOf(pqn)
+        is SimpleName -> listOf(test.namespace.qualifiedName.append(pqn)) + test.namespace.import.map { QualifiedName(it.value).append(pqn) }
+    }
+    return candidates.firstNotNullOfOrNull { qn ->
+        sentenceContext.findItemsByQualifiedNameConformingTo(qn.parts.map { it.value }) { it == M2mTransformTest.transformRuleSetItemTypeName }
+            .firstNotNullOfOrNull { it.item as? M2mTransformRuleSet }
+    }
+}
+
+/**
  * resolves the transform under test of each transform-test, and checks that each domain of a test-case is a domain of that transform
  */
 class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain, SentenceContext> {
@@ -71,7 +87,7 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
         when (sentenceContext) {
             null -> _issues.warn(null, "No sentence context provided, either provide one (e.g. contextFromM2mTransformDomain) or switch off Semantic Analysis.")
             else -> asm.allTransformTest.forEach { test ->
-                val transform = findTransform(sentenceContext, test)
+                val transform = findTransformUnderTest(sentenceContext, test)
                 when (transform) {
                     null -> _issues.error(_locationMap[test], "Transform '${test.transform.nameOrQName.value}' not found for transform-test '${test.name.value}'.")
                     else -> {
@@ -82,21 +98,6 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
             }
         }
         return SemanticAnalysisResultDefault(emptyList(), _issues)
-    }
-
-    /**
-     * a qualified name as it is; a simple name in the namespace of the test, then in each imported namespace (first import first)
-     */
-    private fun findTransform(sentenceContext: SentenceContext, test: M2mTransformTestDefinition): M2mTransformRuleSet? {
-        val pqn = test.transform.nameOrQName
-        val candidates = when (pqn) {
-            is QualifiedName -> listOf(pqn)
-            is SimpleName -> listOf(test.namespace.qualifiedName.append(pqn)) + test.namespace.import.map { QualifiedName(it.value).append(pqn) }
-        }
-        return candidates.firstNotNullOfOrNull { qn ->
-            sentenceContext.findItemsByQualifiedNameConformingTo(qn.parts.map { it.value }) { it == M2mTransformTest.transformRuleSetItemTypeName }
-                .firstNotNullOfOrNull { it.item as? M2mTransformRuleSet }
-        }
     }
 
     private fun checkTestCases(test: M2mTransformTestDefinition, transform: M2mTransformRuleSet) {
