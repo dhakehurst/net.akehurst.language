@@ -96,6 +96,7 @@ class TreeDataComplete2(
 
     // index --> map-of-alternatives (optionList,lists-of-children)
     //maybe optimise because only ambiguous choice nodes have multiple child options
+    // TODO #77 reduce memory: one TreeDataComplete2 (four maps) per skip occurrence, a map per node
     // need to be public for serialisation
     /*private*/ val _complete = hashMapOf<SpptDataNode, MutableMap<OptionNum, List<SpptDataNode>>>()
     // map startPosition -> CN
