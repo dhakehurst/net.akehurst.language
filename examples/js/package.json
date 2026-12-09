@@ -8,6 +8,6 @@
     "start": "node index.mjs"
   },
   "dependencies": {
-    "net.akehurst.language-agl-processor": "^4.0.0"
+    "net.akehurst.language-agl-processor": "4.2.4.10"
   }
 }
