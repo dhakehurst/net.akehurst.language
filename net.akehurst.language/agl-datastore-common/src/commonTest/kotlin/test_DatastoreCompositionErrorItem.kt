@@ -38,6 +38,9 @@ class test_DatastoreCompositionErrorItem {
         /** always null, so an end 'note' gives nothing */
         val note: String? = null
 
+        /** always fails, so an end 'broken' cannot be evaluated */
+        val broken: String get() = error("broken for $text")
+
         /** always null, so an association end 'partner' gives nothing */
         val partner: Source? = null
     }
@@ -55,6 +58,7 @@ class test_DatastoreCompositionErrorItem {
                 data("Source", implementation = Source::class) {
                     propertyOfWithBinding<Source, String>(setOf(REF, VAL), "text", "String", accessor = { it.text })
                     propertyOfWithBinding<Source, String?>(setOf(REF, VAL), "note", "String", isNullable = true, accessor = { it.note })
+                    propertyOfWithBinding<Source, String>(setOf(REF, VAL), "broken", "String", accessor = { it.broken })
                     propertyOfWithBinding<Source, Source?>(setOf(REF, VAL), "partner", "Source", isNullable = true, accessor = { it.partner })
                 }
             }
@@ -210,6 +214,21 @@ class test_DatastoreCompositionErrorItem {
             listOf("Connection 'target': end 'owner' (partner) gives nothing for this item, so it cannot be linked to the created 'tgt.Target'"),
             actual[0].issues.errors.map { it.message }
         )
+        assertTrue(sut.target!!.received.isEmpty())
+    }
+
+    @Test
+    fun item_without_errors_whose_end_fails_to_evaluate_reaches_output_with_an_error_and_the_read_goes_on() = runTest {
+        val sut = Fixture(listOf(Emit("a", "A"), Emit("b", "B")), textExpression = "broken")
+
+        val actual = sut.read()
+
+        assertEquals(listOf("a", "b"), actual.map { it.identity.value })
+        assertEquals(
+            listOf("Connection 'target': end 'text' (broken) cannot be evaluated for this item: broken for A"),
+            actual[0].issues.errors.map { it.message }
+        )
+        assertEquals(1, actual[1].issues.errors.size)
         assertTrue(sut.target!!.received.isEmpty())
     }
 
