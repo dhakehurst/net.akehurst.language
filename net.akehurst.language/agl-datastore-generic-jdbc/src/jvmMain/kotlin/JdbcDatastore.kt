@@ -618,7 +618,7 @@ open class JdbcDatastore(
                 row.table.isView -> "'${row.table.name}' is a view; it cannot be written"
                 row.table.primaryKey.isEmpty() -> "'${row.table.name}' has no primary key; it cannot be written"
                 else -> try {
-                    store(row, mode) ?: run { storeLinks(row); null }
+                    inSavepoint { store(row, mode) ?: run { storeLinks(row); null } }
                 } catch (e: java.sql.SQLException) {
                     "'${row.table.name}' row ${row.key}: ${e.message ?: e::class.simpleName}"
                 }
@@ -655,6 +655,29 @@ open class JdbcDatastore(
             }
             if (n > 0) emit(id)
         }
+    }
+
+    /**
+     * runs 'block' inside a savepoint of the open transaction. If it throws an SQLException, the transaction is rolled back
+     * to the savepoint, so only the changes of 'block' are undone and the transaction can go on
+     * (some databases, e.g. PostgreSQL, refuse every later statement of a transaction after a failed one).
+     */
+    protected suspend fun <R> inSavepoint(block: suspend () -> R): R {
+        val savepoint = withConnection { it.setSavepoint() }
+        val result = try {
+            block()
+        } catch (e: java.sql.SQLException) {
+            withConnection { it.rollback(savepoint) }
+            throw e
+        }
+        withConnection { c ->
+            try {
+                c.releaseSavepoint(savepoint)
+            } catch (_: java.sql.SQLFeatureNotSupportedException) {
+                // some drivers (e.g. Oracle) do not release savepoints; it is freed at the end of the transaction
+            }
+        }
+        return result
     }
 
     /**
