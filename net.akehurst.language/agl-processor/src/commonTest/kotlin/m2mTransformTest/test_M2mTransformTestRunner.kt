@@ -163,4 +163,34 @@ class test_M2mTransformTestRunner {
         assertEquals(1, f.failures.size, res.asString())
         assertTrue(f.failures.single().contains("label: expected 'x' but was 'c'"), res.asString())
     }
+
+    @Test
+    fun list_value_of_a_domain_gives_its_elements() {
+        val res = run(
+            """
+            namespace example
+            transform-test T for ShapesToDrawing {
+              test-case Both {
+                domain s := List(Circle(name := 'a') {}, Circle(name := 'b') {})
+                domain d := List(Disc(label := 'b') {}, Disc(label := 'a') {})
+              }
+              test-case Missing {
+                domain s := List(Circle(name := 'a') {}, Circle(name := 'b') {})
+                domain d := List(Disc(label := 'a') {})
+                expect not holds CircleDisc direction d
+                expect holds CircleDisc direction s
+              }
+              test-case Targets {
+                domain s := List(Circle(name := 'a') {}, Circle(name := 'b') {})
+                expect target d := List(Disc(label := 'a') {}, Disc(label := 'b') {})
+              }
+            }
+            """.trimIndent()
+        )
+        assertTrue(res.case("Both").passed, res.asString())
+        assertTrue(res.case("Missing").passed, res.asString())
+        assertTrue(res.case("Targets").passed, res.asString())
+        assertEquals(2, res.case("Both").checkResult!!.ruleCheck.first().checked, res.asString())
+    }
+
 }

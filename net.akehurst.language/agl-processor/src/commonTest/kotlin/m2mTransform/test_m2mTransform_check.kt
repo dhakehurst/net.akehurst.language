@@ -49,11 +49,13 @@ class test_m2mTransform_check {
             namespace shapes
               import std
               data Circle { constructor(val name: String)  size: String?  cmp child: Circle? }
+              data Group { constructor(val name: String)  cmp list: List<Circle>  cmp set: Set<Circle> }
         """.trimIndent()
         val DRAWING_TYPES = """
             namespace drawing
               import std
               data Disc { constructor(val label: String)  size: String?  cmp child: Disc? }
+              data Stack { constructor(val label: String)  cmp list: List<Disc>  cmp set: Set<Disc> }
         """.trimIndent()
 
         val shapes by lazy { TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString(SHAPES_TYPES)).asm!! }
@@ -92,8 +94,8 @@ class test_m2mTransform_check {
         val res = su.interpreter.check(su.ruleSet, mapOf(S to listOf(su.objS("Circle(name := 'c') {}")), D to listOf(su.objD("Disc(label := 'c') {}"))))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertTrue(res.holds, res.asString())
-        assertEquals(setOf(S, D), res.relationCheck.map { it.direction }.toSet())
-        res.relationCheck.forEach {
+        assertEquals(setOf(S, D), res.ruleCheck.map { it.direction }.toSet())
+        res.ruleCheck.forEach {
             assertEquals(1, it.checked)
             assertEquals(1, it.held.size)
             assertEquals(setOf(S, D), it.held.single().objects.keys)
@@ -107,10 +109,10 @@ class test_m2mTransform_check {
         val res = su.interpreter.check(su.ruleSet, mapOf(S to listOf(su.objS("Circle(name := 'c') {}")), D to discs))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertFalse(res.holds)
-        val towardsD = res.relationCheckFor(SimpleName("CircleDisc"), D).single()
+        val towardsD = res.ruleCheckFor(SimpleName("CircleDisc"), D).single()
         assertTrue(towardsD.holds, res.asString())
         assertEquals(1, towardsD.held.size)
-        val towardsS = res.relationCheckFor(SimpleName("CircleDisc"), S).single()
+        val towardsS = res.ruleCheckFor(SimpleName("CircleDisc"), S).single()
         assertEquals(2, towardsS.checked)
         assertEquals(1, towardsS.held.size)
         val notHeld = towardsS.notHeld.single()
@@ -124,8 +126,8 @@ class test_m2mTransform_check {
     fun one_direction_only() {
         val su = Setup(CIRCLE_DISC)
         val res = su.interpreter.check(su.ruleSet, mapOf(S to listOf(su.objS("Circle(name := 'c') {}")), D to listOf(su.objD("Disc(label := 'x') {}"))), directions = setOf(D))
-        assertEquals(listOf(D), res.relationCheck.map { it.direction })
-        assertEquals(1, res.relationCheck.single().notHeld.size)
+        assertEquals(listOf(D), res.ruleCheck.map { it.direction })
+        assertEquals(1, res.ruleCheck.single().notHeld.size)
     }
 
     @Test
@@ -145,7 +147,7 @@ class test_m2mTransform_check {
             directions = setOf(D)
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        val rc = res.relationCheck.single()
+        val rc = res.ruleCheck.single()
         assertEquals(1, rc.notHeld.size, res.asString())
         assertEquals(0, rc.held.size)
         assertEquals("partner found by pivot n = 'c' but property size differs: '3' vs '4'", rc.notHeld.single().reason)
@@ -167,7 +169,7 @@ class test_m2mTransform_check {
             mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }")), D to listOf(su.objD("Disc(label := 'x') { size := '3' }"))),
             directions = setOf(D)
         )
-        assertEquals("no object in domain 'd' matches: disc:Disc { label==n size==z }", res.relationCheck.single().notHeld.single().reason)
+        assertEquals("no object in domain 'd' matches: disc:Disc { label==n size==z }", res.ruleCheck.single().notHeld.single().reason)
     }
 
     @Test
@@ -194,7 +196,7 @@ class test_m2mTransform_check {
             ),
             directions = setOf(D)
         )
-        val reason = res.relationCheck.single().notHeld.single().reason!!
+        val reason = res.ruleCheck.single().notHeld.single().reason!!
         assertTrue(reason.startsWith("partner found by pivot n = 'c' but where 'relate Inner"), reason)
     }
 
@@ -215,7 +217,7 @@ class test_m2mTransform_check {
             directions = setOf(D)
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        val rc = res.relationCheck.single()
+        val rc = res.ruleCheck.single()
         assertTrue(rc.holds, res.asString())
         assertEquals(1, rc.held.size)
         assertEquals(1, rc.notApplicable.size)
@@ -256,7 +258,7 @@ class test_m2mTransform_check {
             directions = setOf(D)
         )
         assertTrue(notOk.issues.errors.isEmpty(), notOk.issues.toString())
-        val rc = notOk.relationCheck.single()
+        val rc = notOk.ruleCheck.single()
         assertEquals(1, rc.notHeld.size, notOk.asString())
         assertTrue(rc.notHeld.single().reason!!.contains("Inner"), notOk.asString())
     }
@@ -283,10 +285,10 @@ class test_m2mTransform_check {
             directions = setOf(D)
         )
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
-        val cd = res.relationCheckFor(SimpleName("CircleDisc")).single()
+        val cd = res.ruleCheckFor(SimpleName("CircleDisc")).single()
         assertEquals(1, cd.held.size, res.asString())
         assertEquals(1, cd.notHeld.size, res.asString())
-        val cds = res.relationCheckFor(SimpleName("CircleDiscSize")).single()
+        val cds = res.ruleCheckFor(SimpleName("CircleDiscSize")).single()
         assertEquals(1, cds.held.size, res.asString())
         assertEquals(1, cds.notApplicable.size, res.asString())
         assertEquals(1, discs.size)
@@ -298,7 +300,7 @@ class test_m2mTransform_check {
         val res = su.interpreter.checkSuspend(su.ruleSet, mapOf(S to listOf(su.objS("Circle(name := 'c') {}")), D to listOf(su.objD("Disc(label := 'x') {}"))))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertFalse(res.holds)
-        assertEquals(2, res.relationCheck.sumOf { it.notHeld.size })
+        assertEquals(2, res.ruleCheck.sumOf { it.notHeld.size })
     }
 
     @Test
@@ -323,11 +325,11 @@ class test_m2mTransform_check {
 
         val notOk = su.interpreter.check(su.ruleSet, mapOf(S to circles(), D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'b') { size := '2' } }"))), directions = setOf(D))
         assertTrue(notOk.issues.errors.isEmpty(), notOk.issues.toString())
-        val reason = notOk.relationCheck.single().notHeld.single().reason!!
+        val reason = notOk.ruleCheck.single().notHeld.single().reason!!
         assertTrue(reason.startsWith("where 'map ChildMap") && reason.endsWith("does not hold: property size differs: '1' vs '2'"), reason)
 
         val wrongLabel = su.interpreter.check(su.ruleSet, mapOf(S to circles(), D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'x') { size := '1' } }"))), directions = setOf(D))
-        val reason2 = wrongLabel.relationCheck.single().notHeld.single().reason!!
+        val reason2 = wrongLabel.ruleCheck.single().notHeld.single().reason!!
         assertTrue(reason2.endsWith("does not hold: property label differs: 'b' vs 'x'"), reason2)
     }
 
@@ -341,8 +343,175 @@ class test_m2mTransform_check {
             directions = null
         )
         assertTrue(res.holds, res.asString())
-        assertEquals(2, res.relationCheck.size)
+        assertEquals(2, res.ruleCheck.size)
         val notFound = Agl.checkDomain(su.m2m, mapOf(shapes.name to su.ogS, drawing.name to su.ogD), emptyMap(), transformName = SimpleName("Nope"))
         assertEquals(listOf("Transform 'Nope' not found."), notFound.issues.errors.map { it.message })
     }
+
+    @Test
+    fun mapped_in_when_is_checked_not_created() {
+        val su = Setup(
+            """
+            top mapping CircleToDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc := Disc(label := n) {}
+            }
+            top relation CircleDiscSize {
+                domain s c:Circle { size == z }
+                domain d disc:Disc { size == z }
+                when { mapped CircleToDisc { s := c  d := disc } }
+            }
+            """
+        )
+        val discs = listOf(su.objD("Disc(label := 'c') { size := '3' }"))
+        val res = su.interpreter.check(
+            su.ruleSet,
+            mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }"), su.objS("Circle(name := 'y') { size := '5' }")), D to discs),
+            directions = setOf(D)
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val ctd = res.ruleCheckFor(SimpleName("CircleToDisc")).single()
+        assertEquals(1, ctd.held.size, res.asString())
+        assertEquals(1, ctd.notHeld.size, res.asString())
+        val cds = res.ruleCheckFor(SimpleName("CircleDiscSize")).single()
+        assertEquals(1, cds.held.size, res.asString())
+        assertEquals(1, cds.notApplicable.size, res.asString())
+        assertEquals(1, discs.size)
+    }
+
+    @Test
+    fun top_mapping_is_checked_in_its_own_direction_only() {
+        val su = Setup(
+            """
+            top mapping CircleToDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc := Disc(label := n) {}
+            }
+            """
+        )
+        val res = su.interpreter.check(su.ruleSet, mapOf(S to listOf(su.objS("Circle(name := 'c') {}")), D to listOf(su.objD("Disc(label := 'c') {}"), su.objD("Disc(label := 'x') {}"))))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertEquals(listOf(D), res.ruleCheck.map { it.direction })
+        assertTrue(res.holds, res.asString())
+
+        val notOk = su.interpreter.check(su.ruleSet, mapOf(S to listOf(su.objS("Circle(name := 'c') {}")), D to listOf(su.objD("Disc(label := 'x') {}"))))
+        assertFalse(notOk.holds)
+        assertEquals(1, notOk.ruleCheck.single().notHeld.size, notOk.asString())
+    }
+
+    @Test
+    fun where_calling_a_table_is_checked() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n  size == z }
+                domain d disc:Disc { label == n  size == zz }
+                where { map SizeName { s := z  d := zz } }
+            }
+            table SizeName {
+                domain s :String   domain d :String
+                values '1' to 'small'
+                values '2' to 'big'
+            }
+            """
+        )
+        val circles = { listOf(su.objS("Circle(name := 'c') { size := '1' }")) }
+        val ok = su.interpreter.check(su.ruleSet, mapOf(S to circles(), D to listOf(su.objD("Disc(label := 'c') { size := 'small' }"))), directions = setOf(D))
+        assertTrue(ok.issues.errors.isEmpty(), ok.issues.toString())
+        assertTrue(ok.holds, ok.asString())
+
+        val notOk = su.interpreter.check(su.ruleSet, mapOf(S to circles(), D to listOf(su.objD("Disc(label := 'c') { size := 'big' }"))), directions = setOf(D))
+        assertTrue(notOk.issues.errors.isEmpty(), notOk.issues.toString())
+        val rcs = notOk.ruleCheckFor(SimpleName("CircleDisc")).single()
+        assertEquals(1, rcs.notHeld.size, notOk.asString())
+        assertTrue(rcs.notHeld.single().reason!!.contains("SizeName"), notOk.asString())
+    }
+
+    @Test
+    fun top_table_is_checked_in_both_directions() {
+        val su = Setup(
+            """
+            top table SizeName {
+                domain s :String   domain d :String
+                values '1' to 'small'
+                values '2' to 'big'
+            }
+            """
+        )
+        val ok = su.interpreter.check(su.ruleSet, mapOf(S to listOf(su.objS("'1'"), su.objS("'2'")), D to listOf(su.objD("'small'"), su.objD("'big'"))))
+        assertTrue(ok.issues.errors.isEmpty(), ok.issues.toString())
+        assertTrue(ok.holds, ok.asString())
+        assertEquals(setOf(S, D), ok.ruleCheck.map { it.direction }.toSet())
+
+        val notOk = su.interpreter.check(su.ruleSet, mapOf(S to listOf(su.objS("'1'"), su.objS("'2'")), D to listOf(su.objD("'small'"))))
+        assertFalse(notOk.holds)
+        val towardsD = notOk.ruleCheckFor(SimpleName("SizeName"), D).single()
+        assertEquals(1, towardsD.held.size, notOk.asString())
+        assertEquals(1, towardsD.notHeld.size, notOk.asString())
+        assertTrue(notOk.ruleCheckFor(SimpleName("SizeName"), S).single().holds, notOk.asString())
+    }
+
+    private val GROUP_STACK = """
+            top relation GroupStack {
+                domain s g:Group { name == n  list == cl  set == cs }
+                domain d st:Stack { label == n  list == dl  set == ds }
+                where {
+                  relate all CircleDisc { s := cl  d := dl }
+                  relate all CircleDisc { s := cs  d := ds }
+                }
+            }
+            relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+            }
+            """
+
+    private fun checkGroupStack(stackList: String, stackSet: String): M2mCheckResult {
+        val su = Setup(GROUP_STACK)
+        val group = su.objS("Group(name := 'g') { list := List(Circle(name := 'a') {}, Circle(name := 'b') {})  set := Set(Circle(name := 'a') {}, Circle(name := 'b') {}) }")
+        val stack = su.objD("Stack(label := 'g') { list := $stackList  set := $stackSet }")
+        return su.interpreter.check(su.ruleSet, mapOf(S to listOf(group), D to listOf(stack)), directions = setOf(D))
+    }
+
+    @Test
+    fun relate_all_by_collection_type_holds() {
+        val res = checkGroupStack(
+            "List(Disc(label := 'a') {}, Disc(label := 'b') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})"
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(res.holds, res.asString())
+    }
+
+    @Test
+    fun relate_all_list_is_matched_by_index() {
+        val res = checkGroupStack(
+            "List(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})"
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val reason = res.ruleCheckFor(SimpleName("GroupStack")).single().notHeld.single().reason!!
+        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("does not hold for element 0"), reason)
+    }
+
+    @Test
+    fun relate_all_set_is_matched_one_to_one_in_any_order() {
+        val res = checkGroupStack(
+            "List(Disc(label := 'a') {}, Disc(label := 'b') {})",
+            "Set(Disc(label := 'a') {}, Disc(label := 'x') {})"
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val reason = res.ruleCheckFor(SimpleName("GroupStack")).single().notHeld.single().reason!!
+        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("has no partner of its own"), reason)
+    }
+
+    @Test
+    fun relate_all_different_sizes_does_not_hold() {
+        val res = checkGroupStack(
+            "List(Disc(label := 'a') {})",
+            "Set(Disc(label := 'a') {}, Disc(label := 'b') {})"
+        )
+        assertFalse(res.holds, res.asString())
+    }
+
 }

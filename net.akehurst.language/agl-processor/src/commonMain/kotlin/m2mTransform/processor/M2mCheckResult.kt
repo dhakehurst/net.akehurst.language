@@ -21,7 +21,7 @@ import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.m2mTransform.api.DomainReference
-import net.akehurst.language.m2mTransform.api.M2MTransformRelation
+import net.akehurst.language.m2mTransform.api.M2mTransformRule
 import net.akehurst.language.objectgraph.api.TypedObject
 
 /**
@@ -35,12 +35,12 @@ data class M2mCheckBinding(
 )
 
 /**
- * the check of one top relation in one direction: [direction] is the domain checked against the others,
- * every binding of the other domains must have a matching binding in it.
+ * the check of one top rule (relation, table, or mapping in its own direction) in one direction: [direction] is the domain checked
+ * against the others, every binding of the other domains must have a matching binding in it.
  * A binding whose 'when' does not hold is not applicable, it is neither held nor not held.
  */
-data class M2mRelationCheck(
-    val relation: M2MTransformRelation,
+data class M2mRuleCheck(
+    val rule: M2mTransformRule,
     val direction: DomainReference,
     val held: List<M2mCheckBinding>,
     val notHeld: List<M2mCheckBinding>,
@@ -56,18 +56,18 @@ data class M2mRelationCheck(
  */
 data class M2mCheckResult(
     val issues: IssueHolder,
-    val relationCheck: List<M2mRelationCheck>
+    val ruleCheck: List<M2mRuleCheck>
 ) {
-    /** true if every top relation holds in every direction checked, and there are no errors */
-    val holds: Boolean get() = issues.errors.isEmpty() && relationCheck.all { it.holds }
+    /** true if every top rule holds in every direction checked, and there are no errors */
+    val holds: Boolean get() = issues.errors.isEmpty() && ruleCheck.all { it.holds }
 
-    fun relationCheckFor(relation: SimpleName, direction: DomainReference? = null): List<M2mRelationCheck> =
-        relationCheck.filter { it.relation.name == relation && (null == direction || it.direction == direction) }
+    fun ruleCheckFor(rule: SimpleName, direction: DomainReference? = null): List<M2mRuleCheck> =
+        ruleCheck.filter { it.rule.name == rule && (null == direction || it.direction == direction) }
 
     fun asString(indent: Indent = Indent()): String {
         val sb = StringBuilder()
-        relationCheck.forEach { rc ->
-            sb.appendLine("${indent}relation ${rc.relation.name.value} direction ${rc.direction.value}: checked ${rc.checked}, held ${rc.held.size}, not held ${rc.notHeld.size}, not applicable ${rc.notApplicable.size}")
+        ruleCheck.forEach { rc ->
+            sb.appendLine("${indent}rule ${rc.rule.name.value} direction ${rc.direction.value}: checked ${rc.checked}, held ${rc.held.size}, not held ${rc.notHeld.size}, not applicable ${rc.notApplicable.size}")
             rc.notHeld.forEach { b -> sb.appendLine("${indent.inc}not held: ${b.reason}") }
         }
         return sb.toString()

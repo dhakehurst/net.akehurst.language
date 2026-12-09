@@ -129,7 +129,12 @@ object M2mTransformTestRunner {
             val interp = ExpressionsInterpreterOverTypedObjectCombined(og)
             val value = interp.evaluateExpression(EvaluationContext.of(emptyMap()), exp)
             og.issues.errors.forEach { failures.add("In domain '${dr.value}': ${it.message}") }
-            Pair(dr, listOf(value))
+            // a collection value gives its elements as the objects of the domain
+            val objects = when {
+                value.type.isCollection -> mutableListOf<TypedObject>().also { l -> og.forEachIndexed(value) { _, el -> l.add(el) } }
+                else -> listOf(value)
+            }
+            Pair(dr, objects)
         }
         if (failures.isNotEmpty()) return M2mTransformTestCaseResult(tc.name, failures, null, emptyMap())
 
@@ -146,7 +151,7 @@ object M2mTransformTestRunner {
                 val expectHolds = (ex as M2mTransformTestExpectHolds?)?.holds ?: true
                 val relation = ex?.relation
                 val direction = ex?.direction
-                val selected = checkResult.relationCheck.filter { (null == relation || it.relation.name == relation) && (null == direction || it.direction == direction) }
+                val selected = checkResult.ruleCheck.filter { (null == relation || it.rule.name == relation) && (null == direction || it.direction == direction) }
                 val holds = selected.all { it.holds }
                 val text = buildString {
                     append("expect ")
@@ -158,7 +163,7 @@ object M2mTransformTestRunner {
                 when {
                     expectHolds && holds.not() -> failures.add(
                         "'$text' failed:\n" + selected.flatMap { rc ->
-                            rc.notHeld.map { "    ${rc.relation.name.value} direction ${rc.direction.value}: ${it.reason}" }
+                            rc.notHeld.map { "    ${rc.rule.name.value} direction ${rc.direction.value}: ${it.reason}" }
                         }.joinToString(separator = "\n")
                     )
 
@@ -176,9 +181,12 @@ object M2mTransformTestRunner {
             transformResults[td] = res
             res.issues.errors.forEach { failures.add("Transform error: ${it.message}") }
             val expected = ExpressionsInterpreterOverTypedObjectCombined(og).evaluateExpression(EvaluationContext.of(emptyMap()), ex.expression)
-            val expectedList = when (val e = expected.self) {
-                is AsmCollection -> e.elements.toList()
-                else -> listOf(e)
+            val expectedList = when {
+                expected.type.isCollection -> mutableListOf<Any?>().also { l -> og.forEachIndexed(expected) { _, el -> l.add(el.self) } }
+                else -> when (val e = expected.self) {
+                    is AsmCollection -> e.elements.toList()
+                    else -> listOf(e)
+                }
             }
             val actualList = res.targets.map { it.self }
             val diffs = mutableListOf<String>()

@@ -18,7 +18,8 @@ transform-test ShapesToDrawingTest for ShapesToDrawing {
 
 * `transform-test Name for Transform { ... }` names the test and the transform it tests. A qualified name is used as
   it is; a simple name is looked for in the namespace of the test, then in each imported namespace, in order.
-* `test-case Name { ... }` gives the domains, then what is expected; `domain s := expression` gives the object of domain `s`.
+* `test-case Name { ... }` gives the domains, then what is expected; `domain s := expression` gives the object of domain `s`;
+  if the value is a collection, e.g. `domain s := List(Circle() { name := 'a' }, Circle() { name := 'b' })`, its elements are the objects of `s`.
   Each domain must be a domain of the transform, and is given at most once.
   A test case gives at least two domains, or one domain and an `expect target`.
 * What a test case expects (any number of these; none means `expect holds`):
