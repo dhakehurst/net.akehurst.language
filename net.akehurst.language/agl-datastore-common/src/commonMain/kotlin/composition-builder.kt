@@ -112,7 +112,7 @@ class DatastoreConnectionBuilder(
 }
 
 //--------------------------
-object DatastoreCompositionExt {
+object DatastoreCompositionBuilderExt {
     fun DatastoreComposition.accessConfiguration(
         registry: DatastoreProviderRegistry = DatastoreProviderRegistryDefault.GLOBAL,
         init: AccessCompositeConfigurationBuilder.() -> Unit
