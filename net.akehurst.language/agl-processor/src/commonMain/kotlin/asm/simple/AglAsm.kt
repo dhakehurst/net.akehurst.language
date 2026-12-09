@@ -143,8 +143,9 @@ interface AsmListSeparated {
                     supertype("AsmValueAbstract")
                     supertype("AsmReference")
                     constructor_ {
-                        parameter(setOf(VAL, REF), "reference", "String")
-                        parameter(setOf(VAR, REF), "value", "AsmStructure")
+                        parameter(setOf(VAL, CMP), "reference", "List") { typeArgument("String") }
+                        parameter(setOf(VAR, REF), "value", "AsmStructure", true)
+                        parameter(setOf(VAL, CMP), "written", "Any")
                     }
                     //propertyOf(setOf(VAL, REF, STR), "reference", "String", false)
                     //propertyOf(setOf(VAR, REF, STR), "value", "AsmStructure", false)
