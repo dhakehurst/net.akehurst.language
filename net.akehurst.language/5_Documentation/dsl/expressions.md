@@ -75,6 +75,7 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 | `c ? a : b` | `a` if `c` is true, else `b` |
 | `when { c1 -> e1 ... else -> e }` | first true condition wins |
 | `{ x -> expr }` | lambda, e.g. for `map` and `filter` |
+| `{ expr }` | lambda with the implicit parameter `it`, when given to a method, e.g. `item.map({ it.name })` (a block with no assignments); written anywhere else it is a block |
 | `{ x, acc -> expr }` | lambda with two parameters, for `foldRight` |
 | `with(e) expr` | evaluate `expr` with `e` as the current object |
 | `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `e as? T` is the same but gives no warning, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing` |

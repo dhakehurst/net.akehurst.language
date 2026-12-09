@@ -286,7 +286,8 @@ class ExpressionTypeResolver(
         val argTypes = this.arguments.map { arg ->
             when (arg) {
                 is LambdaExpression -> {
-                    _variables.add(arg.variables.associateWith { elementType })
+                    // EP50: a lambda with no parameter has the implicit parameter 'it'
+                    _variables.add(arg.variables.ifEmpty { listOf("it") }.associateWith { elementType })
                     try {
                         arg.expression.typeOfExpressionFor(self)
                     } finally {

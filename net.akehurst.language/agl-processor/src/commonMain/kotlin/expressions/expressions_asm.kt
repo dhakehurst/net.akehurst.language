@@ -339,12 +339,16 @@ data class LambdaExpressionDefault(
     override val expression: Expression
 ) : LambdaExpression {
 
-    override fun asString(indent: Indent, imports: List<Import>): String {
-        val vars = variables.joinToString()
-        return "{ $vars -> ${expression.asString(indent, imports)} }"
+    override fun asString(indent: Indent, imports: List<Import>): String = when {
+        // EP50: no parameter, the implicit 'it'
+        variables.isEmpty() -> "{ ${expression.asString(indent, imports)} }"
+        else -> "{ ${variables.joinToString()} -> ${expression.asString(indent, imports)} }"
     }
 
-    override fun toString(): String = "{ ${variables.joinToString()} -> $expression }"
+    override fun toString(): String = when {
+        variables.isEmpty() -> "{ $expression }"
+        else -> "{ ${variables.joinToString()} -> $expression }"
+    }
 }
 
 data class StatementBlockExpressionDefault(
@@ -602,7 +606,7 @@ object ExpressionExt {
             is GroupExpression -> this.expression.freeVariables
             is InfixExpression -> this.expressions.flatMap { it.freeVariables }
             is PrefixExpression -> this.expression.freeVariables
-            is LambdaExpression -> this.expression.freeVariables - this.variables
+            is LambdaExpression -> this.expression.freeVariables - this.variables.ifEmpty { listOf("it") }.toSet()
             is LiteralExpression -> emptyList()
             is NavigationExpression -> this.start.freeVariables + this.parts.flatMap { part ->
                 when (part) {

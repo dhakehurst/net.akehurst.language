@@ -346,7 +346,13 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun methodCall(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): MethodCall {
         val methodReference = children[1] as String
         val typeArguments = (children[2] as List<TypeReference>?) ?: emptyList()
-        val argumentList = children[4] as List<Expression>
+        // EP50 (David 2026-12-09): a block with no assignments given to a method, '{ e }', is a lambda with the implicit parameter 'it'
+        val argumentList = (children[4] as List<Expression>).map { arg ->
+            when {
+                arg is StatementBlockExpression && arg.assignment.isEmpty() -> LambdaExpressionDefault(emptyList(), arg.expression)
+                else -> arg
+            }
+        }
         return MethodCallDefault(methodReference, argumentList, typeArguments)
     }
 
