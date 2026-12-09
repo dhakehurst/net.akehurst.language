@@ -22,6 +22,17 @@ import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 /** EP45 (David 2026-12-08): 's.toEnum<E>()' converts a String to the literal of enum type E */
 const val METHOD_TO_ENUM = "toEnum"
 
+/** std Collection aggregates, their result types follow the type of the lambda (see ExpressionTypeResolver.typeOfAggregate) */
+const val METHOD_GROUP_BY = "groupBy"
+const val METHOD_COUNT = "count"
+const val METHOD_SUM = "sum"
+const val METHOD_AVERAGE = "average"
+const val METHOD_MIN = "min"
+const val METHOD_MAX = "max"
+const val METHOD_SORTED_BY = "sortedBy"
+const val METHOD_SORTED_BY_DESCENDING = "sortedByDescending"
+val AGGREGATE_METHODS = setOf(METHOD_GROUP_BY, METHOD_COUNT, METHOD_SUM, METHOD_AVERAGE, METHOD_MIN, METHOD_MAX, METHOD_SORTED_BY, METHOD_SORTED_BY_DESCENDING)
+
 class ExpressionTypeResolver(
     val typesDomain: TypesDomain,
     val contextNamespace: TypesNamespace,
@@ -280,6 +291,8 @@ class ExpressionTypeResolver(
             issues.error(_location, "Method '${this.methodName}' takes no type arguments")
         }
         val elementType = when (self.resolvedDefinitionOrNull) {
+            // a Map is a Collection of Pairs (AG1, David 2026-12-09)
+            StdLibDefault.Map -> StdLibDefault.Pair.type(self.typeArguments.take(2).ifEmpty { listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument) })
             is CollectionType -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
             else -> StdLibDefault.AnyType
         }
@@ -308,7 +321,54 @@ class ExpressionTypeResolver(
                 StdLibDefault.List.type(listOf(et.asTypeArgument))
             }
 
+            this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType)
             else -> meth.returnType
+        }
+    }
+
+    /**
+     * Collection aggregates: the result type follows the type of the lambda (an ERROR where the lambda's type does not fit):
+     * groupBy -> Map<K, List<E>>; count -> Integer (lambda Boolean, or no argument); sum -> Integer or Real;
+     * average -> Real?; min/max -> the lambda's type (Integer, Real, String or Timestamp), nullable; sortedBy(Descending) -> List<E>.
+     */
+    private fun MethodCall.typeOfAggregate(declaredReturnType: TypeInstance, elementType: TypeInstance, lambdaType: TypeInstance?): TypeInstance {
+        val name = this.methodName
+        val lambdaOptional = METHOD_COUNT == name
+        when {
+            this.arguments.size > 1 || (this.arguments.isEmpty() && lambdaOptional.not()) || (1 == this.arguments.size && null == lambdaType) -> {
+                issues.error(_location, "Method '$name' takes ${if (lambdaOptional) "0 or 1" else "1"} lambda argument")
+                return StdLibDefault.NothingType
+            }
+        }
+        if (null == lambdaType) return declaredReturnType // count()
+        val isNothing = lambdaType == StdLibDefault.NothingType
+        // the lambda's type without '?' if it is one of the types the aggregate can use
+        fun oneOf(vararg types: TypeInstance): TypeInstance? = if (isNothing) null else types.firstOrNull { lambdaType.conformsTo(it.nullable()) }
+        val number = oneOf(StdLibDefault.Integer, StdLibDefault.Real)
+        val comparable = oneOf(StdLibDefault.Integer, StdLibDefault.Real, StdLibDefault.String, StdLibDefault.Timestamp)
+        val isNumber = null != number
+        val isComparable = null != comparable
+        fun wrongLambda(expected: String): TypeInstance {
+            issues.error(_location, "Method '$name': the lambda must give $expected, it gives '${lambdaType.signature(contextNamespace, 0)}'")
+            return StdLibDefault.NothingType
+        }
+        return when (name) {
+            METHOD_GROUP_BY -> StdLibDefault.Map.type(listOf(lambdaType.asTypeArgument, StdLibDefault.List.type(listOf(elementType.asTypeArgument)).asTypeArgument))
+            METHOD_COUNT -> if (isNothing || null != oneOf(StdLibDefault.Boolean)) declaredReturnType else wrongLambda("a Boolean")
+            METHOD_SUM -> when {
+                isNothing -> StdLibDefault.Integer
+                isNumber -> number!!
+                else -> wrongLambda("an Integer or a Real")
+            }
+
+            METHOD_AVERAGE -> if (isNothing || isNumber) StdLibDefault.Real.nullable() else wrongLambda("an Integer or a Real")
+            METHOD_MIN, METHOD_MAX -> when {
+                isNothing -> StdLibDefault.NothingType
+                isComparable -> comparable!!.nullable()
+                else -> wrongLambda("an Integer, Real, String or Timestamp")
+            }
+
+            else -> if (isNothing || isComparable) declaredReturnType else wrongLambda("an Integer, Real, String or Timestamp") // sortedBy, sortedByDescending
         }
     }
 
