@@ -300,4 +300,34 @@ class test_m2mTransform_check {
         assertFalse(res.holds)
         assertEquals(2, res.relationCheck.sumOf { it.notHeld.size })
     }
+
+    @Test
+    fun where_calling_a_mapping_is_checked_like_a_relation() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n  child == cc }
+                domain d disc:Disc { label == n  child == dc }
+                where { map ChildMap { s := cc  d := dc } }
+            }
+            mapping ChildMap {
+                domain s c:Circle { name == m  size == z }
+                domain d disc:Disc := Disc(label := m) { size := z }
+            }
+            """
+        )
+        val circles = { listOf(su.objS("Circle(name := 'c') { child := Circle(name := 'b') { size := '1' } }")) }
+        val ok = su.interpreter.check(su.ruleSet, mapOf(S to circles(), D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'b') { size := '1' } }"))), directions = setOf(D))
+        assertTrue(ok.issues.errors.isEmpty(), ok.issues.toString())
+        assertTrue(ok.holds, ok.asString())
+
+        val notOk = su.interpreter.check(su.ruleSet, mapOf(S to circles(), D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'b') { size := '2' } }"))), directions = setOf(D))
+        assertTrue(notOk.issues.errors.isEmpty(), notOk.issues.toString())
+        val reason = notOk.relationCheck.single().notHeld.single().reason!!
+        assertTrue(reason.startsWith("where 'map ChildMap") && reason.endsWith("does not hold: property size differs: '1' vs '2'"), reason)
+
+        val wrongLabel = su.interpreter.check(su.ruleSet, mapOf(S to circles(), D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'x') { size := '1' } }"))), directions = setOf(D))
+        val reason2 = wrongLabel.relationCheck.single().notHeld.single().reason!!
+        assertTrue(reason2.endsWith("does not hold: property label differs: 'b' vs 'x'"), reason2)
+    }
 }
