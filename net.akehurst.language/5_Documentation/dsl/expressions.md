@@ -139,7 +139,7 @@ namespace std
   }
 ```
 
-For example `$self.$type.property.map { p -> p.name }`, `x.$type.findPropertyByName('radius').getValue(x)`,
+For example `$self.$type.property.map({ p -> p.name })`, `x.$type.findPropertyByName('radius').getValue(x)`,
 `when { p.type.isCollection -> ... }`. `$nothing.$type` is `$nothing`.
 The same works in [m2m transforms](m2m-transform.md), on source and target objects.
 A type name is found in the language's own namespaces before `std`, so a language with its own `Type` (e.g. KerML)
@@ -160,7 +160,7 @@ as written is `l.&target.reference`. Types given in advance (a types definition)
 
 Put `&` in front of the property name to get the reference itself: `l.&target` (or `&target` for a property of the current object).
 The reference is a value of the std type `Reference<T>`, with two properties:
-- `reference`: the parts of the name the reference was written with, a `List<String>`; a name written as one string is split on `.`, e.g. `'P.A'` gives `['P', 'A']`;
+- `reference`: the parts of the name the reference was written with, a `List<String>`; a name written as one string is one part, it is not split on `.` (e.g. `'P.A'` gives `['P.A']`), a qualified name is written as a list of strings (see [references](references.md));
 - `value`: the element it refers to, `$nothing` until the reference is resolved.
 
 In a chain, `&` applies to the one property it is written in front of, and what follows reads the properties of the reference:
