@@ -338,10 +338,10 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
     override fun createTupleValue(args: Map<String, TypedObject>): TypedObject {
         val typeArgs = args.entries.associate { (k,v) -> k to v.type }
-        return createTupleValue(typeArgs, args)
+        return createTupleValueWithTypes(typeArgs, args)
     }
 
-    override fun createTupleValue(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>): TypedObject {
+    override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>): TypedObject {
         val tArgs = typeArgs.map { (k, v) -> TypeArgumentNamedSimple(PropertyName(k), v) }
         val type = StdLibDefault.TupleType.type(tArgs)
         val obj = AsmStructureSimple(type.qualifiedTypeName)

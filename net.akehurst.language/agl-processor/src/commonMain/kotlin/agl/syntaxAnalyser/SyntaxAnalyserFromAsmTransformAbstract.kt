@@ -654,7 +654,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             Pair(AsmTransformInterpreter.CHILD.value, childrenAsmList.type),
             Pair(AsmTransformInterpreter.MATCHED_TEXT.value, asmMatchedText.type)
         )
-        val self = objectGraph.createTupleValue(typeArgs, props)
+        val self = objectGraph.createTupleValueWithTypes(typeArgs, props)
 
 
         //TODO: use factory, requires TransformInterpreter to be generic on SelfType
