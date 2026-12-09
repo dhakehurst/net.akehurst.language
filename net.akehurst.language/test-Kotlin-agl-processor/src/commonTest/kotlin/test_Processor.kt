@@ -2,6 +2,7 @@ package test
 
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
+import net.akehurst.language.agl.simple.SentenceContextAny
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.processor.LanguageProcessor
 import net.akehurst.language.api.processor.ResolvedReference
@@ -100,7 +101,7 @@ class test_Processor {
 
         class MyContext(
             val predefined:Map<String, Value>
-        ) : SentenceContext
+        ) : SentenceContext by SentenceContextAny()
 
         class MySemanticAnalyser : SemanticAnalyser<Value, MyContext> {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)

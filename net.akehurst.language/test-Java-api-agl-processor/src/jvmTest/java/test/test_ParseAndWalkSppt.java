@@ -42,7 +42,8 @@ public class test_ParseAndWalkSppt {
                 grammarStr,
                 null, null, null, null, null,
                 Agl.INSTANCE.configurationSimple(),
-                null
+                null,
+            null
         );
         System.out.println(res.getIssues());
         Assert.assertTrue(res.getIssues().getErrors().isEmpty());

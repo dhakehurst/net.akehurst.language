@@ -21,6 +21,9 @@ import kotlin.Unit;
 import net.akehurst.language.agl.Agl;
 import net.akehurst.language.agl.processor.ProcessOptionsDefault;
 import net.akehurst.language.api.semanticAnalyser.SentenceContext;
+import net.akehurst.language.agl.simple.SentenceContextAny;
+import net.akehurst.language.agl.simple.CreateScopedItemDefault;
+import net.akehurst.language.agl.simple.ResolveScopedItemDefault;
 import net.akehurst.language.api.processor.*;
 import net.akehurst.language.asm.api.Asm;
 import net.akehurst.language.parser.api.ParseOptions;
@@ -69,6 +72,7 @@ public class test_Processor {
             null,
             null,
             Agl.INSTANCE.configurationSimple(),
+            null,
             null
     ).getProcessor();
 
@@ -149,7 +153,7 @@ public class test_Processor {
         Assert.assertNotNull(synt.getAsm());
         SemanticAnalysisResult result = proc.semanticAnalysis(synt.getAsm(), Agl.INSTANCE.options(new ProcessOptionsDefault<>(), b ->{
             b.semanticAnalysis(b2->{
-                b2.context(new SentenceContext());
+                b2.sentenceContext(new SentenceContextAny(new CreateScopedItemDefault(), new ResolveScopedItemDefault(), new java.util.HashMap<>()));
                 return Unit.INSTANCE;
             });
             return Unit.INSTANCE;
