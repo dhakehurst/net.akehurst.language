@@ -103,10 +103,10 @@ open class ZipProvider : DatastoreProvider {
         }
     }
 
-    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     /** common code only, so every platform */
     override val supportedPlatforms: Set<DatastorePlatform> = DatastorePlatform.ALL
 
+    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     override fun provide(datastoreIdentity: DatastoreIdentity, configuration: DatastoreConfiguration): Datastore =
         ZipDatastore(datastoreIdentity, configuration)
 

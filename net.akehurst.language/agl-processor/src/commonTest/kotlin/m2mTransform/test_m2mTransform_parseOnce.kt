@@ -99,7 +99,7 @@ class test_m2mTransform_parseOnce {
         assertEquals(1, expected.targets.size)
         repeat(3) {
             val res = objectGraphs().let { (ogS, ogD) ->
-                Agl.transform(m2mDomain, mapOf(shapes.name to ogS, drawing.name to ogD), mapOf(DomainReference("s") to items(SENTENCE, ogS)), emptyMap(), DomainReference("d"))
+                Agl.transformDomain(m2mDomain, mapOf(shapes.name to ogS, drawing.name to ogD), mapOf(DomainReference("s") to items(SENTENCE, ogS)), emptyMap(), DomainReference("d"))
             }
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             assertEquals(expected.targetStrings(), res.targetStrings())
@@ -115,7 +115,7 @@ class test_m2mTransform_parseOnce {
         assertTrue(expected.issues.errors.isEmpty(), expected.issues.toString())
         repeat(3) {
             val (ogS, ogD) = objectGraphs()
-            val res = Agl.transformSuspend(m2mDomain, mapOf(shapes.name to ogS, drawing.name to ogD), mapOf(DomainReference("s") to items(SENTENCE, ogS)), emptyMap(), DomainReference("d"))
+            val res = Agl.transformDomainSuspend(m2mDomain, mapOf(shapes.name to ogS, drawing.name to ogD), mapOf(DomainReference("s") to items(SENTENCE, ogS)), emptyMap(), DomainReference("d"))
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             assertEquals(expected.targetStrings(), res.targetStrings())
         }
@@ -131,7 +131,7 @@ class test_m2mTransform_parseOnce {
     fun unknown_transform_name_is_an_error() {
         val m2mDomain = parsed()
         val (ogS, ogD) = objectGraphs()
-        val res = Agl.transform(
+        val res = Agl.transformDomain(
             m2mDomain, mapOf(shapes.name to ogS, drawing.name to ogD), mapOf(DomainReference("s") to items(SENTENCE, ogS)), emptyMap(), DomainReference("d"),
             transformName = SimpleName("NoSuchTransform")
         )

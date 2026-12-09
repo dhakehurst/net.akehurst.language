@@ -494,7 +494,7 @@ object Agl {
     }
 
     /**
-     * Parse a model-to-model transform (m2m-transform DSL) once, so that it can be run many times with [transform] or [transformSuspend]
+     * Parse a model-to-model transform (m2m-transform DSL) once, so that it can be run many times with [transformDomain] or [transformDomainSuspend]
      * without parsing the text again on each call.
      *
      * @param m2m the text of the transform
@@ -522,7 +522,7 @@ object Agl {
     /**
      * Run a model-to-model transform (m2m-transform DSL).
      * The text is parsed on every call; to run the same transform many times, parse it once with [m2mTransformDomain]
-     * and use the [transform] that takes an [M2mTransformDomain].
+     * and run it with [transformDomain].
      *
      * @param typeDomains the types of each domain parameter of the transform
      * @param accessorMutators how to access the objects of each types domain, keyed by the types domain name
@@ -547,7 +547,7 @@ object Agl {
         val m2mDomain = res.asm
         // errors in the transform text are returned in the result, the transform is not run (MT8)
         if (res.allIssues.errors.isNotEmpty() || null == m2mDomain) return textIssuesResult(res, targetDomainReference)
-        return transform(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener)
+        return transformDomain(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener)
     }
 
     /**
@@ -569,7 +569,7 @@ object Agl {
      * @param transformName the transform in [m2mDomain] to run, a simple or qualified name; null runs the first transform in [m2mDomain]
      * @param traceListener if given, told about each step of the transform (see [ExecutionTraceListener]); null means no tracing
      */
-    fun transform(
+    fun transformDomain(
         m2mDomain: M2mTransformDomain,
         accessorMutators: Map<SimpleName, ObjectGraphAccessorMutator>,
         domains: Map<DomainReference, List<TypedObject>>,
@@ -600,11 +600,11 @@ object Agl {
         val m2mDomain = res.asm
         // errors in the transform text are returned in the result, the transform is not run (MT8)
         if (res.allIssues.errors.isNotEmpty() || null == m2mDomain) return textIssuesResult(res, targetDomainReference)
-        return transformSuspend(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener)
+        return transformDomainSuspend(m2mDomain, accessorMutators, domains, ruleArguments, targetDomainReference, transformName, traceListener)
     }
 
-    /** like [transform] with an [M2mTransformDomain], where the object graphs have suspending accessors */
-    suspend fun transformSuspend(
+    /** like [transformDomain], where the object graphs have suspending accessors */
+    suspend fun transformDomainSuspend(
         m2mDomain: M2mTransformDomain,
         accessorMutators: Map<SimpleName, ObjectGraphAccessorMutator>,
         domains: Map<DomainReference, List<TypedObject>>,

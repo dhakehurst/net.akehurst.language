@@ -98,13 +98,8 @@ open class AsmSimple(
                         walker.afterStructure(owningProperty, value)
                     }
 
-                    is AsmList -> {
-                        walker.beforeList(owningProperty, value.elements)
-                        value.elements.forEach { el -> traverse(owningProperty, el) }
-                        walker.afterList(owningProperty, value.elements)
-                    }
-
-                    is AsmListSeparated -> {
+                    // AsmList, AsmListSeparated, AsmSet
+                    is AsmCollection -> {
                         walker.beforeList(owningProperty, value.elements)
                         value.elements.forEach { el -> traverse(owningProperty, el) }
                         walker.afterList(owningProperty, value.elements)
@@ -413,7 +408,7 @@ class AsmStructureSimple(
     override val children: List<AsmStructureSimple>
         get() = this.property.values
             .filterNot { it.isReference }
-            .flatMap { if (it.value is List<*>) it.value as List<*> else listOf(it.value) }
+            .flatMap { if (it.value is Collection<*>) (it.value as Collection<*>).toList() else listOf(it.value) }
             .filterIsInstance<AsmStructureSimple>()
 
 

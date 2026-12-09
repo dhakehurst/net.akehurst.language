@@ -78,28 +78,126 @@ class ScannerOnDemand(
     /** Used when streaming, to keep memory flat: forget scanned leaves before [position]. They are re-scanned if asked for again. */
     internal fun dropLeavesBefore(position: Int) {
         this.leaves.dropBefore(position)
+        for (i in 0 until 4) if (_setPos[i] < position) _setPos[i] = Int.MIN_VALUE
     }
 
     override fun reset() {
         this.leaves.clear()
-        this.isLookingAt_cache.clear()
+        // the isLookingAt results are not cleared here: they depend only on the sentence (see checkSentence), and the skip parser
+        // resets its scanner at every skip parse, which made it match the same terminals at the same positions again and again
+    }
+
+    private var _cacheSentence: Sentence? = null
+
+    /** the isLookingAt results belong to one sentence */
+    private fun checkSentence(sentence: Sentence) {
+        if (sentence !== _cacheSentence) {
+            this.isLookingAt_cache.clear()
+            this._setPos.fill(Int.MIN_VALUE)
+            this._maskRuleSet = Int.MIN_VALUE
+            this._maskByNumber = arrayOfNulls(0)
+            _cacheSentence = sentence
+        }
+    }
+
+    // fast path for the masks of the rules of one rule set (usually all lookups): indexed by rule number, no hash lookup
+    private var _maskRuleSet = Int.MIN_VALUE
+    private var _maskByNumber = arrayOfNulls<IsLookingAtMask>(0)
+
+    private fun maskFor(rt: RuntimeRule): IsLookingAtMask? {
+        val n = rt.number
+        return if (rt.ruleSetNumber == _maskRuleSet && n >= 0 && n < _maskByNumber.size) _maskByNumber[n] else isLookingAt_cache[rt]
+    }
+
+    private fun newMask(rt: RuntimeRule): IsLookingAtMask {
+        val m = IsLookingAtMask()
+        isLookingAt_cache[rt] = m
+        val n = rt.number
+        if (n >= 0) {
+            if (_maskRuleSet == Int.MIN_VALUE) _maskRuleSet = rt.ruleSetNumber
+            if (rt.ruleSetNumber == _maskRuleSet) {
+                if (n >= _maskByNumber.size) _maskByNumber = _maskByNumber.copyOf(maxOf(n + 1, _maskByNumber.size * 2))
+                _maskByNumber[n] = m
+            }
+        }
+        return m
     }
 
     override fun isLookingAt(sentence: Sentence, position: Int, terminalRule: Rule): Boolean {
+        checkSentence(sentence)
         val rt = terminalRule as RuntimeRule
         val chunkIdx = position ushr 5
         val bit = 1 shl (position and 31)
-        val existing = isLookingAt_cache[rt]
+        val existing = maskFor(rt)
         if (existing != null && chunkIdx < existing.seen.size && (existing.seen[chunkIdx] and bit) != 0) {
             return (existing.matched[chunkIdx] and bit) != 0
         }
         val rhs = rt.rhs as RuntimeRuleRhsTerminal
         val matched = rhs.matchable?.isLookingAt(sentence, position) ?: false
-        val mask = existing ?: IsLookingAtMask().also { isLookingAt_cache[rt] = it }
+        val mask = existing ?: newMask(rt)
         mask.ensureSize(chunkIdx)
         mask.seen[chunkIdx] = mask.seen[chunkIdx] or bit
         if (matched) mask.matched[chunkIdx] = mask.matched[chunkIdx] or bit
         return matched
+    }
+
+    // --- set checks: terminals get a dense index; for the last few positions, bitsets of the terminals tested and matched there ---
+    private val _denseIndex = HashMap<RuntimeRule, Int>()
+    private val _denseRules = mutableListOf<RuntimeRule>()
+    private val _setPos = IntArray(4) { Int.MIN_VALUE }
+    private val _setSeen = Array(4) { LongArray(0) }
+    private val _setMatched = Array(4) { LongArray(0) }
+    private var _setNext = 0
+
+    /** the dense indices of [terminals], for [isLookingAtAnyDense] */
+    internal fun denseIndicesOf(terminals: Set<RuntimeRule>): IntArray = IntArray(terminals.size).also { arr ->
+        var i = 0
+        for (t in terminals) arr[i++] = _denseIndex.getOrPut(t) { _denseRules.add(t); _denseRules.size - 1 }
+    }
+
+    private fun setSlot(position: Int): Int {
+        val words = (_denseRules.size + 63) ushr 6
+        for (i in 0 until 4) if (_setPos[i] == position) {
+            if (_setSeen[i].size < words) {
+                _setSeen[i] = _setSeen[i].copyOf(words * 2)
+                _setMatched[i] = _setMatched[i].copyOf(words * 2)
+            }
+            return i
+        }
+        val i = _setNext
+        _setNext = (i + 1) and 3
+        _setPos[i] = position
+        if (_setSeen[i].size < words) {
+            _setSeen[i] = LongArray(words * 2)
+            _setMatched[i] = LongArray(words * 2)
+        } else {
+            _setSeen[i].fill(0)
+            _setMatched[i].fill(0)
+        }
+        return i
+    }
+
+    /** same result as terminals.any { isLookingAt(sentence, position, it) } for the terminals with the dense indices [indices] */
+    internal fun isLookingAtAnyDense(sentence: Sentence, position: Int, indices: IntArray): Boolean {
+        checkSentence(sentence)
+        val slot = setSlot(position)
+        val seen = _setSeen[slot]
+        val matched = _setMatched[slot]
+        for (idx in indices) {
+            val w = idx ushr 6
+            val bit = 1L shl (idx and 63)
+            if ((seen[w] and bit) != 0L) {
+                if ((matched[w] and bit) != 0L) return true
+            } else {
+                val r = isLookingAt(sentence, position, _denseRules[idx])
+                seen[w] = seen[w] or bit
+                if (r) {
+                    matched[w] = matched[w] or bit
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     internal fun isLookingAtAnyOf(sentence: Sentence, lh: LookaheadSetPart, position: Int): Boolean {

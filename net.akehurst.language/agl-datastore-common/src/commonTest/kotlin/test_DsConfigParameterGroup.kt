@@ -20,6 +20,20 @@ class test_DsConfigParameterGroup {
     }
 
     @Test
+    fun schema_without_datastore_or_access_has_no_parameters_there() {
+        val onlyDatastore = datastoreProviderSchema {
+            datastore { parameter("url", "URL", false) { type("String") } }
+        }
+        assertEquals(1, onlyDatastore.datastore.parameterInfo.size)
+        assertEquals(emptyList(), onlyDatastore.access.parameterInfo)
+        val onlyAccess = datastoreProviderSchema {
+            access { parameter("glob", "Glob", true) { type("String") } }
+        }
+        assertEquals(emptyList(), onlyAccess.datastore.parameterInfo)
+        assertEquals(1, onlyAccess.access.parameterInfo.size)
+    }
+
+    @Test
     fun builder_group_is_not_advanced_by_default() {
         val schema = datastoreProviderSchema {
             datastore {

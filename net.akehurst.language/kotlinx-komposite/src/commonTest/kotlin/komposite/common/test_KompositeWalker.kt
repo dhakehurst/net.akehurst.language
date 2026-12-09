@@ -16,6 +16,7 @@
 
 package net.akehurst.kotlinx.komposite.common
 
+import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
@@ -24,6 +25,8 @@ import kotlin.js.JsExport
 import kotlin.jvm.JvmInline
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import net.akehurst.kotlinx.komposite.api.KompositeException
 
 @OptIn(ExperimentalJsExport::class)
 //@JsExport
@@ -32,7 +35,7 @@ data class A(
 )
 
 @JvmInline
-value class AValueClass(val value: String)
+value class AValueClass(override val value: String) : PublicValueType
 
 class test_KompositeWalker {
 
@@ -75,11 +78,10 @@ class test_KompositeWalker {
 
         val data = null
         val type = reg.findFirstDefinitionByNameOrNull(SimpleName("String"))!!.type(isNullable = false)
-        sut.walk(WalkInfo(null, ""), data, type)
-
-        val expected = "null:Nothing"
-
-        assertEquals(expected, result)
+        // a null value with a non-nullable type is an error (David 9 Dec 2026)
+        val e = assertFailsWith<KompositeException> { sut.walk(WalkInfo(null, ""), data, type) }
+        assertEquals("data is null but targetType is not nullable: kotlin.String", e.message)
+        assertEquals("", result)
     }
 
     @Test
@@ -169,7 +171,7 @@ class test_KompositeWalker {
                 primitive String
             
             namespace net.akehurst.language.komposite.common
-                primitive AValueClass
+                value AValueClass(value: String)
             
         """, emptyMap()
         )
@@ -197,7 +199,7 @@ class test_KompositeWalker {
                 primitive String
             
             namespace net.akehurst.language.komposite.common
-                primitive AValueClass
+                value AValueClass(value: String)
             
         """, emptyMap()
         )
@@ -215,6 +217,40 @@ class test_KompositeWalker {
         }
 
         val data = "Hello"
+        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
+        sut.walk(WalkInfo(null, ""), data, type)
+
+        assertEquals("'Hello':AValueClass", result)
+    }
+
+    @Test
+    fun walk_primitive_AValueClass_instance_with_type() {
+        // as walk_primitive_AValueClass_with_type, but the data is a real (boxed) AValueClass value
+        val reg = DatatypeRegistry()
+        reg.registerFromAglTypesString(
+            """
+            namespace kotlin
+                primitive String
+            
+            namespace net.akehurst.language.komposite.common
+                value AValueClass(value: String)
+            
+        """, emptyMap()
+        )
+
+        var result = ""
+        val sut = kompositeWalker<String?, String>(reg) {
+            primitive { path, info, data, type, mapper ->
+                result += "'$data':${type.name}"
+                info
+            }
+            valueType { path, info, data, type, value, mapper ->
+                result += "'$value':${type.name}"
+                info
+            }
+        }
+
+        val data: Any = AValueClass("Hello")
         val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
         sut.walk(WalkInfo(null, ""), data, type)
 

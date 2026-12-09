@@ -118,6 +118,9 @@ interface PropertyCall : NavigationPart {
 interface MethodCall : NavigationPart {
     val methodName: String
     val arguments: List<Expression>
+
+    /** e.g. 'Kind' in '.toEnum<Kind>()', empty if none are written */
+    val typeArguments: List<TypeReference>
 }
 
 interface LambdaExpression : Expression {

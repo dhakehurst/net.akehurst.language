@@ -41,7 +41,7 @@ public class test_Agl {
     public void getBuildStamp() {
         String actual = Agl.INSTANCE.getBuildStamp().substring(0, 4);
 
-        String expected = "2025";
+        String expected = String.valueOf(java.time.Year.now().getValue()); // the stamp is the build time
         Assert.assertEquals(expected, actual);
 
     }

@@ -129,9 +129,9 @@ class ScopeCreator(
         containerStack.pop()
     }
 
-    override  fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override  fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
-    override  fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override  fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
     private  fun createScope(parentScope: Scope, el: AsmStructure): Scope {
         return if (crossReferenceDomain.isScopeDefinedFor(typesDomain, el.qualifiedTypeName)) {

@@ -252,9 +252,9 @@ class ReferenceResolverSimple(
         scopeStack.pop()
     }
 
-    override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
-    override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
     private fun handleReferenceExpression(refExpr: ReferenceExpression, sentenceContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
         when (refExpr) {
@@ -1175,8 +1175,8 @@ class ReferenceResolverSimple(
         is AsmReference -> listOfNotNull(v.value)
         is AsmStructure -> listOf(v)
         is TypedObject -> referredElements(v.self)
-        is List<*> -> v.flatMap { referredElements(it) }
-        is AsmList -> v.elements.flatMap { referredElements(it) }
+        is Collection<*> -> v.flatMap { referredElements(it) }
+        is AsmCollection -> v.elements.flatMap { referredElements(it) }
         else -> emptyList()
     }
 
@@ -1185,8 +1185,9 @@ class ReferenceResolverSimple(
         null -> emptyList()
         is AsmStructure -> listOf(v)
         is TypedObject -> structuresIn(v.self)
-        is List<*> -> v.flatMap { structuresIn(it) }
-        is AsmList -> v.elements.flatMap { structuresIn(it) }
+        // any collection (List, Set, OrderedSet, e.g. from 'toOrderedSet()'), its elements are contained
+        is Collection<*> -> v.flatMap { structuresIn(it) }
+        is AsmCollection -> v.elements.flatMap { structuresIn(it) }
         else -> emptyList()
     }
 
@@ -1337,7 +1338,7 @@ class ReferenceResolverSimple(
     private fun handleCollectionReferenceExpression(refExpr: ReferenceExpressionCollectionDefault, sentenceContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
          val coll = evaluateReferring(EvaluationContext.ofSelf(_interpreter.objectGraph.typedAs(self, type)), refExpr.expression)
         val obj = coll.untyped
-        val isCollection = obj is List<*> || obj is AsmList
+        val isCollection = obj is Collection<*> || obj is AsmCollection
         // 'forall' over a single value (not a collection) : the value is the only element
         val elType = when {
             isCollection -> coll.type.typeArguments.getOrNull(0)?.type ?: StdLibDefault.AnyType
@@ -1345,10 +1346,10 @@ class ReferenceResolverSimple(
         }
         val elements = when (obj) {
             is Unit -> emptyList()
-            is List<*> -> obj.filter { null != it && it !is Unit && it !is AsmNothing }
+            is Collection<*> -> obj.filter { null != it && it !is Unit && it !is AsmNothing }
             //Deprecated
             is AsmNothing -> emptyList()
-            is AsmList -> obj.elements.filter { it !is AsmNothing }
+            is AsmCollection -> obj.elements.filter { it !is AsmNothing }
             else -> listOf(obj)
         }
         // when 'from \$previous' is used, the elements are resolved only here, their own reference definitions are not used

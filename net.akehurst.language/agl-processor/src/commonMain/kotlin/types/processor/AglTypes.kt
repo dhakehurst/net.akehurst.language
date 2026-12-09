@@ -292,7 +292,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           }
           data PropertyDeclarationAbstract : PropertyDeclaration {
             constructor()
-            ref var str metaInfo: Map<String, String>
+            cmp var str metaInfo: Map<String, String>
           }
           data PropertyDeclarationDerived : PropertyDeclarationAbstract {
             constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String)
@@ -363,7 +363,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           }
           data TypeDefinitionSimpleAbstract : TypeDefinition {
             constructor(options: OptionHolder)
-            ref var str metaInfo: Map<String, String>
+            cmp var str metaInfo: Map<String, String>
             ref var str method: List<MethodDefinition>
             cmp val str options: OptionHolder
             cmp var str property: List<PropertyDeclaration>
@@ -850,7 +850,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "options", "OptionHolder")
                     }
-                    propertyOf(setOf(VAR, REF, STR), "metaInfo", "Map", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "metaInfo", "Map", false) {
                         typeArgument("String")
                         typeArgument("String")
                     }
@@ -1007,7 +1007,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                 data("PropertyDeclarationAbstract") {
                     supertype("PropertyDeclaration")
                     constructor_ {}
-                    propertyOf(setOf(VAR, REF, STR), "metaInfo", "Map", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "metaInfo", "Map", false) {
                         typeArgument("String")
                         typeArgument("String")
                     }

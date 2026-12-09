@@ -22,6 +22,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
+import net.akehurst.kotlinx.collections.toBag
 import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.collections.transitiveClosure
 import net.akehurst.language.expressions.api.Expression
@@ -99,6 +100,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private val ListSeparated_typeName = SimpleName("ListSeparated")
     private val Set_typeName = SimpleName("Set")
     private val OrderedSet_typeName = SimpleName("OrderedSet")
+    private val Bag_typeName = SimpleName("Bag")
     private val Map_typeName = SimpleName("Map")
     private val Type_typeName = SimpleName("Type")
     private val Property_typeName = SimpleName("Property")
@@ -121,6 +123,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 }
                 methodPrimitive("toReal", "Real", true) {
                     execution { self, args -> (self as String).toDoubleOrNull() }
+                }
+                // EP45 (David 2026-12-08): 's.toEnum<E>()' gives the literal of enum type E named by the String,
+                // the expression type resolver types it E? and the interpreter evaluates it (it needs the type argument)
+                methodPrimitive("toEnum", "Any", true) {
+                    description("The literal of the enum type given as type argument, e.g. 'child[1].toEnum<Kind>()', named by this String; \$nothing if there is no such literal.")
+                    execution { self, args -> null }
                 }
                 methodPrimitive("removeSurrounding", "String", true) {
                     parameter("delimiter", "String")
@@ -299,6 +307,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     execution { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
                     executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
                 }
+                methodPrimitive("toBag", "Bag") {
+                    description("A Bag of the elements of this Collection, duplicates kept.")
+                    returnTypeArgument("E")
+                    execution { self, args -> Collection_convert(methodName, self, args) { it.toBag() } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toBag() } }
+                }
             }
             collection(Set_typeName.value, listOf("E"), kotlin.collections.Set::class) {
                 supertype("Collection") { ref("E") }
@@ -412,6 +426,10 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 // ordered, so the first and last elements are defined (the value may be held as a List, e.g. one created by an asm-transform)
                 propertyPrimitive<Collection<*>, Any?>("first", "E", false, "First element in the OrderedSet.", accessor = { self -> self.firstOrNull() })
                 propertyPrimitive<Collection<*>, Any?>("last", "E", false, "Last element in the OrderedSet.", accessor = { self -> self.lastOrNull() })
+            }
+            // unordered and non-unique (an OCL Bag); also the value made when an abstract Collection is asked for
+            collection(Bag_typeName.value, listOf("E"), net.akehurst.kotlinx.collections.Bag::class) {
+                supertype("Collection") { ref("E") }
             }
             collection(Map_typeName.value, listOf("K", "V"), kotlin.collections.Map::class) {
                 supertype("Collection") { ref("Pair") }
@@ -534,6 +552,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     val List by lazy { super.findOwnedCollectionTypeNamedOrNull(List_typeName)!! }
     val ListSeparated by lazy { super.findOwnedCollectionTypeNamedOrNull(ListSeparated_typeName)!! }
     val OrderedSet by lazy { super.findOwnedCollectionTypeNamedOrNull(OrderedSet_typeName)!! }
+    val Bag by lazy { super.findOwnedCollectionTypeNamedOrNull(Bag_typeName)!! }
     val Map by lazy { super.findOwnedCollectionTypeNamedOrNull(Map_typeName)!! }
 
     /** reflection: the type of a value, given by '.\$type' */
@@ -679,7 +698,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private fun Collection_union(methodName: String, self: Any, args: List<*>): Collection<*> =
         (self as Collection<*>).union(Collection_otherArgument(methodName, args))
 
-    /** 'toList', 'toSet', 'toOrderedSet': no arguments, the elements of 'self' converted by [convert] */
+    /** 'toList', 'toSet', 'toOrderedSet', 'toBag': no arguments, the elements of 'self' converted by [convert] */
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {
         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
         return convert(self as Collection<*>)

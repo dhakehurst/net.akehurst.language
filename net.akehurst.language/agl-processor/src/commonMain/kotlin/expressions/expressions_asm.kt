@@ -315,13 +315,15 @@ data class PropertyCallDefault(
 
 data class MethodCallDefault(
     override val methodName: String,
-    override val arguments: List<Expression>
+    override val arguments: List<Expression>,
+    override val typeArguments: List<TypeReference> = emptyList()
 ) : MethodCall {
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         sb.append(".")
         sb.append(methodName)
+        if (typeArguments.isNotEmpty()) sb.append(typeArguments.joinToString(prefix = "<", postfix = ">", separator = ", ") { it.asString(indent, imports) })
         sb.append("(")
         sb.append(arguments.joinToString(separator = ", ") { it.asString(indent, imports) })
         sb.append(")")
@@ -329,7 +331,7 @@ data class MethodCallDefault(
     }
 
 
-    override fun toString(): String = ".$methodName(${arguments.joinToString()})"
+    override fun toString(): String = ".$methodName${if (typeArguments.isEmpty()) "" else typeArguments.joinToString(prefix = "<", postfix = ">")}(${arguments.joinToString()})"
 }
 
 data class LambdaExpressionDefault(

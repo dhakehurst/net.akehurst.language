@@ -59,6 +59,7 @@ class DatastoreCompositionBuilder(
     private val _cfg = mutableMapOf<Pair<DatastoreProviderIdentity, DatastoreIdentity>, DatastoreConfiguration>()
 
     fun datastore(id: String, providerId: DatastoreProviderIdentity, init: DatastoreConfigurationBuilder.() -> Unit) {
+        check(_cfg.keys.none { it.second.value == id }) { "Datastore '$id' is defined more than once" }
         val b = DatastoreConfigurationBuilder(_registry,providerId, false)
         b.init()
         val ds = b.build()

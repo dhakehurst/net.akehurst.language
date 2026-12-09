@@ -163,7 +163,8 @@ open class FilesystemDatastore(
     /**
      * input: DataItems with FileHandle data, whose content has been set (staged) through 'content.asString'
      * output: the same items. The staged content is written to the files on commit, and discarded on rollback.
-     * An item whose data is not a FileHandle of this datastore gets an error issue.
+     * An item whose data is not a FileHandle gets an error issue. Content is staged by the datastore whose 'content.asString'
+     * was set, so write a FileHandle through the datastore it was read from (or created by).
      */
     override suspend fun doWrite(
         accessConfiguration: DatastoreConfiguration,

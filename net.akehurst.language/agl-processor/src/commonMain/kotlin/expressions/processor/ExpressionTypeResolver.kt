@@ -18,6 +18,9 @@ import net.akehurst.language.types.asm.TypeArgumentNamedSimple
  * navigation on '\$nothing' gives '\$nothing' without an error (EP7).
  * [specialValueTypes]: the static types of special values (e.g. '\$container' in the references DSL).
  */
+/** EP45 (David 2026-12-08): 's.toEnum<E>()' converts a String to the literal of enum type E */
+const val METHOD_TO_ENUM = "toEnum"
+
 class ExpressionTypeResolver(
     val typesDomain: TypesDomain,
     val contextNamespace: TypesNamespace,
@@ -30,6 +33,18 @@ class ExpressionTypeResolver(
      */
     val checkCreatedObjectProperties: Boolean = true
 ) {
+
+    /**
+     * more precise static types of some root names than the property of 'self' gives, set by the user of the resolver
+     * (EP45: in an asm-transform rule, 'children' typed from the grammar rule)
+     */
+    var rootTypes: Map<String, TypeInstance> = emptyMap()
+
+    /**
+     * the static type of 'name[i]' for an integer literal 'i', by root name, null if not known
+     * (EP45: in an asm-transform rule, 'child[i]' has the type of item i of the grammar rule)
+     */
+    var indexedRootTypes: Map<String, (Int) -> TypeInstance?> = emptyMap()
 
     /** types of the variables of the enclosing statement blocks, innermost last */
     private val _variables = mutableListOf<Map<String, TypeInstance>>()
@@ -94,6 +109,7 @@ class ExpressionTypeResolver(
     }
 
     private fun RootExpression.typeOfRootExpressionValueFor(self: TypeInstance): TypeInstance = when {
+        null == variableTypeOrNull(this.name) && rootTypes.containsKey(this.name) -> rootTypes[this.name]!!
         this.isNothing -> StdLibDefault.NothingType
         this.isSelf -> self
         null != variableTypeOrNull(this.name) -> variableTypeOrNull(this.name)!!
@@ -118,8 +134,16 @@ class ExpressionTypeResolver(
 
     fun NavigationExpression.typeOfNavigationExpressionFor(self: TypeInstance): TypeInstance {
         val st = this.start
+        if (st is RootExpression && null == variableTypeOrNull(st.name)) {
+            val first = this.parts.firstOrNull()
+            val indexed = indexedRootTypes[st.name]
+            val index = ((first as? IndexOperation)?.indices?.singleOrNull() as? LiteralExpression)?.value as? Long
+            val t = if (null != indexed && null != index) indexed(index.toInt()) else null
+            if (null != t) return this.parts.drop(1).fold(t) { acc, p -> p.typeOfNavigationPartFor(acc) }
+        }
         val start = when (st) {
             is RootExpression -> when {
+                null == variableTypeOrNull(st.name) && rootTypes.containsKey(st.name) -> rootTypes[st.name]
                 st.isNothing -> StdLibDefault.NothingType
                 st.isSelf -> self
                 strict -> st.typeOfRootExpressionFor(self)
@@ -229,6 +253,8 @@ class ExpressionTypeResolver(
 
     fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
         strict && null != self -> typeOfMethodCallStrict(self)
+        METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size ->
+            this.typeArguments[0].typeOfTypeReference().takeIf { it.resolvedDefinitionOrNull is EnumType }?.nullable() ?: StdLibDefault.NothingType
         else -> self?.allResolvedMethod?.get(MethodName(this.methodName))?.returnType ?: StdLibDefault.NothingType
     }
 
@@ -242,6 +268,10 @@ class ExpressionTypeResolver(
         if (null == meth) {
             issues.error(_location, "Type '${self.typeName.value}' has no method '${this.methodName}'")
             return StdLibDefault.NothingType
+        }
+        if (METHOD_TO_ENUM == this.methodName) return typeOfToEnum()
+        if (this.typeArguments.isNotEmpty()) {
+            issues.error(_location, "Method '${this.methodName}' takes no type arguments")
         }
         val elementType = when (self.resolvedDefinitionOrNull) {
             is CollectionType -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
@@ -273,6 +303,26 @@ class ExpressionTypeResolver(
             }
 
             else -> meth.returnType
+        }
+    }
+
+    /** EP45 's.toEnum<E>()': E?, an ERROR unless there is exactly one type argument that is an enum type */
+    private fun MethodCall.typeOfToEnum(): TypeInstance {
+        if (1 != this.typeArguments.size) {
+            issues.error(_location, "Method '$METHOD_TO_ENUM' needs the enum type as its one type argument, e.g. 'toEnum<Kind>()'")
+            return StdLibDefault.NothingType
+        }
+        this.arguments.forEach { it.typeOfExpressionFor(StdLibDefault.AnyType) } // for their issues
+        if (this.arguments.isNotEmpty()) {
+            issues.error(_location, "Method '$METHOD_TO_ENUM' takes no arguments")
+        }
+        val t = resolvedOrIssue(this.typeArguments[0].typeOfTypeReference()) ?: return StdLibDefault.NothingType
+        return when (t.resolvedDefinition) {
+            is EnumType -> t.nullable()
+            else -> {
+                issues.error(_location, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${t.typeName.value}' is not")
+                StdLibDefault.NothingType
+            }
         }
     }
 

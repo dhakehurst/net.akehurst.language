@@ -32,11 +32,11 @@ class test_EnumType {
 
     @Test
     fun valueOfEnum() {
-        KotlinxReflect.registerClass("net.akehurst.kotlin.komposite.common.EEEE",EEEE::class,EEEE::values as EnumValuesFunction)
+        KotlinxReflect.registerClass("net.akehurst.kotlinx.komposite.common.EEEE",EEEE::class,EEEE::values as EnumValuesFunction)
 
         val typeModel = """
-        namespace net.akehurst.kotlin.komposite.common
-          enum EEE
+        namespace net.akehurst.kotlinx.komposite.common
+          enum EEEE
         """.trimIndent()
         val dt = DatatypeRegistry()
         dt.registerFromAglTypesString(typeModel, emptyMap())

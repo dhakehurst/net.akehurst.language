@@ -3,7 +3,7 @@
 > **Keep this page up to date.** When a feature named here changes (parser algorithm, ambiguity handling,
 > error recovery, incremental parsing, platforms, IDE/LSP support, performance), update this page in the same commit.
 >
-> Last reviewed: 2026-11-13, against branch `2.4.0-inwork` at `fa239a2a`.
+> Last reviewed: 2026-12-09, against branch `4.2.4.10-inwork` at `4cbeb090`.
 
 AGL sits between the parser generators (ANTLR, tree-sitter) and the full language workbenches
 (Xtext, Langium, Spoofax, JetBrains MPS). It combines a general parser (like the GLR/GLL tools),
@@ -33,12 +33,16 @@ Where it is behind is raw speed, error recovery and community size.
 
 ## Weaknesses
 
-1. **Speed.** A general parser costs more than ANTLR or tree-sitter on unambiguous input; performance is still a TODO
-   in the root README. The `net.akehurst.language.comparisons` project benchmarks AGL against ANTLR 3/4 and Iguana,
+1. **Speed.** A general parser costs more than ANTLR or tree-sitter on unambiguous input. 4.2.4.10 builds the
+   automaton several times faster (shared states between goal rules and between the grammars of a processor, cached FIRST sets)
+   and speeds up warm parses, but the first parse of a large grammar still spends most of its time building the automaton.
+   The `net.akehurst.language.comparisons` project benchmarks AGL against ANTLR 3/4 and Iguana,
    but its results are from 2021.
 2. **No incremental parsing.** Tree-sitter's main strength, and important for editors.
-3. **No error recovery.** A failed parse reports the expected items, not a partial tree.
-   ANTLR, tree-sitter and Langium recover and continue.
+3. **Limited error recovery, off by default.** A failed parse reports the expected items. With
+   `ParseOptions.errorRecoveryMaxRepairs` > 0 the parser repairs the input (inserts, deletes or replaces a token) and gives
+   the tree of the repaired sentence, mapped back to the original text, with a "possible fix" hint. `process()` still stops
+   at parse errors. ANTLR, tree-sitter and Langium recover by default and continue with semantic analysis.
 4. **Editor is a separate package.** There is an AGL editor, in a separate repository
    ([net.akehurst.language.editor](https://github.com/dhakehurst/net.akehurst.language.editor)).
    Xtext, Langium, Spoofax and MPS ship editor generation as part of the framework.

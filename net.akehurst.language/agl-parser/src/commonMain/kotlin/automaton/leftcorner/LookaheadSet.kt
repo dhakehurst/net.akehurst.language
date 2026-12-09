@@ -272,3 +272,75 @@ internal class LookaheadSetsKey(val sets: Array<LookaheadSet>) {
         else -> this.sets.indices.all { this.sets[it] === other.sets[it] }
     }
 }
+
+/**
+ * Per-parse memo of a pure function of an automaton object [K] (a guard set or a transition) and two further arguments
+ * (lookahead sets, or small sets of them), without building a key object per lookup (open addressing over parallel arrays).
+ * [K] is compared by identity; the further arguments by identity of the (interned) lookahead sets, as [LookaheadSetsKey] does,
+ * so sets of different automata with the same number are never confused.
+ */
+internal class ResolvedLookaheadMemo<K : Any, V : Any> {
+    private var _keys = arrayOfNulls<Any>(64)
+    private var _as = arrayOfNulls<Any>(64)
+    private var _bs = arrayOfNulls<Any>(64)
+    private var _values = arrayOfNulls<Any>(64)
+    private var _hashes = IntArray(64)
+    private var _size = 0
+
+    private fun hashOf(x: Any): Int = when (x) {
+        is LookaheadSet -> x.number
+        is Set<*> -> {
+            var h = 0
+            for (e in x) h += (e as LookaheadSet).number * -0x61c88647
+            h
+        }
+        else -> x.hashCode()
+    }
+
+    private fun same(x: Any, y: Any): Boolean = when {
+        x === y -> true
+        x is LookaheadSet || y is LookaheadSet -> false
+        x is Set<*> && y is Set<*> -> x.size == y.size && x.all { xe -> y.any { it === xe } }
+        else -> false
+    }
+
+    private fun mix(h: Int): Int {
+        val m = h * -0x61c88647
+        return m xor (m ushr 16)
+    }
+
+    fun getOrPut(key: K, a: Any, b: Any, compute: () -> V): V {
+        val h = mix(mix(mix(key.hashCode()) + hashOf(a)) + hashOf(b))
+        var i = h and (_keys.size - 1)
+        while (true) {
+            val k = _keys[i] ?: break
+            if (k === key && _hashes[i] == h && same(_as[i]!!, a) && same(_bs[i]!!, b)) {
+                @Suppress("UNCHECKED_CAST")
+                return _values[i] as V
+            }
+            i = (i + 1) and (_keys.size - 1)
+        }
+        val v = compute()
+        if (2 * (_size + 1) > _keys.size) {
+            grow()
+            i = h and (_keys.size - 1)
+            while (null != _keys[i]) i = (i + 1) and (_keys.size - 1)
+        }
+        _keys[i] = key; _as[i] = a; _bs[i] = b; _values[i] = v; _hashes[i] = h
+        _size++
+        return v
+    }
+
+    private fun grow() {
+        val ok = _keys; val oa = _as; val ob = _bs; val ov = _values; val oh = _hashes
+        val n = ok.size * 2
+        _keys = arrayOfNulls(n); _as = arrayOfNulls(n); _bs = arrayOfNulls(n); _values = arrayOfNulls(n); _hashes = IntArray(n)
+        for (j in ok.indices) {
+            if (null != ok[j]) {
+                var i = oh[j] and (n - 1)
+                while (null != _keys[i]) i = (i + 1) and (n - 1)
+                _keys[i] = ok[j]; _as[i] = oa[j]; _bs[i] = ob[j]; _values[i] = ov[j]; _hashes[i] = oh[j]
+            }
+        }
+    }
+}

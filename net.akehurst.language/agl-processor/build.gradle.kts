@@ -60,6 +60,59 @@ kotlin {
         }
     }
 }
+
+// JS export (JA1, David 2026-12-09): JS users get Agl, the processors, their results and the core domain API.
+// Declarations listed here cannot be exported and are Kotlin-only on purpose:
+// DSL-marker annotations, Kotlin DSL builders (JS users write the DSL strings instead) and processor internals.
+exportPublic {
+    excludePatterns.set(
+        listOf(
+            // DSL-marker annotations
+            "net.akehurst.language.agl.expressions.processor.ExpressionsDslMarker",
+            "net.akehurst.language.agl.format.builder.FormatModelDslMarker",
+            "net.akehurst.language.agl.m2mTransform.testing.M2MTransformTestSuitDslMarker",
+            "net.akehurst.language.agl.processor.LanguageProcessorConfigurationDslMarker",
+            "net.akehurst.language.agl.processor.ProcessOptionsDslMarker",
+            "net.akehurst.language.agl.simple.ContextSimpleDslMarker",
+            "net.akehurst.language.asm.builder.AsmSimpleBuilderMarker",
+            "net.akehurst.language.asmTransform.builder.AsmTransformModelDslMarker",
+            "net.akehurst.language.completion.builder.CompletionDomainDslMarker",
+            "net.akehurst.language.grammar.builder.GrammarBuilderMarker",
+            "net.akehurst.language.m2mTransform.builder.M2mModelDslMarker",
+            "net.akehurst.language.reference.builder.CrossReferenceModelBuilderMarker",
+            "net.akehurst.language.style.builder.StyleModelDslMarker",
+            "net.akehurst.language.types.builder.TypeModelDslMarker",
+            // Kotlin DSL builders
+            "net.akehurst.language.agl.expressions.processor.CustomFunctionBuilder",
+            "net.akehurst.language.asm.builder.AsmElementSimpleBuilder",
+            "net.akehurst.language.grammar.builder.ChoiceItemBuilder",
+            "net.akehurst.language.grammar.builder.ConcatenationItemBuilder",
+            "net.akehurst.language.grammar.builder.SimpleItemsBuilder",
+            "net.akehurst.language.grammarTypemodel.builder.GrammarTypeNamespaceBuilder",
+            "net.akehurst.language.types.builder.ConstructorBuilder",
+            "net.akehurst.language.types.builder.ConstructorBuilder.Companion.ConstructorInfo",
+            "net.akehurst.language.types.builder.MethodParameterBuilder",
+            "net.akehurst.language.types.builder.TypeNamespaceBuilder",
+            // processor internals
+            "net.akehurst.language.agl.m2mTransform.processor.interpreter.M2mPatternExecutorCombined",
+            "net.akehurst.language.agl.processor.addDefinitions",
+            "net.akehurst.language.agl.processor.contextFromLanguageDefinition",
+            "net.akehurst.language.agl.processor.contextFromLanguageObject",
+            "net.akehurst.language.agl.simple.SemanticAnalyserSimple.Companion",
+            "net.akehurst.language.completion.processor.CompletionProviderFromDomain.Companion",
+            "net.akehurst.language.expressions.processor.<get-clazz>",
+            "net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined",
+            "net.akehurst.language.format.processor.FormatterOverTypedObject",
+            "net.akehurst.language.m2mTransform.processor.M2mTransformExecution",
+            "net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterCombined.Companion",
+            "net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers",
+            "net.akehurst.language.objectgraph.api.first",
+            "net.akehurst.language.objectgraph.api.firstSuspend",
+            "net.akehurst.language.objectgraph.api.traceStep",
+            "net.akehurst.language.objectgraph.api.withTypeCache",
+        )
+    )
+}
 /*
 //  since change in Kotlin compiler, can't see transitive deps in module (without additional work yet done
 // thus we get each module to generate KotlinxReflect for itself - to fix in future FIXME
