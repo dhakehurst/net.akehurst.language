@@ -287,7 +287,8 @@ class test_ProvidedTransform_docsBugs {
 
     @Test
     fun create_missing_types__incompatible_provided_property_is_an_error_issue() {
-        // the types string has no 'import std', so neither type resolves; the message must not throw
+        // the types string has no 'import std', so 'Integer' does not resolve; the message must not throw
+        // ('as String' in the transform finds std.String, EP49: std is always looked up last)
         val types = """
             namespace example.Shapes
               data Radius { number: Integer }
@@ -304,7 +305,7 @@ class test_ProvidedTransform_docsBugs {
         val proc = result.processor!!
         proc.transformDomain // build it
         assertEquals(
-            listOf("Trying to create missing property 'number: String (not resolved)', 'example.Shapes.Radius' already contains incompatible property 'number: Integer (not resolved)'."),
+            listOf("Trying to create missing property 'number: std.String', 'example.Shapes.Radius' already contains incompatible property 'number: Integer (not resolved)'."),
             proc.allIssues.errors.map { it.message }
         )
     }
