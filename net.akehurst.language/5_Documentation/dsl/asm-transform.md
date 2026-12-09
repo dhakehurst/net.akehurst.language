@@ -92,6 +92,15 @@ The expressions are written in the [expressions](expressions.md) language. In a 
 | `$matchedText` | the text the rule matched |
 | `$alternative` | which alternative of a choice matched |
 
+### Static types of the values (EP45)
+
+`child[i]` and `children` are typed from the items of the grammar rule: a literal, pattern or leaf is a `String`, a non-terminal has the type of the transformation rule for it.
+In `r = x?` `child[0]` is nullable; in `r = x*` `children` is a `List` of the type of `x`.
+Inside a concatenation, an optional item, a list, a group or a choice is the parse node of that item (with its own `child`, `children`, `$alternative`), so it is not typed; use `as` for it.
+
+In `T() { p := e }` and in a modify rule, the type of `e` must conform to the type of property `p`, e.g. use `children.toOrderedSet()` for an `OrderedSet` property, `child[1].toEnum<Kind>()` for an enum property, or `as`.
+A value that does not conform is reported as a WARNING (to become an ERROR once the existing transforms conform).
+
 ## Options
 
 Options go before `namespace` (for the whole file) or at the start of an `asm-transform` block.

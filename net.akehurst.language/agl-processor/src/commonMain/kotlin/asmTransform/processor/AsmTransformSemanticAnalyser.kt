@@ -159,6 +159,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         trr.resolveTypeAs(ti)
                     }
                     checkCreatedObjectProperties(trs)
+                    checkAssignedValueTypes(trs)
                 }
             }
             for (trns in asm.namespace) {
@@ -413,6 +414,85 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     _issues.error(
                         _locationMap?.get(ass) ?: locationOfRuleName(trr),
                         "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '${trr.grammarRuleName.value}'), use '#${OPTION_CREATE_TYPES}' to create it"
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * EP45: sets the static types of 'child[i]' and 'children' in [res] for the rule 'trr', from the items of its grammar rule:
+     * a terminal or leaf is a String, a non-terminal has the type of the transformation rule for it.
+     * A rule 'r = x?' has a nullable child[0], the children of a rule 'r = x*' are all of the type of x.
+     * Not typed (as before): groups, choices, optional items and lists inside a concatenation (their value is the parse node),
+     * separated lists (the children include the separators) and choice rules.
+     */
+    private fun setChildTypes(res: ExpressionTypeResolver, trs: AsmTransformRuleSet, trr: AsmTransformationRule) {
+        val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
+        val gr = grammar?.findAllResolvedGrammarRule(trr.grammarRuleName)
+        res.rootTypes = emptyMap()
+        res.indexedRootTypes = emptyMap()
+        if (null == grammar || null == gr) return
+        fun itemType(item: net.akehurst.language.grammar.api.RuleItem): TypeInstance? = when (item) {
+            is net.akehurst.language.grammar.api.Terminal -> StdLibDefault.String
+            is NonTerminal -> {
+                val rr = item.referencedRuleOrNull(grammar)
+                when {
+                    null == rr -> null
+                    rr.isLeaf -> StdLibDefault.String
+                    else -> trs.findAllTrRuleForGrammarRuleNamedOrNull(rr.name)?.takeIf { it.isResolved }?.resolvedType
+                        // a rule type that does not resolve (e.g. 'as Any' in a namespace that does not see std) gives no static type
+                        ?.takeIf { null != it.resolvedDefinitionOrNull }
+                }
+            }
+            else -> null
+        }
+        when (val rhs = gr.rhs) {
+            is net.akehurst.language.grammar.api.Concatenation -> {
+                val types = rhs.items.map { itemType(it) }
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> types.getOrNull(i) })
+            }
+            is net.akehurst.language.grammar.api.SimpleList -> itemType(rhs.item)?.let { t ->
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { _: Int -> t })
+                res.rootTypes = mapOf(AsmTransformInterpreter.CHILDREN.value to StdLibDefault.List.type(listOf(t.asTypeArgument)))
+            }
+            is net.akehurst.language.grammar.api.OptionalItem -> itemType(rhs.item)?.let { t ->
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t.nullable() else null })
+            }
+            else -> itemType(rhs)?.let { t -> res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t else null }) }
+        }
+    }
+
+    /**
+     * EP45 (David 2026-12-08/09): in a rule 'T() { p := e }' or a modify rule, the type of 'e' must conform to the type of property 'p'
+     * ('child[i]' and 'children' are typed from the grammar rule, see [setChildTypes]).
+     * For now a WARNING (rolled out as a WARNING until the existing transforms are clean, then an ERROR).
+     * Not checked: a value typed '\$nothing', a name or Reference given to a reference property, copied default rules.
+     */
+    private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
+        val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
+        // its own issue holder: issues in the expressions are reported where the rules are typed and evaluated
+        val res = ExpressionTypeResolver(_typesDomain, gtns, IssueHolder(LanguageProcessorPhase.ALL), checkCreatedObjectProperties = false)
+        for (trr in trs.rules.values) {
+            if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
+            val assigns = when {
+                trr is ModifyObjectRule -> trr.modifyStatements
+                trr.expression is CreateObjectExpression -> (trr.expression as CreateObjectExpression).propertyAssignments
+                else -> emptyList()
+            }
+            if (assigns.isEmpty()) continue
+            val typeDecl = trr.resolvedType.resolvedDefinitionOrNull as? StructuredType ?: continue
+            setChildTypes(res, trs, trr)
+            for (ass in assigns) {
+                val pd = typeDecl.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
+                val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
+                val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
+                        || (pd.isReference && isWrittenNameType(vt)) || (pd.isReference && vt.resolvedDefinitionOrNull == StdLibDefault.Reference)
+                if (!ok) {
+                    _issues.warn(
+                        _locationMap?.get(ass) ?: locationOfRuleName(trr),
+                        "The value of '${ass.variable.name}' in the rule for '${trr.grammarRuleName.value}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDecl.name.value}.${pd.name.value}', use a conversion (e.g. toOrderedSet(), toEnum<E>()) or 'as'"
                     )
                 }
             }

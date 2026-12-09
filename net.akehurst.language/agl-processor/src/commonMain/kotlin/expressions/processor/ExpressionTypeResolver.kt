@@ -34,6 +34,18 @@ class ExpressionTypeResolver(
     val checkCreatedObjectProperties: Boolean = true
 ) {
 
+    /**
+     * more precise static types of some root names than the property of 'self' gives, set by the user of the resolver
+     * (EP45: in an asm-transform rule, 'children' typed from the grammar rule)
+     */
+    var rootTypes: Map<String, TypeInstance> = emptyMap()
+
+    /**
+     * the static type of 'name[i]' for an integer literal 'i', by root name, null if not known
+     * (EP45: in an asm-transform rule, 'child[i]' has the type of item i of the grammar rule)
+     */
+    var indexedRootTypes: Map<String, (Int) -> TypeInstance?> = emptyMap()
+
     /** types of the variables of the enclosing statement blocks, innermost last */
     private val _variables = mutableListOf<Map<String, TypeInstance>>()
 
@@ -97,6 +109,7 @@ class ExpressionTypeResolver(
     }
 
     private fun RootExpression.typeOfRootExpressionValueFor(self: TypeInstance): TypeInstance = when {
+        null == variableTypeOrNull(this.name) && rootTypes.containsKey(this.name) -> rootTypes[this.name]!!
         this.isNothing -> StdLibDefault.NothingType
         this.isSelf -> self
         null != variableTypeOrNull(this.name) -> variableTypeOrNull(this.name)!!
@@ -121,8 +134,16 @@ class ExpressionTypeResolver(
 
     fun NavigationExpression.typeOfNavigationExpressionFor(self: TypeInstance): TypeInstance {
         val st = this.start
+        if (st is RootExpression && null == variableTypeOrNull(st.name)) {
+            val first = this.parts.firstOrNull()
+            val indexed = indexedRootTypes[st.name]
+            val index = ((first as? IndexOperation)?.indices?.singleOrNull() as? LiteralExpression)?.value as? Long
+            val t = if (null != indexed && null != index) indexed(index.toInt()) else null
+            if (null != t) return this.parts.drop(1).fold(t) { acc, p -> p.typeOfNavigationPartFor(acc) }
+        }
         val start = when (st) {
             is RootExpression -> when {
+                null == variableTypeOrNull(st.name) && rootTypes.containsKey(st.name) -> rootTypes[st.name]
                 st.isNothing -> StdLibDefault.NothingType
                 st.isSelf -> self
                 strict -> st.typeOfRootExpressionFor(self)
