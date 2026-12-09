@@ -90,4 +90,45 @@ class test_AsmTransform_castCollection {
         assertTrue(warnings[0].startsWith("Cannot cast a value of type 'std.List<std.Any>' to 'std.List<std.String>', using value \$nothing"), warnings[0])
         assertTrue(res.asm!!.asString().contains("parts = \$nothing"), res.asm!!.asString())
     }
+
+    @Test
+    fun nested_collection_elements_conform__cast_succeeds() {
+        // the elements are themselves lists typed List<Any> at run time: NC6 (a) applies to them too
+        val grammar = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                qrefs = [qref / ',']+ ;
+                qref = [NAME / '::']+ ;
+                leaf NAME = "[a-z]+" ;
+            }
+        """.trimIndent()
+        val res = Agl.processorFromStringSimple(
+            GrammarString(grammar),
+            transformStr = AsmTransformString(
+                """
+                #create-missing-types
+                #override-default-transform
+                namespace test
+                asm-transform Test {
+                    qrefs: Names() { names := (children.items as List<List<String>>).toOrderedSet() }
+                    qref: children.items.map({ n -> n as String }) as List<Any>
+                }
+                """.trimIndent()
+            )
+        ).also { assertTrue(it.issues.errors.isEmpty(), it.issues.toString()) }.processor!!.process("a :: b, c")
+        assertTrue(res.allIssues.errors.isEmpty() && res.allIssues.warnings.isEmpty(), res.allIssues.toString())
+        val expected = """
+            :Names {
+              names = [
+                [
+                  'a'
+                  'b'
+                ]
+                [ 'c' ]
+              ]
+            }
+        """.trimIndent()
+        assertEquals(expected, res.asm!!.asString().trim())
+    }
 }

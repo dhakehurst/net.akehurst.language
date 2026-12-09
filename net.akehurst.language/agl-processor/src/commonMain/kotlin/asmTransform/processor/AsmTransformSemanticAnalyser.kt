@@ -494,7 +494,9 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
                 val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
-                        || (pd.isReference && isWrittenNameType(vt)) || (pd.isReference && vt.resolvedDefinitionOrNull == StdLibDefault.Reference)
+                        || (pd.isReference && isNameOrReferenceType(vt))
+                        || (pd.isReference && isCollectionType(pd.typeInstance) && isCollectionType(vt)
+                        && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
                 if (!ok) {
                     _issues.warn(
                         _locationMap?.get(ass) ?: locationOfRuleName(trr),
@@ -880,6 +882,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     } + if (ti.isNullable) "?" else ""
 
     /** String or List<String>: the type of a name as written, which assigned to a 'ref' property gives an unresolved reference (EP27) */
+    /** a written name or a Reference, which a 'ref' property stores as a reference (EP27, EP45) */
+    private fun isNameOrReferenceType(t: TypeInstance): Boolean = isWrittenNameType(t) || t.resolvedDefinitionOrNull == StdLibDefault.Reference
+
+    private fun isCollectionType(t: TypeInstance): Boolean = t.resolvedDefinitionOrNull?.let { it == StdLibDefault.Collection || it.conformsTo(StdLibDefault.Collection) } == true
+
     private fun isWrittenNameType(t: TypeInstance): Boolean = t.conformsTo(StdLibDefault.String.nullable())
             || (t.resolvedDefinitionOrNull == StdLibDefault.List && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true)
 

@@ -416,7 +416,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             if (all) {
                 all = when {
                     objectGraph.isNothing(el) -> elementType.isNullable
-                    else -> el.type.conformsTo(elementType)
+                    // NC6 (a) for each element too, e.g. 'c as List<List<String>>' with elements typed List<Any>
+                    else -> el.type.conformsTo(elementType) || isCollectionWithElementsConformingTo(el, elementType)
                 }
             }
         }
