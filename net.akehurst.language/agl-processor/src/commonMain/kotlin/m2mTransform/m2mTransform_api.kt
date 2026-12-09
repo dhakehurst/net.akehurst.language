@@ -241,4 +241,31 @@ interface M2mTransformTest {
 interface M2mTransformTestCase {
     val name: SimpleName
     val domain: Map<DomainReference, Expression>
+
+    /** what the test case expects, in the order written; none means 'expect holds' */
+    val expectation: List<M2mTransformTestExpectation>
+}
+
+/**
+ * an 'expect ...' of a test case, see 5_Documentation/dsl/m2m-transform-test.md
+ */
+sealed interface M2mTransformTestExpectation
+
+/**
+ * 'expect holds' / 'expect not holds', optionally for one top relation and one direction (target domain):
+ * without a relation all top relations, without a direction all directions
+ */
+interface M2mTransformTestExpectHolds : M2mTransformTestExpectation {
+    /** false for 'expect not holds' */
+    val holds: Boolean
+    val relation: SimpleName?
+    val direction: DomainReference?
+}
+
+/**
+ * 'expect target d := expression': transforming the other domains towards domain 'd' creates an object equal to the value of 'expression'
+ */
+interface M2mTransformTestExpectTarget : M2mTransformTestExpectation {
+    val domain: DomainReference
+    val expression: Expression
 }
