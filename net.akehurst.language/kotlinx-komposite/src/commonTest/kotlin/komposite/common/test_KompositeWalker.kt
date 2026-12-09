@@ -16,6 +16,7 @@
 
 package net.akehurst.kotlinx.komposite.common
 
+import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
@@ -34,7 +35,7 @@ data class A(
 )
 
 @JvmInline
-value class AValueClass(val value: String)
+value class AValueClass(override val value: String) : PublicValueType
 
 class test_KompositeWalker {
 
@@ -170,7 +171,7 @@ class test_KompositeWalker {
                 primitive String
             
             namespace net.akehurst.language.komposite.common
-                primitive AValueClass
+                value AValueClass(value: String)
             
         """, emptyMap()
         )
@@ -198,7 +199,7 @@ class test_KompositeWalker {
                 primitive String
             
             namespace net.akehurst.language.komposite.common
-                primitive AValueClass
+                value AValueClass(value: String)
             
         """, emptyMap()
         )
@@ -216,6 +217,41 @@ class test_KompositeWalker {
         }
 
         val data = "Hello"
+        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
+        // a plain String is not an AValueClass: the mismatch is an error (David 9 Dec 2026)
+        val e = assertFailsWith<KompositeException> { sut.walk(WalkInfo(null, ""), data, type) }
+        assertEquals("data of type 'kotlin.String' does not conform to the declared type 'net.akehurst.language.komposite.common.AValueClass'", e.message)
+        assertEquals("", result)
+    }
+
+    @Test
+    fun walk_primitive_AValueClass_instance_with_type() {
+        // as walk_primitive_AValueClass_with_type, but the data is a real (boxed) AValueClass value
+        val reg = DatatypeRegistry()
+        reg.registerFromAglTypesString(
+            """
+            namespace kotlin
+                primitive String
+            
+            namespace net.akehurst.language.komposite.common
+                value AValueClass(value: String)
+            
+        """, emptyMap()
+        )
+
+        var result = ""
+        val sut = kompositeWalker<String?, String>(reg) {
+            primitive { path, info, data, type, mapper ->
+                result += "'$data':${type.name}"
+                info
+            }
+            valueType { path, info, data, type, value, mapper ->
+                result += "'$value':${type.name}"
+                info
+            }
+        }
+
+        val data: Any = AValueClass("Hello")
         val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
         sut.walk(WalkInfo(null, ""), data, type)
 

@@ -20,7 +20,7 @@ with everything being configurable if you want to customise it. AGL provides fea
 - **Default/Custom Abstract Syntax Graph** default is based on the grammar and can be augmented with grammar-rule to type mappings, or a custom syntax analyser can be provided
 - **Create syntax graphs** (Syntax Analysis) convert a parse tree into an abstract syntax graph (tree/model)
 - **Validate and process** (Semantic Analysis) analyse the abstract syntax adding semantic content and issues
-- **Style** the language, defining color for parts of a sentence based on scanning or parsing results (future work to be based on abstract syntax)
+- **Style** the language, defining color for parts of a sentence based on scanning or parsing results, or on semantic information (types, identifiers, resolved references)
 - **Code Completion** Can ask for the next expected items at any point in the text, a default is provided based on the grammar, or a custom provider can be written
 - **Format** (model-to-text, M2T) specify declarative rules that will generate text from an abstract syntax graph (inverse of parsing!)
 - **Handle cross-references** there is a DSL for specifying cross-references,  
@@ -89,6 +89,7 @@ Patterns in grammars use Kotlin `Regex` syntax, see [agl-regex](../agl-regex/REA
 | `agl-processor` | language processor, all the DSLs (depends on the other two) |
 | `agl-generators` | code generators |
 | `agl-neural` | machine learning support (experimental) |
+| `agl-datastore-*` | datastores: reading and writing models (filesystem, zip, JDBC, text) |
 
 Most users only need `agl-processor`.
 
@@ -108,10 +109,15 @@ Most users only need `agl-processor`.
 ## Building from Source
 
 ```bash
+cd net.akehurst.language
 ./gradlew build
 ```
 
-For detailed build instructions, see the project's GitHub repository.
+A development branch (`*-inwork`) depends on SNAPSHOT versions of
+[net.akehurst.kotlinx](https://github.com/dhakehurst/net.akehurst.kotlinx) and the
+[gradle plugins](https://github.com/dhakehurst/net.akehurst.kotlin.gradle.plugin), which must first be built from their
+`inwork-<kotlin version>` branches and published to the local Maven repository (`./gradlew publishToMavenLocal`).
+A release only needs the published versions.
 
 ## Installation
 
@@ -135,7 +141,7 @@ implementation("net.akehurst.language:agl-processor:VERSION")
 
 ## License
 
-Licensed under the Apache Licence, Version 2.0. See LICENCE file for details.
+Licensed under the Apache Licence, Version 2.0. See [LICENSE.txt](../../LICENSE.txt) for details.
 
 ---
 

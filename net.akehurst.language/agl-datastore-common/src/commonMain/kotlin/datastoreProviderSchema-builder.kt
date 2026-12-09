@@ -25,8 +25,11 @@ class DatastoreProviderSchemaBuilder(
     val _availableTypes: TypesDomain,
 ) {
 
-    lateinit var _datastore: DsParameterSet
-    lateinit var _access: DsParameterSet
+    /** empty unless 'datastore' is called */
+    var _datastore: DsParameterSet = DsParameterSetDefault(emptyList())
+
+    /** empty unless 'access' is called */
+    var _access: DsParameterSet = DsParameterSetDefault(emptyList())
 
     fun datastore(init: DsParameterSetBuilder.() -> Unit) {
         val b = DsParameterSetBuilder(_availableTypes)

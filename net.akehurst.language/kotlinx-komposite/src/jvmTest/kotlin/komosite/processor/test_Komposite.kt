@@ -16,62 +16,76 @@
 
 package net.akehurst.kotlinx.komposite.processor
 
+import net.akehurst.language.types.api.PropertyName
+import net.akehurst.language.base.api.asQualifiedName
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
-class test_Komposite(val data: Data) {
+class test_Komposite {
 
     class Data(val sourceFileName: String, val fileContent: String) {
-
-        // --- Object ---
-        override fun toString(): String {
-            return this.sourceFileName
-        }
+        override fun toString(): String = this.sourceFileName
     }
 
-    private companion object {
-        var processor = Komposite.processor()
+    companion object {
+        val processor = Komposite.processor()
 
         val sourceFiles = listOf(
             "komposite/empty.komposite",
             "komposite/emptyNamespace.komposite",
-            "komposite/emptyDatatype.komposite",
-            "komposite/primitive.komposite",
-            "komposite/enum.komposite",
-            "komposite/datatypes.komposite",
-            "komposite/generictypes.komposite"
+            "komposite/emptyDeclaration.komposite",
+            "komposite/properties.komposite",
+            "komposite/namespaces.komposite"
         )
 
-
         @JvmStatic
-        fun testDataProvider(): Collection<Data> {
-            val col = ArrayList<Data>()
-            for (sourceFile in sourceFiles) {
-                val fileContent = ClassLoader.getSystemClassLoader().getResourceAsStream(sourceFile).reader().readText()
-                col.add(Data(sourceFile, fileContent))
-            }
-            return col
+        fun testDataProvider(): Collection<Data> = sourceFiles.map { sourceFile ->
+            val stream = assertNotNull(test_Komposite::class.java.classLoader.getResourceAsStream(sourceFile), "resource not found: $sourceFile")
+            Data(sourceFile, stream.reader().readText())
         }
-    }
 
-
-    @ParameterizedTest
-    @MethodSource("testDataProvider")
-    fun parse() {
-        val result = processor.parse(this.data.fileContent)
-        assertNotNull(result.sppt,result.issues.joinToString(separator = "\n"){"$it"})
-        //val resultStr = result.asString
-        //assertEquals(original, resultStr)
+        fun content(sourceFile: String) = testDataProvider().first { it.sourceFileName == sourceFile }.fileContent
     }
 
     @ParameterizedTest
     @MethodSource("testDataProvider")
-    fun process() {
-        val result = processor.process(this.data.fileContent)
-        assertNotNull(result.asm,result.allIssues.joinToString(separator = "\n"){"$it"})
-        //val resultStr = result.asString
-        //assertEquals(original, resultStr)
+    fun parse(data: Data) {
+        val result = processor.parse(data.fileContent)
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        assertNotNull(result.sppt)
+    }
+
+    @ParameterizedTest
+    @MethodSource("testDataProvider")
+    fun process(data: Data) {
+        val result = processor.process(data.fileContent)
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        assertNotNull(result.asm)
+    }
+
+    @Test
+    fun properties_characteristics() {
+        val result = processor.process(content("komposite/properties.komposite"))
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        val td = assertNotNull(result.asm!!.findByQualifiedNameOrNull("a.b.c.C".asQualifiedName), "type a.b.c.C not found")
+        val owned = assertNotNull(td.findAllPropertyOrNull(PropertyName("owned")))
+        val referred = assertNotNull(td.findAllPropertyOrNull(PropertyName("referred")))
+        val ignored = assertNotNull(td.findAllPropertyOrNull(PropertyName("ignored")))
+        assertEquals(true to false, owned.isComposite to owned.isReference)
+        assertEquals(false to true, referred.isComposite to referred.isReference)
+        assertEquals(false to false, ignored.isComposite to ignored.isReference)
+    }
+
+    @Test
+    fun namespaces() {
+        val result = processor.process(content("komposite/namespaces.komposite"))
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        assertNotNull(result.asm!!.findByQualifiedNameOrNull("a.b.A".asQualifiedName), "type a.b.A not found")
+        assertNotNull(result.asm!!.findByQualifiedNameOrNull("c.d.D".asQualifiedName), "type c.d.D not found")
     }
 
 }

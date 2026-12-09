@@ -224,6 +224,29 @@ class test_JdbcDatastore_write {
     }
 
     @Test
+    fun a_failing_row_is_undone_and_later_rows_are_still_written() = runTest {
+        val url = TestDb.create(*TestDb.HR)
+        val sut = open(url) as JdbcDatastore
+        val am = sut.accessorMutator()
+        val bob = read(sut, "EMPLOYEE WHERE ID = 11").single()
+        val carol = read(sut, "EMPLOYEE WHERE ID = 12").single()
+        // Bob's row is updated, then storing his link to a project that does not exist fails (foreign key)
+        val ghost = JdbcRow(sut.schema().table("PROJECT"), mapOf("ID" to 999L, "TITLE" to "Ghost"))
+        am.setPropertySuspend(bob.data, "NAME", am.toTypedObject("Robert", StdLibDefault.String))
+        am.setPropertySuspend(bob.data, "PROJECT", am.toTypedObject(listOf(ghost), StdLibDefault.List.type(listOf(bob.data.type.asTypeArgument))))
+        am.setPropertySuspend(carol.data, "NAME", am.toTypedObject("Caroline", StdLibDefault.String))
+        sut.beginTransaction()
+        val out = sut.write(noAccess, flowOf(bob, carol)).toList()
+        assertEquals(1, out[0].issues.errors.size, out[0].issues.toString())
+        assertTrue(out[1].issues.isEmpty(), out[1].issues.toString())
+        sut.commit()
+        // the whole of Bob's failed row is undone (savepoint), Carol's row is written
+        assertEquals(listOf("Alice", "Bob", "Caroline"), names(url))
+        assertEquals(listOf("101"), query(url, "SELECT PROJ_ID FROM EMPLOYEE_PROJECT WHERE EMP_ID = 11"))
+        sut.close()
+    }
+
+    @Test
     fun set_many_to_many_end_replaces_the_join_rows() = runTest {
         val url = TestDb.create(*TestDb.HR)
         val sut = open(url)

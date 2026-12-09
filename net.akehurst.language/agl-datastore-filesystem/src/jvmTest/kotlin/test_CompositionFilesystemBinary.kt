@@ -10,7 +10,7 @@ import net.akehurst.datastore.api.DatastoreIdentity
 import net.akehurst.datastore.api.DatastoreProvider
 import net.akehurst.datastore.api.DatastoreProviderIdentity
 import net.akehurst.datastore.common.DatastoreAbstract
-import net.akehurst.datastore.common.DatastoreCompositionExt.accessConfiguration
+import net.akehurst.datastore.common.DatastoreCompositionBuilderExt.accessConfiguration
 import net.akehurst.datastore.common.DatastoreProviderRegistryDefault
 import net.akehurst.datastore.common.datastoreComposition
 import net.akehurst.datastore.common.datastoreProviderSchema

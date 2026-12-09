@@ -34,10 +34,10 @@ open class FilesystemProvider : DatastoreProvider {
         }
     }
 
-    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     /** the JS and WasmJs filesystems use the browser's File System Access API, so not Node */
     override val supportedPlatforms: Set<DatastorePlatform> = setOf(DatastorePlatform.JVM, DatastorePlatform.JS_BROWSER, DatastorePlatform.WASM_JS_BROWSER)
 
+    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     override fun provide(datastoreIdentity: DatastoreIdentity, configuration: DatastoreConfiguration): Datastore {
         checkSupportedOnCurrentPlatform()
         return FilesystemDatastore(datastoreIdentity, configuration)

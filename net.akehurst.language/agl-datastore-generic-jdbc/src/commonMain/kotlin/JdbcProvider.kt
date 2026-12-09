@@ -101,10 +101,10 @@ open class JdbcProvider : DatastoreProvider {
         }
     }
 
-    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     /** JDBC is a Java API */
     override val supportedPlatforms: Set<DatastorePlatform> = setOf(DatastorePlatform.JVM)
 
+    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     override fun provide(datastoreIdentity: DatastoreIdentity, configuration: DatastoreConfiguration): Datastore {
         checkSupportedOnCurrentPlatform()
         return createJdbcDatastore(datastoreIdentity, configuration)

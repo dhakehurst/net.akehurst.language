@@ -357,7 +357,9 @@ class DatastoreCompositionDefault(
      * - it has no errors, and a constructor end gives nothing for a parameter that is not nullable;
      *   an error issue naming the connection, the end and its expression is then added to the item.
      *   (A parameter is nullable if the target type's constructor whose parameters are the constructor ends has it nullable.
-     *   For a nullable parameter the constructor is called with null.)
+     *   For a nullable parameter the constructor is called with null.), or
+     * - it has no errors, and an association end (an end whose type is a DataType) gives nothing, so nothing can be linked;
+     *   an error issue naming the connection, the end and its expression is then added to the item.
      * Such an item is never given to the next part as an input of the target type; read() sends it to the composition's output.
      */
     private suspend fun adapt(
@@ -401,7 +403,16 @@ class DatastoreCompositionDefault(
                     }
                     Pair(end.name, value)
                 }
-                val endObjs = assocEnds.map { end -> evaluate(end) ?: return@adapter Adapted.NotAdapted(null) }
+                val endObjs = assocEnds.map { end ->
+                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(null)
+                    if (value.isNothing) {
+                        return@adapter Adapted.NotAdapted(
+                            "Connection '${connection.identity}': end '${end.name}' (${end.expression}) gives nothing for this item, " +
+                                "so it cannot be linked to the created '${connection.targetType}'"
+                        )
+                    }
+                    value
+                }
                 val data = am.createStructureValueSuspend(targetType, ctorArgs)
                 endObjs.forEach { endObj ->
                     // link from the end object's side: its end name (the connection identity) is unique for each connection,
