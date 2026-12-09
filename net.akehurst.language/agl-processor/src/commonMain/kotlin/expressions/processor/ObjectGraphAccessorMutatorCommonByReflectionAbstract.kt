@@ -17,7 +17,9 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
+import net.akehurst.kotlinx.collections.toBag
 import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -206,6 +208,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             is LazyTypedList -> untypedLazyList(possiblyTypedObject)
             is List<*> -> possiblyTypedObject.map { untypedAny(it) }
             is OrderedSet<*> -> possiblyTypedObject.map { untypedAny(it) }.toOrderedSet()
+            is Bag<*> -> possiblyTypedObject.map { untypedAny(it) }.toBag()
             is Set<*> -> possiblyTypedObject.map { untypedAny(it) }.toSet()
             is Map<*, *> -> possiblyTypedObject.entries.associate { Pair(untypedAny(it.key), untypedAny(it.value)) }
             else -> possiblyTypedObject
@@ -270,6 +273,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             }
 
             is OrderedSet<*> -> toTypedCollection(obj.toList(), StdLibDefault.OrderedSet, ifNotFound) { it.toOrderedSet() }
+            is Bag<*> -> toTypedCollection(obj, StdLibDefault.Bag, ifNotFound) { it.toBag() }
             is ListSeparated<*, *, *> -> toTypedCollection(obj.toSeparatedList(), StdLibDefault.ListSeparated, ifNotFound) { it.toList() }
             is Array<*> -> toTypedList(obj.toList(), ifNotFound)
             //TODO: special array types IntArray, LongArray, etc
@@ -392,6 +396,13 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
                 typedAs(collection.toSet(), type)
             }
 
+            // Collection is abstract: a value asked for as a Collection is made as a Bag (unordered, keeps duplicates)
+            StdLibDefault.Bag.qualifiedName, StdLibDefault.Collection.qualifiedName -> {
+                val elType = collectionType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+                val type = StdLibDefault.Bag.type(listOf(elType.asTypeArgument))
+                typedAs(collection.toBag(), type)
+            }
+
             StdLibDefault.Map.qualifiedName -> {
                 val keyType = collectionType.typeArguments.getOrNull(0)?.type ?: StdLibDefault.AnyType
                 val valType = collectionType.typeArguments.getOrNull(1)?.type ?: StdLibDefault.AnyType
@@ -409,6 +420,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             StdLibDefault.ListSeparated.qualifiedName -> StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument))
             StdLibDefault.Set.qualifiedName -> StdLibDefault.Set.type(listOf(StdLibDefault.AnyType.asTypeArgument))
             StdLibDefault.OrderedSet.qualifiedName -> StdLibDefault.OrderedSet.type(listOf(StdLibDefault.AnyType.asTypeArgument))
+            StdLibDefault.Bag.qualifiedName, StdLibDefault.Collection.qualifiedName -> StdLibDefault.Bag.type(listOf(StdLibDefault.AnyType.asTypeArgument))
             StdLibDefault.Map.qualifiedName -> StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
             else -> error("Unsupported collection type: '${qualifiedTypeName.value}'")
         }

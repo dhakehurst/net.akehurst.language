@@ -24,11 +24,12 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
 import net.akehurst.language.agl.util.Debug
 import net.akehurst.language.automaton.leftcorner.LookaheadSet
 import net.akehurst.language.automaton.leftcorner.LookaheadSetPart
-import net.akehurst.language.automaton.leftcorner.LookaheadSetsKey
+import net.akehurst.language.automaton.leftcorner.ResolvedLookaheadMemo
 import net.akehurst.language.automaton.leftcorner.ParserState
 import net.akehurst.kotlinx.collections.binaryHeap
 import net.akehurst.language.scanner.api.Scanner
 import net.akehurst.language.scanner.common.ScannerClassic
+import net.akehurst.language.scanner.common.ScannerOnDemand
 import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.api.TreeData
@@ -1151,16 +1152,41 @@ internal class ParseGraph(
             eotLookahead.includesRT -> error("EOT lookahead must be real lookahead values") //TODO: could remove this for speed, it should never happen
             else -> {
                 // the resolved set depends only on the three (immutable, interned) lookahead sets, so it is computed once per parse
-                val lhs = _resolvedForLookingAt.getOrPut(LookaheadSetsKey(arrayOf(lookaheadGuard, eotLookahead, runtimeLookahead))) {
+                val lhs = _resolvedForLookingAt.getOrPut(lookaheadGuard, eotLookahead, runtimeLookahead) {
                     val rtResolved = runtimeLookahead.resolve(eotLookahead, runtimeLookahead)
-                    lookaheadGuard.resolve(eotLookahead, rtResolved)
+                    resolvedLookahead(lookaheadGuard.resolve(eotLookahead, rtResolved))
                 }
                 isLookingAtResolved(lhs, nextInputPosition)
             }
         }
     }
 
-    private val _resolvedForLookingAt = hashMapOf<LookaheadSetsKey, LookaheadSetPart>()
+    private val _resolvedForLookingAt = ResolvedLookaheadMemo<LookaheadSet, ResolvedLookahead>()
+
+    /** a resolved lookahead set of this parse, numbered so that the result of checking it at a position can be remembered */
+    class ResolvedLookahead(val part: LookaheadSetPart, val id: Int) {
+        /** the dense indices of part.content in an OnDemand scanner, computed when first needed */
+        internal var dense: IntArray? = null
+    }
+
+    private var _nextResolvedId = 0
+    fun resolvedLookahead(part: LookaheadSetPart) = ResolvedLookahead(part, _nextResolvedId++)
+
+    fun isLookingAtResolved(lhs: ResolvedLookahead, nextInputPosition: Int): Boolean {
+        val sc = this.scanner
+        val part = lhs.part
+        return when {
+            sc !is ScannerOnDemand -> isLookingAtResolved(part, nextInputPosition)
+            nextInputPosition == relaxedAt -> true
+            part.matchANY -> true
+            part.includesEOT && sc.isEnd(sentence, nextInputPosition) -> true
+            part.content.isEmpty() -> false
+            else -> {
+                val dense = lhs.dense ?: sc.denseIndicesOf(part.content).also { lhs.dense = it }
+                sc.isLookingAtAnyDense(sentence, nextInputPosition, dense)
+            }
+        }
+    }
 
     /**
      * true if the next token at nextInputPosition is one of the (already resolved, no RT) lookahead 'lhs'
@@ -1171,7 +1197,7 @@ internal class ParseGraph(
         lhs.includesEOT && this.scanner.isEnd(sentence, nextInputPosition) -> true
         lhs.content.isEmpty() -> false
         else -> when (val sc = this.scanner) {
-            is ScannerClassic -> sc.isLookingAtAny(sentence, nextInputPosition, lhs.content)
+            is ScannerClassic -> sc.isLookingAtAny(sentence, nextInputPosition, lhs.content, lhs.hasEmptyTerminal)
             else -> lhs.content.any { sc.isLookingAt(sentence, nextInputPosition, it) }
         }
     }
