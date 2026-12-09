@@ -59,6 +59,6 @@ object AglJava {
         domains: Map<DomainReference, List<TypedObject>>,
         targetDomainReference: DomainReference
     ): M2MTransformResult = runBlocking {
-        Agl.transformSuspend(m2mDomain, accessorMutators, domains, emptyMap(), targetDomainReference)
+        Agl.transformDomainSuspend(m2mDomain, accessorMutators, domains, emptyMap(), targetDomainReference)
     }
 }
