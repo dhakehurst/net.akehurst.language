@@ -115,15 +115,15 @@ namespace net.akehurst.language.kerML
         }
         NamespaceMember: child[0] as Any
         NonFeatureMember: OwningMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         NamespaceFeatureMember: OwningMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         AliasMember: Membership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             memberShortName := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].child[1] else -> $nothing }) as String
             memberName := (when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> child[3].child[0] else -> $nothing }) as String
             memberElement := (child[5]) as List<String>
@@ -267,11 +267,11 @@ namespace net.akehurst.language.kerML
         }
         FeatureMember: child[0] as Any
         TypeFeatureMember: OwningMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         OwnedFeatureMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         Classifier: Classifier(_identity := $path) {
@@ -306,7 +306,7 @@ namespace net.akehurst.language.kerML
             isVariable := (when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isVariable  when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 0) else -> false } -> child[0].child[0].child[0].isVariable  child[0].$alternative == 0 -> child[0].child[0].isVariable else -> $nothing }) as Boolean
             isEnd := (when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 0) else -> false } -> child[0].child[0].child[0].isEnd  child[0].$alternative == 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean
             ownedRelationship := (when { child[0].$alternative == 0 -> child[0].child[0].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[0].$alternative == 0 -> (child[0].child[1].$alternative == 1) else -> false } -> child[0].child[1].children.filter({ y -> y == child[0].child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { child[0].$alternative == 0 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> when { child[0].child[2].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[0].child[2].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[0].$alternative == 1 -> child[0].child[1].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].direction  child[0].$alternative == 0 -> child[0].child[0].direction else -> $nothing }).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].direction  child[0].$alternative == 0 -> child[0].child[0].direction else -> $nothing }
             isDerived := (when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isDerived  child[0].$alternative == 0 -> child[0].child[0].isDerived else -> $nothing }) as Boolean
             isAbstract := (when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isAbstract  child[0].$alternative == 0 -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
             isComposite := (when { when { child[0].$alternative == 1 -> (child[0].child[0].$alternative == 1) else -> false } -> child[0].child[0].child[0].isComposite  child[0].$alternative == 0 -> child[0].child[0].isComposite else -> $nothing }) as Boolean
@@ -346,7 +346,7 @@ namespace net.akehurst.language.kerML
             ownedRelatedElement := (children.filter({ y -> y == child[0] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         OwnedCrossFeature: Feature(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -533,7 +533,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[2].$alternative == 0 -> (when { child[2].child[0] != $nothing -> (child[2].child[0].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[0].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[0].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[2].$alternative == 1 -> child[2].child[0].ownedRelationship else -> children.filter({ y -> false }) } + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -580,7 +580,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -604,7 +604,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -635,7 +635,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -658,11 +658,11 @@ namespace net.akehurst.language.kerML
             ownedRelationship := (child[0].children.flatMap({ x1 -> when { x1.$alternative == 0 -> x1.child[0].ownedRelationship else -> children.filter({ y -> false }) } + when { x1.$alternative == 1 -> x1.children.filter({ y -> y == x1.child[0] and y != $nothing }) else -> children.filter({ y -> false }) } }) + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].children.filter({ y -> y == child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ReturnFeatureMember: ReturnParameterMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ResultExpressionMember: ResultExpressionMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         Expression: Expression(_identity := $path) {
@@ -670,7 +670,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -693,7 +693,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -709,7 +709,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false } -> when { child[4].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[4].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -969,7 +969,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -985,7 +985,7 @@ namespace net.akehurst.language.kerML
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[3].ownedRelationship + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isComposite := (child[0].isComposite) as Boolean
@@ -1120,7 +1120,7 @@ namespace net.akehurst.language.kerML
             ownedRelationship := (when { $alternative == 1 -> child[1].children.flatMap({ x1 -> when { x1.$alternative == 0 -> x1.child[0].ownedRelationship else -> children.filter({ y -> false }) } + when { x1.$alternative == 1 -> x1.children.filter({ y -> y == x1.child[0] and y != $nothing }) else -> children.filter({ y -> false }) } }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ElementFilterMember: ElementFilterMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
     }

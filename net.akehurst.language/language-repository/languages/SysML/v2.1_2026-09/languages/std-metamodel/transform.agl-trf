@@ -373,7 +373,7 @@ namespace net.akehurst.language.sysML
             visibility := (when { child[0] != $nothing -> child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
         }
         AliasMember: Membership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             memberShortName := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].child[1] else -> $nothing }) as String
             memberName := (when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> child[3].child[0] else -> $nothing }) as String
             memberElement := (child[5]) as List<String>
@@ -421,7 +421,7 @@ namespace net.akehurst.language.sysML
             ownedRelatedElement := (children.filter({ y -> y == child[0] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         OwnedCrossFeature: ReferenceUsage(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -510,7 +510,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (children.filter({ y -> y == child[0] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ResultExpressionMember: ResultExpressionMembership(_identity := $path) {
-            visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ArgumentMember: ParameterMembership(_identity := $path) {
@@ -621,7 +621,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 1 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ElementFilterMember: ElementFilterMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         DependencyDeclaration: tuple {
@@ -631,27 +631,27 @@ namespace net.akehurst.language.sysML
             supplier := children.filter({ y -> y == child[4] and y != $nothing }) + child[5].children.map({ x1 -> x1.child[1] }).filter({ y -> y != $nothing })
         }
         AnnotatingMember: OwningMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         PackageBodyElement: Package(_identity := $path) {
             ownedRelationship := (when { $alternative == 0 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 2 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 3 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         PackageMember: OwningMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (when { child[1].$alternative == 0 -> child[1].children.filter({ y -> y == child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { child[1].$alternative == 1 -> child[1].children.filter({ y -> y == child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         FilterPackageImport: (when {
             child[0] is MembershipImport -> MembershipImport(_identity := $path) {
                 importedMembership := child[0].&importedMembership
                 isRecursive := (child[0].isRecursive) as Boolean
-                visibility := ('public').toEnum<KerML.Root.Namespaces.VisibilityKind>()
+                visibility := KerML.Root.Namespaces.VisibilityKind.public
             }
             child[0] is NamespaceImport -> NamespaceImport(_identity := $path) {
                 importedNamespace := child[0].&importedNamespace
                 isRecursive := (child[0].isRecursive) as Boolean
                 ownedRelatedElement := (child[0].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-                visibility := ('public').toEnum<KerML.Root.Namespaces.VisibilityKind>()
+                visibility := KerML.Root.Namespaces.VisibilityKind.public
             }
             else -> $nothing
         }) as Any
@@ -686,27 +686,27 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 0 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 2 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> child[0].children.filter({ y -> y == child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 3 -> children.filter({ y -> y == child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 4 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 5 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         DefinitionMember: OwningMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         VariantUsageMember: VariantMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedVariantUsage := (child[2]) as SysML.Systems.DefinitionAndUsage.Usage
         }
         NonOccurrenceUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         OccurrenceUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         StructureUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         BehaviorUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         RefPrefix: Usage(_identity := $path) {
@@ -717,7 +717,7 @@ namespace net.akehurst.language.sysML
             isConstant := ((when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false })) as Boolean
         }
         BasicUsagePrefix: Usage(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -743,7 +743,7 @@ namespace net.akehurst.language.sysML
         UsagePrefix: Usage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[1].children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -772,7 +772,7 @@ namespace net.akehurst.language.sysML
         }
         DefaultReferenceUsage: ReferenceUsage(_identity := $path) {
             isEnd := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
-            direction := (child[1].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[1].direction
             isDerived := (child[1].isDerived) as Boolean
             isAbstract := (child[1].isAbstract) as Boolean
             isVariation := (child[1].isVariation) as Boolean
@@ -786,7 +786,7 @@ namespace net.akehurst.language.sysML
         ReferenceUsage: ReferenceUsage(_identity := $path) {
             isEnd := (when { child[0].$alternative == 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean
             ownedRelationship := (when { child[0].$alternative == 0 -> child[0].child[0].ownedRelationship else -> children.filter({ y -> false }) } + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (when { child[0].$alternative == 1 -> child[0].child[0].direction else -> $nothing }).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := when { child[0].$alternative == 1 -> child[0].child[0].direction else -> $nothing }
             isDerived := (when { child[0].$alternative == 1 -> child[0].child[0].isDerived else -> $nothing }) as Boolean
             isAbstract := (when { child[0].$alternative == 1 -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
             isVariation := (when { child[0].$alternative == 1 -> child[0].child[0].isVariation else -> $nothing }) as Boolean
@@ -817,7 +817,7 @@ namespace net.akehurst.language.sysML
         AttributeUsage: AttributeUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -837,7 +837,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 1 -> child[1].children.map({ x1 -> when { x1.$alternative == 0 -> x1.child[0]  x1.$alternative == 1 -> x1.child[0] else -> $nothing } }).filter({ y -> y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         EnumerationUsageMember: VariantMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         EnumeratedValue: EnumerationUsage(_identity := $path) {
@@ -850,7 +850,7 @@ namespace net.akehurst.language.sysML
         EnumerationUsage: EnumerationUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -890,7 +890,7 @@ namespace net.akehurst.language.sysML
         OccurrenceUsagePrefix: OccurrenceUsage(_identity := $path) {
             isEnd := (when { child[0].$alternative == 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean
             ownedRelationship := (when { child[0].$alternative == 0 -> child[0].child[0].ownedRelationship else -> children.filter({ y -> false }) } + child[1].children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (when { child[0].$alternative == 1 -> child[0].child[0].direction else -> $nothing }).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := when { child[0].$alternative == 1 -> child[0].child[0].direction else -> $nothing }
             isDerived := (when { child[0].$alternative == 1 -> child[0].child[0].isDerived else -> $nothing }) as Boolean
             isAbstract := (when { child[0].$alternative == 1 -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
             isVariation := (when { child[0].$alternative == 1 -> child[0].child[0].isVariation else -> $nothing }) as Boolean
@@ -903,14 +903,14 @@ namespace net.akehurst.language.sysML
         OccurrenceUsage: OccurrenceUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -918,7 +918,7 @@ namespace net.akehurst.language.sysML
             isUnique := (child[2].isUnique) as Boolean
         }
         IndividualUsage: OccurrenceUsage(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -932,7 +932,7 @@ namespace net.akehurst.language.sysML
             isUnique := (child[3].isUnique) as Boolean
         }
         PortionUsage: OccurrenceUsage(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -950,14 +950,14 @@ namespace net.akehurst.language.sysML
         EventOccurrenceUsage: EventOccurrenceUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { child[2].$alternative == 0 -> child[2].children.filter({ y -> y == child[2].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[2].$alternative == 1 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             isOrdered := (when { when { child[2].$alternative == 1 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { when { child[2].$alternative == 1 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique else -> $nothing }) as Boolean
@@ -987,14 +987,14 @@ namespace net.akehurst.language.sysML
         ItemUsage: ItemUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1012,14 +1012,14 @@ namespace net.akehurst.language.sysML
         PartUsage: PartUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1043,14 +1043,14 @@ namespace net.akehurst.language.sysML
         PortUsage: PortUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1072,14 +1072,14 @@ namespace net.akehurst.language.sysML
         ConnectionUsage: ConnectionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { child[1].$alternative == 0 -> child[1].child[1].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[1].$alternative == 0 -> (when { child[1].child[2] != $nothing -> (child[1].child[2].child[0] != $nothing) else -> false }) else -> false } -> when { child[1].child[2].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[2].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[1].$alternative == 0 -> (when { child[1].child[3] != $nothing -> (child[1].child[3].child[0] != $nothing) else -> false }) else -> false } -> when { child[1].child[3].child[0].child[1].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[3].child[0].child[1].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[1].$alternative == 1 -> child[1].child[1].ownedRelationship else -> children.filter({ y -> false }) } + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (when { child[1].$alternative == 0 -> child[1].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { child[1].$alternative == 0 -> child[1].child[1].declaredName else -> $nothing }) as String
@@ -1096,7 +1096,7 @@ namespace net.akehurst.language.sysML
         BindingConnectorAsUsage: BindingConnectorAsUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].child[1].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].child[1].ownedRelationship } else -> children.filter({ y -> false }) } + children.filter({ y -> y == child[3] and y != $nothing }) + children.filter({ y -> y == child[5] and y != $nothing }) + child[6].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -1110,7 +1110,7 @@ namespace net.akehurst.language.sysML
         SuccessionAsUsage: SuccessionAsUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].child[1].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].child[1].ownedRelationship } else -> children.filter({ y -> false }) } + children.filter({ y -> y == child[3] and y != $nothing }) + children.filter({ y -> y == child[5] and y != $nothing }) + child[6].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -1136,12 +1136,12 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 0 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 2 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> child[0].children.filter({ y -> y == child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 3 -> children.filter({ y -> y == child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 4 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 5 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         InterfaceNonOccurrenceUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         InterfaceNonOccurrenceUsageElement: child[0] as Any
         InterfaceOccurrenceUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         InterfaceOccurrenceUsageElement: child[0] as Any
@@ -1156,14 +1156,14 @@ namespace net.akehurst.language.sysML
         InterfaceUsage: InterfaceUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1210,14 +1210,14 @@ namespace net.akehurst.language.sysML
         AllocationUsage: AllocationUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[1].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
@@ -1242,14 +1242,14 @@ namespace net.akehurst.language.sysML
         Message: FlowUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (when { true != $nothing -> true  child[0].isAbstract != $nothing -> child[0].isAbstract else -> $nothing }) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1272,14 +1272,14 @@ namespace net.akehurst.language.sysML
         FlowUsage: FlowUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1289,14 +1289,14 @@ namespace net.akehurst.language.sysML
         SuccessionFlowUsage: SuccessionFlowUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[3].ownedRelationship + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[3].declaredShortName) as String
             declaredName := (child[3].declaredName) as String
@@ -1339,33 +1339,33 @@ namespace net.akehurst.language.sysML
         }
         ActionBehaviorMember: child[0] as Any
         InitialNodeMember: Membership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             memberElement := (child[2]) as List<String>
             ownedRelationship := (child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ActionNodeMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ActionTargetSuccessionMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         GuardedSuccessionMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ActionUsage: ActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1382,14 +1382,14 @@ namespace net.akehurst.language.sysML
         PerformActionUsage: PerformActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             isOrdered := (child[2].isOrdered) as Boolean
             isUnique := (child[2].isUnique) as Boolean
@@ -1414,14 +1414,14 @@ namespace net.akehurst.language.sysML
         ActionNodePrefix: ActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredName else -> $nothing }) as String
@@ -1430,7 +1430,7 @@ namespace net.akehurst.language.sysML
         }
         ControlNode: child[0] as Any
         ControlNodePrefix: OccurrenceUsage(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -1441,13 +1441,13 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (child[3].children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         MergeNode: MergeNode(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := ((child[1] != $nothing)) as Boolean
@@ -1457,13 +1457,13 @@ namespace net.akehurst.language.sysML
             isUnique := (child[2].isUnique) as Boolean
         }
         DecisionNode: DecisionNode(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := ((child[1] != $nothing)) as Boolean
@@ -1473,13 +1473,13 @@ namespace net.akehurst.language.sysML
             isUnique := (child[2].isUnique) as Boolean
         }
         JoinNode: JoinNode(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := ((child[1] != $nothing)) as Boolean
@@ -1489,13 +1489,13 @@ namespace net.akehurst.language.sysML
             isUnique := (child[2].isUnique) as Boolean
         }
         ForkNode: ForkNode(_identity := $path) {
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := ((child[1] != $nothing)) as Boolean
@@ -1507,14 +1507,14 @@ namespace net.akehurst.language.sysML
         AcceptNode: AcceptActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[1].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
@@ -1554,14 +1554,14 @@ namespace net.akehurst.language.sysML
         SendNode: SendActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> (child[3].child[0].$alternative == 0) else -> false } -> child[3].child[0].children.filter({ y -> y == child[3].child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> (when { child[3].child[0].$alternative == 0 -> (when { child[3].child[0].child[1] != $nothing -> (child[3].child[0].child[1].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> when { child[3].child[0].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> (child[3].child[0].$alternative == 1) else -> false } -> child[3].child[0].children.filter({ y -> y == child[3].child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> (child[3].child[0].$alternative == 1) else -> false } -> when { child[3].child[0].child[1].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].child[1].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredName else -> $nothing }) as String
@@ -1594,14 +1594,14 @@ namespace net.akehurst.language.sysML
         AssignmentNode: AssignmentActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[1].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
@@ -1627,14 +1627,14 @@ namespace net.akehurst.language.sysML
         TerminateNode: TerminateActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> child[3].children.filter({ y -> y == child[3].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].declaredName else -> $nothing }) as String
@@ -1644,14 +1644,14 @@ namespace net.akehurst.language.sysML
         IfNode: IfActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + children.filter({ y -> y == child[2] and y != $nothing }) + children.filter({ y -> y == child[3] and y != $nothing }) + when { when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false } -> child[4].child[0].child[1].children.filter({ y -> y == child[4].child[0].child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
@@ -1677,14 +1677,14 @@ namespace net.akehurst.language.sysML
         WhileLoopNode: WhileLoopActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { child[1].$alternative == 0 -> child[1].children.filter({ y -> y == child[1].child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + when { child[1].$alternative == 1 -> child[1].children.filter({ y -> y == child[1].child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + children.filter({ y -> y == child[2] and y != $nothing }) + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> child[3].child[0].children.filter({ y -> y == child[3].child[0].child[1] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
@@ -1694,14 +1694,14 @@ namespace net.akehurst.language.sysML
         ForLoopNode: ForLoopActionUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + children.filter({ y -> y == child[2] and y != $nothing }) + children.filter({ y -> y == child[4] and y != $nothing }) + children.filter({ y -> y == child[5] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
@@ -1754,22 +1754,22 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { when { $alternative == 1 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> child[0].children.filter({ y -> y == child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 1 -> children.filter({ y -> y == child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 1 -> child[2].children.map({ x1 -> x1 }) else -> children.filter({ y -> false }) } + when { $alternative == 2 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 3 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 3 -> child[1].children.map({ x1 -> x1 }) else -> children.filter({ y -> false }) } + when { $alternative == 4 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 5 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         } }) as Any
         EntryActionMember: StateSubactionMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             kind := (child[1]).toEnum<SysML.Systems.States.StateSubactionKind>()
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         DoActionMember: StateSubactionMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             kind := (child[1]).toEnum<SysML.Systems.States.StateSubactionKind>()
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ExitActionMember: StateSubactionMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             kind := (child[1]).toEnum<SysML.Systems.States.StateSubactionKind>()
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         EntryTransitionMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (when { child[1].$alternative == 0 -> child[1].children.filter({ y -> y == child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { child[1].$alternative == 1 -> child[1].children.filter({ y -> y == child[1].child[1] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         StateActionUsage: child[0] as Any
@@ -1803,24 +1803,24 @@ namespace net.akehurst.language.sysML
             isUnique := (child[0].isUnique) as Boolean
         }
         TransitionUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         TargetTransitionUsageMember: FeatureMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         StateUsage: StateUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1835,14 +1835,14 @@ namespace net.akehurst.language.sysML
         ExhibitStateUsage: ExhibitStateUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { child[2].$alternative == 0 -> child[2].children.filter({ y -> y == child[2].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[2].$alternative == 1 -> child[2].child[1].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             isOrdered := (when { child[2].$alternative == 1 -> child[2].child[1].isOrdered  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { child[2].$alternative == 1 -> child[2].child[1].isUnique  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique else -> $nothing }) as Boolean
@@ -1861,16 +1861,16 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (children.filter({ y -> y == child[0] and y != $nothing }) + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (when { child[1].child[0].$alternative == 0 -> (when { child[1].child[0].child[1] != $nothing -> (child[1].child[0].child[1].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> child[1].child[0].child[1].child[0].children.filter({ y -> y == child[1].child[0].child[1].child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (when { child[1].child[0].$alternative == 0 -> (when { child[1].child[0].child[1] != $nothing -> (child[1].child[0].child[1].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> child[1].child[0].child[1].child[0].children.filter({ y -> y == child[1].child[0].child[1].child[0].child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (when { child[1].child[0].$alternative == 0 -> (when { child[1].child[0].child[2] != $nothing -> (child[1].child[0].child[2].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> child[1].child[0].child[2].children.filter({ y -> y == child[1].child[0].child[2].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (when { child[1].child[0].$alternative == 0 -> (when { child[1].child[0].child[3] != $nothing -> (child[1].child[0].child[3].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> child[1].child[0].child[3].children.filter({ y -> y == child[1].child[0].child[3].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (child[1].child[0].$alternative == 1) else -> false } -> child[1].child[0].children.filter({ y -> y == child[1].child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (child[1].child[0].$alternative == 1) else -> false } -> child[1].child[0].children.filter({ y -> y == child[1].child[0].child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (when { child[1].child[0].$alternative == 1 -> (when { child[1].child[0].child[2] != $nothing -> (child[1].child[0].child[2].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> child[1].child[0].child[2].children.filter({ y -> y == child[1].child[0].child[2].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (when { child[1].child[0].$alternative == 1 -> (when { child[1].child[0].child[3] != $nothing -> (child[1].child[0].child[3].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> child[1].child[0].child[3].children.filter({ y -> y == child[1].child[0].child[3].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (child[1].child[0].$alternative == 2) else -> false } -> child[1].child[0].children.filter({ y -> y == child[1].child[0].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (when { child[1].child[0].$alternative == 2 -> (when { child[1].child[0].child[1] != $nothing -> (child[1].child[0].child[1].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> child[1].child[0].child[1].children.filter({ y -> y == child[1].child[0].child[1].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + children.filter({ y -> y == child[3] and y != $nothing }) + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         TriggerActionMember: TransitionFeatureMembership(_identity := $path) {
-            kind := ('trigger').toEnum<SysML.Systems.States.TransitionFeatureKind>()
+            kind := SysML.Systems.States.TransitionFeatureKind.trigger
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         TriggerAction: child[0] as Any
         GuardExpressionMember: TransitionFeatureMembership(_identity := $path) {
-            kind := ('guard').toEnum<SysML.Systems.States.TransitionFeatureKind>()
+            kind := SysML.Systems.States.TransitionFeatureKind.guard
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         EffectBehaviorMember: TransitionFeatureMembership(_identity := $path) {
-            kind := ('effect').toEnum<SysML.Systems.States.TransitionFeatureKind>()
+            kind := SysML.Systems.States.TransitionFeatureKind.effect
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         EffectBehaviorUsage: child[0] as Any
@@ -1922,14 +1922,14 @@ namespace net.akehurst.language.sysML
         CalculationUsage: CalculationUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1944,7 +1944,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         } }) as Any
         ReturnParameterMember: ReturnParameterMembership(_identity := $path) {
-            visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ConstraintDefinition: ConstraintDefinition(_identity := $path) {
@@ -1958,14 +1958,14 @@ namespace net.akehurst.language.sysML
         ConstraintUsage: ConstraintUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -1975,14 +1975,14 @@ namespace net.akehurst.language.sysML
         AssertConstraintUsage: AssertConstraintUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { child[3].$alternative == 0 -> child[3].children.filter({ y -> y == child[3].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { child[3].$alternative == 0 -> (when { child[3].child[1] != $nothing -> (child[3].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[3].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[3].$alternative == 1 -> child[3].child[1].ownedRelationship else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             isNegated := ((when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })) as Boolean
             isOrdered := (when { child[3].$alternative == 1 -> child[3].child[1].isOrdered  when { child[3].$alternative == 0 -> (when { child[3].child[1] != $nothing -> (child[3].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[3].child[1].child[0].isOrdered else -> $nothing }) as Boolean
@@ -2012,7 +2012,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 2 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 3 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 4 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 5 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 6 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         } }) as Any
         SubjectMember: SubjectMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         SubjectUsage: ReferenceUsage(_identity := $path) {
@@ -2023,12 +2023,12 @@ namespace net.akehurst.language.sysML
             isUnique := (child[2].isUnique) as Boolean
         }
         RequirementConstraintMember: RequirementConstraintMembership(_identity := $path) {
-            visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
-            kind := (child[1].kind).toEnum<SysML.Systems.Requirements.RequirementConstraintKind>()
+            visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }
+            kind := child[1].kind
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         RequirementKind: RequirementConstraintMembership(_identity := $path) {
-            kind := (when { $alternative == 1 -> 'requirement'  $alternative == 0 -> 'assumption' else -> $nothing }).toEnum<SysML.Systems.Requirements.RequirementConstraintKind>()
+            kind := when { $alternative == 1 -> SysML.Systems.Requirements.RequirementConstraintKind.requirement  $alternative == 0 -> SysML.Systems.Requirements.RequirementConstraintKind.assumption else -> $nothing }
         }
         RequirementConstraintUsage: ConstraintUsage(_identity := $path) {
             ownedRelationship := (when { $alternative == 0 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { $alternative == 0 -> (when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { $alternative == 0 -> child[2].ownedRelationship else -> children.filter({ y -> false }) } + when { when { $alternative == 1 -> (child[0].$alternative == 0) else -> false } -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> children.filter({ y -> false }) } + when { when { $alternative == 1 -> (child[0].$alternative == 1) else -> false } -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> children.filter({ y -> false }) } + when { $alternative == 1 -> child[1].ownedRelationship else -> children.filter({ y -> false }) } + when { $alternative == 1 -> child[2].ownedRelationship else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -2038,7 +2038,7 @@ namespace net.akehurst.language.sysML
             declaredName := (when { $alternative == 1 -> child[1].declaredName else -> $nothing }) as String
         }
         FramedConcernMember: FramedConcernMembership(_identity := $path) {
-            visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         FramedConcernUsage: ConcernUsage(_identity := $path) {
@@ -2049,7 +2049,7 @@ namespace net.akehurst.language.sysML
             declaredName := (when { $alternative == 1 -> child[1].declaredName else -> $nothing }) as String
         }
         ActorMember: ActorMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ActorUsage: PartUsage(_identity := $path) {
@@ -2060,7 +2060,7 @@ namespace net.akehurst.language.sysML
             isUnique := (child[2].isUnique) as Boolean
         }
         StakeholderMember: StakeholderMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[1] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         StakeholderUsage: PartUsage(_identity := $path) {
@@ -2073,14 +2073,14 @@ namespace net.akehurst.language.sysML
         RequirementUsage: RequirementUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -2090,14 +2090,14 @@ namespace net.akehurst.language.sysML
         SatisfyRequirementUsage: SatisfyRequirementUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { child[4].$alternative == 0 -> child[4].children.filter({ y -> y == child[4].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { child[4].$alternative == 0 -> (when { child[4].child[1] != $nothing -> (child[4].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[4].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[4].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[4].$alternative == 1 -> child[4].child[1].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[5] != $nothing -> (child[5].child[0] != $nothing) else -> false } -> when { child[5].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[5].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[6] != $nothing -> (child[6].child[0] != $nothing) else -> false } -> child[6].child[0].children.filter({ y -> y == child[6].child[0].child[1] and y != $nothing }) else -> children.filter({ y -> false }) } + child[7].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             isNegated := ((when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })) as Boolean
             isOrdered := (when { child[4].$alternative == 1 -> child[4].child[1].isOrdered  when { child[4].$alternative == 0 -> (when { child[4].child[1] != $nothing -> (child[4].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[4].child[1].child[0].isOrdered else -> $nothing }) as Boolean
@@ -2128,14 +2128,14 @@ namespace net.akehurst.language.sysML
         ConcernUsage: ConcernUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -2153,14 +2153,14 @@ namespace net.akehurst.language.sysML
         CaseUsage: CaseUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -2174,7 +2174,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 2 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 3 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         } }) as Any
         ObjectiveMember: ObjectiveMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ObjectiveRequirementUsage: RequirementUsage(_identity := $path) {
@@ -2195,14 +2195,14 @@ namespace net.akehurst.language.sysML
         AnalysisCaseUsage: AnalysisCaseUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -2220,14 +2220,14 @@ namespace net.akehurst.language.sysML
         VerificationCaseUsage: VerificationCaseUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -2235,8 +2235,8 @@ namespace net.akehurst.language.sysML
             isUnique := (child[2].isUnique) as Boolean
         }
         RequirementVerificationMember: RequirementVerificationMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
-            kind := ('requirement').toEnum<SysML.Systems.Requirements.RequirementConstraintKind>()
+            visibility := child[0].visibility
+            kind := SysML.Systems.Requirements.RequirementConstraintKind.requirement
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         RequirementVerificationUsage: RequirementUsage(_identity := $path) {
@@ -2257,14 +2257,14 @@ namespace net.akehurst.language.sysML
         UseCaseUsage: UseCaseUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[3].ownedRelationship + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[3].declaredShortName) as String
             declaredName := (child[3].declaredName) as String
@@ -2274,14 +2274,14 @@ namespace net.akehurst.language.sysML
         IncludeUseCaseUsage: IncludeUseCaseUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { child[2].$alternative == 0 -> child[2].children.filter({ y -> y == child[2].child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> when { child[2].child[1].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[1].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { child[2].$alternative == 1 -> child[2].child[2].ownedRelationship else -> children.filter({ y -> false }) } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             isOrdered := (when { child[2].$alternative == 1 -> child[2].child[2].isOrdered  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { child[2].$alternative == 1 -> child[2].child[2].isUnique  when { child[2].$alternative == 0 -> (when { child[2].child[1] != $nothing -> (child[2].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[1].child[0].isUnique else -> $nothing }) as Boolean
@@ -2303,7 +2303,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (when { $alternative == 0 -> child[0].ownedRelationship else -> children.filter({ y -> false }) } + when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) } + when { $alternative == 2 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ViewRenderingMember: ViewRenderingMembership(_identity := $path) {
-            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            visibility := child[0].visibility
             ownedRelatedElement := (children.filter({ y -> y == child[2] and y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ViewRenderingUsage: RenderingUsage(_identity := $path) {
@@ -2316,14 +2316,14 @@ namespace net.akehurst.language.sysML
         ViewUsage: ViewUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> when { child[2].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[2].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> children.filter({ y -> false }) else -> child[3].child[0].ownedRelationship } else -> children.filter({ y -> false }) } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].declaredName else -> $nothing }) as String
@@ -2370,14 +2370,14 @@ namespace net.akehurst.language.sysML
         ViewpointUsage: ViewpointUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -2395,14 +2395,14 @@ namespace net.akehurst.language.sysML
         RenderingUsage: RenderingUsage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
             isReference := (child[0].isReference) as Boolean
             isIndividual := (child[0].isIndividual) as Boolean
-            portionKind := (child[0].portionKind).toEnum<SysML.Systems.Occurrences.PortionKind>()
+            portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
@@ -2446,7 +2446,7 @@ namespace net.akehurst.language.sysML
         ExtendedUsage: Usage(_identity := $path) {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[1].children.flatMap({ x1 -> x1.ownedRelationship }) + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            direction := (child[0].direction).toEnum<KerML.Core.Types.FeatureDirectionKind>()
+            direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
