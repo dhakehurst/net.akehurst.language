@@ -114,6 +114,14 @@ Status: **done** = implemented on `2.4.0-inwork`; **todo** = agreed, not yet imp
 | T5 | Navigation from an object, by property or link, is by a unique name: an association-owned end may not have the same name as another property or association-owned end of the same type (a subtype may redefine a name). | done |
 | T7 | An `AsmStructureSimple` has a fixed `identity`, used by `equals`/`hashCode`, which never changes once used. The syntax analyser sets it to the sentence identity, type and parse path (`AsmStructureParseIdentity`; for a structure that is the value of several nested parse nodes, the innermost). A structure created elsewhere (m2m, constructor) can be given one (constructor argument or `setIdentity` before it is used), otherwise one is generated (`AsmStructureGeneratedIdentity`, equal only to itself, so not the same across runs). The semantic identity (`semanticQualifiedPath`, set by semantic analysis) is a separate property, used for references, not for equality. So structures can be kept in maps (locations, links), and structures of different sentences are never equal. `equalTo` compares values. Previous state: branch `before-asm-structure-identity`. | done |
 
+### Errors
+
+| Id | Requirement | Status |
+|----|-------------|--------|
+| E1 | Failures follow the agl error handling principles, [`2_architecture/error-handling.md`](../2_architecture/error-handling.md): a bug or illegal state throws a standard exception; an expected problem with an item is an issue on that item (`DataItem.issues`). | done |
+| E2 | A composition commit that fails after some parts had committed (C10) throws `PartialCommitException`, the datastore API's only special exception (it passes EH4). It extends `IllegalStateException`, and names the committed and the rolled back datastores. | todo (extends `RuntimeException`) |
+| E3 | `provide` on a platform the provider does not support (P13) throws a standard `UnsupportedOperationException` whose message names the provider, the platform and the supported platforms. | todo (throws the subclass `DatastorePlatformNotSupportedException`) |
+
 ### Example uses
 
 - Filesystem → text: parse the content of each file.
