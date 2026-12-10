@@ -535,6 +535,7 @@ namespace net.akehurst.language.sysML
         }).filter({ y -> y != $nothing })
         }
         BaseExpression: child[0] as Any
+        NullExpression: NullExpression(_identity := $path) { }
         FeatureReferenceExpression: FeatureReferenceExpression(_identity := $path) {
             ownedRelationship := List(Membership(_identity := $path) {
             memberElement := child[0]
@@ -593,7 +594,8 @@ namespace net.akehurst.language.sysML
             value := child[0]
         }
         LiteralInteger: LiteralInteger(_identity := $path) { value := child[0].toInteger() }
-        LiteralReal: LiteralRational(_identity := $path) { value := $matchedText.toReal() as Real }
+        LiteralReal: LiteralRational(_identity := $path) { value := $matchedText.toReal() }
+        LiteralInfinity: LiteralInfinity(_identity := $path) { }
     }
 
     asm-transform Annotations : Base {
@@ -687,7 +689,7 @@ namespace net.akehurst.language.sysML
             body := child[3]
         }
         MemberPrefix: Membership(_identity := $path) {
-            visibility := when { child[0] != $nothing -> child[0] else -> $nothing }
+            visibility := (when { child[0] != $nothing -> child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
         }
         PrefixMetadataAnnotation: Annotation(_identity := $path) {
             ownedRelatedElement := List(MetadataUsage(_identity := $path) { ownedRelationship := List(FeatureTyping(_identity := $path) { type := child[1].&general }) }).filter({ y -> y != $nothing })
@@ -780,20 +782,20 @@ namespace net.akehurst.language.sysML
         Import: child[0] as Any
         ImportOfMembership: (when {
                 child[5].children.isEmpty -> MembershipImport(_identity := $path) {
-                    visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }
+                    visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
                     importedMembership := child[3]
                     isRecursive := (when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false })
                     ownedRelationship := child[6].ownedRelationship
                 }
                 else -> NamespaceImport(_identity := $path) {
-                    visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }
+                    visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
                     ownedRelatedElement := List(Package(_identity := $path) {
                         ownedRelationship := List(MembershipImport(_identity := $path) {
                             importedMembership := child[3]
                             isRecursive := (when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false })
-                            visibility := 'public'
+                            visibility := KerML.Root.Namespaces.VisibilityKind.public
                         }) + child[5].children.map({ x1 -> x1 })
                     })
                     ownedRelationship := child[6].ownedRelationship
@@ -801,7 +803,7 @@ namespace net.akehurst.language.sysML
             }) as Any
         ImportOfNamespace: (when {
                 child[7].children.isEmpty -> NamespaceImport(_identity := $path) {
-                    visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }
+                    visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
                     importedNamespace := child[3]
                     isRecursive := (when { child[6] != $nothing -> (child[6].child[0] != $nothing) else -> false })
@@ -809,13 +811,13 @@ namespace net.akehurst.language.sysML
                     ownedRelationship := child[8].ownedRelationship
                 }
                 else -> NamespaceImport(_identity := $path) {
-                    visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }
+                    visibility := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
                     ownedRelatedElement := List(Package(_identity := $path) {
                         ownedRelationship := List(NamespaceImport(_identity := $path) {
                             importedNamespace := child[3]
                             isRecursive := (when { child[6] != $nothing -> (child[6].child[0] != $nothing) else -> false })
-                            visibility := 'public'
+                            visibility := KerML.Root.Namespaces.VisibilityKind.public
                         }) + child[7].children.map({ x1 -> x1 })
                     })
                     ownedRelationship := child[8].ownedRelationship
@@ -837,20 +839,19 @@ namespace net.akehurst.language.sysML
             child[0] is MembershipImport -> MembershipImport(_identity := $path) {
                 importedMembership := child[0].&importedMembership
                 isRecursive := child[0].isRecursive
-                visibility := 'public'
+                visibility := KerML.Root.Namespaces.VisibilityKind.public
             }
             child[0] is NamespaceImport -> NamespaceImport(_identity := $path) {
                 importedNamespace := child[0].&importedNamespace
                 isRecursive := child[0].isRecursive
-                visibility := 'public'
+                visibility := KerML.Root.Namespaces.VisibilityKind.public
             }
             child[0] is Package -> Package(_identity := $path) {
                 ownedRelationship := child[0].ownedRelationship
-                visibility := 'public'
+                visibility := KerML.Root.Namespaces.VisibilityKind.public
             }
             else -> $nothing
         }) as Any).filter({ y -> y != $nothing }) + child[1].children.map({ x1 -> x1 })
-            importedMembership := $nothing
         }
         FilterPackageMember: ElementFilterMembership(_identity := $path) {
             ownedRelatedElement := List(child[1]).filter({ y -> y != $nothing })
@@ -941,7 +942,7 @@ namespace net.akehurst.language.sysML
             ownedRelatedElement := List(child[1]).filter({ y -> y != $nothing })
         }
         RefPrefix: Usage(_identity := $path) {
-            direction := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }
+            direction := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }).toEnum<KerML.Core.Types.FeatureDirectionKind>()
             isDerived := (when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false })
             isAbstract := when { when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> (child[2].child[0].$alternative == 0) else -> false } -> (child[2].child[0].child[0] != $nothing) else -> $nothing }
             isVariation := when { when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> (child[2].child[0].$alternative == 1) else -> false } -> (child[2].child[0].child[0] != $nothing) else -> $nothing }
@@ -966,7 +967,6 @@ namespace net.akehurst.language.sysML
             isAbstract := $nothing
             isConstant := $nothing
             isDerived := $nothing
-            isReference := $nothing
             isVariation := $nothing
         }
         OwnedCrossFeature: ReferenceUsage(_identity := $path) {
@@ -1318,7 +1318,7 @@ namespace net.akehurst.language.sysML
             isConstant := when { child[0].$alternative == 1 -> child[0].child[0].isConstant else -> $nothing }
             isReference := when { child[0].$alternative == 1 -> child[0].child[0].isReference else -> $nothing }
             isIndividual := when { child[0].$alternative == 1 -> (when { child[0].child[1] != $nothing -> (child[0].child[1].child[0] != $nothing) else -> false }) else -> $nothing }
-            portionKind := when { when { child[0].$alternative == 1 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[2].child[0] else -> $nothing }
+            portionKind := (when { when { child[0].$alternative == 1 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[2].child[0] else -> $nothing }).toEnum<SysML.Systems.Occurrences.PortionKind>()
             isPortion := when { when { child[0].$alternative == 1 -> (when { child[0].child[2] != $nothing -> (child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> true else -> $nothing }
         }
         OccurrenceUsage: OccurrenceUsage(_identity := $path) {
@@ -1360,7 +1360,7 @@ namespace net.akehurst.language.sysML
             isConstant := child[0].isConstant
             isReference := child[0].isReference
             isIndividual := (when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false })
-            portionKind := child[2]
+            portionKind := (child[2]).toEnum<SysML.Systems.Occurrences.PortionKind>()
             ownedRelationship := child[3].children.map({ x1 -> x1 }) + child[4].ownedRelationship
             declaredShortName := child[4].declaredShortName
             declaredName := child[4].declaredName
@@ -2153,7 +2153,7 @@ namespace net.akehurst.language.sysML
             isVariation := child[0].isVariation
             isConstant := child[0].isConstant
             isIndividual := (when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false })
-            portionKind := when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0] else -> $nothing }
+            portionKind := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0] else -> $nothing }).toEnum<SysML.Systems.Occurrences.PortionKind>()
             isPortion := when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> true else -> $nothing }
             ownedRelationship := child[3].children.map({ x1 -> x1 })
         }
@@ -2273,7 +2273,7 @@ namespace net.akehurst.language.sysML
             isUnique := when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].isUnique else -> $nothing }
         }
         TriggerExpression: TriggerInvocationExpression(_identity := $path) {
-            kind := when { $alternative == 1 -> child[0]  $alternative == 0 -> child[0].child[0] else -> $nothing }
+            kind := (when { $alternative == 1 -> child[0]  $alternative == 0 -> child[0].child[0] else -> $nothing }).toEnum<SysML.Systems.Actions.TriggerKind>()
             ownedRelationship := when { $alternative == 0 -> List(ParameterMembership(_identity := $path) {
             ownedRelatedElement := List(Feature(_identity := $path) {
             ownedRelationship := List(FeatureValue(_identity := $path) {
@@ -2533,7 +2533,7 @@ namespace net.akehurst.language.sysML
             isUnique := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].isUnique else -> $nothing }
         }
         GuardExpressionMember: TransitionFeatureMembership(_identity := $path) {
-            kind := 'guard'
+            kind := SysML.Systems.States.TransitionFeatureKind.guard
             ownedRelatedElement := List(child[1]).filter({ y -> y != $nothing })
         }
     }
@@ -2601,17 +2601,17 @@ namespace net.akehurst.language.sysML
         } }) as Any
         EntryActionMember: StateSubactionMembership(_identity := $path) {
             visibility := child[0].visibility
-            kind := child[1]
+            kind := (child[1]).toEnum<SysML.Systems.States.StateSubactionKind>()
             ownedRelatedElement := List(child[2]).filter({ y -> y != $nothing })
         }
         DoActionMember: StateSubactionMembership(_identity := $path) {
             visibility := child[0].visibility
-            kind := child[1]
+            kind := (child[1]).toEnum<SysML.Systems.States.StateSubactionKind>()
             ownedRelatedElement := List(child[2]).filter({ y -> y != $nothing })
         }
         ExitActionMember: StateSubactionMembership(_identity := $path) {
             visibility := child[0].visibility
-            kind := child[1]
+            kind := (child[1]).toEnum<SysML.Systems.States.StateSubactionKind>()
             ownedRelatedElement := List(child[2]).filter({ y -> y != $nothing })
         }
         EntryTransitionMember: FeatureMembership(_identity := $path) {
@@ -2750,11 +2750,11 @@ namespace net.akehurst.language.sysML
         }) }) }).filter({ y -> y != $nothing }) + child[3].ownedRelationship
         }
         TriggerActionMember: TransitionFeatureMembership(_identity := $path) {
-            kind := 'trigger'
+            kind := SysML.Systems.States.TransitionFeatureKind.trigger
             ownedRelatedElement := List(child[1] as Any).filter({ y -> y != $nothing })
         }
         EffectBehaviorMember: TransitionFeatureMembership(_identity := $path) {
-            kind := 'effect'
+            kind := SysML.Systems.States.TransitionFeatureKind.effect
             ownedRelatedElement := List(child[1]).filter({ y -> y != $nothing })
         }
         EffectBehaviorUsage: (when { child[0] == $nothing -> ActionUsage(_identity := $path) { }  child[0] is ActionUsage -> child[0] else -> child[0].child[0] }) as Any
@@ -3012,7 +3012,7 @@ namespace net.akehurst.language.sysML
             isUnique := child[2].isUnique
         }
         RequirementKind: RequirementConstraintMembership(_identity := $path) {
-            kind := when { $alternative == 1 -> 'requirement'  $alternative == 0 -> 'assumption' else -> $nothing }
+            kind := when { $alternative == 1 -> SysML.Systems.Requirements.RequirementConstraintKind.requirement  $alternative == 0 -> SysML.Systems.Requirements.RequirementConstraintKind.assumption else -> $nothing }
         }
         FramedConcernMember: FramedConcernMembership(_identity := $path) {
             visibility := when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].visibility else -> $nothing }
@@ -3289,7 +3289,7 @@ namespace net.akehurst.language.sysML
         }
         RequirementVerificationMember: RequirementVerificationMembership(_identity := $path) {
             visibility := child[0].visibility
-            kind := 'requirement'
+            kind := SysML.Systems.Requirements.RequirementConstraintKind.requirement
             ownedRelatedElement := List(child[2]).filter({ y -> y != $nothing })
         }
         RequirementVerificationUsage: RequirementUsage(_identity := $path) {

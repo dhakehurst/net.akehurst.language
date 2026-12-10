@@ -478,7 +478,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         // its own issue holder: issues in the expressions are reported where the rules are typed and evaluated
-        val res = ExpressionTypeResolver(_typesDomain, gtns, IssueHolder(LanguageProcessorPhase.ALL), checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
+        // but an unknown enum literal ('Kind.unknown') is a static ERROR here
+        val res = ExpressionTypeResolver(_typesDomain, gtns, IssueHolder(LanguageProcessorPhase.ALL), checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), enumLiteralIssues = _issues)
         for (trr in trs.rules.values) {
             if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
             val assigns = when {

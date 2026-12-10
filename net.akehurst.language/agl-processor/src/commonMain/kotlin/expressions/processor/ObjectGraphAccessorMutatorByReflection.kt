@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
@@ -278,10 +279,16 @@ open class ObjectGraphAccessorMutatorByReflection(
 
     override fun getPropertyAsReference(tobj: TypedObject, propertyName: String): TypedObject {
         val obj = untyped(tobj)
+        val declared = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]
+        // a Kotlin object whose property holds a kotlinx reference: the reference itself
+        if (obj !is AsmStructure && obj !is AsmReference && obj !is Reference<*, *> && true == declared?.isReference) {
+            val typeDef = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull
+            val raw = (chain.first { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value
+            if (raw is Reference<*, *>) return toTypedObject(raw, referenceTypeFor(declared.typeInstance))
+        }
         // a reference itself ('a.&b.&c'): its own properties, as without '&'
         if (obj !is AsmStructure) return getProperty(tobj, propertyName)
         val v = obj.getPropertyOrNull(PropertyValueName(propertyName))
-        val declared = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]
         val declaredRef = true == declared?.isReference
         return when {
             // '&' on a property not declared 'ref': \$nothing (EP35, the type resolver reports the error)
@@ -473,9 +480,26 @@ open class ObjectGraphAccessorMutatorByReflection(
                     }
                     else -> {
                         val obj = untyped(tobj)
+                        // a kotlinx reference (e.g. held by a Kotlin object, EP27): the properties of std Reference
+                        if (obj is Reference<*, *> && obj !is AsmReference) {
+                            return when (propertyName) {
+                                REFERENCE_PROPERTY_REFERENCE -> obj.reference?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
+                                REFERENCE_PROPERTY_VALUE -> obj.resolved?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
+                                else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on a Reference, using value \$nothing.")
+                            }
+                        }
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
                         val errorsBefore = issues.errors.size
-                        val value = (get(obj, typeDef, propRes, propertyName) as? Mapped.Handled)?.value
+                        val value = (get(obj, typeDef, propRes, propertyName) as? Mapped.Handled)?.value.let { v ->
+                            // a Kotlin object's property that holds a kotlinx reference reads as the declared type gives it (EP26)
+                            when {
+                                v is Reference<*, *> && v !is AsmReference && obj !is AsmStructure -> when (refValueKind(propRes?.typeInstance)) {
+                                    RefValueKind.NAME -> v.reference.let { r -> if (r is List<*> && r.size == 1 && propRes?.typeInstance?.resolvedDefinitionOrNull !is CollectionType) r.first() else r }
+                                    else -> v.resolved
+                                }
+                                else -> v
+                            }
+                        }
                         when (propRes) {
                             null -> value?.let { toTypedObject(value, StdLibDefault.AnyType) }
                                 ?: when {
