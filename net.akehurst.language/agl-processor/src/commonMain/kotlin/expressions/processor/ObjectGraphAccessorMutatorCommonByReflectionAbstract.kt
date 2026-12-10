@@ -473,7 +473,12 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         val self = tobj.self
         when (self) {
             is Collection<*> -> self.forEachIndexed { index, el -> body(index, toTypedObject(el, StdLibDefault.AnyType)) }
-            is Map<*,*> -> self.entries.forEachIndexed { index, el -> body(index, toTypedObject(Pair(el.key,el.value), StdLibDefault.AnyType)) } //TODO Pair Type
+            // a Map is a Collection of Pairs (AG1): each entry as a Pair<K, V>, K and V the types of its key and value
+            is Map<*, *> -> self.entries.forEachIndexed { index, el ->
+                val key = toTypedObject(el.key, tobj.type.typeArguments.getOrNull(0)?.type ?: StdLibDefault.AnyType)
+                val value = toTypedObject(el.value, tobj.type.typeArguments.getOrNull(1)?.type ?: StdLibDefault.AnyType)
+                body(index, typedAs(Pair(key, value), StdLibDefault.Pair.type(listOf(key.type.asTypeArgument, value.type.asTypeArgument))))
+            }
             else -> {
                 issueError(null, "forEachIndexed not supported on type '${tobj.type.typeName}'")
                 nothing()
