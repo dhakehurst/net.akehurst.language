@@ -444,10 +444,42 @@ class test_Expressions_systematic {
     }
 
     @Test
+    fun lambda__type_not_strict() {
+        val listOfString = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
+        assertEquals(listOfString, typeOf("aList.map({ x -> x.prop1 })"))
+        assertEquals(listOfString, typeOf("aList.map({ it.prop1 })"))
+        // a body that cannot be typed is not known: Any
+        assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)), typeOf("aList.map({ x -> x.unknown })"))
+    }
+
+    @Test
     fun implicit_it__free_variables() {
         with(net.akehurst.language.expressions.asm.ExpressionExt) {
             assertEquals(emptyList(), parse("aList.map({ it.prop1 })").freeVariables.filter { it == "it" })
         }
+    }
+
+    // keywords as names (David 2026-12-10): the left corner parser with on-demand scanning chooses the meaning from the context
+    @Test
+    fun keywords_as_names() {
+        val keywords = listOf("and", "as", "else", "fun", "is", "not", "or", "tuple", "when", "with", "xor", "true", "false")
+        for (kw in keywords) {
+            assertTrue(parse("a.$kw.b") is NavigationExpression, "a.$kw.b")
+            assertTrue(parse("T() { $kw := 1 }") is CreateObjectExpression, "T() { $kw := 1 }")
+            assertTrue(parse("{ $kw -> $kw }") is LambdaExpression, "{ $kw -> $kw }")
+        }
+        for (kw in keywords - listOf("true", "false")) {
+            assertTrue(parse("$kw.a") is NavigationExpression, "$kw.a")
+        }
+        // the keyword meanings stay
+        assertTrue(parse("true") is LiteralExpression)
+        assertTrue(parse("\$self.true") is NavigationExpression)
+        assertTrue(parse("as as B") is CastExpression)
+        assertTrue(parse("is is B") is TypeTestExpression)
+        assertTrue(parse("a and and") is InfixExpression)
+        assertTrue(parse("not a") is PrefixExpression)
+        assertTrue(parse("when { a -> b else -> c }") is WhenExpression)
+        assertTrue(parse("tuple { a := 1 }") is CreateTupleExpression)
     }
 
     @Test

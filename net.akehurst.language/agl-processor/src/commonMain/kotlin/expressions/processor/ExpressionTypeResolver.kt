@@ -204,6 +204,8 @@ class ExpressionTypeResolver(
                 st.isNothing -> StdLibDefault.NothingType
                 st.isSelf -> self
                 strict -> st.typeOfRootExpressionFor(self)
+                // not strict: a variable (e.g. a lambda parameter) before a property of self
+                null != variableTypeOrNull(st.name) -> variableTypeOrNull(st.name)
                 else -> {
                     self.allResolvedProperty[PropertyName(st.name)]?.typeInstance
                 }
@@ -312,6 +314,9 @@ class ExpressionTypeResolver(
         strict && null != self -> typeOfMethodCallStrict(self)
         METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size ->
             this.typeArguments[0].typeOfTypeReference().takeIf { it.resolvedDefinitionOrNull is EnumType }?.nullable() ?: StdLibDefault.NothingType
+        // a lambda argument is typed as in strict mode (its parameter, 'map'/'flatMap' results), without the strict issues
+        null != self && self != StdLibDefault.NothingType && this.arguments.any { it is LambdaExpression }
+                && null != self.allResolvedMethod[MethodName(this.methodName)] -> typeOfMethodCallStrict(self)
         else -> self?.allResolvedMethod?.get(MethodName(this.methodName))?.returnType ?: StdLibDefault.NothingType
     }
 
@@ -352,6 +357,8 @@ class ExpressionTypeResolver(
             }
         }
         val lambdaType = this.arguments.indexOfFirst { it is LambdaExpression }.let { if (it < 0) null else argTypes[it] }
+            // not strict: a body that cannot be typed (\$nothing) is not known, so Any
+            ?.let { if (!strict && it == StdLibDefault.NothingType) StdLibDefault.AnyType else it }
         return when {
             null != lambdaType && this.methodName == "map" -> StdLibDefault.List.type(listOf(lambdaType.asTypeArgument))
             null != lambdaType && this.methodName == "flatMap" -> {
