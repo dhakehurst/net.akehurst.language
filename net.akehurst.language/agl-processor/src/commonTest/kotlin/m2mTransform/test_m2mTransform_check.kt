@@ -514,4 +514,41 @@ class test_m2mTransform_check {
         assertFalse(res.holds, res.asString())
     }
 
+
+    @Test
+    fun related_all_in_when_is_checked_not_created() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+            }
+            top relation GroupStack {
+                domain s g:Group { name == n  list == cl }
+                domain d st:Stack { label == n  list == dl }
+                when { related all CircleDisc { s := cl  d := dl } }
+            }
+            """
+        )
+        val a = su.objS("Circle(name := 'a') {}")
+        val b = su.objS("Circle(name := 'b') {}")
+        val da = su.objD("Disc(label := 'a') {}")
+        val db = su.objD("Disc(label := 'b') {}")
+        val group = su.objS("Group(name := 'g') { list := List(Circle(name := 'a') {}, Circle(name := 'b') {}) }")
+        val stack = su.objD("Stack(label := 'g') { list := List(Disc(label := 'a') {}, Disc(label := 'b') {}) }")
+        val ok = su.interpreter.check(su.ruleSet, mapOf(S to listOf(a, b, group), D to listOf(da, db, stack)), directions = setOf(D))
+        assertTrue(ok.issues.errors.isEmpty(), ok.issues.toString())
+        val gs = ok.ruleCheckFor(SimpleName("GroupStack")).single()
+        assertEquals(1, gs.held.size, ok.asString())
+        assertEquals(0, gs.notApplicable.size, ok.asString())
+
+        // a circle of the group has no disc: the when does not hold, so GroupStack is not applicable (nothing is created)
+        val stackA = su.objD("Stack(label := 'g') { list := List(Disc(label := 'a') {}) }")
+        val notApplicable = su.interpreter.check(su.ruleSet, mapOf(S to listOf(a, b, group), D to listOf(da, stackA)), directions = setOf(D))
+        assertTrue(notApplicable.issues.errors.isEmpty(), notApplicable.issues.toString())
+        val gs2 = notApplicable.ruleCheckFor(SimpleName("GroupStack")).single()
+        assertEquals(0, gs2.held.size, notApplicable.asString())
+        assertEquals(1, gs2.notApplicable.size, notApplicable.asString())
+    }
+
 }
