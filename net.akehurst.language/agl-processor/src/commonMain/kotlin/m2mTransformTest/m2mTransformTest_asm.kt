@@ -30,6 +30,8 @@ import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
 import net.akehurst.language.m2mTransform.api.M2mTransformTestCase
+import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectHolds
+import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectTarget
 import net.akehurst.language.m2mTransformTest.api.*
 
 class M2mTransformTestDomainDefault(
@@ -81,6 +83,20 @@ class M2mTransformTestDefinitionDefault(
             sb.append("${tcIndent}test-case ${tc.name.value} {\n")
             tc.domain.forEach { (dr, exp) ->
                 sb.append("${dIndent}domain ${dr.value} := ${exp.asString(dIndent, imports)}\n")
+            }
+            tc.expectation.forEach { ex ->
+                when (ex) {
+                    is M2mTransformTestExpectHolds -> {
+                        sb.append("${dIndent}expect ")
+                        if (ex.holds.not()) sb.append("not ")
+                        sb.append("holds")
+                        ex.relation?.let { sb.append(" ${it.value}") }
+                        ex.direction?.let { sb.append(" direction ${it.value}") }
+                        sb.append("\n")
+                    }
+
+                    is M2mTransformTestExpectTarget -> sb.append("${dIndent}expect target ${ex.domain.value} := ${ex.expression.asString(dIndent, imports)}\n")
+                }
             }
             sb.append("${tcIndent}}\n")
         }

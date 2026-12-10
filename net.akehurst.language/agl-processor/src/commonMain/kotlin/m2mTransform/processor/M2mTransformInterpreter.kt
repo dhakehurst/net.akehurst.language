@@ -225,8 +225,23 @@ class M2mTransformExecution(
     val domainAccessorMutator: Map<DomainReference, ObjectGraphAccessorMutator>,
     val issues: IssueHolder,
     /** if given, told about each step of the transform (rule set, rules, 'when', 'where'); null means no tracing */
-    val traceListener: ExecutionTraceListener? = null
+    val traceListener: ExecutionTraceListener? = null,
+    /**
+     * if not null, the execution only checks (QVT 'checkonly'): nothing is created or changed,
+     * and these are the objects of every domain (the objects of [targetDomainRef] are the candidates a binding must match)
+     */
+    val checkDomainGraphs: Map<DomainReference, List<TypedObject>>? = null
 ) {
+    val checkOnly: Boolean get() = null != checkDomainGraphs
+
+    /** in check mode: the bindings of each relation checked so far, held / not held / not applicable */
+    class CheckOutcome {
+        val held = mutableListOf<M2mCheckBinding>()
+        val notHeld = mutableListOf<M2mCheckBinding>()
+        val notApplicable = mutableListOf<M2mCheckBinding>()
+    }
+
+    val checkOutcome = mutableMapOf<M2mTransformRule, CheckOutcome>()
 
     val executionContext = M2mTransformExecutionContext()
 

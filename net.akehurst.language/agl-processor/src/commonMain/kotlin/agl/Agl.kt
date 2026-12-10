@@ -52,6 +52,7 @@ import net.akehurst.language.agl.processor.FormatResultDefault
 import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.m2mTransform.processor.M2MTransformResult
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterCombined
+import net.akehurst.language.m2mTransform.processor.M2mCheckResult
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
@@ -618,6 +619,49 @@ object Agl {
         val tgtTransform = selectTransform(m2mDomain, transformName)
             ?: return transformNotFoundResult(issueHolder, transformName, targetDomainReference)
         return interpreter.transformSuspend(tgtTransform, targetDomainReference, ruleArguments, domains)
+    }
+
+    /**
+     * Check (QVT 'checkonly') that the objects of the domains are consistent with each other by the top relations of a transform:
+     * nothing is created or changed. See M2mTransformInterpreterCombined.check and 5_Documentation/dsl/m2m-transform.md.
+     *
+     * @param m2mDomain the parsed transforms, from [m2mTransformDomain]
+     * @param accessorMutators how to access the objects of each types domain, keyed by the types domain name
+     * @param domains the objects of each domain
+     * @param directions the domains to check against the others, null means all domains of the transform
+     * @param transformName the transform in [m2mDomain] to check, null means the first one
+     */
+    fun checkDomain(
+        m2mDomain: M2mTransformDomain,
+        accessorMutators: Map<SimpleName, ObjectGraphAccessorMutator>,
+        domains: Map<DomainReference, List<TypedObject>>,
+        directions: Set<DomainReference>? = null,
+        ruleArguments: Map<String, TypedObject> = emptyMap(),
+        transformName: PossiblyQualifiedName? = null,
+        traceListener: ExecutionTraceListener? = null
+    ): M2mCheckResult {
+        val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
+        val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
+        val ruleSet = selectTransform(m2mDomain, transformName)
+            ?: return M2mCheckResult(issueHolder.also { it.error(null, "Transform '${transformName?.value}' not found.") }, emptyList())
+        return interpreter.check(ruleSet, domains, directions ?: ruleSet.domainParameters.keys, ruleArguments)
+    }
+
+    /** like [checkDomain], where the object graphs have suspending accessors */
+    suspend fun checkDomainSuspend(
+        m2mDomain: M2mTransformDomain,
+        accessorMutators: Map<SimpleName, ObjectGraphAccessorMutator>,
+        domains: Map<DomainReference, List<TypedObject>>,
+        directions: Set<DomainReference>? = null,
+        ruleArguments: Map<String, TypedObject> = emptyMap(),
+        transformName: PossiblyQualifiedName? = null,
+        traceListener: ExecutionTraceListener? = null
+    ): M2mCheckResult {
+        val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
+        val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
+        val ruleSet = selectTransform(m2mDomain, transformName)
+            ?: return M2mCheckResult(issueHolder.also { it.error(null, "Transform '${transformName?.value}' not found.") }, emptyList())
+        return interpreter.checkSuspend(ruleSet, domains, directions ?: ruleSet.domainParameters.keys, ruleArguments)
     }
 
     /** the result when the transform text has errors (or gives no transform): its issues, nothing run */

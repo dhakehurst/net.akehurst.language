@@ -79,6 +79,42 @@ The transform text is parsed on every call. To run the same transform many times
 
 The first transform in the text is run. To run another one, pass its name: `transformName = "MyLabels".asPossiblyQualifiedName` (a simple or qualified name). If no transform has that name, the result has an error issue and no targets.
 
+## Checking relations
+
+The `top` rules of a transform can also be used to check (as QVT `checkonly`) that existing objects of every domain are
+consistent with each other, without creating or changing anything:
+
+```kotlin
+val m2mDomain = Agl.m2mTransformDomain(M2mTransformString(transform), typeDomains).asm!!
+val result = Agl.checkDomain(
+    m2mDomain,
+    accessorMutators = mapOf(shapes.name to ogS, drawing.name to ogD),
+    domains = mapOf(DomainReference("s") to circles, DomainReference("d") to discs),   // the objects of every domain
+    directions = null                                                                    // null: every domain in turn
+)
+result.holds       // every top rule holds in every direction checked
+result.ruleCheck   // for each top rule and direction: held, notHeld (each with a reason), notApplicable
+```
+
+* A relation holds in direction `d` if every binding of the other domains has a matching binding in the objects of `d`:
+  an object that matches the template of `d` (with the same values for shared variables and pivots) and for which every `where` call holds.
+* A binding whose `when` does not hold is not applicable (not a failure).
+* A `where` call of a relation is checked with the values given. A `where` call of a mapping is checked like a relation:
+  the arguments must match the mapping's source templates, its `when` and `where` must hold, and the object given for its target
+  must match its target expression (for a constructor expression, the type, each constructor argument and each property it sets;
+  else the value). If the target argument is a variable with no value, the objects given for that domain are tried.
+* The reason for a binding that does not hold: if the relation has pivots and an object of the checked domain has the same pivot values,
+  `partner found by pivot n = 'c' but property size differs: '3' vs '4'` (or the `where` that does not hold);
+  otherwise `no object in domain 'd' matches: <template>` or the `where` that does not hold.
+* `related R` / `mapped R` (and `related all` / `mapped all`) in a `when` are checked, never applied.
+* A `top mapping` is checked only towards its own target domain. A `top table` is checked in every direction:
+  each combination of the other domains' objects that a row has must have an object equal to the row's value in the checked domain
+  (a combination that no row has is not a binding). A `where` call of a table holds if a row has the values given.
+* `relate all` / `map all` hold if the collections have the same size and the elements are related according to the collection type
+  of the checked domain's argument: `List` and `OrderedSet` element by element (by index); `Set`, `Bag` and `Collection` one to one in any order.
+
+`Agl.checkDomainSuspend` does the same with the suspending functions of the accessors.
+
 ## Mapping and relation
 
 A `mapping` goes one way: it creates the target with `:=`.
