@@ -3620,6 +3620,461 @@ namespace net.akehurst.language.sysML
         }
     }
 
+    asm-transform SysMLStateMachine : Attributes, Connections, Calculations, States {
+        #override-default-transform
+        import-types KerML.Core.Classifiers
+        import-types KerML.Core.Features
+        import-types KerML.Core.Types
+        import-types KerML.Kernel.Associations
+        import-types KerML.Kernel.Behaviors
+        import-types KerML.Kernel.Classes
+        import-types KerML.Kernel.Connectors
+        import-types KerML.Kernel.DataTypes
+        import-types KerML.Kernel.Expressions
+        import-types KerML.Kernel.FeatureValues
+        import-types KerML.Kernel.Functions
+        import-types KerML.Kernel.Interactions
+        import-types KerML.Kernel.Metadata
+        import-types KerML.Kernel.Multiplicities
+        import-types KerML.Kernel.Packages
+        import-types KerML.Kernel.Structures
+        import-types KerML.Root.Annotations
+        import-types KerML.Root.Dependencies
+        import-types KerML.Root.Elements
+        import-types KerML.Root.Namespaces
+        import-types SysML.Systems.Actions
+        import-types SysML.Systems.Allocations
+        import-types SysML.Systems.AnalysisCases
+        import-types SysML.Systems.Attributes
+        import-types SysML.Systems.Calculations
+        import-types SysML.Systems.Cases
+        import-types SysML.Systems.Connections
+        import-types SysML.Systems.Constraints
+        import-types SysML.Systems.DefinitionAndUsage
+        import-types SysML.Systems.Enumerations
+        import-types SysML.Systems.Flows
+        import-types SysML.Systems.Interfaces
+        import-types SysML.Systems.Items
+        import-types SysML.Systems.Metadata
+        import-types SysML.Systems.Occurrences
+        import-types SysML.Systems.Parts
+        import-types SysML.Systems.Ports
+        import-types SysML.Systems.Requirements
+        import-types SysML.Systems.States
+        import-types SysML.Systems.UseCases
+        import-types SysML.Systems.VerificationCases
+        import-types SysML.Systems.Views
+
+        PackageMember: OwningMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (when { child[1].$alternative == 0 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { child[1].$alternative == 1 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        UsageElement: child[0] as Any
+        OccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        StructureUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        BehaviorUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        OccurrenceUsageElement: child[0] as Any
+        StructureUsageElement: child[0] as Any
+        BehaviorUsageElement: child[0] as Any
+        InterfaceOccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        InterfaceOccurrenceUsageElement: child[0] as Any
+        ActionBehaviorMember: child[0] as Any
+        AnnotatingElement: child[0] as Any
+        PackageBodyElement: Package(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        DefinitionElement: child[0] as Any
+        DefinitionBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        NonOccurrenceUsageElement: child[0] as Any
+        VariantUsageElement: child[0] as Any
+        InterfaceBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        InterfaceNonOccurrenceUsageElement: child[0] as Any
+        ActionBodyItem: (when { $alternative == 0 -> child[0] else -> Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> child[1].children.map({ x1 -> x1 }) else -> List() } + when { when { $alternative == 2 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> child[2].children.map({ x1 -> x1 }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        } }) as Any
+        NonBehaviorBodyItem: tuple {
+            ownedRelationship := when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 5 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() }
+        }
+        StateBodyItem: (when { $alternative == 0 -> child[0] else -> Type(_identity := $path) {
+            ownedRelationship := (when { when { $alternative == 1 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> child[2].children.map({ x1 -> x1 }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> child[1].children.map({ x1 -> x1 }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        } }) as Any
+        ExpressionBody: Expression(_identity := $path) {
+            ownedRelationship := (child[1].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+    }
+
+    asm-transform SysMLStructure : Attributes, Connections {
+        #override-default-transform
+        import-types KerML.Core.Classifiers
+        import-types KerML.Core.Features
+        import-types KerML.Core.Types
+        import-types KerML.Kernel.Associations
+        import-types KerML.Kernel.Behaviors
+        import-types KerML.Kernel.Classes
+        import-types KerML.Kernel.Connectors
+        import-types KerML.Kernel.DataTypes
+        import-types KerML.Kernel.Expressions
+        import-types KerML.Kernel.FeatureValues
+        import-types KerML.Kernel.Functions
+        import-types KerML.Kernel.Interactions
+        import-types KerML.Kernel.Metadata
+        import-types KerML.Kernel.Multiplicities
+        import-types KerML.Kernel.Packages
+        import-types KerML.Kernel.Structures
+        import-types KerML.Root.Annotations
+        import-types KerML.Root.Dependencies
+        import-types KerML.Root.Elements
+        import-types KerML.Root.Namespaces
+        import-types SysML.Systems.Actions
+        import-types SysML.Systems.Allocations
+        import-types SysML.Systems.AnalysisCases
+        import-types SysML.Systems.Attributes
+        import-types SysML.Systems.Calculations
+        import-types SysML.Systems.Cases
+        import-types SysML.Systems.Connections
+        import-types SysML.Systems.Constraints
+        import-types SysML.Systems.DefinitionAndUsage
+        import-types SysML.Systems.Enumerations
+        import-types SysML.Systems.Flows
+        import-types SysML.Systems.Interfaces
+        import-types SysML.Systems.Items
+        import-types SysML.Systems.Metadata
+        import-types SysML.Systems.Occurrences
+        import-types SysML.Systems.Parts
+        import-types SysML.Systems.Ports
+        import-types SysML.Systems.Requirements
+        import-types SysML.Systems.States
+        import-types SysML.Systems.UseCases
+        import-types SysML.Systems.VerificationCases
+        import-types SysML.Systems.Views
+
+        PackageMember: OwningMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (when { child[1].$alternative == 0 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { child[1].$alternative == 1 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        UsageElement: child[0] as Any
+        OccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        OccurrenceUsageElement: child[0] as Any
+        StructureUsageElement: child[0] as Any
+        InterfaceOccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        InterfaceOccurrenceUsageElement: child[0] as Any
+        AnnotatingElement: child[0] as Any
+        PackageBodyElement: Package(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        DefinitionElement: child[0] as Any
+        DefinitionBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        NonOccurrenceUsageElement: child[0] as Any
+        VariantUsageElement: child[0] as Any
+        InterfaceBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        InterfaceNonOccurrenceUsageElement: child[0] as Any
+    }
+
+    asm-transform SysMLActivity : Attributes, Connections, Calculations {
+        #override-default-transform
+        import-types KerML.Core.Classifiers
+        import-types KerML.Core.Features
+        import-types KerML.Core.Types
+        import-types KerML.Kernel.Associations
+        import-types KerML.Kernel.Behaviors
+        import-types KerML.Kernel.Classes
+        import-types KerML.Kernel.Connectors
+        import-types KerML.Kernel.DataTypes
+        import-types KerML.Kernel.Expressions
+        import-types KerML.Kernel.FeatureValues
+        import-types KerML.Kernel.Functions
+        import-types KerML.Kernel.Interactions
+        import-types KerML.Kernel.Metadata
+        import-types KerML.Kernel.Multiplicities
+        import-types KerML.Kernel.Packages
+        import-types KerML.Kernel.Structures
+        import-types KerML.Root.Annotations
+        import-types KerML.Root.Dependencies
+        import-types KerML.Root.Elements
+        import-types KerML.Root.Namespaces
+        import-types SysML.Systems.Actions
+        import-types SysML.Systems.Allocations
+        import-types SysML.Systems.AnalysisCases
+        import-types SysML.Systems.Attributes
+        import-types SysML.Systems.Calculations
+        import-types SysML.Systems.Cases
+        import-types SysML.Systems.Connections
+        import-types SysML.Systems.Constraints
+        import-types SysML.Systems.DefinitionAndUsage
+        import-types SysML.Systems.Enumerations
+        import-types SysML.Systems.Flows
+        import-types SysML.Systems.Interfaces
+        import-types SysML.Systems.Items
+        import-types SysML.Systems.Metadata
+        import-types SysML.Systems.Occurrences
+        import-types SysML.Systems.Parts
+        import-types SysML.Systems.Ports
+        import-types SysML.Systems.Requirements
+        import-types SysML.Systems.States
+        import-types SysML.Systems.UseCases
+        import-types SysML.Systems.VerificationCases
+        import-types SysML.Systems.Views
+
+        PackageMember: OwningMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (when { child[1].$alternative == 0 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { child[1].$alternative == 1 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        UsageElement: child[0] as Any
+        OccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        StructureUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        BehaviorUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        OccurrenceUsageElement: child[0] as Any
+        StructureUsageElement: child[0] as Any
+        BehaviorUsageElement: child[0] as Any
+        InterfaceOccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        InterfaceOccurrenceUsageElement: child[0] as Any
+        ActionBehaviorMember: child[0] as Any
+        AnnotatingElement: child[0] as Any
+        PackageBodyElement: Package(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        DefinitionElement: child[0] as Any
+        DefinitionBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        NonOccurrenceUsageElement: child[0] as Any
+        VariantUsageElement: child[0] as Any
+        InterfaceBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        InterfaceNonOccurrenceUsageElement: child[0] as Any
+        ActionBodyItem: (when { $alternative == 0 -> child[0] else -> Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> child[1].children.map({ x1 -> x1 }) else -> List() } + when { when { $alternative == 2 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> child[2].children.map({ x1 -> x1 }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        } }) as Any
+        NonBehaviorBodyItem: tuple {
+            ownedRelationship := when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 5 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() }
+        }
+        ExpressionBody: Expression(_identity := $path) {
+            ownedRelationship := (child[1].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+    }
+
+    asm-transform SysMLSequence : Attributes, Connections, Actions {
+        #override-default-transform
+        import-types KerML.Core.Classifiers
+        import-types KerML.Core.Features
+        import-types KerML.Core.Types
+        import-types KerML.Kernel.Associations
+        import-types KerML.Kernel.Behaviors
+        import-types KerML.Kernel.Classes
+        import-types KerML.Kernel.Connectors
+        import-types KerML.Kernel.DataTypes
+        import-types KerML.Kernel.Expressions
+        import-types KerML.Kernel.FeatureValues
+        import-types KerML.Kernel.Functions
+        import-types KerML.Kernel.Interactions
+        import-types KerML.Kernel.Metadata
+        import-types KerML.Kernel.Multiplicities
+        import-types KerML.Kernel.Packages
+        import-types KerML.Kernel.Structures
+        import-types KerML.Root.Annotations
+        import-types KerML.Root.Dependencies
+        import-types KerML.Root.Elements
+        import-types KerML.Root.Namespaces
+        import-types SysML.Systems.Actions
+        import-types SysML.Systems.Allocations
+        import-types SysML.Systems.AnalysisCases
+        import-types SysML.Systems.Attributes
+        import-types SysML.Systems.Calculations
+        import-types SysML.Systems.Cases
+        import-types SysML.Systems.Connections
+        import-types SysML.Systems.Constraints
+        import-types SysML.Systems.DefinitionAndUsage
+        import-types SysML.Systems.Enumerations
+        import-types SysML.Systems.Flows
+        import-types SysML.Systems.Interfaces
+        import-types SysML.Systems.Items
+        import-types SysML.Systems.Metadata
+        import-types SysML.Systems.Occurrences
+        import-types SysML.Systems.Parts
+        import-types SysML.Systems.Ports
+        import-types SysML.Systems.Requirements
+        import-types SysML.Systems.States
+        import-types SysML.Systems.UseCases
+        import-types SysML.Systems.VerificationCases
+        import-types SysML.Systems.Views
+
+        PackageMember: OwningMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (when { child[1].$alternative == 0 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { child[1].$alternative == 1 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        UsageElement: child[0] as Any
+        OccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        StructureUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        BehaviorUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        OccurrenceUsageElement: child[0] as Any
+        StructureUsageElement: child[0] as Any
+        BehaviorUsageElement: child[0] as Any
+        InterfaceOccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        InterfaceOccurrenceUsageElement: child[0] as Any
+        ActionBehaviorMember: child[0] as Any
+        AnnotatingElement: child[0] as Any
+        PackageBodyElement: Package(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        DefinitionElement: child[0] as Any
+        DefinitionBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        NonOccurrenceUsageElement: child[0] as Any
+        VariantUsageElement: child[0] as Any
+        InterfaceBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        InterfaceNonOccurrenceUsageElement: child[0] as Any
+        ActionBodyItem: (when { $alternative == 0 -> child[0] else -> Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> child[1].children.map({ x1 -> x1 }) else -> List() } + when { when { $alternative == 2 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> child[2].children.map({ x1 -> x1 }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        } }) as Any
+        NonBehaviorBodyItem: tuple {
+            ownedRelationship := when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 5 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() }
+        }
+    }
+
+    asm-transform SysMLRequirements : Attributes, Ports, Requirements {
+        #override-default-transform
+        import-types KerML.Core.Classifiers
+        import-types KerML.Core.Features
+        import-types KerML.Core.Types
+        import-types KerML.Kernel.Associations
+        import-types KerML.Kernel.Behaviors
+        import-types KerML.Kernel.Classes
+        import-types KerML.Kernel.Connectors
+        import-types KerML.Kernel.DataTypes
+        import-types KerML.Kernel.Expressions
+        import-types KerML.Kernel.FeatureValues
+        import-types KerML.Kernel.Functions
+        import-types KerML.Kernel.Interactions
+        import-types KerML.Kernel.Metadata
+        import-types KerML.Kernel.Multiplicities
+        import-types KerML.Kernel.Packages
+        import-types KerML.Kernel.Structures
+        import-types KerML.Root.Annotations
+        import-types KerML.Root.Dependencies
+        import-types KerML.Root.Elements
+        import-types KerML.Root.Namespaces
+        import-types SysML.Systems.Actions
+        import-types SysML.Systems.Allocations
+        import-types SysML.Systems.AnalysisCases
+        import-types SysML.Systems.Attributes
+        import-types SysML.Systems.Calculations
+        import-types SysML.Systems.Cases
+        import-types SysML.Systems.Connections
+        import-types SysML.Systems.Constraints
+        import-types SysML.Systems.DefinitionAndUsage
+        import-types SysML.Systems.Enumerations
+        import-types SysML.Systems.Flows
+        import-types SysML.Systems.Interfaces
+        import-types SysML.Systems.Items
+        import-types SysML.Systems.Metadata
+        import-types SysML.Systems.Occurrences
+        import-types SysML.Systems.Parts
+        import-types SysML.Systems.Ports
+        import-types SysML.Systems.Requirements
+        import-types SysML.Systems.States
+        import-types SysML.Systems.UseCases
+        import-types SysML.Systems.VerificationCases
+        import-types SysML.Systems.Views
+
+        PackageMember: OwningMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (when { child[1].$alternative == 0 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { child[1].$alternative == 1 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        UsageElement: child[0] as Any
+        OccurrenceUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        StructureUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        BehaviorUsageMember: FeatureMembership(_identity := $path) {
+            visibility := (child[0].visibility).toEnum<KerML.Root.Namespaces.VisibilityKind>()
+            ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }
+        OccurrenceUsageElement: child[0] as Any
+        StructureUsageElement: child[0] as Any
+        BehaviorUsageElement: child[0] as Any
+        ActionBehaviorMember: child[0] as Any
+        AnnotatingElement: child[0] as Any
+        PackageBodyElement: Package(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        DefinitionElement: child[0] as Any
+        DefinitionBodyItem: Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 3 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+        NonOccurrenceUsageElement: child[0] as Any
+        VariantUsageElement: child[0] as Any
+        ActionBodyItem: (when { $alternative == 0 -> child[0] else -> Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> child[1].children.map({ x1 -> x1 }) else -> List() } + when { when { $alternative == 2 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> child[2].children.map({ x1 -> x1 }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        } }) as Any
+        NonBehaviorBodyItem: tuple {
+            ownedRelationship := when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 5 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() }
+        }
+        RequirementBodyItem: (when { $alternative == 0 -> child[0] else -> Type(_identity := $path) {
+            ownedRelationship := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 4 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 5 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        } }) as Any
+        ExpressionBody: Expression(_identity := $path) {
+            ownedRelationship := (child[1].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+        }
+    }
+
     asm-transform SysMLv2_1 : Attributes, Connections, States, Cases, Views, Metadata {
         #override-default-transform
         import-types KerML.Core.Classifiers
