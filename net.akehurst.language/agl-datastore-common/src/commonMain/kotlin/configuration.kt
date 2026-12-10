@@ -359,7 +359,9 @@ class DatastoreCompositionDefault(
      *   (A parameter is nullable if the target type's constructor whose parameters are the constructor ends has it nullable.
      *   For a nullable parameter the constructor is called with null.), or
      * - it has no errors, and an association end (an end whose type is a DataType) gives nothing, so nothing can be linked;
-     *   an error issue naming the connection, the end and its expression is then added to the item.
+     *   an error issue naming the connection, the end and its expression is then added to the item, or
+     * - it has no errors, and an end fails to evaluate (throws); an error issue naming the connection, the end, its expression
+     *   and the failure's message is then added to the item, and the read goes on.
      * Such an item is never given to the next part as an input of the target type; read() sends it to the composition's output.
      */
     private suspend fun adapt(
@@ -381,20 +383,23 @@ class DatastoreCompositionDefault(
                 val evc = EvaluationContext.ofSelf(item.data)
                 val hasErrors = item.issues.errors.isNotEmpty()
                 // evaluate every end before creating anything, so nothing is created or linked for an item that is passed on
-                suspend fun evaluate(end: DatastoreConnectionEnd): TypedObject? = when {
-                    hasErrors -> try {
-                        interpreter.evaluateStrSuspend(evc, end.expression).takeUnless { it.isNothing }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (t: Throwable) {
-                        null
+                // the error to add to an item without errors whose end fails to evaluate
+                var failure: String? = null
+                // the end's value; null if the item is to be passed on (an item with errors: also when it gives nothing)
+                suspend fun evaluate(end: DatastoreConnectionEnd): TypedObject? = try {
+                    interpreter.evaluateStrSuspend(evc, end.expression).takeUnless { hasErrors && it.isNothing }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    if (hasErrors.not()) {
+                        failure = "Connection '${connection.identity}': end '${end.name}' (${end.expression}) cannot be evaluated for this item: " +
+                            (t.message ?: t::class.simpleName ?: "failed")
                     }
-
-                    else -> interpreter.evaluateStrSuspend(evc, end.expression)
+                    null
                 }
 
                 val ctorArgs = ctorEnds.associate { end ->
-                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(null)
+                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure)
                     if (value.isNothing && end.name !in nullableParams) {
                         return@adapter Adapted.NotAdapted(
                             "Connection '${connection.identity}': end '${end.name}' (${end.expression}) gives nothing for this item, " +
@@ -404,7 +409,7 @@ class DatastoreCompositionDefault(
                     Pair(end.name, value)
                 }
                 val endObjs = assocEnds.map { end ->
-                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(null)
+                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure)
                     if (value.isNothing) {
                         return@adapter Adapted.NotAdapted(
                             "Connection '${connection.identity}': end '${end.name}' (${end.expression}) gives nothing for this item, " +

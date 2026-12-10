@@ -18,6 +18,7 @@
 package net.akehurst.language.asm.api
 
 import net.akehurst.kotlinx.utils.Indent
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.Formatable
 import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.QualifiedName
@@ -78,10 +79,20 @@ interface AsmPrimitive : AsmValue {
     val value: Any
 }
 
-interface AsmReference {
+/**
+ * A reference in an ASM: the key is the parts of the name, the resolved object is the structure referred to.
+ * It is a kotlinx [ResolvableReference], so it equals any other kotlinx Reference with the same key.
+ */
+// TODO #76 replace AsmReference with a kotlinx reference stored directly as the property value
+interface AsmReference : ResolvableReference<List<String>, AsmStructure> {
     /** the parts of the reference name, e.g. ["A","B"] for a reference written 'A.B' or as the list ["A","B"] */
-    val reference: List<String>
-    val value: AsmStructure?
+    override val reference: List<String>
+
+    /** the structure referred to, null until resolved */
+    override var resolved: AsmStructure?
+
+    /** the same as [resolved] */
+    val value: AsmStructure? get() = resolved
 
     /** the reference as it was written in the sentence (a String or a List<String>), before it was converted to a reference */
     val written: Any

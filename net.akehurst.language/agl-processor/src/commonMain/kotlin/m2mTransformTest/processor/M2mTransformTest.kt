@@ -22,6 +22,12 @@ import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
 import net.akehurst.language.agl.format.builder.formatDomain
 import net.akehurst.language.agl.processor.contextFromLanguageObject
 import net.akehurst.language.api.processor.CompletionProvider
+import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
+import net.akehurst.language.m2mTransform.api.M2MTransformRelation
+import net.akehurst.language.api.processor.Spine
+import net.akehurst.language.api.processor.CompletionProviderOptions
+import net.akehurst.language.api.processor.CompletionItemKind
+import net.akehurst.language.api.processor.CompletionItem
 import net.akehurst.language.api.processor.LanguageIdentity
 import net.akehurst.language.api.processor.LanguageObjectAbstract
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
@@ -68,8 +74,12 @@ namespace $NAMESPACE_NAME
   grammar $NAME : Expressions {
     override definition = transformTest ;
     transformTest = 'transform-test' IDENTIFIER 'for' possiblyQualifiedName '{' testCase* '}' ;
-    testCase = 'test-case' IDENTIFIER '{' testDomain{2+} '}' ;
+    testCase = 'test-case' IDENTIFIER '{' testDomain+ expectation* '}' ;
     testDomain = 'domain' domainReference ':=' expression ;
+    expectation = expectHolds | expectTarget ;
+    expectHolds = 'expect' 'not'? 'holds' IDENTIFIER? direction? ;
+    direction = 'direction' domainReference ;
+    expectTarget = 'expect' 'target' domainReference ':=' expression ;
     leaf domainReference = IDENTIFIER ;
   }
     """.trimIndent()
@@ -130,11 +140,25 @@ namespace $NAMESPACE_NAME
                     }
                     concatenation("testCase") {
                         lit("test-case"); ref("IDENTIFIER"); lit("{")
-                        lst(2, -1) { ref("testDomain") }
+                        lst(1, -1) { ref("testDomain") }
+                        lst(0, -1) { ref("expectation") }
                         lit("}")
                     }
                     concatenation("testDomain") {
                         lit("domain"); ref("domainReference"); lit(":="); ref("expression")
+                    }
+                    choice("expectation") {
+                        ref("expectHolds")
+                        ref("expectTarget")
+                    }
+                    concatenation("expectHolds") {
+                        lit("expect"); opt { lit("not") }; lit("holds"); opt { ref("IDENTIFIER") }; opt { ref("direction") }
+                    }
+                    concatenation("direction") {
+                        lit("direction"); ref("domainReference")
+                    }
+                    concatenation("expectTarget") {
+                        lit("expect"); lit("target"); ref("domainReference"); lit(":="); ref("expression")
                     }
                     concatenation("domainReference", isLeaf = true) { ref("IDENTIFIER") }
                 }
@@ -204,4 +228,49 @@ namespace $NAMESPACE_NAME
     override fun toString(): String = "${NAMESPACE_NAME}.${NAME}"
 }
 
-class M2mTransformTestCompletionProvider : CompletionProviderAbstract<M2mTransformTestDomain, SentenceContext>()
+/**
+ * the default items, and where a name is expected the names of the transform under test (from the sentence context,
+ * see [contextFromM2mTransformDomain]): its top relations after 'expect holds' / 'expect not holds', its domains for 'domain',
+ * 'direction' and 'expect target'. The transform under test is that of the last transform-test before the position;
+ * if it is not known, the names of every transform in the context are offered.
+ */
+class M2mTransformTestCompletionProvider : CompletionProviderAbstract<M2mTransformTestDomain, SentenceContext>() {
+
+    override fun provide(nextExpected: Set<Spine>, options: CompletionProviderOptions<SentenceContext>): List<CompletionItem> {
+        val context = options.sentenceContext
+        val items = nextExpected.flatMap { spine ->
+            val transforms = { transformsForCompletion(context, options.sentenceAsm) }
+            when {
+                null != context && expectsRelationName(spine) -> {
+                    val names = transforms().flatMap { rs -> rs.allRule.values.filter { it.isTop && it is M2MTransformRelation }.map { it.name.value } }.distinct()
+                    names.map { CompletionItem(CompletionItemKind.REFERRED, "relation", it) }.ifEmpty { provideDefaultForSpine(spine, options) }
+                }
+
+                null != context && expectsDomainReference(spine) -> {
+                    val names = transforms().flatMap { rs -> rs.domainParameters.entries.map { (dr, dn) -> Pair(dr.value, dn.value) } }.distinct()
+                    names.map { (dr, dn) -> CompletionItem(CompletionItemKind.REFERRED, "domain", dr).also { it.description = dn } }.ifEmpty { provideDefaultForSpine(spine, options) }
+                }
+
+                else -> provideDefaultForSpine(spine, options)
+            }
+        }
+        return defaultSortAndFilter(items)
+    }
+
+    /** the relation name after 'holds': child 3 of 'expectHolds = 'expect' 'not'? 'holds' IDENTIFIER? direction?' */
+    private fun expectsRelationName(spine: Spine): Boolean =
+        spine.elements.firstOrNull()?.let { it.rule.name.value == "expectHolds" && it.nextChildNumber == 3 } ?: false
+
+    private fun expectsDomainReference(spine: Spine): Boolean =
+        spine.expectedNextLeafNonTerminalOrTerminal.any { it.owningRule.name.value == "domainReference" }
+
+    private fun transformsForCompletion(context: SentenceContext?, sentenceAsm: Any?): List<M2mTransformRuleSet> {
+        if (null == context) return emptyList()
+        val test = (sentenceAsm as? M2mTransformTestDomain)?.allTransformTest?.lastOrNull()
+        val one = test?.let { it.transform.resolved ?: findTransformUnderTest(context, it) }
+        return when (one) {
+            null -> context.findItemsConformingTo { it == M2mTransformTest.transformRuleSetItemTypeName }.mapNotNull { it.item as? M2mTransformRuleSet }.distinct()
+            else -> listOf(one)
+        }
+    }
+}
