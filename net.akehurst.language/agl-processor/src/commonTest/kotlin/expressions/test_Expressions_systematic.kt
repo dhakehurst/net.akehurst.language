@@ -444,6 +444,15 @@ class test_Expressions_systematic {
     }
 
     @Test
+    fun lambda__type_not_strict() {
+        val listOfString = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
+        assertEquals(listOfString, typeOf("aList.map({ x -> x.prop1 })"))
+        assertEquals(listOfString, typeOf("aList.map({ it.prop1 })"))
+        // a body that cannot be typed is not known: Any
+        assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)), typeOf("aList.map({ x -> x.unknown })"))
+    }
+
+    @Test
     fun implicit_it__free_variables() {
         with(net.akehurst.language.expressions.asm.ExpressionExt) {
             assertEquals(emptyList(), parse("aList.map({ it.prop1 })").freeVariables.filter { it == "it" })
