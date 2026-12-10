@@ -134,4 +134,11 @@ class test_AsmTransformSemanticAnalyser_valueTypes {
         assertEquals(1, w.size, w.toString())
         assertTrue(w[0].contains("'others'") && w[0].contains("OrderedSet<std.Any>"), w.toString())
     }
+
+    @Test
+    fun lambda_result_typed__no_warning() {
+        // the result of 'map' is typed from its lambda (before: List<Any>, a warning)
+        assertEquals(emptyList(), warnings("(children as List<Item>).map({ it }).toOrderedSet()", GOOD_ITEM))
+        assertEquals(emptyList(), warnings("(children as List<Item>).map({ i -> i }).toOrderedSet()", GOOD_ITEM))
+    }
 }

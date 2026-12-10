@@ -18,6 +18,8 @@
 package net.akehurst.language.asm.simple
 
 import net.akehurst.kotlinx.utils.Indent
+import net.akehurst.kotlinx.utils.referenceEquals
+import net.akehurst.kotlinx.utils.referenceHashCode
 import net.akehurst.language.asm.api.*
 import net.akehurst.language.asm.simple.AnyExt.asString
 import net.akehurst.language.asm.simple.AnyExt.equalToDeep
@@ -307,9 +309,18 @@ object AnyExt {
 
 class AsmReferenceSimple(
     override val reference: List<String>,
-    override var value: AsmStructure?,
+    value: AsmStructure?,
     override val written: Any = reference
 ) : AsmValueAbstract(), AsmReference {
+
+    override var resolved: AsmStructure? = value
+
+    /** the same as [resolved]; settable, because the ASM komposite definition (AglAsm) declares 'value' as a var */
+    override var value: AsmStructure?
+        get() = resolved
+        set(v) {
+            resolved = v
+        }
 
     /** a reference written as one string, the whole string is one name (it is not split on '.', issue #63), a qualified name is a List<String> */
     constructor(reference: String, value: AsmStructure?) : this(listOf(reference), value, reference)
@@ -321,7 +332,7 @@ class AsmReferenceSimple(
         }
 
     override fun resolveAs(value: AsmStructure?) {
-        this.value = value
+        this.resolved = value
     }
 
     override fun asString(indent: Indent): String = when (value) {
@@ -335,12 +346,9 @@ class AsmReferenceSimple(
         else -> other.reference == this.reference
     }
 
-    override fun hashCode(): Int = reference.hashCode()
-    override fun equals(other: Any?): Boolean = when {
-        other !is AsmReference -> false
-        other.reference != this.reference -> false
-        else -> true
-    }
+    /** by key, as kotlinx requires: equal to any kotlinx Reference with the same key */
+    override fun hashCode(): Int = referenceHashCode()
+    override fun equals(other: Any?): Boolean = referenceEquals(other)
 
     override fun toString(): String = when (value) {
         null -> "<unresolved> &$referenceString"

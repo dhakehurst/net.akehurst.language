@@ -153,7 +153,7 @@ open class FilesystemDatastore(
 
     /**
      * identifies a directory, so that the walk does not enter it twice.
-     * TODO: symlink loops are not caught. absolutePath is not canonical (on JVM it is File.absolutePath),
+     * TODO #79 symlink loops are not caught. absolutePath is not canonical (on JVM it is File.absolutePath),
      *  and listContent() follows symlinks, so a link back to an ancestor gives a new path at each level
      *  (a/link/link/...) and the walk does not end. Fixing it needs a canonical id on DirectoryHandle
      *  in kotlinx-filesystem (e.g. the real path), used here as the key.
@@ -272,7 +272,11 @@ open class FilesystemDatastore(
         }
     }
 
-    /** writes the staged contents; a new file is created first, with any missing directories (an existing file at its path is overwritten) */
+    /**
+     * writes the staged contents; a new file is created first, with any missing directories (an existing file at its path is overwritten).
+     * Not all-or-nothing: if a write fails, the files written before it stay changed.
+     */
+    // TODO #78 all-or-nothing commit (temporary files + rename), needs rename and delete in kotlinx-filesystem
     override suspend fun onCommit() {
         try {
             _staged.values.forEach { (file, content) ->

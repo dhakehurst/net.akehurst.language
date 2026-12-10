@@ -1114,13 +1114,14 @@ class MethodParameterBuilder(
         _returnTypeArgs.add(ti.asTypeArgument)
     }
 
-    fun parameter(name: String, typeName: String, nullable: Boolean = false, typeArguments: TypeArgumentBuilder.() -> Unit = {}) {
+    /** [defaultValue] not null makes the parameter optional (the argument may be left out) */
+    fun parameter(name: String, typeName: String, nullable: Boolean = false, defaultValue: String? = null, typeArguments: TypeArgumentBuilder.() -> Unit = {}) {
         val tab = TypeArgumentBuilder(_type, _namespace)
         tab.typeArguments()
         val targs = tab.build()
         //val ty = _namespace.createTypeInstance(_type.qualifiedName, typeName.asPossiblyQualifiedName, targs, nullable)
         val ti = typeName.asTypeParameterReferenceOrNewTypeInstance(_namespace, _type, targs, nullable)
-        _paramList.add(ParameterDefinitionSimple(TmParameterName(name), ti, null))
+        _paramList.add(ParameterDefinitionSimple(TmParameterName(name), ti, defaultValue))
     }
 
     fun description(value: String) {

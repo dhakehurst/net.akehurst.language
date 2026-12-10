@@ -414,6 +414,51 @@ class test_Expressions_systematic {
         assertValue("a1b1", "aList.foldRight('', { x, acc -> x.prop1 + acc })")
     }
 
+    // EP50 (David 2026-12-09): '{ e }' given to a method is a lambda with the implicit parameter 'it'
+    @Test
+    fun implicit_it__parse_and_asString() {
+        val e = parse("aList.map({ it.prop1 })") as NavigationExpression
+        val arg = (e.parts[0] as MethodCall).arguments[0]
+        assertTrue(arg is LambdaExpression && arg.variables.isEmpty(), arg.toString())
+        assertEquals("aList.map({ it.prop1 })", e.asString(Indent(), emptyList()))
+        // a block with assignments stays a block
+        val b = parse("aList.map({ v := 1 v })") as NavigationExpression
+        assertTrue((b.parts[0] as MethodCall).arguments[0] is StatementBlockExpression)
+    }
+
+    @Test
+    fun implicit_it__eval() = runTest {
+        assertValue(listOf("a1", "b1"), "aList.map({ it.prop1 })")
+        assertValue(1L, "aList.filter({ it is B }).size")
+        assertValue(listOf("a1", "b1"), "aList.map({ it }).map({ it.prop1 })")
+    }
+
+    @Test
+    fun implicit_it__type() {
+        // lambdas are typed by the strict resolver
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        val actual = ExpressionTypeResolver(tm, ns, issues, strict = true).typeOfExpressionStr("aList.map({ it.prop1 })", selfType)
+        assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)), actual)
+        assertEquals(emptyList(), issues.errors.map { it.message })
+    }
+
+    @Test
+    fun lambda__type_not_strict() {
+        val listOfString = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
+        assertEquals(listOfString, typeOf("aList.map({ x -> x.prop1 })"))
+        assertEquals(listOfString, typeOf("aList.map({ it.prop1 })"))
+        // a body that cannot be typed is not known: Any
+        assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)), typeOf("aList.map({ x -> x.unknown })"))
+    }
+
+    @Test
+    fun implicit_it__free_variables() {
+        with(net.akehurst.language.expressions.asm.ExpressionExt) {
+            assertEquals(emptyList(), parse("aList.map({ it.prop1 })").freeVariables.filter { it == "it" })
+        }
+    }
+
     @Test
     fun eval_tuple() = runTest {
         assertValue(1L, "(tuple { a := 1 b := 'x' }).a")
