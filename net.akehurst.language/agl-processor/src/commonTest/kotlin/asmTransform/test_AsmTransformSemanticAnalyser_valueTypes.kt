@@ -141,4 +141,12 @@ class test_AsmTransformSemanticAnalyser_valueTypes {
         assertEquals(emptyList(), warnings("(children as List<Item>).map({ it }).toOrderedSet()", GOOD_ITEM))
         assertEquals(emptyList(), warnings("(children as List<Item>).map({ i -> i }).toOrderedSet()", GOOD_ITEM))
     }
+
+    @Test
+    fun reference_given_to_string__warning() {
+        // '.&item' on a single ref property is a Reference<Item>
+        val w = warnings("children.toOrderedSet()", "$GOOD_ITEM  name := (child[3] as Part).&item")
+        assertEquals(1, w.size, w.toString())
+        assertTrue(w[0].contains("'name'") && w[0].contains("Reference<test.model.Item"), w.toString())
+    }
 }
