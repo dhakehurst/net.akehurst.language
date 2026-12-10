@@ -459,6 +459,29 @@ class test_Expressions_systematic {
         }
     }
 
+    // keywords as names (David 2026-12-10): the left corner parser with on-demand scanning chooses the meaning from the context
+    @Test
+    fun keywords_as_names() {
+        val keywords = listOf("and", "as", "else", "fun", "is", "not", "or", "tuple", "when", "with", "xor", "true", "false")
+        for (kw in keywords) {
+            assertTrue(parse("a.$kw.b") is NavigationExpression, "a.$kw.b")
+            assertTrue(parse("T() { $kw := 1 }") is CreateObjectExpression, "T() { $kw := 1 }")
+            assertTrue(parse("{ $kw -> $kw }") is LambdaExpression, "{ $kw -> $kw }")
+        }
+        for (kw in keywords - listOf("true", "false")) {
+            assertTrue(parse("$kw.a") is NavigationExpression, "$kw.a")
+        }
+        // the keyword meanings stay
+        assertTrue(parse("true") is LiteralExpression)
+        assertTrue(parse("\$self.true") is NavigationExpression)
+        assertTrue(parse("as as B") is CastExpression)
+        assertTrue(parse("is is B") is TypeTestExpression)
+        assertTrue(parse("a and and") is InfixExpression)
+        assertTrue(parse("not a") is PrefixExpression)
+        assertTrue(parse("when { a -> b else -> c }") is WhenExpression)
+        assertTrue(parse("tuple { a := 1 }") is CreateTupleExpression)
+    }
+
     @Test
     fun eval_tuple() = runTest {
         assertValue(1L, "(tuple { a := 1 b := 'x' }).a")

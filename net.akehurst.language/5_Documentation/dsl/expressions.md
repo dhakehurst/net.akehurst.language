@@ -104,6 +104,8 @@ A property that is not set reads as `$nothing` if it is nullable, and as an empt
 Special names: `$self` (current object), `$nothing`, `.$type` (of every value); in [asm-transform](asm-transform.md) also `child`, `children`,
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
 
+Keywords (`and as else fun is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
+
 ## Reflection
 
 `e.$type` is the runtime type of the value of `e`: the type of the object itself, not the type it is declared or cast as
