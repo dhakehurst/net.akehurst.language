@@ -234,6 +234,8 @@ open class ObjectGraphAccessorMutatorByReflection(
 
     override fun typeFor(obj: Any?, ifNotFound: TypeInstance): TypeInstance = when (obj) {
         null -> StdLibDefault.NothingType
+        // a value that is already typed, e.g. the key or value of a Pair made by the interpreter (created collections keep TypedObjects, E8)
+        is TypedObject -> obj.type
         else -> when (val r = chain.first { it.typeOf(obj, ifNotFound) }) {
             is Mapped.Handled -> r.value
             Mapped.NotMine -> ifNotFound
