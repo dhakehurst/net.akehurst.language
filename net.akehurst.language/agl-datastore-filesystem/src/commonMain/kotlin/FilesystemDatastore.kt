@@ -272,7 +272,11 @@ open class FilesystemDatastore(
         }
     }
 
-    /** writes the staged contents; a new file is created first, with any missing directories (an existing file at its path is overwritten) */
+    /**
+     * writes the staged contents; a new file is created first, with any missing directories (an existing file at its path is overwritten).
+     * Not all-or-nothing: if a write fails, the files written before it stay changed.
+     */
+    // TODO #78 all-or-nothing commit (temporary files + rename), needs rename and delete in kotlinx-filesystem
     override suspend fun onCommit() {
         try {
             _staged.values.forEach { (file, content) ->
