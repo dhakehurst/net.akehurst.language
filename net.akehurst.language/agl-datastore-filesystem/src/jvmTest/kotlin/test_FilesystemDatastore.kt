@@ -404,4 +404,74 @@ class test_FilesystemDatastore {
         assertEquals(listOf("sub/b.txt", "sub/deeper", "sub/deeper/c.txt").toSet(), actual.subList(i + 1, i + 4).toSet())
         assertTrue(actual.indexOf("sub/deeper") < actual.indexOf("sub/deeper/c.txt"))
     }
+
+    /** the names of the commit's temporary and backup files left in 'dir' */
+    private fun commitLeftovers(dir: java.nio.file.Path) = dir.toFile().list()!!.filter { it.contains(".agl-tmp-") || it.contains(".agl-backup-") }
+
+    @Test
+    fun commit_writes_all_files_and_leaves_no_temporary_files() = runTest {
+        tempDir.resolve("a.txt").toFile().writeText("old a")
+        tempDir.resolve("b.txt").toFile().writeText("old b")
+        val dscfg = datastoreConfiguration(FilesystemProvider.IDENTITY) {
+            argument(FilesystemProvider.CONFIG_FS_ROOT, tempDir.absolutePathString())
+        }
+        val sut = FilesystemProvider().provide(DatastoreIdentity("test"), dscfg)
+        val og = sut.accessorMutator()
+        sut.open()
+        val a = readFile(sut, "a.txt")
+        val b = readFile(sut, "b.txt")
+        sut.beginTransaction()
+        a.data.getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new a", StdLibDefault.String))
+        b.data.getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new b", StdLibDefault.String))
+        newFile(sut, "out/c.txt").getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new c", StdLibDefault.String))
+        sut.prepare()
+        sut.commit()
+
+        assertEquals("new a", tempDir.resolve("a.txt").toFile().readText())
+        assertEquals("new b", tempDir.resolve("b.txt").toFile().readText())
+        assertEquals("new c", tempDir.resolve("out/c.txt").toFile().readText())
+        assertEquals(emptyList(), commitLeftovers(tempDir))
+        assertEquals(emptyList(), commitLeftovers(tempDir.resolve("out")))
+    }
+
+    @Test
+    fun commit_that_fails_changes_no_file() = runTest {
+        tempDir.resolve("a.txt").toFile().writeText("old a")
+        tempDir.resolve("b.txt").toFile().writeText("old b")
+        val dscfg = datastoreConfiguration(FilesystemProvider.IDENTITY) {
+            argument(FilesystemProvider.CONFIG_FS_ROOT, tempDir.absolutePathString())
+        }
+        val sut = FilesystemProvider().provide(DatastoreIdentity("test"), dscfg)
+        val og = sut.accessorMutator()
+        sut.open()
+        val a = readFile(sut, "a.txt")
+        val b = readFile(sut, "b.txt")
+        sut.beginTransaction()
+        // staged in this order: a new file in a new directory, a.txt, b.txt
+        newFile(sut, "out/c.txt").getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new c", StdLibDefault.String))
+        a.data.getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new a", StdLibDefault.String))
+        b.data.getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new b", StdLibDefault.String))
+        sut.prepare()
+        // b.txt is replaced by a directory after prepare, so the commit fails at b.txt, after c.txt and a.txt were put in place
+        tempDir.resolve("b.txt").toFile().delete()
+        tempDir.resolve("b.txt").toFile().mkdir()
+
+        val e = assertFailsWith<IllegalStateException> { sut.commit() }
+        assertTrue(e.message!!.contains("it is a directory"), e.message)
+
+        assertEquals("old a", tempDir.resolve("a.txt").toFile().readText())
+        assertTrue(tempDir.resolve("b.txt").toFile().isDirectory)
+        assertFalse(tempDir.resolve("out").toFile().exists())
+        assertEquals(emptyList(), commitLeftovers(tempDir))
+    }
+
+    @Test
+    fun read_does_not_loop_on_a_symbolic_link_to_an_ancestor() = runTest {
+        createTree()
+        Files.createSymbolicLink(tempDir.resolve("sub/loop"), tempDir)
+        val actual = readRelative("**")
+        // the link is listed, but the directory it leads to was already entered, so it is not entered again
+        assertEquals(setOf("a.txt", "sub", "sub/b.txt", "sub/loop"), actual.toSet())
+        assertEquals(actual.size, actual.toSet().size)
+    }
 }
