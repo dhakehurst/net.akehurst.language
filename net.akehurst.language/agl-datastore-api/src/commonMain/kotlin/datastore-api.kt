@@ -280,7 +280,7 @@ class PartialCommitException(
     val committed: List<DatastoreIdentity>,
     val notCommitted: List<DatastoreIdentity>,
     cause: Throwable
-) : RuntimeException(
+) : IllegalStateException(
     "Commit failed part way: committed [${committed.joinToString { it.value }}], not committed (rolled back) [${notCommitted.joinToString { it.value }}]: ${cause.message}",
     cause
 )

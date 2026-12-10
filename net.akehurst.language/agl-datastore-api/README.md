@@ -119,7 +119,7 @@ Status: **done** = implemented on `2.4.0-inwork`; **todo** = agreed, not yet imp
 | Id | Requirement | Status |
 |----|-------------|--------|
 | E1 | Failures follow the agl error handling principles, [`2_architecture/error-handling.md`](../2_architecture/error-handling.md): a bug or illegal state throws a standard exception; an expected problem with an item is an issue on that item (`DataItem.issues`). | done |
-| E2 | A composition commit that fails after some parts had committed (C10) throws `PartialCommitException`, the datastore API's only special exception (it passes EH4). It extends `IllegalStateException`, and names the committed and the rolled back datastores. | todo (extends `RuntimeException`) |
+| E2 | A composition commit that fails after some parts had committed (C10) throws `PartialCommitException`, the datastore API's only special exception (it passes EH4). It extends `IllegalStateException`, and names the committed and the rolled back datastores. | done |
 | E3 | `provide` on a platform the provider does not support (P13) throws a standard `UnsupportedOperationException` whose message names the provider, the platform and the supported platforms. | todo (throws the subclass `DatastorePlatformNotSupportedException`) |
 
 ### Example uses
