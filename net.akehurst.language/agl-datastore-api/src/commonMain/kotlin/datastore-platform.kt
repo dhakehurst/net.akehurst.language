@@ -53,12 +53,13 @@ enum class DatastoreLocation {
 }
 
 /**
- * Thrown by DatastoreProvider.provide (and DatastoreProviderRegistry.provide) when the provider is not supported on the current platform.
+ * The exception thrown by DatastoreProvider.provide (and DatastoreProviderRegistry.provide) when the provider is not supported on the current platform (E3).
+ * A standard UnsupportedOperationException; its message names the provider, the platform and the supported platforms.
  */
-class DatastorePlatformNotSupportedException(
-    val providerIdentity: DatastoreProviderIdentity,
-    val platform: DatastorePlatform,
-    val supportedPlatforms: Set<DatastorePlatform>,
-) : UnsupportedOperationException(
+fun datastorePlatformNotSupported(
+    providerIdentity: DatastoreProviderIdentity,
+    platform: DatastorePlatform,
+    supportedPlatforms: Set<DatastorePlatform>,
+): UnsupportedOperationException = UnsupportedOperationException(
     "Datastore provider '${providerIdentity.value}' is not supported on $platform; it is supported on ${supportedPlatforms.joinToString().ifEmpty { "no platform" }}"
 )
