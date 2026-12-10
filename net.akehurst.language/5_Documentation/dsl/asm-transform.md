@@ -96,7 +96,26 @@ The expressions are written in the [expressions](expressions.md) language. In a 
 
 `child[i]` and `children` are typed from the items of the grammar rule: a literal, pattern or leaf is a `String`, a non-terminal has the type of the transformation rule for it.
 In `r = x?` `child[0]` is nullable; in `r = x*` `children` is a `List` of the type of `x`.
-Inside a concatenation, an optional item, a list, a group or a choice is the parse node of that item (with its own `child`, `children`, `$alternative`), so it is not typed; use `as` for it.
+In `r = [x / sep]*` `children` is a `ListSeparated` of `x` and `sep` (`children.items` are the values of `x`).
+Inside a concatenation, an optional item, a list, a group or a choice is the parse node of that item, with its own `child`, `children` and `$alternative`,
+typed the same way from its own items (EP51): e.g. in `r = 'a' ( b c )? d`, `child[1].child[0]` is the optional group (or `$nothing`) and `child[1].child[0].child[1]` has the type of `c`.
+`child[i]` of a choice is the common supertype of item i of its alternatives.
+
+#### Alternatives of a choice (EP52)
+
+`when (X.$alternative) { k -> e ... else -> e }` (`when ($alternative)` for the choice of the rule itself) types `X.child[i]` inside `e` from alternative `k` of the choice `X`
+(counting from 0); a `k` that is not an alternative of `X` is an ERROR. For example, with `r = 'r' ( named | unnamed ) ;`
+
+```
+r: R() {
+    name := when (child[1].$alternative) {
+        0 -> child[1].child[0].name     // child[1].child[0] is the value of 'named' here
+        else -> $nothing
+    }
+}
+```
+
+A condition in `when { child[1].$alternative == 0 -> ... }` does not narrow; use the subject form.
 
 In `T() { p := e }` and in a modify rule, the type of `e` must conform to the type of property `p`, e.g. use `children.toOrderedSet()` for an `OrderedSet` property, `child[1].toEnum<Kind>()` for an enum property, or `as`.
 A value that does not conform is reported as a WARNING (to become an ERROR once the existing transforms conform).

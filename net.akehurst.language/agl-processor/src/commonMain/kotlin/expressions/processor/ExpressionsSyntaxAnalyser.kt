@@ -63,6 +63,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::propertyName)
         super.register(this::with)
         super.registerFor("when", this::when_)
+        super.register(this::whenSubject)
         super.register(this::whenOption)
         super.register(this::whenOptionElse)
         super.register(this::cast)
@@ -293,12 +294,17 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         return WithExpressionDefault(withContext, expression)
     }
 
-    // when = 'when' '{' whenOption+ whenOptionElse '}' ;
+    // when = 'when' whenSubject? '{' whenOption+ whenOptionElse '}' ;
     private fun when_(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): WhenExpression {
-        val optionList = children[2] as List<WhenOption>
-        val whenOptionElse = children[3] as WhenOptionElse
-        return WhenExpressionDefault(optionList, whenOptionElse)
+        val subject = children[1] as Expression?
+        val optionList = children[3] as List<WhenOption>
+        val whenOptionElse = children[4] as WhenOptionElse
+        return WhenExpressionDefault(optionList, whenOptionElse, subject)
     }
+
+    // whenSubject = '(' expression ')' ;
+    private fun whenSubject(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression =
+        children[1] as Expression
 
     // whenOption = expression '->' expression ;
     private fun whenOption(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): WhenOption {

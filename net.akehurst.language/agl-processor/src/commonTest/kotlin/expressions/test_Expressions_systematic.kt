@@ -470,6 +470,43 @@ class test_Expressions_systematic {
     }
 
     @Test
+    fun when_subject__parse_and_asString() {
+        val e = parse("when (num) { 1 -> 'a'  -1 -> 'b'  else -> 'c' }")
+        assertTrue(e is WhenExpression && null != e.subject && 2 == e.options.size, e.toString())
+        assertEquals("when (num) {\n  1 -> 'a'\n  -1 -> 'b'\n  else -> 'c'\n}", e.asString())
+        // 'when(a)' is still a function call, 'when(p := 1) { q := 2 }' an object
+        assertTrue(parse("when(a)") is FunctionCall)
+        assertTrue(parse("when(p := 1) { q := 2 }") is CreateObjectExpression)
+    }
+
+    @Test
+    fun when_subject__eval() = runTest {
+        assertValue("three", "when (num) { 1 -> 'one'  3 -> 'three'  else -> 'other' }")
+        assertValue("other", "when (num) { 1 -> 'one'  2 -> 'two'  else -> 'other' }")
+        assertValue("abc", "when (str) { 'x' -> 'ex'  str -> str  else -> 'none' }")
+        assertValue("neg", "when (0 - 1) { 1 -> 'pos'  (-1) -> 'neg'  else -> 'zero' }")
+        assertValue("neg", "when (0 - 1) { 1 -> 'pos'  -1 -> 'neg'  else -> 'zero' }")
+        // a Real subject
+        assertValue("yes", "when (real) { 2.5 -> 'yes'  else -> 'no' }")
+        // a \$nothing subject matches no option
+        assertValue("none", "when (opt) { 'x' -> 'ex'  else -> 'none' }")
+        // the subject is evaluated once
+        assertValue(2L, "{ v := when (aList.size) { 2 -> 2  else -> 0 }  v }")
+    }
+
+    @Test
+    fun when_subject__type() {
+        assertEquals(StdLibDefault.String, typeOf("when (num) { 1 -> 'a'  else -> 'b' }"))
+    }
+
+    @Test
+    fun when_subject__free_variables() {
+        with(net.akehurst.language.expressions.asm.ExpressionExt) {
+            assertEquals(setOf("x", "y", "z"), parse("when (x) { y -> z  else -> 1 }").freeVariables.toSet())
+        }
+    }
+
+    @Test
     fun lambda__type_not_strict() {
         val listOfString = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
         assertEquals(listOfString, typeOf("aList.map({ x -> x.prop1 })"))

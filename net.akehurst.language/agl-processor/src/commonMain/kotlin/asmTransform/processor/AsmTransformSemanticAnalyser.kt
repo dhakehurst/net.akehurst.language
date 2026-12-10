@@ -52,6 +52,7 @@ import net.akehurst.language.expressions.api.CreateTupleExpression
 import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.CreateObjectExpressionDefault
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
+import net.akehurst.language.expressions.processor.TypeInstanceWithIndexedProperties
 import net.akehurst.language.grammar.api.GrammarDomain
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
@@ -63,6 +64,7 @@ import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.ParameterDefinitionSimple
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.TypeArgumentSimple
 import net.akehurst.language.util.cached
 
 class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, SentenceContext> {
@@ -429,17 +431,53 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     /**
      * EP45: sets the static types of 'child[i]' and 'children' in [res] for the rule 'trr', from the items of its grammar rule:
      * a terminal or leaf is a String, a non-terminal has the type of the transformation rule for it.
-     * A rule 'r = x?' has a nullable child[0], the children of a rule 'r = x*' are all of the type of x.
-     * Not typed (as before): groups, choices, optional items and lists inside a concatenation (their value is the parse node),
-     * separated lists (the children include the separators) and choice rules.
+     * A rule 'r = x?' has a nullable child[0], the children of a rule 'r = x*' are all of the type of x,
+     * the children of a rule 'r = [x / s]*' are a ListSeparated.
+     * EP51: groups, choices, optional items and lists inside a concatenation are parse nodes, typed from their own items (see [ParseNodeTypes]);
+     * child[i] of a choice is the common supertype of item i of its alternatives, EP52 narrows it to one alternative.
      */
     private fun setChildTypes(res: ExpressionTypeResolver, trs: AsmTransformRuleSet, trr: AsmTransformationRule) {
         val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
         val gr = grammar?.findAllResolvedGrammarRule(trr.grammarRuleName)
         res.rootTypes = emptyMap()
         res.indexedRootTypes = emptyMap()
+        res.selfNode = null
         if (null == grammar || null == gr) return
-        fun itemType(item: net.akehurst.language.grammar.api.RuleItem): TypeInstance? = when (item) {
+        val types = ParseNodeTypes(grammar, trs)
+        when (val rhs = gr.rhs) {
+            is net.akehurst.language.grammar.api.Concatenation -> {
+                val itemTypes = rhs.items.map { types.valueType(it) }
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> itemTypes.getOrNull(i) })
+            }
+            is net.akehurst.language.grammar.api.SimpleList -> types.valueType(rhs.item)?.let { t ->
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { _: Int -> t })
+                res.rootTypes = mapOf(AsmTransformInterpreter.CHILDREN.value to StdLibDefault.List.type(listOf(t.asTypeArgument)))
+            }
+            is net.akehurst.language.grammar.api.SeparatedList -> types.separatedChildrenType(rhs)?.let { t ->
+                res.rootTypes = mapOf(AsmTransformInterpreter.CHILDREN.value to t)
+            }
+            is net.akehurst.language.grammar.api.OptionalItem -> types.valueType(rhs.item)?.let { t ->
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t.nullable() else null })
+            }
+            is net.akehurst.language.grammar.api.Choice -> {
+                val childType = types.choiceChildType(rhs)
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to childType)
+                // EP52: 'when (\$alternative) { k -> ... }' types the children from alternative k
+                res.selfNode = types.nodeType(rhs) as? ParseNodeType
+            }
+            else -> types.valueType(rhs)?.let { t -> res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t else null }) }
+        }
+    }
+
+    /**
+     * EP51: the static types of the values in the parse tree of a rule, from the items of the grammar.
+     * Inside a concatenation, a group, optional, list or choice is a parse node (with 'child', 'children', '\$alternative'),
+     * typed by [ParseNodeType] from its own items.
+     */
+    private inner class ParseNodeTypes(val grammar: net.akehurst.language.grammar.api.Grammar, val trs: AsmTransformRuleSet) {
+
+        /** the type of the value of [item] where it is an item of a concatenation, null if not known */
+        fun valueType(item: net.akehurst.language.grammar.api.RuleItem): TypeInstance? = when (item) {
             is net.akehurst.language.grammar.api.Terminal -> StdLibDefault.String
             is NonTerminal -> {
                 val rr = item.referencedRuleOrNull(grammar)
@@ -451,22 +489,103 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         ?.takeIf { null != it.resolvedDefinitionOrNull }
                 }
             }
+
+            is net.akehurst.language.grammar.api.Group,
+            is net.akehurst.language.grammar.api.OptionalItem,
+            is net.akehurst.language.grammar.api.ListOfItems,
+            is net.akehurst.language.grammar.api.Choice,
+            is net.akehurst.language.grammar.api.Concatenation -> nodeType(item)
+
             else -> null
         }
-        when (val rhs = gr.rhs) {
+
+        /** the parse node whose children are given by [content] */
+        fun nodeType(content: net.akehurst.language.grammar.api.RuleItem): TypeInstance = when (content) {
+            is net.akehurst.language.grammar.api.Group -> nodeType(content.groupedContent)
             is net.akehurst.language.grammar.api.Concatenation -> {
-                val types = rhs.items.map { itemType(it) }
-                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> types.getOrNull(i) })
+                val itemTypes = content.items.map { valueType(it) }
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> itemTypes.getOrNull(i) }, null)
             }
-            is net.akehurst.language.grammar.api.SimpleList -> itemType(rhs.item)?.let { t ->
-                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { _: Int -> t })
-                res.rootTypes = mapOf(AsmTransformInterpreter.CHILDREN.value to StdLibDefault.List.type(listOf(t.asTypeArgument)))
+
+            is net.akehurst.language.grammar.api.OptionalItem -> {
+                val t = valueType(content.item)?.nullable()
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> if (0 == i) t else null }, null)
             }
-            is net.akehurst.language.grammar.api.OptionalItem -> itemType(rhs.item)?.let { t ->
-                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t.nullable() else null })
+
+            is net.akehurst.language.grammar.api.SeparatedList ->
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SEPARATED, { null }, separatedChildrenType(content))
+
+            is net.akehurst.language.grammar.api.SimpleList -> {
+                val t = valueType(content.item)
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { t }, t?.let { StdLibDefault.List.type(listOf(it.asTypeArgument)) })
             }
-            else -> itemType(rhs)?.let { t -> res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t else null }) }
+
+            is net.akehurst.language.grammar.api.Choice -> ParseNodeType(
+                AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, choiceChildType(content), null,
+                content.alternative.map { alt ->
+                    val itemTypes = alternativeItemTypes(alt)
+                    ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> itemTypes.getOrNull(i) }, null)
+                }
+            )
+            else -> {
+                val t = valueType(content)
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> if (0 == i) t else null }, null)
+            }
         }
+
+        /** 'children' of a separated list: ListSeparated<Any, item, separator> */
+        fun separatedChildrenType(list: net.akehurst.language.grammar.api.SeparatedList): TypeInstance? {
+            val it = valueType(list.item) ?: return null
+            val st = valueType(list.separator) ?: return null
+            return StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, it.asTypeArgument, st.asTypeArgument))
+        }
+
+        /** the types of the children of a parse node holding alternative [alt] of a choice */
+        fun alternativeItemTypes(alt: net.akehurst.language.grammar.api.RuleItem): List<TypeInstance?> = when (alt) {
+            is net.akehurst.language.grammar.api.Concatenation -> alt.items.map { valueType(it) }
+            else -> listOf(valueType(alt))
+        }
+
+        /** 'child[i]' of a choice: the common supertype of item i of each alternative (the parse node does not say which alternative statically) */
+        fun choiceChildType(choice: net.akehurst.language.grammar.api.Choice): (Int) -> TypeInstance? {
+            val alts = choice.alternative.map { alternativeItemTypes(it) }
+            return { i ->
+                val ts = alts.map { it.getOrNull(i) }
+                when {
+                    ts.isEmpty() || ts.any { null == it } -> null
+                    else -> ts.map { it!! }.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+                }
+            }
+        }
+    }
+
+    /**
+     * EP51: a parse node typed from the grammar: 'child[i]' (and 'children[i]') has the type of item i, 'children' the type of the list of items
+     * (where known, else the type of [base], a parse-node type)
+     */
+    private class ParseNodeType(
+        val base: TypeInstance,
+        val childType: (Int) -> TypeInstance?,
+        val childrenType: TypeInstance?,
+        /** the parse node for each alternative, where this is the parse node of a choice (EP52) */
+        val alternatives: List<ParseNodeType>? = null
+    ) : TypeInstanceWithIndexedProperties, TypeInstance by base {
+        override val asTypeArgument: TypeArgument get() = TypeArgumentSimple(this)
+        override fun nullable(): TypeInstance = if (isNullable) this else ParseNodeType(base.nullable(), childType, childrenType, alternatives)
+        override fun notNullable(): TypeInstance = if (isNullable) ParseNodeType(base.notNullable(), childType, childrenType, alternatives) else this
+        override val alternativeCount: Int? get() = alternatives?.size
+        override fun alternativeOrNull(k: Int): TypeInstanceWithIndexedProperties? = alternatives?.getOrNull(k)
+        override fun propertyTypeOrNull(name: String): TypeInstance? = when (name) {
+            AsmTransformInterpreter.CHILDREN.value, AsmTransformInterpreter.CHILD.value -> childrenType
+            else -> null
+        }
+
+        override fun indexedPropertyTypeOrNull(name: String, index: Int): TypeInstance? = when (name) {
+            AsmTransformInterpreter.CHILDREN.value, AsmTransformInterpreter.CHILD.value -> childType(index)
+            else -> null
+        }
+
+        override fun toString(): String = "ParseNode(${base.signature(null, 0)})"
     }
 
     /**
@@ -478,7 +597,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         // its own issue holder: issues in the expressions are reported where the rules are typed and evaluated
-        val res = ExpressionTypeResolver(_typesDomain, gtns, IssueHolder(LanguageProcessorPhase.ALL), checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
+        val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
         for (trr in trs.rules.values) {
             if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
             val assigns = when {
@@ -491,7 +611,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             setChildTypes(res, trs, trr)
             for (ass in assigns) {
                 val pd = typeDecl.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
+                resIssues.clear()
                 val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                // EP52: a 'k' that is not an alternative in 'when (X.\$alternative) { k -> ... }' (the values are typed only here)
+                resIssues.errors.filter { it.data == ExpressionTypeResolver.NOT_AN_ALTERNATIVE }.forEach {
+                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), "${it.message} (in the transformation rule for '${trr.grammarRuleName.value}')")
+                }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
                 val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
                         || (pd.isReference && isNameOrReferenceType(vt))

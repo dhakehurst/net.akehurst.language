@@ -157,6 +157,11 @@ interface WithExpression : Expression {
 }
 
 interface WhenExpression : Expression {
+    /**
+     * EP52 (David 2026-12-10): 'when (subject) { v -> r ... }': each option's [WhenOption.condition] is a value compared with the subject ('=='),
+     * null for 'when { c -> r ... }' where each condition is a Boolean
+     */
+    val subject: Expression? get() = null
     val options: List<WhenOption>
     val elseOption: WhenOptionElse
 }
