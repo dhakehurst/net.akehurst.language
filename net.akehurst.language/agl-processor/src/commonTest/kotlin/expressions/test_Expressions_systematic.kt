@@ -444,6 +444,32 @@ class test_Expressions_systematic {
     }
 
     @Test
+    fun method_arguments__typed_on_self_not_receiver() = runTest {
+        // arguments and lambda bodies are evaluated where the navigation is: 'str' and 'num' are properties of self, not of the list
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        val res = ExpressionTypeResolver(tm, ns, issues, strict = true)
+        assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)), res.typeOfExpressionStr("aList.map({ x -> str })", selfType))
+        assertEquals("ns.A", res.typeOfExpressionStr("aList.get(num)", selfType).qualifiedTypeName.value)
+        assertEquals(emptyList(), issues.errors.map { it.message })
+        assertValue(listOf("abc", "abc"), "aList.map({ x -> str })")
+    }
+
+    @Test
+    fun tuple_property__type() {
+        // the properties of a tuple are its named type arguments
+        assertEquals(StdLibDefault.Integer, typeOf("(tuple { a := 1 b := 'x' }).a"))
+        assertEquals(StdLibDefault.String, typeOf("(tuple { a := 1 b := 'x' }).b"))
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        val res = ExpressionTypeResolver(tm, ns, issues, strict = true)
+        assertEquals(StdLibDefault.Integer, res.typeOfExpressionStr("(tuple { a := num }).a", selfType))
+        assertEquals(emptyList(), issues.errors.map { it.message })
+        res.typeOfExpressionStr("(tuple { a := num }).c", selfType)
+        assertEquals(1, issues.errors.size, issues.toString())
+    }
+
+    @Test
     fun lambda__type_not_strict() {
         val listOfString = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
         assertEquals(listOfString, typeOf("aList.map({ x -> x.prop1 })"))

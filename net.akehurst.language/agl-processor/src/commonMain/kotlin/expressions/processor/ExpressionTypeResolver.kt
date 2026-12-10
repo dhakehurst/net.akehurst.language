@@ -174,14 +174,24 @@ class ExpressionTypeResolver(
             // e.g. a literal, '(when { ... }).p', 'List(...).size', 'T() { ... }.p'
             else -> st.typeOfExpressionFor(self)
         }
-        val r = this.parts.fold(start) { acc, it ->
-            when (acc) {
-                null -> StdLibDefault.NothingType
-                else -> it.typeOfNavigationPartFor(acc)
+        // the arguments of a method call (and the bodies of lambda arguments) are evaluated where the navigation is, on 'self', not on the receiver
+        val prevSelf = _navigationSelf
+        _navigationSelf = self
+        try {
+            val r = this.parts.fold(start) { acc, it ->
+                when (acc) {
+                    null -> StdLibDefault.NothingType
+                    else -> it.typeOfNavigationPartFor(acc)
+                }
             }
+            return r ?: StdLibDefault.NothingType
+        } finally {
+            _navigationSelf = prevSelf
         }
-        return r ?: StdLibDefault.NothingType
     }
+
+    /** the 'self' of the navigation whose parts are being typed, see [typeOfNavigationExpressionFor] */
+    private var _navigationSelf: TypeInstance? = null
 
     fun NavigationPart.typeOfNavigationPartFor(self: TypeInstance): TypeInstance = when (this) {
         is PropertyCall -> this.typeOfPropertyCallFor(self)
@@ -267,7 +277,14 @@ class ExpressionTypeResolver(
         PropertyCallDefault.TYPE == this.propertyName && null != self -> StdLibDefault.Type.type()
         strict && specialValueTypes.containsKey(this.propertyName) -> specialValueTypes[this.propertyName]!!
         strict && null != self -> propertyTypeOrNull(self, this.propertyName) ?: unknownProperty(self, this.propertyName)
-        else -> self?.allResolvedProperty?.get(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
+        else -> self?.let { tuplePropertyTypeOrNull(it, this.propertyName) }
+            ?: self?.allResolvedProperty?.get(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
+    }
+
+    /** the type of the named type argument [name] of a tuple type, null if [type] is not a tuple type or has no such argument */
+    private fun tuplePropertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (type) {
+        is TupleTypeInstance -> type.typeArguments.firstOrNull { it.name.value == name }?.type
+        else -> null
     }
 
     fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
@@ -301,19 +318,21 @@ class ExpressionTypeResolver(
             is CollectionType -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
             else -> StdLibDefault.AnyType
         }
+        // the arguments are evaluated on the 'self' of the navigation, not on the receiver [self]
+        val argSelf = _navigationSelf ?: self
         val argTypes = this.arguments.map { arg ->
             when (arg) {
                 is LambdaExpression -> {
                     // EP50: a lambda with no parameter has the implicit parameter 'it'
                     _variables.add(arg.variables.ifEmpty { listOf("it") }.associateWith { elementType })
                     try {
-                        arg.expression.typeOfExpressionFor(self)
+                        arg.expression.typeOfExpressionFor(argSelf)
                     } finally {
                         _variables.removeAt(_variables.lastIndex)
                     }
                 }
 
-                else -> arg.typeOfExpressionFor(self)
+                else -> arg.typeOfExpressionFor(argSelf)
             }
         }
         val lambdaType = this.arguments.indexOfFirst { it is LambdaExpression }.let { if (it < 0) null else argTypes[it] }
@@ -406,6 +425,8 @@ class ExpressionTypeResolver(
      */
     private fun propertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (val td = type.resolvedDefinitionOrNull) {
         null -> null
+        // the properties of a tuple are its named type arguments
+        is TupleType -> tuplePropertyTypeOrNull(type, name)
         is UnionType -> {
             val alts = td.alternatives.map { propertyTypeOrNull(it, name) }
             when {
