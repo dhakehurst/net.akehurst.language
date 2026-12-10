@@ -365,6 +365,38 @@ class test_ZipDatastore {
     }
 
     @Test
+    fun nested_zips_share_the_entries_limit_of_the_input_archive() = runTest {
+        // outer: 3 entries (with the directory 'inner/'), inner: 2, deeper: 1 = 6 in all
+        val sut = open { argument(ZipProvider.CONFIG_MAX_ENTRIES, 5L) }
+        val actual = read(sut, nestedZip, access { argument(ZipProvider.ACCESS_RECURSE_NESTED, true) })
+
+        assertEquals(listOf("outer.txt", "inner/inner.zip", "inner.txt", "deeper.zip", "zipArchive"), actual.map { it.identity.value })
+        assertEquals(listOf("test.zip", "inner/inner.zip", "deeper.zip", "zipArchive"), actual[4].qualifiedIdentity.map { it.value })
+        assertEquals(
+            "The archive has 1 entries, more than the limit of 0 (of 5) left by the archives it is nested in; it is not read.",
+            actual[4].issues.errors.single().message
+        )
+        // each input archive has its own budget
+        val again = read(sut, nestedZip, access { argument(ZipProvider.ACCESS_RECURSE_NESTED, true) })
+        assertEquals(5, again.size)
+    }
+
+    @Test
+    fun nested_zips_share_the_total_size_limit_of_the_input_archive() = runTest {
+        val big = zip {
+            file("a.txt", "x".repeat(60))
+            binary("inner.zip", zip { file("b.txt", "y".repeat(60)) })
+        }
+        // the outer entries alone are under 400 bytes, with the inner entry's 60 bytes they are not
+        val outerTotal = read(open(), big).sumOf { it.prop("size") as Long }
+        val sut = open { argument(ZipProvider.CONFIG_MAX_TOTAL_SIZE, outerTotal + 59) }
+        val actual = read(sut, big, access { argument(ZipProvider.ACCESS_RECURSE_NESTED, true) })
+
+        assertEquals(listOf("a.txt", "inner.zip", "zipArchive"), actual.map { it.identity.value })
+        assertTrue(actual[2].issues.errors.single().message.contains("more than the limit of 59 (of ${outerTotal + 59})"), actual[2].issues.toString())
+    }
+
+    @Test
     fun nested_zip_entries_found_when_the_nested_zip_does_not_match_the_glob() = runTest {
         val sut = open()
         val actual = read(sut, nestedZip, access {
