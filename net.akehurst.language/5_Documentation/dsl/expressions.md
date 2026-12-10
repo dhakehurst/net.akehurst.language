@@ -53,6 +53,13 @@ Write your own `ObjectMapping` (implement only the operations it handles, the ot
 The analysers, formatters and `Agl.formatByReflection` take an optional `mappingPolicy`; a datastore gives its own mappings with `mappingPolicy()`.
 An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
 
+Bindings of Kotlin objects (accessors and mutators given with the types builder):
+- a property given `$nothing` is not set: its mutator is not called, so it keeps its default value;
+- a name (a `String` or `List<String>`), or a reference copied with `&`, given to a `ref` property declared with the referred type becomes an
+  unresolved kotlinx `ResolvableReferenceDefault<List<String>, Any>`; agl resolves references only in AsmStructures, so the owner of the Kotlin
+  objects resolves it (sets `resolved`). A property holding a kotlinx reference reads as the referred element (`$nothing` until resolved),
+  `a.&p` gives the reference, with the std `Reference` properties `reference` and `value`.
+
 ## Syntax
 
 | Syntax | Meaning |
@@ -71,6 +78,7 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 | `c.sortedBy({ e -> v })`, `c.sortedByDescending({ e -> v })` | a `List` of the elements sorted (stable) by the `Integer`, `Real`, `String` or `Timestamp` value of the lambda; elements with value `$nothing` first (`sortedBy`) or last (`sortedByDescending`), as Kotlin |
 | `m.keys`, `m.values` | the keys (`Set<K>`) and values (`Collection<V>`) of a `Map`; iterating a `Map` gives `Pair`s (`first`, `second`) |
 | `s.toInteger()`, `.toReal()`, `.toBoolean()` | the value of String `s` as an `Integer?`, `Real?`, `Boolean?` (`$nothing` if it is not one) |
+| `Kind.literal`, `a.b.Kind.literal` | the literal of enum type `Kind` (simple or qualified name), typed `Kind`; an unknown literal is a static ERROR. If a variable or a property of the current object has the name `Kind` (the first name of a qualified one), that wins, as in Kotlin. Literals that are words of the language (`Kind.in`, `Kind.when`) are fine after the `.` |
 | `s.toEnum<Kind>()` | the literal of enum type `Kind` named by String `s`, typed `Kind?`; `$nothing` with a WARNING if `Kind` has no such literal; an ERROR if `Kind` is not an enum type. A method call may have type arguments: `.name<T>(...)` |
 | `list.foldRight(initial, { x, acc -> expr })` | accumulates a value from the last element to the first, as Kotlin `foldRight`; e.g. nested objects from a list: `l.front.foldRight(l.last, { x, acc -> N() { v := x  n := acc } })` |
 | `+ - * / %`, `== != < <= > >=`, `and or xor` | infix operators, Kotlin precedence (tightest first): `* / %`, `+ -`, `< <= > >=`, `== !=`, `and`, `xor`, `or`; all left associative. Precedence is applied when the expression is evaluated or typed; the ASM keeps the chain as written |

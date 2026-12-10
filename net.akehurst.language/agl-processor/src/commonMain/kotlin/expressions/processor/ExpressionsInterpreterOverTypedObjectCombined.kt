@@ -21,6 +21,7 @@ import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
@@ -28,6 +29,8 @@ import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.PropertyValueName
 
 /**
  * One interpreter with both a non-suspending and a suspending API.
@@ -886,8 +889,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         // start should be a RootExpression or LiteralExpression
         val st = expression.start
-        val start = eval(evc, st)
-        val result = expression.parts.fold(start) { acc, it ->
+        // 'Kind.literal': an enum literal, the rest of the navigation continues from it
+        val enumStart = enumLiteralStartOrNull(evc, expression)
+        val start = enumStart?.first ?: eval(evc, st)
+        val parts = enumStart?.let { expression.parts.drop(it.second) } ?: expression.parts
+        val result = parts.fold(start) { acc, it ->
             // each part is a step, its 'self' is the value navigated from
             traceListener.traceStep({ navigationPartStep(evc, acc, it) }, { r -> r }) { _ ->
                 when (it) {
@@ -923,6 +929,48 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> {
                 getProperty(obj, propertyName.value, asReference).also { onPropertyRead(obj, propertyName.value, it) }
             }
+        }
+    }
+
+    /**
+     * 'Kind.literal' or 'a.b.Kind.literal' (David 2026-12-10): the literal and the number of navigation parts it uses, if the start of
+     * 'expression' names an enum type (as ExpressionTypeResolver.enumLiteralStartOrNull); a variable or a property of '\$self' with the root name wins.
+     * An unknown literal gives \$nothing with an ERROR (the type resolver reports it statically).
+     */
+    private fun enumLiteralStartOrNull(evc: EvaluationContext, expression: NavigationExpression): Pair<TypedObject, Int>? {
+        val st = expression.start as? RootExpression ?: return null
+        if (st.asReference || st.isNothing || st.isSelf || st.name.startsWith("$")) return null
+        if (null != evc.getOrInParent(st.name)) return null
+        val self = evc.self
+        if (null != self && hasPropertyNamed(self, st.name)) return null
+        val names = mutableListOf(st.name)
+        for ((i, p) in expression.parts.withIndex()) {
+            if (p !is PropertyCall || p.asReference || p.propertyName.startsWith("$")) return null
+            val pqn = names.joinToString(".").asPossiblyQualifiedName
+            val td = typeLookup?.invoke(pqn)
+                ?: (listOf(typesDomain) + otherTypesDomains).distinct().firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
+            if (td is EnumType) {
+                return when {
+                    p.propertyName in td.literals -> Pair(objectGraph.createEnumValue(td, p.propertyName), i + 1)
+                    else -> {
+                        issues.error(null, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}', using value \$nothing")
+                        Pair(objectGraph.nothing(), i + 1)
+                    }
+                }
+            }
+            names.add(p.propertyName)
+        }
+        return null
+    }
+
+    /** true if 'obj' (the '\$self' of an evaluation) has a property 'name': declared by its type, or held by it (a tuple, an AsmStructure) */
+    private fun hasPropertyNamed(obj: TypedObject, name: String): Boolean = when {
+        objectGraph.isNothing(obj) -> false
+        (obj.type.resolvedDefinitionOrNull as? StructuredType)?.let { obj.type.allResolvedProperty.containsKey(PropertyName(name)) } == true -> true
+        else -> when (val o = obj.self) {
+            is Map<*, *> -> o.containsKey(name)
+            is AsmStructure -> o.property.containsKey(PropertyValueName(name))
+            else -> false
         }
     }
 

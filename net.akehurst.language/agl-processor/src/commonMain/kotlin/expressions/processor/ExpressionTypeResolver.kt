@@ -1,6 +1,7 @@
 package net.akehurst.language.expressions.processor
 
 import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.api.*
@@ -48,7 +49,9 @@ class ExpressionTypeResolver(
      * EP49: finds the type named in 'T()', 'as T', 'is T' and type arguments, where the user of the resolver has its own lookup
      * (e.g. an asm-transform rule set, see findAsmTransformTypeOrNull); null for the lookup in [typesDomain] / [contextNamespace]
      */
-    val typeLookup: ((PossiblyQualifiedName) -> TypeDefinition?)? = null
+    val typeLookup: ((PossiblyQualifiedName) -> TypeDefinition?)? = null,
+    /** where an unknown enum literal ('Kind.unknown') is reported, if not in [issues] (e.g. a user that discards the other typing issues) */
+    val enumLiteralIssues: IssueHolder? = null
 ) {
 
     /**
@@ -149,8 +152,45 @@ class ExpressionTypeResolver(
         }
     }
 
+    /**
+     * Enum literal 'Kind.literal' or 'a.b.Kind.literal' (David 2026-12-10, from EP45): the start of [nav] if it names an enum type
+     * followed by one of its literals; null if it does not.
+     * A variable or a property of 'self' with the root name wins over a type (as in Kotlin).
+     * Gives the enum type and the number of parts used (the type name parts after the root, plus the literal);
+     * an unknown literal of an enum type is an ERROR (the type is then Nothing).
+     */
+    fun enumLiteralStartOrNull(nav: NavigationExpression, self: TypeInstance?, isVariable: (String) -> Boolean, lookup: (PossiblyQualifiedName) -> TypeDefinition?): Pair<TypeInstance, Int>? {
+        val st = nav.start as? RootExpression ?: return null
+        if (st.asReference || st.isNothing || st.isSelf || st.name.startsWith("$")) return null
+        if (isVariable(st.name)) return null
+        if (null != self && self.resolvedDefinitionOrNull is StructuredType && self.allResolvedProperty.containsKey(PropertyName(st.name))) return null
+        val names = mutableListOf(st.name)
+        for ((i, p) in nav.parts.withIndex()) {
+            if (p !is PropertyCall || p.asReference || p.propertyName.startsWith("$")) return null
+            val td = lookup(names.joinToString(".").asPossiblyQualifiedName)
+            if (td is EnumType) {
+                return when {
+                    p.propertyName in td.literals -> Pair(td.type(), i + 1)
+                    else -> {
+                        (enumLiteralIssues ?: issues).error(_location, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}'")
+                        Pair(StdLibDefault.NothingType, i + 1)
+                    }
+                }
+            }
+            names.add(p.propertyName)
+        }
+        return null
+    }
+
+    private fun lookupTypeDefinitionOrNull(name: PossiblyQualifiedName): TypeDefinition? =
+        typeLookup?.invoke(name) ?: contextNamespace.createTypeInstance(null, name, emptyList(), false).resolvedDefinitionOrNull
+
     fun NavigationExpression.typeOfNavigationExpressionFor(self: TypeInstance): TypeInstance {
         val st = this.start
+        // 'Kind.literal'
+        enumLiteralStartOrNull(this, self, { n -> null != variableTypeOrNull(n) || rootTypes.containsKey(n) || indexedRootTypes.containsKey(n) }, ::lookupTypeDefinitionOrNull)?.let { (t, used) ->
+            return this.parts.drop(used).fold(t) { acc, p -> p.typeOfNavigationPartFor(acc) }
+        }
         if (st is RootExpression && null == variableTypeOrNull(st.name)) {
             val first = this.parts.firstOrNull()
             val indexed = indexedRootTypes[st.name]
