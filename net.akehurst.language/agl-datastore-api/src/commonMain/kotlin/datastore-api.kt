@@ -73,7 +73,7 @@ interface DatastoreProviderRegistry {
 
     fun register(provider: DatastoreProvider)
     fun getOrNull(providerIdentity: DatastoreProviderIdentity): DatastoreProvider?
-    /** Throws DatastorePlatformNotSupportedException if the provider is not supported on the current platform. */
+    /** Throws UnsupportedOperationException (see datastorePlatformNotSupported) if the provider is not supported on the current platform. */
     fun provide(providerIdentity: DatastoreProviderIdentity, datastoreIdentity: DatastoreIdentity, datastoreConfiguration: DatastoreConfiguration): Datastore
 
     /** DatastoreProvider.canRunHere of the configuration's provider; false if that provider is not registered */
@@ -171,12 +171,12 @@ interface DatastoreProvider {
     fun canRunHere(configuration: DatastoreConfiguration, role: DatastoreRole): Boolean =
         isSupportedOnCurrentPlatform && configuration.location.allows(role)
 
-    /** Throws DatastorePlatformNotSupportedException unless 'isSupportedOnCurrentPlatform'; see DatastorePlatformNotSupportedException */
+    /** Throws UnsupportedOperationException (see datastorePlatformNotSupported) unless 'isSupportedOnCurrentPlatform' */
     fun checkSupportedOnCurrentPlatform() {
-        if (!isSupportedOnCurrentPlatform) throw DatastorePlatformNotSupportedException(identity, DatastorePlatform.current, supportedPlatforms)
+        if (!isSupportedOnCurrentPlatform) throw datastorePlatformNotSupported(identity, DatastorePlatform.current, supportedPlatforms)
     }
 
-    /** Throws DatastorePlatformNotSupportedException if this provider is not supported on the current platform. */
+    /** Throws UnsupportedOperationException (see datastorePlatformNotSupported) if this provider is not supported on the current platform. */
     fun provide(datastoreIdentity: DatastoreIdentity, configuration: DatastoreConfiguration):Datastore
 }
 
@@ -280,7 +280,7 @@ class PartialCommitException(
     val committed: List<DatastoreIdentity>,
     val notCommitted: List<DatastoreIdentity>,
     cause: Throwable
-) : RuntimeException(
+) : IllegalStateException(
     "Commit failed part way: committed [${committed.joinToString { it.value }}], not committed (rolled back) [${notCommitted.joinToString { it.value }}]: ${cause.message}",
     cause
 )
