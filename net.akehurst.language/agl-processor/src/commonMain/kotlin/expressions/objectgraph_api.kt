@@ -242,6 +242,9 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     /** end of a run started by [beginTypeCache] */
     fun endTypeCache() {}
 
+    /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
+    fun allResolvedPropertyOf(type: TypeInstance): Map<PropertyName, PropertyDeclarationResolved> = type.allResolvedProperty
+
     fun createLambdaValue(lambda: (it: TypedObject) -> TypedObject): TypedObject
 
     fun createStructureValue(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject

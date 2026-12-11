@@ -66,7 +66,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     protected open val referenceOfOtherPropertyIsValue: Boolean = false
 
     private fun isNotReferenceProperty(obj: TypedObject, name: String): Boolean =
-        false == obj.type.allResolvedProperty[net.akehurst.language.types.api.PropertyName(name)]?.isReference
+        false == objectGraph.allResolvedPropertyOf(obj.type)[net.akehurst.language.types.api.PropertyName(name)]?.isReference
 
     protected fun propertyAsReference(obj: TypedObject, name: String): TypedObject = when {
         referenceOfOtherPropertyIsValue && isNotReferenceProperty(obj, name) -> obj.getProperty(name)
