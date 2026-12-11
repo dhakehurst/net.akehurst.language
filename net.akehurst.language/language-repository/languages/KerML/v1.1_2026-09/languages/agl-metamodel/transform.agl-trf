@@ -52,15 +52,15 @@ namespace net.akehurst.language.kerML
         ImportAll: child[0] as String
         QualifiedName: ((when { child[0] == $nothing -> List()  child[0].child[0] == $nothing -> List() else -> List('$::') }) + child[1].children.items) as List<String>
         ImportedName: ((when { child[0] == $nothing -> List()  child[0].child[0] == $nothing -> List() else -> List('$::') }) + child[1].children.items) as List<String>
-        FeatureChain: Feature(_identity := $path) {
-            ownedRelationship := (children.items.map({ x1 -> FeatureChaining(_identity := $path) {
+        FeatureChain: Feature() {
+            ownedRelationship := (children.items.map({ x1 -> FeatureChaining() {
             chainingFeature := (x1) as List<String>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        FeatureReference: Specialization(_identity := $path) {
+        FeatureReference: Specialization() {
                 general := when { children.items.size == 1 -> children.items.first else -> $nothing }
-                ownedRelatedElement := (when { children.items.size == 1 -> List() else -> List(Feature(_identity := $path) {
-                    ownedRelationship := (children.items.map({ x1 -> FeatureChaining(_identity := $path) { chainingFeature := x1 } })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+                ownedRelatedElement := (when { children.items.size == 1 -> List() else -> List(Feature() {
+                    ownedRelationship := (children.items.map({ x1 -> FeatureChaining() { chainingFeature := x1 } })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
                 }) }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
             }
     }
@@ -111,334 +111,334 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.Views
 
         OwnedExpression: child[0] as Any
-        ConditionalExpression: OperatorExpression(_identity := $path) {
+        ConditionalExpression: OperatorExpression() {
             operator := (child[0]) as String
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(FeatureMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(FeatureMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(FeatureMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(FeatureMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[5]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        NullCoalescingExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        NullCoalescingExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(FeatureMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(FeatureMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        ImpliesExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        ImpliesExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(FeatureMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(FeatureMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        OrExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        OrExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List((when { child[1] == 'or' or child[1] == 'and' -> FeatureMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List((when { child[1] == 'or' or child[1] == 'and' -> FeatureMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } else -> ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        } else -> ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        XorExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        XorExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        AndExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        AndExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List((when { child[1] == 'or' or child[1] == 'and' -> FeatureMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List((when { child[1] == 'or' or child[1] == 'and' -> FeatureMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } else -> ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        } else -> ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        EqualityExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        EqualityExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        RelationalExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        RelationalExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        RangeExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        RangeExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        AdditiveExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        AdditiveExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        MultiplicativeExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        MultiplicativeExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        ExponentiationExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        ExponentiationExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        UnaryOperatorExpression: OperatorExpression(_identity := $path) {
+        UnaryOperatorExpression: OperatorExpression() {
             operator := (child[0]) as String
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         UnaryOperand: child[0] as Any
-        ClassificationExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        ClassificationExpression: OperatorExpression() {
+            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0].child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + List((when { child[1] == 'as' -> ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + List((when { child[1] == 'as' -> ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureTyping() {
             type := (child[2]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } else -> ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        } else -> ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureTyping() {
             type := (child[2]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        MetaclassificationExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(MetadataAccessExpression(_identity := $path) {
-            ownedRelationship := (List(Membership(_identity := $path) {
+        MetaclassificationExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(MetadataAccessExpression() {
+            ownedRelationship := (List(Membership() {
             memberElement := (child[0]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List((when { child[1].$alternative == 1 -> ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List((when { child[1].$alternative == 1 -> ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureTyping() {
             type := (child[2]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } else -> ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        } else -> ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureTyping() {
             type := (child[2]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1].child[0]) as String
         }
-        ExtentExpression: OperatorExpression(_identity := $path) {
+        ExtentExpression: OperatorExpression() {
             operator := (child[0]) as String
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureTyping() {
             type := (child[1]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -446,156 +446,156 @@ namespace net.akehurst.language.kerML
         }
         PrimaryExpression: child[0] as Any
         NonFeatureChainPrimaryExpression: child[0] as Any
-        BracketExpression: OperatorExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        BracketExpression: OperatorExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(FeatureMembership() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
         }
-        IndexExpression: IndexExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        IndexExpression: IndexExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(FeatureMembership() {
             ownedRelatedElement := (List(child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         SequenceExpression: child[1] as Any
-        SequenceExpressionList: child[0].children.items.front.foldRight(child[0].children.items.last, { x, acc -> OperatorExpression(_identity := $path) { operator := ','  ownedRelationship := List(FeatureMembership(_identity := $path) { ownedRelatedElement := List(x) }, FeatureMembership(_identity := $path) { ownedRelatedElement := List(acc) }) } }) as Any
-        FeatureChainExpression: (when { child[2].&general != $nothing -> List(child[2].&general) else -> child[2].ownedRelatedElement.first.ownedRelationship.map({ c -> (c as FeatureChaining).&chainingFeature }) }).foldRight(List(), { x, acc -> acc + List(x) }).foldRight(child[0], { x, acc -> FeatureChainExpression(_identity := $path) { ownedRelationship := List(ParameterMembership(_identity := $path) { ownedRelatedElement := List(Feature(_identity := $path) { ownedRelationship := List(FeatureValue(_identity := $path) { ownedRelatedElement := List(acc) }) }) }, Membership(_identity := $path) { memberElement := x }) } }) as Any
-        CollectExpression: CollectExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        SequenceExpressionList: child[0].children.items.front.foldRight(child[0].children.items.last, { x, acc -> OperatorExpression() { operator := ','  ownedRelationship := List(FeatureMembership() { ownedRelatedElement := List(x) }, FeatureMembership() { ownedRelatedElement := List(acc) }) } }) as Any
+        FeatureChainExpression: (when { child[2].&general != $nothing -> List(child[2].&general) else -> child[2].ownedRelatedElement.first.ownedRelationship.map({ c -> (c as FeatureChaining).&chainingFeature }) }).foldRight(List(), { x, acc -> acc + List(x) }).foldRight(child[0], { x, acc -> FeatureChainExpression() { ownedRelationship := List(ParameterMembership() { ownedRelatedElement := List(Feature() { ownedRelationship := List(FeatureValue() { ownedRelatedElement := List(acc) }) }) }, Membership() { memberElement := x }) } }) as Any
+        CollectExpression: CollectExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        SelectExpression: SelectExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        SelectExpression: SelectExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        FunctionOperationExpression: InvocationExpression(_identity := $path) {
-            ownedRelationship := (List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        FunctionOperationExpression: InvocationExpression() {
+            ownedRelationship := (List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List((when { child[2].&general != $nothing -> Membership(_identity := $path) { memberElement := child[2].&general } else -> OwningMembership(_identity := $path) { ownedRelatedElement := child[2].ownedRelatedElement } })).filter({ y -> y != $nothing }) + when { child[3].$alternative == 0 -> List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List((when { child[2].&general != $nothing -> Membership() { memberElement := child[2].&general } else -> OwningMembership() { ownedRelatedElement := child[2].ownedRelatedElement } })).filter({ y -> y != $nothing }) + when { child[3].$alternative == 0 -> List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[3].child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { child[3].$alternative == 1 -> List(ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
-            ownedRelatedElement := (List(FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { child[3].$alternative == 1 -> List(ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
+            ownedRelatedElement := (List(FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[3].child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { child[3].$alternative == 2 -> child[3].child[0].ownedRelationship else -> List() } + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) else -> List() } + when { child[3].$alternative == 2 -> child[3].child[0].ownedRelationship else -> List() } + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        FunctionReference: Expression(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        FunctionReference: Expression() {
+            ownedRelationship := (List(FeatureTyping() {
             type := (child[0]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         BaseExpression: child[0] as Any
-        NullExpression: NullExpression(_identity := $path) { }
-        FeatureReferenceExpression: FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(Membership(_identity := $path) {
+        NullExpression: NullExpression() { }
+        FeatureReferenceExpression: FeatureReferenceExpression() {
+            ownedRelationship := (List(Membership() {
             memberElement := (child[0]) as List<String>
-        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        MetadataAccessExpression: MetadataAccessExpression(_identity := $path) {
-            ownedRelationship := (List(Membership(_identity := $path) {
+        MetadataAccessExpression: MetadataAccessExpression() {
+            ownedRelationship := (List(Membership() {
             memberElement := (child[0]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        InvocationExpression: InvocationExpression(_identity := $path) {
-            ownedRelationship := (List((when { child[0].&general != $nothing -> Membership(_identity := $path) { memberElement := child[0].&general } else -> OwningMembership(_identity := $path) { ownedRelatedElement := child[0].ownedRelatedElement } })).filter({ y -> y != $nothing }) + child[1].ownedRelationship + List(ReturnParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        InvocationExpression: InvocationExpression() {
+            ownedRelationship := (List((when { child[0].&general != $nothing -> Membership() { memberElement := child[0].&general } else -> OwningMembership() { ownedRelatedElement := child[0].ownedRelatedElement } })).filter({ y -> y != $nothing }) + child[1].ownedRelationship + List(ReturnParameterMembership() {
+            ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        ConstructorExpression: ConstructorExpression(_identity := $path) {
-            ownedRelationship := (List((when { child[1].&general != $nothing -> Membership(_identity := $path) { memberElement := child[1].&general } else -> OwningMembership(_identity := $path) { ownedRelatedElement := child[1].ownedRelatedElement } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership(_identity := $path) {
+        ConstructorExpression: ConstructorExpression() {
+            ownedRelationship := (List((when { child[1].&general != $nothing -> Membership() { memberElement := child[1].&general } else -> OwningMembership() { ownedRelatedElement := child[1].ownedRelatedElement } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
             ownedRelatedElement := (List(child[2] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        ArgumentList: Feature(_identity := $path) {
+        ArgumentList: Feature() {
             ownedRelationship := (when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (child[1].child[0].$alternative == 0) else -> false } -> when { child[1].child[0].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].child[0].ownedRelationship } else -> List() } + when { when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> (child[1].child[0].$alternative == 1) else -> false } -> when { child[1].child[0].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].child[0].ownedRelationship } else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        PositionalArgumentList: Feature(_identity := $path) {
-            ownedRelationship := (children.items.map({ x1 -> ParameterMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureValue(_identity := $path) {
+        PositionalArgumentList: Feature() {
+            ownedRelationship := (children.items.map({ x1 -> ParameterMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(x1).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        NamedArgumentList: Feature(_identity := $path) {
-            ownedRelationship := (children.items.map({ x1 -> FeatureMembership(_identity := $path) {
+        NamedArgumentList: Feature() {
+            ownedRelationship := (children.items.map({ x1 -> FeatureMembership() {
             ownedRelatedElement := (List(x1).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        NamedArgument: Feature(_identity := $path) {
-            ownedRelationship := (List(Redefinition(_identity := $path) {
+        NamedArgument: Feature() {
+            ownedRelationship := (List(Redefinition() {
             general := (child[0]) as List<String>
-        }).filter({ y -> y != $nothing }) + List(FeatureValue(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(FeatureValue() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        BodyExpression: FeatureReferenceExpression(_identity := $path) {
-            ownedRelationship := (List(FeatureMembership(_identity := $path) {
+        BodyExpression: FeatureReferenceExpression() {
+            ownedRelationship := (List(FeatureMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ExpressionBody: child[1] as Any
         LiteralExpression: child[0] as Any
-        LiteralBoolean: LiteralBoolean(_identity := $path) { value := ($matchedText == 'true') }
-        LiteralString: LiteralString(_identity := $path) {
+        LiteralBoolean: LiteralBoolean() { value := ($matchedText == 'true') }
+        LiteralString: LiteralString() {
             value := (child[0]) as String
         }
-        LiteralInteger: LiteralInteger(_identity := $path) { value := child[0].toInteger() }
-        LiteralReal: LiteralRational(_identity := $path) { value := $matchedText.toReal() }
-        LiteralInfinity: LiteralInfinity(_identity := $path) { }
+        LiteralInteger: LiteralInteger() { value := child[0].toInteger() }
+        LiteralReal: LiteralRational() { value := $matchedText.toReal() }
+        LiteralInfinity: LiteralInfinity() { }
     }
 
     asm-transform Annotations : Base {
@@ -652,12 +652,12 @@ namespace net.akehurst.language.kerML
             ownedRelationship := (when { $alternative == 1 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         RelationshipOwnedElement: tuple {
-            ownedRelationship := (List(Annotation(_identity := $path) {
+            ownedRelationship := (List(Annotation() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             ownedRelatedElement := (List()).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Dependency: Dependency(_identity := $path) {
+        Dependency: Dependency() {
             ownedRelationship := (child[0].children.map({ x1 -> x1 }) + child[6].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (when { when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> (when { child[2].child[0].child[0] != $nothing -> (child[2].child[0].child[0].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[0].child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> (when { child[2].child[0].child[0] != $nothing -> (child[2].child[0].child[0].child[0] != $nothing) else -> false }) else -> false } -> child[2].child[0].child[0].child[0].declaredName else -> $nothing }) as String
@@ -665,40 +665,40 @@ namespace net.akehurst.language.kerML
             supplier := ((child[5].children.items.map({ x1 -> x1 })) as List<List<String>>).toOrderedSet()
             ownedRelatedElement := (child[6].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Annotation: Annotation(_identity := $path) {
+        Annotation: Annotation() {
             annotatedElement := (child[0]) as List<String>
         }
         AnnotatingElement: child[0] as Any
-        Comment: Comment(_identity := $path) {
+        Comment: Comment() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             ownedRelationship := (when { when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> (when { child[0].child[0].child[2] != $nothing -> (child[0].child[0].child[2].child[0] != $nothing) else -> false }) else -> false } -> when { child[0].child[0].child[2].child[0].child[1].children.items.map({ x1 -> x1 }) == $nothing -> List() else -> child[0].child[0].child[2].child[0].child[1].children.items.map({ x1 -> x1 }) } else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             locale := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].child[1] else -> $nothing }) as String
             body := (child[2]) as String
         }
-        Documentation: Documentation(_identity := $path) {
+        Documentation: Documentation() {
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
             locale := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].child[1] else -> $nothing }) as String
             body := (child[3]) as String
         }
-        TextualRepresentation: TextualRepresentation(_identity := $path) {
+        TextualRepresentation: TextualRepresentation() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             language := (child[2]) as String
             body := (child[3]) as String
         }
-        PrefixMetadataAnnotation: Annotation(_identity := $path) {
-            ownedRelatedElement := (List(MetadataFeature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        PrefixMetadataAnnotation: Annotation() {
+            ownedRelatedElement := (List(MetadataFeature() {
+            ownedRelationship := (List(FeatureTyping() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        PrefixMetadataMember: OwningMembership(_identity := $path) {
-            ownedRelatedElement := (List(MetadataFeature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        PrefixMetadataMember: OwningMembership() {
+            ownedRelatedElement := (List(MetadataFeature() {
+            ownedRelationship := (List(FeatureTyping() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -752,33 +752,33 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.Views
 
         OwnedRelatedElement: child[0] as Any
-        RootNamespace: Namespace(_identity := $path) {
+        RootNamespace: Namespace() {
             ownedRelationship := (children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        Namespace: Namespace(_identity := $path) {
+        Namespace: Namespace() {
             ownedRelationship := (child[0].children.map({ x1 -> x1 }) + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
         }
-        NamespaceDeclaration: Namespace(_identity := $path) {
+        NamespaceDeclaration: Namespace() {
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
         }
-        NamespaceBody: Namespace(_identity := $path) {
+        NamespaceBody: Namespace() {
             ownedRelationship := (when { $alternative == 1 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        NamespaceBodyElement: Namespace(_identity := $path) {
+        NamespaceBodyElement: Namespace() {
             ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        MemberPrefix: Membership(_identity := $path) {
+        MemberPrefix: Membership() {
             visibility := (when { child[0] != $nothing -> child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
         }
         NamespaceMember: child[0] as Any
-        NonFeatureMember: OwningMembership(_identity := $path) {
+        NonFeatureMember: OwningMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        AliasMember: Membership(_identity := $path) {
+        AliasMember: Membership() {
             visibility := child[0].visibility
             memberShortName := (child[2].declaredShortName) as String
             memberName := (child[2].declaredName) as String
@@ -788,7 +788,7 @@ namespace net.akehurst.language.kerML
         }
         Import: child[0] as Any
         ImportOfMembership: (when {
-                child[5].children.isEmpty -> MembershipImport(_identity := $path) {
+                child[5].children.isEmpty -> MembershipImport() {
                     visibility := (child[0]).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
                     importedMembership := child[3]
@@ -796,11 +796,11 @@ namespace net.akehurst.language.kerML
                     ownedRelatedElement := child[6].ownedRelatedElement
                     ownedRelationship := child[6].ownedRelationship
                 }
-                else -> NamespaceImport(_identity := $path) {
+                else -> NamespaceImport() {
                     visibility := (child[0]).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
-                    ownedRelatedElement := List(Package(_identity := $path) {
-                        ownedRelationship := List(MembershipImport(_identity := $path) {
+                    ownedRelatedElement := List(Package() {
+                        ownedRelationship := List(MembershipImport() {
                             importedMembership := child[3]
                             isRecursive := (when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false })
                         }) + child[5].children.map({ x1 -> x1 })
@@ -809,7 +809,7 @@ namespace net.akehurst.language.kerML
                 }
             }) as Any
         ImportOfNamespace: (when {
-                child[7].children.isEmpty -> NamespaceImport(_identity := $path) {
+                child[7].children.isEmpty -> NamespaceImport() {
                     visibility := (child[0]).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
                     importedNamespace := child[3]
@@ -817,11 +817,11 @@ namespace net.akehurst.language.kerML
                     ownedRelatedElement := child[8].ownedRelatedElement
                     ownedRelationship := child[8].ownedRelationship
                 }
-                else -> NamespaceImport(_identity := $path) {
+                else -> NamespaceImport() {
                     visibility := (child[0]).toEnum<KerML.Root.Namespaces.VisibilityKind>()
                     isImportAll := (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })
-                    ownedRelatedElement := List(Package(_identity := $path) {
-                        ownedRelationship := List(NamespaceImport(_identity := $path) {
+                    ownedRelatedElement := List(Package() {
+                        ownedRelationship := List(NamespaceImport() {
                             importedNamespace := child[3]
                             isRecursive := (when { child[6] != $nothing -> (child[6].child[0] != $nothing) else -> false })
                         }) + child[7].children.map({ x1 -> x1 })
@@ -830,19 +830,19 @@ namespace net.akehurst.language.kerML
                 }
             }) as Any
         ImportDeclaration: child[0] as Any
-        MembershipImport: MembershipImport(_identity := $path) {
+        MembershipImport: MembershipImport() {
             importedMembership := (child[0]) as List<String>
             isRecursive := ((when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false })) as Boolean
         }
-        NamespaceImport: NamespaceImport(_identity := $path) {
+        NamespaceImport: NamespaceImport() {
             importedNamespace := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             isRecursive := (when { $alternative == 0 -> (when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false }) else -> $nothing }) as Boolean
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        FilterPackage: Package(_identity := $path) {
+        FilterPackage: Package() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing }) + child[1].children.map({ x1 -> x1 })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        FilterPackageMember: ElementFilterMembership(_identity := $path) {
+        FilterPackageMember: ElementFilterMembership() {
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         MemberElement: child[0] as Any
@@ -894,15 +894,15 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        FeatureValue: FeatureValue(_identity := $path) {
+        FeatureValue: FeatureValue() {
             isInitial := (when { when { child[0].$alternative == 2 -> (when { when { child[0].child[1] != $nothing -> (child[0].child[1].child[0] != $nothing) else -> false } -> (child[0].child[1].child[0].$alternative == 1) else -> false }) else -> false } -> (child[0].child[1].child[0].child[0] != $nothing)  child[0].$alternative == 1 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean
             isDefault := (when { child[0].$alternative == 2 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        MultiplicityBounds: MultiplicityRange(_identity := $path) {
+        MultiplicityBounds: MultiplicityRange() {
             ownedRelationship := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(child[1].child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        MultiplicityExpressionMember: OwningMembership(_identity := $path) {
+        MultiplicityExpressionMember: OwningMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
     }
@@ -952,52 +952,52 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        Type: Type(_identity := $path) {
+        Type: Type() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        TypePrefix: Type(_identity := $path) {
+        TypePrefix: Type() {
             isAbstract := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
             ownedRelationship := (child[1].children.map({ x1 -> x1 })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        TypeDeclaration: Type(_identity := $path) {
+        TypeDeclaration: Type() {
             isSufficient := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
-            ownedRelationship := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> List(OwningMembership(_identity := $path) {
+            ownedRelationship := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> List(OwningMembership() {
             ownedRelatedElement := (List(child[2].child[0] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() } + child[3].children.flatMap({ x1 -> x1.ownedRelationship }) + child[4].children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         TypeSpecialization: child[0] as Any
-        SpecializationPart: Type(_identity := $path) {
+        SpecializationPart: Type() {
             ownedRelationship := (child[1].children.items.map({ x1 -> x1 as Any }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        ConjugationPart: Type(_identity := $path) {
+        ConjugationPart: Type() {
             ownedRelationship := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         TypeRelationshipPart: child[0] as Any
-        DisjoiningPart: Type(_identity := $path) {
+        DisjoiningPart: Type() {
             ownedRelationship := (child[2].children.items.map({ x1 -> x1 })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        UnioningPart: Type(_identity := $path) {
+        UnioningPart: Type() {
             ownedRelationship := (child[1].children.items.map({ x1 -> x1 })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        IntersectingPart: Type(_identity := $path) {
+        IntersectingPart: Type() {
             ownedRelationship := (child[1].children.items.map({ x1 -> x1 })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        DifferencingPart: Type(_identity := $path) {
+        DifferencingPart: Type() {
             ownedRelationship := (child[1].children.items.map({ x1 -> x1 })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        TypeBody: Type(_identity := $path) {
+        TypeBody: Type() {
             ownedRelationship := (when { $alternative == 1 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        TypeBodyElement: Type(_identity := $path) {
+        TypeBodyElement: Type() {
             ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        Specialization: Specialization(_identity := $path) {
+        Specialization: Specialization() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             specific := child[2].&specific
@@ -1005,15 +1005,15 @@ namespace net.akehurst.language.kerML
             general := child[4].&general
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        SpecificType: Specialization(_identity := $path) {
+        SpecificType: Specialization() {
             specific := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        GeneralType: Specialization(_identity := $path) {
+        GeneralType: Specialization() {
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Conjugation: Conjugation(_identity := $path) {
+        Conjugation: Conjugation() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             conjugatedType := (when { child[2].$alternative == 0 -> child[2].child[0] else -> $nothing }) as List<String>
@@ -1021,11 +1021,11 @@ namespace net.akehurst.language.kerML
             originalType := (when { child[4].$alternative == 0 -> child[4].child[0] else -> $nothing }) as List<String>
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        OwnedConjugation: Conjugation(_identity := $path) {
+        OwnedConjugation: Conjugation() {
             originalType := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Disjoining: Disjoining(_identity := $path) {
+        Disjoining: Disjoining() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             typeDisjoined := (when { child[2].$alternative == 0 -> child[2].child[0] else -> $nothing }) as List<String>
@@ -1033,24 +1033,24 @@ namespace net.akehurst.language.kerML
             disjoiningType := (when { child[4].$alternative == 0 -> child[4].child[0] else -> $nothing }) as List<String>
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        OwnedDisjoining: Disjoining(_identity := $path) {
+        OwnedDisjoining: Disjoining() {
             disjoiningType := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Unioning: Unioning(_identity := $path) {
+        Unioning: Unioning() {
             unioningType := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Intersecting: Intersecting(_identity := $path) {
+        Intersecting: Intersecting() {
             intersectingType := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Differencing: Differencing(_identity := $path) {
+        Differencing: Differencing() {
             differencingType := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         Multiplicity: child[0] as Any
-        MultiplicityRange: MultiplicityRange(_identity := $path) {
+        MultiplicityRange: MultiplicityRange() {
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
             ownedRelationship := (child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -1102,30 +1102,30 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        Classifier: Classifier(_identity := $path) {
+        Classifier: Classifier() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        ClassifierDeclaration: Classifier(_identity := $path) {
+        ClassifierDeclaration: Classifier() {
             isSufficient := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
-            ownedRelationship := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> List(OwningMembership(_identity := $path) {
+            ownedRelationship := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> List(OwningMembership() {
             ownedRelatedElement := (List(child[2].child[0] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> List() else -> child[3].child[0].ownedRelationship } else -> List() } + child[4].children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        ClassifierSpecialization: (when { $alternative == 0 -> child[0] else -> Classifier(_identity := $path) {
+        ClassifierSpecialization: (when { $alternative == 0 -> child[0] else -> Classifier() {
             ownedRelationship := (when { $alternative == 1 -> child[0].ownedRelationship else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         } }) as Any
-        SuperclassingPart: Classifier(_identity := $path) {
-            ownedRelationship := (child[1].children.items.map({ x1 -> Subclassification(_identity := $path) {
+        SuperclassingPart: Classifier() {
+            ownedRelationship := (child[1].children.items.map({ x1 -> Subclassification() {
             superclassifier := (x1) as List<String>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        Subclassification: Subclassification(_identity := $path) {
+        Subclassification: Subclassification() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             subclassifier := (child[2]) as List<String>
@@ -1180,21 +1180,21 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        NamespaceFeatureMember: OwningMembership(_identity := $path) {
+        NamespaceFeatureMember: OwningMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         FeatureElement: child[0] as Any
         FeatureMember: child[0] as Any
-        TypeFeatureMember: OwningMembership(_identity := $path) {
+        TypeFeatureMember: OwningMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        OwnedFeatureMember: FeatureMembership(_identity := $path) {
+        OwnedFeatureMember: FeatureMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Feature: Feature(_identity := $path) {
+        Feature: Feature() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1211,7 +1211,7 @@ namespace net.akehurst.language.kerML
             isUnique := (child[0].isUnique) as Boolean
         }
         FeatureKind: child[0] as Any
-        FeatureWithKeyword: Feature(_identity := $path) {
+        FeatureWithKeyword: Feature() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1227,7 +1227,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> child[2].child[0].isUnique else -> $nothing }) as Boolean
         }
-        FeatureWithoutKeyword: Feature(_identity := $path) {
+        FeatureWithoutKeyword: Feature() {
             isConstant := (when { child[0].$alternative == 1 -> child[0].child[0].isConstant  child[0].$alternative == 0 -> child[0].child[0].isConstant else -> $nothing }) as Boolean
             isVariable := (when { child[0].$alternative == 1 -> child[0].child[0].isVariable  child[0].$alternative == 0 -> child[0].child[0].isVariable else -> $nothing }) as Boolean
             isEnd := (when { child[0].$alternative == 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean
@@ -1243,12 +1243,12 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[1].isOrdered) as Boolean
             isUnique := (child[1].isUnique) as Boolean
         }
-        EndFeaturePrefix: Feature(_identity := $path) {
+        EndFeaturePrefix: Feature() {
             isConstant := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean
             isVariable := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> true else -> $nothing }) as Boolean
             isEnd := ((child[1] != $nothing)) as Boolean
         }
-        BasicFeaturePrefix: Feature(_identity := $path) {
+        BasicFeaturePrefix: Feature() {
             direction := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0] else -> $nothing }).toEnum<KerML.Core.Types.FeatureDirectionKind>()
             isDerived := ((when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false })) as Boolean
             isAbstract := ((when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false })) as Boolean
@@ -1261,7 +1261,7 @@ namespace net.akehurst.language.kerML
             isConstant := when { child[0].$alternative == 1 -> child[0].child[0].isConstant  child[0].$alternative == 0 -> child[0].child[0].isConstant else -> $nothing }
             isVariable := when { child[0].$alternative == 1 -> child[0].child[0].isVariable  child[0].$alternative == 0 -> child[0].child[0].isVariable else -> $nothing }
             isEnd := when { child[0].$alternative == 0 -> child[0].child[0].isEnd else -> $nothing }
-            ownedRelationship := when { when { child[0].$alternative == 0 -> (when { child[0].child[1] != $nothing -> (child[0].child[1].child[0] != $nothing) else -> false }) else -> false } -> List(OwningMembership(_identity := $path) {
+            ownedRelationship := when { when { child[0].$alternative == 0 -> (when { child[0].child[1] != $nothing -> (child[0].child[1].child[0] != $nothing) else -> false }) else -> false } -> List(OwningMembership() {
             ownedRelatedElement := (List(child[0].child[1].child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() } + child[1].children.map({ x1 -> x1 })
             direction := when { child[0].$alternative == 1 -> child[0].child[0].direction else -> $nothing }
@@ -1270,7 +1270,7 @@ namespace net.akehurst.language.kerML
             isComposite := when { child[0].$alternative == 1 -> child[0].child[0].isComposite else -> $nothing }
             isPortion := when { child[0].$alternative == 1 -> child[0].child[0].isPortion else -> $nothing }
         }
-        OwnedCrossFeature: Feature(_identity := $path) {
+        OwnedCrossFeature: Feature() {
             direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
             isAbstract := (child[0].isAbstract) as Boolean
@@ -1285,7 +1285,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[1].isOrdered) as Boolean
             isUnique := (child[1].isUnique) as Boolean
         }
-        FeatureDeclaration: Feature(_identity := $path) {
+        FeatureDeclaration: Feature() {
             isSufficient := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
@@ -1293,7 +1293,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[1].isOrdered) as Boolean
             isUnique := (child[1].isUnique) as Boolean
         }
-        FeatureDeclarationKind: (when { $alternative == 0 -> child[0]  $alternative == 1 -> child[0] else -> Feature(_identity := $path) {
+        FeatureDeclarationKind: (when { $alternative == 0 -> child[0]  $alternative == 1 -> child[0] else -> Feature() {
             ownedRelationship := (when { $alternative == 2 -> child[0].ownedRelationship else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredName := $nothing
             declaredShortName := $nothing
@@ -1301,119 +1301,119 @@ namespace net.akehurst.language.kerML
             isUnique := $nothing
         } }) as Any
         FeatureSpecialized: child[0] as Any
-        FeatureIdentified: Feature(_identity := $path) {
+        FeatureIdentified: Feature() {
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
             ownedRelationship := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].isUnique else -> $nothing }) as Boolean
         }
-        FeatureIdentifiedSpecialization: (when { $alternative == 0 -> child[0] else -> Feature(_identity := $path) {
+        FeatureIdentifiedSpecialization: (when { $alternative == 0 -> child[0] else -> Feature() {
             ownedRelationship := (when { $alternative == 1 -> child[0].ownedRelationship else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := $nothing
             isUnique := $nothing
         } }) as Any
         FeatureIdentification: child[0] as Any
-        FeatureShortName: Feature(_identity := $path) {
+        FeatureShortName: Feature() {
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0] else -> $nothing }) as String
         }
-        FeatureName: Feature(_identity := $path) {
+        FeatureName: Feature() {
             declaredName := (child[0]) as String
             declaredShortName := $nothing
         }
-        FeatureRelationshipPart: (when { $alternative == 1 -> child[0]  $alternative == 2 -> child[0]  $alternative == 3 -> child[0] else -> Feature(_identity := $path) {
+        FeatureRelationshipPart: (when { $alternative == 1 -> child[0]  $alternative == 2 -> child[0]  $alternative == 3 -> child[0] else -> Feature() {
             ownedRelationship := (when { $alternative == 0 -> child[0].ownedRelationship else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         } }) as Any
-        ChainingPart: Feature(_identity := $path) {
-            ownedRelationship := (when { child[1].$alternative == 0 -> List(FeatureChaining(_identity := $path) {
+        ChainingPart: Feature() {
+            ownedRelationship := (when { child[1].$alternative == 0 -> List(FeatureChaining() {
             chainingFeature := (child[1].child[0]) as List<String>
         }).filter({ y -> y != $nothing }) else -> List() } + when { child[1].$alternative == 1 -> child[1].child[0].ownedRelationship else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        InvertingPart: Feature(_identity := $path) {
+        InvertingPart: Feature() {
             ownedRelationship := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        TypeFeaturingPart: Feature(_identity := $path) {
-            ownedRelationship := (child[2].children.items.map({ x1 -> TypeFeaturing(_identity := $path) {
+        TypeFeaturingPart: Feature() {
+            ownedRelationship := (child[2].children.items.map({ x1 -> TypeFeaturing() {
             featuringType := (x1) as List<String>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        FeatureSpecializationPart: Feature(_identity := $path) {
+        FeatureSpecializationPart: Feature() {
             ownedRelationship := (children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (when { children.map({ x1 -> x1.isOrdered }).filter({ y -> y != $nothing }).isEmpty -> $nothing  children.map({ x1 -> x1.isOrdered }).filter({ y -> y != $nothing }).contains(true) -> true else -> children.map({ x1 -> x1.isOrdered }).filter({ y -> y != $nothing }).last }) as Boolean
             isUnique := (when { children.map({ x1 -> x1.isUnique }).filter({ y -> y != $nothing }).isEmpty -> $nothing  children.map({ x1 -> x1.isUnique }).filter({ y -> y != $nothing }).contains(true) -> true else -> children.map({ x1 -> x1.isUnique }).filter({ y -> y != $nothing }).last }) as Boolean
             declaredName := $nothing
             declaredShortName := $nothing
         }
-        MultiplicityPart: Feature(_identity := $path) {
-            ownedRelationship := (when { $alternative == 0 -> List(OwningMembership(_identity := $path) {
+        MultiplicityPart: Feature() {
+            ownedRelationship := (when { $alternative == 0 -> List(OwningMembership() {
             ownedRelatedElement := (List(child[0] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 1 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(OwningMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 1 -> (when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false }) else -> false } -> List(OwningMembership() {
             ownedRelatedElement := (List(child[0].child[0] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (when { when { $alternative == 1 -> (child[1].$alternative == 1) else -> false } -> (when { child[1].child[1] != $nothing -> (child[1].child[1].child[0] != $nothing) else -> false })  when { $alternative == 1 -> (child[1].$alternative == 0) else -> false } -> (child[1].child[0] != $nothing) else -> $nothing }) as Boolean
             isUnique := (when { when { $alternative == 1 -> (child[1].$alternative == 1) else -> false } -> false  when { $alternative == 1 -> (when { child[1].$alternative == 0 -> (when { child[1].child[1] != $nothing -> (child[1].child[1].child[0] != $nothing) else -> false }) else -> false }) else -> false } -> false else -> $nothing }) as Boolean
         }
         FeatureSpecialization: child[0] as Any
-        Typings: Feature(_identity := $path) {
-            ownedRelationship := (child[0].ownedRelationship + child[1].children.map({ x1 -> FeatureTyping(_identity := $path) {
+        Typings: Feature() {
+            ownedRelationship := (child[0].ownedRelationship + child[1].children.map({ x1 -> FeatureTyping() {
             general := x1.child[1].&general
             ownedRelatedElement := (x1.child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := $nothing
             isUnique := $nothing
         }
-        TypedBy: Feature(_identity := $path) {
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+        TypedBy: Feature() {
+            ownedRelationship := (List(FeatureTyping() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        Subsettings: Feature(_identity := $path) {
-            ownedRelationship := (child[0].ownedRelationship + child[1].children.map({ x1 -> Subsetting(_identity := $path) {
+        Subsettings: Feature() {
+            ownedRelationship := (child[0].ownedRelationship + child[1].children.map({ x1 -> Subsetting() {
             general := x1.child[1].&general
             ownedRelatedElement := (x1.child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := $nothing
             isUnique := $nothing
         }
-        Subsets: Feature(_identity := $path) {
-            ownedRelationship := (List(Subsetting(_identity := $path) {
+        Subsets: Feature() {
+            ownedRelationship := (List(Subsetting() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        References: Feature(_identity := $path) {
-            ownedRelationship := (List(ReferenceSubsetting(_identity := $path) {
-            general := child[1].&general
-            ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := $nothing
-            isUnique := $nothing
-        }
-        Crosses: Feature(_identity := $path) {
-            ownedRelationship := (List(CrossSubsetting(_identity := $path) {
+        References: Feature() {
+            ownedRelationship := (List(ReferenceSubsetting() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := $nothing
             isUnique := $nothing
         }
-        Redefinitions: Feature(_identity := $path) {
-            ownedRelationship := (child[0].ownedRelationship + child[1].children.map({ x1 -> Redefinition(_identity := $path) {
+        Crosses: Feature() {
+            ownedRelationship := (List(CrossSubsetting() {
+            general := child[1].&general
+            ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+        }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
+            isOrdered := $nothing
+            isUnique := $nothing
+        }
+        Redefinitions: Feature() {
+            ownedRelationship := (child[0].ownedRelationship + child[1].children.map({ x1 -> Redefinition() {
             general := x1.child[1].&general
             ownedRelatedElement := (x1.child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := $nothing
             isUnique := $nothing
         }
-        Redefines: Feature(_identity := $path) {
-            ownedRelationship := (List(Redefinition(_identity := $path) {
+        Redefines: Feature() {
+            ownedRelationship := (List(Redefinition() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        FeatureTyping: FeatureTyping(_identity := $path) {
+        FeatureTyping: FeatureTyping() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             typedFeature := (child[2]) as List<String>
@@ -1421,7 +1421,7 @@ namespace net.akehurst.language.kerML
             ownedRelatedElement := (child[4].ownedRelatedElement + child[5].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        Subsetting: Subsetting(_identity := $path) {
+        Subsetting: Subsetting() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             specific := child[2].&specific
@@ -1429,7 +1429,7 @@ namespace net.akehurst.language.kerML
             general := child[4].&general
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        Redefinition: Redefinition(_identity := $path) {
+        Redefinition: Redefinition() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
             specific := child[2].&specific
@@ -1437,7 +1437,7 @@ namespace net.akehurst.language.kerML
             general := child[4].&general
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        FeatureInverting: FeatureInverting(_identity := $path) {
+        FeatureInverting: FeatureInverting() {
             declaredShortName := (when { when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> (when { child[0].child[0].child[1] != $nothing -> (child[0].child[0].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[0].child[1].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> (when { child[0].child[0].child[1] != $nothing -> (child[0].child[0].child[1].child[0] != $nothing) else -> false }) else -> false } -> child[0].child[0].child[1].child[0].declaredName else -> $nothing }) as String
             featureInverted := (when { child[2].$alternative == 0 -> child[2].child[0] else -> $nothing }) as List<String>
@@ -1445,11 +1445,11 @@ namespace net.akehurst.language.kerML
             invertingFeature := (when { child[4].$alternative == 0 -> child[4].child[0] else -> $nothing }) as List<String>
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        OwnedFeatureInverting: FeatureInverting(_identity := $path) {
+        OwnedFeatureInverting: FeatureInverting() {
             invertingFeature := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := (when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        TypeFeaturing: TypeFeaturing(_identity := $path) {
+        TypeFeaturing: TypeFeaturing() {
             declaredShortName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].child[0].declaredName else -> $nothing }) as String
             featureOfType := (child[2]) as List<String>
@@ -1457,7 +1457,7 @@ namespace net.akehurst.language.kerML
             ownedRelatedElement := (child[5].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
             ownedRelationship := (child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        MultiplicitySubset: Multiplicity(_identity := $path) {
+        MultiplicitySubset: Multiplicity() {
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
             ownedRelationship := (child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -1509,35 +1509,35 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        DataType: DataType(_identity := $path) {
+        DataType: DataType() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        Class: Class(_identity := $path) {
+        Class: Class() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        Structure: Structure(_identity := $path) {
+        Structure: Structure() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        Association: Association(_identity := $path) {
+        Association: Association() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        AssociationStructure: AssociationStructure(_identity := $path) {
+        AssociationStructure: AssociationStructure() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[3].ownedRelationship + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[3].isSufficient) as Boolean
@@ -1591,7 +1591,7 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        Connector: Connector(_identity := $path) {
+        Connector: Connector() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1608,7 +1608,7 @@ namespace net.akehurst.language.kerML
             isUnique := (child[2].isUnique) as Boolean
         }
         ConnectorKind: child[0] as Any
-        ConnectorSimple: Connector(_identity := $path) {
+        ConnectorSimple: Connector() {
             isSufficient := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isSufficient else -> $nothing }) as Boolean
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredName else -> $nothing }) as String
@@ -1617,20 +1617,20 @@ namespace net.akehurst.language.kerML
             isUnique := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isUnique else -> $nothing }) as Boolean
         }
         ConnectorDeclaration: child[0] as Any
-        BinaryConnectorDeclaration: Connector(_identity := $path) {
+        BinaryConnectorDeclaration: Connector() {
             isSufficient := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isSufficient else -> $nothing }) as Boolean
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredName else -> $nothing }) as String
-            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + List(EndFeatureMembership(_identity := $path) {
+            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isUnique else -> $nothing }) as Boolean
         }
         BinaryConnectorPrefix: child[0] as Any
-        BinaryConnectorNamed: Connector(_identity := $path) {
+        BinaryConnectorNamed: Connector() {
             isSufficient := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isSufficient else -> $nothing }) as Boolean
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredName else -> $nothing }) as String
@@ -1638,7 +1638,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isUnique else -> $nothing }) as Boolean
         }
-        BinaryConnectorAll: Connector(_identity := $path) {
+        BinaryConnectorAll: Connector() {
             isSufficient := ((child[0] != $nothing)) as Boolean
             declaredName := $nothing
             declaredShortName := $nothing
@@ -1646,33 +1646,33 @@ namespace net.akehurst.language.kerML
             isUnique := $nothing
             ownedRelationship := (List()).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        NaryConnectorDeclaration: Connector(_identity := $path) {
+        NaryConnectorDeclaration: Connector() {
             isSufficient := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isSufficient else -> $nothing }) as Boolean
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].declaredName else -> $nothing }) as String
-            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + List(EndFeatureMembership(_identity := $path) {
+            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + child[4].children.items.map({ x1 -> EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + child[4].children.items.map({ x1 -> EndFeatureMembership() {
             ownedRelatedElement := (List(x1).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         } }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].isUnique else -> $nothing }) as Boolean
         }
-        ConnectorEnd: Feature(_identity := $path) {
-            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> List(OwningMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(OwningMembership(_identity := $path) {
+        ConnectorEnd: Feature() {
+            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> List(OwningMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(OwningMembership() {
             ownedRelatedElement := (List(child[0].child[0] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + List(ReferenceSubsetting(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + List(ReferenceSubsetting() {
             general := child[2].&general
             ownedRelatedElement := (child[2].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredName := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> child[1].child[0].child[0] else -> $nothing }) as String
             isEnd := true
         }
-        BindingConnector: BindingConnector(_identity := $path) {
+        BindingConnector: BindingConnector() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1689,23 +1689,23 @@ namespace net.akehurst.language.kerML
             isUnique := (child[2].isUnique) as Boolean
         }
         BindingConnectorDeclaration: child[0] as Any
-        BindingConnectorNamed: BindingConnector(_identity := $path) {
+        BindingConnectorNamed: BindingConnector() {
             isSufficient := (child[0].isSufficient) as Boolean
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
-            ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+            ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (child[0].isOrdered) as Boolean
             isUnique := (child[0].isUnique) as Boolean
         }
-        BindingConnectorUnnamed: BindingConnector(_identity := $path) {
+        BindingConnectorUnnamed: BindingConnector() {
             isSufficient := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
-            ownedRelationship := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+            ownedRelationship := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredName := $nothing
@@ -1713,7 +1713,7 @@ namespace net.akehurst.language.kerML
             isOrdered := $nothing
             isUnique := $nothing
         }
-        Succession: Succession(_identity := $path) {
+        Succession: Succession() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1730,23 +1730,23 @@ namespace net.akehurst.language.kerML
             isUnique := (child[2].isUnique) as Boolean
         }
         SuccessionDeclaration: child[0] as Any
-        SuccessionNamed: Succession(_identity := $path) {
+        SuccessionNamed: Succession() {
             isSufficient := (child[0].isSufficient) as Boolean
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
-            ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+            ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (child[0].isOrdered) as Boolean
             isUnique := (child[0].isUnique) as Boolean
         }
-        SuccessionUnnamed: Succession(_identity := $path) {
+        SuccessionUnnamed: Succession() {
             isSufficient := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
-            ownedRelationship := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+            ownedRelationship := (when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1].child[0].child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredName := $nothing
@@ -1801,14 +1801,14 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        Behavior: Behavior(_identity := $path) {
+        Behavior: Behavior() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        Step: Step(_identity := $path) {
+        Step: Step() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1824,26 +1824,26 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[2].isOrdered) as Boolean
             isUnique := (child[2].isUnique) as Boolean
         }
-        Function: Function(_identity := $path) {
+        Function: Function() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        FunctionBody: (when { $alternative == 1 -> child[1] else -> Type(_identity := $path) { ownedRelationship := (List()).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship> } }) as Any
-        FunctionBodyPart: Type(_identity := $path) {
+        FunctionBody: (when { $alternative == 1 -> child[1] else -> Type() { ownedRelationship := (List()).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship> } }) as Any
+        FunctionBodyPart: Type() {
             ownedRelationship := (child[0].children.flatMap({ x1 -> when { x1.$alternative == 0 -> x1.child[0].ownedRelationship else -> List() } + when { x1.$alternative == 1 -> List(x1.child[0]).filter({ y -> y != $nothing }) else -> List() } }) + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        ReturnFeatureMember: ReturnParameterMembership(_identity := $path) {
+        ReturnFeatureMember: ReturnParameterMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        ResultExpressionMember: ResultExpressionMembership(_identity := $path) {
+        ResultExpressionMember: ResultExpressionMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
-        Expression: Expression(_identity := $path) {
+        Expression: Expression() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1859,14 +1859,14 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[2].isOrdered) as Boolean
             isUnique := (child[2].isUnique) as Boolean
         }
-        Predicate: Predicate(_identity := $path) {
+        Predicate: Predicate() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        BooleanExpression: BooleanExpression(_identity := $path) {
+        BooleanExpression: BooleanExpression() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1882,7 +1882,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[2].isOrdered) as Boolean
             isUnique := (child[2].isUnique) as Boolean
         }
-        Invariant: Invariant(_identity := $path) {
+        Invariant: Invariant() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1946,14 +1946,14 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        Interaction: Interaction(_identity := $path) {
+        Interaction: Interaction() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        Flow: Flow(_identity := $path) {
+        Flow: Flow() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1969,7 +1969,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[2].isOrdered) as Boolean
             isUnique := (child[2].isUnique) as Boolean
         }
-        SuccessionFlow: SuccessionFlow(_identity := $path) {
+        SuccessionFlow: SuccessionFlow() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
             isEnd := (child[0].isEnd) as Boolean
@@ -1986,25 +1986,25 @@ namespace net.akehurst.language.kerML
             isUnique := (child[3].isUnique) as Boolean
         }
         FlowDeclaration: child[0] as Any
-        FlowNamed: Flow(_identity := $path) {
+        FlowNamed: Flow() {
             isSufficient := (child[0].isSufficient) as Boolean
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
-            ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> List(FeatureMembership(_identity := $path) {
+            ownedRelationship := (child[0].ownedRelationship + when { when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false } -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false } -> List(FeatureMembership() {
             ownedRelatedElement := (List(child[2].child[0].child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[3].child[0].child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[3].child[0].child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (child[0].isOrdered) as Boolean
             isUnique := (child[0].isUnique) as Boolean
         }
-        FlowUnnamed: Flow(_identity := $path) {
+        FlowUnnamed: Flow() {
             isSufficient := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
-            ownedRelationship := (List(EndFeatureMembership(_identity := $path) {
+            ownedRelationship := (List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List(EndFeatureMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) + List(EndFeatureMembership() {
             ownedRelatedElement := (List(child[3]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredName := $nothing
@@ -2012,35 +2012,35 @@ namespace net.akehurst.language.kerML
             isOrdered := $nothing
             isUnique := $nothing
         }
-        PayloadFeature: PayloadFeature(_identity := $path) {
+        PayloadFeature: PayloadFeature() {
             declaredShortName := (when { $alternative == 1 -> child[0].declaredShortName  $alternative == 0 -> child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { $alternative == 1 -> child[0].declaredName  $alternative == 0 -> child[0].declaredName else -> $nothing }) as String
-            ownedRelationship := (when { $alternative == 0 -> child[1].ownedRelationship else -> List() } + when { when { $alternative == 0 -> (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false }) else -> false } -> List(child[2].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(FeatureTyping(_identity := $path) {
+            ownedRelationship := (when { $alternative == 0 -> child[1].ownedRelationship else -> List() } + when { when { $alternative == 0 -> (when { child[2] != $nothing -> (child[2].child[0] != $nothing) else -> false }) else -> false } -> List(child[2].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(FeatureTyping() {
             general := child[0].&general
             ownedRelatedElement := (child[0].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 2 -> (when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false }) else -> false } -> List(OwningMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { when { $alternative == 2 -> (when { child[1] != $nothing -> (child[1].child[0] != $nothing) else -> false }) else -> false } -> List(OwningMembership() {
             ownedRelatedElement := (List(child[1].child[0] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(OwningMembership(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(OwningMembership() {
             ownedRelatedElement := (List(child[0] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(FeatureTyping(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(FeatureTyping() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (when { $alternative == 0 -> child[1].isOrdered else -> $nothing }) as Boolean
             isUnique := (when { $alternative == 0 -> child[1].isUnique else -> $nothing }) as Boolean
         }
-        PayloadFeatureSpecializationPart: Feature(_identity := $path) {
+        PayloadFeatureSpecializationPart: Feature() {
             ownedRelationship := (children.flatMap({ x1 -> x1.ownedRelationship })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (when { children.map({ x1 -> x1.isOrdered }).filter({ y -> y != $nothing }).isEmpty -> $nothing  children.map({ x1 -> x1.isOrdered }).filter({ y -> y != $nothing }).contains(true) -> true else -> children.map({ x1 -> x1.isOrdered }).filter({ y -> y != $nothing }).last }) as Boolean
             isUnique := (when { children.map({ x1 -> x1.isUnique }).filter({ y -> y != $nothing }).isEmpty -> $nothing  children.map({ x1 -> x1.isUnique }).filter({ y -> y != $nothing }).contains(true) -> true else -> children.map({ x1 -> x1.isUnique }).filter({ y -> y != $nothing }).last }) as Boolean
         }
-        FlowEnd: FlowEnd(_identity := $path) {
-            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> List(ReferenceSubsetting(_identity := $path) {
+        FlowEnd: FlowEnd() {
+            ownedRelationship := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> List(ReferenceSubsetting() {
             general := child[0].child[0].child[0].&general
             ownedRelatedElement := (child[0].child[0].child[0].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) else -> List() } + List(FeatureMembership(_identity := $path) {
-            ownedRelatedElement := (List(Feature(_identity := $path) {
-            ownedRelationship := (List(Redefinition(_identity := $path) {
+        }).filter({ y -> y != $nothing }) else -> List() } + List(FeatureMembership() {
+            ownedRelatedElement := (List(Feature() {
+            ownedRelationship := (List(Redefinition() {
             general := (child[1]) as List<String>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -2093,34 +2093,34 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        Metaclass: Metaclass(_identity := $path) {
+        Metaclass: Metaclass() {
             isAbstract := (child[0].isAbstract) as Boolean
             ownedRelationship := (child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isSufficient := (child[2].isSufficient) as Boolean
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        MetadataFeature: MetadataFeature(_identity := $path) {
+        MetadataFeature: MetadataFeature() {
             ownedRelationship := (child[0].children.map({ x1 -> x1 }) + child[2].ownedRelationship + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].child[1].children.items.map({ x1 -> x1 }) == $nothing -> List() else -> child[3].child[0].child[1].children.items.map({ x1 -> x1 }) } else -> List() } + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
         }
-        MetadataFeatureDeclaration: MetadataFeature(_identity := $path) {
+        MetadataFeatureDeclaration: MetadataFeature() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[0].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[0].declaredName else -> $nothing }) as String
-            ownedRelationship := (List(FeatureTyping(_identity := $path) {
+            ownedRelationship := (List(FeatureTyping() {
             general := child[1].&general
             ownedRelatedElement := (child[1].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        MetadataBody: Feature(_identity := $path) {
+        MetadataBody: Feature() {
             ownedRelationship := (when { $alternative == 1 -> child[1].children.map({ x1 -> x1 }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        MetadataBodyElement: (when { $alternative == 0 -> child[0]  $alternative == 1 -> FeatureMembership(_identity := $path) {
+        MetadataBodyElement: (when { $alternative == 0 -> child[0]  $alternative == 1 -> FeatureMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }  $alternative == 2 -> child[0]  $alternative == 3 -> child[0] else -> $nothing }) as Any
-        MetadataBodyFeature: Feature(_identity := $path) {
-            ownedRelationship := (List(Redefinition(_identity := $path) {
+        MetadataBodyFeature: Feature() {
+            ownedRelationship := (List(Redefinition() {
             general := child[2].&general
             ownedRelatedElement := (child[2].ownedRelatedElement).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) + when { when { child[3] != $nothing -> (child[3].child[0] != $nothing) else -> false } -> when { child[3].child[0].ownedRelationship == $nothing -> List() else -> child[3].child[0].ownedRelationship } else -> List() } + when { when { child[4] != $nothing -> (child[4].child[0] != $nothing) else -> false } -> List(child[4].child[0]).filter({ y -> y != $nothing }) else -> List() } + child[5].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -2174,28 +2174,28 @@ namespace net.akehurst.language.kerML
         import-types SysML.Systems.VerificationCases
         import-types SysML.Systems.Views
 
-        Package: Package(_identity := $path) {
+        Package: Package() {
             ownedRelationship := (child[0].children.map({ x1 -> x1 }) + child[2].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
         }
-        LibraryPackage: LibraryPackage(_identity := $path) {
+        LibraryPackage: LibraryPackage() {
             isStandard := ((when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false })) as Boolean
             ownedRelationship := (child[2].children.map({ x1 -> x1 }) + child[4].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[3].declaredShortName) as String
             declaredName := (child[3].declaredName) as String
         }
-        PackageDeclaration: Package(_identity := $path) {
+        PackageDeclaration: Package() {
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
         }
-        PackageBody: Package(_identity := $path) {
+        PackageBody: Package() {
             ownedRelationship := (when { $alternative == 1 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        PackageBodyElement: Package(_identity := $path) {
+        PackageBodyElement: Package() {
             ownedRelationship := (when { $alternative == 0 -> child[0].ownedRelationship else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
-        ElementFilterMember: ElementFilterMembership(_identity := $path) {
+        ElementFilterMember: ElementFilterMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
@@ -2248,7 +2248,7 @@ namespace net.akehurst.language.kerML
 
         RelationshipOwnedElement: tuple {
             ownedRelatedElement := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-            ownedRelationship := (when { $alternative == 1 -> List(Annotation(_identity := $path) {
+            ownedRelationship := (when { $alternative == 1 -> List(Annotation() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -2257,11 +2257,11 @@ namespace net.akehurst.language.kerML
         NamespaceMember: child[0] as Any
         NonFeatureElement: child[0] as Any
         FeatureElement: child[0] as Any
-        TypeBodyElement: Type(_identity := $path) {
+        TypeBodyElement: Type() {
             ownedRelationship := (when { $alternative == 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when { $alternative == 3 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         Multiplicity: child[0] as Any
-        ExpressionBody: Expression(_identity := $path) {
+        ExpressionBody: Expression() {
             ownedRelationship := (child[1].ownedRelationship).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
     }
