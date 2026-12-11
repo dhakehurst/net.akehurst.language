@@ -42,6 +42,7 @@ class Item(val id: String)
 class Person(val name: String) {
     var nick: String = ""
     var friend: Any? = null
+    var colleague: List<Any?> = emptyList()
     fun hello(other: String) = "hello $other from $name"
     suspend fun helloLater(other: String) = "later $other from $name"
 }
@@ -77,6 +78,11 @@ class test_ObjectMappings {
                     // a reference property bound to a Kotlin property that holds a kotlinx reference (EP27 for Kotlin objects)
                     propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Person", isNullable = true,
                         accessor = { p -> p.friend }, mutator = { p, v -> p.friend = v })
+                    // a collection reference property: each name becomes a kotlinx reference
+                    propertyOfWithBinding<Person, List<Any?>>(setOf(VAR, REF, STR), "colleague", "List",
+                        accessor = { p -> p.colleague }, mutator = { p, v -> p.colleague = v ?: emptyList() }) {
+                        typeArgument("Person")
+                    }
                     // declared, without an execution: called by reflection
                     methodPrimitive("hello", "String") {
                         parameter("other", "String")
@@ -275,6 +281,22 @@ class test_ObjectMappings {
         (ref as ResolvableReferenceDefault<List<String>, Any>).resolved = bob
         assertEquals(bob, og.getProperty(p, "friend").self)
         assertEquals(bob, og.getProperty(r, "value").self)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundCollectionRefProperty_nameValues_giveUnresolvedKotlinxReferences() {
+        val og = ogWithRules()
+        val p = person(og)
+        val names = og.createCollection(
+            StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)),
+            listOf(og.toTypedObject(listOf("P", "bob"), StdLibDefault.AnyType), str(og, "sue"))
+        )
+        og.setProperty(p, "colleague", names)
+        val refs = (p.self as Person).colleague
+        assertEquals(2, refs.size)
+        refs.forEach { assertIs<ResolvableReferenceDefault<*, *>>(it) }
+        assertEquals(listOf(listOf("P", "bob"), listOf("sue")), refs.map { (it as ResolvableReferenceDefault<*, *>).reference })
         assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
