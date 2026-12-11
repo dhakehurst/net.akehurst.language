@@ -55,6 +55,9 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 
 Bindings of Kotlin objects (accessors and mutators given with the types builder):
 - a property given `$nothing` is not set: its mutator is not called, so it keeps its default value;
+- a property whose accessor gives null reads as `$nothing`, with no issue, whether or not it is declared nullable (as an unset property
+  of an AsmStructure); an exception from an accessor is reported as an ERROR and the read gives `$nothing`. An accessor should give null,
+  not throw, for a property that is not set;
 - a name (a `String` or `List<String>`), or a reference copied with `&`, given to a `ref` property declared with the referred type becomes an
   unresolved kotlinx `ResolvableReferenceDefault<List<String>, Any>`; agl resolves references only in AsmStructures, so the owner of the Kotlin
   objects resolves it (sets `resolved`). A property holding a kotlinx reference reads as the referred element (`$nothing` until resolved),
