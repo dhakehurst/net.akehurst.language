@@ -20,6 +20,13 @@ package net.akehurst.language.asmTransform.processor
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asmTransform.api.AsmTransformationRule
+import net.akehurst.language.asmTransform.api.ModifyClause
+import net.akehurst.language.asmTransform.api.ModifyObjectRule
+import net.akehurst.language.expressions.asm.IndexOperationDefault
+import net.akehurst.language.expressions.asm.LiteralExpressionDefault
+import net.akehurst.language.expressions.asm.NavigationExpressionDefault
+import net.akehurst.language.expressions.asm.RootExpressionDefault
+import net.akehurst.language.types.api.CollectionType
 import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
@@ -43,6 +50,11 @@ class AsmTransformInterpreter(
 
     companion object {
         const val SELF = "\$self"
+        const val RESULT = "\$result"
+        private val CHILD_0 = NavigationExpressionDefault(
+            RootExpressionDefault("child"),
+            listOf(IndexOperationDefault(listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, 0L))))
+        )
         val PATH = PropertyName("\$path")
         val ALTERNATIVE = PropertyName("\$alternative")
         val CHILD = PropertyName("child")
@@ -140,9 +152,49 @@ class AsmTransformInterpreter(
      */
     fun evaluate(evc: EvaluationContext, trRule: AsmTransformationRule, ruleSet: AsmTransformRuleSet? = null): TypedObject {
         exprInterpreter.typeLookup = ruleSet?.let { rs -> { name -> typesDomain.findAsmTransformTypeOrNull(rs, name) } }
-        val tObj = evaluateSelfStatement(evc, trRule.expression)
-        val asm = tObj
-        return asm
+        val result = when {
+            // `{ u: T -> ... }` names the object of child[0], so the statements are evaluated with it bound
+            trRule is ModifyObjectRule && null != trRule.variableName -> {
+                val obj = evaluateSelfStatement(evc, CHILD_0)
+                modifyObject(evc, obj, trRule.variableName, trRule.modifyStatements)
+                obj
+            }
+
+            else -> evaluateSelfStatement(evc, trRule.expression)
+        }
+        trRule.modifyClauses.forEach { executeModifyClause(evc, result, it) }
+        return result
+    }
+
+    /**
+     * `modify (target) { u: T -> ... }`: the target is evaluated with `$result` = [result],
+     * each object it gives that conforms to 'T' is modified, others and $nothing are skipped
+     */
+    private fun executeModifyClause(evc: EvaluationContext, result: TypedObject, clause: ModifyClause) {
+        val evcR = evc.child(mapOf(RESULT to result))
+        val target = evaluateSelfStatement(evcR, clause.target)
+        val typeDef = exprInterpreter.typeLookup?.invoke(clause.possiblyQualifiedTypeName)
+            ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(clause.possiblyQualifiedTypeName)
+        if (null == typeDef) {
+            issues.error(null, "Type not found ${clause.possiblyQualifiedTypeName.value}, in '$clause'")
+            return
+        }
+        val t = typeDef.type()
+        val modify = { obj: TypedObject ->
+            if (objectGraph.isNothing(obj).not() && obj.type.conformsTo(t)) {
+                modifyObject(evcR, obj, clause.variableName, clause.modifyStatements)
+            }
+        }
+        when {
+            objectGraph.isNothing(target) -> Unit
+            target.type.resolvedDefinitionOrNull is CollectionType -> target.forEachIndexed { _, el -> modify(el) }
+            else -> modify(target)
+        }
+    }
+
+    private fun modifyObject(evc: EvaluationContext, obj: TypedObject, variableName: String?, statements: List<VariableAssignmentStatement>) {
+        val evcU = variableName?.let { evc.child(mapOf(it to obj)) } ?: evc
+        exprInterpreter.propertyAssignmentBlock(evcU, obj, statements)
     }
 
     private  fun evaluateSelfStatement(evc: EvaluationContext, expression: Expression): TypedObject {

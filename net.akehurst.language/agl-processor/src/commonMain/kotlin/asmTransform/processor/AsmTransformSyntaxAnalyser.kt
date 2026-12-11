@@ -23,6 +23,7 @@ import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.api.AsmTransformNamespace
 import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
 import net.akehurst.language.asmTransform.api.AsmTransformationRule
+import net.akehurst.language.asmTransform.api.ModifyClause
 import net.akehurst.language.asmTransform.asm.*
 import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.PossiblyQualifiedName
@@ -67,6 +68,9 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::transformRuleRhs)
         super.register(this::expressionRule)
         super.register(this::modifyRule)
+        super.register(this::modifyClause)
+        super.register(this::modifyBlock)
+        super.register(this::modifyVariable)
         super.register(this::assignmentStatement)
         super.register(this::propertyName)
         super.register(this::grammarRuleName)
@@ -167,11 +171,19 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         children as List<TransformationRule>
     */
 
-    // transformRule = grammarRuleName ':' transformRuleRhs ;
+    // transformRule = grammarRuleName ':' transformRuleRhs modifyClause* ;
     private fun transformRule(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AsmTransformationRule {
         val grammarRuleName = children[0] as GrammarRuleName
         val trRule = children[2] as AsmTransformationRule
+        val clauses = children[3] as List<ModifyClause>
         trRule.grammarRuleName = grammarRuleName
+        clauses.forEach {
+            when (trRule) {
+                is AsmTransformationRuleDefault -> trRule.addModifyClause(it)
+                is ModifyObjectRuleDefault -> trRule.addModifyClause(it)
+                else -> error("Internal error: modify clause for unsupported rule '${trRule::class.simpleName}'")
+            }
+        }
         // the rule starts with the grammar rule name, so its location is the start of this node (used for issues about the name)
         val ruleLoc = sentence.locationForNode(nodeInfo.node)
         locationMap.addPropertyLocation(trRule, "grammarRuleName", InputLocation(ruleLoc.position, ruleLoc.column, ruleLoc.line, grammarRuleName.value.length, ruleLoc.sentenceIdentity))
@@ -189,12 +201,33 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         return tr
     }
 
-    // modifyRule = '{' possiblyQualifiedTypeName '->' statementList '}' ;
+    // modifyRule = modifyBlock ;
     private fun modifyRule(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AsmTransformationRule {
-        val possiblyQualifiedTypeName = children[1] as PossiblyQualifiedName
-        val statements = children[3] as List<VariableAssignmentStatement>
-        return ModifyObjectRuleDefault(possiblyQualifiedTypeName, statements)
+        val block = children[0] as ModifyBlock
+        return ModifyObjectRuleDefault(block.possiblyQualifiedTypeName, block.statements, block.variableName)
     }
+
+    // modifyClause = 'modify' '(' expression ')' modifyBlock ;
+    private fun modifyClause(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ModifyClause {
+        val target = children[2] as Expression
+        val block = children[4] as ModifyBlock
+        return ModifyClauseDefault(target, block.variableName, block.possiblyQualifiedTypeName, block.statements)
+            .also { setLocationFor(it, nodeInfo, sentence) }
+    }
+
+    private class ModifyBlock(val variableName: String?, val possiblyQualifiedTypeName: PossiblyQualifiedName, val statements: List<VariableAssignmentStatement>)
+
+    // modifyBlock = '{' modifyVariable? possiblyQualifiedTypeName '->' assignmentStatement+ '}' ;
+    private fun modifyBlock(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ModifyBlock {
+        val variableName = children[1] as String?
+        val possiblyQualifiedTypeName = children[2] as PossiblyQualifiedName
+        val statements = children[4] as List<VariableAssignmentStatement>
+        return ModifyBlock(variableName, possiblyQualifiedTypeName, statements)
+    }
+
+    // modifyVariable = IDENTIFIER ':' ;
+    private fun modifyVariable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
+        children[0] as String
 
     // assignmentStatement = propertyName ':=' expression ;
     private fun assignmentStatement(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): VariableAssignmentStatementDefault {

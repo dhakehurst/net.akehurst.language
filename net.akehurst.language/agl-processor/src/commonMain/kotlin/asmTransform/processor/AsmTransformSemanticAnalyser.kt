@@ -163,6 +163,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     }
                     checkCreatedObjectProperties(trs)
                     checkAssignedValueTypes(trs)
+                    checkModifyClauses(trs)
                 }
             }
             for (trns in asm.namespace) {
@@ -610,6 +611,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             if (assigns.isEmpty()) continue
             val typeDecl = trr.resolvedType.resolvedDefinitionOrNull as? StructuredType ?: continue
             setChildTypes(res, trs, trr)
+            // `{ u: T -> ... }` names the object being modified
+            if (trr is ModifyObjectRule) trr.variableName?.let { res.rootTypes = res.rootTypes + (it to trr.resolvedType) }
             for (ass in assigns) {
                 val pd = typeDecl.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
                 resIssues.clear()
@@ -634,15 +637,90 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     }
 
     /**
+     * Modify clauses (David 2026-12-11), `r: ... modify (target) { u: T -> p := e }`, all ERRORs:
+     * 'T' must be found; the elements of the target (typed with `$result` = the type of the rule) must be able to be a 'T';
+     * each 'p' must be a property of 'T' (derived ones are reported by [checkTypeNames]), and 'e' must conform to its type (as EP44/EP45).
+     */
+    private fun checkModifyClauses(trs: AsmTransformRuleSet) {
+        val lookup = typeLookupFor(trs)
+        val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
+        val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = lookup, enumLiteralIssues = _issues)
+        for (trr in trs.rules.values) {
+            if (trr.modifyClauses.isEmpty() || trr.isResolved.not() || trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule) continue
+            for (clause in trr.modifyClauses) {
+                val loc = _locationMap?.get(clause) ?: locationOfRuleName(trr)
+                val rule = "in a modify clause of the transformation rule for '${trr.grammarRuleName.value}'"
+                val typeDef = lookup(clause.possiblyQualifiedTypeName)
+                if (null == typeDef) {
+                    _issues.error(loc, "Type '${clause.possiblyQualifiedTypeName.value}' not found ($rule)")
+                    continue
+                }
+                val t = typeDef.type()
+                setChildTypes(res, trs, trr)
+                res.rootTypes = res.rootTypes + (AsmTransformInterpreter.RESULT to trr.resolvedType)
+                resIssues.clear()
+                val targetType = res.typeFor(clause.target, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                val elementType = when {
+                    isCollectionType(targetType) -> targetType.typeArguments.singleOrNull()?.type
+                    else -> targetType
+                }
+                val elDecl = elementType?.resolvedDefinitionOrNull
+                val canMatch = null == elementType || null == elDecl || elementType == StdLibDefault.NothingType
+                        || elDecl == StdLibDefault.AnyType.resolvedDefinitionOrNull
+                        || t.conformsTo(elementType.notNullable()) || elementType.notNullable().conformsTo(t)
+                if (!canMatch) {
+                    _issues.error(loc, "The target of the modify clause gives '${elementType.signature(null, 0)}', which can never be a '${typeDef.qualifiedName.value}' ($rule)")
+                }
+                val st = typeDef as? StructuredType
+                clause.variableName?.let { res.rootTypes = res.rootTypes + (it to t) }
+                for (ass in clause.modifyStatements) {
+                    val pd = st?.findAllPropertyOrNull(PropertyName(ass.variable.name))
+                    if (null == pd) {
+                        _issues.error(_locationMap?.get(ass) ?: loc, "Type '${typeDef.qualifiedName.value}' has no property '${ass.variable.name}' ($rule)")
+                        continue
+                    }
+                    resIssues.clear()
+                    val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                    val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
+                            || (pd.isReference && isNameOrReferenceType(vt))
+                            || (pd.isReference && isCollectionType(pd.typeInstance) && isCollectionType(vt)
+                            && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
+                    if (!ok) {
+                        _issues.error(
+                            _locationMap?.get(ass) ?: loc,
+                            "The value of '${ass.variable.name}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDef.name.value}.${pd.name.value}' ($rule)"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * EP49 (David 2026-12-09): every type named inside the expressions of the rules of 'trs' ('T()', 'as T', 'is T', type arguments,
      * declared variable types) must be found by [findAsmTransformTypeOrNull], else an ERROR (not left to the evaluation).
      * The type of a rule ('r: T() {...}', '{ T -> ...}') is checked where the rule is typed.
+     * BT4 (David 2026-12-11): a property set in a rule or in a created object ('T() { p := e }') must not be derived ('drv'), else an ERROR;
+     * a transformation sets the stored properties a derived property is computed from.
      */
     private fun checkTypeNames(trs: AsmTransformRuleSet) {
         val lookup = typeLookupFor(trs)
         for (trr in trs.rules.values) {
             if (trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError) continue
             val reported = mutableSetOf<String>()
+            fun derived(type: TypeDefinition?, assigns: List<VariableAssignmentStatement>) {
+                val st = type as? StructuredType ?: return
+                for (ass in assigns) {
+                    val pd = st.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
+                    if (pd.isDerived) {
+                        _issues.error(
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr),
+                            "Property '${st.name.value}.${pd.name.value}' is derived, it cannot be set (in the transformation rule for '${trr.grammarRuleName.value}'), set the properties it is derived from"
+                        )
+                    }
+                }
+            }
             fun report(name: PossiblyQualifiedName) {
                 if (null == lookup(name) && reported.add(name.value)) {
                     _issues.error(locationOfRuleName(trr), "Type '${name.value}' not found (in the transformation rule for '${trr.grammarRuleName.value}')")
@@ -660,6 +738,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     null -> Unit
                     is CreateObjectExpression -> {
                         if (isRuleExpression.not()) report(e.possiblyQualifiedTypeName)
+                        derived(if (isRuleExpression && trr.isResolved) trr.resolvedType.resolvedDefinitionOrNull else lookup(e.possiblyQualifiedTypeName), e.propertyAssignments)
                         e.constructorArguments.forEach { expr(it) }
                         e.propertyAssignments.forEach { expr(it) }
                     }
@@ -720,8 +799,17 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
             }
             when (trr) {
-                is ModifyObjectRule -> trr.modifyStatements.forEach { expr(it) }
+                is ModifyObjectRule -> {
+                    if (trr.isResolved) derived(trr.resolvedType.resolvedDefinitionOrNull, trr.modifyStatements)
+                    trr.modifyStatements.forEach { expr(it) }
+                }
                 else -> expr(trr.expression, isRuleExpression = true)
+            }
+            // modify clauses: their own type is checked by checkModifyClauses
+            trr.modifyClauses.forEach { clause ->
+                expr(clause.target)
+                derived(lookup(clause.possiblyQualifiedTypeName), clause.modifyStatements)
+                clause.modifyStatements.forEach { expr(it) }
             }
         }
     }

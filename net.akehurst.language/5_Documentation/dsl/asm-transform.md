@@ -54,7 +54,8 @@ The namespace and name are those of the grammar (`example` and `Shapes`). Each r
 | `r: tuple { p := expr ... }` | create a tuple |
 | `r: expr as Type` | the value of `expr`, with type `Type` |
 | `r: Type` | keep the default rule, give the type of `r` the new name `Type` (needs `#override-default-transform`), see below |
-| `r: { Type -> p := expr ... }` | modify the object of the first item (`child[0]`) by setting its properties, the result is that object, `Type` is the type of `r` |
+| `r: { Type -> p := expr ... }` | modify the object of the first item (`child[0]`) by setting its properties, the result is that object, `Type` is the type of `r` (`{ u: Type -> ... }` names the object `u`) |
+| `r: ... modify (target) { u: T -> p := expr ... }` | after the result of `r` is made, set properties of the objects `target` gives, see [Modify clauses](#modify-clauses) |
 
 ### Change only the type
 
@@ -82,6 +83,29 @@ asm-transform Shapes {
 For the grammar rules `coloured = shape colour ;  shape = circle | square ;`,
 `circle c red` gives a `:Circle { id = 'c'  colour = 'red' }`.
 `Shape` (the type of `coloured`) and its property `colour` must exist, or be created with `#create-missing-types`.
+
+### Modify clauses
+
+A rule can be followed by `modify (target) { u: T -> p := e ... }` clauses. They let a rule set properties of objects that
+nested rules made, e.g. an owner deciding a property of its members, which the members' own rules cannot know
+(objects are made bottom-up, so a rule cannot see its owner).
+
+```agl
+part: Part() { name := child[1]  member := child[3] }
+    modify ($result.member) { p: Port -> isComposite := when { p.isComposite == $nothing -> false else -> p.isComposite } }
+attr: Attr() { name := child[1]  member := child[3] }
+    modify ($result.member) { Element -> isComposite := false }
+```
+
+* After the rule's result is made, each clause runs, in the order written. `$result` is the rule's result; `self`,
+  `child[i]` etc. are still the rule's parse node.
+* `target` gives one object or a collection. Each object that is a `T` gets the properties set; other objects and `$nothing` are skipped.
+* Each `e` is evaluated as `target` is; `u` (optional) names the object being set.
+* The rule's result is unchanged. Nested rules are evaluated first, so an outer rule's clauses run after an inner rule's, and the outer value wins.
+* Expressions still never modify anything (EP42): only the statements of a modify rule or a clause set properties.
+
+Checked statically (ERRORs): `T` must be found; the elements of `target` must be able to be a `T`; each `p` must be a property of `T`, not derived;
+each `e` must conform to the type of `p`.
 
 The expressions are written in the [expressions](expressions.md) language. In a rule, these names refer to the parse node:
 
