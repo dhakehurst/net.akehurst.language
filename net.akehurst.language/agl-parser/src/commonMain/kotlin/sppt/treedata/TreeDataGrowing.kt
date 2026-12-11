@@ -193,10 +193,12 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
     }
 
     fun setFirstChildForGrowing(parent: GN, child: CN) {
-        // Either no entry yet, or replacing the first (and only) child --
-        // both cases collapse to "store a fresh single-element chain".
+        // The growing node may already hold a chain: another derivation reached it first (e.g. an unbounded list node,
+        // whose identity caps the number of children, reached by GRAFT, then by HEIGHT from a complete node of the same span
+        // with another runtime lookahead). Keep the better chain by the same order independent choice as for a next child
+        // (formal proof C2), not the last one to arrive, else the tree depends on the order of the parse.
         // decrementGrowingParents(growing[0])  // (legacy ref-counting -- disabled)
-        this.setGrowingChildren(parent, ChildChain.of(child))
+        this.addGrowingChildren(parent, ChildChain.of(child))
         //this.incrementGrowingParents(child)
     }
 
