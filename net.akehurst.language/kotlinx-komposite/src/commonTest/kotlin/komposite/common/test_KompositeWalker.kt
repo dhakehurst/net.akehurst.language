@@ -371,6 +371,60 @@ class test_KompositeWalker {
     }
 
     @Test
+    fun walk_Map_with_std_types_and_kotlin_primitives_registered() {
+        var result = ""
+        val reg = DatatypeRegistry()
+        // the registry holds the kotlin primitives (kotlin.String, kotlin.Int, ...), which are found by simple name before std;
+        // a kotlin.String must still conform to the declared std.String, a kotlin.Int to std.Integer (David, option A, 11 Dec 2026)
+        reg.registerFromTypeModel(DatatypeRegistry.KOTLIN_STD_MODEL, emptyMap())
+        val sut = kompositeWalker<String, String>(reg) {
+            primitive { path, info, value, type, m ->
+                when (value) {
+                    is Int -> result += "${value}:${type.name}"
+                    is String -> result += "'${value}':${type.name}"
+                }
+                info
+            }
+            mapBegin { path, info, map, type, et, vt ->
+                result += "Map<${et.typeName},${vt.typeName}> { "
+                info
+            }
+            mapEntryKeyBegin { path, info, entry, et, vt ->
+                result += "["
+                info
+            }
+            mapEntryKeyEnd { path, info, entry, et, vt ->
+                result += "]"
+                info
+            }
+            mapEntryValueBegin { path, info, entry, et, vt ->
+                result += " = "
+                info
+            }
+            mapEntryValueEnd { path, info, entry, et, vt -> info }
+            mapSeparate { path, info, map, type, previousEntry, et, vt ->
+                result += ", "
+                info
+            }
+            mapEnd { path, info, map, type, et, vt ->
+                result += " }"
+                info
+            }
+        }
+
+        val data = mapOf<String, Int>(
+            "a" to 1,
+            "b" to 2,
+            "c" to 3
+        )
+        val type = StdLibDefault.Map.type(typeArguments = listOf(StdLibDefault.String.asTypeArgument, StdLibDefault.Integer.asTypeArgument))
+        sut.walk(WalkInfo("", ""), data, type)
+        // the walker reports the runtime types (kotlin.String, kotlin.Int), only the conformance check maps them to std
+        val expected = "Map<String,Integer> { ['a':String] = 1:Int, ['b':String] = 2:Int, ['c':String] = 3:Int }"
+        assertEquals(expected, result)
+    }
+
+    @Test
     fun walk_object_primitive_property_no_type() {
         val reg = DatatypeRegistry()
         val tm = typesDomain("Test",true) {
