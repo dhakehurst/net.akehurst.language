@@ -22,6 +22,7 @@ import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class test_DatastoreTransaction {
 
@@ -149,6 +150,7 @@ class test_DatastoreTransaction {
         val sut = composition(registry(log, mapOf("b" to setOf("commit"))), "a", "b", "c")
         sut.use {
             val e = assertFailsWith<PartialCommitException> { it.transaction { } }
+            assertTrue((e as Throwable) is IllegalStateException, "E2: PartialCommitException is an IllegalStateException")
             assertEquals(listOf("a"), e.committed.map { d -> d.value })
             assertEquals(listOf("b", "c"), e.notCommitted.map { d -> d.value })
         }
