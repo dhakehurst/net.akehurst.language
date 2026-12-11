@@ -82,9 +82,9 @@ class test_AsmTransformSemanticAnalyser_typeNames {
             return res.allIssues.toList()
         }
 
-        fun process(itemBody: String, partRule: String = PART_RULE): Pair<List<LanguageIssue>, String?> {
+        fun process(itemBody: String, partRule: String = PART_RULE, staticErrorsExpected: Boolean = false): Pair<List<LanguageIssue>, String?> {
             val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(transform(itemBody, partRule)))
-            assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
+            if (staticErrorsExpected.not()) assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
             val r = pr.processor!!.process("item Abc part Xyz")
             return Pair(r.allIssues.filter { it.message.contains("No context provided").not() }, r.asm?.asString())
         }
@@ -93,14 +93,14 @@ class test_AsmTransformSemanticAnalyser_typeNames {
     @Test
     fun cast_to_imported_type__typed_statically() {
         // before EP49 'as Item' did not see 'import-types', the value was not checked
-        val w = staticIssues("name := child[2] as Item").filter { it.kind == LanguageIssueKind.WARNING }
+        val w = staticIssues("name := child[2] as Item").filter { it.kind == LanguageIssueKind.ERROR }
         assertEquals(1, w.size, w.toString())
         assertTrue(w[0].message.contains("'test.model.Item'"), w.toString())
     }
 
     @Test
     fun cast_to_qualified_imported_type__typed_statically() {
-        val w = staticIssues("name := child[2] as test.model.Item").filter { it.kind == LanguageIssueKind.WARNING }
+        val w = staticIssues("name := child[2] as test.model.Item").filter { it.kind == LanguageIssueKind.ERROR }
         assertEquals(1, w.size, w.toString())
         assertTrue(w[0].message.contains("'test.model.Item'"), w.toString())
     }
@@ -108,11 +108,12 @@ class test_AsmTransformSemanticAnalyser_typeNames {
     @Test
     fun grammar_type_before_imported__static_and_evaluation_agree() {
         // rule 'part' keeps its default type test.Test.Part (a grammar type), which comes before the imported test.model.Part
-        val w = staticIssues("name := child[1] p := child[2] as Part", "").filter { it.kind == LanguageIssueKind.WARNING }
+        val w = staticIssues("name := child[1] p := child[2] as Part", "").filter { it.kind == LanguageIssueKind.ERROR }
         assertEquals(1, w.size, w.toString())
         assertTrue(w[0].message.contains("'test.Test.Part'"), w.toString())
         // before EP49 the evaluation cast to test.model.Part and gave $nothing
-        val (issues, asm) = process("name := child[1] p := child[2] as Part", "")
+        // (the static EP45 error above does not stop the evaluation)
+        val (issues, asm) = process("name := child[1] p := child[2] as Part", "", staticErrorsExpected = true)
         assertTrue(issues.none { it.message.contains("Cannot cast") }, issues.toString())
         assertTrue(asm!!.contains("p = :Part"), asm)
     }

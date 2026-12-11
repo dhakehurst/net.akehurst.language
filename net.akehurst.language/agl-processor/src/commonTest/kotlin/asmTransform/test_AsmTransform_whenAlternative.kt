@@ -88,10 +88,10 @@ class test_AsmTransform_whenAlternative {
 
     @Test
     fun narrowed_child__typed_from_alternative() {
-        // alternative 0 is 'named': child[2].child[0] is a Named, its 'name' is a String, given to the Boolean 'flag' (EP45 warning)
+        // alternative 0 is 'named': child[2].child[0] is a Named, its 'name' is a String, given to the Boolean 'flag' (EP45 error)
         val iss = issues("flag := when (child[2].\$alternative) { 0 -> child[2].child[0].name  else -> \$nothing }")
         assertEquals(1, iss.size, iss.toString())
-        assertTrue(iss[0].first == LanguageIssueKind.WARNING && iss[0].second.contains("'flag'") && iss[0].second.contains("std.String"), iss.toString())
+        assertTrue(iss[0].first == LanguageIssueKind.ERROR && iss[0].second.contains("'flag'") && iss[0].second.contains("std.String"), iss.toString())
     }
 
     @Test
@@ -109,7 +109,7 @@ class test_AsmTransform_whenAlternative {
     fun rule_choice__narrowed_by_own_alternative() {
         val iss = issues("label := \$nothing", "flag := when (\$alternative) { 0 -> child[0].name  else -> \$nothing }")
         assertEquals(1, iss.size, iss.toString())
-        assertTrue(iss[0].first == LanguageIssueKind.WARNING && iss[0].second.contains("'flag'") && iss[0].second.contains("std.String"), iss.toString())
+        assertTrue(iss[0].first == LanguageIssueKind.ERROR && iss[0].second.contains("'flag'") && iss[0].second.contains("std.String"), iss.toString())
     }
 
     @Test

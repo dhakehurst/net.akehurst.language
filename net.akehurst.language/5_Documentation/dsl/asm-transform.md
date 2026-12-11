@@ -142,7 +142,7 @@ r: R() {
 A condition in `when { child[1].$alternative == 0 -> ... }` does not narrow; use the subject form.
 
 In `T() { p := e }` and in a modify rule, the type of `e` must conform to the type of property `p`, e.g. use `children.toOrderedSet()` for an `OrderedSet` property, `child[1].toEnum<Kind>()` for an enum property, or `as`.
-A value that does not conform is reported as a WARNING (to become an ERROR once the existing transforms conform).
+A value that does not conform is reported as an ERROR.
 
 ### Type names (EP49)
 
