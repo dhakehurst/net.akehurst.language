@@ -182,7 +182,6 @@ class test_SysML_v2_1_2026_09_agl_references {
             "examples/Analysis Examples/Vehicle Analysis Demo.sysml",
             "examples/Arrowhead Framework Example/AHFCoreLib.sysml",
             "examples/Arrowhead Framework Example/AHFNorwayTopics.sysml",
-            "examples/Arrowhead Framework Example/AHFSequences.sysml",
             "examples/Comment Examples/Comments.sysml",
             "examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml",
             "examples/Import Tests/PrivateImportTest.sysml",
@@ -288,7 +287,6 @@ class test_SysML_v2_1_2026_09_std_metamodel_references {
         val knownFailing = setOf(
             "examples/Arrowhead Framework Example/AHFCoreLib.sysml",
             "examples/Arrowhead Framework Example/AHFNorwayTopics.sysml",
-            "examples/Arrowhead Framework Example/AHFSequences.sysml",
             "examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml",
             "examples/Import Tests/PrivateImportTest.sysml",
             "examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-2.sysml",

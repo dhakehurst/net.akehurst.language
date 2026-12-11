@@ -89,6 +89,17 @@ class IssueHolder(
         }
     }
 
+    /** true if an issue of kind 'kind' was raised since the holder had [sizeBefore] issues (the issues are kept in the order raised) */
+    fun hasIssuesRaisedSince(kind: LanguageIssueKind, sizeBefore: Int): Boolean =
+        _issues.size > sizeBefore && _issues.drop(maxOf(0, sizeBefore)).any { it.kind == kind }
+
+    /** removes the issues of kind 'kind' raised since the holder had [sizeBefore] issues (the issues are kept in the order raised) */
+    fun dropIssuesRaisedSince(kind: LanguageIssueKind, sizeBefore: Int) {
+        if (_issues.size <= sizeBefore) return
+        val raised = _issues.drop(maxOf(0, sizeBefore)).filter { it.kind == kind }
+        _issues.removeAll(raised.toSet())
+    }
+
     /**
      * replaces each issue raised since the holder had [sizeBefore] issues (the issues are kept in the order raised)
      * by [transform] of it, e.g. to give it a location or more context. Nothing is done if the holder is smaller (e.g. it was cleared).

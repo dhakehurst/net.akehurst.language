@@ -171,7 +171,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         }
 
     /** type.allResolvedProperty, cached while in a run (see beginTypeCache) */
-    protected fun allResolvedPropertyOf(type: TypeInstance): Map<PropertyName, PropertyDeclarationResolved> =
+    override fun allResolvedPropertyOf(type: TypeInstance): Map<PropertyName, PropertyDeclarationResolved> =
         _typeCache?.allResolvedProperty(type) ?: type.allResolvedProperty
 
     /** type.allResolvedMethod, cached while in a run (see beginTypeCache) */

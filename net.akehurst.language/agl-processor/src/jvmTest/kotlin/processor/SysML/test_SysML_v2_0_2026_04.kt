@@ -179,7 +179,6 @@ class test_SysML_v2_0_2026_04_agl_references {
             "examples/Analysis Examples/Vehicle Analysis Demo.sysml",
             "examples/Arrowhead Framework Example/AHFCoreLib.sysml",
             "examples/Arrowhead Framework Example/AHFNorwayTopics.sysml",
-            "examples/Arrowhead Framework Example/AHFSequences.sysml",
             "examples/Comment Examples/Comments.sysml",
             "examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml",
             "examples/Import Tests/PrivateImportTest.sysml",

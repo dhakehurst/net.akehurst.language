@@ -36,6 +36,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.processor.*
 import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
+import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -326,7 +327,8 @@ class SemanticAnalyserSimple(
                 locationMap, _accessor
             )
             _specialValuesFor = resolver::specialValuesFor
-            asm.traverseDepthFirst(resolver)
+            // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
+            _accessor.withTypeCache { asm.traverseDepthFirst(resolver) }
             _specialValuesFor = NO_SPECIAL_VALUES
             _resolvedReferences = resolver.resolvedReferences
         } else {
