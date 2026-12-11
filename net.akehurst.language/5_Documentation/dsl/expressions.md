@@ -59,6 +59,11 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
   unresolved kotlinx `ResolvableReferenceDefault<List<String>, Any>`; agl resolves references only in AsmStructures, so the owner of the Kotlin
   objects resolves it (sets `resolved`). A property holding a kotlinx reference reads as the referred element (`$nothing` until resolved),
   `a.&p` gives the reference, with the std `Reference` properties `reference` and `value`.
+  For a collection `ref` property, each name or `&` copy in the collection becomes such a reference;
+- an enum type bound to a Kotlin enum class (`enum(name, literals, implementation, literalImplementation)` in the types builder) maps each
+  literal to the Kotlin constant of the same name, or, where the names differ, to the constant given in `literalImplementation`
+  (e.g. `mapOf("in" to "in_")`). Binding fails (IllegalStateException) if a key is not a literal or a literal has no constant.
+  The constant is printed (formatter, String `+`) as its literal.
 
 ## Syntax
 

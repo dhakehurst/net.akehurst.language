@@ -733,7 +733,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
                 else -> {
                     val lhsv = objectGraph.untyped(lhs) as String
-                    val rhsv = objectGraph.untyped(rhs).toString()
+                    val rhsv = objectGraph.untyped(rhs).let { v ->
+                        // BT1: a Kotlin enum constant is its literal
+                        val td = rhs.type.resolvedDefinition
+                        if (v is Enum<*> && td is EnumType) td.literalOfImplementationName(v.name) else v.toString()
+                    }
                     objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv + rhsv)
                 }
             }
