@@ -68,9 +68,9 @@ class test_ReferenceResolverSimple_inheritFromUnnamed {
             asm-transform Test {
               unit: Unit() { items := children }
               item: child[0] as Item
-              def: Def() { name := child[1]  defs := child[3] }
+              def: Def() { name := child[1]  defs := child[3].children }
               alias: Alias() { name := child[1]  chain := child[3] }
-              chain: Chain() { steps := children.items }
+              chain: Chain() { steps := children.items.toOrderedSet() }
               step: Step() { target := child[0] }
             }
             """.trimIndent()

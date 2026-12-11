@@ -586,7 +586,25 @@ class ExpressionTypeResolver(
 
     fun WithExpression.typeOfWithExpressionFor(self: TypeInstance): TypeInstance {
         val ctxType = this.withContext.typeOfExpressionFor(self)
-        return this.expression.typeOfExpressionFor(ctxType)
+        // inside 'with', 'self' is the context: the root types given for the outer 'self' (e.g. 'child[i]' of an asm-transform rule)
+        // and its narrowings do not apply
+        val prevRootTypes = rootTypes
+        val prevIndexedRootTypes = indexedRootTypes
+        val prevSelfNode = selfNode
+        val prevNarrowings = _narrowings.toList()
+        rootTypes = emptyMap()
+        indexedRootTypes = emptyMap()
+        selfNode = null
+        _narrowings.clear()
+        try {
+            return this.expression.typeOfExpressionFor(ctxType)
+        } finally {
+            rootTypes = prevRootTypes
+            indexedRootTypes = prevIndexedRootTypes
+            selfNode = prevSelfNode
+            _narrowings.clear()
+            _narrowings.addAll(prevNarrowings)
+        }
     }
 
     fun WhenExpression.typeOfWhenExpressionFor(self: TypeInstance): TypeInstance {
