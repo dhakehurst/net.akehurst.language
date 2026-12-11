@@ -378,6 +378,9 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         other == StdLibDefault.AnyType -> true
         // an unresolvable type (e.g. from an incomplete types definition) conforms to nothing (other than Any, above)
         this.resolvedDefinitionOrNull.let { d -> null == d || other.resolvedDefinitionOrNull.let { o -> null == o || d.conformsTo(o).not() } } -> false
+        // a subtype with type arguments (e.g. ListSeparated<E, I, S> : List<E>): compare the arguments of the supertype it is seen as
+        this.resolvedDefinition != other.resolvedDefinition && other.typeArguments.isNotEmpty() ->
+            this.asSupertypeOrNull(other.resolvedDefinition)?.let { it.typeArguments.size == other.typeArguments.size && it.conformsTo(other) } ?: false
         this.typeArguments.size != other.typeArguments.size -> false
         else -> {
             var result = true
@@ -391,6 +394,18 @@ abstract class TypeInstanceAbstract() : TypeInstance {
             }
             result
         }
+    }
+
+    /** this type seen as its (direct or indirect) supertype 'target', with the type arguments of this type applied, or null */
+    private fun asSupertypeOrNull(target: TypeDefinition): TypeInstance? {
+        val def = resolvedDefinitionOrNull ?: return null
+        if (def == target) return this
+        val typeArgMap = createTypeArgMap()
+        for (st in def.supertypes) {
+            val resolved = st.resolved(typeArgMap) as? TypeInstanceAbstract ?: continue
+            resolved.asSupertypeOrNull(target)?.let { return it }
+        }
+        return null
     }
 
     override fun commonSuperType(other: TypeInstance): TypeInstance = when {

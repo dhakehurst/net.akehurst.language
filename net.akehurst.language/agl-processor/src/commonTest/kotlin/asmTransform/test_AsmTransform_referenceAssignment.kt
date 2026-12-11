@@ -74,7 +74,7 @@ class test_AsmTransform_referenceAssignment {
                 unit: Unit() { def := children }
                 def: Def() { name := child[1]  general := $copy }
                 spec: Spec() { general := child[1] }
-                qname: children.filter({ x -> x != '.' }) as Any
+                qname: children.filter({ x -> x != '.' }) as List<String>
               }
             """.trimIndent()
         )

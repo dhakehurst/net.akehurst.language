@@ -591,10 +591,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     /**
      * EP45 (David 2026-12-08/09): in a rule 'T() { p := e }' or a modify rule, the type of 'e' must conform to the type of property 'p'
      * ('child[i]' and 'children' are typed from the grammar rule, see [setChildTypes]).
-     * For now a WARNING (rolled out as a WARNING until the existing transforms are clean, then an ERROR).
+     * An ERROR (David 2026-12-11; was a WARNING while the existing transforms were cleaned).
      * Not checked: a value typed '\$nothing', a name or Reference given to a reference property, copied default rules.
      */
     private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
+        // no grammar for the rule set (an ERROR reported elsewhere): 'child[i]' cannot be typed, so nothing to check
+        if (null == _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)) return
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         // its own issue holder: issues in the expressions are reported where the rules are typed and evaluated
         // but an unknown enum literal ('Kind.unknown') is a static ERROR here
@@ -624,7 +626,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         || (pd.isReference && isCollectionType(pd.typeInstance) && isCollectionType(vt)
                         && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
                 if (!ok) {
-                    _issues.warn(
+                    _issues.error(
                         _locationMap?.get(ass) ?: locationOfRuleName(trr),
                         "The value of '${ass.variable.name}' in the rule for '${trr.grammarRuleName.value}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDecl.name.value}.${pd.name.value}', use a conversion (e.g. toOrderedSet(), toEnum<E>()) or 'as'"
                     )
@@ -1019,6 +1021,18 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun createMissingTypes(trs: AsmTransformRuleSet) {
         when {
             trs.options.createTypes -> {
+                // first create every missing type, so that the property types below see all of them
+                // (e.g. 'as List<Reference>' in one rule finds the type 'Reference' created by a later rule, not std.Reference)
+                val gtnsForCreate = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
+                for (trr in trs.rules.values) {
+                    if (trr in _rulesForUnknownGrammarRule || trr.isResolved) continue
+                    val expr = trr.expression
+                    if (expr is CreateObjectExpression && isNotDataType(gtnsForCreate, expr).not()) {
+                        val isNew = null == gtnsForCreate.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                        val t = gtnsForCreate.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                        if (isNew) addSupertypesFromDefault(t, trs, trr)
+                    }
+                }
                 for (trr in trs.rules.values) {
                     if (trr in _rulesForUnknownGrammarRule) continue
                     val expr = trr.expression
