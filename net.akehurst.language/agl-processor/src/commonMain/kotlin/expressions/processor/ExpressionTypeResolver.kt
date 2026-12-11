@@ -3,6 +3,7 @@ package net.akehurst.language.expressions.processor
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.asm.PropertyCallDefault
+import net.akehurst.language.expressions.asm.NavigationExpressionDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
@@ -22,6 +23,9 @@ import net.akehurst.language.types.asm.TypeArgumentNamedSimple
  */
 /** EP45 (David 2026-12-08): 's.toEnum<E>()' converts a String to the literal of enum type E */
 const val METHOD_TO_ENUM = "toEnum"
+
+/** the special property of a parse node that says which alternative of a choice it holds (asm-transform, EP52 narrowing) */
+private const val ALTERNATIVE_NAME = "\$alternative"
 
 /** std Collection aggregates, their result types follow the type of the lambda (see ExpressionTypeResolver.typeOfAggregate) */
 const val METHOD_GROUP_BY = "groupBy"
@@ -65,6 +69,23 @@ class ExpressionTypeResolver(
      * (EP45: in an asm-transform rule, 'child[i]' has the type of item i of the grammar rule)
      */
     var indexedRootTypes: Map<String, (Int) -> TypeInstance?> = emptyMap()
+
+    companion object {
+        /** the data of the issue for a 'k' in 'when (X.\$alternative) { k -> ... }' that is not an alternative of X (EP52) */
+        const val NOT_AN_ALTERNATIVE = "notAnAlternative"
+    }
+
+    /**
+     * the parse node of 'self' where it is typed from a grammar (EP52: in an asm-transform rule for a choice,
+     * 'when (\$alternative) { k -> ... }' types the root names in option k from alternative k), null if not known
+     */
+    var selfNode: TypeInstanceWithIndexedProperties? = null
+
+    /**
+     * EP52: the narrowed types inside the options of 'when (X.\$alternative) { k -> ... }', innermost last:
+     * the navigation path 'X' as written (its asString, "" for the root names of self) and the parse node of alternative k
+     */
+    private val _narrowings = mutableListOf<Pair<String, TypeInstanceWithIndexedProperties>>()
 
     /** types of the variables of the enclosing statement blocks, innermost last */
     private val _variables = mutableListOf<Map<String, TypeInstance>>()
@@ -187,41 +208,124 @@ class ExpressionTypeResolver(
 
     fun NavigationExpression.typeOfNavigationExpressionFor(self: TypeInstance): TypeInstance {
         val st = this.start
-        // 'Kind.literal'
-        enumLiteralStartOrNull(this, self, { n -> null != variableTypeOrNull(n) || rootTypes.containsKey(n) || indexedRootTypes.containsKey(n) }, ::lookupTypeDefinitionOrNull)?.let { (t, used) ->
-            return this.parts.drop(used).fold(t) { acc, p -> p.typeOfNavigationPartFor(acc) }
-        }
-        if (st is RootExpression && null == variableTypeOrNull(st.name)) {
-            val first = this.parts.firstOrNull()
-            val indexed = indexedRootTypes[st.name]
-            val index = ((first as? IndexOperation)?.indices?.singleOrNull() as? LiteralExpression)?.value as? Long
-            val t = if (null != indexed && null != index) indexed(index.toInt()) else null
-            if (null != t) return this.parts.drop(1).fold(t) { acc, p -> p.typeOfNavigationPartFor(acc) }
-        }
-        val start = when (st) {
-            is RootExpression -> when {
-                null == variableTypeOrNull(st.name) && rootTypes.containsKey(st.name) -> rootTypes[st.name]
-                st.isNothing -> StdLibDefault.NothingType
-                st.isSelf -> self
-                strict -> st.typeOfRootExpressionFor(self)
-                // not strict: a variable (e.g. a lambda parameter) before a property of self
-                null != variableTypeOrNull(st.name) -> variableTypeOrNull(st.name)
-                else -> {
-                    self.allResolvedProperty[PropertyName(st.name)]?.typeInstance
+        // the arguments of a method call (and the bodies of lambda arguments) are evaluated where the navigation is, on 'self', not on the receiver
+        val prevSelf = _navigationSelf
+        _navigationSelf = self
+        try {
+            if (_narrowings.isNotEmpty()) narrowedTypeOrNull(this)?.let { return it }
+            // 'Kind.literal'
+            enumLiteralStartOrNull(this, self, { n -> null != variableTypeOrNull(n) || rootTypes.containsKey(n) || indexedRootTypes.containsKey(n) }, ::lookupTypeDefinitionOrNull)?.let { (t, used) ->
+                return typeOfPartsFor(t, this.parts.drop(used))
+            }
+            if (st is RootExpression && null == variableTypeOrNull(st.name)) {
+                val first = this.parts.firstOrNull()
+                val indexed = indexedRootTypes[st.name]
+                val index = literalIndexOrNull(first)
+                val t = if (null != indexed && null != index) indexed(index) else null
+                if (null != t) return typeOfPartsFor(t, this.parts.drop(1))
+                // a root name that is a property of a 'self' with typed (indexed) properties
+                if (self is TypeInstanceWithIndexedProperties && st.isSelf.not() && st.isNothing.not() && rootTypes.containsKey(st.name).not()) {
+                    val (pt, consumed) = indexedPropertyTypeOrNull(self, st.name, first)
+                    if (null != pt) return typeOfPartsFor(pt, this.parts.drop(consumed))
                 }
             }
+            val start = when (st) {
+                is RootExpression -> when {
+                    null == variableTypeOrNull(st.name) && rootTypes.containsKey(st.name) -> rootTypes[st.name]
+                    st.isNothing -> StdLibDefault.NothingType
+                    st.isSelf -> self
+                    strict -> st.typeOfRootExpressionFor(self)
+                    // not strict: a variable (e.g. a lambda parameter) before a property of self
+                    null != variableTypeOrNull(st.name) -> variableTypeOrNull(st.name)
+                    else -> {
+                        self.allResolvedProperty[PropertyName(st.name)]?.typeInstance
+                    }
+                }
 
-            // e.g. a literal, '(when { ... }).p', 'List(...).size', 'T() { ... }.p'
-            else -> st.typeOfExpressionFor(self)
-        }
-        val r = this.parts.fold(start) { acc, it ->
-            when (acc) {
-                null -> StdLibDefault.NothingType
-                else -> it.typeOfNavigationPartFor(acc)
+                // e.g. a literal, '(when { ... }).p', 'List(...).size', 'T() { ... }.p'
+                else -> st.typeOfExpressionFor(self)
             }
+            return when (start) {
+                null -> StdLibDefault.NothingType
+                else -> typeOfPartsFor(start, this.parts)
+            }
+        } finally {
+            _navigationSelf = prevSelf
         }
-        return r ?: StdLibDefault.NothingType
     }
+
+    /** EP52: the type of [nav] where a prefix of it (or a root name of self) is narrowed by an enclosing 'when (X.\$alternative)' option */
+    private fun narrowedTypeOrNull(nav: NavigationExpression): TypeInstance? {
+        for (n in nav.parts.size downTo 0) {
+            val prefix = if (0 == n) nav.start else NavigationExpressionDefault(nav.start, nav.parts.take(n))
+            val key = prefix.asString()
+            val narrowed = _narrowings.lastOrNull { it.first == key }?.second ?: continue
+            return typeOfPartsFor(narrowed, nav.parts.drop(n))
+        }
+        val st = nav.start
+        val selfNarrowed = _narrowings.lastOrNull { it.first == "" }?.second
+        if (null != selfNarrowed && st is RootExpression && null == variableTypeOrNull(st.name) && st.isSelf.not() && st.isNothing.not()) {
+            val (pt, consumed) = indexedPropertyTypeOrNull(selfNarrowed, st.name, nav.parts.firstOrNull())
+            if (null != pt) return typeOfPartsFor(pt, nav.parts.drop(consumed))
+        }
+        return null
+    }
+
+    /**
+     * EP52: the choice whose alternative is the subject of 'when (X.\$alternative)' (or 'when (\$alternative)'):
+     * the key of X (see [_narrowings]) and its parse node, null if the subject is not that or X is not a typed choice
+     */
+    private fun alternativeSubjectOrNull(subject: Expression, self: TypeInstance): Pair<String, TypeInstanceWithIndexedProperties>? = when {
+        subject is RootExpression && subject.name == ALTERNATIVE_NAME -> (selfNode ?: self as? TypeInstanceWithIndexedProperties)
+            ?.takeIf { null != it.alternativeCount }?.let { Pair("", it) }
+
+        subject is NavigationExpression && (subject.parts.lastOrNull() as? PropertyCall)?.let { it.propertyName == ALTERNATIVE_NAME && it.asReference.not() } == true -> {
+            val prefix = if (1 == subject.parts.size) subject.start else NavigationExpressionDefault(subject.start, subject.parts.dropLast(1))
+            (prefix.typeOfExpressionFor(self) as? TypeInstanceWithIndexedProperties)
+                ?.takeIf { null != it.alternativeCount }?.let { Pair(prefix.asString(), it) }
+        }
+
+        else -> null
+    }
+
+    private fun literalIndexOrNull(part: NavigationPart?): Int? =
+        (((part as? IndexOperation)?.indices?.singleOrNull() as? LiteralExpression)?.value as? Long)?.toInt()
+
+    /**
+     * the type of property [name] of [receiver] (with typed properties), and how many of the parts it consumes:
+     * 'name[i]' (with [next] an index with a literal integer) is typed by index, consuming the index too
+     */
+    private fun indexedPropertyTypeOrNull(receiver: TypeInstanceWithIndexedProperties, name: String, next: NavigationPart?): Pair<TypeInstance?, Int> {
+        val index = literalIndexOrNull(next)
+        val it = if (null != index) receiver.indexedPropertyTypeOrNull(name, index) else null
+        return when {
+            null != it -> Pair(it, 1)
+            else -> Pair(receiver.propertyTypeOrNull(name), 0)
+        }
+    }
+
+    /** the type of navigating [parts] from [start] */
+    private fun typeOfPartsFor(start: TypeInstance, parts: List<NavigationPart>): TypeInstance {
+        var acc: TypeInstance = start
+        var i = 0
+        while (i < parts.size) {
+            val part = parts[i]
+            if (acc is TypeInstanceWithIndexedProperties && part is PropertyCall && part.asReference.not()) {
+                val (pt, consumed) = indexedPropertyTypeOrNull(acc, part.propertyName, parts.getOrNull(i + 1))
+                if (null != pt) {
+                    acc = pt
+                    i += 1 + consumed
+                    continue
+                }
+            }
+            acc = part.typeOfNavigationPartFor(acc)
+            i++
+        }
+        return acc
+    }
+
+    /** the 'self' of the navigation whose parts are being typed, see [typeOfNavigationExpressionFor] */
+    private var _navigationSelf: TypeInstance? = null
 
     fun NavigationPart.typeOfNavigationPartFor(self: TypeInstance): TypeInstance = when (this) {
         is PropertyCall -> this.typeOfPropertyCallFor(self)
@@ -307,7 +411,14 @@ class ExpressionTypeResolver(
         PropertyCallDefault.TYPE == this.propertyName && null != self -> StdLibDefault.Type.type()
         strict && specialValueTypes.containsKey(this.propertyName) -> specialValueTypes[this.propertyName]!!
         strict && null != self -> propertyTypeOrNull(self, this.propertyName) ?: unknownProperty(self, this.propertyName)
-        else -> self?.allResolvedProperty?.get(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
+        else -> self?.let { tuplePropertyTypeOrNull(it, this.propertyName) }
+            ?: self?.allResolvedProperty?.get(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
+    }
+
+    /** the type of the named type argument [name] of a tuple type, null if [type] is not a tuple type or has no such argument */
+    private fun tuplePropertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (type) {
+        is TupleTypeInstance -> type.typeArguments.firstOrNull { it.name.value == name }?.type
+        else -> null
     }
 
     fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
@@ -341,19 +452,21 @@ class ExpressionTypeResolver(
             is CollectionType -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
             else -> StdLibDefault.AnyType
         }
+        // the arguments are evaluated on the 'self' of the navigation, not on the receiver [self]
+        val argSelf = _navigationSelf ?: self
         val argTypes = this.arguments.map { arg ->
             when (arg) {
                 is LambdaExpression -> {
                     // EP50: a lambda with no parameter has the implicit parameter 'it'
                     _variables.add(arg.variables.ifEmpty { listOf("it") }.associateWith { elementType })
                     try {
-                        arg.expression.typeOfExpressionFor(self)
+                        arg.expression.typeOfExpressionFor(argSelf)
                     } finally {
                         _variables.removeAt(_variables.lastIndex)
                     }
                 }
 
-                else -> arg.typeOfExpressionFor(self)
+                else -> arg.typeOfExpressionFor(argSelf)
             }
         }
         val lambdaType = this.arguments.indexOfFirst { it is LambdaExpression }.let { if (it < 0) null else argTypes[it] }
@@ -446,6 +559,8 @@ class ExpressionTypeResolver(
      */
     private fun propertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (val td = type.resolvedDefinitionOrNull) {
         null -> null
+        // the properties of a tuple are its named type arguments
+        is TupleType -> tuplePropertyTypeOrNull(type, name)
         is UnionType -> {
             val alts = td.alternatives.map { propertyTypeOrNull(it, name) }
             when {
@@ -475,9 +590,34 @@ class ExpressionTypeResolver(
     }
 
     fun WhenExpression.typeOfWhenExpressionFor(self: TypeInstance): TypeInstance {
+        val subj = this.subject
+        if (null != subj) subj.typeOfExpressionFor(self) // for its issues
         if (strict) this.options.forEach { it.condition.typeOfExpressionFor(self) } // for its issues
-        val opts = this.options.map {
-            it.expression.typeOfExpressionFor(self)
+        // EP52 (David 2026-12-10): in 'when (X.\$alternative) { k -> e }', X is narrowed to alternative k of its choice inside e
+        val alternativeSubject = subj?.let { alternativeSubjectOrNull(it, self) }
+        val opts = this.options.map { opt ->
+            val k = ((opt.condition as? LiteralExpression)?.value as? Long)?.toInt()
+            val narrowed = when {
+                null == alternativeSubject || null == k -> null
+                else -> {
+                    val count = alternativeSubject.second.alternativeCount!!
+                    if (k < 0 || k >= count) {
+                        issues.error(_location, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})", NOT_AN_ALTERNATIVE)
+                    }
+                    alternativeSubject.second.alternativeOrNull(k)
+                }
+            }
+            when (narrowed) {
+                null -> opt.expression.typeOfExpressionFor(self)
+                else -> {
+                    _narrowings.add(Pair(alternativeSubject!!.first, narrowed))
+                    try {
+                        opt.expression.typeOfExpressionFor(self)
+                    } finally {
+                        _narrowings.removeAt(_narrowings.lastIndex)
+                    }
+                }
+            }
         } + this.elseOption.expression.typeOfExpressionFor(self)
         // a '\$nothing' option does not contribute to the type, unless all options are '\$nothing'
         val notNothing = opts.filter { it != StdLibDefault.NothingType }
@@ -680,4 +820,21 @@ class ExpressionTypeResolver(
             else -> types.reduce { acc, it -> acc.commonSuperType(it) }
         }
     }
+}
+
+/**
+ * A type whose properties have more precise static types than its type definition gives, also per index:
+ * 'p' has [propertyTypeOrNull] and 'p[i]' (i an integer literal) has [indexedPropertyTypeOrNull], null where not known
+ * (then the type definition gives the type).
+ * EP51: the parse node of an asm-transform rule (and of a group, optional, list or choice inside it) is such a type, typed from the grammar.
+ */
+interface TypeInstanceWithIndexedProperties : TypeInstance {
+    fun propertyTypeOrNull(name: String): TypeInstance?
+    fun indexedPropertyTypeOrNull(name: String, index: Int): TypeInstance?
+
+    /** EP52: the number of alternatives where this is the parse node of a choice, else null */
+    val alternativeCount: Int? get() = null
+
+    /** EP52: this parse node where it holds alternative [k] of its choice, null if not known */
+    fun alternativeOrNull(k: Int): TypeInstanceWithIndexedProperties? = null
 }

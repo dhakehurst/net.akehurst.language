@@ -122,7 +122,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                 
             with = 'with' '(' expression ')' expression ;
             
-            when = 'when' '{' whenOption+ whenOptionElse '}' ;
+            when = 'when' whenSubject? '{' whenOption+ whenOptionElse '}' ;
+            whenSubject = '(' expression ')' ;
             whenOption = expression '->' expression ;
             whenOptionElse = 'else' '->' expression ;
             
@@ -228,6 +229,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
           interface WhenExpression : Expression {
             cmp var str options:List<WhenOption>
+            cmp val str subject:Expression?
           }
           interface WhenOption {
             cmp val str condition:Expression
@@ -332,9 +334,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str targetType: TypeReference
           }
           data WhenExpressionDefault : ExpressionAbstract, WhenExpression {
-            constructor(options: List, elseOption: WhenOptionElse)
+            constructor(options: List, elseOption: WhenOptionElse, subject: Expression?)
             ref val str elseOption: WhenOptionElse
             cmp var str options: List<WhenOption>
+            cmp val str subject: Expression?
           }
           data WhenOptionDefault : WhenOption {
             constructor(condition: Expression, expression: Expression)
@@ -366,6 +369,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             }
             interface WhenExpression {
                 cmp options
+                cmp subject
             }
             interface WhenOption {
                 cmp condition
@@ -536,7 +540,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("with"); lit("("); ref("expression"); lit(")"); ref("expression")
                     }
                     concatenation("when") {
-                        lit("when"); lit("{"); lst(1, -1) { ref("whenOption") }; ref("whenOptionElse"); lit("}")
+                        lit("when"); opt { ref("whenSubject") }; lit("{"); lst(1, -1) { ref("whenOption") }; ref("whenOptionElse"); lit("}")
+                    }
+                    concatenation("whenSubject") {
+                        lit("("); ref("expression"); lit(")")
                     }
                     concatenation("whenOption") {
                         ref("expression"); lit("->"); ref("expression")
@@ -627,6 +634,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "options", "List", false) {
                         typeArgument("WhenOption")
                     }
+                    propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
                 }
                 interface_("TypeTestExpression") {
                     supertype("Expression")
@@ -738,11 +746,13 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "options", "List")
                         parameter(setOf(), "elseOption", "WhenOptionElse")
+                        parameter(setOf(), "subject", "Expression", true)
                     }
                     propertyOf(setOf(VAL, REF, STR), "elseOption", "WhenOptionElse", false)
                     propertyOf(setOf(VAR, CMP, STR), "options", "List", false) {
                         typeArgument("WhenOption")
                     }
+                    propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
                 }
                 data("TypeTestExpressionDefault") {
                     supertype("TypeTestExpression")

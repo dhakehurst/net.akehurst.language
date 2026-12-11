@@ -88,6 +88,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | operators with `$nothing` | `$nothing` is an absent value: an operator gives a result only if it is the same for every value the operand could have had, otherwise `$nothing` (no issue). So `true or $nothing` is `true`, `false and $nothing` is `false`, `0 * $nothing` is `0`, `$nothing % 1` is `0`; `1 + $nothing`, `'a' + $nothing`, `1 < $nothing` and any other mix are `$nothing`. `==` and `!=` test for absence: `$nothing == $nothing` is `true`, `x == $nothing` is `false` for any value `x` |
 | `c ? a : b` | `a` if `c` is true, else `b` |
 | `when { c1 -> e1 ... else -> e }` | first true condition wins |
+| `when (s) { v1 -> e1 ... else -> e }` | `s` is evaluated once, the first option whose value `== s` wins (EP52); a `$nothing` subject matches no option. A negative literal value can be written `-1` or `(-1)`. In [asm-transform](asm-transform.md#alternatives-of-a-choice-ep52), `when (X.$alternative)` types each option from that alternative of the choice `X` |
 | `{ x -> expr }` | lambda, e.g. for `map` and `filter` |
 | `{ expr }` | lambda with the implicit parameter `it`, when given to a method, e.g. `item.map({ it.name })` (a block with no assignments); written anywhere else it is a block |
 | `{ x, acc -> expr }` | lambda with two parameters, for `foldRight` |

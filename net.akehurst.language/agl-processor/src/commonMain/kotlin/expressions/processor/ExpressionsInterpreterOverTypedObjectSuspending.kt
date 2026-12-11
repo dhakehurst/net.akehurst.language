@@ -529,8 +529,14 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
     }
 
     private suspend fun evaluateWhen(evc: EvaluationContext, expression: WhenExpression): TypedObject {
+        // EP52: 'when (subject) { v -> r ... }': the subject is evaluated once, an option matches when its value '==' the subject
+        val subject = expression.subject?.let { evaluateExpression(evc, it) }
         for (opt in expression.options) {
-            val condValue = evaluateExpression(evc, opt.condition)
+            val condValue = when (subject) {
+                null -> evaluateExpression(evc, opt.condition)
+                else -> evaluateInfixOperator(subject, "==", evaluateExpression(evc, opt.condition))
+            }
+            if (null != subject && condValue.type != StdLibDefault.Boolean) continue // e.g. \$nothing: no match
             when (condValue.type) {
                 StdLibDefault.Boolean -> {
                     if (objectGraph.valueOf(condValue) as Boolean) {

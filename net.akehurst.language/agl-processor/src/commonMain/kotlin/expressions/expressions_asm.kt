@@ -202,12 +202,13 @@ class WithExpressionDefault(
 class WhenExpressionDefault(
     override val options: List<WhenOption>,
     override val elseOption: WhenOptionElse,
+    override val subject: Expression? = null
 ) : ExpressionAbstract(), WhenExpression {
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         val ni = indent.inc
-        sb.append("when {\n")
+        sb.append(subject?.let { "when (${it.asString(indent, imports)}) {\n" } ?: "when {\n")
         val ni2 = ni.inc
         val opts = options.joinToString(separator = "\n") { "$ni${it.condition.asString(ni, imports)} -> ${it.expression.asString(ni, imports)}" }
         sb.append("${opts}\n")
@@ -217,7 +218,7 @@ class WhenExpressionDefault(
         return sb.toString()
     }
 
-    override fun toString(): String = "when { ${options.joinToString(separator = " ") { it.toString() }} }"
+    override fun toString(): String = "when ${subject?.let { "($it) " } ?: ""}{ ${options.joinToString(separator = " ") { it.toString() }} }"
 }
 
 class WhenOptionDefault(
@@ -623,7 +624,7 @@ object ExpressionExt {
             is TypeTestExpression -> this.expression.freeVariables
             is VariableAssignmentStatement -> this.rhs.freeVariables
             is WithExpression -> this.withContext.freeVariables + this.expression.freeVariables
-            is WhenExpression -> this.options.flatMap { it.condition.freeVariables + it.expression.freeVariables } + this.elseOption.expression.freeVariables
+            is WhenExpression -> (this.subject?.freeVariables ?: emptyList()) + this.options.flatMap { it.condition.freeVariables + it.expression.freeVariables } + this.elseOption.expression.freeVariables
             else -> error("Unsupported Expression subtype ${this::class.simpleName}")
         }
 }

@@ -444,6 +444,69 @@ class test_Expressions_systematic {
     }
 
     @Test
+    fun method_arguments__typed_on_self_not_receiver() = runTest {
+        // arguments and lambda bodies are evaluated where the navigation is: 'str' and 'num' are properties of self, not of the list
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        val res = ExpressionTypeResolver(tm, ns, issues, strict = true)
+        assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)), res.typeOfExpressionStr("aList.map({ x -> str })", selfType))
+        assertEquals("ns.A", res.typeOfExpressionStr("aList.get(num)", selfType).qualifiedTypeName.value)
+        assertEquals(emptyList(), issues.errors.map { it.message })
+        assertValue(listOf("abc", "abc"), "aList.map({ x -> str })")
+    }
+
+    @Test
+    fun tuple_property__type() {
+        // the properties of a tuple are its named type arguments
+        assertEquals(StdLibDefault.Integer, typeOf("(tuple { a := 1 b := 'x' }).a"))
+        assertEquals(StdLibDefault.String, typeOf("(tuple { a := 1 b := 'x' }).b"))
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        val res = ExpressionTypeResolver(tm, ns, issues, strict = true)
+        assertEquals(StdLibDefault.Integer, res.typeOfExpressionStr("(tuple { a := num }).a", selfType))
+        assertEquals(emptyList(), issues.errors.map { it.message })
+        res.typeOfExpressionStr("(tuple { a := num }).c", selfType)
+        assertEquals(1, issues.errors.size, issues.toString())
+    }
+
+    @Test
+    fun when_subject__parse_and_asString() {
+        val e = parse("when (num) { 1 -> 'a'  -1 -> 'b'  else -> 'c' }")
+        assertTrue(e is WhenExpression && null != e.subject && 2 == e.options.size, e.toString())
+        assertEquals("when (num) {\n  1 -> 'a'\n  -1 -> 'b'\n  else -> 'c'\n}", e.asString())
+        // 'when(a)' is still a function call, 'when(p := 1) { q := 2 }' an object
+        assertTrue(parse("when(a)") is FunctionCall)
+        assertTrue(parse("when(p := 1) { q := 2 }") is CreateObjectExpression)
+    }
+
+    @Test
+    fun when_subject__eval() = runTest {
+        assertValue("three", "when (num) { 1 -> 'one'  3 -> 'three'  else -> 'other' }")
+        assertValue("other", "when (num) { 1 -> 'one'  2 -> 'two'  else -> 'other' }")
+        assertValue("abc", "when (str) { 'x' -> 'ex'  str -> str  else -> 'none' }")
+        assertValue("neg", "when (0 - 1) { 1 -> 'pos'  (-1) -> 'neg'  else -> 'zero' }")
+        assertValue("neg", "when (0 - 1) { 1 -> 'pos'  -1 -> 'neg'  else -> 'zero' }")
+        // a Real subject
+        assertValue("yes", "when (real) { 2.5 -> 'yes'  else -> 'no' }")
+        // a \$nothing subject matches no option
+        assertValue("none", "when (opt) { 'x' -> 'ex'  else -> 'none' }")
+        // the subject is evaluated once
+        assertValue(2L, "{ v := when (aList.size) { 2 -> 2  else -> 0 }  v }")
+    }
+
+    @Test
+    fun when_subject__type() {
+        assertEquals(StdLibDefault.String, typeOf("when (num) { 1 -> 'a'  else -> 'b' }"))
+    }
+
+    @Test
+    fun when_subject__free_variables() {
+        with(net.akehurst.language.expressions.asm.ExpressionExt) {
+            assertEquals(setOf("x", "y", "z"), parse("when (x) { y -> z  else -> 1 }").freeVariables.toSet())
+        }
+    }
+
+    @Test
     fun lambda__type_not_strict() {
         val listOfString = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
         assertEquals(listOfString, typeOf("aList.map({ x -> x.prop1 })"))
