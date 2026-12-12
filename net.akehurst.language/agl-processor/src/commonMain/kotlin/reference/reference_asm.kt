@@ -60,7 +60,7 @@ class CrossReferenceDomainDefault(
 
     override val isEmpty: Boolean get() = declarationsForNamespace.isEmpty() || declarationsForNamespace.values.all { it.isEmpty }
 
-    override fun isScopeDefinedFor(possiblyQualifiedTypeName: PossiblyQualifiedName): Boolean {
+    override fun isScopeDefinedForName(possiblyQualifiedTypeName: PossiblyQualifiedName): Boolean {
         return when (possiblyQualifiedTypeName) {
             is QualifiedName -> {
                 val qn = possiblyQualifiedTypeName
@@ -78,7 +78,7 @@ class CrossReferenceDomainDefault(
         }
     }
 
-    override fun referencesFor(possiblyQualifiedTypeName: PossiblyQualifiedName): List<ReferenceExpression> {
+    override fun referencesForName(possiblyQualifiedTypeName: PossiblyQualifiedName): List<ReferenceExpression> {
         return when (possiblyQualifiedTypeName) {
             is QualifiedName -> {
                 val qn = possiblyQualifiedTypeName
@@ -96,7 +96,7 @@ class CrossReferenceDomainDefault(
         }
     }
 
-    override fun identifyingExpressionFor(scopeForTypeName: SimpleName, possiblyQualifiedTypeName: PossiblyQualifiedName): Expression? {
+    override fun identifyingExpressionForName(scopeForTypeName: SimpleName, possiblyQualifiedTypeName: PossiblyQualifiedName): Expression? {
         return when (possiblyQualifiedTypeName) {
             is QualifiedName -> {
                 val qn = possiblyQualifiedTypeName

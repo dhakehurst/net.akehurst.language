@@ -192,13 +192,13 @@ class test_SysML_v2_0_2026_04_agl_metamodel_views {
 
     /**
      * a view creates the same metamodel types as the full language: its ASM of a sentence is the full language's ASM
-     * (semantic analysis off: there are no references for the metamodel types yet; '_identity' is the path in the parse tree, which differs)
+     * (semantic analysis off: there are no references for the metamodel types yet)
      */
     @Test
     fun views_same_asm() {
         fun asmText(p: LanguageProcessor<Asm, SentenceContext>, text: String): Pair<String, List<String>> {
             val r = p.process(text, Agl.options { semanticAnalysis { enabled(false) } })
-            val asm = r.asm?.asString()?.lines()?.filter { !it.trim().startsWith("_identity") }?.joinToString("\n") ?: ""
+            val asm = r.asm?.asString() ?: ""
             return Pair(asm, r.allIssues.errors.map { "${it.location?.line}:${it.location?.column} ${it.message}" })
         }
 

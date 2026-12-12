@@ -1,0 +1,52 @@
+namespace net.akehurst.language.sysML
+
+styles SysMLv2_1 {
+    $keyword, DEFINED_BY, SPECIALIZES, SUBSETS, REFERENCES, CROSSES, REDEFINES {
+        foreground: blue;
+        font-weight: bold;
+    }
+
+    SINGLE_LINE_NOTE, MULTILINE_NOTE {
+        foreground: gray;
+        font-style: italic;
+    }
+
+    REGULAR_COMMENT {
+        foreground: DarkSlateGrey;
+        font-style: italic;
+    }
+
+    STRING_VALUE {
+        foreground: DarkGreen;
+    }
+
+    DECIMAL_VALUE, EXPONENTIAL_VALUE {
+        foreground: DarkCyan;
+    }
+
+    NAME {
+        foreground: DarkRed;
+    }
+
+    ShortName {
+        foreground: DarkRed;
+        font-style: italic;
+    }
+
+    PrefixMetadataMember {
+        foreground: green;
+        font-style: italic;
+    }
+}
+
+// the sub-language (view) grammars use the same styles
+styles SysMLStateMachine : SysMLv2_1 {
+}
+styles SysMLStructure : SysMLv2_1 {
+}
+styles SysMLActivity : SysMLv2_1 {
+}
+styles SysMLSequence : SysMLv2_1 {
+}
+styles SysMLRequirements : SysMLv2_1 {
+}

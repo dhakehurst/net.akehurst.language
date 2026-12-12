@@ -45,12 +45,14 @@ import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.asm.OptionHolderDefault
+import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.api.CastExpression
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.CreateTupleExpression
 import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.CreateObjectExpressionDefault
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
+import net.akehurst.language.expressions.processor.TypeInstanceWithIndexedProperties
 import net.akehurst.language.grammar.api.GrammarDomain
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
@@ -62,6 +64,7 @@ import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.ParameterDefinitionSimple
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.TypeArgumentSimple
 import net.akehurst.language.util.cached
 
 class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, SentenceContext> {
@@ -159,11 +162,18 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         trr.resolveTypeAs(ti)
                     }
                     checkCreatedObjectProperties(trs)
+                    checkAssignedValueTypes(trs)
+                    checkModifyClauses(trs)
                 }
             }
             for (trns in asm.namespace) {
                 for (trs in trns.definition) {
                     replaceUnionAlternativesWithTransformTypes(trs)
+                }
+            }
+            for (trns in asm.namespace) {
+                for (trs in trns.definition) {
+                    checkTypeNames(trs)
                 }
             }
             // in case new namespaces/types were created TODO: maybe only if OPTION_CREATE_TYPES specified
@@ -329,7 +339,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
     /** nonTerm: a.b.T  =>  nonTerm: a.b.T() { ... <prop assignments from default> ...  } */
     private fun retypeCreatedObject(trs: AsmTransformRuleSet, trr: AsmTransformationRule, pqn: PossiblyQualifiedName, defRule: AsmTransformationRule, defExpr: CreateObjectExpression) {
-        val exprType = _typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)?.type() ?: StdLibDefault.NothingType
+        val exprType = _typesDomain.findAsmTransformTypeOrNull(trs, pqn)?.type() ?: StdLibDefault.NothingType
         val clonedTypeDeclOrCreated = findOrCloneFromDefaultTypeForTransformRule(pqn, trs, trr)
         val newExpr = CreateObjectExpressionDefault(pqn, defExpr.constructorArguments).also { it.propertyAssignments = defExpr.propertyAssignments }
         val newRule = asmTransformationRule(clonedTypeDeclOrCreated.type(), newExpr)
@@ -356,10 +366,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val modifyRules = trs.rules.values.filterIsInstance<ModifyObjectRule>().filter { it !in _rulesForUnknownGrammarRule }
         if (modifyRules.isEmpty()) return
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
         modifyRules.forEach { trr ->
             val pqn = trr.possiblyQualifiedTypeName
-            val existing = _typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)
+            val existing = _typesDomain.findAsmTransformTypeOrNull(trs, pqn)
                 ?: transformFromGrammar.value.typesDomain?.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)?.let { findOrCloneFromDefaultTypeForTransformRule(pqn, trs, trr) }
             val typeDecl = when {
                 null != existing -> existing
@@ -419,13 +429,406 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         }
     }
 
+    /**
+     * EP45: sets the static types of 'child[i]' and 'children' in [res] for the rule 'trr', from the items of its grammar rule:
+     * a terminal or leaf is a String, a non-terminal has the type of the transformation rule for it.
+     * A rule 'r = x?' has a nullable child[0], the children of a rule 'r = x*' are all of the type of x,
+     * the children of a rule 'r = [x / s]*' are a ListSeparated.
+     * EP51: groups, choices, optional items and lists inside a concatenation are parse nodes, typed from their own items (see [ParseNodeTypes]);
+     * child[i] of a choice is the common supertype of item i of its alternatives, EP52 narrows it to one alternative.
+     */
+    private fun setChildTypes(res: ExpressionTypeResolver, trs: AsmTransformRuleSet, trr: AsmTransformationRule) {
+        val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
+        val gr = grammar?.findAllResolvedGrammarRule(trr.grammarRuleName)
+        res.rootTypes = emptyMap()
+        res.indexedRootTypes = emptyMap()
+        res.selfNode = null
+        if (null == grammar || null == gr) return
+        val types = ParseNodeTypes(grammar, trs)
+        when (val rhs = gr.rhs) {
+            is net.akehurst.language.grammar.api.Concatenation -> {
+                val itemTypes = rhs.items.map { types.valueType(it) }
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> itemTypes.getOrNull(i) })
+            }
+            is net.akehurst.language.grammar.api.SimpleList -> types.valueType(rhs.item)?.let { t ->
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { _: Int -> t })
+                res.rootTypes = mapOf(AsmTransformInterpreter.CHILDREN.value to StdLibDefault.List.type(listOf(t.asTypeArgument)))
+            }
+            is net.akehurst.language.grammar.api.SeparatedList -> types.separatedChildrenType(rhs)?.let { t ->
+                res.rootTypes = mapOf(AsmTransformInterpreter.CHILDREN.value to t)
+            }
+            is net.akehurst.language.grammar.api.OptionalItem -> types.valueType(rhs.item)?.let { t ->
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t.nullable() else null })
+            }
+            is net.akehurst.language.grammar.api.Choice -> {
+                val childType = types.choiceChildType(rhs)
+                res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to childType)
+                // EP52: 'when (\$alternative) { k -> ... }' types the children from alternative k
+                res.selfNode = types.nodeType(rhs) as? ParseNodeType
+            }
+            else -> types.valueType(rhs)?.let { t -> res.indexedRootTypes = mapOf(AsmTransformInterpreter.CHILD.value to { i: Int -> if (0 == i) t else null }) }
+        }
+    }
+
+    /**
+     * EP51: the static types of the values in the parse tree of a rule, from the items of the grammar.
+     * Inside a concatenation, a group, optional, list or choice is a parse node (with 'child', 'children', '\$alternative'),
+     * typed by [ParseNodeType] from its own items.
+     */
+    private inner class ParseNodeTypes(val grammar: net.akehurst.language.grammar.api.Grammar, val trs: AsmTransformRuleSet) {
+
+        /** the type of the value of [item] where it is an item of a concatenation, null if not known */
+        fun valueType(item: net.akehurst.language.grammar.api.RuleItem): TypeInstance? = when (item) {
+            is net.akehurst.language.grammar.api.Terminal -> StdLibDefault.String
+            is NonTerminal -> {
+                val rr = item.referencedRuleOrNull(grammar)
+                when {
+                    null == rr -> null
+                    rr.isLeaf -> StdLibDefault.String
+                    else -> trs.findAllTrRuleForGrammarRuleNamedOrNull(rr.name)?.takeIf { it.isResolved }?.resolvedType
+                        // a rule type that does not resolve (e.g. 'as Any' in a namespace that does not see std) gives no static type
+                        ?.takeIf { null != it.resolvedDefinitionOrNull }
+                }
+            }
+
+            is net.akehurst.language.grammar.api.Group,
+            is net.akehurst.language.grammar.api.OptionalItem,
+            is net.akehurst.language.grammar.api.ListOfItems,
+            is net.akehurst.language.grammar.api.Choice,
+            is net.akehurst.language.grammar.api.Concatenation -> nodeType(item)
+
+            else -> null
+        }
+
+        /** the parse node whose children are given by [content] */
+        fun nodeType(content: net.akehurst.language.grammar.api.RuleItem): TypeInstance = when (content) {
+            is net.akehurst.language.grammar.api.Group -> nodeType(content.groupedContent)
+            is net.akehurst.language.grammar.api.Concatenation -> {
+                val itemTypes = content.items.map { valueType(it) }
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> itemTypes.getOrNull(i) }, null)
+            }
+
+            is net.akehurst.language.grammar.api.OptionalItem -> {
+                val t = valueType(content.item)?.nullable()
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> if (0 == i) t else null }, null)
+            }
+
+            is net.akehurst.language.grammar.api.SeparatedList ->
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SEPARATED, { null }, separatedChildrenType(content))
+
+            is net.akehurst.language.grammar.api.SimpleList -> {
+                val t = valueType(content.item)
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { t }, t?.let { StdLibDefault.List.type(listOf(it.asTypeArgument)) })
+            }
+
+            is net.akehurst.language.grammar.api.Choice -> ParseNodeType(
+                AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, choiceChildType(content), null,
+                content.alternative.map { alt ->
+                    val itemTypes = alternativeItemTypes(alt)
+                    ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> itemTypes.getOrNull(i) }, null)
+                }
+            )
+            else -> {
+                val t = valueType(content)
+                ParseNodeType(AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE, { i -> if (0 == i) t else null }, null)
+            }
+        }
+
+        /** 'children' of a separated list: ListSeparated<Any, item, separator> */
+        fun separatedChildrenType(list: net.akehurst.language.grammar.api.SeparatedList): TypeInstance? {
+            val it = valueType(list.item) ?: return null
+            val st = valueType(list.separator) ?: return null
+            return StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, it.asTypeArgument, st.asTypeArgument))
+        }
+
+        /** the types of the children of a parse node holding alternative [alt] of a choice */
+        fun alternativeItemTypes(alt: net.akehurst.language.grammar.api.RuleItem): List<TypeInstance?> = when (alt) {
+            is net.akehurst.language.grammar.api.Concatenation -> alt.items.map { valueType(it) }
+            else -> listOf(valueType(alt))
+        }
+
+        /** 'child[i]' of a choice: the common supertype of item i of each alternative (the parse node does not say which alternative statically) */
+        fun choiceChildType(choice: net.akehurst.language.grammar.api.Choice): (Int) -> TypeInstance? {
+            val alts = choice.alternative.map { alternativeItemTypes(it) }
+            return { i ->
+                val ts = alts.map { it.getOrNull(i) }
+                when {
+                    ts.isEmpty() || ts.any { null == it } -> null
+                    else -> ts.map { it!! }.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+                }
+            }
+        }
+    }
+
+    /**
+     * EP51: a parse node typed from the grammar: 'child[i]' (and 'children[i]') has the type of item i, 'children' the type of the list of items
+     * (where known, else the type of [base], a parse-node type)
+     */
+    private class ParseNodeType(
+        val base: TypeInstance,
+        val childType: (Int) -> TypeInstance?,
+        val childrenType: TypeInstance?,
+        /** the parse node for each alternative, where this is the parse node of a choice (EP52) */
+        val alternatives: List<ParseNodeType>? = null
+    ) : TypeInstanceWithIndexedProperties, TypeInstance by base {
+        override val asTypeArgument: TypeArgument get() = TypeArgumentSimple(this)
+        override fun nullable(): TypeInstance = if (isNullable) this else ParseNodeType(base.nullable(), childType, childrenType, alternatives)
+        override fun notNullable(): TypeInstance = if (isNullable) ParseNodeType(base.notNullable(), childType, childrenType, alternatives) else this
+        override val alternativeCount: Int? get() = alternatives?.size
+        override fun alternativeOrNull(k: Int): TypeInstanceWithIndexedProperties? = alternatives?.getOrNull(k)
+        override fun propertyTypeOrNull(name: String): TypeInstance? = when (name) {
+            AsmTransformInterpreter.CHILDREN.value, AsmTransformInterpreter.CHILD.value -> childrenType
+            else -> null
+        }
+
+        override fun indexedPropertyTypeOrNull(name: String, index: Int): TypeInstance? = when (name) {
+            AsmTransformInterpreter.CHILDREN.value, AsmTransformInterpreter.CHILD.value -> childType(index)
+            else -> null
+        }
+
+        override fun toString(): String = "ParseNode(${base.signature(null, 0)})"
+    }
+
+    /**
+     * EP45 (David 2026-12-08/09): in a rule 'T() { p := e }' or a modify rule, the type of 'e' must conform to the type of property 'p'
+     * ('child[i]' and 'children' are typed from the grammar rule, see [setChildTypes]).
+     * An ERROR (David 2026-12-11; was a WARNING while the existing transforms were cleaned).
+     * Not checked: a value typed '\$nothing', a name or Reference given to a reference property, copied default rules.
+     */
+    private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
+        // no grammar for the rule set (an ERROR reported elsewhere): 'child[i]' cannot be typed, so nothing to check
+        if (null == _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)) return
+        val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
+        // its own issue holder: issues in the expressions are reported where the rules are typed and evaluated
+        // but an unknown enum literal ('Kind.unknown') is a static ERROR here
+        val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), enumLiteralIssues = _issues)
+        for (trr in trs.rules.values) {
+            if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
+            val assigns = when {
+                trr is ModifyObjectRule -> trr.modifyStatements
+                trr.expression is CreateObjectExpression -> (trr.expression as CreateObjectExpression).propertyAssignments
+                else -> emptyList()
+            }
+            if (assigns.isEmpty()) continue
+            val typeDecl = trr.resolvedType.resolvedDefinitionOrNull as? StructuredType ?: continue
+            setChildTypes(res, trs, trr)
+            // `{ u: T -> ... }` names the object being modified
+            if (trr is ModifyObjectRule) trr.variableName?.let { res.rootTypes = res.rootTypes + (it to trr.resolvedType) }
+            for (ass in assigns) {
+                val pd = typeDecl.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
+                resIssues.clear()
+                val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                // EP52: a 'k' that is not an alternative in 'when (X.\$alternative) { k -> ... }' (the values are typed only here)
+                resIssues.errors.filter { it.data == ExpressionTypeResolver.NOT_AN_ALTERNATIVE }.forEach {
+                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), "${it.message} (in the transformation rule for '${trr.grammarRuleName.value}')")
+                }
+                // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
+                // nor is a property whose type does not resolve (e.g. a types definition without 'import std'), the types DSL reports that
+                val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || vt.conformsTo(pd.typeInstance)
+                        || (pd.isReference && isNameOrReferenceType(vt))
+                        || (pd.isReference && isCollectionType(pd.typeInstance) && isCollectionType(vt)
+                        && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
+                if (!ok) {
+                    _issues.error(
+                        _locationMap?.get(ass) ?: locationOfRuleName(trr),
+                        "The value of '${ass.variable.name}' in the rule for '${trr.grammarRuleName.value}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDecl.name.value}.${pd.name.value}', use a conversion (e.g. toOrderedSet(), toEnum<E>()) or 'as'"
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Modify clauses (David 2026-12-11), `r: ... modify (target) { u: T -> p := e }`, all ERRORs:
+     * 'T' must be found; the elements of the target (typed with `$result` = the type of the rule) must be able to be a 'T';
+     * each 'p' must be a property of 'T' (derived ones are reported by [checkTypeNames]), and 'e' must conform to its type (as EP44/EP45).
+     */
+    private fun checkModifyClauses(trs: AsmTransformRuleSet) {
+        val lookup = typeLookupFor(trs)
+        val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
+        val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = lookup, enumLiteralIssues = _issues)
+        for (trr in trs.rules.values) {
+            if (trr.modifyClauses.isEmpty() || trr.isResolved.not() || trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule) continue
+            for (clause in trr.modifyClauses) {
+                val loc = _locationMap?.get(clause) ?: locationOfRuleName(trr)
+                val rule = "in a modify clause of the transformation rule for '${trr.grammarRuleName.value}'"
+                val typeDef = lookup(clause.possiblyQualifiedTypeName)
+                if (null == typeDef) {
+                    _issues.error(loc, "Type '${clause.possiblyQualifiedTypeName.value}' not found ($rule)")
+                    continue
+                }
+                val t = typeDef.type()
+                setChildTypes(res, trs, trr)
+                res.rootTypes = res.rootTypes + (AsmTransformInterpreter.RESULT to trr.resolvedType)
+                resIssues.clear()
+                val targetType = res.typeFor(clause.target, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                val elementType = when {
+                    isCollectionType(targetType) -> targetType.typeArguments.singleOrNull()?.type
+                    else -> targetType
+                }
+                val elDecl = elementType?.resolvedDefinitionOrNull
+                val canMatch = null == elementType || null == elDecl || elementType == StdLibDefault.NothingType
+                        || elDecl == StdLibDefault.AnyType.resolvedDefinitionOrNull
+                        || t.conformsTo(elementType.notNullable()) || elementType.notNullable().conformsTo(t)
+                if (!canMatch) {
+                    _issues.error(loc, "The target of the modify clause gives '${elementType.signature(null, 0)}', which can never be a '${typeDef.qualifiedName.value}' ($rule)")
+                }
+                val st = typeDef as? StructuredType
+                clause.variableName?.let { res.rootTypes = res.rootTypes + (it to t) }
+                for (ass in clause.modifyStatements) {
+                    val pd = st?.findAllPropertyOrNull(PropertyName(ass.variable.name))
+                    if (null == pd) {
+                        _issues.error(_locationMap?.get(ass) ?: loc, "Type '${typeDef.qualifiedName.value}' has no property '${ass.variable.name}' ($rule)")
+                        continue
+                    }
+                    resIssues.clear()
+                    val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+                    val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
+                            || (pd.isReference && isNameOrReferenceType(vt))
+                            || (pd.isReference && isCollectionType(pd.typeInstance) && isCollectionType(vt)
+                            && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
+                    if (!ok) {
+                        _issues.error(
+                            _locationMap?.get(ass) ?: loc,
+                            "The value of '${ass.variable.name}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDef.name.value}.${pd.name.value}' ($rule)"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * EP49 (David 2026-12-09): every type named inside the expressions of the rules of 'trs' ('T()', 'as T', 'is T', type arguments,
+     * declared variable types) must be found by [findAsmTransformTypeOrNull], else an ERROR (not left to the evaluation).
+     * The type of a rule ('r: T() {...}', '{ T -> ...}') is checked where the rule is typed.
+     * BT4 (David 2026-12-11): a property set in a rule or in a created object ('T() { p := e }') must not be derived ('drv'), else an ERROR;
+     * a transformation sets the stored properties a derived property is computed from.
+     */
+    private fun checkTypeNames(trs: AsmTransformRuleSet) {
+        val lookup = typeLookupFor(trs)
+        for (trr in trs.rules.values) {
+            if (trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError) continue
+            val reported = mutableSetOf<String>()
+            fun derived(type: TypeDefinition?, assigns: List<VariableAssignmentStatement>) {
+                val st = type as? StructuredType ?: return
+                for (ass in assigns) {
+                    val pd = st.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
+                    if (pd.isDerived) {
+                        _issues.error(
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr),
+                            "Property '${st.name.value}.${pd.name.value}' is derived, it cannot be set (in the transformation rule for '${trr.grammarRuleName.value}'), set the properties it is derived from"
+                        )
+                    }
+                }
+            }
+            fun report(name: PossiblyQualifiedName) {
+                if (null == lookup(name) && reported.add(name.value)) {
+                    _issues.error(locationOfRuleName(trr), "Type '${name.value}' not found (in the transformation rule for '${trr.grammarRuleName.value}')")
+                }
+            }
+
+            fun typeRef(tr: TypeReference?) {
+                if (null == tr) return
+                report(tr.possiblyQualifiedName)
+                tr.typeArguments.forEach { typeRef(it) }
+            }
+
+            fun expr(e: Expression?, isRuleExpression: Boolean = false) {
+                when (e) {
+                    null -> Unit
+                    is CreateObjectExpression -> {
+                        if (isRuleExpression.not()) report(e.possiblyQualifiedTypeName)
+                        derived(if (isRuleExpression && trr.isResolved) trr.resolvedType.resolvedDefinitionOrNull else lookup(e.possiblyQualifiedTypeName), e.propertyAssignments)
+                        e.constructorArguments.forEach { expr(it) }
+                        e.propertyAssignments.forEach { expr(it) }
+                    }
+
+                    is VariableAssignmentStatement -> {
+                        typeRef(e.variable.typeRef); expr(e.rhs)
+                    }
+
+                    is CreateTupleExpression -> e.propertyAssignments.forEach { expr(it) }
+                    is OnExpression -> {
+                        expr(e.expression); e.propertyAssignments.forEach { expr(it) }
+                    }
+
+                    is NavigationExpression -> {
+                        expr(e.start)
+                        e.parts.forEach { p ->
+                            when (p) {
+                                is MethodCall -> {
+                                    p.typeArguments.forEach { typeRef(it) }; p.arguments.forEach { expr(it) }
+                                }
+
+                                is IndexOperation -> p.indices.forEach { expr(it) }
+                                else -> Unit
+                            }
+                        }
+                    }
+
+                    is FunctionCall -> e.arguments.forEach { expr(it) }
+                    is LambdaExpression -> expr(e.expression)
+                    is StatementBlockExpression -> {
+                        e.assignment.forEach { expr(it) }; expr(e.expression)
+                    }
+
+                    is WithExpression -> {
+                        expr(e.withContext); expr(e.expression)
+                    }
+
+                    is WhenExpression -> {
+                        e.options.forEach { expr(it.condition); expr(it.expression) }; expr(e.elseOption.expression)
+                    }
+
+                    is TernaryConditionExpression -> {
+                        expr(e.condition); expr(e.trueExpression); expr(e.falseExpression)
+                    }
+
+                    is InfixExpression -> e.expressions.forEach { expr(it) }
+                    is PrefixExpression -> expr(e.expression)
+                    is CastExpression -> {
+                        expr(e.expression); typeRef(e.targetType)
+                    }
+
+                    is TypeTestExpression -> {
+                        expr(e.expression); typeRef(e.targetType)
+                    }
+
+                    is TypeReferenceExpression -> typeRef(e.targetType) // EP53: the type operand of 'as'/'is' in an infix chain
+
+                    is GroupExpression -> expr(e.expression)
+                    else -> Unit
+                }
+            }
+            when (trr) {
+                is ModifyObjectRule -> {
+                    if (trr.isResolved) derived(trr.resolvedType.resolvedDefinitionOrNull, trr.modifyStatements)
+                    trr.modifyStatements.forEach { expr(it) }
+                }
+                else -> expr(trr.expression, isRuleExpression = true)
+            }
+            // modify clauses: their own type is checked by checkModifyClauses
+            trr.modifyClauses.forEach { clause ->
+                expr(clause.target)
+                derived(lookup(clause.possiblyQualifiedTypeName), clause.modifyStatements)
+                clause.modifyStatements.forEach { expr(it) }
+            }
+        }
+    }
+
+    /** EP49: type names in the rules of 'trs' */
+    private fun typeLookupFor(trs: AsmTransformRuleSet): (PossiblyQualifiedName) -> TypeDefinition? = { name -> _typesDomain.findAsmTransformTypeOrNull(trs, name) }
+
     private fun typeFor(trs: AsmTransformRuleSet, trr: AsmTransformationRule): TypeInstance {
         // A TrRule needs to know the target type because this type is used
         // to define the type for a grammar Rule
         // thus only certain expressions are valid.
         val expr = trr.expression
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
+        val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
         val exprType = when {
             trr.isResolved -> trr.resolvedType
             expr is CreateObjectExpression -> {
@@ -699,12 +1102,31 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     } + if (ti.isNullable) "?" else ""
 
     /** String or List<String>: the type of a name as written, which assigned to a 'ref' property gives an unresolved reference (EP27) */
+    /** a written name or a Reference, which a 'ref' property stores as a reference (EP27, EP45) */
+    private fun isNameOrReferenceType(t: TypeInstance): Boolean = isWrittenNameType(t) || t.resolvedDefinitionOrNull == StdLibDefault.Reference
+
+    private fun isFullyResolved(t: TypeInstance): Boolean = null != t.resolvedDefinitionOrNull && t.typeArguments.all { isFullyResolved(it.type) }
+
+    private fun isCollectionType(t: TypeInstance): Boolean = t.resolvedDefinitionOrNull?.let { it == StdLibDefault.Collection || it.conformsTo(StdLibDefault.Collection) } == true
+
     private fun isWrittenNameType(t: TypeInstance): Boolean = t.conformsTo(StdLibDefault.String.nullable())
             || (t.resolvedDefinitionOrNull == StdLibDefault.List && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true)
 
     private fun createMissingTypes(trs: AsmTransformRuleSet) {
         when {
             trs.options.createTypes -> {
+                // first create every missing type, so that the property types below see all of them
+                // (e.g. 'as List<Reference>' in one rule finds the type 'Reference' created by a later rule, not std.Reference)
+                val gtnsForCreate = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
+                for (trr in trs.rules.values) {
+                    if (trr in _rulesForUnknownGrammarRule || trr.isResolved) continue
+                    val expr = trr.expression
+                    if (expr is CreateObjectExpression && isNotDataType(gtnsForCreate, expr).not()) {
+                        val isNew = null == gtnsForCreate.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                        val t = gtnsForCreate.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                        if (isNew) addSupertypesFromDefault(t, trs, trr)
+                    }
+                }
                 for (trr in trs.rules.values) {
                     if (trr in _rulesForUnknownGrammarRule) continue
                     val expr = trr.expression
@@ -721,7 +1143,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
                         expr is CreateObjectExpression -> {
                             val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false)
+                            val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
                             val isNew = null == gtns.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             val t = gtns.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
                             if (isNew) addSupertypesFromDefault(t, trs, trr)

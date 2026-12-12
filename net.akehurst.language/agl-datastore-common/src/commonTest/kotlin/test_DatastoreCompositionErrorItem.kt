@@ -15,7 +15,7 @@ import net.akehurst.datastore.api.DatastoreConfiguration
 import net.akehurst.datastore.api.DatastoreIdentity
 import net.akehurst.datastore.api.DatastoreProvider
 import net.akehurst.datastore.api.DatastoreProviderIdentity
-import net.akehurst.datastore.common.DatastoreCompositionExt.accessConfiguration
+import net.akehurst.datastore.common.DatastoreCompositionBuilderExt.accessConfiguration
 import net.akehurst.kotlinx.issues.api.IssueKind
 import net.akehurst.kotlinx.issues.ram.IssueDefault
 import net.akehurst.kotlinx.issues.ram.IssueHolder
@@ -37,6 +37,12 @@ class test_DatastoreCompositionErrorItem {
     class Source(val text: String) {
         /** always null, so an end 'note' gives nothing */
         val note: String? = null
+
+        /** always fails, so an end 'broken' cannot be evaluated */
+        val broken: String get() = error("broken for $text")
+
+        /** always null, so an association end 'partner' gives nothing */
+        val partner: Source? = null
     }
     class Target(val text: String)
     class OptionalTarget(val text: String?)
@@ -52,6 +58,8 @@ class test_DatastoreCompositionErrorItem {
                 data("Source", implementation = Source::class) {
                     propertyOfWithBinding<Source, String>(setOf(REF, VAL), "text", "String", accessor = { it.text })
                     propertyOfWithBinding<Source, String?>(setOf(REF, VAL), "note", "String", isNullable = true, accessor = { it.note })
+                    propertyOfWithBinding<Source, String>(setOf(REF, VAL), "broken", "String", accessor = { it.broken })
+                    propertyOfWithBinding<Source, Source?>(setOf(REF, VAL), "partner", "Source", isNullable = true, accessor = { it.partner })
                 }
             }
         }
@@ -113,7 +121,8 @@ class test_DatastoreCompositionErrorItem {
         }
     }
 
-    private class Fixture(emits: List<Emit>, textExpression: String = "text", targetType: String = "tgt.Target") {
+    /** 'associationEndExpression': if given, the connection also has an association end 'owner' of type src.Source with this expression */
+    private class Fixture(emits: List<Emit>, textExpression: String = "text", targetType: String = "tgt.Target", associationEndExpression: String? = null) {
         var target: TargetDatastore? = null
         val registry = DatastoreProviderRegistryDefault().also {
             it.register(provider(PROVIDER_SRC) { i, c -> SourceDatastore(i, c, emits) })
@@ -123,6 +132,7 @@ class test_DatastoreCompositionErrorItem {
             datastore("src", PROVIDER_SRC) {}
             datastore("tgt", PROVIDER_TGT) {}
             connect("src", "tgt", targetType, name = "target") {
+                associationEndExpression?.let { end("owner", "src.Source", it) }
                 end("text", "String", textExpression)
             }
         }
@@ -191,6 +201,46 @@ class test_DatastoreCompositionErrorItem {
             actual[0].issues.errors.map { it.message }
         )
         assertTrue(sut.target!!.received.isEmpty())
+    }
+
+    @Test
+    fun item_without_errors_whose_association_end_gives_nothing_reaches_output_with_an_error() = runTest {
+        val sut = Fixture(listOf(Emit("a", "A"), Emit("b", "B")), associationEndExpression = "partner")
+
+        val actual = sut.read()
+
+        assertEquals(listOf("a", "b"), actual.map { it.identity.value })
+        assertEquals(
+            listOf("Connection 'target': end 'owner' (partner) gives nothing for this item, so it cannot be linked to the created 'tgt.Target'"),
+            actual[0].issues.errors.map { it.message }
+        )
+        assertTrue(sut.target!!.received.isEmpty())
+    }
+
+    @Test
+    fun item_without_errors_whose_end_fails_to_evaluate_reaches_output_with_an_error_and_the_read_goes_on() = runTest {
+        val sut = Fixture(listOf(Emit("a", "A"), Emit("b", "B")), textExpression = "broken")
+
+        val actual = sut.read()
+
+        assertEquals(listOf("a", "b"), actual.map { it.identity.value })
+        assertEquals(
+            listOf("Connection 'target': end 'text' (broken) cannot be evaluated for this item: broken for A"),
+            actual[0].issues.errors.map { it.message }
+        )
+        assertEquals(1, actual[1].issues.errors.size)
+        assertTrue(sut.target!!.received.isEmpty())
+    }
+
+    @Test
+    fun association_end_self_links_the_created_object() = runTest {
+        val sut = Fixture(listOf(Emit("a", "A")), associationEndExpression = "\$self")
+
+        val actual = sut.read()
+
+        assertEquals(listOf("target"), actual.map { it.identity.value })
+        assertTrue(actual[0].issues.errors.isEmpty(), actual[0].issues.toString())
+        assertEquals(actual[0].parent!!.data.self, actual[0].data.getPropertySuspend("owner").self)
     }
 
     @Test

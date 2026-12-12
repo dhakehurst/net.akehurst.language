@@ -53,6 +53,21 @@ Write your own `ObjectMapping` (implement only the operations it handles, the ot
 The analysers, formatters and `Agl.formatByReflection` take an optional `mappingPolicy`; a datastore gives its own mappings with `mappingPolicy()`.
 An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
 
+Bindings of Kotlin objects (accessors and mutators given with the types builder):
+- a property given `$nothing` is not set: its mutator is not called, so it keeps its default value;
+- a property whose accessor gives null reads as `$nothing`, with no issue, whether or not it is declared nullable (as an unset property
+  of an AsmStructure); an exception from an accessor is reported as an ERROR and the read gives `$nothing`. An accessor should give null,
+  not throw, for a property that is not set;
+- a name (a `String` or `List<String>`), or a reference copied with `&`, given to a `ref` property declared with the referred type becomes an
+  unresolved kotlinx `ResolvableReferenceDefault<List<String>, Any>`; agl resolves references only in AsmStructures, so the owner of the Kotlin
+  objects resolves it (sets `resolved`). A property holding a kotlinx reference reads as the referred element (`$nothing` until resolved),
+  `a.&p` gives the reference, with the std `Reference` properties `reference` and `value`.
+  For a collection `ref` property, each name or `&` copy in the collection becomes such a reference;
+- an enum type bound to a Kotlin enum class (`enum(name, literals, implementation, literalImplementation)` in the types builder) maps each
+  literal to the Kotlin constant of the same name, or, where the names differ, to the constant given in `literalImplementation`
+  (e.g. `mapOf("in" to "in_")`). Binding fails (IllegalStateException) if a key is not a literal or a literal has no constant.
+  The constant is printed (formatter, String `+`) as its literal.
+
 ## Syntax
 
 | Syntax | Meaning |
@@ -62,17 +77,28 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 | `a.b`, `a.m(x)`, `a[i]` | property, method call, index |
 | `a.&b`, `&b` | property `b` read as a reference, see [References](#references) |
 | `list.size`, `.isEmpty`, `.first`, `.last`, `.get(i)`, `.map(f)`, `.filter(f)` | list properties and methods |
-| `set.size`, `.isEmpty`, `.map(f)`, `.filter(f)` | properties and methods of any collection (`List`, `Set`, `OrderedSet`, `Map`); an `OrderedSet` also has `.first` and `.last` |
-| `c.toList()`, `.toSet()`, `.toOrderedSet()` | the elements of any collection as a `List`, a `Set` or an `OrderedSet` (in order, `Set`/`OrderedSet` without duplicates), with the same element type; e.g. to give a `List` to an `OrderedSet` property |
+| `set.size`, `.isEmpty`, `.map(f)`, `.filter(f)` | properties and methods of any collection (`List`, `Set`, `OrderedSet`, `Bag`, `Map`); an `OrderedSet` also has `.first` and `.last`. A `Bag` is unordered and keeps duplicates; it is also the value made for a property typed with the abstract `Collection` |
+| `c.toList()`, `.toSet()`, `.toOrderedSet()`, `.toBag()` | the elements of any collection as a `List`, a `Set`, an `OrderedSet` or a `Bag` (in order, `Set`/`OrderedSet` without duplicates, `Bag` with duplicates), with the same element type; e.g. to give a `List` to an `OrderedSet` property |
+| `c.groupBy({ e -> key })` | a `Map<K, List<E>>` from each key to the elements with that key; keys in the order first seen, elements in order; `K` is the type of the lambda |
+| `c.count()`, `c.count({ e -> Boolean })` | the number of elements (as `size`), or of those for which the lambda is `true`; an `Integer` |
+| `c.sum({ e -> n })`, `c.average({ e -> n })` | the sum / average of the `Integer` or `Real` values of the lambda; `sum` is an `Integer` if the lambda is `Integer` (a mix of values gives a `Real`), `0` for no values; `average` is a `Real?`, `$nothing` for no values. As with the operators, if the lambda gives `$nothing` for any element the result is `$nothing` (`sum` is then typed nullable); filter first to leave such elements out: `c.filter({ e -> e.n != $nothing }).sum({ e -> e.n })` |
+| `c.min({ e -> v })`, `c.max({ e -> v })` | the smallest / largest `Integer`, `Real`, `String` or `Timestamp` value of the lambda (`Integer` and `Real` compared as numbers); typed as the lambda, nullable; `$nothing` for no values, or if the lambda gives `$nothing` for any element |
+| `c.sortedBy({ e -> v })`, `c.sortedByDescending({ e -> v })` | a `List` of the elements sorted (stable) by the `Integer`, `Real`, `String` or `Timestamp` value of the lambda; elements with value `$nothing` first (`sortedBy`) or last (`sortedByDescending`), as Kotlin |
+| `m.keys`, `m.values` | the keys (`Set<K>`) and values (`Collection<V>`) of a `Map`; iterating a `Map` gives `Pair`s (`first`, `second`) |
+| `s.toInteger()`, `.toReal()`, `.toBoolean()` | the value of String `s` as an `Integer?`, `Real?`, `Boolean?` (`$nothing` if it is not one) |
+| `Kind.literal`, `a.b.Kind.literal` | the literal of enum type `Kind` (simple or qualified name), typed `Kind`; an unknown literal is a static ERROR. If a variable or a property of the current object has the name `Kind` (the first name of a qualified one), that wins, as in Kotlin. Literals that are words of the language (`Kind.in`, `Kind.when`) are fine after the `.` |
+| `s.toEnum<Kind>()` | the literal of enum type `Kind` named by String `s`, typed `Kind?`; `$nothing` with a WARNING if `Kind` has no such literal; an ERROR if `Kind` is not an enum type. A method call may have type arguments: `.name<T>(...)` |
 | `list.foldRight(initial, { x, acc -> expr })` | accumulates a value from the last element to the first, as Kotlin `foldRight`; e.g. nested objects from a list: `l.front.foldRight(l.last, { x, acc -> N() { v := x  n := acc } })` |
-| `+ - * / %`, `== != < <= > >=`, `and or xor` | infix operators, Kotlin precedence (tightest first): `* / %`, `+ -`, `< <= > >=`, `== !=`, `and`, `xor`, `or`; all left associative. Precedence is applied when the expression is evaluated or typed; the ASM keeps the chain as written |
+| `+ - * / %`, `== != < <= > >=`, `and or xor` | infix operators, Kotlin precedence (tightest first): `as as?`, `* / %`, `+ -`, `is`, `< <= > >=`, `== !=`, `and`, `xor`, `or`; all left associative. `as`, `as?` and `is` are in the chain too (EP53), so `a is T or b is U` is `(a is T) or (b is U)`, `a + b as T` is `a + (b as T)` and `a + b is T` is `(a + b) is T`. Precedence is applied when the expression is evaluated or typed; the ASM keeps the chain as written (a chain of only `as`/`is`, e.g. `a as T`, is a cast or type test) |
 | `not e`, `-e` | prefix operators (EP46): `not` on a `Boolean`, `-` on an `Integer` or `Real` (the result has the same type); `not $nothing` and `-$nothing` are `$nothing`; any other operand type is an error. They bind tighter than `as`, `is`, the infix operators and `? :`, and looser than navigation: `-a.b` is `-(a.b)`, `-a + b` is `(-a) + b`, `not a and b` is `(not a) and b`, `-a as T` is `(-a) as T` |
 | `a - b` on Strings | the String `x` with `x + b == a`, i.e. `b` removed from the end of `a`: `'hello.txt' - '.txt'` is `'hello'`; `$nothing` if `b` is not a suffix of `a` (`'abc' - 'x'`) |
 | `Integer` with `Real` | the `Integer` is promoted to `Real`: `1 + 2.5` is `3.5`, `7.0 / 2` is `3.5`, `1 == 1.0` is `true`; `Integer` with `Integer` stays `Integer` (`7 / 2` is `3`) |
 | operators with `$nothing` | `$nothing` is an absent value: an operator gives a result only if it is the same for every value the operand could have had, otherwise `$nothing` (no issue). So `true or $nothing` is `true`, `false and $nothing` is `false`, `0 * $nothing` is `0`, `$nothing % 1` is `0`; `1 + $nothing`, `'a' + $nothing`, `1 < $nothing` and any other mix are `$nothing`. `==` and `!=` test for absence: `$nothing == $nothing` is `true`, `x == $nothing` is `false` for any value `x` |
 | `c ? a : b` | `a` if `c` is true, else `b` |
 | `when { c1 -> e1 ... else -> e }` | first true condition wins |
+| `when (s) { v1 -> e1 ... else -> e }` | `s` is evaluated once, the first option whose value `== s` wins (EP52); a `$nothing` subject matches no option. A negative literal value can be written `-1` or `(-1)`. In [asm-transform](asm-transform.md#alternatives-of-a-choice-ep52), `when (X.$alternative)` types each option from that alternative of the choice `X` |
 | `{ x -> expr }` | lambda, e.g. for `map` and `filter` |
+| `{ expr }` | lambda with the implicit parameter `it`, when given to a method, e.g. `item.map({ it.name })` (a block with no assignments); written anywhere else it is a block |
 | `{ x, acc -> expr }` | lambda with two parameters, for `foldRight` |
 | `with(e) expr` | evaluate `expr` with `e` as the current object |
 | `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `e as? T` is the same but gives no warning, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing` |
@@ -94,6 +120,8 @@ A property that is not set reads as `$nothing` if it is nullable, and as an empt
 
 Special names: `$self` (current object), `$nothing`, `.$type` (of every value); in [asm-transform](asm-transform.md) also `child`, `children`,
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
+
+Keywords (`and as else fun is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
 
 ## Reflection
 
@@ -137,7 +165,7 @@ namespace std
   }
 ```
 
-For example `$self.$type.property.map { p -> p.name }`, `x.$type.findPropertyByName('radius').getValue(x)`,
+For example `$self.$type.property.map({ p -> p.name })`, `x.$type.findPropertyByName('radius').getValue(x)`,
 `when { p.type.isCollection -> ... }`. `$nothing.$type` is `$nothing`.
 The same works in [m2m transforms](m2m-transform.md), on source and target objects.
 A type name is found in the language's own namespaces before `std`, so a language with its own `Type` (e.g. KerML)
@@ -158,7 +186,7 @@ as written is `l.&target.reference`. Types given in advance (a types definition)
 
 Put `&` in front of the property name to get the reference itself: `l.&target` (or `&target` for a property of the current object).
 The reference is a value of the std type `Reference<T>`, with two properties:
-- `reference`: the parts of the name the reference was written with, a `List<String>`; a name written as one string is split on `.`, e.g. `'P.A'` gives `['P', 'A']`;
+- `reference`: the parts of the name the reference was written with, a `List<String>`; a name written as one string is one part, it is not split on `.` (e.g. `'P.A'` gives `['P.A']`), a qualified name is written as a list of strings (see [references](references.md));
 - `value`: the element it refers to, `$nothing` until the reference is resolved.
 
 In a chain, `&` applies to the one property it is written in front of, and what follows reads the properties of the reference:

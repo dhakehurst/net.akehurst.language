@@ -36,6 +36,7 @@ import net.akehurst.language.asm.simple.AsmStructureParseIdentity
 import net.akehurst.language.asm.simple.asValueName
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.api.AsmTransformationRule
+import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
 import net.akehurst.language.asmTransform.asm.*
 import net.akehurst.language.asmTransform.processor.AsmTransformInterpreter
 import net.akehurst.language.base.api.QualifiedName
@@ -121,6 +122,19 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
         objectGraph.typesDomain = TypesDomainSimple(SimpleName(_typesDomain.name.value + "+ParseNodeNamespace")).also {
             it.addAllNamespaceAndResolveImports(_typesDomain.namespace + AsmTransformInterpreter.parseNodeNamespace)
         }
+    }
+
+    private val _ruleSetHolding = mutableMapOf<AsmTransformationRule, AsmTransformRuleSet?>()
+
+    /** the rule set (the relevant one or one it extends) that holds [rule], whose type names the rule uses (EP49) */
+    private fun ruleSetHolding(rule: AsmTransformationRule): AsmTransformRuleSet? = _ruleSetHolding.getOrPut(rule) {
+        val visited = mutableSetOf<AsmTransformRuleSet>()
+        fun find(rs: AsmTransformRuleSet): AsmTransformRuleSet? = when {
+            visited.add(rs).not() -> null
+            rs.rules.values.any { it === rule } -> rs
+            else -> rs.extends.firstNotNullOfOrNull { ref -> ref.resolved?.let { find(it) } }
+        }
+        find(relevantRuleSet)
     }
 
     internal fun findTrRuleForGrammarRuleNamedOrNull(grmRuleName: String): AsmTransformationRule? {
@@ -654,7 +668,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             Pair(AsmTransformInterpreter.CHILD.value, childrenAsmList.type),
             Pair(AsmTransformInterpreter.MATCHED_TEXT.value, asmMatchedText.type)
         )
-        val self = objectGraph.createTupleValue(typeArgs, props)
+        val self = objectGraph.createTupleValueWithTypes(typeArgs, props)
 
 
         //TODO: use factory, requires TransformInterpreter to be generic on SelfType
@@ -672,7 +686,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
 
         val tr = downData.trRule.forNode
         _trf.clear()
-        val asm = _trf.evaluate(evc, tr)
+        val asm = _trf.evaluate(evc, tr, ruleSetHolding(tr))
         if (asm.self is AsmStructureSimple) { //FIXME: don't like this here...hacky!
             val self = asm.self as AsmStructureSimple
             self.parsePath = downData.path.toString()

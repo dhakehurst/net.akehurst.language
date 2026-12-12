@@ -45,7 +45,7 @@ class test_KerML_std_metamodel_values {
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             val r = res.processor!!.process(SENTENCE, Agl.options { semanticAnalysis { enabled(false) } })
             assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
-            return r.asm!!.asString().lines().filter { !it.trim().startsWith("_identity") }.joinToString("\n")
+            return r.asm!!.asString()
         }
 
         fun check(version: String, variant: String = "std-metamodel") {
@@ -69,4 +69,7 @@ class test_KerML_std_metamodel_values {
 
     @Test
     fun v1_0_2026_04_agl_metamodel() = check("v1.0_2026-04", "agl-metamodel")
+
+    @Test
+    fun v1_1_2026_09_agl_metamodel() = check("v1.1_2026-09", "agl-metamodel")
 }

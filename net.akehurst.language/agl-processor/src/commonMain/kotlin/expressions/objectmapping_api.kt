@@ -99,22 +99,25 @@ class ObjectMappingPolicy(
 ) {
     /** ready-made policies are extension functions of this object */
     companion object {}
+}
 
-    /** the first handled answer of [request] asked of each mapping in order, or [Mapped.NotMine] if no mapping handles it */
-    inline fun <T> first(request: (mapping: ObjectMapping) -> Mapped<T>): Mapped<T> {
-        for (m in mappings) {
-            val r = request(m)
-            if (r is Mapped.Handled) return r
-        }
-        return Mapped.NotMine
-    }
+// first/firstSuspend are extension functions (not members) so that ObjectMappingPolicy can be exported to JS:
+// inline functions with generic lambda parameters are not exportable (JA2, David 2026-12-09)
 
-    /** as [first], for a suspending [request] */
-    suspend inline fun <T> firstSuspend(request: suspend (mapping: ObjectMapping) -> Mapped<T>): Mapped<T> {
-        for (m in mappings) {
-            val r = request(m)
-            if (r is Mapped.Handled) return r
-        }
-        return Mapped.NotMine
+/** the first handled answer of [request] asked of each mapping in order, or [Mapped.NotMine] if no mapping handles it */
+inline fun <T> ObjectMappingPolicy.first(request: (mapping: ObjectMapping) -> Mapped<T>): Mapped<T> {
+    for (m in mappings) {
+        val r = request(m)
+        if (r is Mapped.Handled) return r
     }
+    return Mapped.NotMine
+}
+
+/** as [first], for a suspending [request] */
+suspend inline fun <T> ObjectMappingPolicy.firstSuspend(request: suspend (mapping: ObjectMapping) -> Mapped<T>): Mapped<T> {
+    for (m in mappings) {
+        val r = request(m)
+        if (r is Mapped.Handled) return r
+    }
+    return Mapped.NotMine
 }

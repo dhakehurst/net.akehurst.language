@@ -32,6 +32,20 @@ kotlin {
         }
     }
 }
+
+// JS export (JA1, David 2026-12-09): automaton internals, the Kotlin DSL rule-set builder and its marker are Kotlin-only.
+exportPublic {
+    excludePatterns.set(
+        listOf(
+            "net.akehurst.language.automaton.leftcorner.AutomatonCore",
+            "net.akehurst.language.automaton.leftcorner.LookaheadSet",
+            "net.akehurst.language.automaton.leftcorner.LookaheadSetFactory",
+            "net.akehurst.language.automaton.leftcorner.ParserStateSet",
+            "net.akehurst.language.parser.api.RuleSetBuilder",
+            "net.akehurst.language.parser.api.RuntimeRuleSetDslMarker",
+        )
+    )
+}
 /*
 //  since change in Kotlin compiler, can't see transitive deps in module (without additional work yet done
 // thus we get each module to generate KotlinxReflect for itself - to fix in future FIXME

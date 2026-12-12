@@ -1,7 +1,10 @@
 package net.akehurst.datastore.filesystem
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import net.akehurst.datastore.api.DataItem
 import net.akehurst.datastore.api.DataItemIdentity
@@ -131,39 +134,42 @@ open class FilesystemDatastore(
                     provenance = provenanceFor(null, it)
                 )
             }
-            .asFlow()
     }
 
     /**
-     * all files and directories under 'root' (not 'root' itself), depth first, each directory's children in listContent() order.
-     * A directory is not entered more than once (e.g. when a symlink loops back to an ancestor).
+     * all files and directories under 'root' (not 'root' itself), depth first, each directory's children in listContent() order,
+     * each emitted as the walk finds it (a directory is listed only when the walk reaches it).
+     * A directory that was already entered is listed (as an entry) but not entered again, so a symbolic link back to it
+     * (e.g. to an ancestor) does not make the walk loop. Directories are compared as kotlinx-filesystem's walkFiles does:
+     * by canonicalKey where the file system gives one (JVM: the real path), else by isSameEntry against the directories
+     * on the path from the root (browser).
      */
-    private suspend fun walk(root: DirectoryHandle): List<FileSystemObjectHandle> {
-        val result = mutableListOf<FileSystemObjectHandle>()
-        val visited = mutableSetOf(directoryKey(root))
-        suspend fun visit(dir: DirectoryHandle) {
-            for (entry in dir.listContent()) {
-                result.add(entry)
-                if (entry is DirectoryHandle && visited.add(directoryKey(entry))) visit(entry)
+    private fun walk(root: DirectoryHandle): Flow<FileSystemObjectHandle> = flow {
+        val enteredKeys = mutableSetOf<String>()
+        suspend fun alreadyEntered(dir: DirectoryHandle, ancestors: List<DirectoryHandle>): Boolean {
+            val key = dir.canonicalKey()
+            return when {
+                null != key -> enteredKeys.add(key).not()
+                else -> ancestors.any { it.isSameEntry(dir) }
             }
         }
-        visit(root)
-        return result
-    }
 
-    /**
-     * identifies a directory, so that the walk does not enter it twice.
-     * TODO: symlink loops are not caught. absolutePath is not canonical (on JVM it is File.absolutePath),
-     *  and listContent() follows symlinks, so a link back to an ancestor gives a new path at each level
-     *  (a/link/link/...) and the walk does not end. Fixing it needs a canonical id on DirectoryHandle
-     *  in kotlinx-filesystem (e.g. the real path), used here as the key.
-     */
-    private fun directoryKey(dir: DirectoryHandle): String = dir.absolutePath
+        suspend fun FlowCollector<FileSystemObjectHandle>.visit(dir: DirectoryHandle, ancestors: List<DirectoryHandle>) {
+            if (alreadyEntered(dir, ancestors)) return
+            val path = ancestors + dir
+            for (entry in dir.listContent()) {
+                emit(entry)
+                if (entry is DirectoryHandle) visit(entry, path)
+            }
+        }
+        visit(root, emptyList())
+    }
 
     /**
      * input: DataItems with FileHandle data, whose content has been set (staged) through 'content.asString'
      * output: the same items. The staged content is written to the files on commit, and discarded on rollback.
-     * An item whose data is not a FileHandle of this datastore gets an error issue.
+     * An item whose data is not a FileHandle gets an error issue. Content is staged by the datastore whose 'content.asString'
+     * was set, so write a FileHandle through the datastore it was read from (or created by).
      */
     override suspend fun doWrite(
         accessConfiguration: DatastoreConfiguration,
@@ -214,6 +220,8 @@ open class FilesystemDatastore(
         override suspend fun writeBytes(content: ByteArray) = error("Set 'content.asString' of a new file; it is written on commit")
         override suspend fun openAsZipDirectory(): DirectoryHandle =
             throw ZipException(ZipErrorReason.NOT_A_ZIP, "'$relativePath' is a new file; it does not exist until commit")
+        override suspend fun isSameEntry(other: FileSystemObjectHandle): Boolean = this == other
+        override suspend fun canonicalKey(): String? = null
         override fun hashCode(): Int = path.hashCode()
         override fun equals(other: Any?): Boolean = other is NewFileHandle && other.path == this.path && other.datastore === this.datastore
         override fun toString(): String = "NewFileHandle($relativePath)"
@@ -235,12 +243,16 @@ open class FilesystemDatastore(
         return NewFileHandle(relativePath, _rootPath!!, this)
     }
 
-    /** the directory holding 'file', creating missing directories if 'create'; null if not found, or an entry on the path is not a directory */
-    private suspend fun directoryFor(file: NewFileHandle, create: Boolean): DirectoryHandle? {
+    /**
+     * the directory holding 'file', creating missing directories if 'create' (each created one is added to 'created', with its parent);
+     * null if not found, or an entry on the path is not a directory
+     */
+    private suspend fun directoryFor(file: NewFileHandle, create: Boolean, created: MutableList<Pair<DirectoryHandle, DirectoryHandle>>? = null): DirectoryHandle? {
         var dir: DirectoryHandle = _parsedConfig.fsRoot()
         for (seg in file.relativePath.split('/').dropLast(1)) {
+            val parent = dir
             dir = when (val e = dir.entry(seg)) {
-                null -> if (create) dir.createDirectory(seg) ?: return null else return null
+                null -> if (create) (dir.createDirectory(seg)?.also { created?.add(Pair(parent, it)) } ?: return null) else return null
                 is DirectoryHandle -> e
                 else -> error("Cannot create '${file.relativePath}': '$seg' is not a directory")
             }
@@ -271,19 +283,92 @@ open class FilesystemDatastore(
         }
     }
 
-    /** writes the staged contents; a new file is created first, with any missing directories (an existing file at its path is overwritten) */
+    /** one staged file being committed: its directory, its name, and the temporary and backup files of the commit */
+    private class Commit(val dir: DirectoryHandle, val name: String, val content: String) {
+        var temp: FileHandle? = null
+        var backup: FileSystemObjectHandle? = null
+        var placed = false
+    }
+
+    /**
+     * Writes the staged contents, all or nothing:
+     * 1. each content is written to a new temporary file next to its target (a new file's missing directories are created first);
+     * 2. each existing target is renamed to a backup, and its temporary file renamed to the target's name;
+     * 3. the backups are deleted.
+     * If step 1 or 2 fails, everything done is undone (targets put back from their backups, temporary files, new files and created
+     * directories deleted) and the failure is rethrown, so no file is changed. A failure to delete a backup in step 3 is ignored:
+     * the commit has succeeded, the backup ('.<name>.agl-backup-<n>') is left next to the file.
+     * (In a browser a rename may itself not be atomic, see kotlinx-filesystem DirectoryHandle.rename.)
+     */
     override suspend fun onCommit() {
+        val created = mutableListOf<Pair<DirectoryHandle, DirectoryHandle>>()
+        val commits = mutableListOf<Commit>()
         try {
-            _staged.values.forEach { (file, content) ->
-                val f = when (file) {
-                    is NewFileHandle -> directoryFor(file, create = true)?.getOrCreateFile(file.name)
-                        ?: error("Cannot create '${file.relativePath}'")
-                    else -> file
+            for ((file, content) in _staged.values) {
+                val (dir, name) = when (file) {
+                    is NewFileHandle -> Pair(directoryFor(file, create = true, created) ?: error("Cannot create '${file.relativePath}'"), file.name)
+                    else -> Pair(file.parent ?: error("Cannot write '${file.path}': its directory is not known"), file.name)
                 }
-                f.writeContent(content)
+                val c = Commit(dir, name, content).also { commits.add(it) }
+                val temp = dir.createFile(freeName(dir, name, "tmp")) ?: error("Cannot create a temporary file for '${file.path}'")
+                c.temp = temp
+                temp.writeContent(content)
             }
+            for (c in commits) {
+                val existing = c.dir.entry(c.name)
+                check(null == existing || existing is FileHandle) { "Cannot write '${c.name}' in '${c.dir.path}': it is a directory" }
+                if (null != existing) {
+                    c.backup = c.dir.rename(existing, freeName(c.dir, c.name, "backup")) ?: error("Cannot rename '${existing.path}' to a backup")
+                }
+                c.dir.rename(c.temp!!, c.name) ?: error("Cannot rename the temporary file of '${c.name}' in '${c.dir.path}'")
+                c.temp = null
+                c.placed = true
+            }
+        } catch (t: Throwable) {
+            undo(commits, created)?.let { t.addSuppressed(it) }
+            throw t
         } finally {
             _staged.clear()
+        }
+        for (c in commits) {
+            c.backup?.let { b ->
+                try {
+                    c.dir.delete(b)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // the commit succeeded; only the backup is left
+                }
+            }
+        }
+    }
+
+    /** undoes a failed commit, in reverse order; returns the first failure of undoing, if any */
+    private suspend fun undo(commits: List<Commit>, created: List<Pair<DirectoryHandle, DirectoryHandle>>): Throwable? {
+        var first: Throwable? = null
+        suspend fun attempt(action: suspend () -> Unit) {
+            try {
+                action()
+            } catch (t: Throwable) {
+                if (null == first) first = t else first!!.addSuppressed(t)
+            }
+        }
+        for (c in commits.asReversed()) {
+            if (c.placed) attempt { c.dir.entry(c.name)?.let { c.dir.delete(it) } }
+            c.backup?.let { b -> attempt { c.dir.rename(b, c.name) } }
+            c.temp?.let { t -> attempt { c.dir.delete(t) } }
+        }
+        for ((parent, dir) in created.asReversed()) attempt { parent.delete(dir) }
+        return first
+    }
+
+    /** a name in 'dir' for a temporary or backup file of 'name' that no entry has: '.<name>.agl-<kind>-<n>' */
+    private suspend fun freeName(dir: DirectoryHandle, name: String, kind: String): String {
+        var n = 0
+        while (true) {
+            val candidate = ".$name.agl-$kind-$n"
+            if (null == dir.entry(candidate)) return candidate
+            n++
         }
     }
 

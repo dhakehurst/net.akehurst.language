@@ -21,10 +21,12 @@
  */
 package net.akehurst.language.agl.llm
 
+import kotlin.test.Ignore
 import kotlin.test.Test
 
 class test_Main {
 
+    @Ignore // interactive demo: waits for Enter on stdin, not an automated test (David 9 Dec 2026)
     @Test
     fun main() {
 

@@ -21,6 +21,7 @@ import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
@@ -28,6 +29,8 @@ import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.PropertyValueName
 
 /**
  * One interpreter with both a non-suspending and a suspending API.
@@ -63,7 +66,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     protected open val referenceOfOtherPropertyIsValue: Boolean = false
 
     private fun isNotReferenceProperty(obj: TypedObject, name: String): Boolean =
-        false == obj.type.allResolvedProperty[net.akehurst.language.types.api.PropertyName(name)]?.isReference
+        false == objectGraph.allResolvedPropertyOf(obj.type)[net.akehurst.language.types.api.PropertyName(name)]?.isReference
 
     protected fun propertyAsReference(obj: TypedObject, name: String): TypedObject = when {
         referenceOfOtherPropertyIsValue && isNotReferenceProperty(obj, name) -> obj.getProperty(name)
@@ -75,6 +78,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         else -> objectGraph.getPropertyAsReferenceSuspend(obj, name)
     }
 
+
+    /**
+     * EP49: when set, the type named in 'T()', 'as T', 'is T' and type arguments is looked up with it first
+     * (e.g. by an asm-transform rule set, see findAsmTransformTypeOrNull), so that evaluation finds the type found when the expression was checked
+     */
+    var typeLookup: ((PossiblyQualifiedName) -> TypeDefinition?)? = null
 
     val issues get() = objectGraph.issues
     val locationMap: LocationMap get() = objectGraph.locationMap
@@ -372,7 +381,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance {
         //TODO: issues rather than exceptions!
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
+        val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
             ?: error("Type not found ${typeReference.possiblyQualifiedName}")
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
         return decl.type(targs, typeReference.isNullable)
@@ -381,7 +391,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
     private fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
+        val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
             ?: return null
         val targs = typeReference.typeArguments.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain)?.asTypeArgument ?: return null }
         return decl.type(targs, typeReference.isNullable)
@@ -408,7 +419,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             if (all) {
                 all = when {
                     objectGraph.isNothing(el) -> elementType.isNullable
-                    else -> el.type.conformsTo(elementType)
+                    // NC6 (a) for each element too, e.g. 'c as List<List<String>>' with elements typed List<Any>
+                    else -> el.type.conformsTo(elementType) || isCollectionWithElementsConformingTo(el, elementType)
                 }
             }
         }
@@ -721,7 +733,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
                 else -> {
                     val lhsv = objectGraph.untyped(lhs) as String
-                    val rhsv = objectGraph.untyped(rhs).toString()
+                    val rhsv = objectGraph.untyped(rhs).let { v ->
+                        // BT1: a Kotlin enum constant is its literal
+                        val td = rhs.type.resolvedDefinition
+                        if (v is Enum<*> && td is EnumType) td.literalOfImplementationName(v.name) else v.toString()
+                    }
                     objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv + rhsv)
                 }
             }
@@ -877,8 +893,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         // start should be a RootExpression or LiteralExpression
         val st = expression.start
-        val start = eval(evc, st)
-        val result = expression.parts.fold(start) { acc, it ->
+        // 'Kind.literal': an enum literal, the rest of the navigation continues from it
+        val enumStart = enumLiteralStartOrNull(evc, expression)
+        val start = enumStart?.first ?: eval(evc, st)
+        val parts = enumStart?.let { expression.parts.drop(it.second) } ?: expression.parts
+        val result = parts.fold(start) { acc, it ->
             // each part is a step, its 'self' is the value navigated from
             traceListener.traceStep({ navigationPartStep(evc, acc, it) }, { r -> r }) { _ ->
                 when (it) {
@@ -887,7 +906,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                         it.propertyName.startsWith("\$") -> evaluateSpecialProperty(acc, it.propertyName) ?: evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                         else -> evaluatePropertyNameInternal(acc, PropertyName(it.propertyName), it.asReference, getProperty)
                     }
-                    is MethodCall -> evaluateMethodCallInternal(evc, acc, MethodName(it.methodName), it.arguments, eval, executeMethod)
+                    is MethodCall -> when {
+                        METHOD_TO_ENUM == it.methodName && it.typeArguments.isNotEmpty() -> evaluateToEnum(acc, it.typeArguments[0])
+                        else -> evaluateMethodCallInternal(evc, acc, MethodName(it.methodName), it.arguments, eval, executeMethod)
+                    }
                     is IndexOperation -> evaluateIndexOperationInternal(evc, acc, it.indices, eval)
                     else -> error("should not happen")
                 }
@@ -911,6 +933,73 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> {
                 getProperty(obj, propertyName.value, asReference).also { onPropertyRead(obj, propertyName.value, it) }
             }
+        }
+    }
+
+    /**
+     * 'Kind.literal' or 'a.b.Kind.literal' (David 2026-12-10): the literal and the number of navigation parts it uses, if the start of
+     * 'expression' names an enum type (as ExpressionTypeResolver.enumLiteralStartOrNull); a variable or a property of '\$self' with the root name wins.
+     * An unknown literal gives \$nothing with an ERROR (the type resolver reports it statically).
+     */
+    private fun enumLiteralStartOrNull(evc: EvaluationContext, expression: NavigationExpression): Pair<TypedObject, Int>? {
+        val st = expression.start as? RootExpression ?: return null
+        if (st.asReference || st.isNothing || st.isSelf || st.name.startsWith("$")) return null
+        if (null != evc.getOrInParent(st.name)) return null
+        val self = evc.self
+        if (null != self && hasPropertyNamed(self, st.name)) return null
+        val names = mutableListOf(st.name)
+        for ((i, p) in expression.parts.withIndex()) {
+            if (p !is PropertyCall || p.asReference || p.propertyName.startsWith("$")) return null
+            val pqn = names.joinToString(".").asPossiblyQualifiedName
+            val td = typeLookup?.invoke(pqn)
+                ?: (listOf(typesDomain) + otherTypesDomains).distinct().firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
+            if (td is EnumType) {
+                return when {
+                    p.propertyName in td.literals -> Pair(objectGraph.createEnumValue(td, p.propertyName), i + 1)
+                    else -> {
+                        issues.error(null, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}', using value \$nothing")
+                        Pair(objectGraph.nothing(), i + 1)
+                    }
+                }
+            }
+            names.add(p.propertyName)
+        }
+        return null
+    }
+
+    /** true if 'obj' (the '\$self' of an evaluation) has a property 'name': declared by its type, or held by it (a tuple, an AsmStructure) */
+    private fun hasPropertyNamed(obj: TypedObject, name: String): Boolean = when {
+        objectGraph.isNothing(obj) -> false
+        (obj.type.resolvedDefinitionOrNull as? StructuredType)?.let { obj.type.allResolvedProperty.containsKey(PropertyName(name)) } == true -> true
+        else -> when (val o = obj.self) {
+            is Map<*, *> -> o.containsKey(name)
+            is AsmStructure -> o.property.containsKey(PropertyValueName(name))
+            else -> false
+        }
+    }
+
+    /** EP45 's.toEnum<E>()': the literal of enum type E named by the String 's', \$nothing with a WARNING if E has no such literal */
+    private fun evaluateToEnum(obj: TypedObject, typeArgument: TypeReference): TypedObject {
+        if (objectGraph.isNothing(obj)) return objectGraph.nothing() // EP25
+        val enumType = evaluateTypeReferenceOrNull(typeArgument, null)?.resolvedDefinitionOrNull as? EnumType
+        val name = objectGraph.valueOf(obj)
+        return when {
+            null == enumType -> {
+                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.possiblyQualifiedName.value}' is not, using value \$nothing")
+                objectGraph.nothing()
+            }
+
+            name !is String -> {
+                issues.error(null, "'$METHOD_TO_ENUM' is a method of String, not of '${obj.type.typeName.value}', using value \$nothing")
+                objectGraph.nothing()
+            }
+
+            name !in enumType.literals -> {
+                issues.warn(null, "Enum type '${enumType.name.value}' has no literal '$name', using value \$nothing") // EP12: out of domain
+                objectGraph.nothing()
+            }
+
+            else -> objectGraph.createEnumValue(enumType, name)
         }
     }
 
@@ -1079,8 +1168,14 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         expression: WhenExpression,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
     ): TypedObject {
+        // EP52: 'when (subject) { v -> r ... }': the subject is evaluated once, an option matches when its value '==' the subject
+        val subject = expression.subject?.let { eval(evc, it) }
         for (opt in expression.options) {
-            val condValue = eval(evc, opt.condition)
+            val condValue = when (subject) {
+                null -> eval(evc, opt.condition)
+                else -> evaluateInfixOperator(subject, "==", eval(evc, opt.condition))
+            }
+            if (null != subject && condValue.type != StdLibDefault.Boolean) continue // e.g. \$nothing: no match
             when (condValue.type) {
                 StdLibDefault.Boolean -> {
                     if (objectGraph.valueOf(condValue) as Boolean) {
@@ -1174,13 +1269,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
         createStructureValue: (possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>) -> TypedObject
     ): TypedObject {
-        val typeDef = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
+        val typeDef = typeLookup?.invoke(expression.possiblyQualifiedTypeName)
+            ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
         return when (typeDef) {
             null -> issueErrorReturnNothing(expression, "Type not found ${expression.possiblyQualifiedTypeName}")
             is DataType, is ValueType -> {
                 val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
                 val constructorArgs = constructorArgumentsFor(typeDef, expression.constructorArguments.map { it.variable.name }, args)
-                createStructureValue(expression.possiblyQualifiedTypeName, constructorArgs)
+                // the qualified name of the type found, so the object graph makes an object of that type (EP49)
+                createStructureValue(typeDef.qualifiedName, constructorArgs)
             }
 
             else -> issueErrorReturnNothing(expression, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")

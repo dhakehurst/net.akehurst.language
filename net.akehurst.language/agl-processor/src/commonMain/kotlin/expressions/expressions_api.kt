@@ -118,6 +118,9 @@ interface PropertyCall : NavigationPart {
 interface MethodCall : NavigationPart {
     val methodName: String
     val arguments: List<Expression>
+
+    /** e.g. 'Kind' in '.toEnum<Kind>()', empty if none are written */
+    val typeArguments: List<TypeReference>
 }
 
 interface LambdaExpression : Expression {
@@ -154,6 +157,11 @@ interface WithExpression : Expression {
 }
 
 interface WhenExpression : Expression {
+    /**
+     * EP52 (David 2026-12-10): 'when (subject) { v -> r ... }': each option's [WhenOption.condition] is a value compared with the subject ('=='),
+     * null for 'when { c -> r ... }' where each condition is a Boolean
+     */
+    val subject: Expression? get() = null
     val options: List<WhenOption>
     val elseOption: WhenOptionElse
 }
@@ -196,6 +204,14 @@ interface PrefixExpression : Expression {
 
 interface TypeTestExpression : Expression {
     val expression: Expression
+    val targetType: TypeReference
+}
+
+/**
+ * EP53 (David 2026-12-12): the type operand of 'as', 'as?' or 'is' in an infix chain ('a or b is T'),
+ * the chain is ordered (Kotlin precedence) when it is evaluated or typed, giving a [CastExpression] or [TypeTestExpression]
+ */
+interface TypeReferenceExpression : Expression {
     val targetType: TypeReference
 }
 

@@ -63,10 +63,13 @@ grammar $NAME : Base {
     asmTransform = 'asm-transform' IDENTIFIER extends? '{' option* typeImport* transformRule* '}' ;
     extends = ':' [possiblyQualifiedName / ',']+ ;
     typeImport = 'import-types' possiblyQualifiedName ;
-    transformRule = grammarRuleName ':' transformRuleRhs ;
+    transformRule = grammarRuleName ':' transformRuleRhs modifyClause* ;
     transformRuleRhs = expressionRule | modifyRule ;
     expressionRule = expression ;
-    modifyRule = '{' possiblyQualifiedTypeName '->' assignmentStatement+ '}' ;
+    modifyRule = modifyBlock ;
+    modifyClause = 'modify' '(' expression ')' modifyBlock ;
+    modifyBlock = '{' modifyVariable? possiblyQualifiedTypeName '->' assignmentStatement+ '}' ;
+    modifyVariable = IDENTIFIER ':' ;
     assignmentStatement = propertyName ':=' expression ;
     propertyName = IDENTIFIER ;
     grammarRuleName = IDENTIFIER ;
@@ -159,7 +162,7 @@ grammar $NAME : Base {
                     concatenation("extends") { lit(":"); spLst(1, -1) { ref("possiblyQualifiedName"); lit(",") } }
                     concatenation("typeImport") { lit("import-types"); ref("possiblyQualifiedName") }
                     concatenation("transformRule") {
-                        ref("grammarRuleName"); lit(":");ref("transformRuleRhs")
+                        ref("grammarRuleName"); lit(":");ref("transformRuleRhs"); lst(0, -1) { ref("modifyClause") }
                     }
                     choice("transformRuleRhs") {
                         ref("expressionRule")
@@ -168,9 +171,14 @@ grammar $NAME : Base {
                     concatenation("expressionRule") {
                         ref("expression")
                     }
-                    concatenation("modifyRule") {
-                        lit("{"); ref("possiblyQualifiedTypeName"); lit("->"); lst(1, -1) { ref("assignmentStatement") }; lit("}")
+                    concatenation("modifyRule") { ref("modifyBlock") }
+                    concatenation("modifyClause") {
+                        lit("modify"); lit("("); ref("expression"); lit(")"); ref("modifyBlock")
                     }
+                    concatenation("modifyBlock") {
+                        lit("{"); opt { ref("modifyVariable") }; ref("possiblyQualifiedTypeName"); lit("->"); lst(1, -1) { ref("assignmentStatement") }; lit("}")
+                    }
+                    concatenation("modifyVariable") { ref("IDENTIFIER"); lit(":") }
                     concatenation("assignmentStatement") {
                         ref("propertyName"); lit(":="); ref("expression")
                     }
@@ -220,7 +228,8 @@ grammar $NAME : Base {
                     // custom SyntaxAnalyser, the assignment says which property the grammar rule name gives a value to (used for completion)
                     createObject("transformRule", "AsmTransformationRuleDefault") { assignment("grammarRuleName", "child[0]") }
                     transRule("grammarRuleName", "String", "child[0]")
-                    createObject("modifyRule", "ModifyObjectRuleDefault") { assignment("possiblyQualifiedTypeName", "child[1]") }
+                    // a modify rule and a modify clause share the block, its type name is completed as for a modify rule
+                    createObject("modifyBlock", "ModifyObjectRuleDefault") { assignment("possiblyQualifiedTypeName", "child[2]") }
                     transRule("possiblyQualifiedTypeName", "String", "child[0]")
                     transRule("possiblyQualifiedName", "String", "\$matchedText")
                     //TODO: currently the types are not found in the typemodel

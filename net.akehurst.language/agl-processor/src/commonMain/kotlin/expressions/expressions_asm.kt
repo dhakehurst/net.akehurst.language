@@ -202,12 +202,13 @@ class WithExpressionDefault(
 class WhenExpressionDefault(
     override val options: List<WhenOption>,
     override val elseOption: WhenOptionElse,
+    override val subject: Expression? = null
 ) : ExpressionAbstract(), WhenExpression {
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         val ni = indent.inc
-        sb.append("when {\n")
+        sb.append(subject?.let { "when (${it.asString(indent, imports)}) {\n" } ?: "when {\n")
         val ni2 = ni.inc
         val opts = options.joinToString(separator = "\n") { "$ni${it.condition.asString(ni, imports)} -> ${it.expression.asString(ni, imports)}" }
         sb.append("${opts}\n")
@@ -217,7 +218,7 @@ class WhenExpressionDefault(
         return sb.toString()
     }
 
-    override fun toString(): String = "when { ${options.joinToString(separator = " ") { it.toString() }} }"
+    override fun toString(): String = "when ${subject?.let { "($it) " } ?: ""}{ ${options.joinToString(separator = " ") { it.toString() }} }"
 }
 
 class WhenOptionDefault(
@@ -315,13 +316,15 @@ data class PropertyCallDefault(
 
 data class MethodCallDefault(
     override val methodName: String,
-    override val arguments: List<Expression>
+    override val arguments: List<Expression>,
+    override val typeArguments: List<TypeReference> = emptyList()
 ) : MethodCall {
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         sb.append(".")
         sb.append(methodName)
+        if (typeArguments.isNotEmpty()) sb.append(typeArguments.joinToString(prefix = "<", postfix = ">", separator = ", ") { it.asString(indent, imports) })
         sb.append("(")
         sb.append(arguments.joinToString(separator = ", ") { it.asString(indent, imports) })
         sb.append(")")
@@ -329,7 +332,7 @@ data class MethodCallDefault(
     }
 
 
-    override fun toString(): String = ".$methodName(${arguments.joinToString()})"
+    override fun toString(): String = ".$methodName${if (typeArguments.isEmpty()) "" else typeArguments.joinToString(prefix = "<", postfix = ">")}(${arguments.joinToString()})"
 }
 
 data class LambdaExpressionDefault(
@@ -337,12 +340,16 @@ data class LambdaExpressionDefault(
     override val expression: Expression
 ) : LambdaExpression {
 
-    override fun asString(indent: Indent, imports: List<Import>): String {
-        val vars = variables.joinToString()
-        return "{ $vars -> ${expression.asString(indent, imports)} }"
+    override fun asString(indent: Indent, imports: List<Import>): String = when {
+        // EP50: no parameter, the implicit 'it'
+        variables.isEmpty() -> "{ ${expression.asString(indent, imports)} }"
+        else -> "{ ${variables.joinToString()} -> ${expression.asString(indent, imports)} }"
     }
 
-    override fun toString(): String = "{ ${variables.joinToString()} -> $expression }"
+    override fun toString(): String = when {
+        variables.isEmpty() -> "{ $expression }"
+        else -> "{ ${variables.joinToString()} -> $expression }"
+    }
 }
 
 data class StatementBlockExpressionDefault(
@@ -428,8 +435,11 @@ class InfixExpressionDefault(
          * TODO: make the precedence table configurable
          */
         val OPERATOR_PRECEDENCE = mapOf(
-            "*" to 7, "/" to 7, "%" to 7,
-            "+" to 6, "-" to 6,
+            // EP53: 'as', 'as?' and 'is' are in the chain too, their right operand is a TypeReferenceExpression
+            "as" to 9, "as?" to 9,
+            "*" to 8, "/" to 8, "%" to 8,
+            "+" to 7, "-" to 7,
+            "is" to 6,
             "<" to 5, "<=" to 5, ">" to 5, ">=" to 5,
             "==" to 4, "!=" to 4,
             "and" to 3,
@@ -452,12 +462,21 @@ class InfixExpressionDefault(
                     if (prec < minPrec) break
                     pos++
                     val rhs = parse(prec + 1)
-                    lhs = InfixExpressionDefault(listOf(lhs, rhs), listOf(op))
+                    lhs = when (op) {
+                        CAST, CAST_SAFE -> CastExpressionDefault(lhs, (rhs as TypeReferenceExpression).targetType, CAST_SAFE == op)
+                        TYPE_TEST -> TypeTestExpressionDefault(lhs, (rhs as TypeReferenceExpression).targetType)
+                        else -> InfixExpressionDefault(listOf(lhs, rhs), listOf(op))
+                    }
                 }
                 return lhs
             }
             return parse(0)
         }
+
+        const val CAST = "as"
+        const val CAST_SAFE = "as?"
+        const val TYPE_TEST = "is"
+        val TYPE_OPERATORS = setOf(CAST, CAST_SAFE, TYPE_TEST)
     }
 
     /**
@@ -466,7 +485,7 @@ class InfixExpressionDefault(
      */
     val groupedByPrecedence: Expression by lazy {
         when {
-            operators.size <= 1 -> this
+            operators.size <= 1 && operators.none { it in TYPE_OPERATORS } -> this
             else -> groupByPrecedence(expressions, operators)
         }
     }
@@ -485,7 +504,7 @@ val InfixExpression.groupedByPrecedence: Expression
     get() = when (this) {
         is InfixExpressionDefault -> this.groupedByPrecedence
         else -> when {
-            operators.size <= 1 -> this
+            operators.size <= 1 && operators.none { it in InfixExpressionDefault.TYPE_OPERATORS } -> this
             else -> InfixExpressionDefault.groupByPrecedence(expressions, operators)
         }
     }
@@ -527,6 +546,13 @@ class PrefixExpressionDefault(
         NOT == operator || expression is PrefixExpression -> "$operator $expression"
         else -> "$operator$expression"
     }
+}
+
+class TypeReferenceExpressionDefault(
+    override val targetType: TypeReference
+) : TypeReferenceExpression {
+    override fun asString(indent: Indent, imports: List<Import>): String = targetType.asString(indent, imports)
+    override fun toString(): String = "$targetType"
 }
 
 class TypeTestExpressionDefault(
@@ -600,7 +626,7 @@ object ExpressionExt {
             is GroupExpression -> this.expression.freeVariables
             is InfixExpression -> this.expressions.flatMap { it.freeVariables }
             is PrefixExpression -> this.expression.freeVariables
-            is LambdaExpression -> this.expression.freeVariables - this.variables
+            is LambdaExpression -> this.expression.freeVariables - this.variables.ifEmpty { listOf("it") }.toSet()
             is LiteralExpression -> emptyList()
             is NavigationExpression -> this.start.freeVariables + this.parts.flatMap { part ->
                 when (part) {
@@ -615,9 +641,10 @@ object ExpressionExt {
             is StatementBlockExpression -> this.assignment.flatMap { it.freeVariables } + this.expression.freeVariables
             is TernaryConditionExpression -> this.condition.freeVariables + this.trueExpression.freeVariables + this.falseExpression.freeVariables
             is TypeTestExpression -> this.expression.freeVariables
+            is TypeReferenceExpression -> emptyList()
             is VariableAssignmentStatement -> this.rhs.freeVariables
             is WithExpression -> this.withContext.freeVariables + this.expression.freeVariables
-            is WhenExpression -> this.options.flatMap { it.condition.freeVariables + it.expression.freeVariables } + this.elseOption.expression.freeVariables
+            is WhenExpression -> (this.subject?.freeVariables ?: emptyList()) + this.options.flatMap { it.condition.freeVariables + it.expression.freeVariables } + this.elseOption.expression.freeVariables
             else -> error("Unsupported Expression subtype ${this::class.simpleName}")
         }
 }

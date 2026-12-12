@@ -122,10 +122,14 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                 
             with = 'with' '(' expression ')' expression ;
             
-            when = 'when' '{' whenOption+ whenOptionElse '}' ;
+            when = 'when' whenSubject? '{' whenOption+ whenOptionElse '}' ;
+            whenSubject = '(' expression ')' ;
             whenOption = expression '->' expression ;
             whenOptionElse = 'else' '->' expression ;
             
+            // EP53 (David 2026-12-12): 'as', 'as?' and 'is' are operators of the infix chain (Kotlin precedence),
+            // the syntax analyser merges an ungrouped chain to the left of 'as'/'is' into one flat chain,
+            // so the nesting chosen by the parser does not matter, precedence is applied when it is evaluated or typed
             cast = expression CAST_OPERATOR typeReference ;
             leaf CAST_OPERATOR = 'as?' | 'as' ;
             typeTest = expression 'is' typeReference ;
@@ -133,7 +137,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             group = '(' expression ')' ;
             
             propertyCall = '.' '&'? propertyReference ;
-            methodCall = '.' methodReference '(' argumentList ')' ;
+            methodCall = '.' methodReference typeArgumentList? '(' argumentList ')' ;
             argumentList = [expression / ',']* ;
             
             lambda = '{' [IDENTIFIER / ',']+ '->' expression '}' ;
@@ -159,6 +163,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             preference expression {
               ternaryConditionExpression on '?' right
               infixExpression ITEM on INFIX_OPERATOR right
+              cast on CAST_OPERATOR left
+              typeTest on 'is' left
               prefixExpression on INFIX_OPERATOR, CAST_OPERATOR, 'is', '?' left
             }
           }
@@ -226,8 +232,12 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           interface TypeTestExpression : Expression {
             
           }
+          interface TypeReferenceExpression : Expression {
+            
+          }
           interface WhenExpression : Expression {
             cmp var str options:List<WhenOption>
+            cmp val str subject:Expression?
           }
           interface WhenOption {
             cmp val str condition:Expression
@@ -291,9 +301,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str value: Any
           }
           data MethodCallDefault : MethodCall {
-            constructor(methodName: String, arguments: List)
+            constructor(methodName: String, arguments: List, typeArguments: List)
             cmp var str arguments: List<Expression>
             ref val str methodName: String
+            ref val str typeArguments: List<TypeReference>
           }
           data NavigationExpressionDefault : ExpressionAbstract, NavigationExpression {
             constructor(start: Expression, parts: List)
@@ -315,7 +326,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str propertyName: String
           }
           data RootExpressionDefault : ExpressionAbstract, RootExpression {
-            constructor(name: String)
+            constructor(name: String, asReference: Boolean)
+            ref val str asReference: Boolean
             ref val str name: String
           }
           data TypeReferenceDefault : TypeReference {
@@ -329,10 +341,15 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str expression: Expression
             ref val str targetType: TypeReference
           }
+          data TypeReferenceExpressionDefault : TypeReferenceExpression {
+            constructor(targetType: TypeReference)
+            ref val str targetType: TypeReference
+          }
           data WhenExpressionDefault : ExpressionAbstract, WhenExpression {
-            constructor(options: List, elseOption: WhenOptionElse)
+            constructor(options: List, elseOption: WhenOptionElse, subject: Expression?)
             ref val str elseOption: WhenOptionElse
             cmp var str options: List<WhenOption>
+            cmp val str subject: Expression?
           }
           data WhenOptionDefault : WhenOption {
             constructor(condition: Expression, expression: Expression)
@@ -364,6 +381,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             }
             interface WhenExpression {
                 cmp options
+                cmp subject
             }
             interface WhenOption {
                 cmp condition
@@ -534,7 +552,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("with"); lit("("); ref("expression"); lit(")"); ref("expression")
                     }
                     concatenation("when") {
-                        lit("when"); lit("{"); lst(1, -1) { ref("whenOption") }; ref("whenOptionElse"); lit("}")
+                        lit("when"); opt { ref("whenSubject") }; lit("{"); lst(1, -1) { ref("whenOption") }; ref("whenOptionElse"); lit("}")
+                    }
+                    concatenation("whenSubject") {
+                        lit("("); ref("expression"); lit(")")
                     }
                     concatenation("whenOption") {
                         ref("expression"); lit("->"); ref("expression")
@@ -553,7 +574,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("."); opt { lit("&") }; ref("propertyReference")
                     }
                     concatenation("methodCall") {
-                        lit("."); ref("methodReference")
+                        lit("."); ref("methodReference"); opt { ref("typeArgumentList") }
                         lit("("); ref("argumentList"); lit(")")
                     }
                     separatedList("argumentList", 0, -1) {
@@ -596,6 +617,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     preference("expression") {
                         optionRight(listOf("ternaryConditionExpression"), ChoiceIndicator.NONE, -1, listOf("?"))
                         option(Associativity.RIGHT, listOf("infixExpression"), ChoiceIndicator.ITEM, -1) { ref("INFIX_OPERATOR") }
+                        // EP53: as/is bind tighter than the ternary: 'a ? b : c as T' is 'a ? b : (c as T)'
+                        // (their nesting with infix chains does not matter, the syntax analyser merges them into one flat chain)
+                        option(Associativity.LEFT, listOf("cast"), ChoiceIndicator.NONE, -1) { ref("CAST_OPERATOR") }
+                        option(Associativity.LEFT, listOf("typeTest"), ChoiceIndicator.NONE, -1) { lit("is") }
                         // prefix operators bind tighter than infix/as/is/ternary: '-a + b' is '(-a) + b', 'not a as T' is '(not a) as T'
                         option(Associativity.LEFT, listOf("prefixExpression"), ChoiceIndicator.NONE, -1) { ref("INFIX_OPERATOR"); ref("CAST_OPERATOR"); lit("is"); lit("?") }
                     }
@@ -625,8 +650,12 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "options", "List", false) {
                         typeArgument("WhenOption")
                     }
+                    propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
                 }
                 interface_("TypeTestExpression") {
+                    supertype("Expression")
+                }
+                interface_("TypeReferenceExpression") {
                     supertype("Expression")
                 }
                 interface_("TypeReference") {
@@ -736,11 +765,13 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "options", "List")
                         parameter(setOf(), "elseOption", "WhenOptionElse")
+                        parameter(setOf(), "subject", "Expression", true)
                     }
                     propertyOf(setOf(VAL, REF, STR), "elseOption", "WhenOptionElse", false)
                     propertyOf(setOf(VAR, CMP, STR), "options", "List", false) {
                         typeArgument("WhenOption")
                     }
+                    propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
                 }
                 data("TypeTestExpressionDefault") {
                     supertype("TypeTestExpression")
@@ -749,6 +780,13 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "targetType", "TypeReference")
                     }
                     propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
+                }
+                data("TypeReferenceExpressionDefault") {
+                    supertype("TypeReferenceExpression")
+                    constructor_ {
+                        parameter(setOf(), "targetType", "TypeReference")
+                    }
                     propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
                 }
                 data("TypeReferenceDefault") {
@@ -769,7 +807,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     supertype("RootExpression")
                     constructor_ {
                         parameter(setOf(), "name", "String")
+                        parameter(setOf(), "asReference", "Boolean")
                     }
+                    propertyOf(setOf(VAL, REF, STR), "asReference", "Boolean", false)
                     propertyOf(setOf(VAL, REF, STR), "name", "String", false)
                 }
                 data("PrefixExpressionDefault") {
@@ -816,11 +856,15 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "methodName", "String")
                         parameter(setOf(), "arguments", "List")
+                        parameter(setOf(), "typeArguments", "List")
                     }
                     propertyOf(setOf(VAR, CMP, STR), "arguments", "List", false) {
                         typeArgument("Expression")
                     }
                     propertyOf(setOf(VAL, REF, STR), "methodName", "String", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeArguments", "List", false) {
+                        typeArgument("TypeReference")
+                    }
                 }
                 data("LiteralExpressionDefault") {
                     supertype("ExpressionAbstract")

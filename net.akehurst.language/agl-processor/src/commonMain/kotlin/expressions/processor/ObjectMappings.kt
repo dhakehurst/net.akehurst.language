@@ -18,8 +18,12 @@
 package net.akehurst.language.expressions.processor
 
 import net.akehurst.kotlinx.collections.ListSeparated
+import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
+import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.reflect.KotlinxReflect
+import net.akehurst.kotlinx.utils.Reference
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.asm.api.AsmList
 import net.akehurst.language.asm.api.AsmListSeparated
@@ -133,6 +137,7 @@ class StdMapping(
             }
 
             is OrderedSet<*> -> StdLibDefault.OrderedSet.type(listOf(StdLibDefault.AnyType.asTypeArgument))
+            is Bag<*> -> StdLibDefault.Bag.type(listOf(StdLibDefault.AnyType.asTypeArgument))
             is ListSeparated<*, *, *> -> StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
             is Array<*> -> StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
             is List<*> -> StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
@@ -253,9 +258,10 @@ class BuilderBindingMapping(
         if (isAsm(obj)) return Mapped.NotMine
         val decl = property?.original ?: return Mapped.NotMine
         return when {
-            setByKProperty(obj, decl, value) -> Mapped.Handled(Unit)
+            isNothing(value) && hasMutator(decl) -> Mapped.Handled(Unit) // \$nothing = not set: the property keeps its default
+            setByKProperty(obj, decl, boundValue(property, isReference, value)) -> Mapped.Handled(Unit)
             null != decl.mutator -> {
-                decl.mutator!!.invoke(obj, value)
+                decl.mutator!!.invoke(obj, boundValue(property, isReference, value))
                 Mapped.Handled(Unit)
             }
             null != decl.mutatorSuspend -> {
@@ -270,15 +276,54 @@ class BuilderBindingMapping(
         if (isAsm(obj)) return Mapped.NotMine
         val decl = property?.original ?: return Mapped.NotMine
         return when {
-            setByKProperty(obj, decl, value) -> Mapped.Handled(Unit)
+            isNothing(value) && hasMutator(decl) -> Mapped.Handled(Unit) // \$nothing = not set: the property keeps its default
+            setByKProperty(obj, decl, boundValue(property, isReference, value)) -> Mapped.Handled(Unit)
             // a property may have only a non-suspend mutator
             null != decl.mutator || null != decl.mutatorSuspend -> {
-                decl.mutatorSuspend?.invoke(obj, value) ?: decl.mutator?.invoke(obj, value)
+                val v = boundValue(property, isReference, value)
+                decl.mutatorSuspend?.invoke(obj, v) ?: decl.mutator?.invoke(obj, v)
                 Mapped.Handled(Unit)
             }
             else -> Mapped.NotMine
         }
     }
+
+    /**
+     * The value given to the binding of [property] (EP27 for Kotlin objects):
+     * a name (String or List<String>) given to a reference property declared with the referred type is an unresolved kotlinx reference,
+     * as is a reference copied with '&'; the binding's owner resolves it (agl resolves references only in AsmStructures).
+     */
+    private fun boundValue(property: PropertyDeclarationResolved, isReference: Boolean, value: Any?): Any? {
+        if (!isReference && !property.isReference) return value
+        if (RefValueKind.TARGET != refValueKind(property.typeInstance)) return value
+        // a collection reference property: each name, or '&' copy, is an unresolved kotlinx reference
+        if (property.typeInstance.resolvedDefinitionOrNull is CollectionType) {
+            return when (value) {
+                is OrderedSet<*> -> value.map { boundReference(it) }.toOrderedSet()
+                is Set<*> -> value.mapTo(LinkedHashSet()) { boundReference(it) }
+                is Collection<*> -> value.map { boundReference(it) }
+                else -> value
+            }
+        }
+        return boundReference(value)
+    }
+
+    /** a name (String or List<String>) or an AsmReference as an unresolved kotlinx reference, anything else unchanged */
+    private fun boundReference(value: Any?): Any? {
+        return when {
+            value is AsmReference -> ResolvableReferenceDefault<List<String>, Any>(value.reference)
+            value is String -> ResolvableReferenceDefault<List<String>, Any>(listOf(value))
+            value is AsmPrimitive && value.isStdString -> ResolvableReferenceDefault<List<String>, Any>(listOf(value.value as String))
+            value is List<*> && value.isNotEmpty() && value.all { it is String } -> @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<List<String>, Any>(value as List<String>)
+            else -> value
+        }
+    }
+
+    /** \$nothing (Unit, or null) is not given to a mutator: a property given \$nothing is not set, so it keeps its default value */
+    private fun isNothing(value: Any?) = null == value || Unit == value
+
+    private fun hasMutator(decl: PropertyDeclaration) =
+        null != decl.mutator || null != decl.mutatorSuspend || decl.accessor is KMutableProperty1<*, *> || decl.accessorSuspend is KMutableProperty1<*, *>
 
     /** an accessor that is a mutable Kotlin property also sets */
     @Suppress("UNCHECKED_CAST")
@@ -292,6 +337,23 @@ class BuilderBindingMapping(
         }
 
         else -> false
+    }
+}
+
+internal enum class RefValueKind { NAME, TARGET, UNKNOWN }
+
+/** NAME if 'declared' is String or a collection of String, TARGET if it is (a collection of) a structured type, otherwise UNKNOWN */
+internal fun refValueKind(declared: TypeInstance?): RefValueKind {
+    if (null == declared) return RefValueKind.UNKNOWN
+    val td = declared.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
+    val elTd = when (td) {
+        is CollectionType -> declared.typeArguments.firstOrNull()?.type?.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
+        else -> td
+    }
+    return when {
+        elTd == StdLibDefault.String.resolvedDefinition -> RefValueKind.NAME
+        elTd is StructuredType || elTd is UnionType -> RefValueKind.TARGET
+        else -> RefValueKind.UNKNOWN
     }
 }
 
@@ -379,6 +441,11 @@ class AsmSimpleMapping(
             // a reference itself ('a.&b') is a std Reference of the type of the element it refers to (Any until resolved)
             is AsmReference -> {
                 val refTo = obj.value?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType
+                return Mapped.Handled(StdLibDefault.Reference.type(listOf(refTo.asTypeArgument)))
+            }
+            // a kotlinx reference (e.g. held by a Kotlin object, EP27): a std Reference
+            is Reference<*, *> -> {
+                val refTo = (obj.resolved as? AsmStructure)?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType
                 return Mapped.Handled(StdLibDefault.Reference.type(listOf(refTo.asTypeArgument)))
             }
             else -> return Mapped.NotMine
@@ -493,23 +560,6 @@ class AsmSimpleMapping(
             }
 
             else -> v?.raw
-        }
-    }
-
-    private enum class RefValueKind { NAME, TARGET, UNKNOWN }
-
-    /** NAME if 'declared' is String or a collection of String, TARGET if it is (a collection of) a structured type, otherwise UNKNOWN */
-    private fun refValueKind(declared: TypeInstance?): RefValueKind {
-        if (null == declared) return RefValueKind.UNKNOWN
-        val td = declared.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
-        val elTd = when (td) {
-            is CollectionType -> declared.typeArguments.firstOrNull()?.type?.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
-            else -> td
-        }
-        return when {
-            elTd == StdLibDefault.String.resolvedDefinition -> RefValueKind.NAME
-            elTd is StructuredType || elTd is UnionType -> RefValueKind.TARGET
-            else -> RefValueKind.UNKNOWN
         }
     }
 

@@ -13,7 +13,7 @@ import net.akehurst.language.types.asm.StdLibDefault
 import kotlinx.coroutines.test.runTest
 import net.akehurst.datastore.api.DataItemIdentity
 import net.akehurst.datastore.common.ConnectionProvenance
-import net.akehurst.datastore.common.DatastoreCompositionExt.accessConfiguration
+import net.akehurst.datastore.common.DatastoreCompositionBuilderExt.accessConfiguration
 import net.akehurst.datastore.common.DatastoreProviderRegistryDefault
 import net.akehurst.datastore.common.accessConfiguration
 import net.akehurst.datastore.common.datastoreComposition
@@ -91,6 +91,9 @@ class test_CompositionFilesystemText {
                 }
                 data("FileHandle") {
                     supertype("FileSystemObjectHandle")
+                    constructor_ {
+                        parameter(emptySet(), "path", "String")
+                    }
                     propertyOf(setOf(REF, VAL), "extension", "String")
                     propertyOf(setOf(REF, VAL), "content", "FileContent")
                 }
@@ -99,9 +102,17 @@ class test_CompositionFilesystemText {
                     propertyOf(setOf(REF, VAL), "asBinary", "Binary")
                 }
             }
+            namespace("net.akehurst.datastore.text") {
+                data("ParsableUnit") {
+                    constructor_ {
+                        parameter(setOf(REF, VAL), "text", "String")
+                    }
+                    propertyOf(setOf(CMP, VAR), "asm", "Any", isNullable = true)
+                }
+            }
             namespace("test.Test") {
                 data("S") {
-                    propertyOf(setOf(REF, VAR), "name", "String")
+                    propertyPrimitiveType("name", "String", false)
                 }
             }
         }

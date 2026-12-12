@@ -36,6 +36,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.processor.*
 import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
+import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -186,8 +187,8 @@ class SemanticAnalyserSimple(
                 else -> null
             }
             val list = when (value) {
-                is AsmList -> value.elements
-                is List<*> -> value
+                is AsmCollection -> value.elements.toList()
+                is Collection<*> -> value.toList()
                 else -> null
             }
             return when (list) {
@@ -198,9 +199,9 @@ class SemanticAnalyserSimple(
 
          fun identifyingValueInFor(interpreter: ExpressionsInterpreterOverTypedObjectCombined, crossReferenceDomain: CrossReferenceDomain, inScopeForTypeName: SimpleName, self: AsmStructure): Any? {
             return when {
-                //crossReferenceModel.isScopeDefinedFor(self.qualifiedTypeName).not() -> null
+                //crossReferenceModel.isScopeDefinedForName(self.qualifiedTypeName).not() -> null
                 else -> {
-                    val exp = crossReferenceDomain.identifyingExpressionFor(inScopeForTypeName, self.qualifiedTypeName)
+                    val exp = crossReferenceDomain.identifyingExpressionForName(inScopeForTypeName, self.qualifiedTypeName)
                     when (exp) {
                         null -> null
                         else -> {
@@ -272,7 +273,7 @@ class SemanticAnalyserSimple(
                     v.children.forEach { walk(it) }
                 }
 
-                is AsmList -> v.elements.forEach { walk(it) }
+                is AsmCollection -> v.elements.forEach { walk(it) }
                 is Collection<*> -> v.forEach { walk(it) }
                 else -> Unit
             }
@@ -345,7 +346,8 @@ class SemanticAnalyserSimple(
                 locationMap, _accessor
             )
             _specialValuesFor = resolver::specialValuesFor
-            asm.traverseDepthFirst(resolver)
+            // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
+            _accessor.withTypeCache { asm.traverseDepthFirst(resolver) }
             _specialValuesFor = NO_SPECIAL_VALUES
             _resolvedReferences = resolver.resolvedReferences
         } else {

@@ -73,20 +73,26 @@ class ScannerClassic(
      * (RuntimeRule equality is by rule set and rule number, consistent with its hashCode, so Set.contains is that test).
      * Empty (list) terminals do not depend on the leaf, so if there are any, each terminal is checked as before.
      */
-    fun isLookingAtAny(sentence: Sentence, position: Int, terminalRules: Set<Rule>): Boolean = when {
+    fun isLookingAtAny(
+        sentence: Sentence, position: Int, terminalRules: Set<Rule>,
+        hasEmptyTerminal: Boolean = terminalRules.any { it.isEmptyTerminal || it.isEmptyListTerminal }
+    ): Boolean = when {
         terminalRules.isEmpty() -> false
-        terminalRules.any { it.isEmptyTerminal || it.isEmptyListTerminal } -> terminalRules.any { isLookingAt(sentence, position, it) }
+        hasEmptyTerminal -> terminalRules.any { isLookingAt(sentence, position, it) }
         else -> {
-            val leaf = findOrTryCreateLeaf(sentence, position, terminalRules.first())
-                ?: leafAt(sentence, position)
+            val leaf = leafAt(sentence, position)
             null != leaf && terminalRules.contains(leaf.rule)
         }
     }
 
-    /** the (cached) leaf at position, null if no terminal matches there; the caller has already scanned the position */
-    private fun leafAt(sentence: Sentence, position: Int): CompleteTreeDataNode? = when (val l = _leaves[position]) {
-        null, LEAF_NONE -> null
-        else -> l
+    /** the leaf at position (scanned and cached if not yet), null if no terminal matches there */
+    internal fun leafAt(sentence: Sentence, position: Int): CompleteTreeDataNode? {
+        if (sentence !== _leavesSentence) {
+            _leaves.clear()
+            _leavesSentence = sentence
+        }
+        val l = _leaves[position] ?: scanAt(sentence, position).also { _leaves[position] = it }
+        return if (l === LEAF_NONE) null else l
     }
 
     override fun findOrTryCreateLeaf(sentence: Sentence, position: Int, terminalRule: Rule): CompleteTreeDataNode? {
@@ -127,23 +133,22 @@ class ScannerClassic(
     }
 
     private fun scanAt(sentence: Sentence, position: Int): CompleteTreeDataNode {
-        val matches = validTerminals.mapNotNull {
-            val matchLength = ((it as RuntimeRule).rhs as RuntimeRuleRhsTerminal).matchable!!.matchedLength(sentence, position)
-            when (matchLength) {
-                -1 -> null
-                0 -> null
-                else -> {
-                    val nip = position + matchLength
-                    CompleteTreeDataNode(it, position, nip, nip, RulePosition.OPTION_NONE,emptyList())
-                }
+        // the first longest match (as maxWithOrNull over the matches in terminal order), creating only its leaf
+        var best: Rule? = null
+        var bestLength = 0
+        for (t in validTerminals) {
+            val matchLength = ((t as RuntimeRule).rhs as RuntimeRuleRhsTerminal).matchable!!.matchedLength(sentence, position)
+            if (matchLength > 0 && (null == best || compareMatches(best.isPattern, bestLength, t.isPattern, matchLength) < 0)) {
+                best = t
+                bestLength = matchLength
             }
         }
-        val longest = matches.maxWithOrNull { l1, l2 ->
-            compareMatches(l1.rule.isPattern, l1.nextInputPosition - position, l2.rule.isPattern, l2.nextInputPosition - position)
-        }
-        return when (longest) {
+        return when (best) {
             null -> LEAF_NONE
-            else -> longest
+            else -> {
+                val nip = position + bestLength
+                CompleteTreeDataNode(best, position, nip, nip, RulePosition.OPTION_NONE, emptyList())
+            }
         }
     }
 

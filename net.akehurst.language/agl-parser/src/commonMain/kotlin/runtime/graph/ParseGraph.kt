@@ -24,11 +24,12 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
 import net.akehurst.language.agl.util.Debug
 import net.akehurst.language.automaton.leftcorner.LookaheadSet
 import net.akehurst.language.automaton.leftcorner.LookaheadSetPart
-import net.akehurst.language.automaton.leftcorner.LookaheadSetsKey
+import net.akehurst.language.automaton.leftcorner.ResolvedLookaheadMemo
 import net.akehurst.language.automaton.leftcorner.ParserState
 import net.akehurst.kotlinx.collections.binaryHeap
 import net.akehurst.language.scanner.api.Scanner
 import net.akehurst.language.scanner.common.ScannerClassic
+import net.akehurst.language.scanner.common.ScannerOnDemand
 import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.api.TreeData
@@ -119,7 +120,8 @@ internal class ParseGraph(
     internal val _goals: MutableSet<SpptDataNode> = mutableSetOf()
 
     // TODO: is the fifo version faster ? it might help with processing heads in a better order!
-    var _gss = GraphStructuredStack<GrowingNodeIndex>(binaryHeap { parent, child ->
+    // formal proof §sec:cubic: previous sets are shared per rule instance and split by the state of their members (SharedPreviousStack)
+    var _gss = SharedPreviousStack<GrowingNodeIndex>(binaryHeap { parent, child ->
         //val _growingHeadHeap: BinaryHeapFifo<GrowingNodeIndex, GrowingNode> = binaryHeapFifo { parent, child ->
         // Ordering rules:
         // 1) nextInputPosition lower number first
@@ -172,7 +174,7 @@ internal class ParseGraph(
                 }
             }
         }
-    }, keepRegrowHeads = true)
+    }, stateOf = { it.state }, isComplete = { it.isComplete }, endOf = { it.nextInputPositionAfterSkip }, keepRegrowHeads = true)
 
     var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.isListNode = { gn -> gn.runtimeState.state.firstRule.isList } }
 
@@ -513,8 +515,9 @@ internal class ParseGraph(
     val peekNextHead get() = this._gss.peekFirstHead!!
 
     fun startGrowing(head: GrowingNodeIndex) = this._gss.startGrowing(head)
-    fun hold(head: GrowingNodeIndex) = this._gss.hold(head)
-    fun release(head: GrowingNodeIndex) = this._gss.release(head) { n -> dropGrowingTreeData(n) }
+    // a head whose transition is taken at the end of its position is no longer a head (nothing is removed from the GSS, see SharedPreviousStack)
+    fun hold(head: GrowingNodeIndex) { this._gss.dropHead(head) }
+    fun release(head: GrowingNodeIndex) {}
 
     val isEmpty: Boolean get() = _gss.isEmpty && treeData.isClean
 
@@ -572,14 +575,22 @@ internal class ParseGraph(
     }
 
     fun pushback(trip: ToProcessTriple) {
+        // (not used by the parser) best effort with shared previous sets: the triple's previous links are made again
         val (cur, prev, rhd) = trip
-        this._gss.pushTriple(cur, prev, rhd)
+        when {
+            null == prev -> this._gss.root(cur)
+            else -> {
+                if (null != rhd) this._gss.pushMember(rhd, prev, heightKey(prev))
+                this._gss.pushMember(prev, cur, if (cur.isLeaf) cur else heightKey(cur))
+            }
+        }
     }
 
     fun reset() {
         this.scanner.reset()
         //       this.completeNodes.clear()
         this._gss.clear()
+        this._sweepAt = 1024
         this._goals.clear()
         this._incompleteByPosition.clear()
         this.treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.isListNode = { gn -> gn.runtimeState.state.firstRule.isList } }
@@ -591,46 +602,52 @@ internal class ParseGraph(
     }
 
     /**
-     * return next if a new head was created else oldHead
+     * The rule instance of a node made by HEIGHT (formal proof Def sharedprev): its state, start and runtime lookahead.
+     * Every node grafted from it has the same previous set, shared by all nodes of the instance whatever their end.
      */
-    private fun addGrowingHead(oldHead: GrowingNodeIndex?, next: GrowingNodeIndex) {
+    private fun heightKey(node: GrowingNodeIndex): Any = Pair(node.runtimeState, node.startPosition)
+
+    private fun indexIncomplete(next: GrowingNodeIndex) {
         if (next.isComplete.not()) {
             this._incompleteByPosition.getOrPut(Pair(next.startPosition, next.nextInputPositionAfterSkip)) { hashSetOf() }.add(next)
         }
-        when {
-            null == oldHead -> {
-                this._gss.root(next)
-            }
-
-            else -> {
-                //this._growingHeadHeap.remove(oldHead)
-                val new = this._gss.push(oldHead, next) // true if this._gss.contains(next)==false
-                //if (new) {
-                //    this._growingHeadHeap[next] = next
-                //} else {
-                //
-                //}
-            }
-        }
     }
 
-    fun dropGrowingHead(head: GrowingNodeIndex): Set<GrowingNodeIndex> {
-        return this._gss.pop(head)
+    /** WIDTH, EMBED: [previous] becomes the previous of the leaf [next] (the leaf is its own key) */
+    private fun addGrowingHeadWidth(previous: GrowingNodeIndex, next: GrowingNodeIndex) {
+        indexIncomplete(next)
+        this._gss.pushMember(previous, next, next)
+    }
+
+    /** HEIGHT: [previous] joins the shared previous set of the rule instance of [next] */
+    private fun addGrowingHeadHeight(previous: GrowingNodeIndex, next: GrowingNodeIndex) {
+        indexIncomplete(next)
+        this._gss.pushMember(previous, next, heightKey(next))
+    }
+
+    /** GRAFT: [next] shares the class [prevClass] of the previous set of the node it was grafted from; null: graft into the start node */
+    private fun addGrowingHeadGraft(prevClass: PrevClass<GrowingNodeIndex>?, next: GrowingNodeIndex) {
+        indexIncomplete(next)
+        this._gss.pushClass(prevClass, next)
+    }
+
+    fun dropGrowingHead(head: GrowingNodeIndex) {
+        this._gss.dropHead(head)
     }
 
     private fun preferNewCompleteParentFirstChild(oldParent: SpptDataNode, newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex): Boolean {
         this.treeData.setFirstChildForComplete(newParent.complete, child, false)
         //this.dropGrowingHead(oldParent.gni!!) //TODO: do we need to do this...would one be growing ?
-        this.addGrowingHead(previous, newParent)
+        this.addGrowingHeadHeight(previous, newParent)
         return true
     }
 
-    private fun preferNewCompleteParentLastChild(oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex?): Boolean {
+    private fun preferNewCompleteParentLastChild(oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: PrevClass<GrowingNodeIndex>?): Boolean {
         // addNewPreferredTreeData(null, newParent, child)
         //createNewHeadAndDropExisting(oldParent, newParent, previous)
         this.treeData.setNextChildForCompleteParent(oldParent, newParent.complete, child, false)
-        this.dropGrowingHead(oldParent) //TODO: do we need to do this...would one be growing ?
-        this.addGrowingHead(previous, newParent)
+        this.dropGrowingHead(oldParent) // ends oldParent as a head only: it stays in every shared previous set (Lemma sharedprev)
+        this.addGrowingHeadGraft(previous, newParent)
         return true
     }
 
@@ -640,16 +657,16 @@ internal class ParseGraph(
         // keep oldParent - no need to do anything with it
         // newParent should not have been added to anything......what if it already has been, should we remove it ?
         // child is the head we are not growing...will be removed later if not grown by other transitions
-        return continueStackWithExistingCompleteParent(oldParent, newParent, previous)
+        return continueStackWithExistingCompleteParent(oldParent, newParent, previous) { addGrowingHeadHeight(previous, newParent) }
     }
 
-    private fun preferExistingCompleteParentLastChild(existing: SpptDataNode, oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex?): Boolean {
+    private fun preferExistingCompleteParentLastChild(existing: SpptDataNode, oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: PrevClass<GrowingNodeIndex>?): Boolean {
         // ( dropNewHeadAndKeepExisting )
         // don't change TreeData
         // keep oldParent - no need to do anything with it
         // newParent should not have been added to anything......what if it already has been, should we remove it ?
         // child is the head we are not growing...will be removed later if not grown by other transitions
-        return continueStackWithExistingCompleteParent(existing, newParent, previous)
+        return continueStackWithExistingCompleteParent(existing, newParent, previous) { addGrowingHeadGraft(previous, newParent) }
     }
 
     /**
@@ -663,16 +680,17 @@ internal class ParseGraph(
      * Only when the existing node covers the same input; a longer existing node still replaces a shorter one.
      */
     // (node, previous) pairs already continued in this parse, so that unit cycles (S -> P -> S over the same span) end
-    private val _continuedWithExisting = mutableSetOf<Pair<GrowingNodeIndex, GrowingNodeIndex?>>()
+    // (previous is the previous node for a first child, the shared previous class for a last child)
+    private val _continuedWithExisting = mutableSetOf<Pair<GrowingNodeIndex, Any?>>()
 
-    private fun continueStackWithExistingCompleteParent(existing: SpptDataNode, newParent: GrowingNodeIndex, previous: GrowingNodeIndex?): Boolean {
+    private fun continueStackWithExistingCompleteParent(existing: SpptDataNode, newParent: GrowingNodeIndex, previous: Any?, push: () -> Unit): Boolean {
         return when {
             existing.nextInputPosition != newParent.nextInputPositionAfterSkip -> false
             existing.nextInputNoSkip != newParent.nextInputPositionBeforeSkip -> false
             this._continuedWithExisting.add(Pair(newParent, previous)).not() -> false
             else -> {
                 if (Debug.CHECK) check(newParent.complete == existing)
-                this.addGrowingHead(previous, newParent)
+                push()
                 true
             }
         }
@@ -680,27 +698,27 @@ internal class ParseGraph(
 
     private fun keepBothCompleteParentsFirstChild(oldParent: SpptDataNode, newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex): Boolean {
         this.treeData.setFirstChildForComplete(newParent.complete, child, true)
-        this.addGrowingHead(previous, newParent)
+        this.addGrowingHeadHeight(previous, newParent)
         return true
     }
 
-    private fun keepBothCompleteParentsLastChild(oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex?): Boolean {
+    private fun keepBothCompleteParentsLastChild(oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: PrevClass<GrowingNodeIndex>?): Boolean {
         this.treeData.setNextChildForCompleteParent(oldParent, newParent.complete, child, true)
-        this.addGrowingHead(previous, newParent)
+        this.addGrowingHeadGraft(previous, newParent)
         return true
     }
 
     private fun useExistingCompleteParentFirstChild(newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex): Boolean {
         //this.treeData.setFirstChildForComplete(oldParent.complete, child, false)
         //this.addGrowingHead(previous, oldParent)
-        this.addGrowingHead(previous, newParent)
+        this.addGrowingHeadHeight(previous, newParent)
         return true
     }
 
-    private fun useExistingCompleteParentLastChild(newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex?): Boolean {
+    private fun useExistingCompleteParentLastChild(newParent: GrowingNodeIndex, child: SpptDataNode, previous: PrevClass<GrowingNodeIndex>?): Boolean {
         //this.treeData.setInCompleteParentChildAt(oldParent, oldParent.complete, child, false)
         //this.addGrowingHead(previous, oldParent)
-        this.addGrowingHead(previous, newParent)
+        this.addGrowingHeadGraft(previous, newParent)
         return true
     }
 
@@ -716,12 +734,12 @@ internal class ParseGraph(
         if (newIsPreferredAlternative(existing, newChildren)) {
             this.treeData.setFirstChildForComplete(newParent.complete, child, false)
         }
-        this.addGrowingHead(previous, newParent)
+        this.addGrowingHeadHeight(previous, newParent)
         return true
     }
 
     /** see [chooseUndecidableCompleteParentFirstChild] */
-    private fun chooseUndecidableCompleteParentLastChild(existing: SpptDataNode, oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex?): Boolean {
+    private fun chooseUndecidableCompleteParentLastChild(existing: SpptDataNode, oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: PrevClass<GrowingNodeIndex>?): Boolean {
         val chain = this.treeData.growingChainOf(oldParent)
         if (null != chain) {
             val newChildren = chain.toList() + child
@@ -729,7 +747,7 @@ internal class ParseGraph(
                 this.treeData.setNextChildForCompleteParent(oldParent, newParent.complete, child, false)
             }
         }
-        this.addGrowingHead(previous, newParent)
+        this.addGrowingHeadGraft(previous, newParent)
         return true
     }
 
@@ -938,7 +956,7 @@ internal class ParseGraph(
         if (null != skipData) {
             this.treeData.setSkipDataAfter(newHead.complete, skipData)
         }
-        this.addGrowingHead(head, newHead)
+        this.addGrowingHeadWidth(head, newHead)
         return true
     }
 
@@ -966,7 +984,7 @@ internal class ParseGraph(
         val child = children.first().second[0]
         this.treeData.setEmbeddedChild(newHead.complete, child, embeddedTreeData)
 
-        this.addGrowingHead(head, newHead)
+        this.addGrowingHeadWidth(head, newHead)
         return true
     }
 
@@ -1032,12 +1050,12 @@ internal class ParseGraph(
             } else {
                 this.treeData.setFirstChildForComplete(newParent, child, false)
                 kwRecordFresh(newParent, null)
-                this.addGrowingHead(previous, parent)
+                this.addGrowingHeadHeight(previous, parent)
                 true
             }
         } else {
             this.treeData.setFirstChildForGrowing(parent, child)
-            this.addGrowingHead(previous, parent)
+            this.addGrowingHeadHeight(previous, parent)
             true
         }
     }
@@ -1050,7 +1068,7 @@ internal class ParseGraph(
     fun growNextChild(
         head: GrowingNodeIndex,
         previous: GrowingNodeIndex,
-        prevPrev: GrowingNodeIndex?,
+        prevClass: PrevClass<GrowingNodeIndex>?, // the class of previous's previous set the graft is taken for; null: previous is the start node
         newParentState: ParserState,
         newParentRuntimeLookaheadSet: Set<LookaheadSet>,
         //buildSPPT: Boolean  //TODO:
@@ -1093,16 +1111,16 @@ internal class ParseGraph(
                 }
                 //println("MergeDecision-N on ${existingComplete} vs $newParent = ${md.choice} : ${md.reason} ${md.text}")
                 val res = when (md.choice) {
-                    MergeChoice.PREFER_NEW -> preferNewCompleteParentLastChild(previous, parent, child, prevPrev)
-                    MergeChoice.PREFER_EXISTING -> preferExistingCompleteParentLastChild(existingComplete, previous, parent, child, prevPrev)
+                    MergeChoice.PREFER_NEW -> preferNewCompleteParentLastChild(previous, parent, child, prevClass)
+                    MergeChoice.PREFER_EXISTING -> preferExistingCompleteParentLastChild(existingComplete, previous, parent, child, prevClass)
                     MergeChoice.KEEP_BOTH_AS_ALTERNATIVES -> {
                         onAmbiguity?.invoke(existingComplete) { (this.treeData.growingChainOf(previous)?.toList() ?: emptyList()) + child }
-                        keepBothCompleteParentsLastChild(previous, parent, child, prevPrev)
+                        keepBothCompleteParentsLastChild(previous, parent, child, prevClass)
                     }
                     MergeChoice.UNDECIDABLE -> {
                         onAmbiguity?.invoke(existingComplete) { (this.treeData.growingChainOf(previous)?.toList() ?: emptyList()) + child }
-                        chooseUndecidableCompleteParentLastChild(existingComplete, previous, parent, child, prevPrev)
-                        //keepBothCompleteParentsLastChild(previous, parent, child, prevPrev)
+                        chooseUndecidableCompleteParentLastChild(existingComplete, previous, parent, child, prevClass)
+                        //keepBothCompleteParentsLastChild(previous, parent, child, prevClass)
                     }
                 }
                 if (sameSpan.not() && (MergeChoice.PREFER_NEW == md.choice || MergeChoice.KEEP_BOTH_AS_ALTERNATIVES == md.choice)) kwRecordFresh(newParent, this.treeData.lastCompletedChain)
@@ -1110,13 +1128,35 @@ internal class ParseGraph(
             } else {
                 this.treeData.setNextChildForCompleteParent(previous, newParent, child, false)
                 kwRecordFresh(newParent, this.treeData.lastCompletedChain)
-                this.addGrowingHead(prevPrev, parent)
+                this.addGrowingHeadGraft(prevClass, parent)
                 true
             }
         } else {
             this.treeData.setNextChildForGrowingParent(previous, parent, child)
-            this.addGrowingHead(prevPrev, parent)
+            this.addGrowingHeadGraft(prevClass, parent)
             true
+        }
+    }
+
+    // number of GSS nodes above which the next sweep is done (doubled after each sweep, so sweeping is amortised O(1) per node)
+    private var _sweepAt = 1024
+
+    /**
+     * Called between positions (every head ends after every node made so far, and no deferred work is held):
+     * with shared previous sets nothing is removed from the GSS while a node can still be used (Lemma sharedprev),
+     * so nodes and growing tree data are released here, once they can no longer be reached from a head
+     * or from an incomplete node that ends at or after [keepIncompleteFrom] (skip-required checks still read those).
+     * When there are no heads left, everything is released.
+     */
+    fun releaseUnusable(keepIncompleteFrom: () -> Int) {
+        when {
+            this._gss.hasNextHead.not() -> this._gss.releaseAll { n -> dropGrowingTreeData(n) }
+            this._gss.numberOfNodes > _sweepAt -> {
+                val from = keepIncompleteFrom()
+                this._gss.sweep({ n -> n.isComplete.not() && n.nextInputPositionAfterSkip >= from }) { n -> dropGrowingTreeData(n) }
+                _sweepAt = maxOf(1024, 2 * this._gss.numberOfNodes)
+            }
+            else -> Unit
         }
     }
 
@@ -1130,9 +1170,8 @@ internal class ParseGraph(
     }
 
     fun dropStackWithHead(head: GrowingNodeIndex) {
-        val dropped = this._gss.dropStack(head) { n ->
-            dropGrowingTreeData(n)
-        }
+        // ends the head only: nothing is removed from the shared previous sets (Lemma sharedprev)
+        this._gss.dropHead(head)
     }
 
     /**
@@ -1151,16 +1190,41 @@ internal class ParseGraph(
             eotLookahead.includesRT -> error("EOT lookahead must be real lookahead values") //TODO: could remove this for speed, it should never happen
             else -> {
                 // the resolved set depends only on the three (immutable, interned) lookahead sets, so it is computed once per parse
-                val lhs = _resolvedForLookingAt.getOrPut(LookaheadSetsKey(arrayOf(lookaheadGuard, eotLookahead, runtimeLookahead))) {
+                val lhs = _resolvedForLookingAt.getOrPut(lookaheadGuard, eotLookahead, runtimeLookahead) {
                     val rtResolved = runtimeLookahead.resolve(eotLookahead, runtimeLookahead)
-                    lookaheadGuard.resolve(eotLookahead, rtResolved)
+                    resolvedLookahead(lookaheadGuard.resolve(eotLookahead, rtResolved))
                 }
                 isLookingAtResolved(lhs, nextInputPosition)
             }
         }
     }
 
-    private val _resolvedForLookingAt = hashMapOf<LookaheadSetsKey, LookaheadSetPart>()
+    private val _resolvedForLookingAt = ResolvedLookaheadMemo<LookaheadSet, ResolvedLookahead>()
+
+    /** a resolved lookahead set of this parse, numbered so that the result of checking it at a position can be remembered */
+    class ResolvedLookahead(val part: LookaheadSetPart, val id: Int) {
+        /** the dense indices of part.content in an OnDemand scanner, computed when first needed */
+        internal var dense: IntArray? = null
+    }
+
+    private var _nextResolvedId = 0
+    fun resolvedLookahead(part: LookaheadSetPart) = ResolvedLookahead(part, _nextResolvedId++)
+
+    fun isLookingAtResolved(lhs: ResolvedLookahead, nextInputPosition: Int): Boolean {
+        val sc = this.scanner
+        val part = lhs.part
+        return when {
+            sc !is ScannerOnDemand -> isLookingAtResolved(part, nextInputPosition)
+            nextInputPosition == relaxedAt -> true
+            part.matchANY -> true
+            part.includesEOT && sc.isEnd(sentence, nextInputPosition) -> true
+            part.content.isEmpty() -> false
+            else -> {
+                val dense = lhs.dense ?: sc.denseIndicesOf(part.content).also { lhs.dense = it }
+                sc.isLookingAtAnyDense(sentence, nextInputPosition, dense)
+            }
+        }
+    }
 
     /**
      * true if the next token at nextInputPosition is one of the (already resolved, no RT) lookahead 'lhs'
@@ -1171,7 +1235,7 @@ internal class ParseGraph(
         lhs.includesEOT && this.scanner.isEnd(sentence, nextInputPosition) -> true
         lhs.content.isEmpty() -> false
         else -> when (val sc = this.scanner) {
-            is ScannerClassic -> sc.isLookingAtAny(sentence, nextInputPosition, lhs.content)
+            is ScannerClassic -> sc.isLookingAtAny(sentence, nextInputPosition, lhs.content, lhs.hasEmptyTerminal)
             else -> lhs.content.any { sc.isLookingAt(sentence, nextInputPosition, it) }
         }
     }

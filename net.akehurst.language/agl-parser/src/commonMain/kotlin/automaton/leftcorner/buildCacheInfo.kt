@@ -25,6 +25,9 @@ data class LookaheadSetPart(
     val matchANY: Boolean,
     val content: Set<RuntimeRule>
 ) {
+    /** true if content has an empty (list) terminal; computed once per set, not at every lookahead check */
+    val hasEmptyTerminal: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { content.any { it.isEmptyTerminal || it.isEmptyListTerminal } }
+
     companion object {
         val EMPTY = LookaheadSetPart(false, false, false, emptySet())
         val RT = LookaheadSetPart(true, false, false, emptySet())

@@ -18,9 +18,35 @@ transform-test ShapesToDrawingTest for ShapesToDrawing {
 
 * `transform-test Name for Transform { ... }` names the test and the transform it tests. A qualified name is used as
   it is; a simple name is looked for in the namespace of the test, then in each imported namespace, in order.
-* `test-case Name { ... }` gives at least two domains; `domain s := expression` gives the object of domain `s`.
+* `test-case Name { ... }` gives the domains, then what is expected; `domain s := expression` gives the object of domain `s`;
+  if the value is a collection, e.g. `domain s := List(Circle() { name := 'a' }, Circle() { name := 'b' })`, its elements are the objects of `s`.
   Each domain must be a domain of the transform, and is given at most once.
+  A test case gives at least two domains, or one domain and an `expect target`.
+* What a test case expects (any number of these; none means `expect holds`):
+  * `expect holds`: every `top` relation holds, in every direction.
+  * `expect not holds`: some `top` relation does not hold in some direction.
+  * `expect holds R` / `expect not holds R`: the same, for the `top` relation `R` only.
+  * `... direction d` (after any of the above): only in direction `d`, that is with `d` as the domain checked against the others.
+  * `expect target d := expression`: transforming the given domains towards domain `d` creates the value of `expression`.
+    Domain `d` must not also be given with `domain d`, and a test case cannot combine `expect target` with `expect holds` / `expect not holds`.
+
+```
+transform-test ShapesToDrawingTest for ShapesToDrawing {
+  test-case WrongLabel {
+    domain s := Circle() { name := 'c' }
+    domain d := Disc() { label := 'x' }
+    expect not holds CircleDisc direction d
+  }
+  test-case ToDisc {
+    domain s := Circle() { name := 'c' }
+    expect target d := Disc() { label := 'c' }
+  }
+}
+```
 * Names of transform tests in a namespace, and of test cases in a transform test, must be unique.
+
+Completion (with the sentence context below) offers the names of the transform under test: its `top` relations after
+`expect holds` / `expect not holds`, and its domains after `domain`, `direction` and `expect target`.
 
 ## Processing transform tests
 
@@ -37,4 +63,17 @@ test.transform.resolved   // the transform under test
 test.domainParameters     // its domains
 ```
 
-AGL does not run the test cases yet.
+## Running transform tests
+
+```kotlin
+val result = M2mTransformTestRunner.run(test, typeDomains = mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing))
+result.passed
+result.testCase   // for each test case: passed, failures (why it failed), the check result, the transform results
+```
+
+* The objects of each `domain` are made by evaluating its expression, with an `objectGraphSimpleAsm` of the domain's types
+  (or the accessor given in `accessorMutators`, keyed by the transform's domain name).
+* `expect holds` / `expect not holds` (and a test case with no `expect`) check the given domains with the check mode of the
+  transform (see [Checking relations](m2m-transform.md#checking-relations)); a failure lists the reason of each binding that does not hold.
+* `expect target d := e` transforms the given domains towards `d`: the created targets must equal the value of `e` (a list for
+  several targets, in order); a failure lists each property that differs, e.g. `label: expected 'x' but was 'c'`.

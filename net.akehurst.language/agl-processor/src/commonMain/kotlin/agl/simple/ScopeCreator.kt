@@ -135,9 +135,9 @@ class ScopeCreator(
         containerStack.pop()
     }
 
-    override  fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override  fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
-    override  fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override  fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
     /**
      * 'identify T by e in-scope p': the scope reached from 'scope' by the name path that 'p' gives for 'el' (each part a child scope, created if it does not exist);

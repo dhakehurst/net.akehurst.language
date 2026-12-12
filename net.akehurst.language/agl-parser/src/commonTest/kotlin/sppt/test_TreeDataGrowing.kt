@@ -177,16 +177,41 @@ class test_TreeDataGrowing {
     }
 
     @Test
-    fun setFirstChildForGrowing_called_twice_replaces_first_child() {
+    fun setFirstChildForGrowing_called_twice_keeps_the_preferred_first_child_in_either_order() {
+        // two derivations reach the same growing node: the order independent choice (formal proof C2) keeps the
+        // longer first child, whichever arrives last
+        val a = cn("a", sp = 0, np = 1)
+        val b = cn("b", sp = 0, np = 2)
+
+        val sut1 = TreeDataGrowing<String, SpptDataNode>(0)
+        sut1.initialise("P", null)
+        sut1.setFirstChildForGrowing("P", a)
+        sut1.setFirstChildForGrowing("P", b)
+        assertEquals(listOf(b), sut1.growingFor("P"))
+
+        val sut2 = TreeDataGrowing<String, SpptDataNode>(0)
+        sut2.initialise("P", null)
+        sut2.setFirstChildForGrowing("P", b)
+        sut2.setFirstChildForGrowing("P", a)
+        assertEquals(listOf(b), sut2.growingFor("P"))
+    }
+
+    @Test
+    fun setFirstChildForGrowing_does_not_replace_a_list_node_chain_with_more_children() {
+        // a list node (identity caps the number of children) reached by a next child, then by a first child over the same span:
+        // more children wins (David P7), not the last arrival
         val sut = TreeDataGrowing<String, SpptDataNode>(0)
-        sut.initialise("P", null)
-        val a = cn("a")
-        val b = cn("b", sp = 1, np = 1)
+        sut.isListNode = { true }
+        sut.initialise("L0", null)
+        val x = cn("x", sp = 0, np = 1)
+        val y = cn("x", sp = 1, np = 2)
+        val z = cn("x", sp = 0, np = 2)
 
-        sut.setFirstChildForGrowing("P", a)
-        sut.setFirstChildForGrowing("P", b)
+        sut.setFirstChildForGrowing("L0", x)
+        sut.setNextChildForGrowingParent("L0", "L", y)
+        sut.setFirstChildForGrowing("L", z)
 
-        assertEquals(listOf(b), sut.growingFor("P"))
+        assertEquals(listOf(x, y), sut.growingFor("L"))
     }
 
     // ----- setNextChildForGrowingParent ---------------------------------

@@ -5,7 +5,6 @@ import net.akehurst.datastore.api.DatastoreConfiguration
 import net.akehurst.datastore.api.DatastoreIdentity
 import net.akehurst.datastore.api.DatastoreLocation
 import net.akehurst.datastore.api.DatastorePlatform
-import net.akehurst.datastore.api.DatastorePlatformNotSupportedException
 import net.akehurst.datastore.api.DatastoreProvider
 import net.akehurst.datastore.api.DatastoreProviderIdentity
 import net.akehurst.datastore.api.DatastoreRole
@@ -61,12 +60,14 @@ class test_DatastorePlatforms {
 
     @Test
     fun registry_provide_throws_on_unsupported_platform() {
-        val ex = assertFailsWith<DatastorePlatformNotSupportedException> {
+        val ex = assertFailsWith<UnsupportedOperationException> {
             registry.provide(elsewhere.identity, DatastoreIdentity("ds"), cfg(elsewhere))
         }
-        assertEquals(DatastorePlatform.current, ex.platform)
-        assertEquals(elsewhere.supportedPlatforms, ex.supportedPlatforms)
-        assertTrue(ex.message!!.contains("test.Elsewhere"), ex.message)
+        assertEquals(UnsupportedOperationException::class, ex::class, "E3: a plain UnsupportedOperationException")
+        val msg = ex.message!!
+        assertTrue(msg.contains("test.Elsewhere"), msg)
+        assertTrue(msg.contains("not supported on ${DatastorePlatform.current}"), msg)
+        assertTrue(msg.contains("supported on ${elsewhere.supportedPlatforms.joinToString()}"), msg)
         assertEquals(0, elsewhere.provided, "the provider is not asked")
     }
 

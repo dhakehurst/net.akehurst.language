@@ -18,6 +18,7 @@
 package net.akehurst.language.expressions.processor.mappingtest
 
 import kotlinx.coroutines.test.runTest
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.asm.api.AsmStructure
@@ -28,6 +29,7 @@ import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
@@ -39,6 +41,10 @@ import kotlin.test.assertTrue
 class Item(val id: String)
 class Person(val name: String) {
     var nick: String = ""
+    var friend: Any? = null
+    var colleague: List<Any?> = emptyList()
+    var title: String? = null
+    var boss: Any? = null
     fun hello(other: String) = "hello $other from $name"
     suspend fun helloLater(other: String) = "later $other from $name"
 }
@@ -71,6 +77,17 @@ class test_ObjectMappings {
                     propertyOfWithBinding<Person, String>(setOf(VAL, CMP, DER), "shout", "String", accessor = { p -> p.name.uppercase() })
                     propertyOfWithBinding<Person, String>(setOf(VAR, CMP, STR), "nick", "String",
                         accessor = { p -> p.nick }, mutator = { p, v -> p.nick = v!! })
+                    // a reference property bound to a Kotlin property that holds a kotlinx reference (EP27 for Kotlin objects)
+                    propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Person", isNullable = true,
+                        accessor = { p -> p.friend }, mutator = { p, v -> p.friend = v })
+                    // BT2: non-nullable properties that are not set yet: the accessor gives null, or throws
+                    propertyOfWithBinding<Person, String?>(setOf(VAR, CMP, STR), "title", "String", accessor = { p -> p.title })
+                    propertyOfWithBinding<Person, Any>(setOf(VAR, REF, STR), "boss", "Person", accessor = { p -> p.boss ?: error("Property boss is not optional, therefore it must be set") })
+                    // a collection reference property: each name becomes a kotlinx reference
+                    propertyOfWithBinding<Person, List<Any?>>(setOf(VAR, REF, STR), "colleague", "List",
+                        accessor = { p -> p.colleague }, mutator = { p, v -> p.colleague = v ?: emptyList() }) {
+                        typeArgument("Person")
+                    }
                     // declared, without an execution: called by reflection
                     methodPrimitive("hello", "String") {
                         parameter("other", "String")
@@ -234,6 +251,84 @@ class test_ObjectMappings {
                 "Property 'label' of 'test.c.Box' has only a suspend binding, it cannot be set by a non-suspending call."
             ),
             issues.errors.map { it.message })
+    }
+
+    @Test
+    fun property_boundMutator_nothingValue_keepsDefault() = runTest {
+        val og = ogWithRules()
+        val p = person(og)
+        (p.self as Person).nick = "default"
+        og.setProperty(p, "nick", og.nothing())
+        assertEquals("default", (p.self as Person).nick)
+        og.setPropertySuspend(p, "nick", og.nothing())
+        assertEquals("default", (p.self as Person).nick)
+        og.setProperty(p, "nick", str(og, "N"))
+        assertEquals("N", (p.self as Person).nick)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundRefProperty_nameValue_givesUnresolvedKotlinxReference() {
+        val og = ogWithRules()
+        val p = person(og)
+        og.setProperty(p, "friend", str(og, "bob"))
+        val ref = (p.self as Person).friend
+        assertIs<ResolvableReferenceDefault<*, *>>(ref)
+        assertEquals(listOf("bob"), ref.reference)
+        assertEquals(null, ref.resolved)
+        // unresolved: the referred element is \$nothing, '&' gives the reference
+        assertTrue(og.isNothing(og.getProperty(p, "friend")))
+        val r = og.getPropertyAsReference(p, "friend")
+        assertEquals(listOf("bob"), (og.getProperty(r, "reference").self as List<*>).map { (it as? TypedObject)?.self ?: it })
+        // resolved by the owner of the Kotlin objects
+        val bob = Person("bob")
+        @Suppress("UNCHECKED_CAST")
+        (ref as ResolvableReferenceDefault<List<String>, Any>).resolved = bob
+        assertEquals(bob, og.getProperty(p, "friend").self)
+        assertEquals(bob, og.getProperty(r, "value").self)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundCollectionRefProperty_nameValues_giveUnresolvedKotlinxReferences() {
+        val og = ogWithRules()
+        val p = person(og)
+        val names = og.createCollection(
+            StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)),
+            listOf(og.toTypedObject(listOf("P", "bob"), StdLibDefault.AnyType), str(og, "sue"))
+        )
+        og.setProperty(p, "colleague", names)
+        val refs = (p.self as Person).colleague
+        assertEquals(2, refs.size)
+        refs.forEach { assertIs<ResolvableReferenceDefault<*, *>>(it) }
+        assertEquals(listOf(listOf("P", "bob"), listOf("sue")), refs.map { (it as ResolvableReferenceDefault<*, *>).reference })
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundAccessor_null_isNothing_noIssue() {
+        val og = ogWithRules()
+        val p = person(og)
+        assertTrue(og.isNothing(og.getProperty(p, "title")))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundAccessor_exception_isError_andNothing() {
+        val og = ogWithRules()
+        val p = person(og)
+        assertTrue(og.isNothing(og.getProperty(p, "boss")))
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().message.contains("not optional"), issues.toString())
+    }
+
+    @Test
+    fun property_boundAccessor_exception_asReference_isError_andNothing() {
+        val og = ogWithRules()
+        val p = person(og)
+        assertTrue(og.isNothing(og.getPropertyAsReference(p, "boss")))
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().message.contains("not optional"), issues.toString())
     }
 
     // --- S4: methods (call order, D11) ---

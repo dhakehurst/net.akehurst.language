@@ -31,6 +31,7 @@ import net.akehurst.language.types.api.*
 import net.akehurst.language.types.builder.typesDomain
 import net.akehurst.language.util.cached
 import kotlin.reflect.KClass
+import net.akehurst.kotlinx.reflect.reflect
 import kotlin.reflect.KProperty1
 
 /**
@@ -237,7 +238,7 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
         return _namespace.value[nsn]?.findOwnedTypeNamed(tn)
     }
 
-    override fun findFirstTypeFor(kclass: KClass<*>): TypeDefinition? {
+    override fun findFirstTypeFor(kclass: KClass<out Any>): TypeDefinition? {
         return namespace.firstNotNullOfOrNull { ns ->
             ns.ownedTypes.firstOrNull { it.implementation == kclass } //TODO: maybe create a cache for performance
         }
@@ -248,11 +249,7 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
         this.resolveImports()
     }
 
-    override fun merge(other: Domain<TypesNamespace, TypeDefinition>): Domain<TypesNamespace, TypeDefinition> {
-        return this.merge(other)
-    }
-
-    override fun merge(other: TypesDomain): TypesDomain {
+    override fun merge(other: Domain<TypesNamespace, TypeDefinition>): TypesDomain {
         other.namespace.forEach {
             mergeNamespace(it)
         }
@@ -382,6 +379,9 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         other == StdLibDefault.AnyType -> true
         // an unresolvable type (e.g. from an incomplete types definition) conforms to nothing (other than Any, above)
         this.resolvedDefinitionOrNull.let { d -> null == d || other.resolvedDefinitionOrNull.let { o -> null == o || d.conformsTo(o).not() } } -> false
+        // a subtype with type arguments (e.g. ListSeparated<E, I, S> : List<E>): compare the arguments of the supertype it is seen as
+        this.resolvedDefinition != other.resolvedDefinition && other.typeArguments.isNotEmpty() ->
+            this.asSupertypeOrNull(other.resolvedDefinition)?.let { it.typeArguments.size == other.typeArguments.size && it.conformsTo(other) } ?: false
         this.typeArguments.size != other.typeArguments.size -> false
         else -> {
             var result = true
@@ -395,6 +395,18 @@ abstract class TypeInstanceAbstract() : TypeInstance {
             }
             result
         }
+    }
+
+    /** this type seen as its (direct or indirect) supertype 'target', with the type arguments of this type applied, or null */
+    private fun asSupertypeOrNull(target: TypeDefinition): TypeInstance? {
+        val def = resolvedDefinitionOrNull ?: return null
+        if (def == target) return this
+        val typeArgMap = createTypeArgMap()
+        for (st in def.supertypes) {
+            val resolved = st.resolved(typeArgMap) as? TypeInstanceAbstract ?: continue
+            resolved.asSupertypeOrNull(target)?.let { return it }
+        }
+        return null
     }
 
     override fun commonSuperType(other: TypeInstance): TypeInstance = when {
@@ -1332,6 +1344,29 @@ class EnumTypeSimple(
         namespace.addDefinition(this)
     }
 
+    override val literalImplementation: Map<String, String> = mutableMapOf()
+
+    /**
+     * BT1: bind this enum type to the Kotlin enum class [implementation].
+     * [literalImplementation] gives the Kotlin constant of each literal whose constant has another name (e.g. 'in' -> 'in_'),
+     * every other literal is the constant of the same name.
+     * An ERROR (IllegalStateException) if a key is not a literal, or, when the class is known to kotlinx reflection, a literal has no constant.
+     */
+    fun setImplementation(implementation: KClass<*>, literalImplementation: Map<String, String> = emptyMap()) {
+        val notLiterals = literalImplementation.keys - this.literals.toSet()
+        check(notLiterals.isEmpty()) { "Enum type '${qualifiedName.value}': ${notLiterals.joinToString { "'$it'" }} in the literal implementation map are not literals of it" }
+        val constants = (implementation.reflect().enumValues<Nothing>() as List<*>).map { (it as Enum<*>).name }.toSet()
+        if (constants.isNotEmpty()) {
+            val missing = this.literals.filter { (literalImplementation[it] ?: it) !in constants }
+            check(missing.isEmpty()) {
+                "Enum type '${qualifiedName.value}': the Kotlin enum '${implementation.simpleName}' has no constant for ${missing.joinToString { "'$it' (${literalImplementation[it] ?: it})" }}, give it in the literal implementation map"
+            }
+        }
+        this.implementation = implementation
+        (this.literalImplementation as MutableMap).clear()
+        this.literalImplementation.putAll(literalImplementation)
+    }
+
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
@@ -1343,7 +1378,10 @@ class EnumTypeSimple(
         namespace.findInOrCloneTo(other).findOwnedEnumTypeNamedOrNull(this.name)
             ?: run {
                 namespace.findInOrCloneTo(other).findOwnedOrCreateEnumTypeNamed(this.name, this.literals)
-                    .also { clone -> super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract) }
+                    .also { clone ->
+                        super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract)
+                        (clone.literalImplementation as MutableMap).putAll(this.literalImplementation)
+                    }
             }
 
     override fun asStringInContext(context: TypesNamespace): String = when {

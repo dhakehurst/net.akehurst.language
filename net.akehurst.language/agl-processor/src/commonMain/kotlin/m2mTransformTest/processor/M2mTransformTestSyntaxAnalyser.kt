@@ -28,7 +28,12 @@ import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.processor.ExpressionsSyntaxAnalyser
 import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.m2mTransform.api.M2mTransformTestCase
+import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectHolds
+import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectTarget
+import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectation
 import net.akehurst.language.m2mTransform.asm.M2mTransformTestCaseDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformTestExpectHoldsDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformTestExpectTargetDefault
 import net.akehurst.language.m2mTransformTest.api.M2mTransformTestDefinition
 import net.akehurst.language.m2mTransformTest.api.M2mTransformTestDomain
 import net.akehurst.language.m2mTransformTest.api.M2mTransformTestNamespace
@@ -54,6 +59,10 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         super.register(this::transformTest)
         super.register(this::testCase)
         super.register(this::testDomain)
+        super.register(this::expectation)
+        super.register(this::expectHolds)
+        super.register(this::direction)
+        super.register(this::expectTarget)
     }
 
     // unit = option* namespace* ;
@@ -114,11 +123,13 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         }
     }
 
-    // testCase = 'test-case' IDENTIFIER '{' testDomain{2+} '}' ;
+    // testCase = 'test-case' IDENTIFIER '{' testDomain+ expectation* '}' ;
     private fun testCase(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<M2mTransformTestCase, SpptDataNodeInfo> {
         val name = SimpleName(children[1] as String)
         val testDomains = children[3] as List<Pair<DomainReference, Expression>>
+        val expectations = children[4] as List<M2mTransformTestExpectation>
         val tc = M2mTransformTestCaseDefault(name)
+        tc.expectation.addAll(expectations)
         setLocationFor(tc, nodeInfo, sentence)
         testDomains.forEach { (dr, exp) ->
             when {
@@ -138,5 +149,28 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         val dr = DomainReference(children[1] as String)
         val exp = children[3] as Expression
         return Pair(dr, exp)
+    }
+
+    // expectation = expectHolds | expectTarget ;
+    private fun expectation(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): M2mTransformTestExpectation =
+        children[0] as M2mTransformTestExpectation
+
+    // expectHolds = 'expect' 'not'? 'holds' IDENTIFIER? direction? ;
+    private fun expectHolds(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): M2mTransformTestExpectHolds {
+        val holds = null == children[1]
+        val relation = (children[3] as String?)?.let { SimpleName(it) }
+        val direction = children[4] as DomainReference?
+        return M2mTransformTestExpectHoldsDefault(holds, relation, direction).also { setLocationFor(it, nodeInfo, sentence) }
+    }
+
+    // direction = 'direction' domainReference ;
+    private fun direction(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): DomainReference =
+        DomainReference(children[1] as String)
+
+    // expectTarget = 'expect' 'target' domainReference ':=' expression ;
+    private fun expectTarget(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): M2mTransformTestExpectTarget {
+        val dr = DomainReference(children[2] as String)
+        val exp = children[4] as Expression
+        return M2mTransformTestExpectTargetDefault(dr, exp).also { setLocationFor(it, nodeInfo, sentence) }
     }
 }

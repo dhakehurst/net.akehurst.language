@@ -198,21 +198,42 @@ class ReferenceResolverSimple(
     private val _referencesHandled = mutableSetOf<AsmStructure>()
 
     /**
-     * handle the reference expressions for 'value', at most once per element.
+     * handle the reference expressions for 'value'.
      * Called by the tree walk, and on demand when a lookup needs a reference of an element (e.g. the target of an import) before the walk reaches it.
+     *
+     * As KerML 8.2.3.5.1 (and its reference implementation) resolves names: incrementally, skipping a name that is already pending resolution
+     * (an element in '_resolving' is not handled again, so a lookup that needs it does not see what it would give).
+     * So a reference resolved on demand may fail only because something it needs is pending (e.g. 'import P::A; import A::f': 'A' of 'A::f' while 'P::A' is being resolved).
+     * Such a failure is not final: its errors are dropped and the element is handled again when next needed, or when the tree walk reaches it.
+     * A reference that was resolved is kept (it is not resolved again, see _referenceDone); only a failure in the tree walk itself is reported.
      */
     private fun resolveReferencesOf(value: AsmStructure, elScope: Scope) {
         if (_referencesHandled.contains(value)) return
         _referencesHandled.add(value)
         // an element of another sentence (resolved on demand): its containers are needed for '\$container' and '\$owner'
         if (!_containerOf.containsKey(value)) elementOf(elScope.rootScope.ownerItem)?.let { recordContainersOfSentence(it) }
+        val onDemand = _resolving.isNotEmpty()
+        val issuesBefore = _issues.size
         _resolving.addLast(value)
         try {
             handleReferencesOf(value, elScope)
         } finally {
             _resolving.removeLast()
         }
+        if (onDemand && _issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)) {
+            _issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)
+            _referencesHandled.remove(value)
+        }
     }
+
+    /** a property reference expression of an element ('self') that has been handled for it: resolved, or its failure reported by the tree walk */
+    private class ReferenceDone(val self: Any, val refExpr: ReferenceExpression) {
+        override fun equals(other: Any?): Boolean = other is ReferenceDone && other.self === self && other.refExpr === refExpr
+        override fun hashCode(): Int = self.hashCode() * 31 + refExpr.hashCode()
+    }
+
+    // the property reference expressions handled per element, they are not handled again when the element is (see resolveReferencesOf)
+    private val _referenceDone = mutableSetOf<ReferenceDone>()
 
     // elements whose references are being handled, innermost last
     private val _resolving = ArrayDeque<AsmStructure>()
@@ -266,9 +287,9 @@ class ReferenceResolverSimple(
         scopeStack.pop()
     }
 
-    override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override fun beforeList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
-    override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<*>) {}
+    override fun afterList(owningProperty: AsmStructureProperty?, value: Collection<Any?>) {}
 
     private fun handleReferenceExpression(refExpr: ReferenceExpression, sentenceContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
         when (refExpr) {
@@ -279,6 +300,15 @@ class ReferenceResolverSimple(
     }
 
     private fun handlePropertyReferenceExpression(refExpr: ReferenceExpressionPropertyDefault, exprContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
+        val done = ReferenceDone(self, refExpr)
+        if (_referenceDone.contains(done)) return
+        val issuesBefore = _issues.size
+        handlePropertyReferenceExpressionOnce(refExpr, exprContext, self, type)
+        // done when it gave no error, or when its error is final (not on demand, see resolveReferencesOf)
+        if (_resolving.size <= 1 || !_issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)) _referenceDone.add(done)
+    }
+
+    private fun handlePropertyReferenceExpressionOnce(refExpr: ReferenceExpressionPropertyDefault, exprContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
         // 'in' typeReference '{' referenceExpression* '}'
         // 'property' navigation 'refers-to' typeReferences from? ;
         //check referred to item exists
@@ -672,7 +702,7 @@ class ReferenceResolverSimple(
                 access == Access.OUTSIDE && normaliseVisibility(evaluate(si.visibility, impEl)) != PUBLIC -> emptyList()
                 else -> {
                     val recursive = evaluate(si.recursive, impEl) == true
-                    importTargetsOf(si, impEl, s, imports.map { it.second }).flatMap { t ->
+                    targetsOf(si, impEl, s).flatMap { t ->
                         val direct = when (si.kind) {
                             // the element is imported under the name it is imported by (e.g. an alias for it), or its own name
                             ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
@@ -1115,34 +1145,6 @@ class ReferenceResolverSimple(
         }
     }
 
-    /**
-     * targetsOf for the import element 'impEl' of scope 's', one of 'importElements' (all the import elements of 's').
-     * KerML 8.2.3.5.1: the name of an import may use what another import of the same namespace imports (e.g. 'import P::A; import A::f;').
-     * While the reference of one of them is being resolved (e.g. 'P' of 'P::A' is looked up in 's'), the references of 'impEl' may need what
-     * that one imports (here 'A' of 'A::f'), which is not known yet. So, then, the references of 'impEl' are resolved only provisionally:
-     * if that gives an error, all it did is undone (errors, references and elements handled), it contributes nothing to this lookup,
-     * and the tree walk resolves them later, when what they need is known.
-     */
-    private fun importTargetsOf(si: ScopeImport, impEl: AsmStructure, s: Scope, importElements: List<AsmStructure>): List<AsmStructure> {
-        val otherBeingResolved = importElements.any { other -> other !== impEl && _resolving.any { r -> isWithin(r, other) } }
-        if (!otherBeingResolved || _referencesHandled.contains(impEl)) return targetsOf(si, impEl, s)
-        val handledBefore = _referencesHandled.toSet()
-        val issuesBefore = _issues.all.toSet()
-        val errorsBefore = _issues.errors.size
-        val resolvedBefore = resolvedReferences.size
-        val targets = targetsOf(si, impEl, s)
-        return when {
-            _issues.errors.size > errorsBefore -> {
-                LanguageIssueKind.entries.forEach { _issues.dropIssuesRaisedSince(it, issuesBefore) }
-                while (resolvedReferences.size > resolvedBefore) resolvedReferences.removeLast()
-                _referencesHandled.retainAll(handledBefore)
-                emptyList()
-            }
-
-            else -> targets
-        }
-    }
-
     /** the elements referred to by the 'target' (a reference property) of an import/inherit declaration, evaluated on 'sourceEl', which is in scope 's'; with 'resolveNow' the references needed are first resolved, if not yet done */
     private fun targetsOf(si: ScopeImport, sourceEl: AsmStructure, s: Scope, resolveNow: Boolean = true): List<AsmStructure> {
         if (resolveNow) {
@@ -1190,8 +1192,8 @@ class ReferenceResolverSimple(
         is AsmReference -> listOfNotNull(v.value)
         is AsmStructure -> listOf(v)
         is TypedObject -> referredElements(v.self)
-        is List<*> -> v.flatMap { referredElements(it) }
-        is AsmList -> v.elements.flatMap { referredElements(it) }
+        is Collection<*> -> v.flatMap { referredElements(it) }
+        is AsmCollection -> v.elements.flatMap { referredElements(it) }
         else -> emptyList()
     }
 
@@ -1200,8 +1202,9 @@ class ReferenceResolverSimple(
         null -> emptyList()
         is AsmStructure -> listOf(v)
         is TypedObject -> structuresIn(v.self)
-        is List<*> -> v.flatMap { structuresIn(it) }
-        is AsmList -> v.elements.flatMap { structuresIn(it) }
+        // any collection (List, Set, OrderedSet, e.g. from 'toOrderedSet()'), its elements are contained
+        is Collection<*> -> v.flatMap { structuresIn(it) }
+        is AsmCollection -> v.elements.flatMap { structuresIn(it) }
         else -> emptyList()
     }
 
@@ -1352,7 +1355,7 @@ class ReferenceResolverSimple(
     private fun handleCollectionReferenceExpression(refExpr: ReferenceExpressionCollectionDefault, sentenceContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
          val coll = evaluateReferring(EvaluationContext.ofSelf(_interpreter.objectGraph.typedAs(self, type)), refExpr.expression)
         val obj = coll.untyped
-        val isCollection = obj is List<*> || obj is AsmList
+        val isCollection = obj is Collection<*> || obj is AsmCollection
         // 'forall' over a single value (not a collection) : the value is the only element
         val elType = when {
             isCollection -> coll.type.typeArguments.getOrNull(0)?.type ?: StdLibDefault.AnyType
@@ -1360,10 +1363,10 @@ class ReferenceResolverSimple(
         }
         val elements = when (obj) {
             is Unit -> emptyList()
-            is List<*> -> obj.filter { null != it && it !is Unit && it !is AsmNothing }
+            is Collection<*> -> obj.filter { null != it && it !is Unit && it !is AsmNothing }
             //Deprecated
             is AsmNothing -> emptyList()
-            is AsmList -> obj.elements.filter { it !is AsmNothing }
+            is AsmCollection -> obj.elements.filter { it !is AsmNothing }
             else -> listOf(obj)
         }
         // when 'from \$previous' is used, the elements are resolved only here, their own reference definitions are not used

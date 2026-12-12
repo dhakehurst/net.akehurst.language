@@ -205,14 +205,23 @@ open class ZipDatastore(
         val options = readOptions(accessConfiguration)
         return input.transform { item ->
             when (val self = item.data.self) {
-                is ZipArchive -> emitEntries(item, self, options, 0)
-                is ByteArray -> emitEntries(item, ZipArchive(self), options, 0)
+                is ZipArchive -> emitEntries(item, self, options, 0, Budget(options))
+                is ByteArray -> emitEntries(item, ZipArchive(self), options, 0, Budget(options))
                 else -> emit(archiveErrorItem(item, "The read input to a ZipDatastore must be a ZipArchive or a Binary (the bytes of a zip archive)."))
             }
         }
     }
 
-    private suspend fun FlowCollector<DataItem>.emitEntries(archiveItem: DataItem, archive: ZipArchive, options: ReadOptions, depth: Long) {
+    /**
+     * what is left of the limits maxEntries and maxTotalSize for one input archive: they count its entries and those of the archives
+     * nested in it (when nested archives are read), so one input never gives more entries, or inflates more, than configured.
+     */
+    private class Budget(options: ReadOptions) {
+        var entries: Long = options.maxEntries
+        var totalSize: Long = options.maxTotalSize
+    }
+
+    private suspend fun FlowCollector<DataItem>.emitEntries(archiveItem: DataItem, archive: ZipArchive, options: ReadOptions, depth: Long, budget: Budget) {
         val bytes = archive.bytes
         if (looksLikeZip(bytes).not()) {
             emit(archiveErrorItem(archiveItem, "The input is not a zip archive (it does not start with 'PK\\u0003\\u0004', or 'PK\\u0005\\u0006' for an empty archive)."))
@@ -225,16 +234,22 @@ open class ZipDatastore(
             emit(archiveErrorItem(archiveItem, e.message ?: "The archive cannot be read."))
             return
         }
-        if (entries.size > options.maxEntries) {
-            emit(archiveErrorItem(archiveItem, "The archive has ${entries.size} entries, more than the limit of ${options.maxEntries}; it is not read."))
+        // for a nested archive, the limits are what the archives it is nested in left of them
+        val nestedNote = if (depth > 0) " left by the archives it is nested in" else ""
+        if (entries.size > budget.entries) {
+            val limit = if (depth > 0) "${budget.entries} (of ${options.maxEntries})" else "${options.maxEntries}"
+            emit(archiveErrorItem(archiveItem, "The archive has ${entries.size} entries, more than the limit of $limit$nestedNote; it is not read."))
             return
         }
         val withMetadata = entries.map { (path, handle) -> Triple(path, handle, metadataOf(handle)) }
         val total = withMetadata.sumOf { it.third.size ?: 0L }
-        if (total > options.maxTotalSize || total < 0) {
-            emit(archiveErrorItem(archiveItem, "The entries of the archive are $total bytes uncompressed, more than the limit of ${options.maxTotalSize}; it is not read."))
+        if (total > budget.totalSize || total < 0) {
+            val limit = if (depth > 0) "${budget.totalSize} (of ${options.maxTotalSize})" else "${options.maxTotalSize}"
+            emit(archiveErrorItem(archiveItem, "The entries of the archive are $total bytes uncompressed, more than the limit of $limit$nestedNote; it is not read."))
             return
         }
+        budget.entries -= entries.size
+        budget.totalSize -= total
         val am = accessorMutator()
         for ((path, handle, metadata) in withMetadata) {
             val isDirectory = handle is DirectoryHandle
@@ -258,7 +273,7 @@ open class ZipDatastore(
                 val nestedBytes = entry.readBytes()
                 when {
                     null == nestedBytes -> if (included.not()) emit(entryItem) // the reason is in the entry's issues
-                    looksLikeZip(nestedBytes) -> emitEntries(entryItem, ZipArchive(nestedBytes), options, depth + 1)
+                    looksLikeZip(nestedBytes) -> emitEntries(entryItem, ZipArchive(nestedBytes), options, depth + 1, budget)
                     else -> Unit
                 }
             }

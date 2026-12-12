@@ -53,7 +53,7 @@ open class ZipProvider : DatastoreProvider {
                 parameter(CONFIG_MAX_ENTRIES, "Maximum entries", optional = true) {
                     type("Integer")
                     default(DEFAULT_MAX_ENTRIES)
-                    description("An archive with more entries is not read; it gets an error issue.")
+                    description("An archive with more entries is not read; it gets an error issue. When nested archives are read, their entries count towards the limit of the input archive they are in.")
                 }
                 parameter(CONFIG_MAX_ENTRY_SIZE, "Maximum entry size", optional = true) {
                     type("Integer")
@@ -63,7 +63,7 @@ open class ZipProvider : DatastoreProvider {
                 parameter(CONFIG_MAX_TOTAL_SIZE, "Maximum total size", optional = true) {
                     type("Integer")
                     default(DEFAULT_MAX_TOTAL_SIZE)
-                    description("Uncompressed size in bytes of all entries of one archive. A bigger archive is not read; it gets an error issue.")
+                    description("Uncompressed size in bytes of all entries of one input archive, including the entries of nested archives when they are read. An archive that would go over it is not read; it gets an error issue.")
                 }
                 parameter(CONFIG_MAX_COMPRESSION_RATIO, "Maximum compression ratio", optional = true) {
                     type("Integer")
@@ -103,10 +103,10 @@ open class ZipProvider : DatastoreProvider {
         }
     }
 
-    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     /** common code only, so every platform */
     override val supportedPlatforms: Set<DatastorePlatform> = DatastorePlatform.ALL
 
+    /** override to provide a custom datastore, e.g. a subclass that overrides provenanceFor */
     override fun provide(datastoreIdentity: DatastoreIdentity, configuration: DatastoreConfiguration): Datastore =
         ZipDatastore(datastoreIdentity, configuration)
 

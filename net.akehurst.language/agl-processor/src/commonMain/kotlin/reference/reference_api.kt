@@ -29,10 +29,10 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
 
     val declarationsForNamespace: Map<QualifiedName, DeclarationsForNamespace>
 
-    fun isScopeDefinedFor(possiblyQualifiedTypeName: PossiblyQualifiedName): Boolean
-    fun referencesFor(possiblyQualifiedTypeName: PossiblyQualifiedName): List<ReferenceExpression>
+    fun isScopeDefinedForName(possiblyQualifiedTypeName: PossiblyQualifiedName): Boolean
+    fun referencesForName(possiblyQualifiedTypeName: PossiblyQualifiedName): List<ReferenceExpression>
     fun referenceForProperty(typeQualifiedName: QualifiedName, propertyName: String): List<QualifiedName> //TODO: strProp: PropertyName
-    fun identifyingExpressionFor(scopeForTypeName: SimpleName, possiblyQualifiedTypeName: PossiblyQualifiedName): Expression?
+    fun identifyingExpressionForName(scopeForTypeName: SimpleName, possiblyQualifiedTypeName: PossiblyQualifiedName): Expression?
 
     /**
      * true if a scope is defined for the type, or for a type that it conforms to (supertype or union type).

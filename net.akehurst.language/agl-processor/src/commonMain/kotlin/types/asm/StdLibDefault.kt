@@ -22,8 +22,10 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
+import net.akehurst.kotlinx.collections.toBag
 import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.collections.transitiveClosure
+import kotlin.time.Instant
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.FunctionParameter
@@ -99,6 +101,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private val ListSeparated_typeName = SimpleName("ListSeparated")
     private val Set_typeName = SimpleName("Set")
     private val OrderedSet_typeName = SimpleName("OrderedSet")
+    private val Bag_typeName = SimpleName("Bag")
     private val Map_typeName = SimpleName("Map")
     private val Type_typeName = SimpleName("Type")
     private val Property_typeName = SimpleName("Property")
@@ -121,6 +124,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 }
                 methodPrimitive("toReal", "Real", true) {
                     execution { self, args -> (self as String).toDoubleOrNull() }
+                }
+                // EP45 (David 2026-12-08): 's.toEnum<E>()' gives the literal of enum type E named by the String,
+                // the expression type resolver types it E? and the interpreter evaluates it (it needs the type argument)
+                methodPrimitive("toEnum", "Any", true) {
+                    description("The literal of the enum type given as type argument, e.g. 'child[1].toEnum<Kind>()', named by this String; \$nothing if there is no such literal.")
+                    execution { self, args -> null }
                 }
                 methodPrimitive("removeSurrounding", "String", true) {
                     parameter("delimiter", "String")
@@ -299,6 +308,66 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     execution { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
                     executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
                 }
+                methodPrimitive("toBag", "Bag") {
+                    description("A Bag of the elements of this Collection, duplicates kept.")
+                    returnTypeArgument("E")
+                    execution { self, args -> Collection_convert(methodName, self, args) { it.toBag() } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toBag() } }
+                }
+
+                // --- aggregates (typed executions only); the expression type resolver gives the static result type from the lambda's type ---
+                methodPrimitive("groupBy", "Map") {
+                    description("A Map from each key the lambda '{ e -> key }' gives to the List of the elements with that key; keys in the order first seen, elements in order.")
+                    returnTypeArgument("Any") // the resolver gives Map<type of the lambda, List<E>>
+                    returnTypeArgument("List") { typeArgument("E") }
+                    parameter("lambda", "Lambda")
+                    executionTyped { self, args -> Collection_groupByTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_groupByTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
+                }
+                methodPrimitive("count", "Integer") {
+                    description("The number of elements for which the lambda '{ e -> Boolean }' gives true; without a lambda, the number of elements (as 'size').")
+                    parameter("lambda", "Lambda", false, "size")
+                    executionTyped { self, args -> Collection_countTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_countTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
+                }
+                methodPrimitive("sum", "Any") {
+                    description("The sum of the Integer or Real values the lambda '{ e -> number }' gives; an Integer if all are Integers, otherwise a Real; 0 for an empty Collection; \$nothing if any value is \$nothing.")
+                    parameter("lambda", "Lambda")
+                    executionTyped { self, args -> Collection_sumTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_sumTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
+                }
+                methodPrimitive("average", "Real", true) {
+                    description("The average (a Real) of the Integer or Real values the lambda '{ e -> number }' gives; \$nothing if there are none or any is \$nothing.")
+                    parameter("lambda", "Lambda")
+                    executionTyped { self, args -> Collection_averageTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_averageTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
+                }
+                methodPrimitive("min", "Any", true) {
+                    description("The smallest of the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives; \$nothing if there are none or any is \$nothing.")
+                    parameter("lambda", "Lambda")
+                    executionTyped { self, args -> Collection_minMaxTyped(methodName, self, args, false) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_minMaxTyped(methodName, self, args, false) { l, el -> l.invokeTypedSuspend(el) } }
+                }
+                methodPrimitive("max", "Any", true) {
+                    description("The largest of the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives; \$nothing if there are none or any is \$nothing.")
+                    parameter("lambda", "Lambda")
+                    executionTyped { self, args -> Collection_minMaxTyped(methodName, self, args, true) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_minMaxTyped(methodName, self, args, true) { l, el -> l.invokeTypedSuspend(el) } }
+                }
+                methodPrimitive("sortedBy", "List") {
+                    description("A List of the elements sorted (stable) by the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives, smallest first; elements with value \$nothing first.")
+                    returnTypeArgument("E")
+                    parameter("lambda", "Lambda")
+                    executionTyped { self, args -> Collection_sortedByTyped(methodName, self, args, false) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_sortedByTyped(methodName, self, args, false) { l, el -> l.invokeTypedSuspend(el) } }
+                }
+                methodPrimitive("sortedByDescending", "List") {
+                    description("A List of the elements sorted (stable) by the values (Integer, Real, String or Timestamp) the lambda '{ e -> value }' gives, largest first; elements with value \$nothing last.")
+                    returnTypeArgument("E")
+                    parameter("lambda", "Lambda")
+                    executionTyped { self, args -> Collection_sortedByTyped(methodName, self, args, true) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> Collection_sortedByTyped(methodName, self, args, true) { l, el -> l.invokeTypedSuspend(el) } }
+                }
             }
             collection(Set_typeName.value, listOf("E"), kotlin.collections.Set::class) {
                 supertype("Collection") { ref("E") }
@@ -413,8 +482,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 propertyPrimitive<Collection<*>, Any?>("first", "E", false, "First element in the OrderedSet.", accessor = { self -> self.firstOrNull() })
                 propertyPrimitive<Collection<*>, Any?>("last", "E", false, "Last element in the OrderedSet.", accessor = { self -> self.lastOrNull() })
             }
+            // unordered and non-unique (an OCL Bag); also the value made when an abstract Collection is asked for
+            collection(Bag_typeName.value, listOf("E"), net.akehurst.kotlinx.collections.Bag::class) {
+                supertype("Collection") { ref("E") }
+            }
             collection(Map_typeName.value, listOf("K", "V"), kotlin.collections.Map::class) {
-                supertype("Collection") { ref("Pair") }
+                supertype("Collection") { ref("Pair") { ref("K"); ref("V") } }
 
                 propertyPrimitive<Map<*, *>, Any?>("keys", "Set", false, "Keys in the Map.", accessor = { self -> (self as Map<*, *>).keys }) { typeArgument("K") }
                 propertyPrimitive<Map<*, *>, Any?>("values", "Collection", false, "Values in the Map.", accessor = { self -> (self as Map<*, *>).values }) { typeArgument("V") }
@@ -534,6 +607,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     val List by lazy { super.findOwnedCollectionTypeNamedOrNull(List_typeName)!! }
     val ListSeparated by lazy { super.findOwnedCollectionTypeNamedOrNull(ListSeparated_typeName)!! }
     val OrderedSet by lazy { super.findOwnedCollectionTypeNamedOrNull(OrderedSet_typeName)!! }
+    val Bag by lazy { super.findOwnedCollectionTypeNamedOrNull(Bag_typeName)!! }
     val Map by lazy { super.findOwnedCollectionTypeNamedOrNull(Map_typeName)!! }
 
     /** reflection: the type of a value, given by '.\$type' */
@@ -613,7 +687,11 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private fun typedList(owner: TypedObject, elementType: TypeInstance, elements: List<TypedObject>): TypedObject =
         owner.accessor.createCollection(StdLibDefault.List.type(listOf(elementType.asTypeArgument)), elements)
 
-    private fun elementTypeOf(collection: TypedObject): TypeInstance = collection.type.typeArguments.getOrNull(0)?.type ?: AnyType
+    /** the element type of a collection; of a Map, a Pair of its key and value types (a Map is a Collection of Pairs) */
+    private fun elementTypeOf(collection: TypedObject): TypeInstance = when (collection.type.resolvedDefinitionOrNull) {
+        Map -> Pair.type(collection.type.typeArguments.take(2).ifEmpty { listOf(AnyType.asTypeArgument, AnyType.asTypeArgument) })
+        else -> collection.type.typeArguments.getOrNull(0)?.type ?: AnyType
+    }
 
     private inline fun Collection_mapTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
         val lambda = typedLambdaArgument(methodName, args)
@@ -660,6 +738,117 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         return acc
     }
 
+    // --- aggregates ---
+
+    private inline fun Collection_groupByTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        val lambda = typedLambdaArgument(methodName, args)
+        val elType = elementTypeOf(self)
+        // TypedObjects are equal when their values are, so the keys group by value; LinkedHashMap keeps the first-seen order
+        val groups = LinkedHashMap<TypedObject, MutableList<TypedObject>>()
+        typedElements(self).forEach { el -> groups.getOrPut(invoke(lambda, el)) { mutableListOf() }.add(el) }
+        val keyType = groups.keys.map { it.type }.toSet().singleOrNull() ?: AnyType
+        val listType = StdLibDefault.List.type(listOf(elType.asTypeArgument))
+        val map = LinkedHashMap<TypedObject, TypedObject>()
+        groups.forEach { (k, v) -> map[k] = typedList(self, elType, v) }
+        return self.accessor.typedAs(map, StdLibDefault.Map.type(listOf(keyType.asTypeArgument, listType.asTypeArgument)))
+    }
+
+    private inline fun Collection_countTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        check(args.size <= 1) { "Method '${methodName}' takes 0 or 1 lambda argument got ${args.size} arguments." }
+        val count = when {
+            args.isEmpty() -> typedElements(self).size
+            else -> {
+                val lambda = typedLambdaArgument(methodName, args)
+                typedElements(self).count { true == invoke(lambda, it).self }
+            }
+        }
+        return self.accessor.toTypedObject(count.toLong(), StdLibDefault.Integer)
+    }
+
+    /**
+     * the values the lambda gives for the elements; null if any is \$nothing (AG2 (b), David 2026-12-09: as the operators,
+     * an absent value makes the aggregate absent; filter first to leave such elements out)
+     */
+    private inline fun aggregateValuesOrNull(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): List<Any>? {
+        val lambda = typedLambdaArgument(methodName, args)
+        val values = mutableListOf<Any>()
+        for (el in typedElements(self)) {
+            val v = invoke(lambda, el)
+            if (v.isNothing) return null
+            values.add(v.self)
+        }
+        return values
+    }
+
+    private fun numberValue(methodName: String, v: Any): Number = when (v) {
+        is Long, is Double -> v as Number
+        is Int -> v.toLong()
+        is Float -> v.toDouble()
+        else -> error("Method '${methodName}': the lambda must give an Integer or a Real, got '${v::class.simpleName}'.")
+    }
+
+    private inline fun Collection_sumTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        val values = aggregateValuesOrNull(methodName, self, args, invoke)?.map { numberValue(methodName, it) } ?: return self.accessor.nothing()
+        val sum: Any = when {
+            values.all { it is Long } -> values.sumOf { it as Long }
+            else -> values.sumOf { it.toDouble() }
+        }
+        return self.accessor.toTypedObject(sum, AnyType)
+    }
+
+    private inline fun Collection_averageTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        val values = aggregateValuesOrNull(methodName, self, args, invoke)?.map { numberValue(methodName, it) } ?: return self.accessor.nothing()
+        return when {
+            values.isEmpty() -> self.accessor.nothing()
+            else -> self.accessor.toTypedObject(values.sumOf { it.toDouble() } / values.size, StdLibDefault.Real)
+        }
+    }
+
+    /** compares two values given by an aggregate's lambda: Integers and Reals as numbers, Strings, Timestamps */
+    private fun compareAggregateValues(methodName: String, a: Any, b: Any): Int = when {
+        a is Long && b is Long -> a.compareTo(b)
+        (a is Long || a is Double) && (b is Long || b is Double) -> (a as Number).toDouble().compareTo((b as Number).toDouble())
+        a is String && b is String -> a.compareTo(b)
+        a is Instant && b is Instant -> a.compareTo(b)
+        else -> error("Method '${methodName}': values '${a::class.simpleName}' and '${b::class.simpleName}' cannot be compared; the lambda must give Integer/Real, String or Timestamp values.")
+    }
+
+    private inline fun Collection_minMaxTyped(methodName: String, self: TypedObject, args: List<TypedObject>, max: Boolean, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        val lambda = typedLambdaArgument(methodName, args)
+        var result: TypedObject? = null
+        for (el in typedElements(self)) {
+            val v = invoke(lambda, el)
+            if (v.isNothing) return v // AG2 (b): an absent value makes the result absent
+            val r = result
+            result = when {
+                null == r -> v
+                else -> {
+                    val c = compareAggregateValues(methodName, v.self, r.self)
+                    if ((max && c > 0) || (max.not() && c < 0)) v else r
+                }
+            }
+        }
+        return result ?: self.accessor.nothing()
+    }
+
+    private inline fun Collection_sortedByTyped(methodName: String, self: TypedObject, args: List<TypedObject>, descending: Boolean, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        val lambda = typedLambdaArgument(methodName, args)
+        val keyed = typedElements(self).map { el -> Pair(el, invoke(lambda, el).let { if (it.isNothing) null else it.self }) }
+        // as Kotlin sortedBy/sortedByDescending: stable, absent values (null) are smallest
+        val cmp = Comparator<Pair<TypedObject, Any?>> { x, y ->
+            val a = x.second
+            val b = y.second
+            when {
+                null == a && null == b -> 0
+                null == a -> -1
+                null == b -> 1
+                else -> compareAggregateValues(methodName, a, b)
+            }
+        }
+        val sorted = keyed.sortedWith(if (descending) cmp.reversed() else cmp).map { it.first }
+        return typedList(self, elementTypeOf(self), sorted)
+    }
+
     private fun Collection_otherArgument(methodName: String, args: List<*>): Collection<*> {
         check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
         check(args[0] is Collection<*>) { "Method '${methodName}' takes a '${Collection.qualifiedName.value}' as its argument, received '${args[0]?.let { it::class.simpleName }}'." }
@@ -679,7 +868,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private fun Collection_union(methodName: String, self: Any, args: List<*>): Collection<*> =
         (self as Collection<*>).union(Collection_otherArgument(methodName, args))
 
-    /** 'toList', 'toSet', 'toOrderedSet': no arguments, the elements of 'self' converted by [convert] */
+    /** 'toList', 'toSet', 'toOrderedSet', 'toBag': no arguments, the elements of 'self' converted by [convert] */
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {
         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
         return convert(self as Collection<*>)

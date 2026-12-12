@@ -99,7 +99,14 @@ internal class CompositionValidator(private val state: CompositionEditorState) {
 
         // ends that are not DataTypes are constructor arguments of the target type (agl-datastore-api README C6)
         val targetDataType = targetTypes?.let { find(it, c.targetType) } as? DataType
-        val ctor = targetDataType?.constructors?.firstOrNull()
+        // as the composition does: the constructor whose parameters are the constructor ends; else (to say which ends are wrong)
+        // the first one that has most of them
+        val ctorEndNames = c.ends
+            .filter { it != selfEnd && it.name.isNotBlank() && (sourceTypes?.let { st -> find(st, it.typeName) } ?: targetTypes?.let { tt -> find(tt, it.typeName) }) !is DataType }
+            .map { it.name }.toSet()
+        val ctors = targetDataType?.constructors ?: emptyList()
+        val ctor = ctors.firstOrNull { k -> k.parameters.map { it.name.value }.toSet() == ctorEndNames }
+            ?: ctors.maxByOrNull { k -> k.parameters.count { it.name.value in ctorEndNames } }
         if (null != targetDataType && null != ctor) {
             val paramNames = ctor.parameters.map { it.name.value }.toSet()
             c.ends.filter { it != selfEnd && it.name.isNotBlank() && it.name !in paramNames }.forEach { e ->

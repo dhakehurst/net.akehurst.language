@@ -257,6 +257,11 @@ class KompositeWalker<P : Any?, A : Any?>(
 
     protected fun walkValueWithType(owningProperty: PropertyDeclarationResolved?, path: List<String>, info: WalkInfo<P, A>, data: Any, targetType: TypeInstance): WalkInfo<P, A> {
         val rdt = runtimeTypeFor(data, targetType)
+        val declared = targetType.resolvedDefinitionOrNull
+        if (null != declared && declared !is CollectionType && targetType != StdLibDefault.AnyType && conformsToDeclared(rdt, declared).not()) {
+            // the data must fit its declared type, as null data must fit a nullable type (David 9 Dec 2026)
+            throw KompositeException("data of type '${rdt.qualifiedName.value}' does not conform to the declared type '${declared.qualifiedName.value}'")
+        }
         return when {
             targetType == StdLibDefault.AnyType -> walkValue(owningProperty, path, info, data, null) // figure out type from data
             else -> when (rdt) {
@@ -494,6 +499,16 @@ class KompositeWalker<P : Any?, A : Any?>(
     protected fun walkNull(path: List<String>, info: WalkInfo<P, A>, type: TypeInstance): WalkInfo<P, A> {
         return this.nullValue(path, info, type)
     }
+
+    /**
+     * the runtime type conforms to the declared type, or it is a kotlin type (e.g. kotlin.String) whose agl std counterpart
+     * (DatatypeRegistry.KOTLIN_TO_AGL, e.g. std.String) conforms to it (David, option A, 11 Dec 2026)
+     */
+    protected fun conformsToDeclared(runtimeType: TypeDefinition, declared: TypeDefinition): Boolean =
+        runtimeType.conformsTo(declared)
+                || (DatatypeRegistry.KOTLIN_TO_AGL[runtimeType.qualifiedName.value]
+            ?.let { registry.findAglTypeOrNull(QualifiedName(it)) }
+            ?.conformsTo(declared) ?: false)
 
     protected fun runtimeTypeFor(data: Any, targetType: TypeInstance): TypeDefinition {
         val dt = targetType.resolvedDefinitionOrNull

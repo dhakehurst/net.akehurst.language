@@ -54,7 +54,8 @@ The namespace and name are those of the grammar (`example` and `Shapes`). Each r
 | `r: tuple { p := expr ... }` | create a tuple |
 | `r: expr as Type` | the value of `expr`, with type `Type` |
 | `r: Type` | keep the default rule, give the type of `r` the new name `Type` (needs `#override-default-transform`), see below |
-| `r: { Type -> p := expr ... }` | modify the object of the first item (`child[0]`) by setting its properties, the result is that object, `Type` is the type of `r` |
+| `r: { Type -> p := expr ... }` | modify the object of the first item (`child[0]`) by setting its properties, the result is that object, `Type` is the type of `r` (`{ u: Type -> ... }` names the object `u`) |
+| `r: ... modify (target) { u: T -> p := expr ... }` | after the result of `r` is made, set properties of the objects `target` gives, see [Modify clauses](#modify-clauses) |
 
 ### Change only the type
 
@@ -83,6 +84,29 @@ For the grammar rules `coloured = shape colour ;  shape = circle | square ;`,
 `circle c red` gives a `:Circle { id = 'c'  colour = 'red' }`.
 `Shape` (the type of `coloured`) and its property `colour` must exist, or be created with `#create-missing-types`.
 
+### Modify clauses
+
+A rule can be followed by `modify (target) { u: T -> p := e ... }` clauses. They let a rule set properties of objects that
+nested rules made, e.g. an owner deciding a property of its members, which the members' own rules cannot know
+(objects are made bottom-up, so a rule cannot see its owner).
+
+```agl
+part: Part() { name := child[1]  member := child[3] }
+    modify ($result.member) { p: Port -> isComposite := when { p.isComposite == $nothing -> false else -> p.isComposite } }
+attr: Attr() { name := child[1]  member := child[3] }
+    modify ($result.member) { Element -> isComposite := false }
+```
+
+* After the rule's result is made, each clause runs, in the order written. `$result` is the rule's result; `self`,
+  `child[i]` etc. are still the rule's parse node.
+* `target` gives one object or a collection. Each object that is a `T` gets the properties set; other objects and `$nothing` are skipped.
+* Each `e` is evaluated as `target` is; `u` (optional) names the object being set.
+* The rule's result is unchanged. Nested rules are evaluated first, so an outer rule's clauses run after an inner rule's, and the outer value wins.
+* Expressions still never modify anything (EP42): only the statements of a modify rule or a clause set properties.
+
+Checked statically (ERRORs): `T` must be found; the elements of `target` must be able to be a `T`; each `p` must be a property of `T`, not derived;
+each `e` must conform to the type of `p`.
+
 The expressions are written in the [expressions](expressions.md) language. In a rule, these names refer to the parse node:
 
 | Name | Meaning |
@@ -91,6 +115,46 @@ The expressions are written in the [expressions](expressions.md) language. In a 
 | `children` | the values of all items, e.g. of a list |
 | `$matchedText` | the text the rule matched |
 | `$alternative` | which alternative of a choice matched |
+
+### Static types of the values (EP45)
+
+`child[i]` and `children` are typed from the items of the grammar rule: a literal, pattern or leaf is a `String`, a non-terminal has the type of the transformation rule for it.
+In `r = x?` `child[0]` is nullable; in `r = x*` `children` is a `List` of the type of `x`.
+In `r = [x / sep]*` `children` is a `ListSeparated` of `x` and `sep` (`children.items` are the values of `x`).
+Inside a concatenation, an optional item, a list, a group or a choice is the parse node of that item, with its own `child`, `children` and `$alternative`,
+typed the same way from its own items (EP51): e.g. in `r = 'a' ( b c )? d`, `child[1].child[0]` is the optional group (or `$nothing`) and `child[1].child[0].child[1]` has the type of `c`.
+`child[i]` of a choice is the common supertype of item i of its alternatives.
+
+#### Alternatives of a choice (EP52)
+
+`when (X.$alternative) { k -> e ... else -> e }` (`when ($alternative)` for the choice of the rule itself) types `X.child[i]` inside `e` from alternative `k` of the choice `X`
+(counting from 0); a `k` that is not an alternative of `X` is an ERROR. For example, with `r = 'r' ( named | unnamed ) ;`
+
+```
+r: R() {
+    name := when (child[1].$alternative) {
+        0 -> child[1].child[0].name     // child[1].child[0] is the value of 'named' here
+        else -> $nothing
+    }
+}
+```
+
+A condition in `when { child[1].$alternative == 0 -> ... }` does not narrow; use the subject form.
+
+In `T() { p := e }` and in a modify rule, the type of `e` must conform to the type of property `p`, e.g. use `children.toOrderedSet()` for an `OrderedSet` property, `child[1].toEnum<Kind>()` for an enum property, or `as`.
+A value that does not conform is reported as an ERROR.
+
+### Type names (EP49)
+
+A type name in a rule (`T()`, `as T`, `is T`, `{ T -> ... }`, a type argument such as `List<T>` or `toEnum<T>()`) is found the same way when the rules are checked and when they are evaluated.
+A qualified name (`a.b.T`) names the type directly. A simple name is looked up, in order:
+
+1. in the types of the grammar (the types of its rules, e.g. the default type of a rule that has no transformation rule of its own),
+2. in the types of the grammars it extends or embeds,
+3. in the namespaces of `import-types`, in the order written,
+4. in `std`.
+
+A name that is not found is an ERROR.
 
 ## Options
 
