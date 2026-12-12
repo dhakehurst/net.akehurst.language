@@ -280,6 +280,7 @@ namespace net.akehurst.language.reference.api
     cmp val str identifiedByAlternatives:List<Expression>
     cmp val str visibility:Expression?
     cmp val str aliasFor:NavigationExpression?
+    cmp val str inScope:Expression?
   }
   interface ReferenceDefinition : Formatable {
     cmp val str inTypeName:PossiblyQualifiedName
@@ -349,8 +350,9 @@ namespace net.akehurst.language.reference.asm
     cmp var str globalPrefix: String?
   }
   data IdentifiableDefault : Identifiable {
-    constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List)
+    constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List, inScope: Expression)
     cmp val str aliasFor: NavigationExpression?
+    cmp val str inScope: Expression?
     cmp val str identifiedBy: Expression
     cmp val str identifiedByAlternatives: List<Expression>
     cmp val str typeName: PossiblyQualifiedName
