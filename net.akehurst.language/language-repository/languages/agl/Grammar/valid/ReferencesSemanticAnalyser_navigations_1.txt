@@ -1,0 +1,13 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = member* ;
+    member = block | use | imp | alias ;
+    block = vis? 'block' ID '{' member* '}' ;
+    vis = 'private' | 'public' ;
+    use = 'use' ID ;
+    imp = 'import' ID ;
+    alias = 'alias' ID 'for' target ;
+    target = ID ;
+    leaf ID = "[a-z]+" ;
+}

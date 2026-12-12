@@ -1,0 +1,28 @@
+namespace net.akehurst.language
+  asm-transform Base {
+    #override-default-transform
+    option: Option() {
+      name := child[1]
+      value := with(child[2]) with(child[0]) child[1]
+    }
+  }
+  asm-transform Grammar : Base {
+    #override-default-transform
+    grammarRule: RuleDefinition() {
+      isSkip := child[0].isSkip
+      isLeaf := child[0].isLeaf
+      name := child[1]
+      rhs := child[3]
+    }
+    ruleTypeLabels: RuleKind() {
+      isSkip := child[0] != $nothing
+      isLeaf := child[1] != $nothing
+    }
+    concatenation: Sequence
+    nonTerminal: Reference
+    terminal: Terminal() {
+      value := child[0]
+      isPattern := $alternative == 1
+    }
+    rangeMaxUnbounded: Unbounded
+  }

@@ -1,0 +1,2 @@
+namespace example.Shapes
+  data Radius { number: Integer }

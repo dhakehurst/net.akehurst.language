@@ -1,0 +1,5 @@
+namespace other
+styles X {
+    import-types example.Shapes
+    refers-to Circle { foreground: red; }
+}

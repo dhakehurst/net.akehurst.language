@@ -1,0 +1,2 @@
+namespace example.Exprs
+  data InState { kind: String }

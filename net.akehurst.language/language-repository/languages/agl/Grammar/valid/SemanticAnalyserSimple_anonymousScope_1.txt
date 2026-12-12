@@ -1,0 +1,9 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = member* ;
+    member = block | use ;
+    block = 'block' ID? '{' member* '}' ;
+    use = 'use' ID ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

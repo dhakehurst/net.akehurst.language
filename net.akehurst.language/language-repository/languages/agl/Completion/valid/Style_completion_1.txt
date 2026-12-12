@@ -1,0 +1,38 @@
+namespace net.akehurst.language
+  completion Style {
+    style -> replace [
+      CompletionItem() { label := 'style' text := '<STYLE_ID>: <STYLE_VALUE>;' }
+    ]
+    STYLE_ID -> replace [
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'foreground' },
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'background' },
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'font-style' },
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'font-weight' }
+    ]
+    // the values that fit the name of the declaration are given by AglStyleCompletionProvider
+    STYLE_VALUE -> hide
+    SPECIAL_IDENTIFIER -> add [
+      CompletionItem() { kind := 'LITERAL' label := 'SPECIAL_IDENTIFIER' text := '$keyword' },
+      CompletionItem() { kind := 'LITERAL' label := 'SPECIAL_IDENTIFIER' text := '$nostyle' }
+    ]
+    styleValue -> hide
+    STRING -> hide
+    // the choice 'rule' does not enclose a position, so its alternatives are used as context
+    in tagRule '{' -> replace [
+      CompletionItem() { kind := 'LITERAL' label := 'rule' text := '{' },
+      CompletionItem() { label := 'rule' text := '{
+  <STYLE_ID>: <STYLE_VALUE>;
+}' }
+    ]
+    in tagRule '}' -> decorate { label := 'rule' }
+    in metaRule '{' -> replace [
+      CompletionItem() { kind := 'LITERAL' label := 'rule' text := '{' },
+      CompletionItem() { label := 'rule' text := '{
+  <STYLE_ID>: <STYLE_VALUE>;
+}' }
+    ]
+    in metaRule '}' -> decorate { label := 'rule' }
+    in style ':' -> decorate { label := 'style' }
+    in style ';' -> decorate { label := 'style' }
+    in selectorAndComposition ',' -> decorate { label := 'selectorAndComposition' }
+  }

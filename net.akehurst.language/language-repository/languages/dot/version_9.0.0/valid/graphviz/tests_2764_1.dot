@@ -1,0 +1,13 @@
+digraph {
+	graph [concentrate=true]; // no abort if this is removed
+	node [shape=record];      // no abort if this is removed
+	subgraph cluster {
+		Ho0er 
+		Ho0er0tra0e0o0top  
+	}
+	Ho0er0tra0e0o0top:0 -> Ho0er0est:0;
+	Ho0er0tra0e0o0top -> Ho0er0est:0;
+	Ho0er0tra0e0o0top -> t;
+	t -> Ho0er0est:0;
+	Ho0er -> Ho0er0est:0;
+}

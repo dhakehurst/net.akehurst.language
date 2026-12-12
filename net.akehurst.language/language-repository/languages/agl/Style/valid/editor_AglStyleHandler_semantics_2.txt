@@ -1,0 +1,5 @@
+namespace test
+styles Test {
+    'part' { foreground: blue; }
+    $nostyle { foreground: black; font-style: italic; }
+}

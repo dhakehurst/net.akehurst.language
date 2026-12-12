@@ -1,0 +1,8 @@
+/* multi
+   line
+   comment
+*/
+namespace test
+format Test {
+    Type -> ''
+}

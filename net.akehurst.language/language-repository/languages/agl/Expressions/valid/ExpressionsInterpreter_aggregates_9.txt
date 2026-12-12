@@ -1,0 +1,1 @@
+items.groupBy({ e -> e.category }).map({ p -> p.first })

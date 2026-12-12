@@ -1,0 +1,6 @@
+#unit
+#override-default-types
+namespace test.Common
+  import std
+  import test.Unknown
+  data Reference { to: String }

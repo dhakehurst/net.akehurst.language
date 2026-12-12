@@ -1,0 +1,28 @@
+namespace net.akehurst.language
+
+  grammar Base {
+    skip leaf WHITESPACE = "\s+" ;
+    skip leaf MULTI_LINE_COMMENT = "/[*][^*]*[*]+([^*/][^*]*[*]+)*/" ;
+    skip leaf SINGLE_LINE_COMMENT = "//[^\n\r]*" ;
+
+    unit = option* namespace* ;
+    namespace = 'namespace' possiblyQualifiedName option* import* definition* ;
+    import = 'import' possiblyQualifiedName ;
+    definition = 'definition' IDENTIFIER ;
+    possiblyQualifiedName = [IDENTIFIER / '.']+ ;
+    // EP48: option names may contain '-' (e.g. #override-default-transform), identifiers may not
+    option = '#' OPTION_NAME (':' optionValue)? ;
+    optionValue = IDENTIFIER | literal ;
+    literal = BOOLEAN | INTEGER | REAL | STRING ;
+    leaf IDENTIFIER = "[a-zA-Z_][a-zA-Z_0-9]*" ;
+    leaf OPTION_NAME = "[a-zA-Z_][a-zA-Z_0-9-]*" ;
+    leaf BOOLEAN = "true|false" ;
+    leaf INTEGER = "[-]?[0-9]+" ;
+    leaf REAL = "[-]?[0-9]+[.][0-9]+" ;
+    leaf NATURAL = "[0-9]+" ;
+    leaf NATURAL_GT_ZERO = "[1-9][0-9]*" ;
+    leaf UNSIGNED_REAL = "[0-9]+[.][0-9]+" ;
+    leaf STRING = "'([^'\\]+|\\.)*'" ;
+  }
+
+

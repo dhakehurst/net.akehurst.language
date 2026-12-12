@@ -1,0 +1,17 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = def* ;
+    def = 'def' ID '{' feat* '}' ;
+    feat = 'feat' ID typing? value? ;
+    typing = ':' qualifiedName ;
+    value = '=' expr ;
+    expr = chain | base ;
+    chain = base '.' [qualifiedName / '.']+ ;
+    base = ref | new ;
+    ref = qualifiedName ;
+    new = 'new' ID '(' ')' ;
+    qualifiedName = name ;
+    name = [ID / '::']+ ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

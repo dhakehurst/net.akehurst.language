@@ -1,0 +1,13 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = element* ;
+    element = package | def | use ;
+    package = 'package' identification '{' element* '}' ;
+    def = 'def' identification ;
+    use = 'use' ID ':' qname ;
+    identification = shortName? ID? ;
+    shortName = '<' ID '>' ;
+    qname = [ID / '::']+ ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

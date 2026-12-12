@@ -1,0 +1,14 @@
+namespace test
+grammar Test {
+    S = ABC DEF ;
+    ABC = A '.' BC? ;
+    DEF = DE F '.' ;
+    BC = B '.' C '.' ;
+    DE = D '.' | E '.' ;
+    A = 'a' ;
+    B = 'b' ; 
+    C = 'c' ;
+    D = "[dxyz]" ;
+    E = 'e' ;
+    F = 'f' ;
+}

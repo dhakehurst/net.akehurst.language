@@ -1,0 +1,19 @@
+namespace test
+grammar Test {
+
+    skip leaf WS = "\s+" ;
+
+    content = object ;
+    object = '{'
+      property+
+    '}' ;
+
+    property = NAME ':' value ;
+    value = object | STRING | list ;
+    list = '[' value* ']' ;
+    //item = object | STRING ;
+
+    // other chars NOT : or whitespace
+    leaf NAME = "([^: \t\n\x0B\f\r]|\\.)+" ;
+    leaf STRING = "'([^']|\\.)*'" ;
+}

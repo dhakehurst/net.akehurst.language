@@ -1,0 +1,10 @@
+#unit
+#version: 2
+namespace a.b
+  #strict: true
+  import c.d
+  import e
+  definition X
+  definition Y
+namespace f
+  definition Z

@@ -1,0 +1,7 @@
+namespace test
+grammar Test {
+    typeReference =  builtInType | userDefinedType;
+    userDefinedType = NAME ;
+    builtInType = 'int' | 'boolean' | 'real' ;
+    leaf NAME = "[a-zA-Z][a-zA-Z0-9]*" ;
+}

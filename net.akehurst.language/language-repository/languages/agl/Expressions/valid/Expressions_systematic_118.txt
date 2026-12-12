@@ -1,0 +1,1 @@
+aList.map({ v := 1 v })

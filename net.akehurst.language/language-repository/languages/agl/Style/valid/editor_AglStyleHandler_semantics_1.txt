@@ -1,0 +1,6 @@
+namespace test
+styles Test {
+    'part' { foreground: blue; }
+    "[0-9]+" { foreground: green; }
+    NAME, NUMBER { foreground: red; }
+}

@@ -1,0 +1,17 @@
+namespace test
+
+grammar Test {
+    skip WS = "\s+" ;
+
+    unit = declaration* ;
+    declaration = datatype | primitive ;
+    primitive = 'primitive' ID ;
+    datatype = 'datatype' ID '{' property* '}' ;
+    property = ID ':' typeReference ;
+    typeReference = type typeArguments? ;
+    typeArguments = '<' [typeReference / ',']+ '>' ;
+
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+    leaf type = ID;
+
+}

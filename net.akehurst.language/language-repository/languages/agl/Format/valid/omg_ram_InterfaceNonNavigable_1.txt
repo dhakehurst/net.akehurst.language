@@ -1,0 +1,113 @@
+/**
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+namespace net.akehurst.omg.mof.gen.template
+
+import net.akehurst.omg.mof.gen.simple
+
+format UmlPropertySyntax {
+    MofProperty -> {
+        agg := isComposite ? 'composite ' : 'reference '
+        cons := when {
+            (false == isUnique) and (false == isOrdered) -> ''
+            (true == isUnique) and (false == isOrdered) -> 'unique '
+            (false == isUnique) and (true == isOrdered) -> 'ordered '
+            (true == isUnique) and (true == isOrdered) -> 'ordered unique '
+            else -> '{ERROR}'
+        }
+        redef := isRedefining? ', redefines ' + redefinedProperty.map({it -> it.parentType.name +'.'+ it.name}).join : ''
+        subs := isSubsetting ? ', subsets ' + subsettedProperty.map({it -> it.parentType.name +'.'+ it.name}).join : ''
+        opp := $nothing == opposite ? '' : 'opposite '+ opposite.parentType.name+'.' + opposite.name
+        "${parentType.name}.$name: ${type.name} [$lowerBound..${when{ (-1==upperBound) -> '*' else -> upperBound}}] {$agg$cons$redef$subs} $opp"
+    }
+}
+
+format PropertyAccessors {
+    // Always use 'val' for properties so that subclasses can override with a subtype
+    MofProperty -> {
+        ovr := isOverride ? 'override ': ''
+        mutatableAccessor := when {
+            // derived (incl. derived union): computed, so no stored holder; a single value has a read-only Derived holder
+            isComputed -> isSingle ? "${ovr}val ${validName}Derived: Derived<${validTypeName}>" : ''
+            isSingle -> when {
+              isComposite -> "${ovr}val ${validName}Value: Value<${validTypeNameNotNullable}?>"
+              isReference -> "${ovr}val ${validName}Reference: Reference<Any,$validTypeNameNotNullable>"
+              else -> ''
+            }
+            isCollection -> when {
+              isReference -> "${ovr}val ${validName}Reference: $colTypeName<Reference<Any,${type.validName}>>"
+              else -> ''
+            }
+            else -> 'ERROR'
+        }
+        "
+          /**
+           * xmi:id=\"$xmiId\"
+           * $comment
+           * ${$self via UmlPropertySyntax}
+           */
+          ${ovr}val ${validName}: $validTypeName
+          ${mutatableAccessor}
+        "
+    }
+}
+
+format PackageImport {
+    MofPackage -> "import ${TARGET_PACKAGE}.api.${qualifiedName}.*"
+}
+
+format InterfaceNonNavigablePackage {
+    #output: 'MofPackage -> "ram/$qualifiedPath/${name}_TypesNonNavigable.kt"'
+
+    MofModel -> "
+        ${packageList.filter({it -> false == it.isEmpty})}
+    "
+    MofPackage -> when {
+        EXCLUDE_PACKAGE.contains(qualifiedName) -> ''
+        else -> "
+            $COPYRIGHT
+
+            // *** Generated code do NOT manually edit. ***
+            package ${TARGET_PACKAGE}.api.${qualifiedName}
+
+            import net.akehurst.kotlinx.collections.Bag
+            import net.akehurst.kotlinx.collections.OrderedSet
+            import net.akehurst.kotlinx.utils.Derived
+            import net.akehurst.kotlinx.utils.HierarchicalFactory
+            import net.akehurst.kotlinx.utils.Reference
+            import net.akehurst.kotlinx.utils.Value
+            $[allImport sep $EOL via PackageImport]
+
+            $[classes.filter({it -> false==it.isPrimitive}) sep $EOL]
+        "
+    }
+    MofClass -> {
+        supTypes := when {
+          superTypes.isEmpty -> ''
+          else -> ", $[superTypes.map({it -> "${it.validName}_NN"}) sep ',']"
+        }
+        "
+          /**
+           * xmi:id=\"$xmiId\"
+           * an interface containing the non-navigable association ends (properties)
+           * required so that opposite ends of associations can be set
+           */
+          internal interface ${validName}_NN: ${validName}$supTypes {
+             $[associationOwnedAttribute sep $EOL via PropertyAccessors]
+          }
+        "
+    }
+}

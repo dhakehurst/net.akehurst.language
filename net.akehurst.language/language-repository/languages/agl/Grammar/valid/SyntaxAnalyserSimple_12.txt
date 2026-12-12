@@ -1,0 +1,8 @@
+namespace test
+grammar Test {
+    skip WS = "\s+" ;
+    S = ID (NAME | NUMBER)* ;
+    leaf ID = "[a-z]" ;
+    leaf NUMBER = "[0-9]+" ;
+    leaf NAME = "[a-zA-Z][a-zA-Z0-9]+" ;
+}

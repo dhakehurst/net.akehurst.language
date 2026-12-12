@@ -1,0 +1,7 @@
+namespace test.Test
+    identify Requirement by id
+    references {
+        in Link {
+            property target refers-to Requirement
+        }
+    }

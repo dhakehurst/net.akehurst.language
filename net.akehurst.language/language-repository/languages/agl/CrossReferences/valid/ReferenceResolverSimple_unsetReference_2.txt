@@ -1,0 +1,5 @@
+namespace test.Test
+  identify Def by name
+  references {
+    in Def { property general refers-to Def }
+  }

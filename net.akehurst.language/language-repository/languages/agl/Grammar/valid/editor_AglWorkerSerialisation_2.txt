@@ -1,0 +1,9 @@
+namespace test
+grammar Test {
+    S = as | bs | cs ;
+    as = a* ;
+    bs = [b/',']+ ;
+    cs = 'c' | cs 'c' ;
+    leaf a = 'a' 'a' ;
+    leaf b = 'b' 'b' ;
+}

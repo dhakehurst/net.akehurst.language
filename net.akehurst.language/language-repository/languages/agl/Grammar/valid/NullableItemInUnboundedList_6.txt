@@ -1,0 +1,6 @@
+namespace t
+grammar T {
+    S = [A / C]+ ;
+    A = 'a'? ;
+    C = ','? ;
+}

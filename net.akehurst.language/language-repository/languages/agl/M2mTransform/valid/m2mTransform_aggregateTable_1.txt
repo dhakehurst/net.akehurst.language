@@ -1,0 +1,9 @@
+namespace test
+transform T(src:Source, tbl:Tables) {
+    top mapping S2T {
+        domain src s:Shop {}
+        domain tbl t:Table := Table(row := s.items.groupBy({ e -> e.category }).map({ p ->
+            Row(cell := List(p.first, p.second.size, p.second.sum({ e -> e.amount }), p.second.sum({ e -> e.price }), p.second.max({ e -> e.amount }))) {}
+        })) {}
+    }
+}

@@ -1,0 +1,21 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = element* ;
+    element = package | def | use | alias | allImport | oneImport | deepImport ;
+    package = visibility? 'package' ID '{' element* '}' ;
+    def = visibility? 'def' ID specialization? body? ;
+    specialization = ':>' qname ;
+    body = '{' element* '}' ;
+    use = visibility? 'use' ID typing? redefines? ;
+    typing = ':' global? qname ;
+    redefines = ':>>' qname ;
+    alias = 'alias' ID 'for' qname ;
+    allImport = visibility? 'import' 'all' qname ;
+    oneImport = visibility? 'import' qname ;
+    deepImport = visibility? 'import' 'deep' qname ;
+    qname = [ID / '::']+ ;
+    leaf global = '$::' ;
+    leaf visibility = 'private' | 'protected' | 'public' ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

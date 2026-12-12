@@ -1,0 +1,5 @@
+namespace test.Refs
+    identify Def by id
+    references {
+        in Use { property reff refers-to Def }
+    }

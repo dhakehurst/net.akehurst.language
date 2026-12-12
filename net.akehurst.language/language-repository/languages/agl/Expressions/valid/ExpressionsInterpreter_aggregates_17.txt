@@ -1,0 +1,1 @@
+empty.count({ e -> e.flag })

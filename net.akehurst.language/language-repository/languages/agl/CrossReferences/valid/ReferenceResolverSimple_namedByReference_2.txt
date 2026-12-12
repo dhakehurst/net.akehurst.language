@@ -1,0 +1,10 @@
+namespace test.Test
+    identify Def by id
+    identify Perform by id
+    identify Use by id
+    scope Def { }
+    references {
+        in Perform { property id refers-to Def|Perform }
+        in Ref { property id refers-to Def|Perform }
+        in Use { property id2 refers-to Def|Perform }
+    }

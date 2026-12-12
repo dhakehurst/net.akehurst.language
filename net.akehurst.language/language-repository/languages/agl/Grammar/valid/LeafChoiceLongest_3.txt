@@ -1,0 +1,5 @@
+namespace t
+grammar T {
+    S = X ;
+    leaf X = "[a-z]" | 'a1' | "[a-z][0-9][0-9]" ;
+}

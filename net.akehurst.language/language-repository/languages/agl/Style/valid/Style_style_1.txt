@@ -1,0 +1,18 @@
+namespace net.akehurst.language
+  styles Style : Base {
+    SPECIAL_IDENTIFIER {
+      foreground: orange;
+      font-weight: bold;
+    }
+    LITERAL {
+      foreground: blue;
+      font-weight: bold;
+    }
+    PATTERN {
+      foreground: darkblue;
+      font-weight: bold;
+    }
+    STYLE_ID {
+      foreground: purple;
+    }
+  }

@@ -1,0 +1,6 @@
+#unit
+#override-default-transform
+namespace example
+asm-transform Shapes {
+    nosuchrule: Circle() { id := child[1] }
+}

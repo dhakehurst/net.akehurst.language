@@ -1,0 +1,7 @@
+namespace net.akehurst.language
+          styles AsmTransform {
+            $$ "'(\\\\|\\'|[^'\\])+'" {
+              foreground: darkgreen;
+              font-weight: bold;
+            }
+          }

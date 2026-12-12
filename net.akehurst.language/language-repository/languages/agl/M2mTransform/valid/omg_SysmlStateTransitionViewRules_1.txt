@@ -1,0 +1,84 @@
+namespace net.akehurst.omg.sysml.diagrams
+transform SysmlToStateTransitionView(sysml: SysML, dgm: Diagram) {
+    import-types KerML.Root.Elements
+    import-types KerML.Root.Namespaces
+    import-types KerML.Core.Types
+    import-types KerML.Core.Features
+    import-types KerML.Kernel.Connectors
+    import-types SysML.Systems.DefinitionAndUsage
+    import-types SysML.Systems.Actions
+    import-types SysML.Systems.States
+    import-types SysML.Systems.Connections
+    import-types net.akehurst.omg.diagram
+
+    top relation SubjectToDiagram {
+        pivot n: String
+        domain sysml s: Type { name == n }
+        domain dgm d: Diagram { name == n  kind == 'StateTransitionView'  node == d_nodes  edge == d_edges }
+        where {
+            relate all StateToNode {
+                sysml := List(s)
+                dgm := d_nodes
+            }
+            // the transitions and successions owned by the subject and by the states inside it, at any depth
+            relate all TransitionToEdge {
+                sysml := List(s)
+                    .transitiveClosure({it -> it.ownedFeature.filter({it -> it is StateUsage})})
+                    .map({it -> it.ownedFeature.filter({it -> (it is TransitionUsage) or (it is SuccessionAsUsage)})})
+                    .flatten
+                dgm := d_edges
+            }
+        }
+    }
+
+    relation StateToNode {
+        pivot en: String
+        domain sysml e: Type { diagramId == en }
+        domain dgm n: Node {
+            id == en
+            label == (when {
+                e.subactionKind == 'entry' -> ''
+                else -> e.name
+            })
+            keyword == (when {
+                e.subactionKind == 'entry' -> List()
+                e is Definition -> List(e.keywordText)
+                else -> List()
+            })
+            shape == (when {
+                e.subactionKind == 'entry' -> 'Initial'
+                e is Definition -> 'Definition'
+                else -> 'Usage'
+            })
+            child == n_children
+        }
+        where {
+            relate all StateToNode {
+                sysml := e.ownedFeature.filter({it -> (it is StateUsage) or (it.subactionKind == 'entry')})
+                dgm := n_children
+            }
+        }
+    }
+
+    relation TransitionToEdge {
+        domain sysml t: Feature { }
+        domain dgm e: Edge {
+            id == t.diagramId
+            shape == 'Transition'
+            sourceId == (when {
+                t is TransitionUsage -> t.source.diagramId
+                t is Connector -> t.sourceFeature.featureTarget.diagramId
+                else -> ''
+            })
+            targetId == (when {
+                t is TransitionUsage -> t.target.diagramId
+                t is Connector -> t.targetFeature.map({it -> it.featureTarget.diagramId}).first
+                else -> ''
+            })
+            label == (when {
+                t is TransitionUsage -> t.transitionText
+                else -> ''
+            })
+        }
+    }
+}

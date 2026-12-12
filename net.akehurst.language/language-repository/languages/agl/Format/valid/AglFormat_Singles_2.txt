@@ -1,0 +1,4 @@
+namespace test
+format F {
+    Type -> "" 
+}

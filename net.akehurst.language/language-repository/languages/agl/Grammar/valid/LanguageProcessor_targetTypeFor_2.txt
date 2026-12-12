@@ -1,0 +1,8 @@
+namespace test
+grammar Test {
+    #defaultGoalRule: decl
+    skip leaf WS = "\s+" ;
+    leaf ID = "[a-z]+" ;
+    unit = decl* ;
+    decl = 'decl' ID ;
+}

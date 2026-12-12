@@ -1,0 +1,7 @@
+namespace test.Test
+    identify Primitive by id | shortName.id
+    references {
+        in Use {
+          property id refers-to Primitive
+        }
+    }

@@ -1,0 +1,8 @@
+namespace test.Test
+    identify Def by id
+    references {
+        in Use {
+            property id refers-to Def when kind == 'd'
+            property id refers-to Def
+        }
+    }

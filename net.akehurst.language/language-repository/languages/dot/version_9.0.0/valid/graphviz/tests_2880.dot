@@ -1,0 +1,1 @@
+digraph { splines=ortho; b [label="Q2499617", shape=diamond]; a -> b; a -> c; }

@@ -1,0 +1,12 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = members ;
+    members = member* ;
+    member = part | attr | port ;
+    part = 'part' NAME '{' members '}' ;
+    attr = 'attribute' NAME '{' members '}' ;
+    port = REF? 'port' NAME ;
+    leaf REF = 'ref' ;
+    leaf NAME = "[a-z]+" ;
+}

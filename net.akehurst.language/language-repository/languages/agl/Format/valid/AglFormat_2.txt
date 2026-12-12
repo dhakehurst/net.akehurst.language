@@ -1,0 +1,5 @@
+namespace test
+fun f() = 1
+format Test {
+    Type -> ''
+}

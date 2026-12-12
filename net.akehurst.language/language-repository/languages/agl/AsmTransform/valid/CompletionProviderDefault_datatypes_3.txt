@@ -1,0 +1,6 @@
+#unit
+#override-default-transform
+namespace test
+asm-transform Test {
+    typeReference: TypeReference() { type := 'X' typeArguments := child[1] }
+}

@@ -1,0 +1,4 @@
+namespace test
+grammar Test {
+    abc = 'a' | 'b' | 'c' ;
+}

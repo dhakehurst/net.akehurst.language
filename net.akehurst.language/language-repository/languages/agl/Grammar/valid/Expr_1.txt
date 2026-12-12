@@ -1,0 +1,14 @@
+namespace test.d
+grammar Test {
+    skip WS = "\s+" ;
+    expr
+      = value
+      | var
+      ;
+
+    var = NAME;
+    value = INT ;
+
+    leaf INT = "[0-9]+";
+    leaf NAME = "[a-z]+";
+}

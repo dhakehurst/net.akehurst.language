@@ -1,0 +1,14 @@
+namespace net.akehurst.language
+  completion Expressions {
+    when -> replace [
+      CompletionItem() { label := 'when' text := 'when { <expression> -> <expression> else -> <expression> }' }
+    ]
+    with -> replace [
+      CompletionItem() { label := 'with' text := 'with(<expression>) <expression>' }
+    ]
+    lambda -> replace [
+      CompletionItem() { label := 'lambda' text := '{ it -> <expression> }' }
+    ]
+    cast -> decorate { description := 'cast the value to a type' }
+    typeTest -> decorate { description := 'test the type of the value' }
+  }

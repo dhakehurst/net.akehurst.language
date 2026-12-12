@@ -1,0 +1,7 @@
+#unit
+#create-missing-types
+namespace example
+asm-transform Shapes {
+    #override-default-transform
+    radius: Radius() { number := child[1] as String }
+}

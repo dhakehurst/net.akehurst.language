@@ -1,0 +1,8 @@
+namespace test
+styles Test {
+    ID {
+        foreground: red;
+        foreground: blue;
+    }
+    $$ "'[a-z]+'" { font-weight: bold; font-weight: normal; }
+}

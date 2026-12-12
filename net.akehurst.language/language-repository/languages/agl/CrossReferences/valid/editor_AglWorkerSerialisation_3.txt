@@ -1,0 +1,5 @@
+namespace ns
+    identify Elem2 by id
+    references {
+        in Elem2 { property ref refers-to Elem2 }
+    }

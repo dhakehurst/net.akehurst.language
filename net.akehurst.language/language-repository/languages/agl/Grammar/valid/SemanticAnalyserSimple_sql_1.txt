@@ -1,0 +1,60 @@
+namespace net.akehurst.language
+grammar SQL {
+    skip WS = "\s+" ;
+
+    statementList = terminatedStatement+ ;
+
+    terminatedStatement = statement ';' ;
+    statement
+        = select
+        | update
+        | delete
+        | insert
+        | tableDefinition
+        ;
+
+    select = SELECT columns FROM tableRef ;
+    update = UPDATE tableRef SET columnValueList ;
+    delete = DELETE FROM tableRef  ;
+    insert = INSERT INTO tableRef '(' columns ')' VALUES '(' values ')' ;
+
+    columns = [columnRefOrAny / ',']+ ;
+    columnValueList = [columnValue/ ',']+ ;
+    columnValue = columnRef '=' value ;
+
+    values = [value /',']+ ;
+    value
+        = INTEGER
+        | STRING
+        ;
+
+    tableDefinition = CREATE TABLE tableId '(' columnDefinitionList ')' ;
+    columnDefinitionList = [columnDefinition / ',']+ ;
+    columnDefinition = columnId datatypeRef datatypeSize? ;
+    datatypeSize = '(' INTEGER ')' ;
+
+    columnRefOrAny = columnAny | columnRef ;
+
+    tableRef = REF ;
+    columnRef = REF ;
+    columnAny = '*' ;
+
+    leaf tableId = ID ;
+    leaf columnId = ID ;
+    leaf REF = ID ;
+    leaf datatypeRef = ID ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+    leaf INTEGER = "[0-9]+" ;
+    leaf STRING = "'[^']*'";
+
+    leaf CREATE = "create|CREATE" ;
+    leaf TABLE  = "table|TABLE" ;
+    leaf SELECT = "select|SELECT" ;
+    leaf UPDATE = "update|UPDATE" ;
+    leaf DELETE = "delete|DELETE" ;
+    leaf INSERT = "insert|INSERT" ;
+    leaf INTO   = "into|INTO"   ;
+    leaf SET    = "set|SET"   ;
+    leaf FROM   = "from|FROM"   ;
+    leaf VALUES = "values|VALUES"   ;
+}

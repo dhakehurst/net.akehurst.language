@@ -1,0 +1,6 @@
+#unit
+#override-default-transform
+namespace example
+asm-transform Shapes {
+    circle: { Circle -> label := child[1] }
+}

@@ -1,0 +1,5 @@
+namespace test.Test
+    identify Def by id
+    references {
+        in Unit { forall member of-type Use when &id.reference.last != 'skip' { property id refers-to Def } }
+    }

@@ -1,0 +1,4 @@
+namespace test
+styles Test {
+    $$ "'[^a-zA-Z]+'" { foreground: gray; }
+}

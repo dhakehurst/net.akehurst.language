@@ -1,0 +1,212 @@
+/**
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+namespace net.akehurst.omg.mof.gen.template
+
+import net.akehurst.omg.mof.gen.simple
+
+format RootImport {
+    MofClass -> "
+        import ${TARGET_PACKAGE}.api.${qualifiedName}
+        import ${TARGET_PACKAGE}.api.${qualifiedName}_Builder
+    "
+}
+
+format RootBuilderFunction {
+   MofClass -> {
+     "
+       fun ${validName}(factory:${model.validName}_ModelFactory, id:Any, init:${validName}_Builder.()->Unit): ${validName} =
+         buildObject(factory, id, ::${validName}_Builder, init) {
+           val rootResolver = ${model.validName}_ModelResolver(\"${model.validName}Model\", factory)
+           rootResolver.${parentPackage.qualifiedName}.${validName}_resolve(it)
+         }
+     "
+   }
+}
+
+format BuilderClassAssignment {
+   MofProperty -> when {
+       isSingle -> when {
+         isComposite -> "_${validName}?.let{ self.${validName}Value.mutable.set(it) }"
+         isReference -> "_${validName}?.let{ self.${validName}Reference.mutable.set(it) }"
+         else -> 'ERROR'
+       }
+       else -> when {
+            (false == isUnique) and (false == isOrdered) -> "_${validName}?.let{ self.${validName}.mutable.addAll(it) }"
+            (true == isUnique) and (false == isOrdered) -> "_${validName}?.let{ self.${validName}.mutable.addAll(it.toSet()) }"
+            (false == isUnique) and (true == isOrdered) -> "_${validName}?.let{ self.${validName}.mutable.addAll(it.toList()) }"
+            (true == isUnique) and (true == isOrdered) -> "_${validName}?.let{ self.${validName}.mutable.addAll(it.toOrderedSet()) }"
+            else -> "ERROR"
+       }
+   }
+}
+
+format BuilderClass {
+   MofClass -> {
+     "
+        @${model.name}DslMarker
+        class ${validName}_Builder(
+           val factory: ${model.name}_ModelFactory,
+           val objectIdentity: Any
+        ) : Builder<${validName}> {
+
+            $[allStoredCompositeAttribute sep $EOL]
+
+            override fun build(): ${validName} = factory.${parentPackage.qualifiedName}.${validName}_construct(objectIdentity).also { self ->
+               $[allStoredCompositeAttribute sep $EOL via BuilderClassAssignment]
+            }
+        }
+     "
+   }
+    MofProperty -> when {
+        isSingle -> when {
+          (type.isPrimitive or type.isExternal) -> "
+            private var _${validName}: ${validTypeNameNotNullable}? = null
+            fun ${validName}(value: ${validTypeName}) {
+                _${validName} = value
+            }
+          "
+          type.isAbstract -> "
+            private var _${validName}: ${validTypeNameNotNullable}? = null
+            fun ${validName}(init:${type.validName}_ContentBuilder.()->Unit): ${type.validName} =
+                ${model.name}_ModelBuilder.buildContent(factory, ::${type.validName}_ContentBuilder, init) { _${validName} = it.first() }.first()
+          "
+          else -> "
+            private var _${validName}: ${validTypeNameNotNullable}? = null
+            fun ${validName}(id:String, init:${type.validName}_Builder.()->Unit): ${type.validName} =
+                ${model.name}_ModelBuilder.buildObject(factory,id,::${type.validName}_Builder, init) { _${validName} = it}
+          "
+        }
+        else -> when {
+          (type.isPrimitive or type.isExternal) -> "
+             private var _${validName}: Collection<${type.validName}>? = null
+             fun ${validName}(value: ${validTypeName}) {
+                 _${validName} = value
+             }
+          "
+          else -> "
+            private var _${validName}: Collection<${type.validName}>? = null
+            fun ${validName}(init:${type.validName}_ContentBuilder.()->Unit): Collection<${type.validName}> =
+                ${model.name}_ModelBuilder.buildContent(factory, ::${type.validName}_ContentBuilder, init) { _${validName} = it }
+          "
+        }
+    }
+}
+
+format ContentBuilderFunction {
+   MofClass -> {
+     "
+        fun ${validName}(identity_:Any, init:${validName}_Builder.()->Unit): ${validName} =
+          ${model.name}_ModelBuilder.buildObject(factory, identity_, ::${validName}_Builder, init) { _content.add(it) }
+     "
+   }
+}
+
+format ContentBuilderClass {
+   MofClass -> {
+     "
+        @${model.name}DslMarker
+        class ${validName}_ContentBuilder(
+           val factory: ${model.name}_ModelFactory,
+        ): Builder<Collection<${validName}>> {
+            private val _content = mutableListOf<${validName}>()
+
+            $[concreteSubclasses sep $EOL via ContentBuilderFunction]
+
+            override fun build():Collection<${validName}> = _content
+        }
+     "
+   }
+}
+
+format PackageImport {
+    MofPackage -> "import ${TARGET_PACKAGE}.api.${qualifiedName}.*"
+}
+
+format ApiPackageBuilderFile {
+    #output: 'MofPackage -> "api/$qualifiedPath/${name}_PackageBuilder.kt"'
+
+    MofPackage -> when {
+        EXCLUDE_PACKAGE.contains(qualifiedName) -> ''
+        else -> "
+            $COPYRIGHT
+
+            // *** Generated code do NOT manually edit. ***
+            package ${TARGET_PACKAGE}.api.${qualifiedName}
+
+            import net.akehurst.kotlinx.collections.Bag
+            import net.akehurst.kotlinx.collections.toBag
+            import net.akehurst.kotlinx.collections.OrderedSet
+            import net.akehurst.kotlinx.collections.toOrderedSet
+            import net.akehurst.kotlinx.collections.CollectionExt.mutable
+            import net.akehurst.kotlinx.collections.ListExt.mutable
+            import net.akehurst.kotlinx.collections.SetExt.mutable
+            import net.akehurst.kotlinx.collections.OrderedSetExt.mutable
+            import net.akehurst.kotlinx.utils.Builder
+            import net.akehurst.kotlinx.utils.ReferenceExt.mutable
+            import net.akehurst.kotlinx.utils.ValueExt.mutable
+            import ${TARGET_PACKAGE}.api.${model.name}DslMarker
+            import ${TARGET_PACKAGE}.api.${model.name}_ModelBuilder
+            import ${TARGET_PACKAGE}.api.${model.name}_ModelFactory
+            $[allImportWithSubtypes sep $EOL via PackageImport]
+
+            $[classes sep $EOL via ContentBuilderClass]
+
+            $[classes.filter({it -> false == it.isAbstract}) sep $EOL via BuilderClass]
+        "
+    }
+}
+
+format ApiModelBuilderFile {
+    #output: 'MofModel -> "api/${name}_ModelBuilder.kt"'
+
+    MofModel -> "
+        $COPYRIGHT
+
+        // *** Generated code do NOT manually edit. ***
+        package ${TARGET_PACKAGE}.api
+
+        import net.akehurst.kotlinx.utils.Builder
+        $[instanceRootList sep $EOL via RootImport]
+
+        @DslMarker
+        annotation class ${name}DslMarker
+
+        object ${name}_ModelBuilder {
+
+           inline fun <B : Builder<T>, T : Any> buildObject(
+                factory: ${name}_ModelFactory,
+                identity_: Any,
+                noinline ctor: (${name}_ModelFactory, Any) -> B,
+                init: B.() -> Unit = {},
+                action: (T) -> Unit
+            ): T = Builder.buildAction({ ctor.invoke(factory, identity_) }, init, action)
+
+            inline fun <B : Builder<T>, T : Any> buildContent(
+                factory: ${name}_ModelFactory,
+                noinline ctor: (${name}_ModelFactory) -> B,
+                init: B.() -> Unit = {},
+                action: (T) -> Unit
+            ): T = Builder.buildAction({ ctor.invoke(factory) }, init, action)
+
+            $[instanceRootList sep $EOL via RootBuilderFunction]
+        }
+
+        ${packageList.filter({it -> false == it.isEmpty}) via ApiPackageBuilderFile}
+    "
+
+
+}

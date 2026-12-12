@@ -1,0 +1,15 @@
+namespace test.Test
+    identify Package by id
+    identify Def by id
+    identify Use by id
+    identify Useq by id
+    scope Package {
+        identify Package by id
+        identify Def by id
+        identify Use by id
+        identify Useq by id
+    }
+    references {
+        in Use { property ref refers-to Def }
+        in Useq { property qname refers-to Def }
+    }

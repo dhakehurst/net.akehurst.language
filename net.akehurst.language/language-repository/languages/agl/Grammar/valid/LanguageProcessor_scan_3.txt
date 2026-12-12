@@ -1,0 +1,6 @@
+namespace test
+grammar Test {
+    skip leaf WHITESPACE = "\s+" ;
+    S = 'prefix' NAME;
+    leaf NAME = "[a-z]+" ;
+}

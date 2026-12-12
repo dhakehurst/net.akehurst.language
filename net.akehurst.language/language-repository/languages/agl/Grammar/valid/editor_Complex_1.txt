@@ -1,0 +1,12 @@
+namespace test
+
+grammar Test {
+    skip leaf WS = "\s+" ;
+    statements = (content '.')+ ;
+    content
+      = 'A' word
+      | 'B' word
+      ;
+
+    leaf word = "[^ \t\n\x0B\f\r:.]+" ;
+}

@@ -1,0 +1,8 @@
+namespace test.Test
+    identify Block by id
+    scope Block { }
+    references {
+        in Use {
+          property id refers-to Block
+        }
+    }

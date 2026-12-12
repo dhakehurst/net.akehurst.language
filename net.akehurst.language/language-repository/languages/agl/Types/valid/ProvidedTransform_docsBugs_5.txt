@@ -1,0 +1,2 @@
+namespace my.model
+  data Disc { name: String }

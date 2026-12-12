@@ -1,0 +1,18 @@
+namespace example
+transform-test T for ShapesToDrawing {
+  test-case WrongLabel {
+    domain s := Circle(name := 'c') {}
+    domain d := Disc(label := 'x') {}
+    expect not holds CircleDisc
+  }
+  test-case WrongLabelDirection {
+    domain s := Circle(name := 'c') {}
+    domain d := Disc(label := 'x') {}
+    expect not holds CircleDisc direction d
+  }
+  test-case NotHoldsFails {
+    domain s := Circle(name := 'c') {}
+    domain d := Disc(label := 'c') {}
+    expect not holds
+  }
+}

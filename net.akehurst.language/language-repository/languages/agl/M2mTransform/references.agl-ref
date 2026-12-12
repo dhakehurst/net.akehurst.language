@@ -1,0 +1,10 @@
+namespace net.akehurst.language.M2mTransform
+  identify Transform by identifier
+  scope Transform {
+    identify TransformRule by ruleName
+  }
+  references {
+    in RuleCall {
+      property ruleName refers-to TransformRule
+    }
+  }

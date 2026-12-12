@@ -1,0 +1,163 @@
+namespace TestParserLanguage
+grammar TestParserGrammar {
+                
+// rules for "PrimitivesTest"
+PrimitivesTest = 'PrimitivesTest' identifier
+     'prim' Prim
+     'primExtra' PrimExtra
+     'primOpt' PrimOptional
+     'primExtraOpt' PrimExtraOptional
+     'primOptPresent' PrimOptional
+     'primExtraOptPresent' PrimExtraOptional
+     'separator' PrimOptionalSeparator
+     'terminator' PrimOptionalTerminator ;
+
+Prim = 'Prim'
+     'primIdentifier' identifier
+     'primNumber' numberLiteral
+     'primString' stringLiteral
+     'primBoolean' booleanLiteral
+     'primListIdentifier' [ identifier / ',' ]*
+     'primListNumber' [ numberLiteral / ',' ]*
+     'primListString' [ stringLiteral / ',' ]*
+     'primListBoolean' [ booleanLiteral / ',' ]* ;
+
+PrimExtra = 'before' identifier 'after'
+     'before' numberLiteral 'after'
+     'before' stringLiteral 'after'
+     'before' booleanLiteral 'after'
+     'before' [ identifier / ',' ]* 'after'
+     'before' [ numberLiteral / ',' ]* 'after'
+     'before' [ stringLiteral / ',' ]* 'after'
+     'before' [ booleanLiteral / ',' ]* 'after' ;
+
+PrimOptional = 'PrimOptional'
+     'primIdentifier' identifier?
+     'primNumber' numberLiteral?
+     'primString' stringLiteral?
+     'primBoolean' booleanLiteral?
+     'primListIdentifier' [ identifier / ',' ]*
+     'primListNumber' [ numberLiteral / ',' ]*
+     'primListString' [ stringLiteral / ',' ]*
+     'primListBoolean' [ booleanLiteral / ',' ]* ;
+
+PrimExtraOptional = 'PrimExtraOptional' ( 'before' identifier 'after' )?
+     ( 'before' numberLiteral 'after' )?
+     ( 'before' stringLiteral 'after' )?
+     ( 'before' booleanLiteral 'after' )?
+     ( 'before' [ identifier / ',' ]* 'after' )?
+     ( 'before' [ numberLiteral / ',' ]* 'after' )?
+     ( 'before' [ stringLiteral / ',' ]* 'after' )?
+     ( 'before' [ booleanLiteral / ',' ]* 'after' )? ;
+
+PrimOptionalSeparator = 'PrimOptionalSeparator' ( 'before' [ identifier / ',' ]* 'after' )?
+     ( 'before' [ numberLiteral / ',' ]* 'after' )?
+     ( 'before' [ stringLiteral / ',' ]* 'after' )?
+     ( 'before' [ booleanLiteral / ',' ]* 'after' )? ;
+
+PrimOptionalTerminator = 'PrimOptionalTerminator'
+     ( 'before' ( identifier '!' )* 'after' )?
+     ( 'before' ( numberLiteral '!' )* 'after' )?
+     ( 'before' ( stringLiteral '!' )* 'after' )?
+     ( 'before' ( booleanLiteral '!' )* 'after' )? ;
+
+// rules for "WithKeywordProj"
+WithKeywordProj = 'WithKeywordProj' identifier
+     'primWith'
+     PrimWith* ;
+
+PrimWith = 'PrimWithKeywordProj' '<BOOL>'? ;
+
+// rules for "LimitedTest"
+LimitedTest = 'LimitedTest' identifier
+     'limitedNonOpt' LimitedNonOptional
+     'limitedOpt' LimitedOptional
+     'limitedOpt2' LimitedOptional ;
+
+LimitedNonOptional = 'LimitedNonOptional'
+     VisibilityKind ';'
+     [ VisibilityKind / ',' ]* ';'
+     'before' VisibilityKind 'after' ';'
+     'before' [ VisibilityKind / ',' ]* 'after' ';'
+     OtherLimited ';'
+     [ OtherLimited / ',' ]* ';' ;
+
+LimitedOptional = 'LimitedOptional' ( VisibilityKind ';' )?
+     ( [ VisibilityKind / ',' ]* ';' )?
+     ( 'before' VisibilityKind 'after' ';' )?
+     ( 'before' [ VisibilityKind / ',' ]* 'after' ';' )? ;
+
+OtherLimited = identifier ;
+
+// rules for "PartsTest"
+PartsTest = 'PartsTest' identifier
+     'directParts' WithDirectParts
+     'partsOfParts' WithSubSubParts? ;
+
+WithDirectParts = 'WithDirectParts' 'part' PartConcept ( 'optPart' PartConcept )?
+     'partList' [ PartConcept / ',' ]* ( 'optList' [ PartConcept / ',' ]* )? ;
+
+PartConcept = 'PartConcept'
+     'content' stringLiteral
+     'optContent' numberLiteral?
+     'visibility' VisibilityKind ;
+
+WithSubSubParts = 'WithSubSubParts'
+     'part' SubConcept
+     'optPart' SubConcept?
+     'partList'
+     SubConcept*
+     'optList'
+     SubConcept* ;
+
+SubConcept = 'SubConcept'
+     'normalSub' WithDirectParts
+     'optionalSub' WithDirectParts?
+     'listSub'
+     WithDirectParts*
+     'optListSub'
+     WithDirectParts* ;
+
+// rules for "RefsTest"
+RefsTest = 'RefsTest' identifier
+     'directRefs' WithDirectRefs
+     'indirectRefs' WithSubSubRefs?
+     'withSeparator' RefsWithSeparator? ;
+
+WithDirectRefs = 'WithDirectRefs'
+     'ref' __pi_reference
+     'optRef' __pi_reference?
+     'refList'
+     __pi_reference*
+     'optRefList'
+     __pi_reference* ;
+
+WithSubSubRefs = 'WithSubSubRefs'
+     'part' WithDirectRefs
+     'optPart' WithDirectRefs?
+     'partList'
+     WithDirectRefs*
+     'optList'
+     WithDirectRefs* ;
+
+RefsWithSeparator = [ WithDirectRefs / '!' ]* [ WithDirectRefs / '!!' ]* ;
+
+// common rules
+VisibilityKind = '+'
+    | '-'
+    | '#' ;   
+
+__pi_reference = [ identifier / '::' ]+ ;
+        
+// white space and comments
+skip WHITE_SPACE = "\s+" ;
+skip SINGLE_LINE_COMMENT = "//[^\r\n]*" ;
+skip MULTI_LINE_COMMENT = "/\*[^*]*\*+([^*/][^*]*\*+)*/" ;
+        
+// the predefined basic types   
+leaf identifier          = "[a-zA-Z_][a-zA-Z0-9_]*" ;
+leaf stringLiteral       = "\"([^\"\\\\]|\\.)*\"";
+leaf numberLiteral       = "[0-9]+";
+leaf booleanLiteral      = 'false' | 'true';
+            
+}

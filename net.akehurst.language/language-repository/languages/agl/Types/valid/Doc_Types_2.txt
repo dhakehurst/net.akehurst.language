@@ -1,0 +1,26 @@
+namespace shapes.model
+  
+  data Circle : Item {
+    str name: String
+    str radius: Integer?
+  }
+  data Link : Item {
+    ref str from: Item
+    ref str to: Item
+  }
+  data Model {
+    cmp str items: List<Item>
+  }
+  data Pair2<A,B> {
+    str a: A
+    str b: B
+  }
+  data Square : Item {
+    str name: String
+  }
+  enum Colour { RED, GREEN }
+  interface Item {
+    
+  }
+  union Number { Integer | Real }
+  value Size ( val str n:Integer )

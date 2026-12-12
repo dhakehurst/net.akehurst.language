@@ -1,0 +1,15 @@
+namespace example
+transform ShapesToDrawing(s:Shapes, d:Drawing) {
+  top relation CircleDisc {
+    domain s c:Circle { name == n }
+    domain d disc:Disc { label == n }
+  }
+  relation Inner {
+    domain s c:Circle { name == n }
+    domain d disc:Disc { label == n }
+  }
+  top mapping CircleToDisc {
+    domain s c:Circle { name == n }
+    domain d disc:Disc := Disc() { label := n }
+  }
+}

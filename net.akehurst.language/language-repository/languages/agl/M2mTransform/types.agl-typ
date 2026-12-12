@@ -1,0 +1,419 @@
+// the types of the ASM that the asm-transform of this directory builds
+namespace net.akehurst.language.Base
+  import std
+  data Definition {
+    cmp val identifier: String
+  }
+  data Import {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data Option {
+    constructor()
+    cmp var name: String
+    cmp var value: String?
+  }
+  data PossiblyQualifiedName {
+    cmp val identifier: List<String>
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+namespace net.akehurst.language.Expressions
+  import std
+  import net.akehurst.language.Base
+  data ArgumentList {
+    cmp val expression: List<Expression>
+  }
+  data Block : Expression {
+    cmp val variableAssignment: List<VariableAssignment>
+    cmp val expression: Expression
+  }
+  data Cast : Expression {
+    cmp val expression: Expression
+    cmp val cast_operator: String
+    cmp val typeReference: TypeReference
+  }
+  data ConstructorArguments {
+    cmp val propertyAssignment: List<PropertyAssignment>
+  }
+  data Definition {
+    cmp val function: Function
+  }
+  data Expression {
+    
+  }
+  data Function {
+    constructor()
+    cmp var name: String
+    cmp var parameter: List<Parameter>
+    cmp var returnType: TypeReference?
+    cmp var body: Expression
+  }
+  data FunctionCall : Expression, NavigationRoot {
+    cmp val identifier: String
+    cmp val argumentList: List<Expression>
+  }
+  data Group : Expression, NavigationRoot {
+    cmp val expression: Expression
+  }
+  data IndexList {
+    cmp val expression: List<Expression>
+  }
+  data IndexOperation : NavigationPart {
+    cmp val indexList: List<Expression>
+  }
+  data InfixExpression : Expression {
+    cmp val expression: ListSeparated<Expression, String>
+  }
+  data Lambda : Expression {
+    cmp val identifier: List<String>
+    cmp val expression: Expression
+  }
+  data LiteralExpression : Expression, NavigationRoot {
+    cmp val literal: String
+  }
+  data MethodCall : NavigationPart {
+    cmp val methodReference: MethodReference
+    cmp val typeArgumentList: TypeArgumentList?
+    cmp val argumentList: List<Expression>
+  }
+  data MethodReference {
+    cmp val identifier: String
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data NavigationExpression : Expression {
+    cmp val navigationRoot: NavigationRoot
+    cmp val navigationPart: List<NavigationPart>
+  }
+  data NavigationPart {
+    
+  }
+  data NavigationRoot {
+    
+  }
+  data Object : Expression {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val constructorArguments: ConstructorArguments
+    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  }
+  data Parameter {
+    constructor()
+    cmp var name: String
+    cmp var type: TypeReference
+    cmp var defaultValue: Expression?
+  }
+  data PrefixExpression : Expression {
+    cmp val prefix_operator: String
+    cmp val expression: Expression
+  }
+  data PropertyAssignment {
+    cmp val propertyName: String
+    cmp val assign_op: String
+    cmp val expression: Expression
+  }
+  data PropertyAssignmentBlock {
+    cmp val propertyAssignment: List<PropertyAssignment>
+  }
+  data PropertyCall : NavigationPart {
+    cmp val propertyReference: String
+  }
+  data RootExpression : Expression, NavigationRoot {
+    cmp val propertyReference: String
+  }
+  data TernaryConditionExpression : Expression {
+    constructor()
+    cmp var condition: Expression
+    cmp var whenTrue: Expression
+    cmp var whenFalse: Expression
+  }
+  data Tuple : Expression {
+    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  }
+  data TypeArgumentList {
+    cmp val typeReference: List<TypeReference>
+  }
+  data TypeReference {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val typeArgumentList: TypeArgumentList?
+  }
+  data TypeTest : Expression {
+    cmp val expression: Expression
+    cmp val typeReference: TypeReference
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+  data VariableAssignment {
+    cmp val variableDefinition: VariableDefinition
+    cmp val expression: Expression
+  }
+  data VariableDefinition {
+    constructor()
+    cmp var name: String
+    cmp var type: TypeReference?
+  }
+  data When : Expression {
+    cmp val whenSubject: WhenSubject?
+    cmp val whenOption: List<WhenOption>
+    cmp val whenOptionElse: WhenOptionElse
+  }
+  data WhenOption {
+    constructor()
+    cmp var condition: Expression
+    cmp var result: Expression
+  }
+  data WhenOptionElse {
+    cmp val expression: Expression
+  }
+  data WhenSubject {
+    cmp val expression: Expression
+  }
+  data With : Expression {
+    cmp val expression: Expression
+    cmp val expression2: Expression
+  }
+namespace net.akehurst.language.M2mTransform
+  import std
+  import net.akehurst.language.Base
+  import net.akehurst.language.Expressions
+  data AbstractRule : TransformRule {
+    constructor()
+    cmp var isOverride: Boolean
+    cmp var isTop: Boolean
+    cmp var ruleName: String
+    cmp var ruleParameters: RuleParameters?
+    cmp var extends: Extends?
+    cmp var domainSignature: List<DomainSignature>
+  }
+  data ArgAssignment {
+    cmp val variableName: String
+    cmp val expression: Expression
+  }
+  data Arguments {
+    cmp val argAssignment: List<ArgAssignment>
+  }
+  data CallMapping : WhereExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data CallMappingForAll : WhereExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data CallRelation : WhereExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data CallRelationForAll : WhereExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data CollectionGap {
+    constructor()
+    cmp var variableName: String?
+  }
+  data CollectionTemplate : PropertyTemplateRhs {
+    constructor()
+    cmp var variableName: String?
+    cmp var startGap: CollectionGap?
+    cmp var element: ListSeparated<PropertyTemplateRhs, CollectionSeparator>
+    cmp var endGap: CollectionGap?
+  }
+  data DomainAssignment {
+    cmp val domainSignature: DomainSignature
+    cmp val expression: Expression
+  }
+  data DomainObjectRhs : DomainTemplateRhs {
+    cmp val propertyTemplateBlock: PropertyTemplateBlock
+  }
+  data DomainParams {
+    cmp val parameterDefinition: List<ParameterDefinition>
+  }
+  data DomainPrimitive {
+    cmp val variableDefinition: VariableDefinition
+  }
+  data DomainPrimitiveRhs : DomainTemplateRhs {
+    cmp val expression: Expression
+  }
+  data DomainSignature {
+    cmp val domainReference: String
+    cmp val variableDefinition: VariableDefinition
+  }
+  data DomainTemplate {
+    cmp val domainSignature: DomainSignature
+    cmp val domainTemplateRhs: DomainTemplateRhs
+  }
+  data DomainTemplateRhs {
+    
+  }
+  data Expression : PropertyTemplateRhs, WhenExpression {
+    cmp val expression: net.akehurst.language.Expressions.Expression
+  }
+  data Extends {
+    cmp val possiblyQualifiedName: List<PossiblyQualifiedName>
+  }
+  data MappingHolds : WhenExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data MappingHoldsForAll : WhenExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data MappingRule : TransformRule {
+    constructor()
+    cmp var isOverride: Boolean
+    cmp var isTop: Boolean
+    cmp var ruleName: String
+    cmp var ruleParameters: RuleParameters?
+    cmp var extends: Extends?
+    cmp var domainTemplate: List<DomainTemplate>
+    cmp var domainAssignment: DomainAssignment
+    cmp var when: When?
+    cmp var where: Where?
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val transform: List<Transform>
+  }
+  data ObjectTemplate : PropertyTemplateRhs {
+    constructor()
+    cmp var variableName: String?
+    cmp var typeReference: TypeReference
+    cmp var propertyTemplateBlock: PropertyTemplateBlock
+  }
+  data ParameterDefinition {
+    cmp val identifier: String
+    cmp val domain_name: String
+  }
+  data Pivot {
+    cmp val variableDefinition: VariableDefinition
+  }
+  data PropertyTemplate {
+    cmp val propertyReference: String
+    cmp val propertyTemplateRhs: PropertyTemplateRhs
+  }
+  data PropertyTemplateBlock {
+    cmp val propertyTemplate: List<PropertyTemplate>
+  }
+  data PropertyTemplateRhs {
+    
+  }
+  data RelationHolds : WhenExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data RelationHoldsForAll : WhenExpression {
+    cmp val ruleCall: RuleCall
+  }
+  data RelationRule : TransformRule {
+    constructor()
+    cmp var isOverride: Boolean
+    cmp var isTop: Boolean
+    cmp var ruleName: String
+    cmp var ruleParameters: RuleParameters?
+    cmp var extends: Extends?
+    cmp var pivot: List<Pivot>
+    cmp var domainTemplate: List<DomainTemplate>
+    cmp var when: When?
+    cmp var where: Where?
+  }
+  data RuleCall {
+    ref val ruleName: String
+    cmp val arguments: Arguments?
+    cmp val argAssignment: List<ArgAssignment>
+  }
+  data RuleParameters {
+    cmp val variableDefinition: List<VariableDefinition>
+  }
+  data TableRule : TransformRule {
+    constructor()
+    cmp var isOverride: Boolean
+    cmp var isTop: Boolean
+    cmp var ruleName: String
+    cmp var ruleParameters: RuleParameters?
+    cmp var extends: Extends?
+    cmp var unnamedDomainSignature: List<UnnamedDomainSignature>
+    cmp var values: List<Values>
+    cmp var when: When?
+    cmp var where: Where?
+  }
+  data TestCase {
+    cmp val identifier: String
+    cmp val testDomain: List<TestDomain>
+  }
+  data TestDomain {
+    cmp val identifier: String
+    cmp val expression: Expression
+  }
+  data TestNamespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val transformTest: List<TransformTest>
+  }
+  data TestUnit {
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val testNamespace: List<TestNamespace>
+  }
+  data Transform {
+    cmp val identifier: String
+    cmp val domainParams: List<ParameterDefinition>
+    cmp val extends: Extends?
+    cmp val option: List<Option>
+    cmp val typeImport: List<TypeImport>
+    cmp val transformRule: List<TransformRule>
+  }
+  data TransformRule {
+    cmp val ruleName: String
+    cmp val ruleParameters: RuleParameters?
+    cmp val extends: Extends?
+  }
+  data TransformTest {
+    cmp val identifier: String
+    cmp val domainParams: List<ParameterDefinition>
+    cmp val testCase: List<TestCase>
+  }
+  data TypeImport {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data TypeReference {
+    cmp val typeReference: net.akehurst.language.Expressions.TypeReference
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+  data UnnamedDomainSignature {
+    cmp val domainReference: String
+    cmp val typeReference: TypeReference
+  }
+  data Values {
+    cmp val expression: List<Expression>
+  }
+  data VariableDefinition {
+    cmp val variableName: String
+    cmp val typeReference: TypeReference
+  }
+  data When {
+    cmp val whenExpression: WhenExpression
+  }
+  data WhenExpression {
+    
+  }
+  data Where {
+    cmp val whereExpression: List<WhereExpression>
+  }
+  data WhereExpression {
+    cmp val ruleCall: RuleCall
+  }
+  union CollectionSeparator { String | CollectionGap }

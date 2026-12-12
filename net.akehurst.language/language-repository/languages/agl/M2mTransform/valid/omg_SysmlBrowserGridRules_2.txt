@@ -1,0 +1,46 @@
+namespace net.akehurst.omg.sysml.tables
+transform SysmlToGridView(sysml: SysML, dgm: Diagram) {
+    import-types KerML.Root.Elements
+    import-types KerML.Root.Namespaces
+    import-types KerML.Core.Types
+    import-types KerML.Core.Features
+    import-types KerML.Kernel.Packages
+    import-types net.akehurst.omg.diagram
+
+    top relation PackageToTable {
+        pivot n: String
+        domain sysml p: Package { name == n }
+        domain dgm t: Table {
+            name == n
+            kind == 'GridView'
+            column == List('Owner', 'Feature', 'Kind', 'Type', 'Composite')
+            row == t_rows
+        }
+        where {
+            relate all FeatureToRow {
+                sysml := p.ownedMember.map({it -> it})
+                    .transitiveClosure({it -> when {
+                        it is Namespace -> it.ownedMember.map({it -> it})
+                        else -> List()
+                    }})
+                    .filter({it -> it is Feature})
+                    .filter({it -> it.owningType is Type})
+                dgm := t_rows
+            }
+        }
+    }
+
+    relation FeatureToRow {
+        domain sysml f: Feature { }
+        domain dgm r: TableRow {
+            id == f.diagramId
+            cell == List(
+                f.owningType.name,
+                f.name,
+                f.keywordText,
+                f.typeNames,
+                (when { f.isComposite == true -> 'composite'  else -> '' })
+            )
+        }
+    }
+}

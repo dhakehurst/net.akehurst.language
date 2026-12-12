@@ -1,0 +1,7 @@
+namespace test
+grammar Test {
+    skip WS = "\s+" ;
+    S = ID ':' type ;
+    type = 'int' | 'bool' | "[A-Z][a-z]*" ;
+    leaf ID = "[a-z]" ;
+}

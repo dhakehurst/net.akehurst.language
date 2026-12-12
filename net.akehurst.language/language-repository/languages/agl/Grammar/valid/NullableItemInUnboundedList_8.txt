@@ -1,0 +1,6 @@
+namespace t
+grammar T {
+    S = E ;
+    E = 'a' | L ;
+    L = [E / ',']2+ ;
+}

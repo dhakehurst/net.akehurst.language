@@ -1,0 +1,4 @@
+namespace test
+  grammar Test {
+    S = 'g' ( 'a' 'b' | 'c' ) 'd' ;
+  }

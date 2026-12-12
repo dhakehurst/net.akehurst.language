@@ -1,0 +1,7 @@
+namespace test
+styles Test {
+    ID {
+        -fx-fill: green;
+        -fx-font-weight: bold;
+    }
+}

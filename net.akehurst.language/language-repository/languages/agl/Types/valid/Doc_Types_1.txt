@@ -1,0 +1,10 @@
+namespace shapes.model
+  data Model { cmp items: List<Item> }
+  interface Item
+  data Circle : Item { name: String  radius: Integer? }
+  data Square : Item { name: String }
+  data Link : Item { ref from: Item  ref to: Item }
+  enum Colour { RED, GREEN }
+  value Size(val n: Integer)
+  union Number { Integer | Real }
+  data Pair2<A,B> { a: A  b: B }

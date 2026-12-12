@@ -1,0 +1,11 @@
+namespace test
+grammar Test {
+  skip leaf WS = "\s+" ;
+  unit = item* ;
+  item = def | alias ;
+  def = 'def' ID '{' def* '}' ;
+  alias = 'alias' ID '=' chain ;
+  chain = [step / '.']+ ;
+  step = ID ;
+  leaf ID = "[a-z]+" ;
+}

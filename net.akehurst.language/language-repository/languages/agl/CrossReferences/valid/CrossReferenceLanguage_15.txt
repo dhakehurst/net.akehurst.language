@@ -1,0 +1,7 @@
+namespace test.Test
+    import external
+    references {
+        in Rule2 {
+            property rule3 refers-to AnExternalType1 | AnExternalType2
+        }
+    }

@@ -1,0 +1,6 @@
+namespace test
+grammar Test {
+    sentence = '[' NUMBER* ']';
+    leaf NUMBER = "[0-9]+\.[0-9]+";
+    skip WHITESPACE = "\s+";
+}

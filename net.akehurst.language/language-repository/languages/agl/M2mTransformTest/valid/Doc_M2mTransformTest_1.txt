@@ -1,0 +1,8 @@
+namespace example.test
+  import example
+transform-test ShapesToDrawingTest for ShapesToDrawing {
+  test-case OneCircle {
+    domain s := Circle() { name := 'c' }
+    domain d := Disc() { label := 'c' }
+  }
+}

@@ -1,0 +1,18 @@
+namespace test.Test
+    identify Package by id
+    identify Def by id visibility visibility
+    identify Use by id
+    import-into-scope AllImport members-of qname visibility visibility
+    import-into-scope OneImport element qname visibility visibility
+    import-into-scope DeepImport members-of qname recursive true visibility visibility
+
+    scope Package { }
+    scope Def { }
+    scope Use { }
+
+    references {
+        in Typing { property qname refers-to Def }
+        in AllImport { property qname refers-to Package|Def }
+        in OneImport { property qname refers-to Package|Def }
+        in DeepImport { property qname refers-to Package }
+    }

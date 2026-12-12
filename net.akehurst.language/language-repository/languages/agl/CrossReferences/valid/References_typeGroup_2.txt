@@ -1,0 +1,10 @@
+namespace test.Test
+    type-group Named = Def | Block
+    identify Def by id
+    identify Block by id
+    identify Other by id
+    references {
+        in Use {
+            property id refers-to Named
+        }
+    }

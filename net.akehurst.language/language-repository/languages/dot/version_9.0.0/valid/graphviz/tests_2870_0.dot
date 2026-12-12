@@ -1,0 +1,5 @@
+digraph {
+  subgraph cluster_0 {
+    a -> a [label="loop"];
+  }
+}

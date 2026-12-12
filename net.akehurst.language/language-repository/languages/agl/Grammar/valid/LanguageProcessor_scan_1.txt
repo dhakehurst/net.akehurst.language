@@ -1,0 +1,6 @@
+namespace test
+grammar Test {
+    skip WHITESPACE = "\s+" ;
+    chars = char+ ;
+    char = "[a-z]" ;
+}

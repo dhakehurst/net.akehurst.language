@@ -1,0 +1,5 @@
+namespace test.Struct
+    identify Ent by name
+    references {
+        in Use { property name refers-to Ent }
+    }

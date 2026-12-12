@@ -1,0 +1,10 @@
+namespace test
+grammar Test {
+  skip leaf WS = "\\s+" ;
+  unit = decl* ;
+  decl = 'var' ID (':' type)? ('=' expr)? ';' ;
+  type = ID | ID '<' [type / ',']+ '>' ;
+  expr = ID | NUM | expr '+' expr | '(' expr ')' | expr? '!' ;
+  leaf ID = "[a-z]+" ;
+  leaf NUM = "[0-9]+" ;
+}

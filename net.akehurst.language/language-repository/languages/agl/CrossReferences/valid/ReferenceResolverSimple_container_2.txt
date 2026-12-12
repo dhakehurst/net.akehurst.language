@@ -1,0 +1,12 @@
+namespace test.Test
+    identify Package by id visibility ($container as Member).visibility
+    identify Def by id visibility ($container as Member).visibility
+    identify Use by id visibility ($container as Member).visibility
+    identify Param by id
+
+    scope Package { }
+    scope Def { }
+
+    references {
+        in Use { property qname refers-to Def|Param }
+    }

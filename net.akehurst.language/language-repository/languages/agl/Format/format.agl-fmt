@@ -1,0 +1,21 @@
+namespace net.akehurst.language
+  import net.akehurst.language.Format
+  format Format {
+    net.akehurst.language.Format.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
+    net.akehurst.language.Format.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
+    Import -> "  import $[possiblyQualifiedName sep '.']"
+    Format -> "  format $identifier$extends {$EOL$[option sep $EOL]$[formatRule sep $EOL]$EOL  }"
+    net.akehurst.language.Format.Extends -> " : $[possiblyQualifiedName sep ', ']"
+    PossiblyQualifiedName -> "$[identifier sep '.']"
+    FormatRule -> "    $typeReference -> $expression"
+    net.akehurst.language.Format.TemplateExpression -> "$templateString"
+    TemplateString -> "\"$[templateContent sep '']\""
+    Text -> "$raw_text"
+    TemplateExpressionProperty -> "$dollar_identifier"
+    TemplateExpressionList -> "\$[$separatedList]"
+    TemplateExpressionEmbedded -> "\${$embeddedExpression}"
+    SeparatedList -> "$expression sep $separator$viaFormatSet"
+    EmbeddedExpression -> "$expression$viaFormatSet"
+    ViaFormatSet -> " via $[possiblyQualifiedName sep '.']"
+  }

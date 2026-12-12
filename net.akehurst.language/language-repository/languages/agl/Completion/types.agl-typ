@@ -1,0 +1,238 @@
+// the types of the ASM that the asm-transform of this directory builds
+namespace net.akehurst.language.Base
+  import std
+  data Definition {
+    cmp val identifier: String
+  }
+  data Import {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data Option {
+    constructor()
+    cmp var name: String
+    cmp var value: String?
+  }
+  data PossiblyQualifiedName {
+    cmp val identifier: List<String>
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+namespace net.akehurst.language.Expressions
+  import std
+  import net.akehurst.language.Base
+  data ArgumentList {
+    cmp val expression: List<Expression>
+  }
+  data Block : Expression {
+    cmp val variableAssignment: List<VariableAssignment>
+    cmp val expression: Expression
+  }
+  data Cast : Expression {
+    cmp val expression: Expression
+    cmp val cast_operator: String
+    cmp val typeReference: TypeReference
+  }
+  data ConstructorArguments {
+    cmp val propertyAssignment: List<PropertyAssignment>
+  }
+  data Definition {
+    cmp val function: Function
+  }
+  data Expression {
+    
+  }
+  data Function {
+    constructor()
+    cmp var name: String
+    cmp var parameter: List<Parameter>
+    cmp var returnType: TypeReference?
+    cmp var body: Expression
+  }
+  data FunctionCall : Expression, NavigationRoot {
+    cmp val identifier: String
+    cmp val argumentList: List<Expression>
+  }
+  data Group : Expression, NavigationRoot {
+    cmp val expression: Expression
+  }
+  data IndexList {
+    cmp val expression: List<Expression>
+  }
+  data IndexOperation : NavigationPart {
+    cmp val indexList: List<Expression>
+  }
+  data InfixExpression : Expression {
+    cmp val expression: ListSeparated<Expression, String>
+  }
+  data Lambda : Expression {
+    cmp val identifier: List<String>
+    cmp val expression: Expression
+  }
+  data LiteralExpression : Expression, NavigationRoot {
+    cmp val literal: String
+  }
+  data MethodCall : NavigationPart {
+    cmp val methodReference: MethodReference
+    cmp val typeArgumentList: TypeArgumentList?
+    cmp val argumentList: List<Expression>
+  }
+  data MethodReference {
+    cmp val identifier: String
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data NavigationExpression : Expression {
+    cmp val navigationRoot: NavigationRoot
+    cmp val navigationPart: List<NavigationPart>
+  }
+  data NavigationPart {
+    
+  }
+  data NavigationRoot {
+    
+  }
+  data Object : Expression {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val constructorArguments: ConstructorArguments
+    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  }
+  data Parameter {
+    constructor()
+    cmp var name: String
+    cmp var type: TypeReference
+    cmp var defaultValue: Expression?
+  }
+  data PrefixExpression : Expression {
+    cmp val prefix_operator: String
+    cmp val expression: Expression
+  }
+  data PropertyAssignment {
+    cmp val propertyName: String
+    cmp val assign_op: String
+    cmp val expression: Expression
+  }
+  data PropertyAssignmentBlock {
+    cmp val propertyAssignment: List<PropertyAssignment>
+  }
+  data PropertyCall : NavigationPart {
+    cmp val propertyReference: String
+  }
+  data RootExpression : Expression, NavigationRoot {
+    cmp val propertyReference: String
+  }
+  data TernaryConditionExpression : Expression {
+    constructor()
+    cmp var condition: Expression
+    cmp var whenTrue: Expression
+    cmp var whenFalse: Expression
+  }
+  data Tuple : Expression {
+    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  }
+  data TypeArgumentList {
+    cmp val typeReference: List<TypeReference>
+  }
+  data TypeReference {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val typeArgumentList: TypeArgumentList?
+  }
+  data TypeTest : Expression {
+    cmp val expression: Expression
+    cmp val typeReference: TypeReference
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+  data VariableAssignment {
+    cmp val variableDefinition: VariableDefinition
+    cmp val expression: Expression
+  }
+  data VariableDefinition {
+    constructor()
+    cmp var name: String
+    cmp var type: TypeReference?
+  }
+  data When : Expression {
+    cmp val whenSubject: WhenSubject?
+    cmp val whenOption: List<WhenOption>
+    cmp val whenOptionElse: WhenOptionElse
+  }
+  data WhenOption {
+    constructor()
+    cmp var condition: Expression
+    cmp var result: Expression
+  }
+  data WhenOptionElse {
+    cmp val expression: Expression
+  }
+  data WhenSubject {
+    cmp val expression: Expression
+  }
+  data With : Expression {
+    cmp val expression: Expression
+    cmp val expression2: Expression
+  }
+namespace net.akehurst.language.Completion
+  import std
+  import net.akehurst.language.Base
+  import net.akehurst.language.Expressions
+  data Add : CompletionAction {
+    cmp val itemList: ItemList
+  }
+  data Completion {
+    cmp val identifier: String
+    cmp val option: List<Option>
+    cmp val completionRule: List<CompletionRule>
+  }
+  data CompletionAction {
+    
+  }
+  data CompletionRule {
+    cmp val context: Context?
+    cmp val forItem: String
+    cmp val completionAction: CompletionAction
+  }
+  data Context {
+    cmp val identifier: String
+  }
+  data Decorate : CompletionAction {
+    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  }
+  data Definition {
+    cmp val completion: Completion
+  }
+  data Depth : CompletionAction {
+    cmp val natural: String
+  }
+  data Hide : CompletionAction {
+    
+  }
+  data ItemList {
+    cmp val expression: List<Expression>
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data Replace : CompletionAction {
+    cmp val itemList: ItemList
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }

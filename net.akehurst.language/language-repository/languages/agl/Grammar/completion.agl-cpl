@@ -1,0 +1,14 @@
+namespace net.akehurst.language
+  completion Grammar {
+    grammar -> replace [
+      CompletionItem() { label := 'grammar' text := 'grammar <IDENTIFIER> {  }' }
+    ]
+    separatedList -> replace [
+      CompletionItem() { label := 'separated list' text := '[ <simpleItem> / <simpleItem> ]*' }
+    ]
+    preferenceRule -> replace [
+      CompletionItem() { label := 'preference' text := 'preference <simpleItem> {  }' }
+    ]
+    in grammarRule 'leaf' -> decorate { description := 'the rule is a single token' }
+    in grammarRule 'skip' -> decorate { description := 'the rule is skipped between tokens' }
+  }

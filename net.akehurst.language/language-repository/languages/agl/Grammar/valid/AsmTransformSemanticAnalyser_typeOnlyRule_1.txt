@@ -1,0 +1,10 @@
+namespace example
+grammar Shapes {
+    skip leaf WS = "\s+" ;
+    unit = item* ;
+    item = circle | square ;
+    circle = 'circle' ID ;
+    square = 'square' ID ;
+    colour = 'red' | 'blue' ;
+    leaf ID = "[a-z]+" ;
+}

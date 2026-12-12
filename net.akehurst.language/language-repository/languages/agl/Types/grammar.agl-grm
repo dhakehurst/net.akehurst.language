@@ -1,0 +1,85 @@
+namespace net.akehurst.language
+
+  grammar Base {
+    skip leaf WHITESPACE = "\s+" ;
+    skip leaf MULTI_LINE_COMMENT = "/[*][^*]*[*]+([^*/][^*]*[*]+)*/" ;
+    skip leaf SINGLE_LINE_COMMENT = "//[^\n\r]*" ;
+
+    unit = option* namespace* ;
+    namespace = 'namespace' possiblyQualifiedName option* import* definition* ;
+    import = 'import' possiblyQualifiedName ;
+    definition = 'definition' IDENTIFIER ;
+    possiblyQualifiedName = [IDENTIFIER / '.']+ ;
+    // EP48: option names may contain '-' (e.g. #override-default-transform), identifiers may not
+    option = '#' OPTION_NAME (':' optionValue)? ;
+    optionValue = IDENTIFIER | literal ;
+    literal = BOOLEAN | INTEGER | REAL | STRING ;
+    leaf IDENTIFIER = "[a-zA-Z_][a-zA-Z_0-9]*" ;
+    leaf OPTION_NAME = "[a-zA-Z_][a-zA-Z_0-9-]*" ;
+    leaf BOOLEAN = "true|false" ;
+    leaf INTEGER = "[-]?[0-9]+" ;
+    leaf REAL = "[-]?[0-9]+[.][0-9]+" ;
+    leaf NATURAL = "[0-9]+" ;
+    leaf NATURAL_GT_ZERO = "[1-9][0-9]*" ;
+    leaf UNSIGNED_REAL = "[0-9]+[.][0-9]+" ;
+    leaf STRING = "'([^'\\]+|\\.)*'" ;
+  }
+
+
+  grammar Types : Base {
+    override namespace = 'namespace' possiblyQualifiedName option* import* definition* association* ;
+    override possiblyQualifiedName = [name / '.']+ ;
+    override definition
+      = singletonDefinition
+      | primitiveDefinition
+      | enumDefinition
+      | valueDefinition
+      | collectionDefinition
+      | dataDefinition
+      | interfaceDefinition
+      | unionDefinition
+      ;
+    singletonDefinition = 'singleton' name ;
+    primitiveDefinition = 'primitive' name ;
+    enumDefinition = 'enum' name enumLiterals? ;
+    enumLiterals = '{' [IDENTIFIER / ',']+ '}' ;
+    valueDefinition = 'value' name supertypes? '(' constructorParameter ')' ;
+    collectionDefinition = 'collection' name typeParameterList supertypes? interfaceBody? ;
+    dataDefinition =
+      'data' name typeParameterList? supertypes? '{'
+        constructor*
+        property*
+        method*
+      '}'
+    ;
+    interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
+    interfaceBody = '{' property* method* '}' ;
+    // TODO #71: type parameters on unions, e.g. 'union Name<T> { A<T> | B }'
+    unionDefinition = 'union' name '{' alternatives '}' ;
+    alternatives = [typeReference / '|']+ ;
+    typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
+    supertypes = ':' [typeReference / ',']+ ;
+    constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
+    constructorParameter = characteristics name ':' typeReference ;
+    property = characteristics name ':' typeReference ;
+    // a method declaration, its implementation is given by the (Kotlin) mapping of the type
+    method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
+    methodParameter = name ':' typeReference ;
+    typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    typeArgumentList = '<' [ typeArgument / ',']* '>' ;
+    typeArgument = typeArgumentName? typeReference ;
+    typeArgumentName = name ':' ;
+    characteristics = cmp_ref? val_var? str_drv? 'idn'? ;
+    cmp_ref = 'cmp' | 'ref' ;
+    val_var = 'val' | 'var' ;
+    str_drv = 'str' | 'drv' ;
+    // only binary associations, n-ary associations are not yet possible
+    association = 'association' '{' associationEnd associationEnd '}' ;
+    associationEnd = 'end' 'owned'? characteristics name ':' typeReference ;
+    // a generated name, e.g. from a grammar's default transform: a property '$value' or a type 'Rule$1'
+    // only allowed with option OPTIONS_KEY_ALLOW_GENERATED_NAMES
+    name = IDENTIFIER | GENERATED_NAME ;
+    leaf GENERATED_NAME = "\$[a-zA-Z_][a-zA-Z_0-9]*|[a-zA-Z_][a-zA-Z_0-9]*\$[0-9]+" ;
+  }
+
+

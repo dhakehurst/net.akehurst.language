@@ -1,0 +1,21 @@
+namespace net.akehurst.language.reference.asm
+  references {
+    in ScopeDefinitionDefault {
+      property scopeForTypeName refers-to TypeDefinition
+    }
+    in IdentifiableDefault {
+      property typeName refers-to TypeDefinition
+    }
+    in ScopeImportDefault {
+      property ofType refers-to TypeDefinition
+    }
+    in ReferenceDefinitionDefault {
+      property inTypeName refers-to TypeDefinition
+    }
+    in ReferenceExpressionPropertyDefault {
+      property refersToTypeName refers-to TypeDefinition
+    }
+    in ReferenceExpressionCollectionDefault {
+      property ofType refers-to TypeDefinition
+    }
+  }

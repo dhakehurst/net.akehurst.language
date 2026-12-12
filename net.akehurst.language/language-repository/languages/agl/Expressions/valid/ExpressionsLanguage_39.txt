@@ -1,0 +1,1 @@
+{ a:Integer := 1 a}

@@ -1,0 +1,1 @@
+{ x: A := aList[1] as B x }

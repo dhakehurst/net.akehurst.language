@@ -1,0 +1,12 @@
+namespace test.Refs
+    identify Def by id
+    references {
+        in Use {
+            property ref refers-to Def
+        }
+        in Uses {
+            forall target {
+                property ref refers-to Def
+            }
+        }
+    }

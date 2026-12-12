@@ -1,0 +1,19 @@
+namespace net.akehurst.language
+  completion Style {
+    styleSet -> replace [
+      CompletionItem() { label := 'styles' text := 'styles <IDENTIFIER> {  }' }
+    ]
+    style -> replace [
+      CompletionItem() { label := 'style' text := '<STYLE_ID>: <STYLE_VALUE>;' }
+    ]
+    STYLE_ID -> replace [
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'foreground' },
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'background' },
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'font-style' },
+      CompletionItem() { kind := 'LITERAL' label := 'STYLE_ID' text := 'font-weight' }
+    ]
+    SPECIAL_IDENTIFIER -> add [
+      CompletionItem() { kind := 'LITERAL' label := 'SPECIAL_IDENTIFIER' text := '$keyword' },
+      CompletionItem() { kind := 'LITERAL' label := 'SPECIAL_IDENTIFIER' text := '$nostyle' }
+    ]
+  }

@@ -1,0 +1,5 @@
+namespace example
+completion Shapes {
+    in square '{' -> add [ CompletionItem() { label := 'points' text := '{ <point> }' } ]
+    'r' -> decorate { label := 'radius' description := 'the radius of the ' + $rules.first }
+}

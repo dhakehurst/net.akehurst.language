@@ -1,0 +1,15 @@
+namespace net.akehurst.language
+  completion CrossReferences {
+    scope -> replace [
+      CompletionItem() { label := 'scope' text := 'scope <simpleTypeName> {  }' }
+    ]
+    identifiable -> replace [
+      CompletionItem() { label := 'identify' text := 'identify <simpleTypeName> by <expression>' }
+    ]
+    references -> replace [
+      CompletionItem() { label := 'references' text := 'references {  }' }
+    ]
+    referenceDefinition -> replace [
+      CompletionItem() { label := 'in' text := 'in <simpleTypeName> { property <IDENTIFIER> refers-to <simpleTypeName> }' }
+    ]
+  }

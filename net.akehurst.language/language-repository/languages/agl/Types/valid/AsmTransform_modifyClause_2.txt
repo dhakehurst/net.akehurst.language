@@ -1,0 +1,14 @@
+namespace test.model
+  import std
+  data Unit {
+    cmp var member: List<Element>
+  }
+  data Element {
+    cmp var name: String
+    cmp var isComposite: Boolean?
+    cmp var member: List<Element>
+    drv isReference: Boolean?
+  }
+  data Part : Element { }
+  data Attr : Element { }
+  data Port : Element { }

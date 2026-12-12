@@ -1,0 +1,30 @@
+namespace example.Shapes
+  import std
+  data Circle : Shape {
+    cmp str name: String
+    cmp str radius: Radius?
+  }
+  data Connection : Item {
+    cmp str source: String
+    cmp str target: String
+  }
+  data Item {
+    
+  }
+  data Point {
+    cmp str number: String
+    cmp str number2: String
+  }
+  data Radius {
+    cmp str number: String
+  }
+  data Shape : Item {
+    cmp str name: String
+  }
+  data Square : Shape {
+    cmp str name: String
+    cmp str point: List<Point>
+  }
+  data Unit {
+    cmp str item: List<Item>
+  }

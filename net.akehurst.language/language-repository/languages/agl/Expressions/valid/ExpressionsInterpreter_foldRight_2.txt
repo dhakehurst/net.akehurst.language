@@ -1,0 +1,1 @@
+items.front.foldRight(items.last.name, { i, acc -> List(i.name, acc) })

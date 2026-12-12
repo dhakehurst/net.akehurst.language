@@ -1,0 +1,13 @@
+namespace test
+grammar Test {
+  S = '{' G* '}' ;
+  G = Ls B ;
+  Ls = L+ ;
+  L = 'case' CE ':' | 'case' EN ':' | 'default' ':' ;
+  CE = ID ;
+  EN = ID ;
+  B = St* ;
+  St = 'x' ';' ;
+  skip leaf WS = "\s+" ;
+  leaf ID = "[a-z]+" ;
+}

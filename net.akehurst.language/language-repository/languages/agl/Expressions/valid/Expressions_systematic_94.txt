@@ -1,0 +1,1 @@
+when { false -> 1 num == 3 -> 2 num > 0 -> 3 else -> 4 }

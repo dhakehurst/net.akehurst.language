@@ -1,0 +1,7 @@
+#unit
+#u1
+namespace test.c
+  #n1: abc
+  completion C {
+    #c1
+  }

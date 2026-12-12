@@ -1,0 +1,1 @@
+aList.map({ p -> p.prop1 })

@@ -1,0 +1,15 @@
+#unit
+#create-missing-types
+#override-default-transform
+namespace test
+asm-transform Test {
+    statement: S() { e := child[1] as Expression }
+    root: RootExpression() { root := child[0] as Qref }
+    literal: LiteralExpression() { value := child[0] as String }
+    infix: InfixExpression() { list := children }
+    group: GroupExpression() { expression := child[1] as Expression }
+    instate: when {
+      0 == $alternative -> ExpressionInState() { target := child[0] as RootExpression  observable := false }
+      else -> ExpressionInState() { target := child[0] as RootExpression  observable := true }
+    } as ExpressionInState
+}

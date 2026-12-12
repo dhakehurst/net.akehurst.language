@@ -1,0 +1,4 @@
+graph {
+  _background="T 0 0 0 30 8 -foo\\\\bar";
+  a;
+}

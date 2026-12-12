@@ -1,0 +1,13 @@
+namespace demo
+grammar ExternalContext {
+    skip leaf WS = "\s+" ;
+
+    context = item* ;
+    item = referableName ':' typeReference scope? ;
+    scope = '{' item* '}' ;
+    referableName = STRING ;
+    typeReference = qualifiedName ;
+    qualifiedName = [NAME / '.']+ ;
+    leaf STRING = "'([^']|\\')*'" ;
+    leaf NAME = "[a-zA-Z_][a-zA-Z_0-9]*" ;
+}

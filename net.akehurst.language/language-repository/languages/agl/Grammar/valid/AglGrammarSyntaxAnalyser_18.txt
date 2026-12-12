@@ -1,0 +1,4 @@
+namespace ns.test
+grammar Test {
+  a = 'a'{4..7} ;
+}

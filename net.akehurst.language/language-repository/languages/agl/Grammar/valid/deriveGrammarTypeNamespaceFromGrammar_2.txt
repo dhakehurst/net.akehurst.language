@@ -1,0 +1,14 @@
+namespace test
+grammar Test {
+    skip WS = "\s+" ;
+    S = exprList ;
+    exprList = expr (';' expr)* ;
+    expr = root | mul | add ;
+    root = var | literal ;
+    var = NAME ;
+    literal = NUMBER ;
+    mul = expr '*' expr ;
+    add = expr '+' expr ;
+    leaf NUMBER = "[0-9]+" ;
+    leaf NAME = "[a-zA-Z]+" ;
+}

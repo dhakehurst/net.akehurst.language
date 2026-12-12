@@ -1,0 +1,2 @@
+namespace test.Test
+    identify Thing by id visibility $container.vis

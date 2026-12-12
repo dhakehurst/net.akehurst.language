@@ -1,0 +1,5 @@
+namespace test
+asm-transform Test {
+    import-types test.model
+    S: Usage() { name := child[1]  isComposite := child[0] == $nothing }
+}

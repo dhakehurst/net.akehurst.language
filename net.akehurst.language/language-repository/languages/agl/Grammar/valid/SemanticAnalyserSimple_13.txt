@@ -1,0 +1,6 @@
+namespace test
+grammar test {
+    S = L;
+    L = I* ;
+    I =  ;
+}

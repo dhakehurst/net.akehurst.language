@@ -1,0 +1,13 @@
+namespace net.akehurst.language
+  completion AsmTransform {
+    asmTransform -> replace [
+      CompletionItem() { label := 'asm-transform' text := 'asm-transform <IDENTIFIER> {  }' }
+    ]
+    transformRule -> replace [
+      CompletionItem() { label := 'create' text := '<grammarRuleName>: <possiblyQualifiedTypeName>() {  }' },
+      CompletionItem() { label := 'expression' text := '<grammarRuleName>: <expression>' }
+    ]
+    modifyClause -> replace [
+      CompletionItem() { label := 'modify' text := 'modify (<expression>) { <IDENTIFIER> -> }' }
+    ]
+  }

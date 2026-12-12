@@ -1,0 +1,8 @@
+namespace ns
+grammar Test {
+    S = I* ;
+    I = D | R ;
+    D = 'def' N ;
+    R = 'ref' N ;
+    N = "[a-z]+" ;
+}

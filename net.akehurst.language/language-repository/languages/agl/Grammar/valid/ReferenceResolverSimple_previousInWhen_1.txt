@@ -1,0 +1,13 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = def* ;
+    def = 'def' ID '{' member* '}' ;
+    member = def | feat | link ;
+    feat = 'feat' ID typing? ;
+    typing = ':' qualifiedName ;
+    link = 'link' chain ;
+    chain = [qualifiedName / '.']+ ;
+    qualifiedName = ID ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

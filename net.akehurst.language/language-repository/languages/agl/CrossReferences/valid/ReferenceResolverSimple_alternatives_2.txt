@@ -1,0 +1,10 @@
+namespace test.Test
+    identify Package by identification.id | identification.shortName.id
+    identify Def by identification.id | identification.shortName.id
+    identify Use by id
+
+    scope Package { }
+
+    references {
+        in Use { property qname refers-to Def }
+    }

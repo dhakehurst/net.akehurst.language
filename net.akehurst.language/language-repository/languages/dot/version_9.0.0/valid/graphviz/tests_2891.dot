@@ -1,0 +1,59 @@
+// https://gitlab.com/graphviz/graphviz/-/work_items/2891
+//
+// Once cluster_c<i> and cluster_a<i> are laid out, DNODE of their nodes points
+// at freed derived nodes. When a derived node created later for
+// cluster_b<i>_1 or cluster_b<i>_2 gets one of those addresses, genPorts takes
+// the outside node c<i> or a<i> for the inside one. Whether an address is
+// reused depends on the allocator and on earlier allocations, so the block is
+// repeated to give it several chances.
+
+graph {
+  subgraph cluster_c0 { c0 }
+  subgraph cluster_a0 { a0 }
+  subgraph cluster_p0 {
+    subgraph cluster_b0_1 { b0_1 }
+    subgraph cluster_b0_2 { b0_2 }
+  }
+  c0 -- b0_1
+  a0 -- b0_2
+  subgraph cluster_c1 { c1 }
+  subgraph cluster_a1 { a1 }
+  subgraph cluster_p1 {
+    subgraph cluster_b1_1 { b1_1 }
+    subgraph cluster_b1_2 { b1_2 }
+  }
+  c1 -- b1_1
+  a1 -- b1_2
+  subgraph cluster_c2 { c2 }
+  subgraph cluster_a2 { a2 }
+  subgraph cluster_p2 {
+    subgraph cluster_b2_1 { b2_1 }
+    subgraph cluster_b2_2 { b2_2 }
+  }
+  c2 -- b2_1
+  a2 -- b2_2
+  subgraph cluster_c3 { c3 }
+  subgraph cluster_a3 { a3 }
+  subgraph cluster_p3 {
+    subgraph cluster_b3_1 { b3_1 }
+    subgraph cluster_b3_2 { b3_2 }
+  }
+  c3 -- b3_1
+  a3 -- b3_2
+  subgraph cluster_c4 { c4 }
+  subgraph cluster_a4 { a4 }
+  subgraph cluster_p4 {
+    subgraph cluster_b4_1 { b4_1 }
+    subgraph cluster_b4_2 { b4_2 }
+  }
+  c4 -- b4_1
+  a4 -- b4_2
+  subgraph cluster_c5 { c5 }
+  subgraph cluster_a5 { a5 }
+  subgraph cluster_p5 {
+    subgraph cluster_b5_1 { b5_1 }
+    subgraph cluster_b5_2 { b5_2 }
+  }
+  c5 -- b5_1
+  a5 -- b5_2
+}

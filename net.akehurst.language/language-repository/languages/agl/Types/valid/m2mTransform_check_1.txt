@@ -1,0 +1,4 @@
+namespace shapes
+  import std
+  data Circle { constructor(val name: String)  size: String?  cmp child: Circle? }
+  data Group { constructor(val name: String)  cmp list: List<Circle>  cmp set: Set<Circle> }

@@ -1,0 +1,9 @@
+#unit
+#override-default-transform
+namespace example
+asm-transform Shapes {
+    connection: Connection() {
+        name := child[3]
+        name2 := child[1]
+    }
+}

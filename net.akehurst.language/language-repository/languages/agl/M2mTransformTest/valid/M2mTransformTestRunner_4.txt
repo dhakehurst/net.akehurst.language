@@ -1,0 +1,17 @@
+namespace example
+transform-test T for ShapesToDrawing {
+  test-case Default {
+    domain s := Circle(name := 'c') {}
+    domain d := Disc(label := 'c') {}
+  }
+  test-case Holds {
+    domain s := Circle(name := 'c') {}
+    domain d := Disc(label := 'c') {}
+    expect holds
+  }
+  test-case HoldsFails {
+    domain s := Circle(name := 'c') {}
+    domain d := Disc(label := 'x') {}
+    expect holds CircleDisc
+  }
+}

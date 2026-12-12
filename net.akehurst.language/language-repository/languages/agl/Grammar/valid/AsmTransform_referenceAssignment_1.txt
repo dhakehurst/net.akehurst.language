@@ -1,0 +1,9 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = def* ;
+    def = 'def' ID spec ;
+    spec = ':' qname ;
+    qname = [ID / '.']+ ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}
