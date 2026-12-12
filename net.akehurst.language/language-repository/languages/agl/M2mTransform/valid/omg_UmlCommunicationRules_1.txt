@@ -1,0 +1,40 @@
+namespace net.akehurst.omg.uml.diagrams
+transform UmlToCommunication(uml: UML, dgm: Diagram) {
+    import-types UML.CommonStructure
+    import-types UML.Interactions
+    import-types net.akehurst.omg.diagram
+
+    top relation InteractionToDiagram {
+        pivot n: String
+        domain uml i: Interaction { name == n  lifeline == i_ls  message == i_ms }
+        domain dgm d: Diagram { name == n  kind == 'CommunicationDiagram'  node == d_nodes  edge == d_edges }
+        where {
+            relate all LifelineToNode { uml := i_ls.map({it -> it}) dgm := d_nodes }
+            relate all MessagesToEdge {
+                uml := i_ms.map({it -> it}).filter({it -> (it.communicationText == '') == false})
+                dgm := d_edges
+            }
+        }
+    }
+
+    relation LifelineToNode {
+        pivot lid: String
+        domain uml ll: Lifeline { diagramId == lid }
+        domain dgm n: Node {
+            id == lid
+            shape == 'Lifeline'
+            label == ll.name + (when { ll.represents.type is Type -> ' : ' + ll.represents.type.name  else -> '' })
+        }
+    }
+
+    relation MessagesToEdge {
+        domain uml m: Message { }
+        domain dgm e: Edge {
+            id == m.diagramId
+            shape == 'MessageLink'
+            label == m.communicationText
+            sourceId == m.sendEvent.covered.diagramId
+            targetId == m.receiveEvent.covered.diagramId
+        }
+    }
+}

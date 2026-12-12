@@ -1,0 +1,5 @@
+#unit
+#u1
+namespace test.t
+  #n1: abc
+  data A {}

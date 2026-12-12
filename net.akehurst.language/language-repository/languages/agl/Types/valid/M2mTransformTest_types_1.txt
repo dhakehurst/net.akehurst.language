@@ -1,0 +1,6 @@
+namespace net.akehurst.language.m2mTransformTest.api
+  import std
+  import net.akehurst.language.base.api
+  interface M2mTransformTestDomain {
+    
+  }

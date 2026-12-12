@@ -1,0 +1,6 @@
+/* multi
+   line
+   comment
+*/
+namespace test
+styles Test {}

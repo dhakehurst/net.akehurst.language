@@ -1,0 +1,6 @@
+namespace example
+grammar Choice {
+    S = a | b ;
+    a = 'x' ;
+    b = 'x' ;
+}

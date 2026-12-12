@@ -1,0 +1,4 @@
+namespace test
+  data A {
+    val drv size: Integer
+  }

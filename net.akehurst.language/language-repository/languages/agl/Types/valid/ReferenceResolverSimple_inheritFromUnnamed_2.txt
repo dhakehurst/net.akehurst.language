@@ -1,0 +1,8 @@
+namespace test.Test
+  import std
+  interface Item { }
+  data Unit { cmp var items: List<Item> }
+  data Def : Item { var name: String  cmp var defs: List<Def> }
+  data Alias : Item { var name: String  cmp var chain: Chain }
+  data Chain { cmp var steps: OrderedSet<Step> }
+  data Step { ref var target: Item }

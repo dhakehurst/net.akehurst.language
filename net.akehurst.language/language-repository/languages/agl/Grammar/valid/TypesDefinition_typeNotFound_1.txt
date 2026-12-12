@@ -1,0 +1,6 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    S = 'a' NAME ;
+    leaf NAME = "[a-z]+" ;
+}

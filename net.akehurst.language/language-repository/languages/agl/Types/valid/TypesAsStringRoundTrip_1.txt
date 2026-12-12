@@ -1,0 +1,3 @@
+namespace test
+  collection Coll<E>
+  collection MyList<E> : Coll<E>

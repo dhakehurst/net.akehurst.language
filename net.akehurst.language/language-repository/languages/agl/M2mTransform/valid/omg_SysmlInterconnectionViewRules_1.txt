@@ -1,0 +1,86 @@
+namespace net.akehurst.omg.sysml.diagrams
+transform SysmlToInterconnectionView(sysml: SysML, dgm: Diagram) {
+    import-types KerML.Root.Elements
+    import-types KerML.Root.Namespaces
+    import-types KerML.Core.Types
+    import-types KerML.Core.Features
+    import-types KerML.Kernel.Connectors
+    import-types SysML.Systems.DefinitionAndUsage
+    import-types SysML.Systems.Items
+    import-types SysML.Systems.Parts
+    import-types SysML.Systems.Ports
+    import-types SysML.Systems.Connections
+    import-types SysML.Systems.Interfaces
+    import-types SysML.Systems.Flows
+    import-types net.akehurst.omg.diagram
+
+    top relation SubjectToDiagram {
+        pivot n: String
+        domain sysml s: Type { name == n }
+        domain dgm d: Diagram { name == n  kind == 'InterconnectionView'  node == d_nodes  edge == d_edges }
+        where {
+            relate all FeatureToNode {
+                sysml := List(s)
+                dgm := d_nodes
+            }
+            // the connectors owned by the subject and by the parts and items inside it, at any depth
+            relate all ConnectorToEdge {
+                sysml := List(s)
+                    .transitiveClosure({it -> it.ownedFeature.filter({it -> (it is ItemUsage) and ((it is ConnectorAsUsage) == false)})})
+                    .map({it -> it.ownedFeature.filter({it -> it is Connector})})
+                    .flatten
+                dgm := d_edges
+            }
+        }
+    }
+
+    relation FeatureToNode {
+        pivot en: String
+        domain sysml e: Type { diagramId == en }
+        domain dgm n: Node {
+            id == en
+            label == (when {
+                e is Feature -> e.name + e.typeText
+                else -> e.name
+            })
+            keyword == (when {
+                (e is Definition) or (e is Usage) -> List(e.keywordText)
+                else -> List()
+            })
+            shape == (when {
+                e is PortUsage -> 'Port'
+                e is Definition -> 'Definition'
+                else -> 'Usage'
+            })
+            child == n_children
+            port == n_ports
+        }
+        where {
+            relate all FeatureToNode {
+                sysml := e.ownedFeature.filter({it -> (it is ItemUsage) and ((it is ConnectorAsUsage) == false)})
+                dgm := n_children
+            }
+            relate all FeatureToNode {
+                sysml := e.ownedFeature.filter({it -> it is PortUsage})
+                dgm := n_ports
+            }
+        }
+    }
+
+    relation ConnectorToEdge {
+        domain sysml c: Connector { }
+        domain dgm e: Edge {
+            id == c.diagramId
+            shape == (when {
+                c is BindingConnectorAsUsage -> 'Binding'
+                c is FlowUsage -> 'Flow'
+                c is InterfaceUsage -> 'Interface'
+                c is ConnectionUsage -> 'Connection'
+                else -> 'Connector'
+            })
+            sourceId == c.sourceFeature.featureTarget.diagramId
+            targetId == c.targetFeature.map({it -> it.featureTarget.diagramId}).first
+            label == c.name
+        }
+    }
+}

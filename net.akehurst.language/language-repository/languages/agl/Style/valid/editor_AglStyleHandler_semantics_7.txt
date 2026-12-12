@@ -1,0 +1,7 @@
+namespace test
+styles A {
+    'part' { foreground: red; font-weight: bold; }
+}
+styles B : A {
+    'part' { foreground: green; }
+}

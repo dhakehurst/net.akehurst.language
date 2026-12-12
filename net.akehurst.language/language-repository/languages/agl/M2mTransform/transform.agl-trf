@@ -1,0 +1,93 @@
+namespace net.akehurst.language
+  asm-transform Base {
+    #override-default-transform
+    option: Option() {
+      name := child[1]
+      value := with(child[2]) with(child[0]) child[1]
+    }
+  }
+  asm-transform Expressions : Base {
+    #override-default-transform
+    function: Function() {
+      name := child[1]
+      parameter := with(child[3]) children.items
+      returnType := with(child[5]) with(child[0]) child[1]
+      body := child[7]
+    }
+    parameter: Parameter() {
+      name := child[0]
+      type := child[2]
+      defaultValue := with(child[3]) with(child[0]) child[1]
+    }
+    variableDefinition: VariableDefinition() {
+      name := child[0]
+      type := with(child[1]) with(child[0]) child[1]
+    }
+    ternaryConditionExpression: TernaryConditionExpression() {
+      condition := child[0]
+      whenTrue := child[2]
+      whenFalse := child[4]
+    }
+    whenOption: WhenOption() {
+      condition := child[0]
+      result := child[2]
+    }
+  }
+  asm-transform M2mTransform : Base {
+    #override-default-transform
+    collectionGap: CollectionGap() {
+      variableName := with(child[0]) with(child[0]) child[0]
+    }
+    collectionTemplate: CollectionTemplate() {
+      variableName := with(child[0]) with(child[0]) child[0]
+      startGap := with(child[2]) with(child[0]) $self
+      element := with(child[3]) children as ListSeparated<PropertyTemplateRhs, CollectionSeparator>
+      endGap := with(child[4]) with(child[0]) $self
+    }
+    objectTemplate: ObjectTemplate() {
+      variableName := with(child[0]) with(child[0]) child[0]
+      typeReference := child[1]
+      propertyTemplateBlock := child[2]
+    }
+    abstractRule: AbstractRule() {
+      isOverride := child[0] != $nothing
+      isTop := child[2] != $nothing
+      ruleName := child[4]
+      ruleParameters := with(child[5]) with(child[0]) $self
+      extends := with(child[6]) with(child[0]) $self
+      domainSignature := with(child[8]) children as List<DomainSignature>
+    }
+    mappingRule: MappingRule() {
+      isOverride := child[0] != $nothing
+      isTop := child[1] != $nothing
+      ruleName := child[3]
+      ruleParameters := with(child[4]) with(child[0]) $self
+      extends := with(child[5]) with(child[0]) $self
+      domainTemplate := with(child[7]) children as List<DomainTemplate>
+      domainAssignment := child[8]
+      when := with(child[9]) with(child[0]) $self
+      where := with(child[10]) with(child[0]) $self
+    }
+    relationRule: RelationRule() {
+      isOverride := child[0] != $nothing
+      isTop := child[1] != $nothing
+      ruleName := child[3]
+      ruleParameters := with(child[4]) with(child[0]) $self
+      extends := with(child[5]) with(child[0]) $self
+      pivot := with(child[7]) children as List<Pivot>
+      domainTemplate := with(child[8]) children as List<DomainTemplate>
+      when := with(child[9]) with(child[0]) $self
+      where := with(child[10]) with(child[0]) $self
+    }
+    tableRule: TableRule() {
+      isOverride := child[0] != $nothing
+      isTop := child[1] != $nothing
+      ruleName := child[3]
+      ruleParameters := with(child[4]) with(child[0]) $self
+      extends := with(child[5]) with(child[0]) $self
+      unnamedDomainSignature := with(child[7]) children as List<UnnamedDomainSignature>
+      values := with(child[8]) children as List<Values>
+      when := with(child[9]) with(child[0]) $self
+      where := with(child[10]) with(child[0]) $self
+    }
+  }

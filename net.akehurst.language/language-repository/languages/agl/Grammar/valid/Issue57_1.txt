@@ -1,0 +1,7 @@
+namespace org.example.brackets.agl
+
+grammar Brackets {
+	sentence = '[' 'x' ']';
+	
+	skip WHITESPACE = "\s+";
+}

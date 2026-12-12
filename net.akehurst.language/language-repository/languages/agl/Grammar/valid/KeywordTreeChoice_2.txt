@@ -1,0 +1,17 @@
+namespace test
+grammar Rep {
+  skip leaf WS = "\s+" ;
+  S = 'begin' expr clause? tail? ;
+  tail = 'finally' expr ;
+  expr = ref | lit ;
+  lit = BOOL ;
+  ref = NAME+ ;
+  clause = 'if' [cond / 'or']+ ;
+  cond = condAfter | condLeave | condFree | condBecomes ;
+  condAfter = 'after' expr 'ends' 'if' cond ;
+  condLeave = 'leaving' ref 'happens' ;
+  condFree = 'leaving' NAME+ 'happens' ;
+  condBecomes = 'leaving' expr 'happens' ;
+  leaf BOOL = "yes|no" ;
+  leaf NAME = "[a-z0-9]+" ;
+}

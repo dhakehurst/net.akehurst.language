@@ -1,0 +1,6 @@
+namespace test.Test
+    identify Def by id
+    identify Ext by id
+    references {
+        in Use { property id refers-to Ext }
+    }

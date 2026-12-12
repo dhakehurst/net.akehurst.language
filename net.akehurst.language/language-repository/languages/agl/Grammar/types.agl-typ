@@ -1,0 +1,144 @@
+// the types of the ASM that the asm-transform of this directory builds from a grammar definition
+namespace net.akehurst.language.Base
+  import std
+  data Definition {
+    cmp val identifier: String
+  }
+  data Import {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data Option {
+    constructor()
+    cmp var name: String
+    cmp var value: String?
+  }
+  data PossiblyQualifiedName {
+    cmp val identifier: List<String>
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+namespace net.akehurst.language.Grammar
+  import std
+  import net.akehurst.language.Base
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val grammar: List<Grammar>
+  }
+  data Grammar {
+    cmp val identifier: String
+    cmp val extends: Extends?
+    cmp val option: List<Option>
+    cmp val rule: List<Rule>
+  }
+  data Extends {
+    cmp val possiblyQualifiedName: List<PossiblyQualifiedName>
+  }
+  data Rule { }
+  data RuleDefinition : Rule {
+    constructor()
+    cmp var isSkip: Boolean
+    cmp var isLeaf: Boolean
+    cmp var name: String
+    cmp var rhs: Rhs
+  }
+  data RuleKind {
+    constructor()
+    cmp var isSkip: Boolean
+    cmp var isLeaf: Boolean
+  }
+  data OverrideRule : Rule {
+    cmp val ruleTypeLabels: RuleKind
+    cmp val identifier: String
+    cmp val overrideOperator: String
+    cmp val rhs: Rhs
+  }
+  data PreferenceRule : Rule {
+    cmp val simpleItem: SimpleItem
+    cmp val preferenceOption: List<PreferenceOption>
+  }
+  data PreferenceOption {
+    cmp val spine: List<Reference>
+    cmp val choiceNumber: String?
+    cmp val terminalList: List<SimpleItem>
+    cmp val associativity: String
+  }
+  data Spine {
+    cmp val nonTerminal: List<Reference>
+  }
+  data TerminalList {
+    cmp val simpleItem: List<SimpleItem>
+  }
+  union Rhs { Nothing | Sequence | Choice }
+  data GroupedContent { }
+  data Sequence : GroupedContent {
+    cmp val concatenationItem: List<ConcatenationItem>
+  }
+  data Choice : GroupedContent {
+    cmp val concatenation: List<Sequence>
+  }
+  data SimpleChoice : Choice {
+    cmp val concatenation: List<Sequence>
+  }
+  data AmbiguousChoice : Choice {
+    cmp val concatenation: List<Sequence>
+  }
+  union ConcatenationItem { SimpleItemOrGroup | ListOfItems }
+  union SimpleItemOrGroup { SimpleItem | Group }
+  union SimpleItem { Terminal | Reference | Embedded }
+  data Group {
+    cmp val groupedContent: GroupedContent
+  }
+  data ListOfItems {
+    cmp val simpleItemOrGroup: SimpleItemOrGroup
+    cmp val multiplicity: Multiplicity
+  }
+  data SimpleList : ListOfItems {
+    cmp val simpleItemOrGroup: SimpleItemOrGroup
+    cmp val multiplicity: Multiplicity
+  }
+  data SeparatedList : ListOfItems {
+    cmp val simpleItemOrGroup: SimpleItemOrGroup
+    cmp val simpleItemOrGroup2: SimpleItemOrGroup
+    cmp val multiplicity: Multiplicity
+  }
+  union Multiplicity { String | Range }
+  data Range {
+    cmp val natural: String
+    cmp val rangeMax: RangeMax?
+  }
+  data RangeBraced : Range {
+    cmp val natural: String
+    cmp val rangeMax: RangeMax?
+  }
+  data RangeUnBraced : Range {
+    cmp val natural: String
+    cmp val rangeMax: RangeMax?
+  }
+  data RangeMax { }
+  data RangeMaxBounded : RangeMax {
+    cmp val natural_gt_zero: String
+  }
+  data Unbounded : RangeMax { }
+  data Terminal {
+    constructor()
+    cmp var value: String
+    cmp var isPattern: Boolean
+  }
+  data Reference {
+    ref val possiblyQualifiedName: List<String>
+  }
+  data Embedded {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val nonTerminal: Reference
+  }
+  data Empty { }

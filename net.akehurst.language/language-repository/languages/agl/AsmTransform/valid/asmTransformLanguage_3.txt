@@ -1,0 +1,8 @@
+/* multi
+   line
+   comment
+*/
+namespace test
+asm-transform Test {
+    rule1 : Type
+}

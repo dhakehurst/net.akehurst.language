@@ -1,0 +1,4 @@
+namespace drawing
+  import std
+  data Drawing { cmp discs: List<Disc> }
+  data Disc { constructor(val label: String)  size: String? }

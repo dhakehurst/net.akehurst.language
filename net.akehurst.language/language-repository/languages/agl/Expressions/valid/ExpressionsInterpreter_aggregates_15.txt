@@ -1,0 +1,1 @@
+items.count({ e -> e.opt == 7 })

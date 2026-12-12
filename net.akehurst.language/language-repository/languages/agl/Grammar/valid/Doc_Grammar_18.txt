@@ -1,0 +1,6 @@
+namespace example
+grammar Goals {
+    #defaultGoalRule: two
+    one = 'a' ;
+    two = 'b' ;
+}

@@ -1,0 +1,7 @@
+#unit
+#create-missing-types
+namespace example
+asm-transform Shapes {
+    #override-default-transform
+    item: child[0] as Shape
+}

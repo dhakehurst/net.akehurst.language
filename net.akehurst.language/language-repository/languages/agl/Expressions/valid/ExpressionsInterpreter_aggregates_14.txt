@@ -1,0 +1,1 @@
+items.count({ e -> e.amount > 3 })

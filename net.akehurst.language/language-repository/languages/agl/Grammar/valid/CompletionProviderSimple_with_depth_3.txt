@@ -1,0 +1,15 @@
+namespace test
+grammar Test {
+    S = X ;
+    X = ABCs | DEFs ;
+    ABCs = A BCs ;
+    BCs = B C | B C BCs ; 
+    DEFs = DEs F ;
+    DEs = D E | DEs D E ;
+    A = 'a' ;
+    B = 'b' ; 
+    C = 'c' ;
+    D = 'd' ;
+    E = 'e' ;
+    F = 'f' ;                
+}

@@ -1,0 +1,9 @@
+namespace example.Shapes
+    identify Circle by name
+    identify Square by name
+    references {
+        in Connection {
+            property source refers-to Circle|Square
+            property target refers-to Circle|Square
+        }
+    }

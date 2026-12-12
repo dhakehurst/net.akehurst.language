@@ -1,0 +1,5 @@
+namespace example.model
+  import std
+  data Quote {
+    cmp var part: Any
+  }

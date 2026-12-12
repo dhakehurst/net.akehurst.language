@@ -1,0 +1,5 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    S = ('This' | "That") 'is' 'a' 'sentence' '.' ;
+}

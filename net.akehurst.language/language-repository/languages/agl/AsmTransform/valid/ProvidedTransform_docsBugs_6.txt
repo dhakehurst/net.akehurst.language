@@ -1,0 +1,6 @@
+namespace example
+asm-transform Shapes {
+    #override-default-transform
+    import-types my.model
+    circle: Disc() { name := child[1] }
+}

@@ -1,0 +1,38 @@
+namespace net.akehurst.language
+  asm-transform Base {
+    #override-default-transform
+    option: Option() {
+      name := child[1]
+      value := with(child[2]) with(child[0]) child[1]
+    }
+  }
+  asm-transform Expressions : Base {
+    #override-default-transform
+    function: Function() {
+      name := child[1]
+      parameter := with(child[3]) children.items
+      returnType := with(child[5]) with(child[0]) child[1]
+      body := child[7]
+    }
+    parameter: Parameter() {
+      name := child[0]
+      type := child[2]
+      defaultValue := with(child[3]) with(child[0]) child[1]
+    }
+    variableDefinition: VariableDefinition() {
+      name := child[0]
+      type := with(child[1]) with(child[0]) child[1]
+    }
+    ternaryConditionExpression: TernaryConditionExpression() {
+      condition := child[0]
+      whenTrue := child[2]
+      whenFalse := child[4]
+    }
+    whenOption: WhenOption() {
+      condition := child[0]
+      result := child[2]
+    }
+  }
+  asm-transform Completion : Expressions {
+    #override-default-transform
+  }

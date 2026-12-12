@@ -1,0 +1,5 @@
+namespace test
+grammar Test {
+    S = [A / ',']+ ;
+    A = 'a' ;
+}

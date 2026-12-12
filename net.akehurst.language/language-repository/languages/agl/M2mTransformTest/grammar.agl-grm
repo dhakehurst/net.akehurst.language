@@ -1,0 +1,154 @@
+namespace net.akehurst.language
+
+  grammar Base {
+    skip leaf WHITESPACE = "\s+" ;
+    skip leaf MULTI_LINE_COMMENT = "/[*][^*]*[*]+([^*/][^*]*[*]+)*/" ;
+    skip leaf SINGLE_LINE_COMMENT = "//[^\n\r]*" ;
+
+    unit = option* namespace* ;
+    namespace = 'namespace' possiblyQualifiedName option* import* definition* ;
+    import = 'import' possiblyQualifiedName ;
+    definition = 'definition' IDENTIFIER ;
+    possiblyQualifiedName = [IDENTIFIER / '.']+ ;
+    // EP48: option names may contain '-' (e.g. #override-default-transform), identifiers may not
+    option = '#' OPTION_NAME (':' optionValue)? ;
+    optionValue = IDENTIFIER | literal ;
+    literal = BOOLEAN | INTEGER | REAL | STRING ;
+    leaf IDENTIFIER = "[a-zA-Z_][a-zA-Z_0-9]*" ;
+    leaf OPTION_NAME = "[a-zA-Z_][a-zA-Z_0-9-]*" ;
+    leaf BOOLEAN = "true|false" ;
+    leaf INTEGER = "[-]?[0-9]+" ;
+    leaf REAL = "[-]?[0-9]+[.][0-9]+" ;
+    leaf NATURAL = "[0-9]+" ;
+    leaf NATURAL_GT_ZERO = "[1-9][0-9]*" ;
+    leaf UNSIGNED_REAL = "[0-9]+[.][0-9]+" ;
+    leaf STRING = "'([^'\\]+|\\.)*'" ;
+  }
+
+
+  grammar Expressions : Base {
+    
+    override definition = function ;
+    
+    function = 'fun' IDENTIFIER '(' [parameter / ',']* ')' (':' typeReference)? '=' expression ;
+    parameter = IDENTIFIER ':' typeReference ('=' expression)? ;
+    
+    expression
+      = rootExpression
+      | literalExpression
+      | functionCall
+      | navigationExpression
+      | ternaryConditionExpression
+      | infixExpression
+      | prefixExpression
+      | tuple
+      | object
+      | with
+      | when
+      | cast
+      | typeTest
+      | lambda
+      | group
+      | block
+      ;
+    rootExpression = '&'? propertyReference ;
+    literalExpression = literal ;
+    
+    navigationExpression = navigationRoot navigationPart+ ;
+    navigationRoot 
+     = rootExpression
+     | literalExpression
+     | functionCall
+     | group
+    ;
+    navigationPart
+     = propertyCall
+     | methodCall
+     | indexOperation
+    ;
+    
+    ternaryConditionExpression = expression '?' expression ':' expression ;
+    
+    infixExpression = [expression / INFIX_OPERATOR]2+ ;
+    leaf INFIX_OPERATOR
+      = 'or' | 'and' | 'xor'  // logical 
+      | '==' | '!=' | '<=' | '>=' | '<' | '>'  // comparison
+      | '/' | '*' | '%' | '+' | '-' // arithmetic
+      ;
+    
+    // EP46 (David 2026-12-07): prefix operators, they bind tighter than as/is/infix/ternary, looser than navigation
+    prefixExpression = PREFIX_OPERATOR expression ;
+    leaf PREFIX_OPERATOR = 'not' | '-' ;
+    
+    functionCall = IDENTIFIER '(' argumentList ')' ;
+    object = possiblyQualifiedName constructorArguments propertyAssignmentBlock ;
+    constructorArguments = '(' [propertyAssignment / ',']* ')' ;
+    tuple = 'tuple' propertyAssignmentBlock ;
+    propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
+    propertyAssignment = propertyName ASSIGN_OP expression ;
+    leaf ASSIGN_OP = ':=' | '+=' ;
+    propertyName = SPECIAL | IDENTIFIER ;
+        
+    with = 'with' '(' expression ')' expression ;
+    
+    when = 'when' whenSubject? '{' whenOption+ whenOptionElse '}' ;
+    whenSubject = '(' expression ')' ;
+    whenOption = expression '->' expression ;
+    whenOptionElse = 'else' '->' expression ;
+    
+    // EP53 (David 2026-12-12): 'as', 'as?' and 'is' are operators of the infix chain (Kotlin precedence),
+    // the syntax analyser merges an ungrouped chain to the left of 'as'/'is' into one flat chain,
+    // so the nesting chosen by the parser does not matter, precedence is applied when it is evaluated or typed
+    cast = expression CAST_OPERATOR typeReference ;
+    leaf CAST_OPERATOR = 'as?' | 'as' ;
+    typeTest = expression 'is' typeReference ;
+    
+    group = '(' expression ')' ;
+    
+    propertyCall = '.' '&'? propertyReference ;
+    methodCall = '.' methodReference typeArgumentList? '(' argumentList ')' ;
+    argumentList = [expression / ',']* ;
+    
+    lambda = '{' [IDENTIFIER / ',']+ '->' expression '}' ;
+    
+    block = '{' variableAssignment* expression '}' ;
+    variableAssignment = variableDefinition ':=' expression ;
+    variableDefinition = IDENTIFIER (':' typeReference)? ;
+    
+    propertyReference = SPECIAL | IDENTIFIER ;
+    methodReference = IDENTIFIER ;
+    indexOperation = '[' indexList ']' ;
+    indexList = [expression / ',']+ ;
+    
+    typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    typeArgumentList = '<' [ typeReference / ',']+ '>' ;
+    
+    // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
+    override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;
+
+    leaf SPECIAL = '$' IDENTIFIER ;
+    
+    // later lines win: the ternary binds loosest, then the infix operators, then the prefix operators
+    preference expression {
+      ternaryConditionExpression on '?' right
+      infixExpression ITEM on INFIX_OPERATOR right
+      cast on CAST_OPERATOR left
+      typeTest on 'is' left
+      prefixExpression on INFIX_OPERATOR, CAST_OPERATOR, 'is', '?' left
+    }
+  }
+
+
+  grammar M2mTransformTest : Expressions {
+    override definition = transformTest ;
+    transformTest = 'transform-test' IDENTIFIER 'for' possiblyQualifiedName '{' testCase* '}' ;
+    testCase = 'test-case' IDENTIFIER '{' testDomain+ expectation* '}' ;
+    testDomain = 'domain' domainReference ':=' expression ;
+    expectation = expectHolds | expectTarget ;
+    expectHolds = 'expect' 'not'? 'holds' IDENTIFIER? direction? ;
+    direction = 'direction' domainReference ;
+    expectTarget = 'expect' 'target' domainReference ':=' expression ;
+    leaf domainReference = IDENTIFIER ;
+  }
+
+

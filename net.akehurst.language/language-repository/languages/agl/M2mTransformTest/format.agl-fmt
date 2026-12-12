@@ -1,0 +1,15 @@
+namespace net.akehurst.language
+  import net.akehurst.language.M2mTransformTest
+  format M2mTransformTest {
+    net.akehurst.language.M2mTransformTest.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
+    net.akehurst.language.M2mTransformTest.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
+    Import -> "  import $[possiblyQualifiedName sep '.']"
+    net.akehurst.language.M2mTransformTest.Definition -> "$transformTest"
+    TransformTest -> "  transform-test $identifier for $[possiblyQualifiedName sep '.'] {$EOL$[testCase sep $EOL]$EOL  }"
+    TestCase -> "    test-case $identifier {$EOL$[testDomain sep $EOL]$EOL$[expectation sep $EOL]$EOL    }"
+    TestDomain -> "      domain $domainReference := $expression"
+    ExpectHolds -> "      expect ${when { isNegated -> 'not ' else -> '' }}holds${when { identifier != $nothing -> ' ' + identifier else -> '' }}$direction"
+    Direction -> " direction $domainReference"
+    ExpectTarget -> "      expect target $domainReference := $expression"
+  }

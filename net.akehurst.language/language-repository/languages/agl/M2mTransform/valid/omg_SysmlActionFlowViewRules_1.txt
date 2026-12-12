@@ -1,0 +1,95 @@
+namespace net.akehurst.omg.sysml.diagrams
+transform SysmlToActionFlowView(sysml: SysML, dgm: Diagram) {
+    import-types KerML.Root.Elements
+    import-types KerML.Root.Namespaces
+    import-types KerML.Core.Types
+    import-types KerML.Core.Features
+    import-types KerML.Kernel.Connectors
+    import-types SysML.Systems.DefinitionAndUsage
+    import-types SysML.Systems.Actions
+    import-types SysML.Systems.Connections
+    import-types SysML.Systems.Flows
+    import-types net.akehurst.omg.diagram
+
+    top relation SubjectToDiagram {
+        pivot n: String
+        domain sysml s: Type { name == n }
+        domain dgm d: Diagram { name == n  kind == 'ActionFlowView'  node == d_nodes  edge == d_edges }
+        where {
+            relate all ActionToNode {
+                sysml := List(s)
+                dgm := d_nodes
+            }
+            // the successions and flows owned by the subject and by the actions inside it, at any depth
+            relate all ConnectorToEdge {
+                sysml := List(s)
+                    .transitiveClosure({it -> it.ownedFeature.filter({it -> (it is ActionUsage) and ((it is Connector) == false)})})
+                    .map({it -> it.ownedFeature.filter({it -> it is Connector})})
+                    .flatten
+                dgm := d_edges
+            }
+        }
+    }
+
+    relation ActionToNode {
+        pivot en: String
+        domain sysml e: Type { diagramId == en }
+        domain dgm n: Node {
+            id == en
+            label == (when {
+                e is ControlNode -> ''
+                e is Feature -> e.name + e.typeText
+                else -> e.name
+            })
+            keyword == (when {
+                e is ControlNode -> List()
+                (e is Definition) or (e is Usage) -> List(e.keywordText)
+                else -> List()
+            })
+            shape == (when {
+                (e is ForkNode) or (e is JoinNode) -> 'ForkJoin'
+                (e is DecisionNode) or (e is MergeNode) -> 'DecisionMerge'
+                e is Definition -> 'Definition'
+                else -> 'Usage'
+            })
+            child == n_children
+            port == n_ports
+        }
+        where {
+            relate all ActionToNode {
+                sysml := e.ownedFeature.filter({it -> (it is ActionUsage) and ((it is Connector) == false)})
+                dgm := n_children
+            }
+            relate all ParameterToPort {
+                sysml := e.ownedFeature.filter({it -> (it.directionText == '') == false})
+                dgm := n_ports
+            }
+        }
+    }
+
+    relation ParameterToPort {
+        pivot pn: String
+        domain sysml p: Feature { diagramId == pn }
+        domain dgm n: Node {
+            id == pn
+            label == ((p.directionText + ' ') + p.name) + p.typeText
+            shape == 'Parameter'
+        }
+    }
+
+    relation ConnectorToEdge {
+        domain sysml c: Connector { }
+        domain dgm e: Edge {
+            id == c.diagramId
+            shape == (when {
+                c is SuccessionFlowUsage -> 'SuccessionFlow'
+                c is FlowUsage -> 'Flow'
+                c is SuccessionAsUsage -> 'Succession'
+                else -> 'Connector'
+            })
+            sourceId == c.sourceFeature.featureTarget.diagramId
+            targetId == c.targetFeature.map({it -> it.featureTarget.diagramId}).first
+            label == c.name
+        }
+    }
+}

@@ -1,0 +1,14 @@
+namespace test
+
+grammar Expressions {
+    leaf ID = "[A-Za-z]"+ ;
+    leaf UPT = 'int' ;
+
+    UType = UTypeNonArray Dims? ;
+    UTypeNonArray = UTypeReference | UPT ;
+    UTypeReference = ID TypeArguments? ;
+    TypeArguments = '<' ReferenceType '>' ;
+    ReferenceType = Annotation* UTypeReference ;
+    Annotation = ID TypeArguments?  ;
+    Dims = Annotation '[' ']' ;
+}

@@ -1,0 +1,17 @@
+namespace example
+styles Shapes {
+    $nostyle {
+        foreground: black;
+    }
+    'circle', 'square', 'connect' {
+        foreground: blue;
+        font-weight: bold;
+    }
+    NAME, NUMBER {
+        foreground: darkred;
+    }
+    COMMENT {
+        foreground: gray;
+        font-style: italic;
+    }
+}

@@ -1,0 +1,30 @@
+namespace test.Test
+    identify Package by id visibility visibility
+    identify Def by id visibility visibility
+    identify Use by id visibility visibility
+    identify Alias by id alias-for qname
+
+    scope Package {
+        import forall element of-type AllImport members-of qname visibility visibility
+        import forall element of-type OneImport element qname visibility visibility
+        import forall element of-type DeepImport members-of qname recursive true visibility visibility
+    }
+    scope Def {
+        inherit forall specialization members-of qname
+    }
+    scope Use { }
+
+    references {
+        in Specialization { property qname refers-to Def from $owner.$owner }
+        in Typing {
+            property qname when {
+                global == '$::' -> refers-to Def from $root
+                else -> refers-to Def
+            }
+        }
+        in Redefines { property qname refers-to Use from inherited $owner.$owner }
+        in Alias { property qname refers-to Def|Package }
+        in AllImport { property qname refers-to Package|Def }
+        in OneImport { property qname refers-to Package|Def|Use }
+        in DeepImport { property qname refers-to Package }
+    }

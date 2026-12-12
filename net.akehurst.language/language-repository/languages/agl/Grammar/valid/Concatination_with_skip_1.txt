@@ -1,0 +1,5 @@
+namespace test
+grammar Test {
+    skip WS = "\s+" ;
+    S = 'a' 'b' 'c' 'd' ;
+}

@@ -1,0 +1,12 @@
+namespace net.akehurst.language
+  completion Completion {
+    completion -> replace [
+      CompletionItem() { label := 'completion' text := 'completion <IDENTIFIER> {  }' }
+    ]
+    completionAction -> replace [
+      CompletionItem() { kind := 'LITERAL' label := 'hide' text := 'hide' },
+      CompletionItem() { label := 'add' text := 'add [ CompletionItem() { text := <expression> } ]' },
+      CompletionItem() { label := 'replace' text := 'replace [ CompletionItem() { text := <expression> } ]' },
+      CompletionItem() { label := 'decorate' text := 'decorate { description := <expression> }' }
+    ]
+  }

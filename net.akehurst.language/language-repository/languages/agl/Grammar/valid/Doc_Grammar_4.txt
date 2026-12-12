@@ -1,0 +1,5 @@
+namespace example
+grammar Lists {
+    skip leaf WS = "\s+" ;
+    S = 'a'2..3 'b'2+ [ 'c' / ',' ]* 'd'? ;
+}

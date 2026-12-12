@@ -1,0 +1,7 @@
+namespace ns.Test
+    identify D by n
+    references {
+      in R {
+        property n refers-to D
+      }
+    }

@@ -1,0 +1,12 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = item* ;
+    item = requirement | link ;
+    requirement = 'req' id ;
+    link = 'link' kind target ;
+    kind = 'satisfies' ;
+    leaf id = ID ;
+    leaf target = ID ;
+    leaf ID = "[A-Z0-9-]+" ;
+}

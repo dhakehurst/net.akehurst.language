@@ -1,0 +1,8 @@
+namespace test.Test
+    identify Cls by id
+    scope Decl {
+        identify Cls by id
+    }
+    scope Member {
+        identify Cls by name
+    }

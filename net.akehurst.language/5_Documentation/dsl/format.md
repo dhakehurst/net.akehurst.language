@@ -49,3 +49,8 @@ Each rule is `TypeName -> expression`. The expression is usually a template stri
 
 A rule can also be any expression, for example `when { cond -> "..." else -> "..." }`.
 `format B : A { }` extends format set `A`.
+
+The expressions of a rule (`$prop`, `${expr}`, `$[list sep ...]`, `when` conditions) are typed on the rule's type, as in the other DSLs (strong typing).
+A property or method the type does not have is reported as a warning, because formatting then gives no text for it.
+A property that only a subtype has needs a rule for that subtype, or a cast: `${($self as Sub).extra}`.
+`$EOL` is a String; a property named `EOL` is written `${EOL}`.

@@ -1,0 +1,8 @@
+namespace test.Test
+  import std
+  data Unit { cmp item: List<Item> }
+  data Item {}
+  data A : Item { cmp str id: String }
+  data B : Item { cmp str id: String }
+  data One : Item { cmp str id: String }
+  data Usage : Item { ref target: A }

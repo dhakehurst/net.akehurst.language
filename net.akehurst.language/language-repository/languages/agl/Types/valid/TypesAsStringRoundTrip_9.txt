@@ -1,0 +1,8 @@
+namespace other
+  data B { }
+namespace test
+  data A {
+    val b: other.B
+    val c: C
+  }
+  data C { }

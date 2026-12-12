@@ -1,0 +1,11 @@
+namespace test.Test
+    identify Def by id
+    identify Block by id
+    references {
+        in Use {
+            property id when {
+                kind == 'd' -> refers-to Def
+                else -> refers-to Block
+            }
+        }
+    }

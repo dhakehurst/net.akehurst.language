@@ -1,0 +1,6 @@
+namespace test
+  references {
+    in A {
+      property b refers-to
+    }
+  }

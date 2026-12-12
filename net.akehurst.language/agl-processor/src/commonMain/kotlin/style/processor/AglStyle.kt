@@ -85,9 +85,23 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           import net.akehurst.language.base.api
           import net.akehurst.language.regex.api
           data AglStyleDeclaration {
-            constructor(name: String, value: String)
+            constructor(name: String, value: AglStyleValue)
             ref val str name: String
-            ref val str value: String
+            cmp val str value: AglStyleValue
+          }
+          interface AglStyleValue {
+            ref val str asWritten: String
+            ref val str unescaped: String
+          }
+          data AglStyleValueLiteral : AglStyleValue {
+            constructor(asWritten: String, unescaped: String)
+            ref val str asWritten: String
+            ref val str unescaped: String
+          }
+          data AglStyleValueToken : AglStyleValue {
+            constructor(asWritten: String)
+            ref val str asWritten: String
+            ref val str unescaped: String
           }
           data AglStyleSelector {
             constructor(value: String, kind: AglStyleSelectorKind)
@@ -402,10 +416,31 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                 data("AglStyleDeclaration") {
                     constructor_ {
                         parameter(setOf(), "name", "String")
-                        parameter(setOf(), "value", "String")
+                        parameter(setOf(), "value", "AglStyleValue")
                     }
                     propertyOf(setOf(VAL, REF, STR), "name", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "value", "AglStyleValue", false)
+                }
+                interface_("AglStyleValue") {
+                    propertyOf(setOf(VAL, REF, STR), "asWritten", "String", false)
+                    propertyOf(setOf(VAL, REF, STR), "unescaped", "String", false)
+                }
+                data("AglStyleValueLiteral") {
+                    supertype("AglStyleValue")
+                    constructor_ {
+                        parameter(setOf(), "asWritten", "String")
+                        parameter(setOf(), "unescaped", "String")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "asWritten", "String", false)
+                    propertyOf(setOf(VAL, REF, STR), "unescaped", "String", false)
+                }
+                data("AglStyleValueToken") {
+                    supertype("AglStyleValue")
+                    constructor_ {
+                        parameter(setOf(), "asWritten", "String")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "asWritten", "String", false)
+                    propertyOf(setOf(VAL, REF, STR), "unescaped", "String", false)
                 }
             }
             namespace("net.akehurst.language.style.asm", listOf("net.akehurst.language.style.api", "std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.regex.api")) {
@@ -516,7 +551,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     createObject("semanticSelector", "AglStyleSelector") { /* custom SyntaxAnalyser */ }
                     leafStringRule("semanticKind")
                     createObject("style", "AglStyleDeclaration") { /* custom SyntaxAnalyser */ }
-                    child0StringRule("styleValue")
+                    createObject("styleValue", "AglStyleValue") { /* custom SyntaxAnalyser */ }
                     leafStringRule("LITERAL")
                     leafStringRule("PATTERN")
                     leafStringRule("SPECIAL_IDENTIFIER")

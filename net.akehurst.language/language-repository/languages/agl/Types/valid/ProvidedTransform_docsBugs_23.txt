@@ -1,0 +1,2 @@
+namespace example.Shapes
+  data Connection { name: Info  name2: Info }

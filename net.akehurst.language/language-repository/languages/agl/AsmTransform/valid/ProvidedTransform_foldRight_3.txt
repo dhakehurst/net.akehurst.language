@@ -1,0 +1,6 @@
+namespace test
+  asm-transform Test {
+    #override-default-transform
+    import-types test.model
+    S: children.items.front.foldRight(children.items.last, { e, acc -> N() { v := e  n := acc } }) as Any
+  }

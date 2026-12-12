@@ -1,0 +1,12 @@
+namespace test
+grammar Refs {
+    skip leaf WS = "\s+" ;
+    unit = decl* ;
+    decl = def | use | uses ;
+    def = 'def' ID ;
+    use = 'use' ref ;
+    uses = 'uses' [target / ',']+ ;
+    target = ref ;
+    leaf ref = ID ;
+    leaf ID = "[a-zA-Z]+" ;
+}

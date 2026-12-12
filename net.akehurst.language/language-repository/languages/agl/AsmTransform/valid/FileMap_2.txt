@@ -1,0 +1,11 @@
+#unit
+#create-missing-types
+#override-default-transform
+
+namespace ide
+asm-transform FileExtensionMap {
+   unit : children.asMap as Map<String,String>
+   entry : tuple { key:=child[0] value:=child[2] }
+   PATH: (child[0] + child[1].children.join) as String
+   QUALIFIED_NAME: children.join as String
+}

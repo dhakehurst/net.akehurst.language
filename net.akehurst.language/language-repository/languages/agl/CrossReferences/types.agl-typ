@@ -1,0 +1,360 @@
+// the types of the ASM that the asm-transform of this directory builds
+namespace net.akehurst.language.Base
+  import std
+  data Definition {
+    cmp val identifier: String
+  }
+  data Import {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data Option {
+    constructor()
+    cmp var name: String
+    cmp var value: String?
+  }
+  data PossiblyQualifiedName {
+    cmp val identifier: List<String>
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+namespace net.akehurst.language.Expressions
+  import std
+  import net.akehurst.language.Base
+  data ArgumentList {
+    cmp val expression: List<Expression>
+  }
+  data Block : Expression {
+    cmp val variableAssignment: List<VariableAssignment>
+    cmp val expression: Expression
+  }
+  data Cast : Expression {
+    cmp val expression: Expression
+    cmp val cast_operator: String
+    cmp val typeReference: TypeReference
+  }
+  data ConstructorArguments {
+    cmp val propertyAssignment: List<PropertyAssignment>
+  }
+  data Definition {
+    cmp val function: Function
+  }
+  data Expression {
+    
+  }
+  data Function {
+    constructor()
+    cmp var name: String
+    cmp var parameter: List<Parameter>
+    cmp var returnType: TypeReference?
+    cmp var body: Expression
+  }
+  data FunctionCall : Expression, NavigationRoot {
+    cmp val identifier: String
+    cmp val argumentList: List<Expression>
+  }
+  data Group : Expression, NavigationRoot {
+    cmp val expression: Expression
+  }
+  data IndexList {
+    cmp val expression: List<Expression>
+  }
+  data IndexOperation : NavigationPart {
+    cmp val indexList: List<Expression>
+  }
+  data InfixExpression : Expression {
+    cmp val expression: ListSeparated<Expression, String>
+  }
+  data Lambda : Expression {
+    cmp val identifier: List<String>
+    cmp val expression: Expression
+  }
+  data LiteralExpression : Expression, NavigationRoot {
+    cmp val literal: String
+  }
+  data MethodCall : NavigationPart {
+    cmp val methodReference: MethodReference
+    cmp val typeArgumentList: TypeArgumentList?
+    cmp val argumentList: List<Expression>
+  }
+  data MethodReference {
+    cmp val identifier: String
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data NavigationExpression : Expression {
+    cmp val navigationRoot: NavigationRoot
+    cmp val navigationPart: List<NavigationPart>
+  }
+  data NavigationPart {
+    
+  }
+  data NavigationRoot {
+    
+  }
+  data Object : Expression {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val constructorArguments: ConstructorArguments
+    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  }
+  data Parameter {
+    constructor()
+    cmp var name: String
+    cmp var type: TypeReference
+    cmp var defaultValue: Expression?
+  }
+  data PrefixExpression : Expression {
+    cmp val prefix_operator: String
+    cmp val expression: Expression
+  }
+  data PropertyAssignment {
+    cmp val propertyName: String
+    cmp val assign_op: String
+    cmp val expression: Expression
+  }
+  data PropertyAssignmentBlock {
+    cmp val propertyAssignment: List<PropertyAssignment>
+  }
+  data PropertyCall : NavigationPart {
+    cmp val propertyReference: String
+  }
+  data RootExpression : Expression, NavigationRoot {
+    cmp val propertyReference: String
+  }
+  data TernaryConditionExpression : Expression {
+    constructor()
+    cmp var condition: Expression
+    cmp var whenTrue: Expression
+    cmp var whenFalse: Expression
+  }
+  data Tuple : Expression {
+    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  }
+  data TypeArgumentList {
+    cmp val typeReference: List<TypeReference>
+  }
+  data TypeReference {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val typeArgumentList: TypeArgumentList?
+  }
+  data TypeTest : Expression {
+    cmp val expression: Expression
+    cmp val typeReference: TypeReference
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+  data VariableAssignment {
+    cmp val variableDefinition: VariableDefinition
+    cmp val expression: Expression
+  }
+  data VariableDefinition {
+    constructor()
+    cmp var name: String
+    cmp var type: TypeReference?
+  }
+  data When : Expression {
+    cmp val whenSubject: WhenSubject?
+    cmp val whenOption: List<WhenOption>
+    cmp val whenOptionElse: WhenOptionElse
+  }
+  data WhenOption {
+    constructor()
+    cmp var condition: Expression
+    cmp var result: Expression
+  }
+  data WhenOptionElse {
+    cmp val expression: Expression
+  }
+  data WhenSubject {
+    cmp val expression: Expression
+  }
+  data With : Expression {
+    cmp val expression: Expression
+    cmp val expression2: Expression
+  }
+namespace net.akehurst.language.CrossReferences
+  import std
+  import net.akehurst.language.Base
+  import net.akehurst.language.Expressions
+  data AliasFor {
+    cmp val rootOrNavigation: RootOrNavigation
+  }
+  data CollectionReferenceExpression : ReferenceExpression {
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val ofType: OfType?
+    cmp val condition: Condition?
+    cmp val referenceExpressionList: List<ReferenceExpression>
+  }
+  data Condition {
+    cmp val expression: Expression
+  }
+  data Declarations {
+    cmp val rootDeclarations: List<RootDeclaration>
+    cmp val scopes: List<Scope>
+    cmp val references: References?
+  }
+  data From {
+    cmp val fromInherited: FromInherited?
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val fromElse: FromElse?
+  }
+  data FromElse {
+    cmp val rootOrNavigation: RootOrNavigation
+  }
+  data FromInherited {
+    
+  }
+  data GlobalPrefix : RootDeclaration {
+    cmp val string: String
+  }
+  data Identifiable : RootDeclaration {
+    cmp val possiblyQualifiedTypeReference: PossiblyQualifiedTypeReference
+    cmp val identifyingExpressions: List<Expression>
+    cmp val visibility: Visibility?
+    cmp val aliasFor: AliasFor?
+  }
+  data Identifiables {
+    cmp val identifiable: List<Identifiable>
+  }
+  data IdentifyingExpressions {
+    cmp val expression: List<Expression>
+  }
+  data ImportDefinition : ScopeImport {
+    cmp val scopeForall: ScopeForall?
+    cmp val importKind: String
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val recursive: Recursive?
+    cmp val visibility: Visibility?
+    cmp val condition: Condition?
+  }
+  data ImportIntoScope : RootDeclaration {
+    cmp val possiblyQualifiedTypeReference: PossiblyQualifiedTypeReference
+    cmp val importKind: String
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val recursive: Recursive?
+    cmp val visibility: Visibility?
+    cmp val condition: Condition?
+  }
+  data InheritByPositionDefinition : ScopeImport {
+    cmp val condition: Condition?
+  }
+  data InheritDefinition : ScopeImport {
+    cmp val scopeForall: ScopeForall?
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val condition: Condition?
+  }
+  data InheritNamedDefinition : ScopeImport {
+    cmp val namedPath: List<String>
+    cmp val condition: Condition?
+  }
+  data NamedPath {
+    cmp val namedSegment: List<String>
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val import: List<Import>
+    cmp val declarations: Declarations
+  }
+  data OfType {
+    cmp val typeReferences: List<PossiblyQualifiedTypeReference>
+  }
+  data PossiblyQualifiedTypeReference {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data PropertyReferenceExpression : ReferenceExpression {
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val typeReferences: List<PossiblyQualifiedTypeReference>
+    cmp val from: From?
+    cmp val condition: Condition?
+  }
+  data PropertyReferenceWhen : ReferenceExpression {
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val propertyWhenItem: List<PropertyWhenItem>
+  }
+  data PropertyWhenElse : PropertyWhenItem {
+    cmp val typeReferences: List<PossiblyQualifiedTypeReference>
+    cmp val from: From?
+  }
+  data PropertyWhenItem {
+    cmp val typeReferences: List<PossiblyQualifiedTypeReference>
+    cmp val from: From?
+  }
+  data PropertyWhenOption : PropertyWhenItem {
+    cmp val expression: Expression
+    cmp val typeReferences: List<PossiblyQualifiedTypeReference>
+    cmp val from: From?
+  }
+  data Recursive {
+    cmp val expression: Expression
+  }
+  data ReferenceDefinition {
+    cmp val possiblyQualifiedTypeReference: PossiblyQualifiedTypeReference
+    cmp val referenceExpressionList: List<ReferenceExpression>
+  }
+  data ReferenceDefinitions {
+    cmp val referenceDefinition: List<ReferenceDefinition>
+  }
+  data ReferenceExpression {
+    cmp val rootOrNavigation: RootOrNavigation
+  }
+  data ReferenceExpressionList {
+    cmp val referenceExpression: List<ReferenceExpression>
+  }
+  data References {
+    cmp val referenceDefinitions: List<ReferenceDefinition>
+  }
+  data RootDeclaration {
+    
+  }
+  data RootDeclarations {
+    cmp val rootDeclaration: List<RootDeclaration>
+  }
+  data Scope {
+    cmp val possiblyQualifiedTypeReference: PossiblyQualifiedTypeReference
+    cmp val identifiables: List<Identifiable>
+    cmp val scopeImports: List<ScopeImport>
+  }
+  data ScopeForall {
+    cmp val rootOrNavigation: RootOrNavigation
+    cmp val ofType: OfType?
+  }
+  data ScopeImport {
+    cmp val condition: Condition?
+  }
+  data ScopeImports {
+    cmp val scopeImport: List<ScopeImport>
+  }
+  data Scopes {
+    cmp val scope: List<Scope>
+  }
+  data SimpleTypeName {
+    cmp val identifier: String
+  }
+  data TypeGroup : RootDeclaration {
+    cmp val identifier: String
+    cmp val typeReferences: List<PossiblyQualifiedTypeReference>
+  }
+  data TypeReferences {
+    cmp val possiblyQualifiedTypeReference: List<PossiblyQualifiedTypeReference>
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+  data Visibility {
+    cmp val expression: Expression
+  }
+  union RootOrNavigation { RootExpression | NavigationExpression }

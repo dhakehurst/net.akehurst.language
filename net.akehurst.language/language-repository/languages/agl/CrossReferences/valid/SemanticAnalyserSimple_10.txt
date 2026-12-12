@@ -1,0 +1,5 @@
+namespace test.Test 
+    identify S by as
+    scope S {
+        identify S by b
+    }

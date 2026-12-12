@@ -1,0 +1,1 @@
+x.toEnum<a.B>()

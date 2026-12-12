@@ -1,0 +1,6 @@
+namespace net.akehurst.language.expressions.asm
+  references {
+    in TypeReferenceDefault {
+      property possiblyQualifiedName refers-to TypeDefinition
+    }
+  }

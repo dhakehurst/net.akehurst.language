@@ -1,0 +1,6 @@
+namespace test
+grammar Test {
+    sentence = 'if' NAME? ;
+    leaf NAME = "[a-z]+";
+    skip WHITESPACE = "\s+";
+}

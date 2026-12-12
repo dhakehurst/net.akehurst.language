@@ -55,6 +55,9 @@ class FormatterOverTypedObject(
     companion object {
         const val EVC_FORMAT_SET_NAME = "§EVC_FORMAT_SET_NAME"
         const val EOL_NAME = $$"$EOL"
+
+        /** the property name of '$EOL' written in a template (the template element drops the '$') */
+        const val EOL_PROPERTY_NAME = "EOL"
         val prefixMatchPattern = Regex("\\s+")
 
         suspend fun <T> Iterable<T>.joinToStringSuspend(
@@ -561,7 +564,11 @@ class FormatterOverTypedObject(
     }
 
     private fun formatTemplateElementExpressionSimple(formatSetName: PossiblyQualifiedName, evc: EvaluationContext, templateElement: TemplateElementExpressionProperty): String {
-        val value = getNamedValue(evc, templateElement.propertyName)
+        // '$EOL' in a template is the new line (as '${$EOL}'), not a property 'EOL' (write '${EOL}' for that)
+        val value = when (templateElement.propertyName) {
+            EOL_PROPERTY_NAME -> getNamedValue(evc, EOL_NAME)
+            else -> getNamedValue(evc, templateElement.propertyName)
+        }
         return when {
             value.self is AsmReference -> (value.self as AsmReference).referenceString
             value.type.isPrimitive -> objectGraph.valueOf(value).toString()

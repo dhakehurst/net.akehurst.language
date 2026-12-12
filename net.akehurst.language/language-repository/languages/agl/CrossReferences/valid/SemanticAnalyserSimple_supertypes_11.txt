@@ -1,0 +1,5 @@
+namespace test.Test
+    identify Pkg by id
+    identify Cls by id
+    identify Fld by id
+    scope Decl { }

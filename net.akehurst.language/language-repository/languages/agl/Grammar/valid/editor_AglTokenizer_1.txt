@@ -1,0 +1,6 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    S = WORD* ;
+    leaf WORD = "[a-z]+" ;  
+}

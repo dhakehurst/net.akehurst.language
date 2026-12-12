@@ -1,0 +1,7 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    qref = [reference / '::']+ ;
+    reference = NAME ;
+    leaf NAME = "[a-z]+" ;
+}

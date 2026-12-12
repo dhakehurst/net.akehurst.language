@@ -1,0 +1,1 @@
+items.max({ e -> when { e.flag -> e.amount else -> e.price } })

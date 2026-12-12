@@ -1,0 +1,7 @@
+#unit
+#override-default-types
+namespace test.Test
+  import std
+  data Qref { name: List<String> }
+  data RootExpression { root: Qref }
+  data ExpressionInState { target: RootExpression  observable: Boolean }

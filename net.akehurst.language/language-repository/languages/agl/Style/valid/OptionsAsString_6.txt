@@ -1,0 +1,4 @@
+namespace test.s
+  #n1: abc
+  styles S {
+  }

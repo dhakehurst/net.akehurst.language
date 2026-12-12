@@ -1,0 +1,6 @@
+#unit
+#override-default-types
+namespace test.Test
+  import std
+  interface Definition { name: String }
+  data A : Definition { }

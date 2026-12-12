@@ -1,0 +1,18 @@
+namespace example
+transform Labels(s:Shapes, d:Drawing) {
+  top mapping ItemLabel {
+    domain s o:Any {}
+    domain d l:String := 'item ' + k
+    where { map Kind { s := o  d := k } }
+  }
+  mapping Kind {
+    domain s o:Any {}
+    domain d k:String := 'shape'
+  }
+}
+transform MyLabels(s:Shapes, d:Drawing) : Labels {
+  override mapping Kind {
+    domain s o:Any {}
+    domain d k:String := o.$type.name
+  }
+}

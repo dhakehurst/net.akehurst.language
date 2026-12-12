@@ -1,0 +1,4 @@
+namespace test
+  asm-transform Test {
+    a: A() { x := }
+  }

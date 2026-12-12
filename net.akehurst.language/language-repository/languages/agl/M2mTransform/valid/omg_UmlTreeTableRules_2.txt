@@ -1,0 +1,41 @@
+namespace net.akehurst.omg.uml.tables
+transform UmlToTable(uml: UML, dgm: Diagram) {
+    import-types UML.CommonStructure
+    import-types UML.Packages
+    import-types UML.Classification
+    import-types net.akehurst.omg.diagram
+
+    top relation PackageToTable {
+        pivot n: String
+        domain uml p: Package { name == n }
+        domain dgm t: Table {
+            name == n
+            kind == 'Attributes'
+            column == List('Classifier', 'Attribute', 'Type', 'Multiplicity', 'Aggregation')
+            row == t_rows
+        }
+        where {
+            relate all PropertyToRow {
+                uml := p.ownedElement.map({it -> it})
+                    .transitiveClosure({it -> it.ownedElement.map({it -> it})})
+                    .filter({it -> it is Property})
+                    .filter({it -> (it.owner is Association) == false})
+                dgm := t_rows
+            }
+        }
+    }
+
+    relation PropertyToRow {
+        domain uml a: Property { }
+        domain dgm r: TableRow {
+            id == a.diagramId
+            cell == List(
+                a.owner.name,
+                a.name,
+                (when { a.type is Type -> a.type.name  else -> '' }),
+                (('' + a.lower) + '..') + (when { a.upper == -1 -> '*'  else -> '' + a.upper }),
+                (when { a.isComposite == true -> 'composite'  else -> '' })
+            )
+        }
+    }
+}

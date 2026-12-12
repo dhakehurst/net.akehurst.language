@@ -1,0 +1,5 @@
+namespace test
+styles Test {
+    $keyword { font-weight: bold; foreground: blue; }
+    'circle' { foreground: red; }
+}

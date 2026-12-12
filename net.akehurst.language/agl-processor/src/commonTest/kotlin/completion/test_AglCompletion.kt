@@ -372,6 +372,47 @@ $rules
         )
     }
 
+    // EP54 (strong typing): the values are typed statically, an untypable value or one that is not a String is a warning
+    private fun valueWarnings(rules: String): List<String> {
+        val res = parse(completion(rules))
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        return res.allIssues.warnings.map { it.message }
+    }
+
+    @Test
+    fun value_types_ok_no_warning() {
+        assertEquals(
+            emptyList(),
+            valueWarnings(
+                $$"""
+                item -> add [ CompletionItem() { text := $expected + ' here' description := $rules.first } ]
+                item -> decorate { label := 'the ' + label description := $self.text + ' in ' + $rules.first }
+                """.trimIndent()
+            )
+        )
+    }
+
+    @Test
+    fun value_not_a_string_is_warning() {
+        val w = valueWarnings("item -> add [ CompletionItem() { text := \$rules } ]")
+        assertEquals(1, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("must give a String"), w[0])
+    }
+
+    @Test
+    fun value_unknown_name_is_warning() {
+        val w = valueWarnings("item -> add [ CompletionItem() { text := label } ]")
+        assertEquals(1, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("'label'"), w[0])
+    }
+
+    @Test
+    fun decorate_unknown_item_property_is_warning() {
+        val w = valueWarnings("item -> decorate { label := \$self.colour }")
+        assertEquals(1, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("'colour'"), w[0])
+    }
+
     @Test
     fun path_mode_without_rules() {
         assertItems(

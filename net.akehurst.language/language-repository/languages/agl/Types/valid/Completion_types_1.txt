@@ -1,0 +1,7 @@
+namespace net.akehurst.language.completion.api
+  import std
+  import net.akehurst.language.base.api
+  interface CompletionRule {
+    ref val str context:String?
+    ref val str forItem:String
+  }

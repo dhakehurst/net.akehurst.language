@@ -1,0 +1,13 @@
+namespace example
+grammar Expr {
+    skip leaf WS = "\s+" ;
+    E = v | add | div ;
+    add = E '+' E ;
+    div = E '/' E ;
+    leaf v = "[a-z]+" ;
+
+    preference E {
+        add on '+' left
+        div on '/' left
+    }
+}

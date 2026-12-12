@@ -1,0 +1,5 @@
+namespace test.Test
+    identify A by id
+    references {
+        in Usage { property target refers-to A }
+    }

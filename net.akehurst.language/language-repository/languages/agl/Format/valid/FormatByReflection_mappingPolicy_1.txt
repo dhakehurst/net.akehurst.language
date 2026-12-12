@@ -1,0 +1,4 @@
+namespace net.akehurst.language.format.processor.test_FormatByReflection_mappingPolicy
+format T {
+  TestObject -> "$label"
+}

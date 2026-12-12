@@ -1,0 +1,32 @@
+namespace test.tables
+transform LibraryToTable(src: Lib, dgm: Diagram) {
+    import-types test.lib
+    import-types net.akehurst.omg.diagram
+
+    top relation LibraryToTable {
+        pivot n: String
+        domain src l: Library { name == n  book == l_books }
+        domain dgm t: Table {
+            name == n
+            column == List(
+                'Title',
+                TableColumn(name := 'Pages', kind := 'INTEGER'.toEnum<ColumnKind>()) {},
+                TableColumn(name := 'Weight', kind := 'NUMBER'.toEnum<ColumnKind>(), unit := 'kg') {},
+                TableColumn(name := 'Published', kind := 'DATE'.toEnum<ColumnKind>()) {},
+                TableColumn(name := 'Available', kind := 'BOOLEAN'.toEnum<ColumnKind>()) {}
+            )
+            row == t_rows
+        }
+        where {
+            relate all BookToRow { src := l_books  dgm := t_rows }
+        }
+    }
+
+    relation BookToRow {
+        domain src b: Book { }
+        domain dgm r: TableRow {
+            id == b.diagramId
+            cell == List(b.name, b.pages, b.weight, LocalDate(iso := b.published) {}, b.available)
+        }
+    }
+}

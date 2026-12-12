@@ -1,0 +1,26 @@
+namespace example.test
+transform-test T for example.ShapesToDrawing {
+  test-case C1 {
+    domain s := 'a'
+    domain d := 'b'
+    expect not holds Unknown
+    expect not holds Inner
+    expect not holds CircleToDisc
+    expect holds direction x
+  }
+  test-case C2 {
+    domain s := 'a'
+    domain d := 'b'
+    expect target d := 'b'
+    expect target x := 'b'
+  }
+  test-case C3 {
+    domain s := 'a'
+    expect target d := 'b'
+    expect target d := 'c'
+    expect holds
+  }
+  test-case C4 {
+    domain s := 'a'
+  }
+}

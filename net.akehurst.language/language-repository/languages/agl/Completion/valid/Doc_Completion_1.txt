@@ -1,0 +1,6 @@
+namespace example
+completion Shapes {
+    item -> hide
+    radius -> decorate { label := 'radius' description := 'the radius of the circle' }
+    in circle NAME -> add [ CompletionItem() { text := 'c1' description := 'a circle name' } ]
+}

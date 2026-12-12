@@ -1,0 +1,14 @@
+namespace test.Test
+  import std
+  data Unit {
+    cmp item: List<Item>
+    cmp anything: Any
+    cmp things: List<Thing>
+  }
+  data Item {
+    ref str id: String
+  }
+  interface Thing
+  data Named : Thing {
+    ref str id: String
+  }

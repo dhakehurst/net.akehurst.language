@@ -1,0 +1,13 @@
+digraph {
+  rankdir=LR;
+  ranksep="1.0 equally";
+  subgraph cluster_0 {
+    label="cluster";
+    a -> a [label="loop"];
+  }
+  { rank=same; b; c; d; }
+  a -> b;
+  a -> c;
+  a -> d;
+  b -> d [label="flat"];
+}

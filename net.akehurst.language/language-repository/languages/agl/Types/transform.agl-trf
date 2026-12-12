@@ -1,0 +1,32 @@
+namespace net.akehurst.language
+  asm-transform Base {
+    #override-default-transform
+    option: Option() {
+      name := child[1]
+      value := with(child[2]) with(child[0]) child[1]
+    }
+  }
+  asm-transform Types : Base {
+    #override-default-transform
+    association: Association() {
+      end1 := child[2]
+      end2 := child[3]
+    }
+    associationEnd: AssociationEnd() {
+      isOwned := child[1] != $nothing
+      characteristics := child[2]
+      name := child[3]
+      typeReference := child[5]
+    }
+    characteristics: Characteristics() {
+      cmpRef := with(child[0]) with(child[0]) $self
+      valVar := with(child[1]) with(child[0]) $self
+      strDrv := with(child[2]) with(child[0]) $self
+      isIdentity := child[3] != $nothing
+    }
+    typeReference: TypeReference() {
+      possiblyQualifiedName := child[0].name
+      typeArgumentList := with(child[1]) with(child[0]) $self
+      isNullable := child[2] != $nothing
+    }
+  }

@@ -1,0 +1,80 @@
+namespace test.documents
+transform LibraryToDocument(src: Lib, dgm: Diagram) {
+    import-types test.lib
+    import-types net.akehurst.omg.diagram
+
+    top relation LibraryToDocument {
+        pivot n: String
+        domain src l: Library { name == n  book == l_books }
+        domain dgm d: Document {
+            title == n
+            subtitle == 'A catalogue'
+            property == Map(Pair('version', '1.0'), Pair('author', 'test'))
+            block == [
+                TableOfContents { },
+                Section {
+                    title == 'Introduction'
+                    numbered == false
+                    block == [
+                        Paragraph {
+                            run == List(
+                                'The library ',
+                                TextRun(text := n) { ref := l.diagramId  style := Set('BOLD') },
+                                ' has these books:'
+                            )
+                        },
+                        ListBlock { ordered == false  item == li_books }
+                    ]
+                },
+                Section {
+                    title == 'Books'
+                    block == [
+                        Section { title == 'Table'  block == [ TableBlock { table == tb  caption == 'The books' } ] },
+                        Section { title == 'Chart'  block == [ ChartBlock { table == tb  kind == 'BAR'  categoryColumn == 0  valueColumn == List(1) } ] },
+                        Section { title == 'Diagram'  block == [ DiagramBlock { diagram == dg  caption == 'The shelf' } ] }
+                    ]
+                }
+            ]
+        }
+        where {
+            relate all BookToItem { src := l_books  dgm := li_books }
+            relate LibraryToTable { src := l  dgm := tb }
+            relate LibraryToDiagram { src := l  dgm := dg }
+        }
+    }
+
+    relation BookToItem {
+        domain src b: Book { }
+        domain dgm i: ListItem { text == b.name }
+    }
+
+    relation LibraryToTable {
+        domain src l: Library { book == l_books }
+        domain dgm t: Table {
+            name == l.name
+            column == List('Title', TableColumn(name := 'Pages', kind := 'INTEGER'.toEnum<ColumnKind>()) {})
+            row == t_rows
+        }
+        where {
+            relate all BookToRow { src := l_books  dgm := t_rows }
+        }
+    }
+
+    relation BookToRow {
+        domain src b: Book { }
+        domain dgm r: TableRow { id == b.diagramId  cell == List(b.name, b.pages) }
+    }
+
+    relation LibraryToDiagram {
+        domain src l: Library { book == l_books }
+        domain dgm g: Diagram { name == l.name  kind == 'Library'  node == g_nodes }
+        where {
+            relate all BookToNode { src := l_books  dgm := g_nodes }
+        }
+    }
+
+    relation BookToNode {
+        domain src b: Book { }
+        domain dgm n: Node { id == b.diagramId  shape == 'Book'  label == b.name }
+    }
+}

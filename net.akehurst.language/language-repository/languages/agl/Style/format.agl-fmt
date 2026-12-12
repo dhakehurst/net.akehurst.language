@@ -1,0 +1,15 @@
+namespace net.akehurst.language
+  import net.akehurst.language.Style
+  format Style {
+    net.akehurst.language.Style.Unit -> "$namespace$EOL$[styleSet sep $EOL]"
+    Namespace -> "namespace $[possiblyQualifiedName sep '.']"
+    PossiblyQualifiedName -> "$[identifier sep '.']"
+    StyleSet -> "  styles $identifier$extends {$EOL$[typeImport sep $EOL]$[rule sep $EOL]$EOL  }"
+    Extends -> " : $[possiblyQualifiedName sep ', ']"
+    TypeImport -> "    import-types $[possiblyQualifiedName sep '.']"
+    MetaRule -> "    \$\$ $pattern {$EOL$[style sep $EOL]$EOL    }"
+    TagRule -> "    $selectorExpression {$EOL$[style sep $EOL]$EOL    }"
+    SelectorAndComposition -> "$[selectorSingle sep ', ']"
+    SemanticSelector -> "$semanticKind $[possiblyQualifiedName sep '.']"
+    Style -> "      $style_id: $styleValue;"
+  }

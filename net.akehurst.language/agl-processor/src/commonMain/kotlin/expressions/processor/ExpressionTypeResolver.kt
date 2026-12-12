@@ -55,7 +55,12 @@ class ExpressionTypeResolver(
      */
     val typeLookup: ((PossiblyQualifiedName) -> TypeDefinition?)? = null,
     /** where an unknown enum literal ('Kind.unknown') is reported, if not in [issues] (e.g. a user that discards the other typing issues) */
-    val enumLiteralIssues: IssueHolder? = null
+    val enumLiteralIssues: IssueHolder? = null,
+    /**
+     * the type of an expression of a DSL that extends the expressions (e.g. a template of the format DSL), typed on 'self';
+     * null if not such an expression. It may type the expressions it holds with [typeFor], the variables in scope are kept.
+     */
+    val otherExpressionType: ((resolver: ExpressionTypeResolver, expression: Expression, self: TypeInstance) -> TypeInstance?)? = null
 ) {
 
     /**
@@ -137,7 +142,8 @@ class ExpressionTypeResolver(
         is StatementBlockExpression -> this.typeOfStatementBlockExpressionFor(self)
         is GroupExpression -> this.typeOfGroupExpressionFor(self)
         is FunctionCall -> this.typeOfFunctionCallFor(self)
-        else -> error("Subtype of Expression not handled in 'typeOfExpressionFor' : '${this::class.simpleName}'")
+        else -> otherExpressionType?.invoke(this@ExpressionTypeResolver, this, self)
+            ?: error("Subtype of Expression not handled in 'typeOfExpressionFor' : '${this::class.simpleName}'")
 
     }
 
@@ -707,10 +713,15 @@ class ExpressionTypeResolver(
             // the value is evaluated where the object is created, so 'e' is typed on 'self'
             for (ass in this.propertyAssignments) {
                 val name = ass.variable.name
+                val errorsBefore = issues.errors.size
                 val rhsType = ass.rhs.typeOfExpressionFor(self)
                 val pd = created.allResolvedProperty[PropertyName(name)]
                 when {
                     null == pd -> issues.error(_location, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
+                    // the value could not be typed, already reported
+                    issues.errors.size > errorsBefore -> Unit
+                    // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)
+                    null == pd.typeInstance.resolvedDefinitionOrNull -> Unit
                     conformsToPropertyType(rhsType, pd).not() -> issues.error(
                         _location,
                         "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow"

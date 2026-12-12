@@ -1,0 +1,19 @@
+namespace net.akehurst.language
+          styles Base {
+            $$ "'(\\\\|\\'|[^'\\])+'" {
+              foreground: darkgreen;
+              font-weight: bold;
+            }
+            MULTI_LINE_COMMENT {
+              foreground: gray;
+              font-style: italic;
+            }
+            SINGLE_LINE_COMMENT {
+              foreground: darkgray;
+              font-style: italic;
+            }
+            IDENTIFIER {
+              foreground: darkred;
+              font-style: italic;
+            }
+          }

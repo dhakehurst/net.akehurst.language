@@ -1,0 +1,9 @@
+namespace example
+format Shapes {
+    Unit -> "$[item sep $EOL]"
+    Circle -> "circle $name${radius}"
+    Radius -> " r $number"
+    Square -> "square $name { $[point sep ', '] }"
+    Point -> "$number $number2"
+    Connection -> "connect $source to $target"
+}

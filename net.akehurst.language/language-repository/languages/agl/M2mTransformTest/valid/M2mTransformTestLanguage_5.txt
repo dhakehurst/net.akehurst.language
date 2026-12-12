@@ -1,0 +1,7 @@
+namespace example.test
+transform-test T for example.ShapesToDrawing {
+  test-case C {
+    domain s := 'a'
+    domain x := 'b'
+  }
+}

@@ -1,0 +1,30 @@
+namespace test
+
+grammar Expressions {
+
+    leaf IDENTIFIER = "[A-Za-z]+" ;
+
+    Expression = Primary Nav? ;
+    Nav = '.' IDENTIFIER ;
+
+    Primary
+      = IDENTIFIER
+      | MethodReference
+      | ArrayAccess
+      | ClassInstanceCreationExpression
+      ;
+
+    MethodReference
+      = ArrayType '::' IDENTIFIER
+      | Primary '::' IDENTIFIER
+      ;
+
+    ArrayType = QualifiedTypeReference '[' ']' ;
+    QualifiedTypeReference = UnannTypeReference ;
+    UnannTypeReference = IDENTIFIER TypeArguments? ;
+    TypeArguments = '<'  '>' ;
+    
+    ClassInstanceCreationExpression  = Primary '.'  'new' ;
+
+    ArrayAccess = Expression '[' Expression ']' ;
+}

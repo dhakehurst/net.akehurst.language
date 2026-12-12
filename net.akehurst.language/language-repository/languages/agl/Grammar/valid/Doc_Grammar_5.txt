@@ -1,0 +1,7 @@
+namespace example
+grammar Greedy {
+    S = 'b' vs oa ;
+    vs = v+ ;
+    oa = 'a'? ;
+    leaf v = "[a-z]" ;
+}

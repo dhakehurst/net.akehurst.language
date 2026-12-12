@@ -1,0 +1,12 @@
+namespace org.example.bracketscomplex.agl
+
+grammar BracketsComplex {
+    sentence = word | bracketed;
+    bracketed = '[' word* ']';
+    word = NAME;
+
+    leaf NAME = NAME_CHAR+;
+    leaf NAME_CHAR = "[-.0-9]";
+
+    skip WHITESPACE = "\s+";
+}

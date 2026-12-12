@@ -1,0 +1,9 @@
+namespace example
+grammar Exprs {
+    skip leaf WS = "\s+" ;
+    unit = top* ;
+    top = expr ';' ;
+    expr = inState | NAME ;
+    inState = 'a' NAME | 'b' NAME 'is' NAME ;
+    leaf NAME = "[x-z]+" ;
+}

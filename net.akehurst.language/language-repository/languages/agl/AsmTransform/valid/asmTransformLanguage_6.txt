@@ -1,0 +1,6 @@
+namespace test
+asm-transform Test {
+    rule1: { Type1 -> prop1 := nonTerminal }
+    rule2: { Type1 -> prop2 := nonTerminal }
+    rule3: { Type1 -> prop3 := nonTerminal }
+}

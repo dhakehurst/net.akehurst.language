@@ -1,0 +1,1 @@
+when { num == 3 -> 'three' else -> 'other' }

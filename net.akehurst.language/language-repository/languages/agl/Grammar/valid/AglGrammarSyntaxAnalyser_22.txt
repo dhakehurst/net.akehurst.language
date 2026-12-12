@@ -1,0 +1,6 @@
+namespace ns.test
+grammar Test {
+  a = 'a' ( C | B ) 'd' ;
+  B = 'b' ;
+  C = 'c' ;
+}

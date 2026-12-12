@@ -1,0 +1,7 @@
+namespace test
+asm-transform Test {
+  unit: Unit() { items := children }
+  decl: child[0] as Def
+  top: Def() { name := child[1] }
+  sub: Def() { name := child[1]  general := child[3] }
+}

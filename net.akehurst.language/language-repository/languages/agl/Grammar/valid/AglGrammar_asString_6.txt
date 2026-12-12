@@ -1,0 +1,5 @@
+namespace test
+  grammar Test {
+    S = 'm' 'n' || 'm' ID ;
+    leaf ID = "[a-z]+" ;
+  }

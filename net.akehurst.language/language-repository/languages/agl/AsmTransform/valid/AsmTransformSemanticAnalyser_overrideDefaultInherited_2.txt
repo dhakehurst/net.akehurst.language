@@ -1,0 +1,9 @@
+#unit
+#override-default-transform
+namespace example
+asm-transform Base {
+    import-types example.model
+    q: Quote() { part := child[1] }
+}
+asm-transform Derived : Base {
+}

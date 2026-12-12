@@ -1,0 +1,8 @@
+#unit
+#create-missing-types
+#override-default-transform
+namespace test
+asm-transform Test {
+    qrefs: Names() { names := (children.items as List<List<String>>).toOrderedSet() }
+    qref: children.items.map({ n -> n as String }) as List<Any>
+}

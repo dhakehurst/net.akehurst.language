@@ -1,0 +1,5 @@
+namespace test
+asm-transform Test {
+    import-types test.model
+    S: Holder() { usage := Usage() { isReference := true } }
+}

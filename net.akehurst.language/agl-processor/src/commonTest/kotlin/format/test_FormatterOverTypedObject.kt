@@ -76,7 +76,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -94,7 +98,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -112,7 +120,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -131,7 +143,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -149,7 +165,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -167,7 +187,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -188,7 +212,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -209,7 +237,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -227,7 +259,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(1, ""),
@@ -255,7 +291,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(1, "xxx"),
@@ -281,7 +321,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(1, "xxx"),
@@ -307,7 +351,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test2", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -328,7 +376,11 @@ class test_FormatterOverTypedObject {
                 ),
                 types = typesDomain("Test2", true) {
                     namespace("test") {
-                        data("TestObject")
+                        data("TestObject") {
+                            propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                            propertyOf(setOf(VAL, STR), "strValue", "String")
+                            propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                        }
                     }
                 },
                 self = TestObject(),
@@ -374,7 +426,11 @@ class test_FormatterOverTypedObject {
             ),
             types = typesDomain("Test", true) {
                 namespace("test") {
-                    data("TestObject")
+                    data("TestObject") {
+                        propertyOf(setOf(VAL, STR), "intValue", "Integer")
+                        propertyOf(setOf(VAL, STR), "strValue", "String")
+                        propertyOf(setOf(VAL, STR), "listValue", "List") { typeArgument("String") }
+                    }
                 }
             },
             self = TestObject(),

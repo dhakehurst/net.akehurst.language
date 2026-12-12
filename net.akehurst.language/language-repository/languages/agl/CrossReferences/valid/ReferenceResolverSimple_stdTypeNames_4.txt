@@ -1,0 +1,5 @@
+namespace test.Test
+    import std
+    references {
+        in List { property qname refers-to String }
+    }

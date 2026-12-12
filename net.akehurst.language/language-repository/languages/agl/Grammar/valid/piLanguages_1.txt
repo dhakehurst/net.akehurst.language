@@ -1,0 +1,277 @@
+namespace PiLanguageLanguage
+grammar PiLanguageGrammar {
+                
+// rules for "PiEditorDef"
+PiEditorDef = 'editor' identifier 'for' 'language' stringLiteral
+     PiEditConcept* ;
+
+PiEditConcept = __pi_reference '{'
+     PiEditProjection ( '@trigger' stringLiteral )?
+     ( '@symbol' stringLiteral )? ;
+
+PiEditProjection = 'PiEditProjection' identifier
+     'conceptEditor' PiEditConcept?
+     'lines'
+     PiEditProjectionLine* ;
+
+PiEditProjectionLine = 'PiEditProjectionLine'
+     'indent' numberLiteral
+     'items'
+     PiEditProjectionItem* ;
+
+PiEditParsedProjectionIndent = 'PiEditParsedProjectionIndent'
+     'indent' stringLiteral
+     'amount' numberLiteral ;
+
+PiEditProjectionText = 'PiEditProjectionText'
+     'text' stringLiteral
+     'style' stringLiteral ;
+
+PiEditPropertyProjection = 'PiEditPropertyProjection'
+     'propertyName' stringLiteral
+     'keyword' stringLiteral?
+     'listJoin' ListJoin
+     'expression' PiLangExp ;
+
+ListJoin = 'ListJoin'
+     'joinText' stringLiteral?
+     'direction' PiEditProjectionDirection
+     'joinType' ListJoinType? ;
+
+PiEditSubProjection = 'PiEditSubProjection'
+     'optional' booleanLiteral
+     'items'
+     PiEditProjectionItem* ;
+
+PiEditInstanceProjection = 'PiEditInstanceProjection'
+     'keyword' stringLiteral
+     'expression' PiInstanceExp ;
+
+PiEditProjectionItem = PiEditParsedProjectionIndent 
+    | PiEditProjectionText 
+    | PiEditPropertyProjection 
+    | PiEditSubProjection 
+    | PiEditInstanceProjection  ;
+
+PiEditProjectionDirection = identifier ;
+
+ListJoinType = identifier ;
+
+// rules for "PiScoperDef"
+PiScoperDef = 'scoper' identifier 'for' 'language' stringLiteral ( 'isnamespace' '{' [ __pi_reference / ',' ]* '}' )?
+     ScopeConceptDef* ;
+
+ScopeConceptDef = __pi_reference '{' PiNamespaceAddition? PiAlternativeScope? '}' ;
+
+PiNamespaceAddition = 'namespace_addition' '=' [ PiLangExp / ' +' ]* ';' ;
+
+PiAlternativeScope = 'scope' '=' PiLangExp ';' ;
+
+// rules for "PiStructureDef"
+PiStructureDef = 'language' identifier PiModelDescription? PiUnitDescription* PiInterface*
+     __pi_super_PiConcept* ;
+
+PiModelDescription = 'model' identifier '{'
+     ( PiProperty ';' )*
+     '}' ;
+
+PiConceptProperty = 'public'? 'reference'? identifier '?'? ':' __pi_reference '()'? ;
+
+PiPrimitiveProperty = 'public'? 'static'? identifier '?'? ':' __pi_reference '()'? ;
+
+PiStringValue = stringLiteral ;
+
+PiNumberValue = numberLiteral ;
+
+PiBooleanValue = booleanLiteral ;
+
+PiUnitDescription = 'modelunit' identifier '{'
+     ( PiProperty ';' )*
+     'file-extension' '=' stringLiteral ';'
+     '}' ;
+
+PiConcept = 'public'? 'abstract'? 'concept' identifier ( 'base' __pi_reference )?
+     ( 'implements' [ __pi_reference / ',' ]* )?
+     '{'
+     ( PiProperty ';' )*
+     '}' ;
+
+PiExpressionConcept = 'public'? 'abstract'? 'expression' identifier ( 'base' __pi_reference )?
+     ( 'implements' [ __pi_reference / ',' ]* )?
+     '{'
+     ( PiProperty ';' )*
+     '}' ;
+
+PiBinaryExpressionConcept = 'public'? 'abstract'? 'binary' 'expression' identifier ( 'base' __pi_reference )?
+     ( 'implements' [ __pi_reference / ',' ]* )?
+     '{'
+     ( PiProperty ';' )*
+     ( 'priority' '=' numberLiteral ';' )?
+     '}' ;
+
+PiLimitedConcept = 'public'? 'limited' identifier ( 'base' __pi_reference )?
+     ( 'implements' [ __pi_reference / ',' ]* )?
+     '{'
+     ( PiProperty ';' )*
+     PiInstance*
+     '}' ;
+
+PiInstance = identifier '=' '{'
+     [ PiPropertyInstance / ',' ]*
+     '}' ;
+
+PiPropertyInstance = identifier ':' PiPrimitiveValue ;
+
+PiInterface = 'public'? 'interface' identifier ( 'base' [ __pi_reference / ',' ]* )?
+     '{'
+     ( PiProperty ';' )*
+     '}' ;
+
+PiProperty = PiConceptProperty 
+    | PiPrimitiveProperty  ;
+
+PiPrimitiveValue = PiStringValue 
+    | PiNumberValue 
+    | PiBooleanValue  ;
+
+__pi_super_PiConcept = PiConcept 
+    | __pi_super_PiExpressionConcept 
+    | PiLimitedConcept  ;
+
+__pi_super_PiExpressionConcept = PiExpressionConcept 
+    | PiBinaryExpressionConcept  ;
+
+// rules for "PiTyperDef"
+PiTyperDef = 'PiTyperDef' identifier
+     'languageName' stringLiteral
+     'typerRules'
+     PiTypeRule*
+     'classifierRules'
+     PiTypeClassifierRule*
+     'language' __pi_reference
+     'typeroot' __pi_reference
+     'types'
+     __pi_reference* ;
+
+PiTypeIsTypeRule = 'PiTypeIsTypeRule' identifier
+     'types'
+     __pi_reference* ;
+
+PiTypeAnyTypeRule = 'PiTypeAnyTypeRule' identifier
+     'statements'
+     PiTypeStatement* ;
+
+PiTypeStatement = 'PiTypeStatement'
+     'statementtype' stringLiteral
+     'isAbstract' booleanLiteral
+     'exp' PiLangExp ;
+
+PiTypeClassifierRule = 'PiTypeClassifierRule' identifier
+     'statements'
+     PiTypeStatement*
+     'conceptRef' __pi_reference ;
+
+PiTypeRule = PiTypeIsTypeRule 
+    | PiTypeAnyTypeRule 
+    | PiTypeClassifierRule  ;
+
+// rules for "PiValidatorDef"
+PiValidatorDef = 'PiValidatorDef' identifier
+     'languageName' stringLiteral
+     'conceptRules'
+     ConceptRuleSet* ;
+
+ConceptRuleSet = 'ConceptRuleSet'
+     'rules'
+     ValidationRule*
+     'conceptRef' __pi_reference ;
+
+CheckEqualsTypeRule = 'CheckEqualsTypeRule'
+     'type1' PiLangExp
+     'type2' PiLangExp ;
+
+CheckConformsRule = 'CheckConformsRule'
+     'type1' PiLangExp
+     'type2' PiLangExp ;
+
+ExpressionRule = 'ExpressionRule'
+     'exp1' PiLangExp
+     'exp2' PiLangExp
+     'comparator' PiComparator ;
+
+IsuniqueRule = 'IsuniqueRule'
+     'list' PiLangExp
+     'listproperty' PiLangExp
+     'comparator' PiComparator ;
+
+NotEmptyRule = 'NotEmptyRule'
+     'property' PiLangExp ;
+
+ValidNameRule = 'ValidNameRule'
+     'property' PiLangExp ;
+
+ValidationRule = CheckEqualsTypeRule 
+    | CheckConformsRule 
+    | ExpressionRule 
+    | IsuniqueRule 
+    | NotEmptyRule 
+    | ValidNameRule  ;
+
+PiComparator = identifier ;
+
+// common rules
+PiLangSimpleExp = 'PiLangSimpleExp' identifier
+     'value' numberLiteral
+     'sourceName' stringLiteral
+     'referredElement' __pi_reference
+     'language' __pi_reference ;
+
+PiLangSelfExp = 'PiLangSelfExp' identifier
+     'sourceName' stringLiteral
+     'referredElement' __pi_reference
+     'language' __pi_reference ;
+
+PiInstanceExp = 'PiInstanceExp' identifier
+     'sourceName' stringLiteral
+     'referredElement' __pi_reference
+     'language' __pi_reference ;
+
+PiLangConceptExp = 'PiLangConceptExp' identifier
+     'sourceName' stringLiteral
+     'referredElement' __pi_reference
+     'language' __pi_reference ;
+
+PiLangAppliedFeatureExp = 'PiLangAppliedFeatureExp' identifier
+     'sourceName' stringLiteral
+     'sourceExp' __pi_reference
+     'referredElement' __pi_reference
+     'language' __pi_reference ;
+
+PiLangFunctionCallExp = 'PiLangFunctionCallExp' identifier
+     'returnValue' booleanLiteral
+     'sourceName' stringLiteral
+     'actualParams'
+     PiLangExp*
+     'referredElement' __pi_reference
+     'language' __pi_reference ;
+
+PiLangExp = PiLangSelfExp 
+    | PiInstanceExp 
+    | PiLangConceptExp 
+    | PiLangAppliedFeatureExp 
+    | PiLangSimpleExp 
+    | PiLangFunctionCallExp  ;   
+
+__pi_reference = [ identifier / '::' ]+ ;
+        
+// white space and comments
+skip WHITE_SPACE = "\s+" ;
+skip SINGLE_LINE_COMMENT = "//[^\r\n]*" ;
+skip MULTI_LINE_COMMENT = "/\*[^*]*\*+([^*/][^*]*\*+)*/" ;
+        
+// the predefined basic types   
+leaf identifier          = "[a-zA-Z_][a-zA-Z0-9_]*" ;
+leaf stringLiteral       = "\"([^\"\\\\]|\\.)*\"";
+leaf numberLiteral       = "[0-9]+";
+leaf booleanLiteral      = 'false' | 'true';       
+}

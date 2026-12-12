@@ -1,0 +1,13 @@
+#unit
+#u1
+#u2: false
+namespace test.g
+  #n1: abc
+  #n2: 'hello world'
+  #n3: 'true'
+  #n4: 2
+  #n5: 1.5
+  grammar G {
+    #defaultGoalRule: a
+    a = 'a' ;
+  }
