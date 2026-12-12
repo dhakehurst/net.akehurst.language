@@ -207,13 +207,49 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     }
 
     // infix = [expression / INFIX_OPERATOR]2+ ;
-    // the chain is kept flat, as written; operator precedence is semantic,
-    // it is applied by the interpreter and type resolver, see InfixExpressionDefault.groupedByPrecedence.
-    // An operand that is itself an (ungrouped) infix chain is merged into this chain,
-    // so the result does not depend on how the parser nested ambiguous chains.
-    private fun infixExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): InfixExpression {
+    private fun infixExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression {
+        val chain = InfixChain()
+        for (c in children) {
+            when (c) {
+                is Expression -> chain.addOperand(c)
+                is String -> chain.operators.add(c)
+            }
+        }
+        return chain.build()
+    }
+
+    // cast = expression CAST_OPERATOR typeReference ;
+    // leaf CAST_OPERATOR = 'as?' | 'as' ;
+    private fun cast(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression {
+        val chain = InfixChain()
+        chain.addOperand(children[0] as Expression)
+        chain.operators.add(children[1] as String)
+        chain.expressions.add(TypeReferenceExpressionDefault(children[2] as TypeReference))
+        return chain.build()
+    }
+
+    // typeTest = expression 'is' typeReference ;
+    private fun typeTest(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression {
+        val chain = InfixChain()
+        chain.addOperand(children[0] as Expression)
+        chain.operators.add(InfixExpressionDefault.TYPE_TEST)
+        chain.expressions.add(TypeReferenceExpressionDefault(children[2] as TypeReference))
+        return chain.build()
+    }
+
+    /**
+     * An infix chain, kept flat as written; operator precedence is semantic,
+     * it is applied by the interpreter and type resolver, see InfixExpressionDefault.groupedByPrecedence.
+     * EP53 (David 2026-12-12): 'as', 'as?' and 'is' are operators of the chain, with a TypeReferenceExpression as their operand.
+     * An operand that is itself an ungrouped chain (an InfixExpression, or a cast / type test, which the parser may have nested
+     * either way, e.g. 'a is T or b is U' as '(a is T or b) is U') is merged into this chain,
+     * so the result does not depend on how the parser nested it. Grouped operands ('(...)') are GroupExpressions and stay operands.
+     * A chain of only 'as'/'as?'/'is' (e.g. 'a as T', 'a as T is U') has one possible structure: it is given as CastExpression/TypeTestExpression.
+     */
+    private class InfixChain {
         val expressions = mutableListOf<Expression>()
         val operators = mutableListOf<String>()
+
         fun addOperand(e: Expression) {
             when (e) {
                 is InfixExpression -> {
@@ -224,16 +260,26 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
                     }
                 }
 
+                is CastExpression -> {
+                    addOperand(e.expression)
+                    operators.add(if (e.isSafe) InfixExpressionDefault.CAST_SAFE else InfixExpressionDefault.CAST)
+                    expressions.add(TypeReferenceExpressionDefault(e.targetType))
+                }
+
+                is TypeTestExpression -> {
+                    addOperand(e.expression)
+                    operators.add(InfixExpressionDefault.TYPE_TEST)
+                    expressions.add(TypeReferenceExpressionDefault(e.targetType))
+                }
+
                 else -> expressions.add(e)
             }
         }
-        for (c in children) {
-            when (c) {
-                is Expression -> addOperand(c)
-                is String -> operators.add(c)
-            }
+
+        fun build(): Expression = when {
+            operators.all { it in InfixExpressionDefault.TYPE_OPERATORS } -> InfixExpressionDefault.groupByPrecedence(expressions, operators)
+            else -> InfixExpressionDefault(expressions, operators)
         }
-        return InfixExpressionDefault(expressions, operators)
     }
 
     // prefixExpression = PREFIX_OPERATOR expression ;
@@ -317,22 +363,6 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun whenOptionElse(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): WhenOptionElse {
         val expression = children[2] as Expression
         return WhenOptionElseDefault(expression)
-    }
-
-    // cast = expression CAST_OPERATOR typeReference ;
-    // leaf CAST_OPERATOR = 'as?' | 'as' ;
-    private fun cast(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CastExpression {
-        val expression = children[0] as Expression
-        val isSafe = "as?" == children[1] as String
-        val pqn = children[2] as TypeReference
-        return CastExpressionDefault(expression, pqn, isSafe)
-    }
-
-    // typeTest = expression 'is' typeReference ;
-    private fun typeTest(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeTestExpression {
-        val expression = children[0] as Expression
-        val pqn = children[2] as TypeReference
-        return TypeTestExpressionDefault(expression, pqn)
     }
 
     // group = '(' expression ')' ;

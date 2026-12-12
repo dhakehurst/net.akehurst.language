@@ -127,6 +127,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             whenOption = expression '->' expression ;
             whenOptionElse = 'else' '->' expression ;
             
+            // EP53 (David 2026-12-12): 'as', 'as?' and 'is' are operators of the infix chain (Kotlin precedence),
+            // the syntax analyser merges an ungrouped chain to the left of 'as'/'is' into one flat chain,
+            // so the nesting chosen by the parser does not matter, precedence is applied when it is evaluated or typed
             cast = expression CAST_OPERATOR typeReference ;
             leaf CAST_OPERATOR = 'as?' | 'as' ;
             typeTest = expression 'is' typeReference ;
@@ -160,6 +163,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             preference expression {
               ternaryConditionExpression on '?' right
               infixExpression ITEM on INFIX_OPERATOR right
+              cast on CAST_OPERATOR left
+              typeTest on 'is' left
               prefixExpression on INFIX_OPERATOR, CAST_OPERATOR, 'is', '?' left
             }
           }
@@ -225,6 +230,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             
           }
           interface TypeTestExpression : Expression {
+            
+          }
+          interface TypeReferenceExpression : Expression {
             
           }
           interface WhenExpression : Expression {
@@ -331,6 +339,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           data TypeTestExpressionDefault : TypeTestExpression {
             constructor(expression: Expression, targetType: TypeReference)
             ref val str expression: Expression
+            ref val str targetType: TypeReference
+          }
+          data TypeReferenceExpressionDefault : TypeReferenceExpression {
+            constructor(targetType: TypeReference)
             ref val str targetType: TypeReference
           }
           data WhenExpressionDefault : ExpressionAbstract, WhenExpression {
@@ -605,6 +617,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     preference("expression") {
                         optionRight(listOf("ternaryConditionExpression"), ChoiceIndicator.NONE, -1, listOf("?"))
                         option(Associativity.RIGHT, listOf("infixExpression"), ChoiceIndicator.ITEM, -1) { ref("INFIX_OPERATOR") }
+                        // EP53: as/is bind tighter than the ternary: 'a ? b : c as T' is 'a ? b : (c as T)'
+                        // (their nesting with infix chains does not matter, the syntax analyser merges them into one flat chain)
+                        option(Associativity.LEFT, listOf("cast"), ChoiceIndicator.NONE, -1) { ref("CAST_OPERATOR") }
+                        option(Associativity.LEFT, listOf("typeTest"), ChoiceIndicator.NONE, -1) { lit("is") }
                         // prefix operators bind tighter than infix/as/is/ternary: '-a + b' is '(-a) + b', 'not a as T' is '(not a) as T'
                         option(Associativity.LEFT, listOf("prefixExpression"), ChoiceIndicator.NONE, -1) { ref("INFIX_OPERATOR"); ref("CAST_OPERATOR"); lit("is"); lit("?") }
                     }
@@ -637,6 +653,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
                 }
                 interface_("TypeTestExpression") {
+                    supertype("Expression")
+                }
+                interface_("TypeReferenceExpression") {
                     supertype("Expression")
                 }
                 interface_("TypeReference") {
@@ -761,6 +780,13 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "targetType", "TypeReference")
                     }
                     propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
+                }
+                data("TypeReferenceExpressionDefault") {
+                    supertype("TypeReferenceExpression")
+                    constructor_ {
+                        parameter(setOf(), "targetType", "TypeReference")
+                    }
                     propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
                 }
                 data("TypeReferenceDefault") {

@@ -718,6 +718,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         expr(e.expression); typeRef(e.targetType)
                     }
 
+                    is TypeReferenceExpression -> typeRef(e.targetType) // EP53: the type operand of 'as'/'is' in an infix chain
+
                     is GroupExpression -> expr(e.expression)
                     else -> Unit
                 }

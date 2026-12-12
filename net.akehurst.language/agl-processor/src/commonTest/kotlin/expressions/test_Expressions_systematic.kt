@@ -25,6 +25,7 @@ import net.akehurst.language.asm.builder.asmSimple
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.api.*
+import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -339,6 +340,76 @@ class test_Expressions_systematic {
         assertValue(true, "false and true or true")
         assertValue(true, "true xor false or false")
         assertValue(false, "true xor true and true")
+    }
+
+    // EP53 (David 2026-12-12): 'as', 'as?' and 'is' are operators of the infix chain, Kotlin precedence:
+    // 'as' binds tighter than '* / %', 'is' binds between '+ -' and the comparisons
+    @Test
+    fun as_is_in_infix_chain__structure() {
+        fun shape(e: Expression): String = when (e) {
+            is InfixExpression -> e.groupedByPrecedence.let { g ->
+                if (g === e) "(${shape(e.expressions[0])} ${e.operators[0]} ${shape(e.expressions[1])})" else shape(g)
+            }
+            is CastExpression -> "(${shape(e.expression)} ${if (e.isSafe) "as?" else "as"} ${e.targetType.possiblyQualifiedName.value})"
+            is TypeTestExpression -> "(${shape(e.expression)} is ${e.targetType.possiblyQualifiedName.value})"
+            is PrefixExpression -> "(${e.operator} ${shape(e.expression)})"
+            is GroupExpression -> shape(e.expression)
+            is TernaryConditionExpression -> "(${shape(e.condition)} ? ${shape(e.trueExpression)} : ${shape(e.falseExpression)})"
+            else -> e.asString(Indent(), emptyList())
+        }
+        val cases = listOf(
+            "a is T or b is U" to "((a is T) or (b is U))",
+            "a or b is T" to "(a or (b is T))",
+            "a is T and b" to "((a is T) and b)",
+            "a as T + b" to "((a as T) + b)",
+            "a + b as T" to "(a + (b as T))",
+            "a * b as T" to "(a * (b as T))",
+            "a + b is T" to "((a + b) is T)",
+            "a * b is T" to "((a * b) is T)",
+            "a == b is T" to "(a == (b is T))",
+            "a < b is T" to "(a < (b is T))",
+            "a is T == b" to "((a is T) == b)",
+            "x as T + y as U * z" to "((x as T) + ((y as U) * z))",
+            "not a is T or b" to "(((not a) is T) or b)",
+            "-a as T" to "((- a) as T)",
+            "(a + b) as T" to "((a + b) as T)",
+            "a as T as U" to "((a as T) as U)",
+            "a as? T is U" to "((a as? T) is U)",
+            "a ? b : c as T" to "(a ? b : (c as T))",
+            "a ? b : c is T" to "(a ? b : (c is T))",
+            "a is T ? x : y" to "((a is T) ? x : y)",
+        )
+        for ((s, expected) in cases) {
+            val e = parse(s)
+            assertEquals(expected, shape(e), s)
+            assertEquals(s, e.asString(Indent(), emptyList()), s)
+        }
+        // a chain of only 'as'/'is' is a cast / type test, a mixed chain is kept as written
+        assertTrue(parse("a as T") is CastExpression)
+        assertTrue(parse("a as T is U") is TypeTestExpression)
+        val mixed = parse("a or b is T") as InfixExpression
+        assertEquals(listOf("or", "is"), mixed.operators)
+        assertTrue(mixed.expressions[2] is TypeReferenceExpression, mixed.expressions.toString())
+    }
+
+    @Test
+    fun as_is_in_infix_chain__eval() = runTest {
+        assertValue(true, "num is Integer or str is Integer")
+        assertValue(false, "num is String or str is Integer")
+        assertValue(true, "num is Integer and str is String")
+        assertValue(true, "num + 1 is Integer")
+        assertValue(true, "1 + 2 is Integer == true")
+        assertValue(2L, "num as Integer + 2 - num")
+        assertValue(6L, "2 * 3 as Integer")
+        assertValue(true, "aList[0] is A and aList[1] is B")
+    }
+
+    @Test
+    fun as_is_in_infix_chain__type() {
+        assertEquals(StdLibDefault.Boolean, typeOf("num is Integer or str is Integer"))
+        assertEquals(StdLibDefault.Boolean, typeOf("num + 1 is Integer"))
+        assertEquals(StdLibDefault.Integer, typeOf("2 * num as Integer"))
+        assertEquals(emptyList(), typeErrorsOf("num is Integer or str is String"))
     }
 
     @Test

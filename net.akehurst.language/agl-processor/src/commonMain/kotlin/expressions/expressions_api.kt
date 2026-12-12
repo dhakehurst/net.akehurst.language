@@ -207,6 +207,14 @@ interface TypeTestExpression : Expression {
     val targetType: TypeReference
 }
 
+/**
+ * EP53 (David 2026-12-12): the type operand of 'as', 'as?' or 'is' in an infix chain ('a or b is T'),
+ * the chain is ordered (Kotlin precedence) when it is evaluated or typed, giving a [CastExpression] or [TypeTestExpression]
+ */
+interface TypeReferenceExpression : Expression {
+    val targetType: TypeReference
+}
+
 interface TypeReference {
     val possiblyQualifiedName: PossiblyQualifiedName
     val typeArguments: List<TypeReference>

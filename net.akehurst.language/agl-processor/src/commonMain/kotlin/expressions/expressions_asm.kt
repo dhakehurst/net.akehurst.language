@@ -435,8 +435,11 @@ class InfixExpressionDefault(
          * TODO: make the precedence table configurable
          */
         val OPERATOR_PRECEDENCE = mapOf(
-            "*" to 7, "/" to 7, "%" to 7,
-            "+" to 6, "-" to 6,
+            // EP53: 'as', 'as?' and 'is' are in the chain too, their right operand is a TypeReferenceExpression
+            "as" to 9, "as?" to 9,
+            "*" to 8, "/" to 8, "%" to 8,
+            "+" to 7, "-" to 7,
+            "is" to 6,
             "<" to 5, "<=" to 5, ">" to 5, ">=" to 5,
             "==" to 4, "!=" to 4,
             "and" to 3,
@@ -459,12 +462,21 @@ class InfixExpressionDefault(
                     if (prec < minPrec) break
                     pos++
                     val rhs = parse(prec + 1)
-                    lhs = InfixExpressionDefault(listOf(lhs, rhs), listOf(op))
+                    lhs = when (op) {
+                        CAST, CAST_SAFE -> CastExpressionDefault(lhs, (rhs as TypeReferenceExpression).targetType, CAST_SAFE == op)
+                        TYPE_TEST -> TypeTestExpressionDefault(lhs, (rhs as TypeReferenceExpression).targetType)
+                        else -> InfixExpressionDefault(listOf(lhs, rhs), listOf(op))
+                    }
                 }
                 return lhs
             }
             return parse(0)
         }
+
+        const val CAST = "as"
+        const val CAST_SAFE = "as?"
+        const val TYPE_TEST = "is"
+        val TYPE_OPERATORS = setOf(CAST, CAST_SAFE, TYPE_TEST)
     }
 
     /**
@@ -473,7 +485,7 @@ class InfixExpressionDefault(
      */
     val groupedByPrecedence: Expression by lazy {
         when {
-            operators.size <= 1 -> this
+            operators.size <= 1 && operators.none { it in TYPE_OPERATORS } -> this
             else -> groupByPrecedence(expressions, operators)
         }
     }
@@ -492,7 +504,7 @@ val InfixExpression.groupedByPrecedence: Expression
     get() = when (this) {
         is InfixExpressionDefault -> this.groupedByPrecedence
         else -> when {
-            operators.size <= 1 -> this
+            operators.size <= 1 && operators.none { it in InfixExpressionDefault.TYPE_OPERATORS } -> this
             else -> InfixExpressionDefault.groupByPrecedence(expressions, operators)
         }
     }
@@ -534,6 +546,13 @@ class PrefixExpressionDefault(
         NOT == operator || expression is PrefixExpression -> "$operator $expression"
         else -> "$operator$expression"
     }
+}
+
+class TypeReferenceExpressionDefault(
+    override val targetType: TypeReference
+) : TypeReferenceExpression {
+    override fun asString(indent: Indent, imports: List<Import>): String = targetType.asString(indent, imports)
+    override fun toString(): String = "$targetType"
 }
 
 class TypeTestExpressionDefault(
@@ -622,6 +641,7 @@ object ExpressionExt {
             is StatementBlockExpression -> this.assignment.flatMap { it.freeVariables } + this.expression.freeVariables
             is TernaryConditionExpression -> this.condition.freeVariables + this.trueExpression.freeVariables + this.falseExpression.freeVariables
             is TypeTestExpression -> this.expression.freeVariables
+            is TypeReferenceExpression -> emptyList()
             is VariableAssignmentStatement -> this.rhs.freeVariables
             is WithExpression -> this.withContext.freeVariables + this.expression.freeVariables
             is WhenExpression -> (this.subject?.freeVariables ?: emptyList()) + this.options.flatMap { it.condition.freeVariables + it.expression.freeVariables } + this.elseOption.expression.freeVariables
