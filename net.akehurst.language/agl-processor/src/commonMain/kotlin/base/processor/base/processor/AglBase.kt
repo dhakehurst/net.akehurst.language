@@ -472,7 +472,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         }
     }
 
-    override val defaultTargetGoalRule: String = "qualifiedName"
+    override val defaultTargetGoalRule: String = "unit"
     override val defaultTargetGrammar: Grammar by lazy { grammarDomain.findDefinitionByQualifiedNameOrNull(QualifiedName("net.akehurst.language.Base"))!! }
 
     override val syntaxAnalyser: SyntaxAnalyser<Any>? by lazy { BaseSyntaxAnalyser() }
