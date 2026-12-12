@@ -440,8 +440,9 @@ class SharedPreviousStack<E>(
         while (itn.hasNext()) {
             val e = itn.next()
             if (e.value.mark != gen) {
+                val n = e.key // read before remove: on JS the entry is invalid after itn.remove()
                 itn.remove()
-                release(e.key)
+                release(n)
             }
         }
         val isKept: (E) -> Boolean = { _nodes.containsKey(it) }
