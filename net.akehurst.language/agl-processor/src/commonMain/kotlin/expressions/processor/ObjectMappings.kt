@@ -20,6 +20,7 @@ package net.akehurst.language.expressions.processor
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
+import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
@@ -294,8 +295,21 @@ class BuilderBindingMapping(
      */
     private fun boundValue(property: PropertyDeclarationResolved, isReference: Boolean, value: Any?): Any? {
         if (!isReference && !property.isReference) return value
-        if (property.typeInstance.resolvedDefinitionOrNull is CollectionType) return value
         if (RefValueKind.TARGET != refValueKind(property.typeInstance)) return value
+        // a collection reference property: each name, or '&' copy, is an unresolved kotlinx reference
+        if (property.typeInstance.resolvedDefinitionOrNull is CollectionType) {
+            return when (value) {
+                is OrderedSet<*> -> value.map { boundReference(it) }.toOrderedSet()
+                is Set<*> -> value.mapTo(LinkedHashSet()) { boundReference(it) }
+                is Collection<*> -> value.map { boundReference(it) }
+                else -> value
+            }
+        }
+        return boundReference(value)
+    }
+
+    /** a name (String or List<String>) or an AsmReference as an unresolved kotlinx reference, anything else unchanged */
+    private fun boundReference(value: Any?): Any? {
         return when {
             value is AsmReference -> ResolvableReferenceDefault<List<String>, Any>(value.reference)
             value is String -> ResolvableReferenceDefault<List<String>, Any>(listOf(value))

@@ -348,6 +348,20 @@ interface PrimitiveType : TypeDefinition {
 
 interface EnumType : TypeDefinition {
     val literals: List<String>
+
+    /**
+     * BT1 (David 11 Dec 2026): for an enum type bound to a Kotlin enum class ([implementation]),
+     * the name of the Kotlin constant of each literal whose constant has a different name (e.g. 'in' -> 'in_').
+     * A literal not in this map is the Kotlin constant of the same name.
+     */
+    val literalImplementation: Map<String, String>
+
+    /** the name of the Kotlin constant of [literal] (BT1) */
+    fun implementationNameOf(literal: String): String = literalImplementation[literal] ?: literal
+
+    /** the literal whose Kotlin constant is named [implementationName] (BT1) */
+    fun literalOfImplementationName(implementationName: String): String =
+        literalImplementation.entries.firstOrNull { it.value == implementationName }?.key ?: implementationName
 }
 
 interface StructuredType : TypeDefinition {

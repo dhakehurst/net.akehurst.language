@@ -302,7 +302,9 @@ class FormatterOverTypedObject(
                 else -> error("SpecialType not handled '${self.type.resolvedDefinition::class.simpleName}'")
             }
 
-            is PrimitiveType, is EnumType -> objectGraph.valueOf(self).toString()
+            is PrimitiveType -> objectGraph.valueOf(self).toString()
+            // BT1: a Kotlin enum constant prints as its literal
+            is EnumType -> objectGraph.valueOf(self).let { v -> if (v is Enum<*>) selfType.literalOfImplementationName(v.name) else v.toString() }
             is SingletonType, is ValueType -> {
                 issues.warn(null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
                 objectGraph.valueOf(self).toString()

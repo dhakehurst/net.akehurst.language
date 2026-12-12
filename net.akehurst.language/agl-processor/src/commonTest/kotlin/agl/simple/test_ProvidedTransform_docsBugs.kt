@@ -262,6 +262,59 @@ class test_ProvidedTransform_docsBugs {
     }
 
     @Test
+    fun create_missing_types__provided_data_type_with_the_name_of_a_choice_rule_default_union_of_tuples() {
+        // the alternatives of choice 'inState' are not rules, so its default type is a union 'InState' (of tuple types).
+        // The provided data type 'InState' is used instead (as David U20 A), not a crash
+        val grammar = """
+            namespace example
+            grammar Exprs {
+                skip leaf WS = "\s+" ;
+                unit = top* ;
+                top = expr ';' ;
+                expr = inState | NAME ;
+                inState = 'a' NAME | 'b' NAME 'is' NAME ;
+                leaf NAME = "[x-z]+" ;
+            }
+        """.trimIndent()
+        val types = """
+            namespace example.Exprs
+              data InState { kind: String }
+        """.trimIndent()
+        val transform = """
+            #override-default-transform
+            #create-missing-types
+            namespace example
+            asm-transform Exprs {
+                unit: Unit() { tops := children }
+                top: child[0] as Expr
+                inState: when {
+                    0 == ${"$"}alternative -> InState() { kind := 'a' }
+                    else -> InState() { kind := 'b' }
+                } as InState
+            }
+        """.trimIndent()
+        val result = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
+        val proc = result.processor!!
+        proc.transformDomain // build it
+        assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
+        val processed = proc.process("a x ; b y is x ; z ;")
+        assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
+        val expected = """
+            :Unit {
+              tops = [
+                :InState {
+                  kind = 'a'
+                }
+                :InState {
+                  kind = 'b'
+                }
+                'z'
+              ]
+            }
+        """.trimIndent()
+        assertEquals(expected, processed.asm!!.asString().trim())
+    }
+    @Test
     fun create_missing_types__provided_interface_for_a_rule_that_creates_an_object_is_an_error_issue() {
         // rule 'circle' (default transform) creates an object, but the provided type 'Circle' is an interface
         val types = """

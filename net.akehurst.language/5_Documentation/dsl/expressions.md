@@ -55,10 +55,18 @@ An `ExternalGetter` can still be given instead of a policy; it is used as a mapp
 
 Bindings of Kotlin objects (accessors and mutators given with the types builder):
 - a property given `$nothing` is not set: its mutator is not called, so it keeps its default value;
+- a property whose accessor gives null reads as `$nothing`, with no issue, whether or not it is declared nullable (as an unset property
+  of an AsmStructure); an exception from an accessor is reported as an ERROR and the read gives `$nothing`. An accessor should give null,
+  not throw, for a property that is not set;
 - a name (a `String` or `List<String>`), or a reference copied with `&`, given to a `ref` property declared with the referred type becomes an
   unresolved kotlinx `ResolvableReferenceDefault<List<String>, Any>`; agl resolves references only in AsmStructures, so the owner of the Kotlin
   objects resolves it (sets `resolved`). A property holding a kotlinx reference reads as the referred element (`$nothing` until resolved),
   `a.&p` gives the reference, with the std `Reference` properties `reference` and `value`.
+  For a collection `ref` property, each name or `&` copy in the collection becomes such a reference;
+- an enum type bound to a Kotlin enum class (`enum(name, literals, implementation, literalImplementation)` in the types builder) maps each
+  literal to the Kotlin constant of the same name, or, where the names differ, to the constant given in `literalImplementation`
+  (e.g. `mapOf("in" to "in_")`). Binding fails (IllegalStateException) if a key is not a literal or a literal has no constant.
+  The constant is printed (formatter, String `+`) as its literal.
 
 ## Syntax
 

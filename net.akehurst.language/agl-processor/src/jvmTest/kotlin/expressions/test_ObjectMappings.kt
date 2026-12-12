@@ -42,6 +42,9 @@ class Item(val id: String)
 class Person(val name: String) {
     var nick: String = ""
     var friend: Any? = null
+    var colleague: List<Any?> = emptyList()
+    var title: String? = null
+    var boss: Any? = null
     fun hello(other: String) = "hello $other from $name"
     suspend fun helloLater(other: String) = "later $other from $name"
 }
@@ -77,6 +80,14 @@ class test_ObjectMappings {
                     // a reference property bound to a Kotlin property that holds a kotlinx reference (EP27 for Kotlin objects)
                     propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Person", isNullable = true,
                         accessor = { p -> p.friend }, mutator = { p, v -> p.friend = v })
+                    // BT2: non-nullable properties that are not set yet: the accessor gives null, or throws
+                    propertyOfWithBinding<Person, String?>(setOf(VAR, CMP, STR), "title", "String", accessor = { p -> p.title })
+                    propertyOfWithBinding<Person, Any>(setOf(VAR, REF, STR), "boss", "Person", accessor = { p -> p.boss ?: error("Property boss is not optional, therefore it must be set") })
+                    // a collection reference property: each name becomes a kotlinx reference
+                    propertyOfWithBinding<Person, List<Any?>>(setOf(VAR, REF, STR), "colleague", "List",
+                        accessor = { p -> p.colleague }, mutator = { p, v -> p.colleague = v ?: emptyList() }) {
+                        typeArgument("Person")
+                    }
                     // declared, without an execution: called by reflection
                     methodPrimitive("hello", "String") {
                         parameter("other", "String")
@@ -276,6 +287,48 @@ class test_ObjectMappings {
         assertEquals(bob, og.getProperty(p, "friend").self)
         assertEquals(bob, og.getProperty(r, "value").self)
         assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundCollectionRefProperty_nameValues_giveUnresolvedKotlinxReferences() {
+        val og = ogWithRules()
+        val p = person(og)
+        val names = og.createCollection(
+            StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)),
+            listOf(og.toTypedObject(listOf("P", "bob"), StdLibDefault.AnyType), str(og, "sue"))
+        )
+        og.setProperty(p, "colleague", names)
+        val refs = (p.self as Person).colleague
+        assertEquals(2, refs.size)
+        refs.forEach { assertIs<ResolvableReferenceDefault<*, *>>(it) }
+        assertEquals(listOf(listOf("P", "bob"), listOf("sue")), refs.map { (it as ResolvableReferenceDefault<*, *>).reference })
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundAccessor_null_isNothing_noIssue() {
+        val og = ogWithRules()
+        val p = person(og)
+        assertTrue(og.isNothing(og.getProperty(p, "title")))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun property_boundAccessor_exception_isError_andNothing() {
+        val og = ogWithRules()
+        val p = person(og)
+        assertTrue(og.isNothing(og.getProperty(p, "boss")))
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().message.contains("not optional"), issues.toString())
+    }
+
+    @Test
+    fun property_boundAccessor_exception_asReference_isError_andNothing() {
+        val og = ogWithRules()
+        val p = person(og)
+        assertTrue(og.isNothing(og.getPropertyAsReference(p, "boss")))
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().message.contains("not optional"), issues.toString())
     }
 
     // --- S4: methods (call order, D11) ---

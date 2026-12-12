@@ -81,6 +81,12 @@ interface AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
 interface AsmTransformationRule {
     var grammarRuleName: GrammarRuleName
     val expression: Expression
+
+    /**
+     * `modify (target) { u: T -> p := e ... }` clauses written after the rule, run in order after the rule's result is made,
+     * see [ModifyClause]
+     */
+    val modifyClauses: List<ModifyClause>
     val isResolved: Boolean
     val resolvedType: TypeInstance
 
@@ -99,6 +105,24 @@ interface SelfStatement {
  * 'T' is the type of the grammar rule.
  */
 interface ModifyObjectRule : AsmTransformationRule {
+    /** the name, if given, for the object being modified, `{ u: T -> ... }` */
+    val variableName: String?
     val possiblyQualifiedTypeName: PossiblyQualifiedName
     val modifyStatements: List<VariableAssignmentStatement>
+}
+
+/**
+ * `modify (target) { u: T -> p := e ... }`, written after a transformation rule.
+ * After the rule's result is made, [target] is evaluated (`$result` is the rule's result, `self` the rule's parse node),
+ * each object it gives (one object or the elements of a collection) that conforms to 'T' gets the properties set,
+ * other objects and `$nothing` are skipped. Each right-hand side is evaluated as [target] is, with [variableName] (if given)
+ * naming the object being modified. The rule's result is unchanged.
+ */
+interface ModifyClause {
+    val target: Expression
+    val variableName: String?
+    val possiblyQualifiedTypeName: PossiblyQualifiedName
+    val modifyStatements: List<VariableAssignmentStatement>
+
+    fun asString(indent: Indent = Indent(), imports: List<Import> = emptyList()): String
 }

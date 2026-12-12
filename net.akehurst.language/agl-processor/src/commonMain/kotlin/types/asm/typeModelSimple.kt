@@ -31,6 +31,7 @@ import net.akehurst.language.types.api.*
 import net.akehurst.language.types.builder.typesDomain
 import net.akehurst.language.util.cached
 import kotlin.reflect.KClass
+import net.akehurst.kotlinx.reflect.reflect
 import kotlin.reflect.KProperty1
 
 /**
@@ -1343,6 +1344,29 @@ class EnumTypeSimple(
         namespace.addDefinition(this)
     }
 
+    override val literalImplementation: Map<String, String> = mutableMapOf()
+
+    /**
+     * BT1: bind this enum type to the Kotlin enum class [implementation].
+     * [literalImplementation] gives the Kotlin constant of each literal whose constant has another name (e.g. 'in' -> 'in_'),
+     * every other literal is the constant of the same name.
+     * An ERROR (IllegalStateException) if a key is not a literal, or, when the class is known to kotlinx reflection, a literal has no constant.
+     */
+    fun setImplementation(implementation: KClass<*>, literalImplementation: Map<String, String> = emptyMap()) {
+        val notLiterals = literalImplementation.keys - this.literals.toSet()
+        check(notLiterals.isEmpty()) { "Enum type '${qualifiedName.value}': ${notLiterals.joinToString { "'$it'" }} in the literal implementation map are not literals of it" }
+        val constants = (implementation.reflect().enumValues<Nothing>() as List<*>).map { (it as Enum<*>).name }.toSet()
+        if (constants.isNotEmpty()) {
+            val missing = this.literals.filter { (literalImplementation[it] ?: it) !in constants }
+            check(missing.isEmpty()) {
+                "Enum type '${qualifiedName.value}': the Kotlin enum '${implementation.simpleName}' has no constant for ${missing.joinToString { "'$it' (${literalImplementation[it] ?: it})" }}, give it in the literal implementation map"
+            }
+        }
+        this.implementation = implementation
+        (this.literalImplementation as MutableMap).clear()
+        this.literalImplementation.putAll(literalImplementation)
+    }
+
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
@@ -1354,7 +1378,10 @@ class EnumTypeSimple(
         namespace.findInOrCloneTo(other).findOwnedEnumTypeNamedOrNull(this.name)
             ?: run {
                 namespace.findInOrCloneTo(other).findOwnedOrCreateEnumTypeNamed(this.name, this.literals)
-                    .also { clone -> super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract) }
+                    .also { clone ->
+                        super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract)
+                        (clone.literalImplementation as MutableMap).putAll(this.literalImplementation)
+                    }
             }
 
     override fun asStringInContext(context: TypesNamespace): String = when {

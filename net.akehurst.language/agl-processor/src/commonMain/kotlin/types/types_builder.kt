@@ -137,12 +137,21 @@ open class TypeNamespaceBuilder(
     }
 
     @JvmOverloads //ensure the Java has overloads using the default values
-    fun enum(typeName: String, literals: List<String>, implementation: KClass<*>? = null, init: EnumTypeBuilder.() -> Unit = {}): EnumType {
+    /**
+     * an enum type; [implementation] binds it to a Kotlin enum class, [literalImplementation] gives the Kotlin constant
+     * of each literal whose constant has another name (BT1, e.g. 'in' -> 'in_')
+     */
+    fun enum(
+        typeName: String, literals: List<String>, implementation: KClass<*>? = null, literalImplementation: Map<String, String> = emptyMap(),
+        init: EnumTypeBuilder.() -> Unit = {}
+    ): EnumType {
         val b = EnumTypeBuilder(_namespace, SimpleName(typeName), literals)
         b.init()
         return b.build().also {
-            //TODO: literals
-            (it as TypeDefinitionSimpleAbstract).implementation = implementation
+            when (implementation) {
+                null -> check(literalImplementation.isEmpty()) { "Enum type '$typeName': a literal implementation map needs an implementation class" }
+                else -> (it as EnumTypeSimple).setImplementation(implementation, literalImplementation)
+            }
         }
 //        _namespace.findOwnedOrCreateEnumTypeNamed(SimpleName(typeName), literals)
 //            .also { (it as TypeDefinitionSimpleAbstract).implementation = implementation }

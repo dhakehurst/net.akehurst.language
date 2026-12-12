@@ -248,6 +248,10 @@ class AsmTransformationRuleDefault(
 ) : AsmTransformationRule {
 
     override var grammarRuleName: GrammarRuleName = GrammarRuleName("<unset>")
+    override val modifyClauses: List<ModifyClause> = mutableListOf()
+    fun addModifyClause(clause: ModifyClause) {
+        (modifyClauses as MutableList).add(clause)
+    }
     override val isResolved: Boolean get() = null!=this._resolvedType
     override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRuleName.value}' has not been resolved")
 
@@ -258,7 +262,7 @@ class AsmTransformationRuleDefault(
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
-        return "$indent${grammarRuleName}: ${expression.asString(indent, imports)}"
+        return "$indent${grammarRuleName}: ${expression.asString(indent, imports)}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
 
     override fun toString(): String  = "${grammarRuleName.value}: ${expression}"
@@ -266,10 +270,15 @@ class AsmTransformationRuleDefault(
 
 class ModifyObjectRuleDefault(
     override val possiblyQualifiedTypeName: PossiblyQualifiedName,
-    override val modifyStatements: List<VariableAssignmentStatement>
+    override val modifyStatements: List<VariableAssignmentStatement>,
+    override val variableName: String? = null
 ) : ModifyObjectRule {
 
     override var grammarRuleName: GrammarRuleName = GrammarRuleName("<unset>")
+    override val modifyClauses: List<ModifyClause> = mutableListOf()
+    fun addModifyClause(clause: ModifyClause) {
+        (modifyClauses as MutableList).add(clause)
+    }
 
     // on child[0] { modifyStatements }
     override val expression: Expression = OnExpressionDefault(
@@ -291,11 +300,33 @@ class ModifyObjectRuleDefault(
     override fun asString(indent: Indent, imports: List<Import>): String {
         val ni = indent.inc
         val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
-        return "$indent${grammarRuleName}: { ${possiblyQualifiedTypeName.value} ->\n$stmts\n$indent}"
+        val v = variableName?.let { "$it: " } ?: ""
+        return "$indent${grammarRuleName}: { $v${possiblyQualifiedTypeName.value} ->\n$stmts\n$indent}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
 
-    override fun toString(): String = "${grammarRuleName.value}: { ${possiblyQualifiedTypeName.value} -> ${modifyStatements.joinToString(separator = " ")} }"
+    override fun toString(): String = "${grammarRuleName.value}: { ${variableName?.let { "$it: " } ?: ""}${possiblyQualifiedTypeName.value} -> ${modifyStatements.joinToString(separator = " ")} }"
 }
+
+class ModifyClauseDefault(
+    override val target: Expression,
+    override val variableName: String?,
+    override val possiblyQualifiedTypeName: PossiblyQualifiedName,
+    override val modifyStatements: List<VariableAssignmentStatement>
+) : ModifyClause {
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val ni = indent.inc
+        val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
+        val v = variableName?.let { "$it: " } ?: ""
+        return "${indent}modify (${target.asString(indent, imports)}) { $v${possiblyQualifiedTypeName.value} ->\n$stmts\n$indent}"
+    }
+
+    override fun toString(): String = "modify ($target) { ${variableName?.let { "$it: " } ?: ""}${possiblyQualifiedTypeName.value} -> ${modifyStatements.joinToString(separator = " ")} }"
+}
+
+/** the modify clauses of a rule, each on its own line after the rule, indented one more than the rule */
+internal fun modifyClausesAsString(clauses: List<ModifyClause>, indent: Indent, imports: List<Import>): String =
+    clauses.joinToString(separator = "") { "\n" + it.asString(indent.inc, imports) }
 
 internal fun asmTransformationRule(type: TypeInstance, expression: Expression): AsmTransformationRuleDefault {
     return AsmTransformationRuleDefault(
