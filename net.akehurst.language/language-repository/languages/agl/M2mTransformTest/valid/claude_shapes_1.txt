@@ -1,0 +1,20 @@
+namespace example.test
+  import example
+// several test cases for one transform, each with both domains given
+transform-test ShapesToDrawingChecks for ShapesToDrawing {
+  test-case SameName {
+    domain s := Circle() { name := 'a' }
+    domain d := Disc() { label := 'a' }
+    expect holds CircleDisc
+  }
+  test-case DifferentName {
+    domain s := Circle() { name := 'a' }
+    domain d := Disc() { label := 'b' }
+    expect not holds CircleDisc
+  }
+  test-case EmptyName {
+    domain s := Circle() { name := '' }
+    domain d := Disc() { label := '' }
+    expect holds
+  }
+}

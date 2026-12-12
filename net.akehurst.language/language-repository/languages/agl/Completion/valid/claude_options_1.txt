@@ -1,0 +1,9 @@
+#unit
+#version: 2
+namespace example.options
+  #author: 'example'
+  #experimental
+completion Options {
+    #priority: 10
+    NAME -> hide
+}

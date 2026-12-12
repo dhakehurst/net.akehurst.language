@@ -1,0 +1,14 @@
+namespace example.test.one
+  import example
+transform-test T1 for ShapesToDrawing {
+  test-case A {
+    domain s := Circle() { name := 'a' }
+  }
+}
+namespace example.test.two
+transform-test T2 for example.ShapesToDrawing {
+  test-case B {
+    domain d := Disc() { label := 'b' }
+    expect target s := Circle() { name := 'b' }
+  }
+}

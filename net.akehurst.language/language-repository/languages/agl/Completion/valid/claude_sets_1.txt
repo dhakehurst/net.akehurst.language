@@ -1,0 +1,9 @@
+namespace example.a
+completion Base {
+    NAME -> decorate { label := 'name' }
+}
+completion Extra {
+    #comment: 'a second set in the same namespace'
+    NUMBER -> decorate { label := 'number' }
+    in assignment NAME -> depth 1
+}

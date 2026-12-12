@@ -1,0 +1,10 @@
+namespace example.statechart
+completion Statechart {
+    state -> add [
+        CompletionItem() { label := 'state' text := 'state <name> { }' description := 'a simple state' },
+        CompletionItem() { label := 'composite state' text := 'state <name> {\n  initial -> <state>\n}' }
+    ]
+    'initial' -> decorate { description := 'the first state entered' }
+    in transition IDENTIFIER -> depth 2
+    in transition '->' -> decorate { label := 'transition' }
+}

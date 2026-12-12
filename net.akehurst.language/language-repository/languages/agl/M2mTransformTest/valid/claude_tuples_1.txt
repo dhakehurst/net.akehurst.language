@@ -1,0 +1,15 @@
+namespace test
+transform-test TupleValues for Test {
+  test-case Tuple {
+    domain d1 := tuple {
+      a := 1
+      b := 'two'
+    }
+    domain d2 := 'two'
+    expect holds Map1
+  }
+  test-case Navigation {
+    domain d1 := 'abc'
+    expect target d2 := 'abc'.size
+  }
+}

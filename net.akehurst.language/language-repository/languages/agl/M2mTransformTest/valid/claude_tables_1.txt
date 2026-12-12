@@ -1,0 +1,14 @@
+namespace example.test
+  import example
+transform-test TableTest for Test {
+  test-case FirstRow {
+    domain d1 := 1
+    domain d2 := 'a'
+    expect holds Rel1
+  }
+  test-case WrongValue {
+    domain d1 := 1
+    domain d2 := 'b'
+    expect not holds Rel1
+  }
+}

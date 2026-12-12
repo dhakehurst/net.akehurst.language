@@ -1,0 +1,11 @@
+namespace example.n1
+  definition D1
+namespace example.n2
+  import example.n1
+  definition D2
+namespace example.n3
+  import example.n1
+  import example.n2
+  definition D3a
+  definition D3b
+namespace example.n4
