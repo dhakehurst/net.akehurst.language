@@ -54,6 +54,9 @@ class test_AglStyle_typesDomain {
         assertEquals(listOf("selector"), ownProperties("$api.AglStyleTagRule"))
         assertEquals(listOf("value", "kind", "resolvedTypeName", "matchTag"), ownProperties("$api.AglStyleSelector"))
         assertEquals(listOf("name", "value"), ownProperties("$api.AglStyleDeclaration"))
+        assertEquals(listOf("asWritten", "unescaped"), ownProperties("$api.AglStyleValue"))
+        assertEquals(listOf("asWritten", "unescaped"), ownProperties("$api.AglStyleValueLiteral"))
+        assertEquals(listOf("asWritten", "unescaped"), ownProperties("$api.AglStyleValueToken"))
     }
 
     @Test

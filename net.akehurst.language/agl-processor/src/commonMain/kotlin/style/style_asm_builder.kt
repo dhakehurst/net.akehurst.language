@@ -131,7 +131,12 @@ class StyleMetaRuleBuilder internal constructor(
 ) {
     private val _declarations = mutableListOf<AglStyleDeclaration>()
 
+    /** a declaration whose value is a token (STYLE_VALUE), e.g. declaration("foreground", "#102030") */
     fun declaration(name: String, value: String) {
+        _declarations.add(AglStyleDeclaration(name, AglStyleValueToken(value)))
+    }
+
+    fun declaration(name: String, value: AglStyleValue) {
         _declarations.add(AglStyleDeclaration(name, value))
     }
 
@@ -148,7 +153,12 @@ class StyleTagRuleBuilder internal constructor(
 ) {
     private val _declarations = mutableListOf<AglStyleDeclaration>()
 
+    /** a declaration whose value is a token (STYLE_VALUE), e.g. declaration("foreground", "#102030") */
     fun declaration(name: String, value: String) {
+        _declarations.add(AglStyleDeclaration(name, AglStyleValueToken(value)))
+    }
+
+    fun declaration(name: String, value: AglStyleValue) {
         _declarations.add(AglStyleDeclaration(name, value))
     }
 

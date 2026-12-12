@@ -59,6 +59,10 @@ So `$keyword { font-weight: bold; }` then `'circle' { foreground: red; }` makes 
 
 The declarations are CSS-like `name: value;` pairs; the editor decides which names it supports.
 A value that is not a single word (e.g. `font-family: 'Courier New';`) is written in single quotes.
+A value is either a token, written without quotes (`#102030`, `bold`), or a literal, written in single quotes
+(`'#102030'`, `'it\'s here'`, where `\'` is a quote and `\\` a backslash). The two are kept apart in the style
+model (`AglStyleValueToken`, `AglStyleValueLiteral`): each keeps the text as written (`asWritten`, used to print the
+style set again) and gives the text to use (`unescaped`, a literal without its quotes and escapes).
 A name declared twice in one rule gives a warning; the last value is used.
 
 `styles B : A { }` extends style set `A`: `B` has the rules of `A`, then its own.
