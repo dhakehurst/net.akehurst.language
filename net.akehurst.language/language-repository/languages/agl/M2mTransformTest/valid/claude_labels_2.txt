@@ -1,0 +1,8 @@
+namespace example.test
+  import example
+transform-test MyLabelsTest for MyLabels {
+  test-case KindFromType {
+    domain s := Circle(name := 'c1') { }
+    expect target d := 'Circle'
+  }
+}

@@ -1,0 +1,10 @@
+namespace example
+completion Kinds {
+    value -> replace [
+        CompletionItem() { kind := 'LITERAL' text := 'true' },
+        CompletionItem() { kind := 'LITERAL' text := 'false' },
+        CompletionItem() { kind := 'PATTERN' label := 'number' text := '<NUMBER>' },
+        CompletionItem() { kind := 'REFERRED' label := 'name' text := '<NAME>' },
+        CompletionItem() { text := '( <value> )' description := 'a grouped value' }
+    ]
+}

@@ -1,0 +1,10 @@
+namespace example.sql
+completion SqlClauses {
+    in select 'FROM' -> decorate { description := 'the tables to read from' }
+    in select 'WHERE' -> decorate { description := 'the condition each row must meet' }
+    selectStatement -> add [
+        CompletionItem() { label := 'select all' text := 'SELECT * FROM <table-id>;' },
+        CompletionItem() { label := 'select where' text := 'SELECT <columns> FROM <table-id> WHERE <condition>;' }
+    ]
+    'ORDER' -> add [ CompletionItem() { kind := 'LITERAL' text := 'ORDER BY' } ]
+}

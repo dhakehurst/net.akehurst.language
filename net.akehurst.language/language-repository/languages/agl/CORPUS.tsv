@@ -1065,35 +1065,67 @@ Expressions/valid/StdLibPrimitiveExecutionsForReflectionSuspending_eval_1.txt	Ex
 Expressions/valid/StdLibPrimitiveExecutionsForReflectionSuspending_eval_3.txt	Expressions	28	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_StdLibPrimitiveExecutionsForReflectionSuspending_eval.kt@0e9cf54f (test input)
 Expressions/valid/StdLibPrimitiveExecutionsForReflectionSuspending_eval_4.txt	Expressions	33	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_StdLibPrimitiveExecutionsForReflectionSuspending_eval.kt@0e9cf54f (test input)
 Expressions/valid/StdLibPrimitiveExecutionsForReflectionSuspending_eval_6.txt	Expressions	61	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_StdLibPrimitiveExecutionsForReflectionSuspending_eval.kt@0e9cf54f (test input)
-Base/valid/namespaces_1.txt	Base	129	hand-written	written for this corpus (12 Dec 2026)
-Base/invalid/bad_identifier_1.txt	Base	34	hand-written	written for this corpus (12 Dec 2026)
-Base/invalid/import_without_name_1.txt	Base	27	hand-written	written for this corpus (12 Dec 2026)
-Base/invalid/trailing_dot_1.txt	Base	19	hand-written	written for this corpus (12 Dec 2026)
-AsmTransform/invalid/missing_expression.txt	AsmTransform	62	hand-written	written for this corpus (12 Dec 2026), syntax error
-AsmTransform/invalid/no_colon.txt	AsmTransform	52	hand-written	written for this corpus (12 Dec 2026), syntax error
-AsmTransform/invalid/unclosed.txt	AsmTransform	51	hand-written	written for this corpus (12 Dec 2026), syntax error
-Completion/invalid/missing_arrow.txt	Completion	57	hand-written	written for this corpus (12 Dec 2026), syntax error
-Completion/invalid/unclosed.txt	Completion	54	hand-written	written for this corpus (12 Dec 2026), syntax error
-CrossReferences/invalid/bad_refers.txt	CrossReferences	78	hand-written	written for this corpus (12 Dec 2026), syntax error
-CrossReferences/invalid/missing_by.txt	CrossReferences	33	hand-written	written for this corpus (12 Dec 2026), syntax error
-CrossReferences/invalid/unclosed_scope.txt	CrossReferences	50	hand-written	written for this corpus (12 Dec 2026), syntax error
-Expressions/invalid/bad_when.txt	Expressions	21	hand-written	written for this corpus (12 Dec 2026), syntax error
-Expressions/invalid/dangling_infix.txt	Expressions	6	hand-written	written for this corpus (12 Dec 2026), syntax error
-Expressions/invalid/unclosed_call.txt	Expressions	27	hand-written	written for this corpus (12 Dec 2026), syntax error
-Format/invalid/bad_list.txt	Format	56	hand-written	written for this corpus (12 Dec 2026), syntax error
-Format/invalid/missing_arrow.txt	Format	45	hand-written	written for this corpus (12 Dec 2026), syntax error
-Format/invalid/unclosed_template.txt	Format	53	hand-written	written for this corpus (12 Dec 2026), syntax error
-Grammar/invalid/bad_list.txt	Grammar	49	hand-written	written for this corpus (12 Dec 2026), syntax error
-Grammar/invalid/missing_semicolon.txt	Grammar	54	hand-written	written for this corpus (12 Dec 2026), syntax error
-Grammar/invalid/unclosed_grammar.txt	Grammar	42	hand-written	written for this corpus (12 Dec 2026), syntax error
-M2mTransform/invalid/bad_params.txt	M2mTransform	44	hand-written	written for this corpus (12 Dec 2026), syntax error
-M2mTransform/invalid/missing_domain.txt	M2mTransform	93	hand-written	written for this corpus (12 Dec 2026), syntax error
-M2mTransform/invalid/relation_no_name.txt	M2mTransform	68	hand-written	written for this corpus (12 Dec 2026), syntax error
-M2mTransformTest/invalid/bad_keyword.txt	M2mTransformTest	37	hand-written	written for this corpus (12 Dec 2026), syntax error
-M2mTransformTest/invalid/unclosed.txt	M2mTransformTest	36	hand-written	written for this corpus (12 Dec 2026), syntax error
-Style/invalid/missing_value.txt	Style	78	hand-written	written for this corpus (12 Dec 2026), syntax error
-Style/invalid/no_selector.txt	Style	60	hand-written	written for this corpus (12 Dec 2026), syntax error
-Style/invalid/unclosed.txt	Style	71	hand-written	written for this corpus (12 Dec 2026), syntax error
-Types/invalid/bad_keyword.txt	Types	32	hand-written	written for this corpus (12 Dec 2026), syntax error
-Types/invalid/missing_type.txt	Types	46	hand-written	written for this corpus (12 Dec 2026), syntax error
-Types/invalid/unclosed.txt	Types	49	hand-written	written for this corpus (12 Dec 2026), syntax error
+Base/valid/namespaces_1.txt	Base	129	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/invalid/bad_identifier_1.txt	Base	34	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/invalid/import_without_name_1.txt	Base	27	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/invalid/trailing_dot_1.txt	Base	19	hand-written	written for this corpus by Claude (12 Dec 2026)
+AsmTransform/invalid/missing_expression.txt	AsmTransform	62	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+AsmTransform/invalid/no_colon.txt	AsmTransform	52	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+AsmTransform/invalid/unclosed.txt	AsmTransform	51	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Completion/invalid/missing_arrow.txt	Completion	57	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Completion/invalid/unclosed.txt	Completion	54	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+CrossReferences/invalid/bad_refers.txt	CrossReferences	78	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+CrossReferences/invalid/missing_by.txt	CrossReferences	33	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+CrossReferences/invalid/unclosed_scope.txt	CrossReferences	50	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Expressions/invalid/bad_when.txt	Expressions	21	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Expressions/invalid/dangling_infix.txt	Expressions	6	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Expressions/invalid/unclosed_call.txt	Expressions	27	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Format/invalid/bad_list.txt	Format	56	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Format/invalid/missing_arrow.txt	Format	45	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Format/invalid/unclosed_template.txt	Format	53	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Grammar/invalid/bad_list.txt	Grammar	49	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Grammar/invalid/missing_semicolon.txt	Grammar	54	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Grammar/invalid/unclosed_grammar.txt	Grammar	42	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+M2mTransform/invalid/bad_params.txt	M2mTransform	44	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+M2mTransform/invalid/missing_domain.txt	M2mTransform	93	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+M2mTransform/invalid/relation_no_name.txt	M2mTransform	68	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+M2mTransformTest/invalid/bad_keyword.txt	M2mTransformTest	37	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+M2mTransformTest/invalid/unclosed.txt	M2mTransformTest	36	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Style/invalid/missing_value.txt	Style	78	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Style/invalid/no_selector.txt	Style	60	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Style/invalid/unclosed.txt	Style	71	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Types/invalid/bad_keyword.txt	Types	32	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Types/invalid/missing_type.txt	Types	46	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Types/invalid/unclosed.txt	Types	49	hand-written	written for this corpus by Claude (12 Dec 2026), syntax error
+Base/valid/claude_comments_1.txt	Base	223	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/valid/claude_definitions_1.txt	Base	134	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/valid/claude_empty_1.txt	Base	33	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/valid/claude_many_1.txt	Base	210	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/valid/claude_options_1.txt	Base	181	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/valid/claude_qualified_1.txt	Base	99	hand-written	written for this corpus by Claude (12 Dec 2026)
+Base/valid/claude_single_1.txt	Base	18	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_decorate_1.txt	Completion	400	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_depth_1.txt	Completion	155	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_dot_1.txt	Completion	633	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_expressions_1.txt	Completion	307	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_hide_1.txt	Completion	198	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_kinds_1.txt	Completion	446	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_literals_1.txt	Completion	341	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_namespaces_1.txt	Completion	294	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_options_1.txt	Completion	139	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_sets_1.txt	Completion	232	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_sql_1.txt	Completion	533	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/claude_statechart_1.txt	Completion	464	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_labels_1.txt	M2mTransformTest	289	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_labels_2.txt	M2mTransformTest	189	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_namespaces_1.txt	M2mTransformTest	332	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_options_1.txt	M2mTransformTest	250	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_relations_1.txt	M2mTransformTest	243	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_relations_2.txt	M2mTransformTest	261	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_shapes_1.txt	M2mTransformTest	576	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_shapes_2.txt	M2mTransformTest	540	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_shapes_3.txt	M2mTransformTest	349	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_tables_1.txt	M2mTransformTest	262	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_tables_2.txt	M2mTransformTest	355	hand-written	written for this corpus by Claude (12 Dec 2026)
+M2mTransformTest/valid/claude_tuples_1.txt	M2mTransformTest	272	hand-written	written for this corpus by Claude (12 Dec 2026)
+Completion/valid/sql_autocomplete_1.txt	Completion	524	hand-written	agl net.akehurst.language/language-repository/languages/sql/version_/autocomplete.agl-cpl@6423262b

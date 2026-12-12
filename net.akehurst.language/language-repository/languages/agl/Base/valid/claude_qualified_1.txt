@@ -1,0 +1,6 @@
+namespace a.b.c.d.e
+  import x.y.z
+  import a.b
+  definition Deep
+namespace a
+  definition Shallow

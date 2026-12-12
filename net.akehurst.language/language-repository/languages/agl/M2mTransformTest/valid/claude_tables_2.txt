@@ -1,0 +1,17 @@
+namespace example.test
+transform-test TableTargets for example.Test {
+  test-case ForwardOne {
+    domain d1 := 1
+    expect target d2 := 'a'
+  }
+  test-case Backward {
+    domain d2 := 'a'
+    expect target d1 := 1
+  }
+  test-case BothDirections {
+    domain d1 := 2
+    domain d2 := 'b'
+    expect holds direction d2
+    expect holds direction d1
+  }
+}

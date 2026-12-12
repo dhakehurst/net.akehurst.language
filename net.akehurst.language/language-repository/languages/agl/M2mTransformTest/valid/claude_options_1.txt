@@ -1,0 +1,11 @@
+#unit
+#check-only
+namespace example.test
+  #description: 'tests of the shapes transform'
+  import example
+transform-test Opt for ShapesToDrawing {
+  test-case A {
+    domain s := Circle() { name := 'a' }
+    domain d := Disc() { label := 'a' }
+  }
+}
