@@ -39,8 +39,8 @@ import net.akehurst.language.formatter.api.FormatEmbeddedExpression
 import net.akehurst.language.formatter.api.FormatExpressionWhen
 import net.akehurst.language.formatter.api.FormatExpression
 import net.akehurst.language.expressions.api.Expression
-import net.akehurst.language.expressions.api.TernaryConditionExpression
-import net.akehurst.language.expressions.api.WhenExpression
+import net.akehurst.language.sentence.api.InputLocation
+import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.types.asm.StdLibDefault
@@ -141,35 +141,50 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
 
     private fun checkRuleExpressionTypes(rule: AglFormatRule, domain: TypesDomain, td: TypeDefinition) {
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
-        val resolver = ExpressionTypeResolver(domain, td.namespace, exprIssues, strict = true, specialValueTypes = mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String))
         val location = this._locationMap?.get(rule)
-        expressionsOf(rule.formatExpression).forEach { e -> resolver.typeFor(e, td.type(), location) }
+        val resolver = ExpressionTypeResolver(
+            domain, td.namespace, exprIssues, strict = true,
+            specialValueTypes = mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
+            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location) }
+        )
+        resolver.typeFor(rule.formatExpression, td.type(), location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
             _issues.warn(i.location ?: location, "Format rule for '${rule.forTypeName.possiblyQualifiedName.value}': ${i.message}, so formatting gives no text for it", i.data)
         }
     }
 
-    /** the (non-format) expressions in a format expression, each evaluated on the object the rule formats */
-    private fun expressionsOf(expr: Expression): List<Expression> = when (expr) {
-        is FormatExpressionTemplate -> expr.content.flatMap { el ->
-            when (el) {
-                is TemplateElementExpressionProperty -> when (el.propertyName) {
-                    FormatterOverTypedObject.EOL_PROPERTY_NAME -> emptyList() // '$EOL', the new line
-                    else -> listOf(RootExpressionDefault(el.propertyName))
-                }
-                is TemplateElementExpressionList -> listOf(el.formatSeparatedList.listExpression, el.formatSeparatedList.separator)
-                is TemplateElementExpressionEmbedded -> expressionsOf(el.expression)
-                else -> emptyList()
-            }
+    /**
+     * a format expression (a template, an embedded expression, a format 'when') gives a String;
+     * the expressions it holds are typed on the same 'self', wherever the format expression is (also nested in a 'when' or a block)
+     */
+    private fun formatExpressionType(resolver: ExpressionTypeResolver, expr: Expression, self: TypeInstance, location: InputLocation?): TypeInstance? {
+        fun type(e: Expression) {
+            resolver.typeFor(e, self, location)
         }
+        when (expr) {
+            is FormatExpressionTemplate -> expr.content.forEach { el ->
+                when (el) {
+                    is TemplateElementExpressionProperty -> when (el.propertyName) {
+                        FormatterOverTypedObject.EOL_PROPERTY_NAME -> Unit // '$EOL', the new line
+                        else -> type(RootExpressionDefault(el.propertyName))
+                    }
 
-        is FormatEmbeddedExpression -> expressionsOf(expr.expression)
-        is FormatExpressionWhen -> expr.options.flatMap { o -> listOf(o.condition) + expressionsOf(o.format) }
-        is FormatExpression -> emptyList()
-        // a 'when' or '?:' whose results are templates: its conditions, and the expressions in its results
-        is WhenExpression -> listOfNotNull(expr.subject) + expr.options.flatMap { o -> listOf(o.condition) + expressionsOf(o.expression) } + expressionsOf(expr.elseOption.expression)
-        is TernaryConditionExpression -> listOf(expr.condition) + expressionsOf(expr.trueExpression) + expressionsOf(expr.falseExpression)
-        else -> listOf(expr)
+                    is TemplateElementExpressionList -> {
+                        type(el.formatSeparatedList.listExpression)
+                        type(el.formatSeparatedList.separator)
+                    }
+
+                    is TemplateElementExpressionEmbedded -> type(el.expression)
+                    else -> Unit
+                }
+            }
+
+            is FormatEmbeddedExpression -> type(expr.expression)
+            is FormatExpressionWhen -> expr.options.forEach { o -> type(o.condition); type(o.format) }
+            is FormatExpression -> Unit
+            else -> return null
+        }
+        return StdLibDefault.String
     }
 
     /**

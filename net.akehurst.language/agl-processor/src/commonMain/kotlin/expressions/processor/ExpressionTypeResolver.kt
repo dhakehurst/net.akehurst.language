@@ -55,7 +55,12 @@ class ExpressionTypeResolver(
      */
     val typeLookup: ((PossiblyQualifiedName) -> TypeDefinition?)? = null,
     /** where an unknown enum literal ('Kind.unknown') is reported, if not in [issues] (e.g. a user that discards the other typing issues) */
-    val enumLiteralIssues: IssueHolder? = null
+    val enumLiteralIssues: IssueHolder? = null,
+    /**
+     * the type of an expression of a DSL that extends the expressions (e.g. a template of the format DSL), typed on 'self';
+     * null if not such an expression. It may type the expressions it holds with [typeFor], the variables in scope are kept.
+     */
+    val otherExpressionType: ((resolver: ExpressionTypeResolver, expression: Expression, self: TypeInstance) -> TypeInstance?)? = null
 ) {
 
     /**
@@ -137,7 +142,8 @@ class ExpressionTypeResolver(
         is StatementBlockExpression -> this.typeOfStatementBlockExpressionFor(self)
         is GroupExpression -> this.typeOfGroupExpressionFor(self)
         is FunctionCall -> this.typeOfFunctionCallFor(self)
-        else -> error("Subtype of Expression not handled in 'typeOfExpressionFor' : '${this::class.simpleName}'")
+        else -> otherExpressionType?.invoke(this@ExpressionTypeResolver, this, self)
+            ?: error("Subtype of Expression not handled in 'typeOfExpressionFor' : '${this::class.simpleName}'")
 
     }
 

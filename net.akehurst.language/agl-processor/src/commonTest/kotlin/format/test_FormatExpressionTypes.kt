@@ -85,4 +85,20 @@ class test_FormatExpressionTypes {
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'flag'"), w[0])
     }
+
+    @Test
+    fun template_nested_in_when() {
+        // a template in a 'when' option is a String, its expressions are typed (was an exception)
+        assertEquals(emptyList(), warnings($$"""Base -> when { name == 'x' -> "a ${name}" else -> "b" }"""))
+        val w = warnings($$"""Base -> when { name == 'x' -> "a ${nme}" else -> "b $[itms sep ',']" }""")
+        assertEquals(2, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("'nme'") && w[1].contains("'itms'"), w.joinToString("\n"))
+    }
+
+    @Test
+    fun template_nested_in_ternary() {
+        assertEquals(emptyList(), warnings($$"""Base -> name == 'x' ? "a $name" : "b" """))
+        assertEquals(1, warnings($$"""Base -> name == 'x' ? "a $nme" : "b" """).size)
+    }
+
 }
