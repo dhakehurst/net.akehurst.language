@@ -28,17 +28,42 @@ class PrevClass<E>(
     val key: Any,
     val state: Any
 ) {
-    private val _memberSet = hashSetOf<E>()
-    val members = ArrayList<E>()
+    // a class usually has few members: they are searched linearly until there are more than a few
+    private var _memberSet: HashSet<E>? = null
+    val members = ArrayList<E>(2)
 
-    /** the nodes that have this class as (part of) their previous set */
-    internal val referencedBy = LinkedHashSet<E>()
+    // the nodes that have this class as (part of) their previous set, made when first written
+    private var _referencedBy: LinkedHashSet<E>? = null
+    internal val referencedBy: Collection<E> get() = _referencedBy ?: emptySet()
 
-    internal fun add(member: E): Boolean = if (_memberSet.add(member)) {
-        members.add(member); true
-    } else false
+    internal fun addReferencedBy(node: E) {
+        (_referencedBy ?: LinkedHashSet<E>().also { _referencedBy = it }).add(node)
+    }
 
-    operator fun contains(member: E): Boolean = _memberSet.contains(member)
+    internal fun retainReferencedBy(keep: (E) -> Boolean) {
+        _referencedBy?.retainAll(keep)
+    }
+
+    // the number of the last sweep that kept this class (SharedPreviousStack.sweep)
+    internal var mark = 0
+
+    internal fun add(member: E): Boolean {
+        val set = _memberSet
+        return when {
+            null != set -> if (set.add(member)) {
+                members.add(member); true
+            } else false
+
+            members.contains(member) -> false
+            else -> {
+                members.add(member)
+                if (members.size > 8) _memberSet = HashSet(members)
+                true
+            }
+        }
+    }
+
+    operator fun contains(member: E): Boolean = _memberSet?.contains(member) ?: members.contains(member)
 
     override fun toString(): String = "PrevClass{$key, $state, ${members.size} members}"
 }
@@ -91,6 +116,9 @@ class SharedPreviousStack<E>(
 
         var hasBeenGrown = false
 
+        // the number of the last sweep that kept this node
+        var mark = 0
+
         /** adds [c] to the classes of this node, false if it is one already */
         fun addClass(c: PrevClass<E>): Boolean {
             val set = _classSet
@@ -114,7 +142,7 @@ class SharedPreviousStack<E>(
             (_watchers ?: LinkedHashSet<E>().also { _watchers = it }).add(w)
         }
 
-        fun retainWatchers(keep: Set<E>) {
+        fun retainWatchers(keep: (E) -> Boolean) {
             _watchers?.retainAll(keep)
         }
 
@@ -148,13 +176,27 @@ class SharedPreviousStack<E>(
     }
 
     private val _nodes = hashMapOf<E, NodeInfo<E>>()
-    private val _classes = hashMapOf<Pair<Any, Any>, PrevClass<E>>()
+    // classes by key, then by the state of their members (most keys have one class): no pair is made for a look-up
+    private val _classes = hashMapOf<Any, Any>() // key -> PrevClass | ArrayList<PrevClass>
 
     // nodes made a head again because they got new work after they were grown, and not yet grown again (see GraphStructuredStack._toRegrow)
     private val _toRegrow = hashSetOf<E>()
 
     // the head being grown (between startGrowing and the next startGrowing)
     private var _growing: E? = null
+
+    // the nodes in the heap: the heap can only search for a node by walking it
+    private val _inHeap = hashSetOf<E>()
+
+    private fun heapContains(node: E): Boolean = _inHeap.contains(node)
+
+    private fun heapInsert(node: E) {
+        if (_inHeap.add(node)) this._growingHeadHeap[node] = node
+    }
+
+    private fun heapRemove(node: E) {
+        if (_inHeap.remove(node)) this._growingHeadHeap.remove(node)
+    }
 
     val isEmpty: Boolean get() = _growingHeadHeap.isEmpty()
     val numberOfHeads get() = this._growingHeadHeap.size
@@ -165,6 +207,7 @@ class SharedPreviousStack<E>(
     fun clear() {
         this._toRegrow.clear()
         this._growing = null
+        this._inHeap.clear()
         this._nodes.clear()
         this._classes.clear()
         this._growingHeadHeap.clear()
@@ -179,8 +222,8 @@ class SharedPreviousStack<E>(
      * and is made a head again must be grown before it can be dropped (as GraphStructuredStack does when an existing node gets a new previous).
      */
     private fun makeHead(node: E, existed: Boolean) {
-        if (null == this._growingHeadHeap.peekOneOf(node)) {
-            this._growingHeadHeap[node] = node
+        if (heapContains(node).not()) {
+            heapInsert(node)
             if (existed && keepRegrowHeads) this._toRegrow.add(node)
         } else if (node == this._growing) {
             // the node being grown got new work after its work was taken (takePendingStates/takePendingPairs):
@@ -202,12 +245,37 @@ class SharedPreviousStack<E>(
         return existed.not()
     }
 
-    fun classFor(key: Any, stateOfMembers: Any): PrevClass<E> = _classes.getOrPut(Pair(key, stateOfMembers)) { PrevClass(key, stateOfMembers) }
+    @Suppress("UNCHECKED_CAST")
+    fun classFor(key: Any, stateOfMembers: Any): PrevClass<E> {
+        return when (val v = _classes[key]) {
+            null -> PrevClass<E>(key, stateOfMembers).also { _classes[key] = it }
+            is PrevClass<*> -> when (v.state) {
+                stateOfMembers -> v as PrevClass<E>
+                else -> PrevClass<E>(key, stateOfMembers).also { _classes[key] = arrayListOf(v, it) }
+            }
+
+            else -> {
+                val l = v as ArrayList<PrevClass<E>>
+                l.firstOrNull { it.state == stateOfMembers } ?: PrevClass<E>(key, stateOfMembers).also { l.add(it) }
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private inline fun forEachClass(action: (PrevClass<E>) -> Unit) {
+        for (v in _classes.values) when (v) {
+            is PrevClass<*> -> action(v as PrevClass<E>)
+            else -> for (c in v as List<PrevClass<E>>) action(c)
+        }
+    }
+
+    // the number of the last sweep
+    private var _sweepNumber = 0
 
     /** WIDTH, EMBED, HEIGHT: [previous] becomes a previous of [next], in the class ([key], state of previous) */
     fun pushMember(previous: E, next: E, key: Any) {
         // previous has been grown (as GraphStructuredStack.push does, it is no longer a head unless it is still to be regrown)
-        if (this._toRegrow.contains(previous).not()) this._growingHeadHeap.remove(previous)
+        if (this._toRegrow.contains(previous).not()) heapRemove(previous)
         val c = classFor(key, stateOf(previous))
         addMember(c, previous)
         addClass(next, c)
@@ -222,7 +290,7 @@ class SharedPreviousStack<E>(
                 // All members of a class end at the same position (the start of its rule instance), so they can be heads only
                 // when that is the end of next (a graft of zero length)
                 if (cls.members.isNotEmpty() && endOf(cls.members[0]) == endOf(next)) {
-                    for (m in cls.members) if (this._toRegrow.contains(m).not()) this._growingHeadHeap.remove(m)
+                    for (m in cls.members) if (this._toRegrow.contains(m).not()) heapRemove(m)
                 }
                 addClass(next, cls)
             }
@@ -245,9 +313,9 @@ class SharedPreviousStack<E>(
     private fun addClass(node: E, c: PrevClass<E>) {
         val existed = _nodes[node]?.let { it.classes.isNotEmpty() || it.hasBeenGrown } ?: false
         val ni = info(node)
-        val newNode = existed.not() && null == this._growingHeadHeap.peekOneOf(node)
+        val newNode = existed.not() && heapContains(node).not()
         if (ni.addClass(c)) {
-            c.referencedBy.add(node)
+            c.addReferencedBy(node)
             var work = false
             if (isComplete(node)) {
                 for (m in c.members) {
@@ -313,11 +381,15 @@ class SharedPreviousStack<E>(
     /** [head] is not grown (now) and is no longer a head; it keeps its previous sets */
     fun dropHead(head: E): Boolean {
         if (this._toRegrow.contains(head)) return false // still to be grown, see _toRegrow
-        this._growingHeadHeap.remove(head)
+        heapRemove(head)
         return true
     }
 
-    fun extractRoot() = this._growingHeadHeap.extractRoot()!!
+    fun extractRoot(): E {
+        val r = this._growingHeadHeap.extractRoot()!!
+        _inHeap.remove(r)
+        return r
+    }
 
     fun classesOf(node: E): List<PrevClass<E>> = _nodes[node]?.classes ?: emptyList()
 
@@ -330,43 +402,69 @@ class SharedPreviousStack<E>(
      * every head can be made again, i.e. between positions. [release] is called for every node that is forgotten.
      */
     fun sweep(isRoot: (E) -> Boolean, release: (E) -> Unit) {
-        val keptNodes = hashSetOf<E>()
-        val keptClasses = hashSetOf<PrevClass<E>>()
+        // kept nodes and classes are marked with this sweep's number, so no set of them is made
+        val gen = ++_sweepNumber
         val incompleteEnds = hashSetOf<Int>()
         val classesByEnd = hashMapOf<Int, MutableList<PrevClass<E>>>()
-        for (c in _classes.values) if (c.members.isNotEmpty()) classesByEnd.getOrPut(endOf(c.members[0])) { mutableListOf() }.add(c)
-        val todoNodes = ArrayDeque<E>()
+        forEachClass { c -> if (c.members.isNotEmpty()) classesByEnd.getOrPut(endOf(c.members[0])) { mutableListOf() }.add(c) }
+        val todoNodes = ArrayDeque<NodeInfo<E>>()
         val todoClasses = ArrayDeque<PrevClass<E>>()
+        fun keepClass(c: PrevClass<E>) {
+            if (c.mark != gen) {
+                c.mark = gen
+                todoClasses.add(c)
+            }
+        }
         fun keepNode(n: E) {
-            if (keptNodes.add(n)) {
-                todoNodes.add(n)
+            val ni = _nodes[n] ?: return // a node without previous classes and work: nothing to keep
+            if (ni.mark != gen) {
+                ni.mark = gen
+                todoNodes.add(ni)
                 if (isComplete(n).not()) {
                     val e = endOf(n)
-                    if (incompleteEnds.add(e)) classesByEnd[e]?.forEach { if (keptClasses.add(it)) todoClasses.add(it) }
+                    if (incompleteEnds.add(e)) classesByEnd[e]?.forEach { keepClass(it) }
                 }
             }
         }
-        for (r in _nodes.keys.filter(isRoot)) keepNode(r)
+        for (r in _nodes.keys) if (isRoot(r)) keepNode(r)
         for (r in _growingHeadHeap.toList()) keepNode(r)
         while (todoNodes.isNotEmpty() || todoClasses.isNotEmpty()) {
             while (todoNodes.isNotEmpty()) {
-                val n = todoNodes.removeFirst()
-                _nodes[n]?.classes?.forEach { if (keptClasses.add(it)) todoClasses.add(it) }
+                for (c in todoNodes.removeFirst().classes) keepClass(c)
             }
             while (todoClasses.isNotEmpty()) {
-                val c = todoClasses.removeFirst()
-                for (m in c.members) keepNode(m)
+                for (m in todoClasses.removeFirst().members) keepNode(m)
             }
         }
-        val gone = _nodes.keys.filter { keptNodes.contains(it).not() }
-        for (n in gone) {
-            _nodes.remove(n)
-            release(n)
+        val itn = _nodes.entries.iterator()
+        while (itn.hasNext()) {
+            val e = itn.next()
+            if (e.value.mark != gen) {
+                itn.remove()
+                release(e.key)
+            }
         }
-        _classes.values.removeAll { keptClasses.contains(it).not() }
-        for (c in keptClasses) c.referencedBy.retainAll(keptNodes)
-        for (ni in _nodes.values) ni.retainWatchers(keptNodes)
-        _toRegrow.retainAll(keptNodes)
+        val isKept: (E) -> Boolean = { _nodes.containsKey(it) }
+        @Suppress("UNCHECKED_CAST")
+        val it = _classes.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            when (val v = e.value) {
+                is PrevClass<*> -> if ((v as PrevClass<E>).mark != gen) it.remove() else v.retainReferencedBy(isKept)
+                else -> {
+                    val l = v as ArrayList<PrevClass<E>>
+                    l.removeAll { it.mark != gen }
+                    for (c in l) c.retainReferencedBy(isKept)
+                    when (l.size) {
+                        0 -> it.remove()
+                        1 -> e.setValue(l[0])
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        for (ni in _nodes.values) ni.retainWatchers(isKept)
+        _toRegrow.retainAll(isKept)
     }
 
     /** forgets every node and class (the parse is over: there are no heads), [release] is called for every node */
