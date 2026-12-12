@@ -19,6 +19,7 @@ package net.akehurst.language.parser.leftcorner
 
 import net.akehurst.kotlinx.collections.lazyMutableMapNotNull
 import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
+import net.akehurst.language.agl.runtime.graph.PrevClass
 import net.akehurst.language.agl.runtime.graph.RuntimeState
 import net.akehurst.language.agl.runtime.graph.ParseGraph
 import net.akehurst.language.agl.runtime.structure.*
@@ -54,8 +55,13 @@ import kotlin.math.max
 internal data class RuntimeContext(
     val head: GrowingNodeIndex,
     val prev: GrowingNodeIndex?, // null if head is goal
-    val prevPrev: GrowingNodeIndex? // null if head is goal
-)
+    // the class of prev's (shared) previous set that is grown over (formal proof Def sharedprev): its members all have the
+    // state prevPrevState, the only thing about them that transitions and filters read; null if head is goal or prev is the start node
+    val prevClass: PrevClass<GrowingNodeIndex>?
+) {
+    @Suppress("UNCHECKED_CAST")
+    val prevPrevState: net.akehurst.language.automaton.leftcorner.ParserState? get() = prevClass?.state as net.akehurst.language.automaton.leftcorner.ParserState?
+}
 
 /**
  * Thrown when the parser exceeds the number of non-progressing steps.
@@ -337,15 +343,7 @@ internal class RuntimeParserAgl(
     private var _scPhase = 0
     private fun scKey(n: GrowingNodeIndex) = Triple(n.state, n.startPosition, n.nextInputPositionAfterSkip)
 
-    init {
-        this.graph._gss.onRemove = { n, prev ->
-            if (keepRemovedNodes && prev.isNotEmpty()) {
-                val r = _scRemoved[n]
-                _scRemoved[n] = if (null == r) prev else r + prev
-                _scRemovedAt.getOrPut(_scPhase) { mutableListOf() }.add(n)
-            }
-        }
-    }
+    // (nothing is removed from the GSS with shared previous sets, formal proof Def sharedprev, so _scRemoved stays empty)
 
     private fun scClear() {
         _scFollowBelow.clear()
@@ -600,6 +598,9 @@ internal class RuntimeParserAgl(
         this.doEndOfPositionWork(possibleEndOfText, growArgs)
         // (keyword tree choice, see ParseGraph.kwEndOfPosition)
         this.graph.kwEndOfPosition()
+        // release what can no longer be used (shared previous sets, formal proof Def sharedprev); keep what skip-required checks still read
+        val lowest = this.graph.nextHeadNextInputPosition
+        this.graph.releaseUnusable { if (lowest == Int.MAX_VALUE) Int.MAX_VALUE else skipRequiredKeepFrom(lowest) }
         return steps
     }
 
@@ -655,9 +656,13 @@ internal class RuntimeParserAgl(
     private fun growIncomplete(head: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs): Boolean {
         var grown = false
         var deferred = false
-        val prevSet = this.graph.previousOf(head)
+        // WIDTH reads only the state of the previous, so the head is grown once for each state of its previous set
+        // that is new for it (formal proof Def sharedprev); a member with that state stands for all of them
+        val prevStates = this.graph._gss.takePendingStates(head)
+        val classes = this.graph._gss.classesOf(head)
         val transTaken = mutableSetOf<Transition>()
-        for (previous in prevSet) {
+        for (prevState in prevStates) {
+            val previous = classes.first { it.state == prevState }.members.first()
             val runtimeContext = RuntimeContext(head, previous, null)
             val transitions = head.runtimeState.transitionsInComplete(previous.state)
             val trans2 = resolveTransitionAmbiguity(runtimeContext, transitions, possibleEndOfText, parseArgs)
@@ -692,7 +697,10 @@ internal class RuntimeParserAgl(
     private fun growComplete(head: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>, growArgs: GrowArgs): Boolean {
         var headGrownHeight = false
         var headGrownGraft = false
-        val prevSet = this.graph.previousOf(head)
+        // the (previous, class of previous's previous set) pairs that are new for the head, grouped by previous (formal proof Def sharedprev)
+        val pairsByPrevious = LinkedHashMap<GrowingNodeIndex, MutableList<PrevClass<GrowingNodeIndex>?>>()
+        for ((p, c) in this.graph._gss.takePendingPairs(head)) pairsByPrevious.getOrPut(p) { mutableListOf() }.add(c)
+        val prevSet = pairsByPrevious.keys
         val dropPrevs = mutableMapOf<GrowingNodeIndex, Boolean>()
         val skipCheck = skipCheckDeferred && head.isLeaf && head.isEmptyMatch.not() && head.nextInputPositionBeforeSkip == head.nextInputPositionAfterSkip
                 && (graph.relaxedAt < 0 || head.nextInputPositionAfterSkip != graph.relaxedAt)
@@ -704,17 +712,12 @@ internal class RuntimeParserAgl(
                 dropPrevs[previous] = true
                 continue
             }
-            val prevPrevSet = this.graph.previousOf(previous)
-            if (prevPrevSet.isEmpty()) {
-                val (h, g) = growComplete2(head, previous, null, possibleEndOfText, growArgs)
+            // one call per class of previous's previous set (null: previous is the start node), not per node below previous:
+            // a graft takes the whole class as the previous set of the new node, nothing is copied (formal proof Thm cubic)
+            for (prevClass in pairsByPrevious[previous]!!) {
+                val (h, g) = growComplete2(head, previous, prevClass, possibleEndOfText, growArgs)
                 prevGrownHeight = prevGrownHeight || h
                 prevGrownGraft = prevGrownGraft || g
-            } else {
-                for (prevPrev in prevPrevSet) {
-                    val (h, g) = growComplete2(head, previous, prevPrev, possibleEndOfText, growArgs)
-                    prevGrownHeight = prevGrownHeight || h
-                    prevGrownGraft = prevGrownGraft || g
-                }
             }
             if (prevGrownHeight.not()) {
                 //have to drop previous after dropping head, so record here for later drop
@@ -910,21 +913,21 @@ internal class RuntimeParserAgl(
     private fun growComplete2(
         head: GrowingNodeIndex,
         previous: GrowingNodeIndex,
-        prevPrev: GrowingNodeIndex?,
+        prevClass: PrevClass<GrowingNodeIndex>?,
         possibleEndOfText: Set<LookaheadSet>,
         parseArgs: GrowArgs
     ): Pair<Boolean, Boolean> {
-        val runtimeContext = RuntimeContext(head, previous, prevPrev)
+        val runtimeContext = RuntimeContext(head, previous, prevClass)
         var grownHeight = false
         var grownGraft = false
-        val transitions = head.runtimeState.transitionsComplete(previous.state, prevPrev?.state ?: stateSet.startState)
+        val transitions = head.runtimeState.transitionsComplete(previous.state, runtimeContext.prevPrevState ?: stateSet.startState)
             .filterNot { nestsListAtStart(head, it) }
         // take each transition at most once, even when it is a choice for more than one rule position of a merged previous
         val taken = mutableMapOf<Transition, Boolean>()
         fun take(tr: Transition): Boolean = taken.getOrPut(tr) {
             when (tr.action) {
                 ParseAction.HEIGHT -> doHeight(head, previous, tr, possibleEndOfText, parseArgs)
-                ParseAction.GRAFT -> doGraft(head, previous, prevPrev, tr, possibleEndOfText, parseArgs)
+                ParseAction.GRAFT -> doGraft(head, previous, prevClass, tr, possibleEndOfText, parseArgs)
                 ParseAction.GOAL -> doGoal(head, previous, tr, possibleEndOfText, parseArgs)
                 else -> error("Internal Error: should only have GOAL, HEIGHT or GRAFT transitions here")
             }
@@ -1241,15 +1244,15 @@ internal class RuntimeParserAgl(
         val previous = runtimeContext.prev ?: return emptyList()
         // the model has one context per node: the members are those of this context only (its pp), never of other
         // previous nodes of 'previous', which arrive in processing order (C1)
-        val pp = runtimeContext.prevPrev ?: return emptyList()
-        return staticMembers(previous.state, pp.state).flatMap { memberState ->
+        val pp = runtimeContext.prevPrevState ?: return emptyList()
+        return staticMembers(previous.state, pp).flatMap { memberState ->
             val member = GrowingNodeIndex(
                 RuntimeState(memberState, previous.runtimeState.runtimeLookaheadSet),
                 previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
                 previous.numNonSkipChildren, previous.childrenPriorities
             )
-            val ctx = RuntimeContext(head, member, pp)
-            val trs = head.runtimeState.transitionsComplete(memberState, pp.state)
+            val ctx = RuntimeContext(head, member, runtimeContext.prevClass)
+            val trs = head.runtimeState.transitionsComplete(memberState, pp)
             // validate with the static lookahead (RT read as any token), not the runtime lookahead
             trs.mapNotNull { tr ->
                 val m = matchedLookahead(tr, head.nextInputPositionAfterSkip, possibleEndOfText, setOf(LookaheadSet.ANY), parseArgs.allowEOTAfterSkip)
@@ -1402,7 +1405,7 @@ internal class RuntimeParserAgl(
 
     private fun staticGuard(tr: Transition, ctx: RuntimeContext): LookaheadSetPart {
         val q = ctx.prev?.state
-        val p = ctx.prevPrev?.state
+        val p = ctx.prevPrevState
         return _staticGuard.getOrPut(Triple(tr, q, p)) {
             fun anyIfRT(l: LookaheadSetPart) = if (l.includesRT) LookaheadSetPart.ANY else l
             fun followIn(state: net.akehurst.language.automaton.leftcorner.ParserState?, rule: RuntimeRule): LookaheadSetPart {
@@ -1697,7 +1700,7 @@ internal class RuntimeParserAgl(
                         this.graph.growNextChild(
                             head = head,
                             previous = previous,
-                            prevPrev = null,
+                            prevClass = null,
                             newParentState = transition.target,
                             newParentRuntimeLookaheadSet = runtimeLhs,
 //                            buildSPPT = growArgs.buildTree
@@ -1960,7 +1963,7 @@ internal class RuntimeParserAgl(
 
     // Use previous runtimeLookahead
     private fun doGraft(
-        head: GrowingNodeIndex, previous: GrowingNodeIndex?, prevPrev: GrowingNodeIndex?,
+        head: GrowingNodeIndex, previous: GrowingNodeIndex?, prevClass: PrevClass<GrowingNodeIndex>?,
         transition: Transition, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs
     ): Boolean {
         return when {
@@ -1975,7 +1978,7 @@ internal class RuntimeParserAgl(
                         this.graph.growNextChild(
                             head = head,
                             previous = previous,
-                            prevPrev = prevPrev,
+                            prevClass = prevClass,
                             newParentState = transition.target,
                             newParentRuntimeLookaheadSet = runtimeLhs,
 //                            buildSPPT = parseArgs.buildTree
@@ -2205,7 +2208,7 @@ internal class RuntimeParserAgl(
             val lhr = lh.resolve(eot, rt).fullContent
             val spine = when (tr.action) {
                 ParseAction.GOAL -> ""
-                ParseAction.GRAFT -> "${runtimeContext.prevPrev!!.state.firstRule.tag} <- "
+                ParseAction.GRAFT -> "${runtimeContext.prevPrevState!!.firstRule.tag} <- "
                 ParseAction.HEIGHT -> "${runtimeContext.prev!!.state.firstRule.tag} <-- "
                 ParseAction.WIDTH -> ""
                 ParseAction.EMBED -> ""
