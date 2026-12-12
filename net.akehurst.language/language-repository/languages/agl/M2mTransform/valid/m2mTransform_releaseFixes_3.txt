@@ -1,0 +1,8 @@
+namespace example
+transform Pairs(s:Shapes, t:Shapes, d:Drawing) {
+    top table PairName {
+        domain s :String   domain t :String   domain d :String
+        values 'a' to 'x' to 'ax'
+        values 'a' to 'y' to 'ay'
+    }
+}

@@ -1,0 +1,6 @@
+#unit
+#override-defaults
+namespace example
+asm-transform Shapes {
+    circle: Circle() { id := child[1] }
+}

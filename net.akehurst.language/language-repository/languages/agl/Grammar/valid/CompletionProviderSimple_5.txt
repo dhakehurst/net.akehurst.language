@@ -1,0 +1,9 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    S = varDef ;
+    varDef = 'var' NAME ':' typeRef ;
+    typeRef = REF ;
+    leaf REF = NAME ;
+    leaf NAME = "[a-zA-Z]+" ;
+}

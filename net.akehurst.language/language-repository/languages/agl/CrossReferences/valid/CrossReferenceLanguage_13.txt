@@ -1,0 +1,6 @@
+namespace test.Test
+    references {
+        in Rule1 {
+            property rule2 refers-to Rule1|Rule2|Rule3
+        }
+    }

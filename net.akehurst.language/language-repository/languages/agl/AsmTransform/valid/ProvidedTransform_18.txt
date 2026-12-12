@@ -1,0 +1,7 @@
+#unit
+#create-missing-types
+#override-default-transform
+namespace test
+  asm-transform Test {
+    S: S() { l := List(child[0], child[1], 'k') }
+  }

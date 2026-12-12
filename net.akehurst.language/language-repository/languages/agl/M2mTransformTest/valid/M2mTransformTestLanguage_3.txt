@@ -1,0 +1,4 @@
+namespace example.test
+  import example
+transform-test ShapesToDrawingTest for ShapesToDrawing {
+}

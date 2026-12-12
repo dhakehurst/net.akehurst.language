@@ -1,0 +1,6 @@
+namespace test
+asm-transform Test {
+    rule1: Type1
+    rule2: Type2
+    rule3: Type3
+}

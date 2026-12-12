@@ -1,0 +1,6 @@
+namespace example
+grammar Keywords {
+    skip leaf WS = "\s+" ;
+    S = 'if' ID ;
+    leaf ID = "[a-z]+" ;
+}

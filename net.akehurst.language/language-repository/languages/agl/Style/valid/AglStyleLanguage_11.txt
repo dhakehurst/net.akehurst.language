@@ -1,0 +1,9 @@
+namespace test
+styles Test {
+    ID {
+        font-family: 'Courier New';
+        content: 'it\'s here';
+        foreground: #82AAFF;
+        background: '#102030';
+    }
+}

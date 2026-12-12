@@ -161,13 +161,16 @@ suspend fun fetchLanguageDefinition(defDir: VfsFile, skipped: Set<String>): Gram
  *   each with its own sentence identity, so that their references are resolved and checked (see context 'references in shared context')
  * - 'references: shared-context <targetGrammar> ...' the same, but only for the valid sentences whose goal rule is in one of the given target grammars
  *   (e.g. when other sentence files test single patterns with placeholder names that do not form one model)
+ * - 'goal: <rule>' the goal rule ('<rule>' or '<grammar>::<rule>') for the sentences that do not give their own goal
  */
 data class TestOptions(
     val skippedExtensions: Set<String>,
     val sentencesOnePerLine: Boolean,
     val referencesInSharedContext: Boolean = false,
     /** the target grammars the shared context is limited to, empty for all */
-    val sharedContextTargetGrammars: Set<String> = emptySet()
+    val sharedContextTargetGrammars: Set<String> = emptySet(),
+    /** goal rule for the sentences that do not give one, null for the default goal of the grammar */
+    val defaultGoal: String? = null
 )
 
 suspend fun fetchTestOptions(langDir: VfsFile): TestOptions {
@@ -182,12 +185,14 @@ suspend fun fetchTestOptions(langDir: VfsFile): TestOptions {
     val skipped = mutableSetOf<String>()
     var onePerLine = false
     var sharedContext = false
+    var defaultGoal: String? = null
     val sharedContextTargets = mutableSetOf<String>()
     lines.forEach { line ->
         val key = line.substringBefore(":").trim()
         val value = line.substringAfter(":", "").trim()
         when (key) {
             "skip" -> skipped.add(value)
+            "goal" -> defaultGoal = value.ifEmpty { null }
             "sentences" -> when (value) {
                 "one-per-line" -> onePerLine = true
                 else -> error("Unknown value '$value' for option 'sentences' in ${optionsFile.path}")
@@ -205,7 +210,7 @@ suspend fun fetchTestOptions(langDir: VfsFile): TestOptions {
             else -> error("Unknown option '$line' in ${optionsFile.path}")
         }
     }
-    return TestOptions(skipped, onePerLine, sharedContext, sharedContextTargets)
+    return TestOptions(skipped, onePerLine, sharedContext, sharedContextTargets, defaultGoal)
 }
 
 suspend fun fetchGrammars(langDir: VfsFile, options: TestOptions): List<GrammarData> {
@@ -408,9 +413,9 @@ private suspend fun fetchTestData(): List<TestData> {
                 val grammars = fetchGrammars(rootFs[lang][ver], options)
                 if (options.referencesInSharedContext) grammars.forEach { sharedContextGrammars[it.name] = options.sharedContextTargetGrammars }
                 println("grammars for $lang/$ver: ${grammars.joinToString { it.name }}")
-                val validSentences = fetchSentences(rootFs[lang][ver], "valid", options)
+                val validSentences = fetchSentences(rootFs[lang][ver], "valid", options).map { if (null == it.goalRule) it.copy(goalRule = options.defaultGoal) else it }
                 //println("validSentences ${validSentences.joinToString { it.name }}")
-                val invalidSentences = fetchSentences(rootFs[lang][ver], "invalid", options)
+                val invalidSentences = fetchSentences(rootFs[lang][ver], "invalid", options).map { if (null == it.goalRule) it.copy(goalRule = options.defaultGoal) else it }
                 grammars.forEach { grammarData ->
                     validSentences.forEach { sentenceData ->
                         testData.add(TestData(grammarData, sentenceData, true))

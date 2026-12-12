@@ -1,0 +1,7 @@
+namespace test.Test
+    identify Def by id
+    identify Ext by name
+    scope Ext { import members-of other }
+    references {
+        in Ext { property nope refers-to Def }
+    }

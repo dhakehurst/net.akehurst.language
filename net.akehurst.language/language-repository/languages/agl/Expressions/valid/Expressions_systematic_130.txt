@@ -1,0 +1,1 @@
+when (str) { 'x' -> 'ex'  str -> str  else -> 'none' }

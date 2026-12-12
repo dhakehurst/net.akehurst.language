@@ -1,0 +1,11 @@
+#unit
+#override-default-transform
+#create-missing-types
+namespace example
+asm-transform Shapes {
+    connection: Link() {
+        from := child[1]
+        to := child[3]
+    }
+    radius: child[1] as String
+}

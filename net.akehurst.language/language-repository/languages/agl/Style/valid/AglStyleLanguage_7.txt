@@ -1,0 +1,7 @@
+namespace test
+styles Test {
+    "\"(\\?.)*\"" {
+      font-family: 'Courier New';
+      color: darkblue;
+    }
+}

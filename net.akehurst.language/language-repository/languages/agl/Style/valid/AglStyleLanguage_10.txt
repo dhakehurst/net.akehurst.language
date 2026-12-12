@@ -1,0 +1,8 @@
+namespace test
+styles Test {
+    ID {
+        foreground: #82AAFF;
+        background: '#102030';
+        font-weight: bold;
+    }
+}

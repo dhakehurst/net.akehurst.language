@@ -1,0 +1,7 @@
+namespace net.akehurst.language
+  completion Base {
+    option -> replace [
+      CompletionItem() { label := 'option' text := '#<OPTION_NAME>' description := 'an option, e.g. #override-default-transform' }
+    ]
+    import -> decorate { description := 'import the definitions of another namespace' }
+  }

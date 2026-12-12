@@ -1,0 +1,4 @@
+namespace test
+  data A {
+    cmp val x :
+  }

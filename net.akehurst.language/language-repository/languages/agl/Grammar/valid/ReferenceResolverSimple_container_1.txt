@@ -1,0 +1,15 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = member* ;
+    member = visibility? element ;
+    element = package | def | use ;
+    package = 'package' ID '{' member* '}' ;
+    def = 'def' ID params? ;
+    params = '(' param* ')' ;
+    param = 'in' ID ;
+    use = 'use' ID ':' qname ;
+    qname = [ID / '::']+ ;
+    leaf visibility = 'private' | 'protected' | 'public' ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

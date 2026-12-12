@@ -1,0 +1,12 @@
+namespace org.example.doublebrackets.agl
+
+grammar DoubleBrackets {
+    sentence = word | bracketed | '(' sentence ')';
+    bracketed = '[' word* ']' | '[' '(' word+ ')' ']';
+    word = NAME;
+
+    leaf NAME = NAME_CHAR+;
+    leaf NAME_CHAR = "[0-9]";
+
+    skip WHITESPACE = "\s+";
+}

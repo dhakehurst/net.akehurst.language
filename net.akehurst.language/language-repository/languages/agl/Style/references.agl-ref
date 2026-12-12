@@ -1,0 +1,7 @@
+namespace net.akehurst.language.Style
+  identify StyleSet by identifier
+  references {
+    in Extends {
+      property possiblyQualifiedName refers-to StyleSet
+    }
+  }

@@ -1,0 +1,5 @@
+namespace test.Test
+    identify Def by id
+    references {
+        in Def { property id[0].x refers-to Def }
+    }

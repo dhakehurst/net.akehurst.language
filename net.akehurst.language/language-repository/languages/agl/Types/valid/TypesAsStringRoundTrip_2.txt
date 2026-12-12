@@ -1,0 +1,9 @@
+namespace test
+  interface I {
+    fun size(): Integer
+  }
+  data A : I {
+    var s: String
+    fun startsWith(prefix: String): Boolean
+    fun at(index: Integer, default: String?): String?
+  }

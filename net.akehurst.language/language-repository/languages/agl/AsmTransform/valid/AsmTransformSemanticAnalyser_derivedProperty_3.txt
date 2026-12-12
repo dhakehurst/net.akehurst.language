@@ -1,0 +1,5 @@
+namespace test
+asm-transform Test {
+    import-types test.model
+    S: Usage() { name := child[1]  isReference := child[0] != $nothing }
+}

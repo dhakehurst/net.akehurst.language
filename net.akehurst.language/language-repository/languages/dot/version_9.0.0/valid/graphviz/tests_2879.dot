@@ -1,0 +1,21 @@
+digraph target {
+  start=42;
+  subgraph cluster_a {
+    label="Cluster A";
+    a1; a2; a3;
+    a1 -> a2; a2 -> a3;
+  }
+  subgraph cluster_b {
+    label="Cluster B";
+    b1; b2; b3;
+    b1 -> b2; b2 -> b3;
+  }
+  subgraph cluster_c {
+    label="Cluster C";
+    c1; c2;
+    c1 -> c2;
+  }
+  a1 -> b1; a2 -> b2; a3 -> b1; b3 -> a1;
+  b1 -> c1; b2 -> c2; c1 -> a2; c2 -> a3;
+  ext1 -> a1; ext1 -> b2; ext2 -> c1; ext2 -> ext1;
+}

@@ -1,0 +1,12 @@
+namespace test
+grammar Test {
+    skip leaf WHITESPACE = "\s+" ;
+    attr_stmt = attr_type attr_lists ;
+    attr_type = 'graph' | 'node' | 'edge' ;
+    attr_lists = attr_list+ ;
+    attr_list = '[' attr_list_content ']' ;
+    attr_list_content = [ attr / a_list_sep ]* ;
+    attr = ID '=' ID ;
+    leaf a_list_sep = (';' | ',')? ;
+    leaf ID = "[a-zA-Z_][a-zA-Z_0-9]+" ;
+}

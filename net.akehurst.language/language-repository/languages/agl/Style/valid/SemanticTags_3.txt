@@ -1,0 +1,7 @@
+namespace example
+styles Shapes {
+    identify Shape { font-weight: bold; }
+    refers-to Circle { foreground: red; }
+    refers-to example.Shapes.Square { foreground: blue; }
+    type Connection { font-style: italic; }
+}

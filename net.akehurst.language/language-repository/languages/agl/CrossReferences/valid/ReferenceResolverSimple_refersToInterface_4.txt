@@ -1,0 +1,7 @@
+namespace test.Test
+  identify Def by name
+  identify Kind by name
+  identify Other by name
+  references {
+    in Def { property general refers-to Thing }
+  }

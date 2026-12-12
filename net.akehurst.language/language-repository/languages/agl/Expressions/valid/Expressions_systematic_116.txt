@@ -1,0 +1,1 @@
+aList.foldRight('', { x, acc -> x.prop1 + acc })

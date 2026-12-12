@@ -1,0 +1,1 @@
+(B() { prop1 := 'n' prop2 := 4 }) is A

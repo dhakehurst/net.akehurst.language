@@ -1,0 +1,6 @@
+namespace t
+grammar T {
+    S = A* ;
+    A = 'a' B ;
+    B = 'b'? ;
+}

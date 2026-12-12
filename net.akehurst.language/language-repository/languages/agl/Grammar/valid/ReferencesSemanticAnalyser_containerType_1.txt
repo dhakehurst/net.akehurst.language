@@ -1,0 +1,14 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = member* ;
+    member = pkgMember | other ;
+    pkgMember = vis? item ;
+    other = 'other' ID item ;
+    item = 'item' ID ;
+    thing = 'thing' ID ;
+    holder = vis? thing ;
+    holder2 = vis? thing ;
+    vis = 'private' | 'public' ;
+    leaf ID = "[a-z]+" ;
+}

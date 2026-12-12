@@ -1,0 +1,8 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    statements = statement* ;
+    statement = ID '=' NUM ';' ;
+    leaf ID = "[a-z]+" ;
+    leaf NUM = "[0-9]+" ;
+}

@@ -1,0 +1,8 @@
+namespace test
+  grammar Test {
+    S = A | B ;
+    A = a a ;
+    B = 'b' b ;
+    leaf a = 'a';
+    leaf b = 'b';
+  }

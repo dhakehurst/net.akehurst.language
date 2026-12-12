@@ -1,0 +1,70 @@
+// the types of the ASM that the asm-transform of this directory builds
+namespace net.akehurst.language.Base
+  import std
+  data Definition {
+    cmp val identifier: String
+  }
+  data Import {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data Namespace {
+    cmp val possiblyQualifiedName: List<String>
+    cmp val option: List<Option>
+    cmp val import: List<Import>
+    cmp val definition: List<Definition>
+  }
+  data Option {
+    constructor()
+    cmp var name: String
+    cmp var value: String?
+  }
+  data PossiblyQualifiedName {
+    cmp val identifier: List<String>
+  }
+  data Unit {
+    cmp val option: List<Option>
+    cmp val namespace: List<Namespace>
+  }
+namespace net.akehurst.language.Style
+  import std
+  import net.akehurst.language.Base
+  data Extends {
+    ref val possiblyQualifiedName: List<PossiblyQualifiedName>
+  }
+  data MetaRule : Rule {
+    cmp val pattern: String
+    cmp val style: List<Style>
+  }
+  data Rule {
+    cmp val style: List<Style>
+  }
+  data SelectorAndComposition {
+    cmp val selectorSingle: List<SelectorSingle>
+  }
+  data SemanticSelector {
+    cmp val semanticKind: String
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data Style {
+    cmp val style_id: String
+    cmp val styleValue: String
+  }
+  data StyleSet {
+    cmp val identifier: String
+    cmp val extends: Extends?
+    cmp val typeImport: List<TypeImport>
+    cmp val rule: List<Rule>
+  }
+  data TagRule : Rule {
+    cmp val selectorExpression: SelectorExpression
+    cmp val style: List<Style>
+  }
+  data TypeImport {
+    cmp val possiblyQualifiedName: List<String>
+  }
+  data Unit {
+    cmp val namespace: Namespace
+    cmp val styleSet: List<StyleSet>
+  }
+  union SelectorExpression { SelectorAndComposition | SelectorSingle }
+  union SelectorSingle { String | SemanticSelector }

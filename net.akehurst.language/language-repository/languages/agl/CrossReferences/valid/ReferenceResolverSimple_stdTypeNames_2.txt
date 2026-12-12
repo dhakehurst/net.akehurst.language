@@ -1,0 +1,4 @@
+namespace test.Test
+    references {
+        in List { property qname refers-to String }
+    }

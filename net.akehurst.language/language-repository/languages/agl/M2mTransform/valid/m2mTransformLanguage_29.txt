@@ -1,0 +1,13 @@
+namespace test
+transform Test(d1:D1, d2:D2) {
+  mapping Map1 {
+    domain d1 x:X {
+      prop == [
+        Object { p==b },
+        o2: Object { p==b },
+        Object { p==b }
+      ]
+    }
+    domain d2 y:Y := A() {}
+  }
+}

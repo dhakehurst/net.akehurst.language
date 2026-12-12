@@ -1,0 +1,7 @@
+namespace test.Test
+    identify A by id
+    identify B by id
+    references {
+        in Use { property id refers-to A | B }
+        in One { property id refers-to A }
+    }

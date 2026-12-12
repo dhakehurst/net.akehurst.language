@@ -1,0 +1,5 @@
+namespace test
+  transform T(a: A, b: B) {
+    top relation R {
+      domain a x: X { }
+    

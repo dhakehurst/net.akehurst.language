@@ -1,0 +1,12 @@
+namespace test.model
+  import std
+  data Unit {
+    cmp var def: List<Def>
+  }
+  data Def {
+    cmp var name: String
+    ref var general: Def?
+  }
+  data Spec {
+    ref var general: Def?
+  }

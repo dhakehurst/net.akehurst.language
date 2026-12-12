@@ -1,0 +1,17 @@
+namespace example
+transform-test T for ShapesToDrawing {
+  test-case Both {
+    domain s := List(Circle(name := 'a') {}, Circle(name := 'b') {})
+    domain d := List(Disc(label := 'b') {}, Disc(label := 'a') {})
+  }
+  test-case Missing {
+    domain s := List(Circle(name := 'a') {}, Circle(name := 'b') {})
+    domain d := List(Disc(label := 'a') {})
+    expect not holds CircleDisc direction d
+    expect holds CircleDisc direction s
+  }
+  test-case Targets {
+    domain s := List(Circle(name := 'a') {}, Circle(name := 'b') {})
+    expect target d := List(Disc(label := 'a') {}, Disc(label := 'b') {})
+  }
+}

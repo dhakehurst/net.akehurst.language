@@ -1,0 +1,49 @@
+namespace net.akehurst.omg.sysml.diagrams
+transform SysmlToSequenceView(sysml: SysML, dgm: Diagram) {
+    import-types KerML.Root.Elements
+    import-types KerML.Core.Types
+    import-types KerML.Core.Features
+    import-types KerML.Kernel.Connectors
+    import-types SysML.Systems.Items
+    import-types SysML.Systems.Connections
+    import-types SysML.Systems.Flows
+    import-types net.akehurst.omg.diagram
+
+    top relation SubjectToLadder {
+        pivot n: String
+        domain sysml s: Type { name == n }
+        domain dgm l: Ladder { name == n  kind == 'SequenceView'  rail == l_rails  step == l_steps }
+        where {
+            relate all LifelineToRail {
+                sysml := s.ownedFeature.filter({it -> (it is ItemUsage) and ((it is Connector) == false)})
+                dgm := l_rails
+            }
+            relate all MessageToStep {
+                sysml := s.ownedFeature.filter({it -> it is FlowUsage})
+                dgm := l_steps
+            }
+        }
+    }
+
+    relation LifelineToRail {
+        pivot lid: String
+        domain sysml p: Feature { diagramId == lid }
+        domain dgm r: Rail {
+            id == lid
+            shape == 'Lifeline'
+            label == p.name + p.typeText
+            keyword == List(p.keywordText)
+        }
+    }
+
+    relation MessageToStep {
+        domain sysml m: Connector { }
+        domain dgm s: Step {
+            id == m.diagramId
+            shape == 'Message'
+            label == m.name
+            sourceId == m.sourceFeature.lifelineId
+            targetId == m.targetFeature.map({it -> it.lifelineId}).first
+        }
+    }
+}

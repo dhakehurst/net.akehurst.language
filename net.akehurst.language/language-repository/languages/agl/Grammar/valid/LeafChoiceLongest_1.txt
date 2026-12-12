@@ -1,0 +1,7 @@
+namespace t
+grammar T {
+    skip leaf WS = "\s+" ;
+    S = ID OP ID ;
+    leaf OP = '<' | '<=' ;
+    leaf ID = "[a-z]+" ;
+}

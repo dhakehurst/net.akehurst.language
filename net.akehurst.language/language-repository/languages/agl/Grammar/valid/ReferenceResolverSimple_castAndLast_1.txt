@@ -1,0 +1,18 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = item* ;
+    item = def | part | sub ;
+    member = item | perform | use ;
+    def = 'def' ID body? ;
+    part = 'part' ID body? ;
+    sub = 'sub' ID 'of' qref+ body? ;
+    perform = 'perform' typeRef ;
+    typeRef = qref | anyRef ;
+    qref = 'ref' path ;
+    anyRef = '*' ;
+    path = [ID / '.']+ ;
+    body = '{' member* '}' ;
+    use = 'use' path ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

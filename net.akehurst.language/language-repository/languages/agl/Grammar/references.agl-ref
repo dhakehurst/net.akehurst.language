@@ -1,0 +1,11 @@
+namespace net.akehurst.language.Grammar
+    identify Grammar by identifier
+    scope Grammar {
+        identify RuleDefinition by name
+        identify OverrideRule by identifier
+    }
+    references {
+        in Reference {
+            property possiblyQualifiedName refers-to RuleDefinition | OverrideRule
+        }
+    }

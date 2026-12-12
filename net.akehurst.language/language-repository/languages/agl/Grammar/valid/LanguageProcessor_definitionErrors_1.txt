@@ -1,0 +1,10 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = block* ;
+    block = 'block' head ;
+    head = named | unnamed ;
+    named = ID ;
+    unnamed = '_' ;
+    leaf ID = "[a-z]+" ;
+}

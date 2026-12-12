@@ -1,0 +1,8 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    S = 'block' name '{' listOfA '}' ;
+    listOfA = A* ;
+    A = 'a' ;
+    leaf name = "[a-zA-Z]+" ;
+}

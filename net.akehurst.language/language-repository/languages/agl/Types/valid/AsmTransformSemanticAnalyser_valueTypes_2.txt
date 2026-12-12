@@ -1,0 +1,17 @@
+namespace test.model
+  import std
+  enum Kind { a, b }
+  data Unit {
+    cmp var item: OrderedSet<Item>
+  }
+  data Item {
+    cmp var name: String
+    cmp var kind: Kind?
+    cmp var part: Part?
+    cmp var other: Item?
+    ref var others: OrderedSet<Item>
+  }
+  data Part {
+    cmp var name: String
+    ref var item: Item?
+  }

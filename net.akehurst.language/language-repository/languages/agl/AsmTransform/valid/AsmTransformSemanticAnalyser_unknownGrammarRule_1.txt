@@ -1,0 +1,8 @@
+namespace example
+asm-transform Shapes {
+    unit: Unit() { item := children }
+    item: child[0] as Item
+    circle: Circle() { id := child[1] }
+    square: Square() { id := child[1] }
+    nosuchrule: Circle() { id := child[1] }
+}

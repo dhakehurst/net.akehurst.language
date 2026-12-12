@@ -1,0 +1,6 @@
+namespace test
+format Test {
+    Type1 -> ''
+    Type2 -> ''
+    Type3 -> ''
+}

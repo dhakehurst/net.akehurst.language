@@ -1,0 +1,6 @@
+digraph {
+  subgraph cluster_0 { a; }
+  subgraph cluster_1 { b; }
+  a -> b;
+  a -> b [label="parallel"];
+}

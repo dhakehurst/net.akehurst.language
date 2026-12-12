@@ -1,0 +1,4 @@
+namespace test.Test
+    scope Rule1 {
+        identify Rule2 by rule3
+    }

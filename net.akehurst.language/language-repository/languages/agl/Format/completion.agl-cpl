@@ -1,0 +1,10 @@
+namespace net.akehurst.language
+  completion Format {
+    format -> replace [
+      CompletionItem() { label := 'format' text := 'format <IDENTIFIER> {  }' }
+    ]
+    formatRule -> replace [
+      CompletionItem() { label := 'rule' text := '<typeReference> -> "<templateContent>"' }
+    ]
+    templateExpressionList -> decorate { description := 'each element of a list, with a separator between them' }
+  }

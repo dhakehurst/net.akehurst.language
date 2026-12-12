@@ -1,0 +1,6 @@
+namespace test
+asm-transform Test {
+    import-types types
+
+    S : S2
+}

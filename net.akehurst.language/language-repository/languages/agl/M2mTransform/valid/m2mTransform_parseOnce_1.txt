@@ -1,0 +1,4 @@
+namespace example
+transform ShapesToDrawing(s:Shapes, d:Drawing) {
+    top mapping SqDisc { domain s sq:Square { name == n } domain d disc:Disc := Disc(label := n) { } }
+}

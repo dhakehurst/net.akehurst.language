@@ -1,0 +1,13 @@
+namespace example
+grammar Shapes {
+    skip leaf WS = "\s+" ;
+    unit = item* ;
+    item = shape | connection ;
+    shape = circle | square ;
+    circle = 'circle' NAME ;
+    square = 'square' NAME ;
+    connection = 'connect' source 'to' target ;
+    leaf source = NAME ;
+    leaf target = NAME ;
+    leaf NAME = "[a-z]+" ;
+}

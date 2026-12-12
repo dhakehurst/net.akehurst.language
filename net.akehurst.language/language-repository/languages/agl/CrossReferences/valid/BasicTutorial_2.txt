@@ -1,0 +1,9 @@
+namespace net.akehurst.language.example.BasicTutorial
+    identify TargetDef by name   
+    references {
+        in Greeting {
+            forall greetingTargetList of-type TargetRef {
+                property name refers-to TargetDef
+            }
+        }
+    }

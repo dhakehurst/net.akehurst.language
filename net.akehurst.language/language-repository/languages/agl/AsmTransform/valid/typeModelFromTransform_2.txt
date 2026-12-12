@@ -1,0 +1,5 @@
+namespace test
+asm-transform Test {
+    #override-default-transform
+    S : S2
+}

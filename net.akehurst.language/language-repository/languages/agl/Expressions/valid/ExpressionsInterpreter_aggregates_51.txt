@@ -1,0 +1,1 @@
+items.sum({ e -> e.price + e.amount })

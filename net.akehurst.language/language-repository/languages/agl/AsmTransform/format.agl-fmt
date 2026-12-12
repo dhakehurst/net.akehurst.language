@@ -1,0 +1,23 @@
+namespace net.akehurst.language
+  import net.akehurst.language.AsmTransform
+  format AsmTransform {
+    net.akehurst.language.AsmTransform.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
+    net.akehurst.language.AsmTransform.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[asmTransform sep $EOL]"
+    Import -> "  import $[possiblyQualifiedName sep '.']"
+    AsmTransform -> "  asm-transform $identifier$extends {$EOL$[option sep $EOL]$[typeImport sep $EOL]$[transformRule sep $EOL]$EOL  }"
+    net.akehurst.language.AsmTransform.Extends -> " : $[possiblyQualifiedName sep ', ']"
+    PossiblyQualifiedName -> "$[identifier sep '.']"
+    TypeImport -> "    import-types $[possiblyQualifiedName sep '.']"
+    TransformRule -> "    $grammarRuleName: $transformRuleRhs$[modifyClause sep '']"
+    GrammarRuleName -> "$identifier"
+    ExpressionRule -> "$expression"
+    ModifyRule -> "$modifyBlock"
+    ModifyClause -> " modify ($expression) $modifyBlock"
+    ModifyBlock -> "{ $modifyVariable$possiblyQualifiedTypeName ->$EOL$[assignmentStatement sep $EOL]$EOL    }"
+    ModifyVariable -> "$identifier: "
+    PossiblyQualifiedTypeName -> "$[possiblyQualifiedName sep '.']"
+    AssignmentStatement -> "      $propertyName := $expression"
+    PropertyName -> "$identifier"
+    net.akehurst.language.AsmTransform.Expression -> "$expression"
+  }

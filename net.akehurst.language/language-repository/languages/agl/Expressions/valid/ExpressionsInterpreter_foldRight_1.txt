@@ -1,0 +1,1 @@
+items.foldRight('x', { i, acc -> List(i.name, acc) })

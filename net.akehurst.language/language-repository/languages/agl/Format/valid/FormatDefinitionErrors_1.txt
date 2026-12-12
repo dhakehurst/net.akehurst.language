@@ -1,0 +1,4 @@
+namespace net.akehurst.language.format.processor.test_FormatDefinitionErrors
+format T {
+  Nope -> "X"
+}

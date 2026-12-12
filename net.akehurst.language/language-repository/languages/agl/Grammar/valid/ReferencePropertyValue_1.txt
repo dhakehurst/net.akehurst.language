@@ -1,0 +1,11 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = item* ;
+    item = def | red ;
+    def = 'def' ID ;
+    red = 'redefines' qref ;
+    qref = 'ref' path ;
+    path = [ID / '.']+ ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

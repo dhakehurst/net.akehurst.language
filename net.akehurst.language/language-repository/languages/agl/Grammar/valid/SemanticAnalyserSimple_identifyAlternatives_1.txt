@@ -1,0 +1,10 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = declaration* ;
+    declaration = primitive | use ;
+    primitive = 'primitive' shortName? ID ;
+    shortName = '<' ID '>' ;
+    use = 'use' ID ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

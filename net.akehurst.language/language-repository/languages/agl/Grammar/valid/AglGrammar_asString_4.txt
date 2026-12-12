@@ -1,0 +1,4 @@
+namespace test
+  grammar Test {
+    S = ( 'a' | 'b' )* ( 'c' 'd' | 'e' )+ ( 'f' | 'g' ) 2+ [( 'h' | 'i' ) / ( ',' | ';' )]+ [( 'j' 'k' ) / ',']* ;
+  }

@@ -1,0 +1,21 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    skip leaf COMMENT_SINGLE_LINE = "//[^\r\n]*" ;
+    skip leaf COMMENT_MULTI_LINE = "/\*[^*]*\*+([^*/][^*]*\*+)*/" ;
+
+    unit = declaration* ;
+    declaration = datatype | primitive | collection ;
+    primitive = 'primitive' ID ;
+    collection = 'collection' ID typeParameters? ;
+    typeParameters = '<' typeParameterList '>' ;
+    typeParameterList = [ID / ',']+ ;
+    datatype = 'class' ID '{' property* '}' ;
+    property = ID ':' typeReference ;
+    typeReference = TYPE typeArguments? ;
+    typeArguments = '<' typeArgumentList '>' ;
+    typeArgumentList = [typeReference / ',']+ ;
+
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+    leaf TYPE = ID;
+}

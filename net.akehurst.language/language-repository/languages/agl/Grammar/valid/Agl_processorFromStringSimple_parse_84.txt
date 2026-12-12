@@ -1,0 +1,12 @@
+namespace test
+grammar Test {
+    S = v | A | D ;
+    leaf v = "[a-z]+" ;
+    A = S '+' S ;
+    D = S '/' S ;
+    
+    preference S {
+      A on '+' left
+      D on '/' left
+    }
+}

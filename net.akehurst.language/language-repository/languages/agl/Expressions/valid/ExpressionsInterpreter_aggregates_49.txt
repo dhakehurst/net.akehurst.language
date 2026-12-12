@@ -1,0 +1,1 @@
+empty.sortedBy({ e -> e.amount })

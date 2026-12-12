@@ -1,0 +1,5 @@
+namespace test.Test
+  import std
+  data Person { name: String  friend: List<Person>  s: S }
+  data Box<T> { content: T  others: List<T> }
+  union U { Person | Integer }

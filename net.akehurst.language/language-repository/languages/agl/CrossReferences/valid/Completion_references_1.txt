@@ -1,0 +1,7 @@
+namespace net.akehurst.language.completion.api
+  references {
+    in CompletionRule {
+      property forItem refers-to GrammarRule
+      property context refers-to GrammarRule
+    }
+  }

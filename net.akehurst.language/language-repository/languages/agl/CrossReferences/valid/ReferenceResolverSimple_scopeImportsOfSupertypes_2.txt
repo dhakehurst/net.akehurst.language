@@ -1,0 +1,10 @@
+namespace test.Test
+    identify Def by id
+    identify Sub by id
+    scope Def { identify Def by id }
+    scope Item { inherit named U }
+    scope Sub { identify Def by id inherit members-of id2 }
+    references {
+        in Sub { property id2 refers-to Def }
+        in Use { property id refers-to Def }
+    }

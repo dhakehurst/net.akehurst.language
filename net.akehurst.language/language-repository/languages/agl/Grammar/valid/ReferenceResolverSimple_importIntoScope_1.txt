@@ -1,0 +1,17 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = element* ;
+    element = package | def | use | allImport | oneImport | deepImport ;
+    package = 'package' ID '{' element* '}' ;
+    def = visibility? 'def' ID body? ;
+    body = '{' element* '}' ;
+    use = 'use' ID typing? ;
+    typing = ':' qname ;
+    allImport = visibility? 'import' 'all' qname ;
+    oneImport = visibility? 'import' qname ;
+    deepImport = visibility? 'import' 'deep' qname ;
+    qname = [ID / '::']+ ;
+    leaf visibility = 'private' | 'protected' | 'public' ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

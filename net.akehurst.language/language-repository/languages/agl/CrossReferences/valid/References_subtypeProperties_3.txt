@@ -1,0 +1,5 @@
+namespace test.Test
+    identify Def by id
+    references {
+        in Ext { property id2 refers-to Def }
+    }

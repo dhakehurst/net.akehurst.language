@@ -1,0 +1,5 @@
+namespace test.a
+  #create-missing-types
+  asm-transform T {
+    #override-default-transform
+  }

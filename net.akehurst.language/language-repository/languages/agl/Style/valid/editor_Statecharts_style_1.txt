@@ -1,0 +1,22 @@
+namespace com.itemis.create
+styles Statechart {
+    $$ "'(\'|[^'])+'" {
+        foreground: purple;
+        font-weight: bold;
+    }
+}
+styles Global {
+    StatechartSpecification {
+        background: #f5f5f1;
+    }
+}
+styles States {
+    StateSpecification {
+        background: #f5f1f5;
+    }
+}
+styles Transitions {
+    TransitionSpecification {
+        background: #f1f5f5;
+    }
+}

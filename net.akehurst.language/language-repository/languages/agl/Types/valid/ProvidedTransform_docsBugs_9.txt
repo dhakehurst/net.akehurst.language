@@ -1,0 +1,2 @@
+namespace example.Shapes
+  data Circle { name: String  colour: String? }

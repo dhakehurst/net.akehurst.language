@@ -1,0 +1,8 @@
+#unit
+#create-missing-types
+namespace test
+  asm-transform Test {
+    #override-default-transform
+    S : XXX() { yyy := child[0] }
+    A : child[0] as String
+  }

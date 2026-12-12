@@ -1,0 +1,12 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = decl* ;
+    decl = pkg | cls ;
+    member = cls | fld ;
+    pkg = 'package' ID '{' decl* '}' ;
+    cls = 'class' ID ':' NAME '{' member* '}' ;
+    fld = 'field' ID ;
+    leaf ID = "[a-z]+" ;
+    leaf NAME = "[A-Z]+" ;
+}

@@ -1,0 +1,19 @@
+namespace example
+grammar Shapes {
+    skip leaf WS = "\s+" ;
+    skip leaf COMMENT = "//[^\n]*" ;
+
+    unit = item* ;
+    item = shape | connection ;
+    shape = circle | square ;
+    circle = 'circle' NAME radius? ;
+    radius = 'r' NUMBER ;
+    square = 'square' NAME '{' [point / ',']* '}' ;
+    point = NUMBER NUMBER ;
+    connection = 'connect' source 'to' target ;
+
+    leaf source = NAME ;
+    leaf target = NAME ;
+    leaf NAME = "[a-z]+" ;
+    leaf NUMBER = "[0-9]+" ;
+}

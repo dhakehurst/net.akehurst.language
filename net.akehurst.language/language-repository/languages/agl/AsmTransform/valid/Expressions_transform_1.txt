@@ -1,0 +1,10 @@
+namespace net.akehurst.language
+  asm-transform Expressions {
+    import-types net.akehurst.language.expressions.api
+    expression: Expression() {
+
+    }
+    rootExpression: RootExpression() {
+
+    }
+  }

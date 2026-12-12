@@ -1,0 +1,7 @@
+#unit
+#override-default-transform
+#create-missing-types
+namespace example
+asm-transform Shapes {
+    nosuchrule: Foo
+}

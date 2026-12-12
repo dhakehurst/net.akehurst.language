@@ -1,0 +1,6 @@
+namespace test.Test
+    identify Def by id
+    identify Red by qref.&path.reference.last
+    references {
+        in Qref { property path refers-to Def }
+    }

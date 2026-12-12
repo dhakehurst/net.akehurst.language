@@ -1,0 +1,4 @@
+namespace drawing
+  import std
+  data Disc { constructor(val label: String)  size: String?  cmp child: Disc? }
+  data Stack { constructor(val label: String)  cmp list: List<Disc>  cmp set: Set<Disc> }

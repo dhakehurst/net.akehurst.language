@@ -1,0 +1,7 @@
+/* multi
+   line
+   comment
+*/
+namespace test
+transform Test(d1:D1, d2:D2) {
+}

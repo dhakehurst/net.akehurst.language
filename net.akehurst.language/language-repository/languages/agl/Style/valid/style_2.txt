@@ -1,0 +1,12 @@
+namespace example
+styles Shapes {
+    identify Shape {
+        font-weight: bold;
+    }
+    refers-to Circle {
+        foreground: red;
+    }
+    type Connection {
+        font-style: italic;
+    }
+}

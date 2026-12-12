@@ -1,0 +1,6 @@
+namespace example
+grammar Hello {
+    skip leaf WS = "\s+" ;
+    greeting = 'hello' NAME ;
+    leaf NAME = "[a-z]+" ;
+}

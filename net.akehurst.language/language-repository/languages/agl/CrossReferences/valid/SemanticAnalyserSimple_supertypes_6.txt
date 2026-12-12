@@ -1,0 +1,7 @@
+namespace test.Test
+    scope Decl {
+        identify Cls by id
+    }
+    scope Pkg {
+        identify Cls by name
+    }

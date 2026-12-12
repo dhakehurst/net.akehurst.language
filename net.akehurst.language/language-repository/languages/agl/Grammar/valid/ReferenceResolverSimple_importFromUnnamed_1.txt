@@ -1,0 +1,14 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = element* ;
+    element = package | def | use | filteredImport ;
+    package = 'package' ID '{' element* '}' ;
+    def = 'def' ID ;
+    use = 'use' ID typing ;
+    typing = ':' qname ;
+    filteredImport = 'import' filter ;
+    filter = '[' qname ']' ;
+    qname = [ID / '::']+ ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

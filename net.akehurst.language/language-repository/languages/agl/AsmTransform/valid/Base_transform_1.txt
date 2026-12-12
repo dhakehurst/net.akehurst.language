@@ -1,0 +1,4 @@
+namespace net.akehurst.language
+  asm-transform Base {
+
+  }

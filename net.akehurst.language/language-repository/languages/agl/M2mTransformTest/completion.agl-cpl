@@ -1,0 +1,7 @@
+namespace net.akehurst.language
+  completion M2mTransformTest {
+    transformTest -> replace [
+      CompletionItem() { label := 'transform-test' text := 'transform-test <IDENTIFIER> {  }' }
+    ]
+    testCase -> decorate { description := 'source and expected target objects of the transform' }
+  }

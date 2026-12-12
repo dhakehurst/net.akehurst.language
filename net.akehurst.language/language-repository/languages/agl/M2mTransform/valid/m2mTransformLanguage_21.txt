@@ -1,0 +1,7 @@
+namespace test
+transform Test(d1:D1, d2:D2) {
+  relation Map1 {
+    domain d1 x:String == 'abc'
+    domain d2 y:Integer == 3
+  }
+}

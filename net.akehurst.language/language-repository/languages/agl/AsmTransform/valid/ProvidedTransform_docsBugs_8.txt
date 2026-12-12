@@ -1,0 +1,7 @@
+namespace example
+asm-transform Shapes {
+    connection: Connection() {
+        name := child[1]
+        name2 := child[3]
+    }
+}

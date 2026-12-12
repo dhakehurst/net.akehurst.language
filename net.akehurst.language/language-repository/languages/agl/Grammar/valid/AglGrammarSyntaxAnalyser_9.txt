@@ -1,0 +1,5 @@
+namespace ns.test
+grammar Test {
+  skip WS = "\s+" ;
+  a = 'a' ;
+}

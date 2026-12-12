@@ -1,0 +1,6 @@
+#unit
+#create-missing-types
+namespace test
+  asm-transform Test {
+    S : XXX() { yyy := child[0] }
+  }

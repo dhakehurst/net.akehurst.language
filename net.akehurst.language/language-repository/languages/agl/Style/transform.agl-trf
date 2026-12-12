@@ -1,0 +1,11 @@
+namespace net.akehurst.language
+  asm-transform Base {
+    #override-default-transform
+    option: Option() {
+      name := child[1]
+      value := with(child[2]) with(child[0]) child[1]
+    }
+  }
+  asm-transform Style : Base {
+    #override-default-transform
+  }

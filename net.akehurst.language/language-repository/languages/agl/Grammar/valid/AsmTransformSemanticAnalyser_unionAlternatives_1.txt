@@ -1,0 +1,18 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    statement = 'x' expression ;
+    expression = root | literal | prefix | infix | call | group | instate ;
+    root = qref ;
+    qref = [NAME / '.']+ ;
+    literal = NUM UNIT? ;
+    prefix = 'NOT' expression ;
+    infix = [expression / OP]2+ ;
+    call = NAME '(' [expression / ',']* ')' ;
+    group = '[' expression ']' ;
+    instate = expression 'is' 'in' 'state' expression | expression 'is' 'in' 'observable' 'state' expression ;
+    leaf OP = '+' | '-' ;
+    leaf NAME = "[a-z]+" ;
+    leaf NUM = "[0-9]+" ;
+    leaf UNIT = "[A-Z]+" ;
+}

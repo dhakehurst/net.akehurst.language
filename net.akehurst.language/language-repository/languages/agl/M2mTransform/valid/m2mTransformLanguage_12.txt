@@ -1,0 +1,9 @@
+namespace test
+transform Test(d1:D1, d2:D2, d3:D3) {
+  top table Rel1 {
+    domain d1 :Integer    domain d2 :String  domain d3 :Boolean
+    values  1    to   'a'    to           true
+    values  2    to   'b'    to           false
+    values  3    to   'c'    to           true
+  }
+}

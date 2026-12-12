@@ -1,0 +1,876 @@
+/**
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+namespace net.akehurst.omg.mof.gen.template
+
+import net.akehurst.omg.mof.gen.simple
+
+format UmlPropertySyntax {
+    MofProperty -> {
+        agg := isComposite ? 'composite ' : 'reference '
+        cons := when {
+            (false == isUnique) and (false == isOrdered) -> ''
+            (true == isUnique) and (false == isOrdered) -> 'unique '
+            (false == isUnique) and (true == isOrdered) -> 'ordered '
+            (true == isUnique) and (true == isOrdered) -> 'ordered unique '
+            else -> '{ERROR}'
+        }
+        redef := isRedefining? ', redefines ' + redefinedProperty.map({it -> it.parentType.name +'.'+ it.name}).join : ''
+        subs := isSubsetting ? ', subsets ' + subsettedProperty.map({it -> it.parentType.name +'.'+ it.name}).join : ''
+        opp := $nothing == opposite ? '' : 'opposite '+ opposite.parentType.name+'.' + opposite.name
+        "${parentType.name}.$name: ${type.name} [$lowerBound..${when{ (-1==upperBound) -> '*' else -> upperBound}}] {$agg$cons$redef$subs} $opp"
+    }
+}
+
+format BridgeImplOrgSglCmp {
+    MofAttributeBridging ->  when {
+        1 == redefinedBy.size -> when {
+            redefinedBy.first.isSingle -> when {
+                redefinedBy.first.isComputed -> "ValueImmutable(${redefinedBy.first.validName})"
+                redefinedBy.first.isReference -> "ValueImmutable(${redefinedBy.first.validName}Reference.resolved)"
+                redefinedBy.first.isComposite -> "${redefinedBy.first.validName}Value"
+                else -> 'ERROR'
+            }
+            redefinedBy.first.isCollection -> "${redefinedBy.first.validName}.first()"
+            else -> 'ERROR'
+        }
+        else -> 'TODO'
+    }
+}
+
+format BridgeImplOrgSglRef {
+    MofAttributeBridging -> when {
+        1 == redefinedBy.size -> when {
+            redefinedBy.first.isSingle -> when {
+               redefinedBy.first.isComputed -> "ReferenceImmutable(${redefinedBy.first.validName}?._identity, ${redefinedBy.first.validName})"
+               redefinedBy.first.isReference -> "${redefinedBy.first.validName}Reference"
+               redefinedBy.first.isComposite -> "ReferenceImmutable(${redefinedBy.first.validName}._identity, ${redefinedBy.first.validName})"
+               else -> 'ERROR'
+            }
+            redefinedBy.first.isCollection -> "${redefinedBy.first.validName}.first()"
+            else -> 'ERROR'
+        }
+        else -> 'TODO'
+    }
+}
+
+format BridgeImplOrgColCmp {
+    MofAttributeBridging -> when {
+        1 == redefinedBy.size -> when {
+            redefinedBy.first.isSingle -> when {
+                redefinedBy.first.isOptional -> "${redefinedBy.first.validName}?.let { ${original.colTypeNameLower}Of(it) } ?: ${original.colTypeNameLower}Of()"
+                else -> "${original.colTypeNameLower}Of(${redefinedBy.first.validName})"
+            }
+            redefinedBy.first.isCollection -> when {
+                redefinedBy.first.isComputed -> "${redefinedBy.first.validName}.to${original.colTypeName}()"
+                redefinedBy.first.isComposite -> "${redefinedBy.first.validName}.to${original.colTypeName}()"
+                redefinedBy.first.isReference -> "${redefinedBy.first.validName}.map{ ValueImmutable(it) }.to${original.colTypeName}()"
+                else -> 'ERROR'
+            }
+            else -> 'ERROR'
+        }
+        else -> 'TODO'
+    }
+}
+
+
+format BridgeImplOrgColRef {
+    MofAttributeBridging -> when {
+        0 == redefinedBy.size -> 'ERROR'
+        else -> {
+            redef := redefinedBy.map({ it ->
+                when {
+                    it.isSingle -> when {
+                        it.isComputed -> "listOfNotNull(${it.validName}).map{ ReferenceImmutable(it._identity, it) }"
+                        it.isReference -> "listOf(${it.validName}Reference)"
+                        it.isComposite -> "listOf(ReferenceImmutable(${it.validName}._identity, ${it.validName}))"
+                        else -> 'ERROR'
+                    }
+                    it.isCollection -> when {
+                        it.isComputed -> "${it.validName}.map{ ReferenceImmutable(it._identity, it) }"
+                        it.isComposite -> "${it.validName}.map{ ReferenceImmutable(it._identity, it) }"
+                        it.isReference -> "${it.validName}Reference.to${original.colTypeName}()"
+                        else -> 'ERROR'
+                    }
+                    else -> 'ERROR'
+                }
+            })
+            "($[redef sep ' + ']).to${original.colTypeName}()"
+        }
+    }
+}
+
+format PropertyBridgeOrgSglCmp {
+    // (redefining/new/to, redefined/original)
+    MofAttributeBridging -> {
+        typeName := original.type.isPrimitive ? original.type.validName : original.type.validName+'_NN'
+        mutatable := "override val ${original.validName}Value: Value<${typeName}?> get() = ${$self via BridgeImplOrgSglCmp}"
+        accessor := "${original via PropertyAccessorSglCmp}"
+        redef := redefinedBy.map({ it -> it.validName})
+        "
+          // Bridging ${original.parentType.validName}.${original.validName} with $[redef sep ', ']
+          $mutatable
+          $accessor
+        "
+    }
+}
+
+format PropertyBridgeOrgSglRef {
+    // (redefining/new/to, redefined/original)
+    MofAttributeBridging -> {
+        typeName := original.type.isPrimitive ? original.type.validName : original.type.validName+'_NN'
+        mutatable := "override val ${original.validName}Reference: Reference<Any, ${typeName}> get() = ${$self via BridgeImplOrgSglRef}"
+        accessor := "${original via PropertyAccessorSglRef}"
+        redef := redefinedBy.map({ it -> it.validName})
+        "
+          // Bridging ${original.parentType.validName}.${original.validName} with $[redef sep ', ']
+          $mutatable
+          $accessor
+        "
+    }
+}
+
+format PropertyBridgeOrgColCmp {
+    // (redefining/new/to, redefined/original)
+    MofAttributeBridging -> {
+        nullable := original.isOptional ? '?' : ''
+        typeName := original.type.isPrimitive ? original.type.validName : original.type.validName+'_NN'
+        accessor := "override val ${original.validName}: ${original.colTypeName}<${typeName}> get() = ${$self via BridgeImplOrgColCmp}"
+        redef := redefinedBy.map({ it -> it.validName})
+        "
+          // Bridging ${original.parentType.validName}.${original.validName} with $[redef sep ', ']
+          $accessor
+        "
+    }
+}
+
+format PropertyBridgeOrgColRef {
+    MofAttributeBridging -> {
+        typeName := original.type.isPrimitive ? original.type.validName : original.type.validName+'_NN'
+        mutable := "override val ${original.validName}Reference: ${original.colTypeName}<Reference<Any,${typeName}>> get() = ${$self via BridgeImplOrgColRef}"
+        accessor := "override val ${original.validName}: ${original.colTypeName}<${typeName}> get() = ${original.validName}Reference.map{ it.resolved  ?: error(\"In property '${original.validName}' of object '\${_identity}:${original.parentType.validName}', reference '\$it' is not resolved.\")  }.to${original.colTypeName}()"
+        redef := redefinedBy.map({ it -> it.validName})
+        "
+          // Bridging ${original.parentType.validName}.${original.validName} with $[redef sep ', ']
+          $mutable
+          $accessor
+        "
+    }
+}
+
+format PropertyBridgeOrgDerived {
+    // the original is derived (not union): it is computed from the redefining properties
+    MofAttributeBridging -> {
+        typeName := original.type.isPrimitive ? original.type.validName : original.type.validName+'_NN'
+        redef := redefinedBy.map({ it -> it.validName})
+        vals := redefinedBy.map({ it -> it.isSingle ? "listOfNotNull(${it.validName})" : "${it.validName}" })
+        when {
+            original.isSingle -> {
+                nullable := original.isOptional ? '?' : ''
+                first := redefinedBy.first.isSingle ? redefinedBy.first.validName : "${redefinedBy.first.validName}.firstOrNull()"
+                src := original.isOptional ? first : "($first ?: error(\"Property ${original.validName} of object '\${_identity}' has no value.\"))"
+                "
+                  // Bridging ${original.parentType.validName}.${original.validName} with $[redef sep ', ']
+                  override val ${original.validName}Derived: Derived<${typeName}${nullable}> get() = DerivedDefault { $src }
+                  override val ${original.validName}: ${typeName}${nullable} get() = $src
+                "
+            }
+            else -> "
+                  // Bridging ${original.parentType.validName}.${original.validName} with $[redef sep ', ']
+                  override val ${original.validName}: ${original.colTypeName}<${typeName}> get() = ($[vals sep ' + ']).to${original.colTypeName}()
+            "
+        }
+    }
+}
+
+format PropertyBridge {
+    MofAttributeBridging -> when {
+        original.isComputed -> "${$self via PropertyBridgeOrgDerived}"
+        (original.isSingle) -> when {
+            original.isComposite -> { "${$self via PropertyBridgeOrgSglCmp}" }
+            (original.isReference) -> "${$self via PropertyBridgeOrgSglRef}"
+            else -> 'ERROR'
+        }
+        (original.isCollection) -> when {
+           original.isComposite -> "${$self via PropertyBridgeOrgColCmp}"
+           (original.isReference) -> "${$self via PropertyBridgeOrgColRef}"
+           else -> 'ERROR'
+        }
+        else -> 'ERROR'
+    }
+}
+
+format PropertyAccessorSglCmp {
+    MofProperty -> {
+        opt := isOptional ? '' : " ?: error(\"Property ${validName} is not optional, therefore it must be set before is is accessed.\")"
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        nullable := isOptional ? '?' : ''
+        "override val ${validName}: ${typeName}${nullable} get() = ${validName}Value.get()$opt"
+    }
+}
+
+format PropertyAccessorSglRef {
+    MofProperty -> {
+        opt := isOptional ? '': " ?: error(\"Property ${validName} is not optional, therefore it must be set before is is accessed.\")"
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        nullable := isOptional ? '?' : ''
+        "override val ${validName}: ${typeName}${nullable} get() = ${validName}Reference.resolved$opt"
+    }
+}
+
+format PropertyGetterSglCmp {
+    MofRedefinedAttributeImplInfo -> "
+        /*
+         * xmi:id=\"${attribute.xmiId}\"
+         * ${attribute via UmlPropertySyntax}
+         */
+        $attribute
+    "
+    MofProperty -> {
+        subsetAdditions := when {
+             isSubsettingStored -> {
+                 changes := storedSubsettedProperty.map({it ->
+                     when {
+                        $self.invalidSubset(it) -> "// FIXME: ERROR in XMI model: ${$self.name} cannot subset ${it.name}"
+                        it.isSingle -> when {
+                            it.isReference -> "new?.let { this.${it.validName}Reference.setIfInstance(new._identity, new) }"
+                            it.isComposite -> "new?.let { this.${it.validName}Value.setIfInstance(new) }"
+                            else -> 'ERROR'
+                        }
+                        it.isCollection -> when {
+                            it.isReference -> "new?.let { this.${it.validName}Reference.addIfStored(ReferenceImmutable(new._identity, new)) }"
+                            it.isComposite -> "new?.let{ this.${it.validName}.addIfStored(new) }"
+                            else -> 'ERROR'
+                        }
+                        else -> 'ERROR'
+                     }
+                 })
+                 "
+                     // add to properties that '${$self.validName}' subsets
+                     $[changes sep $EOL]
+                 "
+             }
+             else -> ''
+        }
+        subsetRemovals := when {
+            isSubsettedStored -> {
+                 changes := storedSubsettingProperty.map({it ->
+                     when {
+                        it.invalidSubset($self) -> "// FIXME: ERROR in XMI model: ${it.name} cannot subset ${$self.name}"
+                        it.isSingle -> when {
+                            it.isReference -> "if(this.${it.validName}Reference.reference==old?.reference) this.${it.validName}Reference.mutable.clear()"
+                            it.isComposite -> "if(this.${it.validName}==old) this.${it.validName}Value.mutable.set(null)"
+                            else -> 'ERROR'
+                        }
+                        it.isCollection -> when {
+                            it.isReference -> "old?.let{ this.${it.validName}Reference.removeIfStored(ReferenceImmutable(old._identity, old)) }"
+                            it.isComposite -> "old?.let{ this.${it.validName}.removeIfStored(old) }"
+                            else -> 'ERROR'
+                        }
+                        else -> 'ERROR'
+                     }
+                 })
+                "
+                    // remove from properties that subset '${$self.validName}'
+                    $[changes sep $EOL]
+                "
+            }
+            else -> ''
+        }
+        onChanged := when {
+            hasStoredOpposite or isSubsettingStored or isSubsettedStored -> "
+                { old, new ->
+                    $subsetRemovals
+                    $subsetAdditions
+                }
+            "
+            else -> ''
+        }
+        opt := isOptional ? '' : " ?: error(\"Property ${validName} is not optional, therefore it must be set before is is accessed.\")"
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        nullable := isOptional ? '?' : ''
+        // the holder is created on first use; reading the value does not create it.
+        // Until then a property with a default value (in the metamodel) has that value; the holder starts with it.
+        initial := hasDefaultValue ? defaultValueCode : 'null'
+        accessor := when {
+            hasDefaultValue -> "override val ${validName}: ${typeName}${nullable} get() = _${validName}Value.let { if (null == it) $defaultValueCode else it.get()$opt }"
+            else -> "override val ${validName}: ${typeName}${nullable} get() = _${validName}Value?.get()$opt"
+        }
+        mutable := "
+            private var _${validName}Value: Value<${typeName}?>? = null
+            override val ${validName}Value: Value<${typeName}?> get() = _${validName}Value ?: ManagedValue<${typeName}?>(
+                $initial, \"${parentType.validName}.${validName}\", _k_${validName},
+                $onChanged
+            ).also { _${validName}Value = it }
+        "
+        "
+            $mutable
+            $accessor
+        "
+    }
+}
+
+format PropertyGetterSglRef {
+    MofRedefinedAttributeImplInfo -> "
+        /*
+         * xmi:id=\"${attribute.xmiId}\"
+         * ${attribute via UmlPropertySyntax}
+         */
+        $attribute
+    "
+    MofProperty -> {
+        subsetAdditions := when {
+             isSubsettingStored -> {
+                 changes := storedSubsettedProperty.map({it -> {
+                     err := it.isOptional ? '' : " ?: error(\"Property '${$self.validName}' of object '\${_identity}:${$self.parentType.validName}' has changed but the reference '\$it' is not resolved.\")"
+                     when {
+                        $self.invalidSubset(it) -> "// FIXME: ERROR in XMI model: ${$self.name} cannot subset ${it.name}"
+                        it.isSingle -> when {
+                            it.isReference -> "this.${it.validName}Reference.setIfInstance(new.reference, new.resolved)"
+                            // the key can be set before it is resolved (that also calls onChanged), so only set once resolved
+                            it.isComposite -> "new.resolved?.let { this.${it.validName}Value.setIfInstance(it) }"
+                            else -> 'ERROR'
+                        }
+                        it.isCollection -> when {
+                            // old and new are fixed snapshots: replace the old one, so the superset gets the new key and resolved object
+                            it.isReference -> "this.${it.validName}Reference.removeIfStored(old); if (null != new.reference) this.${it.validName}Reference.addIfStored(new)"
+                            it.isComposite -> "new.resolved?.let{ this.${it.validName}.addIfStored(it) }"
+                            else -> 'ERROR'
+                        }
+                        else -> 'ERROR'
+                     }
+                 }})
+                 "
+                    // add to properties that '${$self.validName}' subsets
+                    $[changes sep $EOL]
+                 "
+             }
+             else -> ''
+        }
+        subsetRemovals := when {
+            isSubsettedStored -> {
+                 changes := storedSubsettingProperty.map({it ->
+                     when {
+                         it.invalidSubset($self) -> "// FIXME: ERROR in XMI model: ${it.name} cannot subset ${$self.name}"
+                         it.isSingle -> when {
+                            it.isReference -> "if(this.${it.validName}Reference.reference==old.reference) this.${it.validName}Reference.mutable.clear()"
+                            it.isComposite -> "if(this.${it.validName}==old) this.${it.validName}Value.mutable.set(null)"
+                            else -> 'ERROR'
+                         }
+                         it.isCollection -> when {
+                            it.isReference -> "old?.let{ this.${it.validName}Reference.removeIfStored(old) }"
+                            it.isComposite -> "old?.let{ this.${it.validName}.removeIfStored(old.resolved) }"
+                            else -> 'ERROR'
+                         }
+                         else -> 'ERROR'
+                     }
+                 })
+                "
+                    // remove from properties that subset '${$self.validName}'
+                    $[changes sep $EOL]
+                "
+            }
+            else -> ''
+        }
+        onChanged := when {
+            hasStoredOpposite or isSubsettingStored or isSubsettedStored -> "
+                onChanged = { old, new ->
+                    $subsetRemovals
+                    $subsetAdditions
+                }
+            "
+            else -> ''
+        }
+        opt := isOptional ? '': " ?: error(\"Property ${validName} is not optional, therefore it must be set before is is accessed.\")"
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        nullable := isOptional ? '?' : ''
+        // the holder is created on first use; reading the value does not create it
+        // (unless the value is implied by the owner of the object and not set: then it is set from the owner on first read, see impliedByOwner)
+        accessor := isImpliedByOwner ? "override val ${validName}: ${typeName}${nullable} get() = (_${validName}Reference?.resolved ?: ${validName}Reference.resolved)$opt" : "override val ${validName}: ${typeName}${nullable} get() = _${validName}Reference?.resolved$opt"
+        implied := isImpliedByOwner ? ".also { r -> if (null == r.reference) (${impliedByOwnerCode})?.let { o -> r.mutable.set(o._identity, o) } }" : ''
+        mutable := "
+            private var _${validName}Reference: Reference<Any, ${typeName}>? = null
+            override val ${validName}Reference: Reference<Any, ${typeName}> get() = (_${validName}Reference ?: ManagedReference<Any, ${typeName}>(
+                null, \"${parentType.validName}.${validName}\", _k_${validName},
+                $onChanged
+            ).also { _${validName}Reference = it })$implied
+        "
+        "
+            $mutable
+            $accessor
+        "
+    }
+}
+
+
+format PropertyGetterColCmp {
+    MofRedefinedAttributeImplInfo -> "
+        /*
+         * xmi:id=\"${attribute.xmiId}\"
+         * ${attribute via UmlPropertySyntax}
+         */
+        $attribute
+    "
+     MofProperty -> {
+        oppAdditions := when {
+            hasStoredOpposite -> {
+                opp := when {
+                   opposite.isSingle -> when {
+                       opposite.isReference -> "item.${opposite.validName}Reference.mutable.set(this._identity, this)"
+                       opposite.isComposite -> "item.${opposite.validName}Value.mutable.set(this)"
+                       else -> 'ERROR'
+                   }
+                   opposite.isCollection -> when {
+                       opposite.isReference -> "item.${opposite.validName}Reference.addIfStored(ReferenceImmutable(this._identity, this))"
+                       opposite.isComposite -> "item.${opposite.validName}.addIfStored(this)"
+                       else -> 'ERROR'
+                   }
+                   else -> 'ERROR'
+                }
+                // a subclass of the opposite's owner may redefine the opposite collection by another property
+                // (e.g. OccurrenceSpecification.covered[1] redefines InteractionFragment.covered[*]); it is then
+                // computed and left as it is (addIfStored), as for subsets
+                "
+                    // add to opposite
+                    $opp
+                "
+            }
+            else -> ''
+        }
+        oppRemovals := when {
+            hasStoredOpposite -> {
+                opp := when {
+                    opposite.isSingle -> when {
+                        opposite.isReference -> "item.let { if (it.${opposite.validName} == this) it.${opposite.validName}Reference.mutable.clear() }"
+                        opposite.isComposite -> "item.let { if (it.${opposite.validName} == this) it.${opposite.validName}Value.mutable.clear() }"
+                       else -> 'ERROR'
+                    }
+                    opposite.isCollection -> when {
+                        opposite.isReference -> "item.let { it.${opposite.validName}Reference.removeIfStored(ReferenceImmutable(this._identity, this)) }"
+                        opposite.isComposite -> "item.let { it.${opposite.validName}.removeIfStored(this) }"
+                        else -> 'ERROR'
+                    }
+                    else -> 'ERROR'
+                }
+                "
+                    // remove from opposite
+                    $opp
+                "
+            }
+            else -> ''
+        }
+        subsetAdditions := when {
+            isSubsettingStored -> {
+                adds := storedSubsettedProperty.map({it ->
+                    when {
+                        $self.invalidSubset(it) -> "// FIXME: ERROR in XMI model: ${$self.name} cannot subset ${it.name}"
+                        it.isSingle -> when {
+                           it.isReference -> "this.${it.validName}Reference.setIfInstance(item._identity, item)"
+                           it.isComposite -> "this.${it.validName}Value.setIfInstance(item)"
+                           else -> 'ERROR'
+                        }
+                        it.isCollection -> when {
+                           it.isReference -> "this.${it.validName}Reference.addIfStored(ReferenceImmutable(item._identity, item))"
+                           it.isComposite -> "this.${it.validName}.addIfStored(item)"
+                           else -> 'ERROR'
+                        }
+                        else -> 'ERROR'
+                    }
+                })
+                "
+                    // add to properties that '${$self.validName}' subsets
+                    $[adds sep $EOL]
+                "
+            }
+            else -> ''
+        }
+        subsetRemovals := when {
+            isSubsettedStored -> {
+                removes := storedSubsettingProperty.map({it ->
+                    when {
+                        it.invalidSubset($self) -> "// FIXME: ERROR in XMI model: ${it.name} cannot subset ${$self.name}"
+                        it.isSingle -> when {
+                           it.isReference -> "this.${it.validName}Reference.mutable.clear()"
+                           it.isComposite -> "this.${it.validName}Value.mutable.set(null)"
+                           else -> 'ERROR'
+                        }
+                        it.isCollection -> when {
+                           it.isReference -> "(item as? ${it.type.isPrimitive ? it.type.validName : it.type.validName + '_NN'})?.let { this.${it.validName}Reference.removeIfStored(ReferenceImmutable(it._identity, it)) }"
+                           // the subsetting property may have a narrower type than the item
+                           it.isComposite -> "(item as? ${it.type.isPrimitive ? it.type.validName : it.type.validName + '_NN'})?.let { this.${it.validName}.removeIfStored(it) }"
+                           else -> 'ERROR'
+                        }
+                        else -> 'ERROR'
+                    }
+                })
+                "
+                    // remove from properties that subset '${$self.validName}'
+                    $[removes sep $EOL]
+                "
+            }
+            else -> ''
+        }
+        onAdded := when {
+            isSubsettingStored or hasStoredOpposite -> "
+                onAdded = { item ->
+                    $oppAdditions
+                    $subsetAdditions
+                },
+            "
+            else -> ''
+        }
+        onRemoved := when {
+            isSubsettedStored or hasStoredOpposite -> "
+                onRemoved = { item ->
+                    $oppRemovals
+                    $subsetRemovals
+                },
+            "
+            else -> ''
+        }
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        // the holder is created on first use
+        impl := "
+            get() = _${validName} ?: Managed${colTypeName}<${typeName}>(
+                \"${parentType.validName}.${validName}\", _k_${validName},
+                $onAdded
+                $onRemoved
+            ).also { _${validName} = it }
+        "
+        "
+            private var _${validName}: $colTypeName<${typeName}>? = null
+            override val ${validName}: $colTypeName<${typeName}> $impl
+        "
+     }
+}
+
+format PropertyGetterColRef {
+    MofRedefinedAttributeImplInfo -> "
+        /*
+         * xmi:id=\"${attribute.xmiId}\"
+         * ${attribute via UmlPropertySyntax}
+         */
+        $attribute
+    "
+    MofProperty -> {
+        oppAdditions := when {
+            hasStoredOpposite -> {
+                opp := when {
+                   opposite.isSingle -> when {
+                       opposite.isReference -> "item.resolved?.let { it.${opposite.validName}Reference.mutable.set(this._identity, this) }"
+                       opposite.isComposite -> "item.resolved?.let { it.${opposite.validName}Value.mutable.set(this) }"
+                       else -> 'ERROR'
+                   }
+                   opposite.isCollection -> when {
+                       opposite.isReference -> "item.resolved?.let { it.${opposite.validName}Reference.addIfStored(ReferenceImmutable(this._identity, this)) }"
+                       opposite.isComposite -> "item.resolved?.let { it.${opposite.validName}.addIfStored(this) }"
+                       else -> 'ERROR'
+                   }
+                   else -> 'ERROR'
+                }
+                // a subclass of the opposite's owner may redefine the opposite collection by another property
+                // (e.g. OccurrenceSpecification.covered[1] redefines InteractionFragment.covered[*]); it is then
+                // computed and left as it is (addIfStored), as for subsets
+                "
+                    // add to opposite
+                    $opp
+                "
+            }
+            else -> ''
+        }
+        oppRemovals := when {
+            hasStoredOpposite -> {
+                opp := when {
+                    opposite.isSingle -> "item.resolved?.let { if (it.${opposite.validName} == this) it.${opposite.validName}Reference.mutable.clear() }"
+                    opposite.isCollection -> when {
+                        opposite.isReference -> "item.resolved?.let { it.${opposite.validName}Reference.removeIfStored(ReferenceImmutable(this._identity, this)) }"
+                        opposite.isComposite -> "item.resolved?.let { it.${opposite.validName}.removeIfStored(this) }"
+                        else -> 'ERROR'
+                    }
+                    else -> 'ERROR'
+                }
+                "
+                    // remove from opposite
+                    $opp
+                "
+            }
+            else -> ''
+        }
+        subsetAdditions := when {
+            isSubsettingStored -> {
+                subs := storedSubsettedProperty.map({it ->
+                    when {
+                        $self.invalidSubset(it) -> "// FIXME: ERROR in XMI model: ${$self.name} cannot subset ${it.name}"
+                        it.isSingle -> when {
+                           it.isReference -> "this.${it.validName}Reference.setIfInstance(item.reference, item.resolved)"
+                           it.isComposite -> "item.resolved?.let{ this.${it.validName}Value.setIfInstance(it) }"
+                           else -> 'ERROR'
+                        }
+                        it.isCollection -> when {
+                           it.isReference -> "this.${it.validName}Reference.addIfStored(item)"
+                           it.isComposite -> "item.resolved?.let { this.${it.validName}.addIfStored(it) }"
+                           else -> 'ERROR'
+                        }
+                        else -> 'ERROR'
+                    }
+                })
+                "
+                    // add to properties that '${$self.validName}' subsets
+                    $[subs sep $EOL]
+                "
+            }
+            else -> ''
+        }
+        subsetRemovals := when {
+            isSubsettedStored -> {
+                subs := storedSubsettingProperty.map({it ->
+                    when {
+                        it.invalidSubset($self) -> "// FIXME: ERROR in XMI model: ${it.name} cannot subset ${$self.name}"
+                        it.isSingle -> when {
+                           it.isReference -> "this.${it.validName}Reference.mutable.clear()"
+                           it.isComposite -> "this.${it.validName}Value.mutable.set(null)"
+                           else -> 'ERROR'
+                        }
+                        it.isCollection -> when {
+                           it.isReference -> "this.${it.validName}Reference.removeIfStored(item)"
+                           it.isComposite -> "this.${it.validName}.removeIfStored(item.resolved)"
+                           else -> 'ERROR'
+                        }
+                        else -> 'ERROR'
+                    }
+                })
+                "
+                    // remove from properties that subset '${$self.validName}'
+                    $[subs sep $EOL]
+                "
+            }
+            else -> ''
+        }
+        onAdded := when {
+            isSubsettingStored or hasStoredOpposite -> "
+                onAdded = { item ->
+                    $oppAdditions
+                    $subsetAdditions
+                },
+            "
+            else -> ''
+        }
+        onRemoved := when {
+            isSubsettedStored or hasStoredOpposite -> "
+                onRemoved = { item ->
+                    $oppRemovals
+                    $subsetRemovals
+                },
+            "
+            else -> ''
+        }
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        // the holder is created on first use; reading the resolved values does not create it
+        impl := "
+            get() = _${validName}Reference ?: ManagedReference${colTypeName}<${typeName}>(
+                \"${parentType.validName}.${validName}\", _k_${validName},
+                 $onAdded
+                 $onRemoved
+            ).also { _${validName}Reference = it }
+        "
+        mutable := "
+            private var _${validName}Reference: ${colTypeName}<Reference<Any, ${typeName}>>? = null
+            override val ${validName}Reference: ${colTypeName}<Reference<Any, ${typeName}>> $impl
+        "
+        accessor := "override val ${validName}: $validTypeName get() = (_${validName}Reference ?: emptyList()).map{it.resolved ?: error(\"In property '${validName}' of object '\${_identity}:${parentType.validName}', reference '\$it' is not resolved.\") }.to${colTypeName}()"
+        "
+            $mutable
+            $accessor
+        "
+    }
+}
+
+format PropertyGetterDerived {
+    MofRedefinedAttributeImplInfo -> "
+        /*
+         * xmi:id=\"${attribute.xmiId}\"
+         * ${attribute via UmlPropertySyntax}
+         */
+        $attribute
+    "
+    MofProperty -> {
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        derive := "${TARGET_PACKAGE}.api.${parentType.parentPackage.qualifiedName}.${parentType.parentPackage.name}_Derivations.${parentType.validName}_${validName}(this)"
+        dname := "\"${parentType.validName}.${validName}\""
+        when {
+            isSingle -> {
+                nullable := isOptional ? '?' : ''
+                "
+                    override val ${validName}Derived: Derived<${typeName}${nullable}> get() = ManagedDerived($dname, _k_${validName}) { $derive as ${typeName}${nullable} }
+                    override val ${validName}: ${typeName}${nullable} get() = ${validName}Derived.get()
+                "
+            }
+            else -> "override val ${validName}: ${colTypeName}<${typeName}> get() = Derived${colTypeName}($dname, _k_${validName}) { $derive as ${colTypeName}<${typeName}> }"
+        }
+    }
+}
+
+format PropertyUnion {
+    // a derived union is computed from the properties of this class that subset it
+    MofUnionImpl -> {
+        typeName := union.type.isPrimitive ? union.type.validName : union.type.validName+'_NN'
+        dname := "\"${union.parentType.validName}.${union.validName}\""
+        vals := subsetters.map({ it -> it.isSingle ? "listOfNotNull(${it.validName})" : "${it.validName}" })
+        subs := subsetters.map({ it -> it.validName })
+        allv := subsetters.isEmpty ? "emptyList<${typeName}>()" : "($[vals sep ' + '])"
+        when {
+            union.isSingle -> {
+                nullable := union.isOptional ? '?' : ''
+                "
+                  // Derived union ${union.parentType.validName}.${union.validName} of [$[subs sep ', ']]
+                  override val ${union.validName}Derived: Derived<${typeName}${nullable}> get() = ManagedDerived($dname, _k_${union.validName}) { ${allv}.firstOrNull() as ${typeName}${nullable} }
+                  override val ${union.validName}: ${typeName}${nullable} get() = ${union.validName}Derived.get()
+                "
+            }
+            else -> "
+                  // Derived union ${union.parentType.validName}.${union.validName} of [$[subs sep ', ']]
+                  override val ${union.validName}: ${union.colTypeName}<${typeName}> get() = Derived${union.colTypeName}($dname, _k_${union.validName}) { ${allv}.map { it as ${typeName} }.to${union.colTypeName}() }
+            "
+        }
+    }
+}
+
+format PropertyGetter {
+    MofClassAttributeImplInfo -> {
+        "
+          // --- ${defClass.validName} ---
+          $[attributes sep $EOL]
+        "
+    }
+    MofRedefinedAttributeImplInfo -> when {
+        attribute.isDerivedOnly -> "${$self via PropertyGetterDerived}"
+        // derived unions are computed from the subsetting properties of the concrete class, see PropertyUnion
+        attribute.isDerivedUnion -> ''
+
+        attribute.isSingle -> when {
+            attribute.isComposite -> "${$self via PropertyGetterSglCmp}"
+            attribute.isReference -> "${$self via PropertyGetterSglRef}"
+            else -> 'ERROR'
+        }
+        attribute.isCollection -> when {
+            attribute.isComposite -> "${$self via PropertyGetterColCmp}"
+            attribute.isReference -> "${$self via PropertyGetterColRef}"
+            else -> 'ERROR'
+        }
+        else -> 'ERROR'
+    }
+}
+
+format PropertyKClass {
+    // One KClass per property, at file level: on the JVM each 'X::class' allocates a new object,
+    // so passing 'X::class' to the holder in every instance costs one object per property per instance.
+    MofClassAttributeImplInfo -> "$[attributes sep $EOL]"
+    MofRedefinedAttributeImplInfo -> when {
+        attribute.isDerivedUnion -> ''
+        else -> "$attribute"
+    }
+    MofProperty -> {
+        typeName := type.isPrimitive ? type.validName : type.validName+'_NN'
+        kt := when {
+            isDerivedOnly -> typeName
+            isSingle -> type.validName
+            isComposite -> type.validName
+            else -> typeName
+        }
+        "private val _k_${validName} = ${kt}::class"
+    }
+    MofUnionImpl -> {
+        typeName := union.type.isPrimitive ? union.type.validName : union.type.validName+'_NN'
+        "private val _k_${union.validName} = ${typeName}::class"
+    }
+}
+
+format PackageImport {
+    MofPackage -> "import ${TARGET_PACKAGE}.api.${qualifiedName}.*"
+}
+
+format RamPackageFile {
+    #output: 'MofClass -> "ram/${parentPackage.qualifiedPath}/${validName}_Ram.kt"'
+
+    MofModel -> "${packageList.filter({it -> false == it.isEmpty})}"
+    MofPackage -> when {
+        EXCLUDE_PACKAGE.contains(qualifiedName) -> ''
+        else -> "$[classes.filter({it -> false == it.isAbstract}) sep $EOL]"
+    }
+    // no need for MofEnum
+    MofClass -> "
+        $COPYRIGHT
+
+        // *** Generated code do NOT manually edit. ***
+        package ${TARGET_PACKAGE}.ram.${parentPackage.qualifiedName}
+
+        import net.akehurst.kotlinx.collections.Bag
+        import net.akehurst.kotlinx.collections.bagOf
+        import net.akehurst.kotlinx.collections.toBag
+        import net.akehurst.kotlinx.collections.OrderedSet
+        import net.akehurst.kotlinx.collections.orderedSetOf
+        import net.akehurst.kotlinx.collections.toOrderedSet
+        import net.akehurst.kotlinx.collections.ManagedCollection
+        import net.akehurst.kotlinx.collections.ManagedList
+        import net.akehurst.kotlinx.collections.ManagedOrderedSet
+        import net.akehurst.kotlinx.collections.ManagedSet
+        import net.akehurst.kotlinx.collections.ManagedReferenceCollection
+        import net.akehurst.kotlinx.collections.ManagedReferenceList
+        import net.akehurst.kotlinx.collections.ManagedReferenceSet
+        import net.akehurst.kotlinx.collections.ManagedReferenceOrderedSet
+        import net.akehurst.kotlinx.collections.DerivedCollection
+        import net.akehurst.kotlinx.collections.DerivedList
+        import net.akehurst.kotlinx.collections.DerivedSet
+        import net.akehurst.kotlinx.collections.DerivedOrderedSet
+        import net.akehurst.kotlinx.utils.Derived
+        import net.akehurst.kotlinx.utils.DerivedDefault
+        import net.akehurst.kotlinx.utils.ManagedDerived
+        import net.akehurst.kotlinx.utils.ManagedReference
+        import net.akehurst.kotlinx.utils.ManagedValue
+        import net.akehurst.kotlinx.utils.Reference
+        import net.akehurst.kotlinx.utils.ReferenceImmutable
+        import net.akehurst.kotlinx.utils.ReferenceExt.mutable
+        import net.akehurst.kotlinx.utils.Value
+        import net.akehurst.kotlinx.utils.ValueImmutable
+        import net.akehurst.kotlinx.utils.ValueExt.mutable
+        import net.akehurst.kotlinx.collections.CollectionExt.toCollection
+        import net.akehurst.kotlinx.collections.CollectionExt.mutable
+        import net.akehurst.kotlinx.collections.ListExt.mutable
+        import net.akehurst.kotlinx.collections.SetExt.mutable
+        import net.akehurst.kotlinx.collections.OrderedSetExt.mutable
+        $[parentPackage.allImport sep $EOL via PackageImport]
+        import ${TARGET_PACKAGE}.api.${parentPackage.qualifiedName}.*
+        import ${TARGET_PACKAGE}.api.${parentPackage.qualifiedName}.${parentPackage.validName}_PackageFactory
+        import ${TARGET_PACKAGE}.ram.SubsetExt.setIfInstance
+        import ${TARGET_PACKAGE}.ram.SubsetExt.addIfStored
+        import ${TARGET_PACKAGE}.ram.SubsetExt.removeIfStored
+
+        $[allNormalisedAttribute sep $EOL via PropertyKClass]
+        $[unionImpls sep $EOL via PropertyKClass]
+
+        internal data class ${validName}Ram(override val _factory: ${parentPackage.validName}_PackageFactory, override val _identity:Any) : ${validName}_NN {
+            $[allNormalisedAttribute sep $EOL via PropertyGetter]
+
+            // --- Derived Unions ---
+            $[unionImpls sep $EOL via PropertyUnion]
+
+            // --- Redefined Properties ---
+            $[bridgingAttributes sep $EOL via PropertyBridge]
+
+            override fun toString(): String = \"${validName} '\${_identity}'\"
+        }
+    "
+}

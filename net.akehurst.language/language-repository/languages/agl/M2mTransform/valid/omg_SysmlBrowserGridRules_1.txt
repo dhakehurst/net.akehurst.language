@@ -1,0 +1,53 @@
+namespace net.akehurst.omg.sysml.trees
+transform SysmlToBrowserView(sysml: SysML, dgm: Diagram) {
+    import-types KerML.Root.Elements
+    import-types KerML.Root.Namespaces
+    import-types KerML.Core.Features
+    import-types KerML.Kernel.Packages
+    import-types SysML.Systems.DefinitionAndUsage
+    import-types SysML.Systems.Attributes
+    import-types SysML.Systems.Ports
+    import-types SysML.Systems.Actions
+    import-types net.akehurst.omg.diagram
+
+    top relation PackageToTree {
+        pivot n: String
+        domain sysml p: Package { name == n  ownedMember == p_els }
+        domain dgm t: Tree { name == n  kind == 'BrowserView'  item == t_items }
+        where {
+            relate all ElementToItem { sysml := p_els.map({it -> it}) dgm := t_items }
+        }
+    }
+
+    relation ElementToItem {
+        domain sysml e: Element { }
+        domain dgm i: TreeItem {
+            id == e.diagramId
+            label == (when {
+                e is Feature -> e.name + e.typeText
+                else -> e.name
+            })
+            shape == (when {
+                e is Package -> 'Package'
+                e is PortUsage -> 'Port'
+                e is AttributeUsage -> 'Attribute'
+                e is ActionUsage -> 'Action'
+                e is Definition -> 'Definition'
+                e is Usage -> 'Usage'
+                e is Relationship -> 'Relationship'
+                else -> 'Element'
+            })
+            keyword == List(e.keywordText)
+            child == i_children
+        }
+        where {
+            relate all ElementToItem {
+                sysml := (when {
+                    e is Namespace -> e.ownedMember.map({it -> it})
+                    else -> List()
+                })
+                dgm := i_children
+            }
+        }
+    }
+}

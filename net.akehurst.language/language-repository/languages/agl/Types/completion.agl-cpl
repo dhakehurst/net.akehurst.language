@@ -1,0 +1,16 @@
+namespace net.akehurst.language
+  completion Types {
+    dataDefinition -> replace [
+      CompletionItem() { label := 'data' text := 'data <IDENTIFIER> {  }' }
+    ]
+    interfaceDefinition -> replace [
+      CompletionItem() { label := 'interface' text := 'interface <IDENTIFIER> {  }' }
+    ]
+    enumDefinition -> replace [
+      CompletionItem() { label := 'enum' text := 'enum <IDENTIFIER> { <IDENTIFIER> }' }
+    ]
+    property -> replace [
+      CompletionItem() { label := 'property' text := 'cmp var <IDENTIFIER>: <typeReference>' },
+      CompletionItem() { label := 'reference' text := 'ref var <IDENTIFIER>: <typeReference>' }
+    ]
+  }

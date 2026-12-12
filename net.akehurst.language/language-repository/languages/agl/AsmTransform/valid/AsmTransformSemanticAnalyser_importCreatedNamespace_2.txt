@@ -1,0 +1,12 @@
+#unit
+#create-missing-types
+#override-default-transform
+namespace test
+asm-transform Common {
+    reference: Reference() { to := child[0] as String }
+}
+asm-transform Struct : Common {
+    entity: Entity() { identity := child[1] as String }
+    interface: Interface() { identity := child[1] as String }
+    use: Use() { target := child[1] as Reference }
+}

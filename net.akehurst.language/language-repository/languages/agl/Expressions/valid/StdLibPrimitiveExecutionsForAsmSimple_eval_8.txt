@@ -1,0 +1,1 @@
+list.transitiveClosure({it -> it.list }).map({it -> it.id})

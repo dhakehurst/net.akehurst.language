@@ -1,0 +1,1 @@
+num is String or str is Integer

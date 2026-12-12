@@ -1,0 +1,7 @@
+namespace test.Test
+  interface Decl
+  interface Thing : Decl
+  data Unit { cmp var items: List<Decl> }
+  data Def : Thing { var name: String  ref var general: Thing }
+  data Kind : Thing { var name: String }
+  data Other : Decl { var name: String }

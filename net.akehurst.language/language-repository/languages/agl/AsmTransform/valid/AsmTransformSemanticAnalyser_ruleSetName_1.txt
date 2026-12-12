@@ -1,0 +1,4 @@
+namespace other
+asm-transform Shapes {
+    unit: Unit() { item := children }
+}

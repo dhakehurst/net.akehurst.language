@@ -1,0 +1,2 @@
+namespace test.Test
+    identify Item by id visibility ($container as? PkgMember).vis

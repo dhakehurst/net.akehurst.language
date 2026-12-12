@@ -1,0 +1,5 @@
+namespace test
+grammar Test {
+    S = PAT;
+    leaf PAT = "[a-z]" ;
+}

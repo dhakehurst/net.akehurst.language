@@ -1,0 +1,17 @@
+namespace test
+  grammar Test {
+    skip leaf WS = "\s+" ;
+    expression = ID | infix | prefix | list ;
+    infix = expression OP expression ;
+    prefix = '-' expression ;
+    list = [expression / OP] 2+ ;
+    leaf OP = '+' | '*' ;
+    leaf ID = "[a-z]+" ;
+    preference expression {
+      infix on OP left
+      prefix on '-' right
+      expression 1 on OP, '-' left
+      list ITEM on OP right
+      infix <- prefix on '-' right
+    }
+  }

@@ -1,0 +1,7 @@
+namespace net.akehurst.language.format.processor.test_FormatRuleSelection
+format Base {
+  A -> "A"
+}
+format T : Base {
+  B -> "B"
+}

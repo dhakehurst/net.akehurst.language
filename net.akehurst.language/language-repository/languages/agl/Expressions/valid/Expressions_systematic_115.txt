@@ -1,0 +1,1 @@
+empty.map({ x -> x.prop1 }).size

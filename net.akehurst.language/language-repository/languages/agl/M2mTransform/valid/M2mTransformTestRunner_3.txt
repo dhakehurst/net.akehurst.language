@@ -1,0 +1,9 @@
+namespace example
+transform ShapesToDrawing(s:Shapes, d:Drawing) {
+  import-types shapes
+  import-types drawing
+  top relation CircleDisc {
+    domain s c:Circle { name == n }
+    domain d disc:Disc { label == n }
+  }
+}

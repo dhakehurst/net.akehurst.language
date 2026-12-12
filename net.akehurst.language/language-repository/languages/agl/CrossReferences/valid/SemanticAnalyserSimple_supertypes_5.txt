@@ -1,0 +1,5 @@
+namespace test.Test
+    identify Cls by id
+    scope Pkg {
+        identify Cls by name
+    }

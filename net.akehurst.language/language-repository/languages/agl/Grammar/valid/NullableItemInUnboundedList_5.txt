@@ -1,0 +1,5 @@
+namespace t
+grammar T {
+    S = [A / ',']* ;
+    A = 'a'? ;
+}

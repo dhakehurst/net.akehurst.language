@@ -1,0 +1,14 @@
+namespace test
+grammar Test {
+    skip leaf WS = "\s+" ;
+    unit = element* ;
+    element = package | def | partDef | use ;
+    package = 'package' ID '{' element* '}' ;
+    def = 'def' ID specialization? body? ;
+    partDef = 'part' 'def' ID body? ;
+    specialization = ':>' qname ;
+    body = '{' element* '}' ;
+    use = 'use' ID ':' qname ;
+    qname = [ID / '::']+ ;
+    leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+}

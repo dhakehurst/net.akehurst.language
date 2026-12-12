@@ -1,0 +1,7 @@
+namespace example.Shapes
+    identify Circle by name
+    references {
+        in Connection {
+            property name.text refers-to Circle
+        }
+    }

@@ -1,0 +1,10 @@
+#unit
+#create-missing-types
+#override-default-transform
+namespace test
+asm-transform Test {
+    statement: child[0] as Definition
+    A: A() { name := child[1] as String }
+    B: B() { name := child[1] as String }
+    C: C() { name := child[1] as String }
+}

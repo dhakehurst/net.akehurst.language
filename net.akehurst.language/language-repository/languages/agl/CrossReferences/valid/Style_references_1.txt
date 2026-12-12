@@ -1,0 +1,6 @@
+namespace net.akehurst.language.style.api
+  references {
+    in AglStyleSelector {
+      property value refers-to GrammarRule | LITERAL | PATTERN
+    }
+  }

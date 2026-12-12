@@ -1,0 +1,7 @@
+namespace example
+grammar HelloWorld {
+  skip leaf WS = "\s+" ; 
+  S = 'Hello' target ;
+  target = 'World' '!' | NAME ;
+  leaf NAME = "[a-zA-Z_][a-zA-Z0-9_]*" ;
+}

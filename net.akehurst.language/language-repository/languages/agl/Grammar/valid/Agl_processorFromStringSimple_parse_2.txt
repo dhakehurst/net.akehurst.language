@@ -1,0 +1,5 @@
+// single line comment
+namespace test
+grammar Test {
+    a = 'a' ;
+}
