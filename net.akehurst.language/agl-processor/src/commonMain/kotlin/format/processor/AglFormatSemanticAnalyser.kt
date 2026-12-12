@@ -33,10 +33,19 @@ import net.akehurst.language.formatter.api.FormatSet
 import net.akehurst.language.formatter.api.FormatSetReference
 import net.akehurst.language.formatter.api.FormatExpressionTemplate
 import net.akehurst.language.formatter.api.TemplateElementExpressionProperty
-import net.akehurst.language.types.api.DataType
+import net.akehurst.language.formatter.api.TemplateElementExpressionList
+import net.akehurst.language.formatter.api.TemplateElementExpressionEmbedded
+import net.akehurst.language.formatter.api.FormatEmbeddedExpression
+import net.akehurst.language.formatter.api.FormatExpressionWhen
+import net.akehurst.language.formatter.api.FormatExpression
+import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.expressions.api.TernaryConditionExpression
+import net.akehurst.language.expressions.api.WhenExpression
+import net.akehurst.language.expressions.asm.RootExpressionDefault
+import net.akehurst.language.expressions.processor.ExpressionTypeResolver
+import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.formatter.api.AglFormatRule
-import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
@@ -112,33 +121,55 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     /**
-     * the type of each format rule must be in the types of the language (otherwise formatting fails),
-     * a '$name' in the rule's template must be a property of that type: a warning, because formatting then gives empty text for it.
-     * Only checked for a data type without subtypes, as the property may be on a subtype otherwise.
+     * the type of each format rule must be in the types of the language (otherwise formatting fails).
+     * EP54 (strong typing): each expression of the rule (a '$name' or '$[list sep ...]' in a template, an embedded expression,
+     * a 'when' condition) is typed statically on the rule's type, as the expressions of the references DSL are (strict):
+     * a property or method that the type does not have is a warning, because formatting then gives no text for it.
      */
     private fun checkRuleTypes(context: SentenceContext?, def: FormatSet) {
         val typesDomains = context?.findItemsConformingTo { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
         if (typesDomains.isEmpty()) return // nothing to check against
         for (rule in def.rules) {
             val typeName = rule.forTypeName.possiblyQualifiedName
-            val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) }
-            when {
-                null == td -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
-                td is DataType && td.subtypes.isEmpty() -> {
-                    val expr = rule.formatExpression
-                    if (expr is FormatExpressionTemplate) {
-                        val props = td.type().allResolvedProperty
-                        expr.content.filterIsInstance<TemplateElementExpressionProperty>().forEach { el ->
-                            if (null == props[PropertyName(el.propertyName)]) {
-                                issueWarn(rule, "Format rule for '${typeName.value}': type '${td.name.value}' has no property '${el.propertyName}', so '$${el.propertyName}' gives no text", null)
-                            }
-                        }
-                    }
-                }
-
-                else -> Unit
+            val domain = typesDomains.firstOrNull { null != it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) }
+            when (domain) {
+                null -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
+                else -> checkRuleExpressionTypes(rule, domain, domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)!!)
             }
         }
+    }
+
+    private fun checkRuleExpressionTypes(rule: AglFormatRule, domain: TypesDomain, td: TypeDefinition) {
+        val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+        val resolver = ExpressionTypeResolver(domain, td.namespace, exprIssues, strict = true, specialValueTypes = mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String))
+        val location = this._locationMap?.get(rule)
+        expressionsOf(rule.formatExpression).forEach { e -> resolver.typeFor(e, td.type(), location) }
+        exprIssues.errors.distinctBy { it.message }.forEach { i ->
+            _issues.warn(i.location ?: location, "Format rule for '${rule.forTypeName.possiblyQualifiedName.value}': ${i.message}, so formatting gives no text for it", i.data)
+        }
+    }
+
+    /** the (non-format) expressions in a format expression, each evaluated on the object the rule formats */
+    private fun expressionsOf(expr: Expression): List<Expression> = when (expr) {
+        is FormatExpressionTemplate -> expr.content.flatMap { el ->
+            when (el) {
+                is TemplateElementExpressionProperty -> when (el.propertyName) {
+                    FormatterOverTypedObject.EOL_PROPERTY_NAME -> emptyList() // '$EOL', the new line
+                    else -> listOf(RootExpressionDefault(el.propertyName))
+                }
+                is TemplateElementExpressionList -> listOf(el.formatSeparatedList.listExpression, el.formatSeparatedList.separator)
+                is TemplateElementExpressionEmbedded -> expressionsOf(el.expression)
+                else -> emptyList()
+            }
+        }
+
+        is FormatEmbeddedExpression -> expressionsOf(expr.expression)
+        is FormatExpressionWhen -> expr.options.flatMap { o -> listOf(o.condition) + expressionsOf(o.format) }
+        is FormatExpression -> emptyList()
+        // a 'when' or '?:' whose results are templates: its conditions, and the expressions in its results
+        is WhenExpression -> listOfNotNull(expr.subject) + expr.options.flatMap { o -> listOf(o.condition) + expressionsOf(o.expression) } + expressionsOf(expr.elseOption.expression)
+        is TernaryConditionExpression -> listOf(expr.condition) + expressionsOf(expr.trueExpression) + expressionsOf(expr.falseExpression)
+        else -> listOf(expr)
     }
 
     /**

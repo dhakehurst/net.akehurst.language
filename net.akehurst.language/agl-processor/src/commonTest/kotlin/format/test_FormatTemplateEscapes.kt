@@ -30,7 +30,9 @@ class test_FormatTemplateEscapes {
 
     private val types = typesDomain("Test", true) {
         namespace("net.akehurst.language.format.processor.test_FormatTemplateEscapes") {
-            data("TestObject")
+            data("TestObject") {
+                propertyOf(setOf(VAL, STR), "intValue", "Integer")
+            }
         }
     }
 

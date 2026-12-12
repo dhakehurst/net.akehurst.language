@@ -33,7 +33,9 @@ class test_FormatExtends {
 
     private val types = typesDomain("Test", true) {
         namespace("test") {
-            data("TestObject")
+            data("TestObject") {
+                propertyOf(setOf(VAL, STR), "intValue", "Integer")
+            }
         }
     }
 

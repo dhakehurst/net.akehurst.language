@@ -36,12 +36,30 @@ class test_FormatTemplateText {
     private fun test(format: String, self: Any, expected: String) {
         val types = typesDomain("Test", true) {
             namespace("test") {
-                data("Obj")
+                data("Obj") {
+                    propertyOf(setOf(VAL, STR), "items", "List") { typeArgument("String") }
+                    propertyOf(setOf(VAL, STR), "none", "List") { typeArgument("String") }
+                }
             }
         }
         val res = Agl.formatByReflection(FormatString(format), types, self)
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertEquals(expected, res.sentence)
+    }
+
+    @Test
+    fun eol_in_template() {
+        // '$EOL' in a template is the new line, as documented (was read as a property 'EOL')
+        test(
+            format = $$"""
+                namespace test
+                format Test {
+                  Obj -> "a$EOL b"
+                }
+            """.trimIndent(),
+            self = Obj(),
+            expected = "a\n b"
+        )
     }
 
     @Test
