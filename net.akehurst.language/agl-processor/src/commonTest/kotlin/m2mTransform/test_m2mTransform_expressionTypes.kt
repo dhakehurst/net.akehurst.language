@@ -1,0 +1,139 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.m2mTransform.processor
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.simple.SentenceContextAny
+import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.types.builder.typesDomain
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** EP54 (strong typing): the expressions of an m2m rule are typed statically, an untypable one is a warning */
+class test_m2mTransform_expressionTypes {
+
+    private companion object {
+        val d1 = typesDomain("Domain1", true) {
+            namespace("n1") {
+                data("A") {
+                    propertyOf(emptySet(), "name", "String")
+                    propertyOf(emptySet(), "items", "List", false) { typeArgument("B") }
+                }
+                data("B") {
+                    propertyOf(emptySet(), "name", "String")
+                    propertyOf(emptySet(), "size", "Integer")
+                }
+            }
+        }
+        val d2 = typesDomain("Domain2", true) {
+            namespace("n2") {
+                data("X") {
+                    propertyOf(emptySet(), "label", "String")
+                    propertyOf(emptySet(), "labels", "List", false) { typeArgument("String") }
+                }
+            }
+        }
+
+        fun warnings(rules: String): List<String> {
+            val context = SentenceContextAny()
+            listOf(d1, d2).forEach { context.addToScope(null, listOf(it.name.value), QualifiedName("TypesDomain"), null, it) }
+            val transform = $$"""
+                namespace test
+                transform Test(d1:Domain1, d2:Domain2) {
+                  import-types n1
+                  import-types n2
+                  $$rules
+                }
+            """.trimIndent()
+            val res = Agl.registry.agl.m2mTransform.processor!!.process(transform, options = Agl.options { semanticAnalysis { sentenceContext(context) } })
+            assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+            return res.allIssues.warnings.map { it.message }
+        }
+    }
+
+    @Test
+    fun typed_expressions_no_warning() {
+        assertEquals(
+            emptyList(),
+            warnings(
+                """
+                top mapping AX(prefix: String) {
+                  domain d1 a:A { name == n  items == bs }
+                  domain d2 l:String := prefix + n + a.name + bs.map({ b -> b.name }).first
+                  when { a.items.size > 0 }
+                }
+                """
+            )
+        )
+    }
+
+    @Test
+    fun unknown_property_of_signature_variable() {
+        val w = warnings("top mapping AX { domain d1 a:A {} domain d2 l:String := a.nme }")
+        assertEquals(1, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("'nme'") && w[0].contains("rule 'AX'"), w[0])
+    }
+
+    @Test
+    fun unknown_property_of_template_variable() {
+        val w = warnings("top mapping AX { domain d1 a:A { items == bs } domain d2 l:String := bs.nme }")
+        assertEquals(1, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("'nme'"), w[0])
+    }
+
+    @Test
+    fun unknown_property_in_when() {
+        val w = warnings("top mapping AX { domain d1 a:A { name == n } domain d2 l:String := n  when { a.flag } }")
+        assertEquals(1, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("'flag'"), w[0])
+    }
+
+    @Test
+    fun variable_typed_by_called_rule() {
+        val rules = """
+            top mapping AX {
+              domain d1 a:A { name == n }
+              domain d2 x:X := X() { label := y.label }
+              where { map AY { d1 := a  d2 := y } }
+            }
+            mapping AY {
+              domain d1 a:A {}
+              domain d2 y:X := X() { label := a.name }
+            }
+        """
+        assertEquals(emptyList(), warnings(rules))
+        assertEquals(1, warnings(rules.replace("y.label", "y.nme")).size)
+    }
+
+    @Test
+    fun variable_given_to_map_all_is_a_list() {
+        val rules = """
+            top mapping AX {
+              domain d1 a:A { items == bs }
+              domain d2 x:X := X() { label := a.name  labels := ys.map({ y -> y.label }) }
+              where { map all BY { d1 := bs  d2 := ys } }
+            }
+            mapping BY {
+              domain d1 b:B {}
+              domain d2 y:X := X() { label := b.name }
+            }
+        """
+        assertEquals(emptyList(), warnings(rules))
+    }
+}

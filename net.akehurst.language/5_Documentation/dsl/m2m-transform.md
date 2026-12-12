@@ -35,6 +35,7 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
 * `radius == Radius { ... }` matches a nested object; if `radius` has no value, the template does not match. `prop == 'text'` matches a literal value.
 * Variables are bound separately for each match.
 * A variable used in an expression must be bound (by a domain, a template, a parameter, a pivot or a `when`/`where` call), else it is an error when the transform is checked.
+* The expressions of a rule are typed when the transform is checked (strong typing). A variable has the type given by its domain, template property, parameter or pivot, or the domain type of the rule it is given to (`map all` gives a `List`); a property or method its type does not have is a warning. A variable whose type is not known is `Any` and needs a cast (`(v as T).p`).
   A value assigned with `:=` whose type is known must conform to the property (or target variable) it is assigned to.
 * `domain d disc:Disc := Disc() { label := n }` (a *mapping* only) creates the target object and sets its properties with `:=`.
 * Any expression works on the right, e.g. `domain d l:String := 'circle ' + n`.
@@ -194,6 +195,7 @@ otherwise if they have the same type and equal property values. A `table` has no
 * `map Rule { s := x  d := y }` calls a mapping (or table), `relate Rule { ... }` calls a relation.
 * `map all Rule { s := xs  d := ys }` calls it for every element of the collection `xs`, and `ys` is the list of results.
 * A rule can have parameters, `mapping R(prefix:String) { ... }`, passed as `map R(prefix := 'disc-') { ... }`.
+  The parameters of a top rule get their values from the rule arguments given to the transform (`Agl.transform(..., ruleArguments = mapOf("prefix" to ...))`).
 
 ```
 top mapping UnitToDrawing {

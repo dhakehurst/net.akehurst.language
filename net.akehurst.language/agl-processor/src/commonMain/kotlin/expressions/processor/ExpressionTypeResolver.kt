@@ -707,10 +707,15 @@ class ExpressionTypeResolver(
             // the value is evaluated where the object is created, so 'e' is typed on 'self'
             for (ass in this.propertyAssignments) {
                 val name = ass.variable.name
+                val errorsBefore = issues.errors.size
                 val rhsType = ass.rhs.typeOfExpressionFor(self)
                 val pd = created.allResolvedProperty[PropertyName(name)]
                 when {
                     null == pd -> issues.error(_location, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
+                    // the value could not be typed, already reported
+                    issues.errors.size > errorsBefore -> Unit
+                    // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)
+                    null == pd.typeInstance.resolvedDefinitionOrNull -> Unit
                     conformsToPropertyType(rhsType, pd).not() -> issues.error(
                         _location,
                         "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow"

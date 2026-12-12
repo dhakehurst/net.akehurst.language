@@ -44,16 +44,16 @@ class test_m2mTransformInterpreter_issuesAndArgs {
 
     private companion object {
         val suite = m2mTransformTestSuits {
-            testSuit("rule argument used in mapping without when") {
+            testSuit("argument for a declared parameter of a top mapping without when") {
                 typesDomain("d1", "Domain1", true) { namespace("n1") {} }
                 typesDomain("d2", "Domain2", true) { namespace("n2") {} }
                 transform(
                     $$"""
                     namespace test
                     transform Test(d1:Domain1, d2:Domain2) {
-                        top mapping A12A2 {
+                        top mapping A12A2(x: String) {
                             domain d1 a1:String == 'Any'
-                            domain d2 a2:String := 'Hello ' + $x
+                            domain d2 a2:String := 'Hello ' + x
                         }
                     }
                 """
@@ -100,7 +100,8 @@ class test_m2mTransformInterpreter_issuesAndArgs {
     private suspend fun run(mode: Mode, ogs: Map<SimpleName, ObjectGraphAccessorMutator>, issues: IssueHolder, input: String, interp: Any?, m2m: net.akehurst.language.m2mTransform.api.M2mTransformDomain = Companion.m2m): Pair<Any, M2MTransformResult> {
         val og1 = ogs[SimpleName("Domain1")]!!
         val og2 = ogs[SimpleName("Domain2")]!!
-        val args = mapOf($$"$x" to str(og2, "World"))
+        // the value for the declared parameter 'x' of the top rule
+        val args = mapOf("x" to str(og2, "World"))
         val source = mapOf(d1 to listOf(str(og1, input)))
         val tgt = m2m.allTransformRuleSet.first()
         return when (mode) {
