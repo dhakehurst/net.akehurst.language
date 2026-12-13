@@ -1,4 +1,5 @@
-// Baselines for the AGL measurements: ANTLR 4 (grammars-v4 Java 8, Java and DOT grammars) and ART's reference GLL.
+// Baselines for the AGL measurements: ANTLR 4 (grammars-v4 Java 8, Java and DOT grammars, and the older ANTLR Java 8
+// grammars in src/main/antlr, which grammars-v4 no longer has) and ART's reference GLL.
 // Everything is downloaded at a pinned version and checked by SHA-256; nothing downloaded is kept in git.
 import java.net.URI
 import javax.inject.Inject
@@ -69,6 +70,7 @@ val fetchArt by tasks.registering(FetchFiles::class) {
 abstract class GenerateParsers @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:Classpath abstract val tool: ConfigurableFileCollection
     @get:InputDirectory abstract val grammars: DirectoryProperty
+    @get:InputDirectory abstract val kept: DirectoryProperty
     @get:OutputDirectory abstract val out: DirectoryProperty
     @TaskAction
     fun generate() {
@@ -82,12 +84,22 @@ abstract class GenerateParsers @Inject constructor(private val exec: ExecOperati
         gen("java8", "Java8Lexer.g4", "Java8Parser.g4")
         gen("javamod", "JavaLexer.g4", "JavaParser.g4")
         gen("dot", "DOT.g4")
+        // the older ANTLR Java 8 grammars kept here (no longer in grammars-v4); packages come from their @header
+        fun genKept(vararg g: String) = exec.javaexec {
+            classpath = tool
+            mainClass.set("org.antlr.v4.Tool")
+            workingDir = kept.get().asFile
+            args = listOf("-o", o.path, "-lib", o.path) + g
+        }
+        genKept("antlr4/spec/Java8LexerSpec.g4"); genKept("antlr4/spec/Java8ParserSpec.g4")
+        genKept("antlr4/optm/Java8LexerOpt.g4"); genKept("antlr4/optm/Java8ParserOpt.g4")
         File(o, "javamod/JavaParserBase.java").writeText("package javamod;\n" + grammars.get().file("JavaParserBase.java").asFile.readText())
     }
 }
 val generateParsers by tasks.registering(GenerateParsers::class) {
     tool.from(antlrTool)
     grammars.set(fetchGrammarsV4.flatMap { it.dir })
+    kept.set(layout.projectDirectory.dir("src/main/antlr"))
     out.set(layout.buildDirectory.dir("generated/antlr"))
 }
 sourceSets.main { java.srcDir(generateParsers) }

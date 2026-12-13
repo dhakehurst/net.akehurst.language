@@ -43,7 +43,9 @@ that runs Gradle, so AGL, ANTLR and ART are measured on the same JDK. Single par
   structural sharing between grammars). Applied only by the count, ablation and noshare steps and reverted afterwards;
   timing runs use the unchanged sources. The JVM test reaches the hooks by reflection, so it compiles either way.
   'No lookahead' keeps the end-of-text check of the outer parse and the follow check of embedded goals.
-- `baselines/`: ANTLR 4.13.2 with the grammars-v4 Java 8, Java and DOT grammars; ART's `art.jar` (gllhp, gllBaseLine) with
+- `baselines/`: ANTLR 4.13.2 with the grammars-v4 Java 8, Java and DOT grammars, and two older ANTLR Java 8 grammars that
+  grammars-v4 no longer has (`baselines/src/main/antlr`: `spec`, the very slow one, and `optm`); the AGL versions of these
+  two are the antlrSpec and antlrOptm corpora; ART's `art.jar` (gllhp, gllBaseLine) with
   its JLS2 grammar. ART reads token text, not Java source (its `Life.java` is already token text): `JavaToArt` makes that
   text with the grammars-v4 Java 8 lexer. The download tasks and the OpenJDK 8 corpus are in `baselines/build.gradle.kts`.
 - `bnf/bison-tables.sh`: Bison LALR(1), IELR(1) and canonical LR(1) states, conflicts and table bytes.

@@ -47,10 +47,14 @@ for s in $STEPS; do case $s in
                agl gll 0 $JAVA TIME,FIRST MEASURE_JAVA_LIST="$O/gll-files.txt" MEASURE_TIMEOUT_S=900
                for m in gllhp gllBaseLine; do baseline art gll-art-$m jls2_right.art $m "$O/gll-files.txt" "$O/gll-art-$m.csv" 10 3; done
                baseline antlr gll-antlr-java8 java8.Java8Lexer java8.Java8Parser compilationUnit "$O/gll-files.txt" "$O/gll-antlr-java8.csv" 10 3 300
-               baseline antlr gll-antlr-java javamod.JavaLexer javamod.JavaParser compilationunit "$O/gll-files.txt" "$O/gll-antlr-java.csv" 10 3 300 ;;
+               baseline antlr gll-antlr-java javamod.JavaLexer javamod.JavaParser compilationunit "$O/gll-files.txt" "$O/gll-antlr-java.csv" 10 3 300
+               baseline antlr gll-antlr-spec antlr4.spec.Java8LexerSpec antlr4.spec.Java8ParserSpec compilationUnit "$O/gll-files.txt" "$O/gll-antlr-spec.csv" 10 3 300
+               baseline antlr gll-antlr-optm antlr4.optm.Java8LexerOpt antlr4.optm.Java8ParserOpt compilationUnit "$O/gll-files.txt" "$O/gll-antlr-optm.csv" 10 3 300 ;;
   antlr-java50) sed "s#^#$B/downloads/javaTestFiles/#" "$M/corpus/java50.txt" > "$O/java50-files.txt"
                baseline antlr java50-antlr-java8 java8.Java8Lexer java8.Java8Parser compilationUnit "$O/java50-files.txt" "$O/java50-antlr-java8.csv" 10 3 300
-               baseline antlr java50-antlr-java javamod.JavaLexer javamod.JavaParser compilationunit "$O/java50-files.txt" "$O/java50-antlr-java.csv" 10 3 300 ;;
+               baseline antlr java50-antlr-java javamod.JavaLexer javamod.JavaParser compilationunit "$O/java50-files.txt" "$O/java50-antlr-java.csv" 10 3 300
+               baseline antlr java50-antlr-spec antlr4.spec.Java8LexerSpec antlr4.spec.Java8ParserSpec compilationUnit "$O/java50-files.txt" "$O/java50-antlr-spec.csv" 10 3 300
+               baseline antlr java50-antlr-optm antlr4.optm.Java8LexerOpt antlr4.optm.Java8ParserOpt compilationUnit "$O/java50-files.txt" "$O/java50-antlr-optm.csv" 10 3 300 ;;
   bison)       if ! command -v bison > /dev/null; then log "SKIP bison: not installed (brew install bison / apt-get install bison)"
                elif [ ! -d "$O/sizes" ]; then log "SKIP bison: run the sizes step first (it writes the .y files)"
                else log "start bison"; bash "$M/bnf/bison-tables.sh" "$O/sizes" "$O/bison-tables.csv" > "$O/bison.log" 2>&1; log "end bison exit $?"; fi ;;
