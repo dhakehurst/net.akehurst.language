@@ -223,6 +223,7 @@ namespace net.akehurst.language.CrossReferences
   data Identifiable : RootDeclaration {
     cmp val possiblyQualifiedTypeReference: PossiblyQualifiedTypeReference
     cmp val identifyingExpressions: List<Expression>
+    cmp val inScope: InScope?
     cmp val visibility: Visibility?
     cmp val aliasFor: AliasFor?
   }
@@ -353,6 +354,9 @@ namespace net.akehurst.language.CrossReferences
   data Unit {
     cmp val option: List<Option>
     cmp val namespace: List<Namespace>
+  }
+  data InScope {
+    cmp val expression: Expression
   }
   data Visibility {
     cmp val expression: Expression

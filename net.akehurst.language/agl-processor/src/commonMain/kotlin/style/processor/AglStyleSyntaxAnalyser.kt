@@ -221,7 +221,7 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
     // style = STYLE_ID ':' styleValue ';' ;
     fun style(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleDeclaration {
         val name = children[0] as String
-        val value = children[2] as String
+        val value = children[2] as AglStyleValue
         _styleLocations.add(sentence.locationForNode(nodeInfo.node))
         return AglStyleDeclaration(name, value)
     }
@@ -242,14 +242,30 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
     }
 
     // styleValue = STYLE_VALUE | STRING ;
-    // a STRING value (e.g. '#82AAFF') is given without its enclosing quotes
-    fun styleValue(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String {
+    // a STRING value (e.g. 'it\'s here') is a literal: written form kept, the unescaped text is without the enclosing quotes, \' and \\ unescaped
+    fun styleValue(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleValue {
         val str = children[0] as String
-        return when {
-            str.length >= 2 && str.startsWith("'") && str.endsWith("'") -> str.substring(1, str.length - 1).replace("\\'", "'")
-            str.length >= 2 && str.startsWith("\"") && str.endsWith("\"") -> str.substring(1, str.length - 1).replace("\\\"", "\"")
-            else -> str
+        return when (nodeInfo.alt.option.asIndex) {
+            0 -> AglStyleValueToken(str)
+            else -> AglStyleValueLiteral(str, unescapeString(str))
         }
+    }
+
+    private fun unescapeString(written: String): String {
+        val body = written.substring(1, written.length - 1)
+        val sb = StringBuilder()
+        var i = 0
+        while (i < body.length) {
+            val c = body[i]
+            if (c == '\\' && i + 1 < body.length && (body[i + 1] == '\'' || body[i + 1] == '\\')) {
+                sb.append(body[i + 1])
+                i += 2
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString()
     }
 
 }

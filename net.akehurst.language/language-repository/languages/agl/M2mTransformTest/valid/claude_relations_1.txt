@@ -1,0 +1,12 @@
+namespace test
+transform-test RelationTest for Test {
+  test-case EmptyObjects {
+    domain d1 := X() { }
+    domain d2 := Y() { }
+    expect holds Rel1
+  }
+  test-case OnlyLeft {
+    domain d1 := X() { }
+    expect target d2 := Y() { }
+  }
+}

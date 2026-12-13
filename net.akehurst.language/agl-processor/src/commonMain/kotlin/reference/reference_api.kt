@@ -195,6 +195,14 @@ interface Identifiable  : Formatable {
      * a reference to it resolves to the element that this navigation (a reference property of the alias) refers to
      */
     val aliasFor: NavigationExpression? get() = null
+
+    /**
+     * 'identify T by e in-scope p': if not null, evaluated on the identified element it gives a name path (a String or a List of Strings),
+     * the element is added to the scope reached by that path from the scope it would otherwise be added to (each part a child scope, created if needed),
+     * instead of to that scope. For a language whose elements name their owner rather than being contained in it.
+     * Scopes with the same path in different sentences are one namespace, so the owner may be in another sentence.
+     */
+    val inScope: Expression? get() = null
 }
 
 enum class ScopeImportKind {

@@ -1,0 +1,14 @@
+namespace example.test.many
+  import example
+transform-test First for ShapesToDrawing {
+  test-case One {
+    domain s := Circle() { name := 'x' }
+    domain d := Disc() { label := 'x' }
+  }
+}
+transform-test Second for ShapesToDrawing {
+  test-case Two {
+    domain s := Circle() { name := 'y' }
+    expect target d := Disc() { label := 'y' }
+  }
+}

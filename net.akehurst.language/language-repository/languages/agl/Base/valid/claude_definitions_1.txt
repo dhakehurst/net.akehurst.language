@@ -1,0 +1,6 @@
+namespace example.shapes
+  import example.common
+  import example.units
+  definition Circle
+  definition Square
+  definition Triangle

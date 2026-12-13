@@ -1,0 +1,8 @@
+namespace example.shapes
+completion Shapes {
+    radius -> decorate { label := 'radius' }
+    width -> decorate { label := 'width' text := 'width: <number>' }
+    height -> decorate { label := 'height' text := 'height: <number>' description := 'height in pixels' }
+    colour -> decorate { description := 'one of red, green or blue' }
+    in circle NAME -> decorate { label := 'circle ' + 'name' }
+}

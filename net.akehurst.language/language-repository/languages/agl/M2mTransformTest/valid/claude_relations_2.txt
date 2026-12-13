@@ -1,0 +1,12 @@
+namespace test
+transform-test ExpressionValues for Test {
+  test-case Concatenated {
+    domain d1 := 'abc' + 'def' + 'ghi'
+    expect target d2 := 9
+  }
+  test-case Lists {
+    domain d1 := List('a', 'b')
+    domain d2 := List(1, 2)
+    expect not holds
+  }
+}

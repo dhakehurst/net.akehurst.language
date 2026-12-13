@@ -1,0 +1,14 @@
+namespace net.akehurst.language.example.dot
+completion Dot {
+    graph -> replace [
+        CompletionItem() { label := 'digraph' text := 'digraph <name> {\n}' },
+        CompletionItem() { label := 'graph' text := 'graph <name> {\n}' }
+    ]
+    in attr_list ID -> add [
+        CompletionItem() { kind := 'LITERAL' label := 'attribute' text := 'label' },
+        CompletionItem() { kind := 'LITERAL' label := 'attribute' text := 'shape' },
+        CompletionItem() { kind := 'LITERAL' label := 'attribute' text := 'color' }
+    ]
+    EDGEOP -> decorate { label := 'edge' description := 'connects two nodes' }
+    COMMENT -> hide
+}

@@ -34,6 +34,7 @@ import net.akehurst.language.regex.api.Regex
 import net.akehurst.language.style.api.AglStyleDomain
 import net.akehurst.language.types.api.TypesDomain
 
+// TODO #80: complete this language object (own namespace and name, full grammar, types, transform)
 object AglRegex : LanguageObjectAbstract<Regex, SentenceContext>() {
     const val NAMESPACE_NAME = AglBase.NAMESPACE_NAME
     const val NAME = "Regex"

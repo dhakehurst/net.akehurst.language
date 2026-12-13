@@ -1,0 +1,7 @@
+namespace example
+completion Deep {
+    expression -> depth 1
+    statement -> depth 3
+    in block statement -> depth 5
+    in call argument -> depth 0
+}
