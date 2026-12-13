@@ -105,6 +105,11 @@ interface LanguageRegistry : GrammarRegistry {
         configuration: LanguageProcessorConfiguration<AsmType, ContextType>
     ): LanguageDefinition<AsmType, ContextType>
 
+    /**
+     * register an existing LanguageDefinition (and its grammars); it is an error if a language with its identity is already registered
+     */
+    fun <AsmType : Any, ContextType : Any> registerFromDefinition(definition: LanguageDefinition<AsmType, ContextType>): LanguageDefinition<AsmType, ContextType>
+
     fun unregister(identity: LanguageIdentity)
 
     fun <AsmType : Any, ContextType : Any> findOrNull(identity: LanguageIdentity): LanguageDefinition<AsmType, ContextType>?
@@ -199,7 +204,7 @@ interface LanguageDefinition<AsmType : Any, ContextType : Any> {
     val grammarString: GrammarString?
     val grammarDomain: GrammarDomain?
     val targetGrammar: Grammar?
-    val targetGrammarName: SimpleName?
+    val targetGrammarName: PossiblyQualifiedName?
     val defaultGoalRule: GrammarRuleName?
 
     val typesString: TypesString?

@@ -1,0 +1,2 @@
+// options of this language, read by Agl.registerLanguage
+grammar: net.akehurst.language.m2m.Transformation // target grammar: more than one grammar is not used by another

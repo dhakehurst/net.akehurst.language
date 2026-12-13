@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.completion.processor.completionProviderWithDefinitions
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
@@ -80,6 +81,28 @@ object Agl {
 
     /** the registry of known languages, including the AGL DSLs themselves (`registry.agl.grammar`, `registry.agl.style`, ...) */
     val registry: LanguageRegistry = LanguageRegistryDefault()
+
+    /**
+     * Builds a language from the definition files of each of the [folder]s and registers it in [registry].
+     *
+     * Each folder is one language. Its definition files are found, by extension, in the folder and its subfolders:
+     * grammar '.agl-grm', types '.agl-typ', asm-transform '.agl-trf', references '.agl-ref', style '.agl-sty', format '.agl-fmt', completion '.agl-cpl'.
+     * Several files of one kind are one definition, a namespace given in several of them is one namespace.
+     * A language may use the languages of the other folders (e.g. its grammar extends a grammar of another folder, or a definition imports a namespace
+     * defined in another folder); it is then built from their definition files as well as its own. The order of the folders does not matter.
+     *
+     * The optional file 'language.agl-opt' in a folder (one 'key: value' per line, '//' starts a comment) can give:
+     * 'identity' (default: the qualified name of the target grammar), 'grammar' (the target grammar, needed when the folder has more than one grammar
+     * that no other grammar of the folder extends or uses) and 'goal' (the default goal rule).
+     *
+     * A grammar with the qualified name of a grammar already in the registry, or defined in more than one file, is an error.
+     * The language of a folder with errors (or that uses one with errors) is not registered.
+     *
+     * @param folder the folders, one per language
+     * @param registry the registry the languages are added to, by default a new registry (that has only the agl languages), so [Agl.registry] is not changed
+     */
+    suspend fun registerLanguage(folder: Iterable<DirectoryHandle>, registry: LanguageRegistry = LanguageRegistryDefault()): RegisterLanguageResult =
+        LanguageFolderLoader(registry).load(folder)
 
     /** a configuration with nothing set */
     fun <AsmType : Any, ContextType : Any> configurationEmpty(): LanguageProcessorConfiguration<AsmType, ContextType> = LanguageProcessorConfigurationEmpty()

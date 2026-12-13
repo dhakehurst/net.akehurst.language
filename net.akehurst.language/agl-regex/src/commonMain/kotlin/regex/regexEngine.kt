@@ -35,12 +35,33 @@ data class MatchResultPlatform(val value: kotlin.text.MatchResult) : MatchResult
 
 //@JvmInline
 //value
+/**
+ * Uses the platform (Kotlin) regex engine.
+ * Some platform engines (e.g. java.util.regex) recurse once per repetition of a group such as `(?:[^"\\]|\\.)*`,
+ * so a long match can overflow the stack. When that happens, the match is done again by the AGL engine,
+ * which does not recurse and gives the same result (it follows Kotlin Regex semantics).
+ */
 data class RegexPlatform(val value: kotlin.text.Regex) : net.akehurst.language.regex.api.Regex {
-    override fun matchAt(text: String, atPosition: Int): net.akehurst.language.regex.api.MatchResult? =
-        value.matchAt(text, atPosition)?.let { RegexMatcher.MatchResultAgl(it.value) }
+    // not a constructor property, so not part of equals/hashCode; built only if a match overflows the stack
+    private val _fallback: RegexMatcher by lazy { regexMatcher(value.pattern) }
 
-    override fun matchesAt(text: String, atPosition: Int): Boolean = value.matchesAt(text, atPosition)
+    override fun matchAt(text: String, atPosition: Int): net.akehurst.language.regex.api.MatchResult? =
+        try {
+            value.matchAt(text, atPosition)?.let { RegexMatcher.MatchResultAgl(it.value) }
+        } catch (t: Throwable) {
+            if (t.isStackOverflow()) _fallback.matchAt(text, atPosition) else throw t
+        }
+
+    override fun matchesAt(text: String, atPosition: Int): Boolean =
+        try {
+            value.matchesAt(text, atPosition)
+        } catch (t: Throwable) {
+            if (t.isStackOverflow()) _fallback.matchesAt(text, atPosition) else throw t
+        }
 }
+
+/** true if this was thrown because the call stack is exhausted */
+internal expect fun Throwable.isStackOverflow(): Boolean
 
 //@JvmInline
 //value

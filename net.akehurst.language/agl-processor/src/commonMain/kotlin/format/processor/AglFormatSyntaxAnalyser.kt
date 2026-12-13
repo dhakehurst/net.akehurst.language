@@ -74,10 +74,9 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
     fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglFormatDomain {
         val options = children[0] as List<Pair<String, String>>
         val namespace = children[1] as List<FormatNamespace>
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        namespace.forEach { (it.options as OptionHolderDefault).parent = optHolder }
-        val result = FormatDomainDefault(SimpleName("Unit"), optHolder, namespace)
-        return result
+        return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            FormatDomainDefault(SimpleName("Unit"), optHolder, nss)
+        }
     }
 
     // override namespace from BaseSyntaxAnalyser
@@ -87,11 +86,12 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         val import = children[3] as List<Import>
         val definition = children[4] as List<(ns: FormatNamespace) -> FormatDefinition>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val ns = FormatNamespaceDefault(pqn.asQualifiedName(null), optHolder, import)
+        val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            FormatNamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
+        }
         definition.forEach {
             val def = it.invoke(ns)
-            ns.addDefinition(def)
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
         }
         return ns
     }

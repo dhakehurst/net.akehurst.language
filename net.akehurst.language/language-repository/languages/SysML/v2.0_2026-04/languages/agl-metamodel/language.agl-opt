@@ -1,0 +1,2 @@
+// options of this language, read by Agl.registerLanguage
+grammar: net.akehurst.language.sysML.SysMLv2_0 // target grammar: more than one grammar is not used by another

@@ -48,8 +48,9 @@ class test_AglExpressions {
             }
         )
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        val actual = res.asm!!.asString()
-        val expected = AglExpressions.grammarDomain.asString()
+        // Base and AglExpressions are both in namespace net.akehurst.language, so the result holds both grammars
+        val actual = res.asm!!.findDefinitionByQualifiedNameOrNull(AglExpressions.defaultTargetGrammar.qualifiedName)!!.asString()
+        val expected = AglExpressions.defaultTargetGrammar.asString()
 
         assertEquals(expected, actual)
     }

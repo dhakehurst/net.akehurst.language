@@ -1,2 +1,2 @@
-// options for test_AllLanguages for this language version, see TestOptions in test_AllLanguages.kt
+// options of this language, read by Agl.registerLanguage
 goal: unit // the default goal of the language object; the first rule of the grammar file is not it
