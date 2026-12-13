@@ -41,6 +41,7 @@ import net.akehurst.language.expressions.asm.OnExpressionDefault
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.types.api.TypeInstance
+import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.TypesDomainSimple
@@ -261,6 +262,12 @@ class AsmTransformationRuleDefault(
         _resolvedType = type
     }
 
+    override var unionMemberIndexByOption: List<Int> = emptyList(); private set
+
+    override fun setUnionMemberIndexByOption(value: List<Int>) {
+        unionMemberIndexByOption = value
+    }
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         return "$indent${grammarRuleName}: ${expression.asString(indent, imports)}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
@@ -297,6 +304,12 @@ class ModifyObjectRuleDefault(
         _resolvedType = type
     }
 
+    override var unionMemberIndexByOption: List<Int> = emptyList(); private set
+
+    override fun setUnionMemberIndexByOption(value: List<Int>) {
+        unionMemberIndexByOption = value
+    }
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         val ni = indent.inc
         val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
@@ -327,6 +340,18 @@ class ModifyClauseDefault(
 /** the modify clauses of a rule, each on its own line after the rule, indented one more than the rule */
 internal fun modifyClausesAsString(clauses: List<ModifyClause>, indent: Indent, imports: List<Import>): String =
     clauses.joinToString(separator = "") { "\n" + it.asString(indent.inc, imports) }
+
+/**
+ * for each of [optionType] (the type of the value of each option of a choice, null where not known),
+ * the index of the member of [union] that it has: the member equal to it, else the first member it conforms to, -1 if there is none
+ */
+fun unionMemberIndexByOption(union: UnionType, optionType: List<TypeInstance?>): List<Int> = optionType.map { ot ->
+    when (ot) {
+        null -> -1
+        else -> union.alternatives.indexOfFirst { it == ot }.takeIf { it >= 0 }
+            ?: union.alternatives.indexOfFirst { ot.conformsTo(it) }
+    }
+}
 
 internal fun asmTransformationRule(type: TypeInstance, expression: Expression): AsmTransformationRuleDefault {
     return AsmTransformationRuleDefault(

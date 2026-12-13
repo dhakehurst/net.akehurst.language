@@ -429,13 +429,20 @@ interface DataType : StructuredType {
 
 interface UnionType : TypeDefinition {
 
-    // List rather than Set or OrderedSet because same type can appear more than once, and the 'option' index in the SPPT indicates which
+    /**
+     * the members of the union, in order.
+     * Members are not indexed by the 'option' of a choice in the SPPT: a union made for a choice rule has distinct members,
+     * the transformation rule of the choice rule maps each option to its member (AsmTransformationRule.unionMemberIndexByOption).
+     */
     val alternatives: List<TypeInstance>
 
     fun addAlternative(value: TypeInstance)
 
-    /** replace the alternative at 'index' (the position is kept, it is the option index in the SPPT) */
+    /** replace the alternative at 'index' */
     fun replaceAlternative(index: Int, value: TypeInstance)
+
+    /** replace all the alternatives with [value] */
+    fun setAlternatives(value: List<TypeInstance>)
 
     override fun findInOrCloneTo(other: TypesDomain): UnionType
 }

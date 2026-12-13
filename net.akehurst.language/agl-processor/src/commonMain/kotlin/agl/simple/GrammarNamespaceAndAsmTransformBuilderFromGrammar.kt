@@ -504,7 +504,7 @@ internal class Grammar2TransformRuleSet(
                             existing ?: run {
                                 val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value)
                                 val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                                    subtypeTypes.forEach { ut.addAlternative(it) }
+                                    subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                                 }
                                 unionType.type()
                             }
@@ -530,7 +530,7 @@ internal class Grammar2TransformRuleSet(
                         else -> {
                             val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                             val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                                subtypeTypes.forEach { ut.addAlternative(it) }
+                                subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                             }
                             unionType.type()
                         }
@@ -539,7 +539,7 @@ internal class Grammar2TransformRuleSet(
                     else -> {
                         val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                         val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                            subtypeTypes.forEach { ut.addAlternative(it) }
+                            subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                         }
                         unionType.type()
                     }
@@ -645,7 +645,7 @@ internal class Grammar2TransformRuleSet(
             subtypeTypes.all{ it is DataType} -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                    subtypeTypes.forEach { ut.addAlternative(it) }
+                    subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                 }
                 unionType.type()
             }
@@ -668,7 +668,7 @@ internal class Grammar2TransformRuleSet(
             else -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                    subtypeTypes.forEach { ut.addAlternative(it) }
+                    subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                 }
                 unionType.type()
             }
@@ -1033,7 +1033,7 @@ internal class Grammar2TransformRuleSet(
                         else -> {
                             val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                             val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                                subtypeTransforms.map { it.resolvedType }.forEach { ut.addAlternative(it) }
+                                subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                             }
                             val options = subtypeTransforms.mapIndexed { idx, it ->
                                 WhenOptionDefault(
@@ -1054,7 +1054,7 @@ internal class Grammar2TransformRuleSet(
                     else -> {
                         val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                         val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                            subtypeTransforms.map { it.resolvedType }.forEach { ut.addAlternative(it) }
+                            subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                         }
                         val options = subtypeTransforms.mapIndexed { idx, it ->
                             WhenOptionDefault(
@@ -1070,9 +1070,18 @@ internal class Grammar2TransformRuleSet(
                             expression = WhenExpressionDefault(options, WhenOptionElseDefault(RootExpressionDefault.NOTHING))
                         )
                     }
-                }
+                }.also { it.setUnionMemberIndexFor(subtypeTransforms) }
             }
         }
+    }
+
+    /**
+     * where this rule's type is a union (made for a choice), map each option of the choice to its union member,
+     * [subtypeTransforms] are the rules of the options, in order
+     */
+    private fun AsmTransformationRule.setUnionMemberIndexFor(subtypeTransforms: List<AsmTransformationRule>) {
+        val union = this.resolvedType.resolvedDefinitionOrNull as? UnionType ?: return
+        this.setUnionMemberIndexByOption(unionMemberIndexByOption(union, subtypeTransforms.map { it.resolvedType }))
     }
 
     private fun trRuleForRhsOptional(rule: GrammarRule, optItem: OptionalItem): AsmTransformationRule {
@@ -1243,7 +1252,7 @@ internal class Grammar2TransformRuleSet(
             subtypeTransforms.allOfTypeIs(DataType::class) -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                    subtypeTransforms.map { it.resolvedType }.forEach { ut.addAlternative(it) }
+                    subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                 }
                 unionType.type().toSubtypeTrRule()
             }
@@ -1266,7 +1275,7 @@ internal class Grammar2TransformRuleSet(
             else -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
-                    subtypeTransforms.map { it.resolvedType }.forEach { ut.addAlternative(it) }
+                    subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                 }
                 val options = subtypeTransforms.mapIndexed { idx, it ->
                     WhenOptionDefault(
@@ -1282,7 +1291,7 @@ internal class Grammar2TransformRuleSet(
                     expression = WhenExpressionDefault(options, WhenOptionElseDefault(RootExpressionDefault.NOTHING))
                 )
             }
-        }
+        }.also { it.setUnionMemberIndexFor(subtypeTransforms) }
     }
 
     private var tupleCount = 0

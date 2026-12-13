@@ -566,13 +566,13 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             typeDecl is UnionType -> {
                 when {
                     // special cases where PT is compressed for choice of concats
-                    nodeInfo.node.rule.isChoice -> when {
-                        typeDecl.alternatives[nodeInfo.alt.option.asIndex].resolvedDefinition is TupleType -> DownData2(
-                            p,
-                            NodeTrRules(trRule, typeDecl.alternatives[nodeInfo.alt.option.asIndex].toSubtypeTrRule())
-                        )
-
-                        else -> DownData2(p, NodeTrRules(trRule))
+                    nodeInfo.node.rule.isChoice -> {
+                        // the union member of the option, mapped statically (the members are distinct, not one per option)
+                        val member = trRule.unionMemberIndexByOption.getOrNull(nodeInfo.alt.option.asIndex)?.let { typeDecl.alternatives.getOrNull(it) }
+                        when {
+                            member?.resolvedDefinitionOrNull is TupleType -> DownData2(p, NodeTrRules(trRule, member.toSubtypeTrRule()))
+                            else -> DownData2(p, NodeTrRules(trRule))
+                        }
                     }
 
                     else -> DownData2(p, NodeTrRules(trRule))

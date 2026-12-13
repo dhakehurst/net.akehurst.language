@@ -90,7 +90,16 @@ interface AsmTransformationRule {
     val isResolved: Boolean
     val resolvedType: TypeInstance
 
+    /**
+     * Where [resolvedType] is a union and the grammar rule is a choice: for each option of the choice (by index),
+     * the index (in UnionType.alternatives) of the union member that the value of that option has, -1 where it is not known.
+     * Empty otherwise. Computed statically, when the rule is built from the grammar or by semantic analysis of a written transform,
+     * because the members of a union are distinct, so more than one option can have the same member.
+     */
+    val unionMemberIndexByOption: List<Int>
+
     fun resolveTypeAs(type: TypeInstance)
+    fun setUnionMemberIndexByOption(value: List<Int>)
     fun asString(indent: Indent = Indent(), imports: List<Import> = emptyList()): String
 }
 

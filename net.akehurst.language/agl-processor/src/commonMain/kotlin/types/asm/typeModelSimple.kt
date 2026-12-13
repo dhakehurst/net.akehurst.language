@@ -1430,6 +1430,11 @@ class UnionTypeSimple(
     override fun replaceAlternative(index: Int, value: TypeInstance) {
         alternatives[index] = value
     }
+
+    override fun setAlternatives(value: List<TypeInstance>) {
+        alternatives.clear()
+        alternatives.addAll(value)
+    }
     /*
     override fun type(typeArguments: List<TypeArgument>, nullable: Boolean): TypeInstance {
         return namespace.createUnnamedSupertypeTypeInstance(this, typeArguments, nullable)

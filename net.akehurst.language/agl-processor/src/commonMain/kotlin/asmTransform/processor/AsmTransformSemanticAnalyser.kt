@@ -40,6 +40,7 @@ import net.akehurst.language.asmTransform.api.ModifyObjectRule
 import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
 import net.akehurst.language.asmTransform.asm.AsmTransformationRuleDefault
 import net.akehurst.language.asmTransform.asm.asmTransformationRule
+import net.akehurst.language.asmTransform.asm.unionMemberIndexByOption
 import net.akehurst.language.base.api.OptionHolder
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
@@ -169,6 +170,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             for (trns in asm.namespace) {
                 for (trs in trns.definition) {
                     replaceUnionAlternativesWithTransformTypes(trs)
+                    setUnionMemberIndexByOption(trs)
                 }
             }
             for (trns in asm.namespace) {
@@ -969,33 +971,105 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     }
 
     /**
-     * The default type of a choice rule can be a union, with at each position the default type of that alternative.
+     * The default type of a choice rule can be a union of the (distinct) default types of its alternatives.
      * When the transform gives the rule of an alternative another type (e.g. 'literal: LiteralExpression() { ... }',
      * created by '#create-missing-types' or provided in a types definition), that type replaces the default type
-     * at the same position in the union (NC7), so that e.g. 'child[0] as Expression' gives the object.
+     * of that alternative in the union (NC7), so that e.g. 'child[0] as Expression' gives the object.
+     * The union members are then the distinct types of the alternatives, and the copied rule is replaced by a rule
+     * typed by this union with its own map from option to member.
      * Only for a union copied from the default transform (by '#override-default-transform'), and only for
      * alternatives whose transform rule is written by the user.
      */
     private fun replaceUnionAlternativesWithTransformTypes(trs: AsmTransformRuleSet) {
         if (trs.options.overrideDefault.not()) return
         val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
-        for (trr in trs.rules.values) {
-            if (_copiedDefaultRules.none { it === trr } || trr.isResolved.not()) continue
+        for (trr in trs.rules.values.toList()) {
+            if (_copiedDefaultRules.none { it === trr } || trr.isResolved.not() || trr !is AsmTransformationRuleDefault) continue
             val defaultType = trr.resolvedType.resolvedDefinitionOrNull as? UnionType ?: continue
             // the clone in the types of this transform, not the union of the default transform
             val union = _typesDomain.findByQualifiedNameOrNull(defaultType.qualifiedName) as? UnionType ?: continue
             val choice = grammar.findAllResolvedGrammarRule(trr.grammarRuleName)?.rhs as? Choice ?: continue
-            if (choice.alternative.size != union.alternatives.size) continue
-            choice.alternative.forEachIndexed { i, item ->
-                val altRuleName = (item as? NonTerminal)?.ruleReference ?: return@forEachIndexed
-                val altRule = trs.findAllTrRuleForGrammarRuleNamedOrNull(altRuleName) ?: return@forEachIndexed
-                if (_copiedDefaultRules.any { it === altRule } || altRule.isResolved.not()) return@forEachIndexed
-                val t = altRule.resolvedType
-                val tDecl = t.resolvedDefinitionOrNull ?: return@forEachIndexed
-                if (tDecl == StdLibDefault.NothingType.resolvedDefinition) return@forEachIndexed
-                if (union.alternatives[i].resolvedDefinitionOrNull != tDecl) union.replaceAlternative(i, t)
+            val defaultMap = trr.unionMemberIndexByOption
+            if (choice.alternative.size != defaultMap.size) continue
+            // the member of each option: the type of the rule written for the option, else the default member
+            val memberOfOption = choice.alternative.mapIndexed { i, item ->
+                val default = union.alternatives.getOrNull(defaultMap[i])
+                val altRuleName = (item as? NonTerminal)?.ruleReference
+                val altRule = altRuleName?.let { trs.findAllTrRuleForGrammarRuleNamedOrNull(it) }
+                val written = when {
+                    null == altRule || _copiedDefaultRules.any { it === altRule } || altRule.isResolved.not() -> null
+                    null == altRule.resolvedType.resolvedDefinitionOrNull -> null
+                    altRule.resolvedType.resolvedDefinitionOrNull == StdLibDefault.NothingType.resolvedDefinition -> null
+                    else -> altRule.resolvedType
+                }
+                written ?: default
+            }
+            if (memberOfOption.any { null == it }) continue
+            val members = memberOfOption.map { it!! }.distinct()
+            if (members == union.alternatives) continue
+            union.setAlternatives(members)
+            // a rule of its own (the default rule is shared with the default transform), typed by the union of this transform
+            val newRule = AsmTransformationRuleDefault(trr.expression)
+            newRule.grammarRuleName = trr.grammarRuleName
+            trr.modifyClauses.forEach { newRule.addModifyClause(it) }
+            newRule.resolveTypeAs(union.type(emptyList(), trr.resolvedType.isNullable))
+            newRule.setUnionMemberIndexByOption(unionMemberIndexByOption(union, memberOfOption))
+            _copiedDefaultRules.removeAll { it === trr }
+            _copiedDefaultRules.add(newRule)
+            trs.setRule(newRule)
+        }
+    }
+
+    /**
+     * For each written rule whose type is a union and whose grammar rule is a choice, map each option of the choice
+     * to the union member that the value of the option has (rules made from the grammar have the map already).
+     * Where the rule's value is the value of the option ('child[0] as U'), an option whose type is known but is not a member is an ERROR.
+     */
+    private fun setUnionMemberIndexByOption(trs: AsmTransformRuleSet) {
+        val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
+        val types = ParseNodeTypes(grammar, trs)
+        val defaultRs = transformFromGrammar.value.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
+        for (trr in trs.rules.values) {
+            if (trr.isResolved.not() || _copiedDefaultRules.any { it === trr } || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError) continue
+            // a default rule used for a rule that only names its type has the map already
+            if (trr.unionMemberIndexByOption.isNotEmpty()) continue
+            val union = trr.resolvedType.resolvedDefinitionOrNull as? UnionType ?: continue
+            val choice = grammar.findAllResolvedGrammarRule(trr.grammarRuleName)?.rhs as? Choice ?: continue
+            val defaultRule = defaultRs?.findAllTrRuleForGrammarRuleNamedOrNull(trr.grammarRuleName)?.takeIf { it.isResolved }
+            val defaultUnion = defaultRule?.resolvedType?.resolvedDefinitionOrNull as? UnionType
+            val optionType = choice.alternative.mapIndexed { i, alt ->
+                val t = when (alt) {
+                    is net.akehurst.language.grammar.api.Terminal, is NonTerminal -> types.valueType(alt)
+                    else -> null
+                }
+                // e.g. a concatenation: the tuple type of the option in the default transform
+                t ?: defaultUnion?.let { du -> defaultRule.unionMemberIndexByOption.getOrNull(i)?.let { du.alternatives.getOrNull(it) } }
+            }
+            val map = unionMemberIndexByOption(union, optionType)
+            trr.setUnionMemberIndexByOption(map)
+            if (isChild0Cast(trr.expression)) {
+                map.forEachIndexed { i, m ->
+                    val ot = optionType[i]
+                    if (-1 == m && null != ot) {
+                        _issues.error(
+                            locationOfRuleName(trr),
+                            "Option ${i} of rule '${trr.grammarRuleName.value}' has type '${displayName(ot)}', which is not a member of union '${union.qualifiedName.value}'"
+                        )
+                    }
+                }
             }
         }
+    }
+
+    /** 'child[0] as T' (or 'as?') */
+    private fun isChild0Cast(expr: Expression): Boolean {
+        if (expr !is CastExpression) return false
+        val nav = expr.expression as? NavigationExpression ?: return false
+        val start = nav.start as? RootExpression ?: return false
+        if (start.name != AsmTransformInterpreter.CHILD.value || nav.parts.size != 1) return false
+        val idx = nav.parts[0] as? IndexOperation ?: return false
+        val lit = idx.indices.singleOrNull() as? LiteralExpression ?: return false
+        return lit.value == 0L || lit.value == 0
     }
 
     private fun overrideDefaultNamespace(ns: AsmTransformNamespace) {

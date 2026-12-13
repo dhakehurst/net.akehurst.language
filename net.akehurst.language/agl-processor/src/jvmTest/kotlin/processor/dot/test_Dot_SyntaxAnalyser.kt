@@ -17,14 +17,15 @@ package net.akehurst.language.processor.dot
 
 
 import net.akehurst.language.agl.Agl
-import net.akehurst.language.agl.simple.Grammar2TransformRuleSet
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.simple.contextAsmSimple
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.LanguageProcessor
 import net.akehurst.language.asm.api.Asm
 import net.akehurst.language.asm.builder.asmSimple
-import net.akehurst.language.grammarTypemodel.builder.grammarTypeModel
+import net.akehurst.language.grammarTypemodel.builder.grammarTypeNamespace
+import net.akehurst.language.types.builder.typesDomain
+import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.types.test.TypesDomainTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,134 +42,193 @@ class test_Dot_SyntaxAnalyser {
     @Test
     fun dotTypeModel() {
         val actual = processor.typesDomain
-        val expected = grammarTypeModel("net.akehurst.language.example.dot", "Dot") {
-            // graph = STRICT? type ID? '{' stmt_list '}' ;
-            dataFor("graph", "Graph") {
-                propertyPrimitiveType("STRICT", "String", true)
-                propertyPrimitiveType("type", "String", false)
-                propertyPrimitiveType("ID", "String", true)
-                propertyListTypeOf("stmt_list", "stmt1", false)
-            }
-            // stmt_list = stmt1 * ;
-            listTypeOf("stmt_list", "Stmt1")
-            // stmt1 = stmt  ';'? ;
-            dataFor("stmt1", "Stmt1") {
-                propertyDataTypeOf("stmt", "Stmt", false)
-            }
-            // 	stmt
-            //	    = node_stmt
-            //      | edge_stmt
-            //      | attr_stmt
-            //      | ID '=' ID
-            //      | subgraph
-            //      ;
-            dataFor("stmt", "Stmt") {
-                subtypes("Node_stmt", "Edge_stmt", "Attr_stmt", "Subgraph")
-            }
-            // node_stmt = node_id attr_lists? ;
-            dataFor("node_stmt", "Node_stmt") {
-                propertyDataTypeOf("node_id", "Node_id", false)
-                propertyDataTypeOf("attr_lists", "Attr_lists", true)
-            }
-            // node_id = ID port? ;
-            dataFor("node_id", "Node_id") {
-                propertyDataTypeOf("id", "Id", false)
-                propertyDataTypeOf("port", "Port", true)
-            }
-            dataFor("", "expressionStatement") {
-                // expressionStatement = expression ;
-                propertyDataTypeOf("expression", "expression", false)
-            }
-            dataFor("", "expression") {
-                // expression
-                //   = rootVariable
-                //   | literalExpression
-                //   | matrix
-                //   | functionCallOrIndex
-                //   | prefixExpression
-                //   | infixExpression
-                //   | groupExpression
-                //   ;
-                subtypes("rootVariable", "literalExpression", "matrix", "functionCallOrIndex", "prefixExpression", "infixExpression", "groupExpression")
-            }
-            dataFor("", "groupExpression") {
-                // groupExpression = '(' expression ')' ;
-                propertyDataTypeOf("expression", "expression", false)
-            }
-            dataFor("", "functionCallOrIndex") {
-                // functionCall = NAME '(' argumentList ')' ;
-                propertyPrimitiveType("NAME", "String", false)
-                propertyListSeparatedTypeOf("argumentList", "argument", "String", false)
-            }
-            dataFor("argumentList", "argumentList") {
-                // argumentList = [ argument / ',' ]* ;
-                propertyListSeparatedTypeOf("argument", "argument", "String", false)
-            }
-            dataFor("argument", "argument") {
-                // argument = expression | colonOperator ;
-                subtypes("expression", "colonOperator")
-            }
-            dataFor("", "prefixExpression") {
-                // prefixExpression = prefixOperator expression ;
-                propertyPrimitiveType("prefixOperator", "String", false)
-                propertyDataTypeOf("expression", "expression", false)
-            }
-            stringTypeFor("prefixOperator")
-            //elementType("prefixOperator") {
-            // prefixOperator = '.\'' | '.^' | '\'' | '^' | '+' | '-' | '~' ;
-            //    propertyUnnamedPrimitiveType(StringType, false, 0)
-            //}
-            dataFor("", "infixExpression") {
-                // infixExpression =  [ expression / infixOperator ]2+ ;
-                propertyListSeparatedTypeOf("expression", "expression", "String", false)
-            }
-            stringTypeFor("infixOperator")
-            //elementType("infixOperator") {
-            // infixOperator
-            //        = '.*' | '*' | './' | '/' | '.\\' | '\\' | '+' | '-'    // arithmetic
-            //        | '==' | '~=' | '>' | '>=' | '<' | '<='                 // relational
-            //        | '&' | '|' | '&&' | '||' | '~'                         // logical
-            //        | ':'                                                   // vector creation
-            //        ;
-            //    propertyUnnamedPrimitiveType(StringType, false, 0)
-            //}
-            dataFor("", "colonOperator") {
-                propertyPrimitiveType("COLON", "String", false)
-            }
-            dataFor("", "matrix") {
-                // matrix = '['  [row / ';']*  ']' ; //strictly speaking ',' and ';' are operators in mscript for array concatination!
-                propertyListSeparatedTypeOf("row", "row", "String", false)
-            }
-            dataFor("", "row") {
-                // row = expression (','? expression)* ;
-                propertyDataTypeOf("expression", "expression", false)
-                propertyListOfTupleType("\$group", false) {
-                    typeRef(Grammar2TransformRuleSet.UNNAMED_PRIMITIVE_PROPERTY_NAME.value, "String", true)
-                    typeRef("expression", "expression", false)
+        val expected = typesDomain("FromGrammarParsedGrammarUnit", true) {
+            // the non-leaf rules WS, CHARDATA, NAME, DOUBLE_QUOTE_STRING, SINGLE_QUOTE_STRING (no 'leaf') give data types without properties
+            grammarTypeNamespace("net.akehurst.language.example.dot.Xml") {
+                // attribute = NAME WS? '=' WS? string WS? ;
+                dataFor("attribute", "Attribute") {
+                    propertyDataTypeOf("name", "NAME", false)
+                    propertyDataTypeOf("ws", "WS", true)
+                    propertyDataTypeOf("ws2", "WS", true)
+                    propertyDataTypeOf("string", "String", false)
+                    propertyDataTypeOf("ws3", "WS", true)
+                }
+                // CHARDATA = "[^<]+" ;
+                dataFor("CHARDATA", "CHARDATA")
+                // content = (CHARDATA | element)* ;
+                dataFor("content", "Content") {
+                    propertyListTypeOf("\$choiceList", "Content\$1", false)
+                }
+                // DOUBLE_QUOTE_STRING = "\"(\.|[^\"\\])*\"" ;
+                dataFor("DOUBLE_QUOTE_STRING", "DOUBLE_QUOTE_STRING") {
+                    supertypes("String")
+                }
+                // element = elementEmpty | elementContent ;
+                dataFor("element", "Element") {
+                    subtypes("ElementContent", "ElementEmpty")
+                }
+                // elementContent = startTag content endTag ;
+                dataFor("elementContent", "ElementContent") {
+                    supertypes("Element")
+                    propertyDataTypeOf("startTag", "StartTag", false)
+                    propertyListTypeOf("content", "Content\$1", false)
+                    propertyDataTypeOf("endTag", "EndTag", false)
+                }
+                // elementEmpty = '<' WS? NAME WS? attribute* '/>' ;
+                dataFor("elementEmpty", "ElementEmpty") {
+                    supertypes("Element")
+                    propertyDataTypeOf("ws", "WS", true)
+                    propertyDataTypeOf("name", "NAME", false)
+                    propertyDataTypeOf("ws2", "WS", true)
+                    propertyListTypeOf("attribute", "Attribute", false)
+                }
+                // endTag = '</' WS? NAME WS? '>' ;
+                dataFor("endTag", "EndTag") {
+                    propertyDataTypeOf("ws", "WS", true)
+                    propertyDataTypeOf("name", "NAME", false)
+                    propertyDataTypeOf("ws2", "WS", true)
+                }
+                // file = element? ;
+                dataFor("file", "File") {
+                    propertyDataTypeOf("element", "Element", true)
+                }
+                // NAME = "[a-zA-Z][a-zA-Z0-9]*" ;
+                dataFor("NAME", "NAME")
+                // SINGLE_QUOTE_STRING = "'[^']*'" ;
+                dataFor("SINGLE_QUOTE_STRING", "SINGLE_QUOTE_STRING") {
+                    supertypes("String")
+                }
+                // startTag = '<' WS? NAME WS? attribute* '>' ;
+                dataFor("startTag", "StartTag") {
+                    propertyDataTypeOf("ws", "WS", true)
+                    propertyDataTypeOf("name", "NAME", false)
+                    propertyDataTypeOf("ws2", "WS", true)
+                    propertyListTypeOf("attribute", "Attribute", false)
+                }
+                // string = DOUBLE_QUOTE_STRING | SINGLE_QUOTE_STRING ;
+                dataFor("string", "String") {
+                    subtypes("DOUBLE_QUOTE_STRING", "SINGLE_QUOTE_STRING")
+                }
+                // WS = "\s+" ;
+                dataFor("WS", "WS")
+                // (CHARDATA | element)
+                unionFor("", "Content\$1") {
+                    typeRef("CHARDATA")
+                    typeRef("Element")
                 }
             }
-            dataFor("", "literalExpression") {
-                propertyPrimitiveType("literalValue", "String", false)
+            grammarTypeNamespace("net.akehurst.language.example.dot.Dot", listOf("std", "net.akehurst.language.example.dot.Xml")) {
+                // a_list_sep = (';' | ',')? ;
+                dataFor("a_list_sep", "A_list_sep")
+                // assign = ID '=' ID ;
+                dataFor("assign", "Assign") {
+                    supertypes("Stmt")
+                    propertyUnionTypeOf("id", "ID", false)
+                    propertyUnionTypeOf("id2", "ID", false)
+                }
+                // attr = ID '=' ID ;
+                dataFor("attr", "Attr") {
+                    propertyUnionTypeOf("id", "ID", false)
+                    propertyUnionTypeOf("id2", "ID", false)
+                }
+                // attr_list = '[' attr_list_content ']' ;
+                dataFor("attr_list", "Attr_list") {
+                    propertyListSeparatedTypeOf("attr_list_content", "Attr", "A_list_sep", false)
+                }
+                // attr_list_content = [ attr / a_list_sep ]* ;
+                dataFor("attr_list_content", "Attr_list_content") {
+                    propertyListSeparatedTypeOf("attr", "Attr", "A_list_sep", false)
+                }
+                // attr_lists = attr_list+ ;
+                dataFor("attr_lists", "Attr_lists") {
+                    propertyListTypeOf("attr_list", "Attr_list", false)
+                }
+                // attr_stmt = attr_type attr_lists ;
+                dataFor("attr_stmt", "Attr_stmt") {
+                    supertypes("Stmt")
+                    propertyPrimitiveType("attr_type", "std.String", false)
+                    propertyListTypeOf("attr_lists", "Attr_list", false)
+                }
+                // edge_end = node_id | subgraph ;
+                dataFor("edge_end", "Edge_end") {
+                    subtypes("Node_id", "Subgraph")
+                }
+                // edge_list = [edge_end / EDGEOP ]2+ ;
+                dataFor("edge_list", "Edge_list") {
+                    propertyListSeparatedType("edge_end", false) { ref("Edge_end"); ref("std.String") }
+                }
+                // edge_stmt =	edge_list attr_lists? ;
+                dataFor("edge_stmt", "Edge_stmt") {
+                    supertypes("Stmt")
+                    propertyListSeparatedType("edge_list", false) { ref("Edge_end"); ref("std.String") }
+                    propertyDataTypeOf("attr_lists", "Attr_lists", true)
+                }
+                // graph = STRICT? type ID? '{' stmt_list '}' ;
+                dataFor("graph", "Graph") {
+                    propertyPrimitiveType("strict", "std.String", true)
+                    propertyPrimitiveType("type", "std.String", false)
+                    propertyUnionTypeOf("id", "ID", true)
+                    propertyListTypeOf("stmt_list", "Stmt1", false)
+                }
+                // HTML = '<' Xml::elementContent '>' ;
+                dataFor("HTML", "HTML") {
+                    // a type of the imported Xml namespace, referred to by name
+                    propertyOf(setOf(PropertyCharacteristic.COMPOSITE), "elementContent", "ElementContent", false)
+                }
+                // node_id = ID port? ;
+                dataFor("node_id", "Node_id") {
+                    supertypes("Edge_end")
+                    propertyUnionTypeOf("id", "ID", false)
+                    propertyUnionTypeOf("port", "Port", true)
+                }
+                // node_stmt = node_id attr_lists? ;
+                dataFor("node_stmt", "Node_stmt") {
+                    supertypes("Stmt")
+                    propertyDataTypeOf("node_id", "Node_id", false)
+                    propertyDataTypeOf("attr_lists", "Attr_lists", true)
+                }
+                // stmt = node_stmt | edge_stmt | attr_stmt | assign | subgraph ;
+                dataFor("stmt", "Stmt") {
+                    subtypes("Node_stmt", "Edge_stmt", "Attr_stmt", "Assign", "Subgraph")
+                }
+                // stmt1 = stmt  ';'? ;
+                dataFor("stmt1", "Stmt1") {
+                    propertyDataTypeOf("stmt", "Stmt", false)
+                }
+                // stmt_list = stmt1 * ;
+                dataFor("stmt_list", "Stmt_list") {
+                    propertyListTypeOf("stmt1", "Stmt1", false)
+                }
+                // subgraph = subgraph_id? '{' stmt_list '}' ;
+                dataFor("subgraph", "Subgraph") {
+                    supertypes("Edge_end", "Stmt")
+                    propertyDataTypeOf("subgraph_id", "Subgraph_id", true)
+                    propertyListTypeOf("stmt_list", "Stmt1", false)
+                }
+                // subgraph_id = SUBGRAPH ID? ;
+                dataFor("subgraph_id", "Subgraph_id") {
+                    propertyPrimitiveType("subgraph", "std.String", false)
+                    propertyUnionTypeOf("id", "ID", true)
+                }
+                // ID = ALPHABETIC_ID | NUMERAL | DOUBLE_QUOTE_STRING | HTML ;
+                // the three leaves are all String, the members of the union are distinct
+                unionFor("ID", "ID") {
+                    typeRef("std.String") // std, not Xml.String
+                    typeRef("HTML")
+                }
+                // port = ':' ID (':' compass_pt)? | ':' compass_pt ;
+                unionFor("port", "Port") {
+                    tupleType {
+                        typeRef("id", "ID", false)
+                        tupleType("\$group", true) {
+                            typeRef("compass_pt", "std.String", false)
+                        }
+                    }
+                    tupleType {
+                        typeRef("compass_pt", "std.String", false)
+                    }
+                }
             }
-            stringTypeFor("literalValue")
-            //elementType("literalValue") {
-            //    literal
-            //      = BOOLEAN
-            //      | number
-            //      | SINGLE_QUOTE_STRING
-            //      | DOUBLE_QUOTE_STRING
-            //      ;
-            //    propertyUnnamedPrimitiveType(PrimitiveType.ANY, false, 0)
-            //}
-            dataFor("", "rootVariable") {
-                // rootVariable = NAME ;
-                propertyPrimitiveType("NAME", "String", false)
-            }
-            stringTypeFor("number")
-            //elementType("number") {
-            // number = INTEGER | REAL ;
-            //    propertyUnnamedPrimitiveType(StringType, false, 0)
-            //}
         }
         assertEquals(expected.asString(), actual.asString())
         TypesDomainTest.tmAssertEquals(expected, actual)
