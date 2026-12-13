@@ -1,32 +1,199 @@
 namespace net.akehurst.language.repository
   asm-transform Base {
     #override-default-transform
-    option: Option() {
-      name := child[1]
-      value := with(child[2]) with(child[0]) child[1]
-    }
+    import-types net.akehurst.language.base.api
+    import: Import(value := child[1].value) { }
+    possiblyQualifiedName: (when {
+      children.size > 1 -> QualifiedName(value := children.join) { }
+      else -> SimpleName(value := child[0]) { }
+    }) as PossiblyQualifiedName
+    option: Pair(child[1], with(child[2]) when { child[0] == $nothing -> true else -> with(child[0]) child[1] }) as Pair<String, Any>
+    optionValue: child[0] as Any
   }
   asm-transform Types : Base {
     #override-default-transform
-    association: Association() {
-      end1 := child[2]
-      end2 := child[3]
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.types.api
+    import-types net.akehurst.language.types.asm
+    unit: TypesDomain() {
+      name := SimpleName(value := 'ParsedTypesUnit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[1]) children as List<TypesNamespace>
     }
-    associationEnd: AssociationEnd() {
-      isOwned := child[1] != $nothing
-      characteristics := child[2]
-      name := child[3]
-      typeReference := child[5]
+    namespace: TypesNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).asMap }
+      import := with(child[3]) children as List<Import>
+      definition := with(child[4]) children as List<TypeDefinition>
+      association := with(child[5]) children as List<TypesAssociation>
     }
-    characteristics: Characteristics() {
-      cmpRef := with(child[0]) with(child[0]) $self
-      valVar := with(child[1]) with(child[0]) $self
-      strDrv := with(child[2]) with(child[0]) $self
-      isIdentity := child[3] != $nothing
+    modify ($result.definition) { d: TypeDefinition -> namespace := $result }
+    modify ($result.association) { a: TypesAssociation -> namespace := $result }
+    modify (($result.definition.flatMap({ d -> d.supertypes + d.property.map({ p -> p.typeInstance }) + d.method.flatMap({ m -> List(m.returnType) + m.parameters.map({ q -> q.typeInstance }) }) })
+        + $result.definition.filter({ d -> d is UnionType }).flatMap({ d -> (d as UnionType).alternatives })
+        + $result.definition.filter({ d -> d is DataType }).flatMap({ d -> (d as DataType).constructors.flatMap({ c -> c.parameters.map({ q -> q.typeInstance }) }) })
+        + $result.definition.filter({ d -> d is ValueType }).flatMap({ d -> (d as ValueType).constructors.flatMap({ c -> c.parameters.map({ q -> q.typeInstance }) }) })
+      ).transitiveClosure({ t -> (t as TypeInstance).typeArguments.map({ a -> a.type }) })) { t: TypeInstance -> namespace := $result }
+    // the grammar overrides possiblyQualifiedName (items are 'name'), so the inherited rule does not apply
+    possiblyQualifiedName: (when {
+      children.size > 1 -> QualifiedName(value := children.join) { }
+      else -> SimpleName(value := child[0]) { }
+    }) as PossiblyQualifiedName
+    definition: child[0] as TypeDefinition
+    singletonDefinition: SingletonType() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      supertypes := List() as List<TypeInstance>
+      typeParameters := List() as List<TypeParameter>
+      property := List() as List<PropertyDeclaration>
+      method := List() as List<MethodDefinition>
     }
-    typeReference: TypeReference() {
-      possiblyQualifiedName := child[0].name
-      typeArgumentList := with(child[1]) with(child[0]) $self
-      isNullable := child[2] != $nothing
+    primitiveDefinition: PrimitiveType() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      supertypes := List() as List<TypeInstance>
+      typeParameters := List() as List<TypeParameter>
+      property := List() as List<PropertyDeclaration>
+      method := List() as List<MethodDefinition>
     }
+    enumDefinition: EnumType() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      supertypes := List() as List<TypeInstance>
+      typeParameters := List() as List<TypeParameter>
+      property := List() as List<PropertyDeclaration>
+      method := List() as List<MethodDefinition>
+      literals := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<String>
+    }
+    enumLiterals: ((with(child[1]) children as ListSeparated<Any, String, String>).items) as List<String>
+    valueDefinition: ({
+      cp := child[4] as ParameterDeclaration
+      ValueType() {
+        name := SimpleName(value := child[1]) { }
+        options := OptionHolder() { ownOptions := Map() }
+        supertypes := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
+        typeParameters := List() as List<TypeParameter>
+        constructors := List(ConstructorDefinition() { parameters := List(cp) as List<ParameterDeclaration> }) as List<ConstructorDefinition>
+        property := (when { cp.property == $nothing -> List() else -> List(cp.property) }) as List<PropertyDeclaration>
+        method := List() as List<MethodDefinition>
+      }
+    }) as ValueType
+    modify ($result.property) { p: PropertyDeclaration -> owner := $result }
+    modify ($result.method) { m: MethodDefinition -> owner := $result }
+    modify ($result.constructors) { c: ConstructorDefinition -> owner := $result }
+    collectionDefinition: ({
+      body := (with(child[4]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
+      CollectionType() {
+        name := SimpleName(value := child[1]) { }
+        options := OptionHolder() { ownOptions := Map() }
+        typeParameters := child[2] as List<TypeParameter>
+        supertypes := (with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
+        property := body.first
+        method := body.second
+      }
+    }) as CollectionType
+    modify ($result.property) { p: PropertyDeclaration -> owner := $result }
+    modify ($result.method) { m: MethodDefinition -> owner := $result }
+    unionDefinition: UnionType() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      supertypes := List() as List<TypeInstance>
+      typeParameters := List() as List<TypeParameter>
+      property := List() as List<PropertyDeclaration>
+      method := List() as List<MethodDefinition>
+      alternatives := child[3] as List<TypeInstance>
+    }
+    alternatives: ((children as ListSeparated<Any, TypeInstance, String>).items) as List<TypeInstance>
+    interfaceDefinition: ({
+      body := (with(child[4]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
+      InterfaceType() {
+        name := SimpleName(value := child[1]) { }
+        options := OptionHolder() { ownOptions := Map() }
+        typeParameters := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
+        supertypes := (with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
+        property := body.first
+        method := body.second
+      }
+    }) as InterfaceType
+    modify ($result.property) { p: PropertyDeclaration -> owner := $result }
+    modify ($result.method) { m: MethodDefinition -> owner := $result }
+    interfaceBody: Pair(with(child[1]) children as List<PropertyDeclaration>, with(child[2]) children as List<MethodDefinition>) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
+    dataDefinition: ({
+      cs := with(child[5]) children as List<ConstructorDefinition>
+      DataType() {
+        name := SimpleName(value := child[1]) { }
+        options := OptionHolder() { ownOptions := Map() }
+        typeParameters := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
+        supertypes := (with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
+        constructors := cs
+        property := (cs.flatMap({ c -> c.parameters.filter({ q -> q.property != $nothing }).map({ q -> q.property }) }) as List<PropertyDeclaration>) + (with(child[6]) children as List<PropertyDeclaration>)
+        method := with(child[7]) children as List<MethodDefinition>
+      }
+    }) as DataType
+    modify ($result.property) { p: PropertyDeclaration -> owner := $result }
+    modify ($result.method) { m: MethodDefinition -> owner := $result }
+    modify ($result.constructors) { c: ConstructorDefinition -> owner := $result }
+    typeParameterList: ((with(child[1]) children as ListSeparated<Any, String, String>).items as List<String>).map({ n -> TypeParameter() { name := SimpleName(value := n) { } } }) as List<TypeParameter>
+    supertypes: ((with(child[1]) children as ListSeparated<Any, TypeInstance, String>).items) as List<TypeInstance>
+    constructor: ConstructorDefinition() { parameters := ((with(child[2]) children as ListSeparated<Any, ParameterDeclaration, String>).items) as List<ParameterDeclaration> }
+    constructorParameter: ({
+      ch := child[0] as Set<PropertyCharacteristic>
+      ti := child[3] as TypeInstance
+      ParameterDeclaration() {
+        name := TmParameterName(value := child[1]) { }
+        typeInstance := ti
+        defaultValue := $nothing
+        property := (when {
+          ch.isEmpty -> $nothing
+          else -> PropertyDeclaration() { name := PropertyName(value := child[1]) { }  typeInstance := ti  characteristics := ch + Set('CONSTRUCTOR'.toEnum<PropertyCharacteristic>()) }
+        }) as PropertyDeclaration?
+      }
+    }) as ParameterDeclaration
+    property: PropertyDeclaration() {
+      name := PropertyName(value := child[1]) { }
+      typeInstance := child[3] as TypeInstance
+      characteristics := child[0] as Set<PropertyCharacteristic>
+    }
+    method: MethodDefinition() {
+      name := MethodName(value := child[1]) { }
+      parameters := ((with(child[3]) children as ListSeparated<Any, ParameterDeclaration, String>).items) as List<ParameterDeclaration>
+      returnType := child[6] as TypeInstance
+    }
+    methodParameter: ParameterDeclaration() {
+      name := TmParameterName(value := child[0]) { }
+      typeInstance := child[2] as TypeInstance
+      defaultValue := $nothing
+    }
+    characteristics: (List(with(child[0]) child[0], with(child[1]) child[0], with(child[2]) child[0]).filter({ c -> c != $nothing })
+      + (when { (with(child[3]) child[0]) == $nothing -> List() else -> List('IDENTITY'.toEnum<PropertyCharacteristic>()) })).toSet() as Set<PropertyCharacteristic>
+    cmp_ref: (when { child[0] == 'cmp' -> 'COMPOSITE' else -> 'REFERENCE' }).toEnum<PropertyCharacteristic>() as PropertyCharacteristic
+    val_var: (when { child[0] == 'val' -> 'READ_ONLY' else -> 'READ_WRITE' }).toEnum<PropertyCharacteristic>() as PropertyCharacteristic
+    str_drv: (when { child[0] == 'str' -> 'STORED' else -> 'DERIVED' }).toEnum<PropertyCharacteristic>() as PropertyCharacteristic
+    typeReference: TypeInstanceSimple() {
+      qualifiedOrImportedTypeName := child[0] as PossiblyQualifiedName
+      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeArgument>
+      isNullable := (with(child[2]) child[0]) != $nothing
+    }
+    typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeArgument, String>).items) as List<TypeArgument>
+    typeArgument: ({
+      n := (with(child[0]) child[0]) as String?
+      when {
+        n == $nothing -> TypeArgument() { type := child[1] as TypeInstance }
+        else -> TypeArgumentNamed() { name := PropertyName(value := n) { }  type := child[1] as TypeInstance }
+      }
+    }) as TypeArgument
+    typeArgumentName: child[0] as String
+    name: child[0] as String
+    association: TypesAssociation() { end := List(child[2], child[3]) as List<AssociationEnd> }
+    associationEnd: ({
+      ti := child[5] as TypeInstance
+      AssociationEnd() {
+        endName := PropertyName(value := child[3]) { }
+        isNullable := (when { ti.typeArguments.size == 1 -> ti.typeArguments.first.type.isNullable else -> ti.isNullable }) as Boolean
+        collectionTypeName := (when { ti.typeArguments.size == 1 -> (ti as TypeInstanceSimple).qualifiedOrImportedTypeName else -> $nothing }) as PossiblyQualifiedName?
+        characteristics := child[2] as Set<PropertyCharacteristic>
+        navigable := true
+        ownedByAssociation := (with(child[1]) child[0]) != $nothing
+      }
+    }) as AssociationEnd
   }
