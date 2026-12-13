@@ -1,15 +1,39 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.Style
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.regex.api
+  import net.akehurst.language.style.api
   format Style {
-    net.akehurst.language.repository.Style.Unit -> "$namespace$EOL$[styleSet sep $EOL]"
-    Namespace -> "namespace $[possiblyQualifiedName sep '.']"
-    PossiblyQualifiedName -> "$[identifier sep '.']"
-    StyleSet -> "  styles $identifier$extends {$EOL$[typeImport sep $EOL]$[rule sep $EOL]$EOL  }"
-    Extends -> " : $[possiblyQualifiedName sep ', ']"
-    TypeImport -> "    import-types $[possiblyQualifiedName sep '.']"
-    MetaRule -> "    \$\$ $pattern {$EOL$[style sep $EOL]$EOL    }"
-    TagRule -> "    $selectorExpression {$EOL$[style sep $EOL]$EOL    }"
-    SelectorAndComposition -> "$[selectorSingle sep ', ']"
-    SemanticSelector -> "$semanticKind $[possiblyQualifiedName sep '.']"
-    Style -> "      $style_id: $styleValue;"
+    AglStyleDomain -> "$[namespace sep $EOL]"
+    StyleNamespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via StyleOption]$[import sep '']$[styleSet.sortedBy({ s -> s.name.value }) sep $EOL]
+    "
+    Import -> "import $value$EOL"
+    StyleSet -> "
+      styles ${name.value}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends sep ', '] {
+        $[importTypes.sortedBy({ i -> i.value }) sep '' via StyleImportTypes]$[rules sep $EOL]
+      }
+    "
+    StyleSetReference -> "${nameOrQName.value}"
+    AglStyleMetaRule -> "
+      \$\$ \"${pattern.value}\" {
+        $[declaration sep $EOL via StyleDeclaration]
+      }
+    "
+    AglStyleTagRule -> "
+      $[selector sep ', '] {
+        $[declaration sep $EOL via StyleDeclaration]
+      }
+    "
+    AglStyleSelector -> "$value"
+  }
+  format StyleDeclaration {
+    Pair -> "${second.name}: ${second.value.asWritten};"
+  }
+  format StyleOption {
+    Pair -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format StyleImportTypes {
+    Import -> "import-types $value$EOL"
   }

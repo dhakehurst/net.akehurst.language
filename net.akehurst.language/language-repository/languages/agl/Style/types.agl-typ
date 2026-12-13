@@ -1,70 +1,88 @@
-// the types of the ASM that the asm-transform of this directory builds
-namespace net.akehurst.language.repository.Base
+// The types of the ASM that the asm-transform of this directory builds: the Kotlin API types of the Style language,
+// and the classes that implement them.
+// A Kotlin interface is a data type here, a Kotlin data class holding one String is a value type.
+namespace net.akehurst.language.base.api
   import std
-  data Definition {
-    cmp val identifier: String
+  value SimpleName(val value: String)
+  value QualifiedName(val value: String)
+  value Import(val value: String)
+  union PossiblyQualifiedName { QualifiedName | SimpleName }
+  data Formatable { }
+  data OptionHolder {
+    ref var parent: OptionHolder?
+    cmp var ownOptions: Map<String, Any>
   }
-  data Import {
-    cmp val possiblyQualifiedName: List<String>
+  data Domain : Formatable {
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
+  data Namespace : Formatable {
+    cmp var qualifiedName: QualifiedName
+    cmp var options: OptionHolder
+    cmp var import: List<Import>
   }
-  data Option {
-    constructor()
-    cmp var name: String
-    cmp var value: String?
+  data Definition : Formatable {
+    ref var namespace: Namespace
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data PossiblyQualifiedName {
-    cmp val identifier: List<String>
-  }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
-  }
-namespace net.akehurst.language.repository.Style
+namespace net.akehurst.language.base.asm
   import std
-  import net.akehurst.language.repository.Base
-  data Extends {
-    ref val possiblyQualifiedName: List<PossiblyQualifiedName>
+  import net.akehurst.language.base.api
+  data OptionHolderDefault : OptionHolder { }
+namespace net.akehurst.language.regex.api
+  import std
+  value EscapedPattern(val value: String)
+namespace net.akehurst.language.style.api
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.regex.api
+  data AglStyleDomain : Domain {
+    cmp var namespace: List<StyleNamespace>
   }
-  data MetaRule : Rule {
-    cmp val pattern: String
-    cmp val style: List<Style>
+  data StyleNamespace : Namespace {
+    cmp var styleSet: List<StyleSet>
   }
-  data Rule {
-    cmp val style: List<Style>
+  data StyleSetReference {
+    ref var localNamespace: StyleNamespace
+    cmp var nameOrQName: PossiblyQualifiedName
+    ref var resolved: StyleSet?
   }
-  data SelectorAndComposition {
-    cmp val selectorSingle: List<SelectorSingle>
+  data StyleSet : Definition {
+    cmp var extends: List<StyleSetReference>
+    cmp var importTypes: List<Import>
+    cmp var rules: List<AglStyleRule>
   }
-  data SemanticSelector {
-    cmp val semanticKind: String
-    cmp val possiblyQualifiedName: List<String>
+  data AglStyleRule : Formatable {
+    cmp var declaration: Map<String, AglStyleDeclaration>
   }
-  data Style {
-    cmp val style_id: String
-    cmp val styleValue: String
+  data AglStyleMetaRule : AglStyleRule {
+    cmp var pattern: EscapedPattern
   }
-  data StyleSet {
-    cmp val identifier: String
-    cmp val extends: Extends?
-    cmp val typeImport: List<TypeImport>
-    cmp val rule: List<Rule>
+  data AglStyleTagRule : AglStyleRule {
+    cmp var selector: List<AglStyleSelector>
   }
-  data TagRule : Rule {
-    cmp val selectorExpression: SelectorExpression
-    cmp val style: List<Style>
+  enum AglStyleSelectorKind { SPECIAL, LITERAL, PATTERN, RULE_NAME, TYPE, IDENTIFY, REFERS_TO }
+  data AglStyleSelector {
+    constructor(val value: String, val kind: AglStyleSelectorKind)
+    ref var resolvedTypeName: QualifiedName?
   }
-  data TypeImport {
-    cmp val possiblyQualifiedName: List<String>
+  data AglStyleDeclaration {
+    constructor(val name: String, val value: AglStyleValue)
   }
-  data Unit {
-    cmp val namespace: Namespace
-    cmp val styleSet: List<StyleSet>
+  data AglStyleValue {
+    cmp var asWritten: String
+    cmp var unescaped: String
   }
-  union SelectorExpression { SelectorAndComposition | SelectorSingle }
-  union SelectorSingle { String | SemanticSelector }
+  data AglStyleValueToken : AglStyleValue { }
+  data AglStyleValueLiteral : AglStyleValue { }
+namespace net.akehurst.language.style.asm
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.style.api
+  data AglStyleDomainDefault : AglStyleDomain { }
+  data StyleNamespaceDefault : StyleNamespace { }
+  data StyleSetReferenceDefault : StyleSetReference { }
+  data AglStyleSetDefault : StyleSet { }
+  data AglStyleMetaRuleDefault : AglStyleMetaRule { }
+  data AglStyleTagRuleDefault : AglStyleTagRule { }

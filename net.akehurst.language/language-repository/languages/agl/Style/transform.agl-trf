@@ -1,11 +1,76 @@
 namespace net.akehurst.language.repository
   asm-transform Base {
     #override-default-transform
-    option: Option() {
-      name := child[1]
-      value := with(child[2]) with(child[0]) child[1]
-    }
+    import-types net.akehurst.language.base.api
+    option: Pair(child[1], with(child[2]) with(child[0]) child[1]) as Pair<String, Any>
+    possiblyQualifiedName: (when {
+      children.size > 1 -> QualifiedName(value := children.join) { }
+      else -> SimpleName(value := child[0]) { }
+    }) as PossiblyQualifiedName
+    import: Import(value := child[1].value) { }
   }
   asm-transform Style : Base {
-    #override-default-transform
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.regex.api
+    import-types net.akehurst.language.style.api
+    unit: AglStyleDomain() {
+      name := SimpleName(value := 'ParsedStyleUnit') { }
+      options := OptionHolder() { ownOptions := Map() }
+      namespace := List(child[0])
+    }
+    modify ($result.namespace) { ns: StyleNamespace -> styleSet := with(child[1]) children as List<StyleSet> }
+    namespace: StyleNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).map({ o -> Pair(o.first, o.second) }).asMap }
+      import := with(child[3]) children as List<Import>
+    }
+    styleSet: StyleSet() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      extends := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<StyleSetReference>
+      importTypes := with(child[4]) children as List<Import>
+      rules := with(child[5]) children as List<AglStyleRule>
+    }
+    extends: (with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items.map({ n -> StyleSetReference() { nameOrQName := n } }) as List<StyleSetReference>
+    typeImport: Import(value := child[1].value) { }
+    rule: child[0] as AglStyleRule
+    metaRule: AglStyleMetaRule() {
+      pattern := EscapedPattern(value := child[1].removeSurrounding('"')) { }
+      declaration := (with(child[3]) children as List<AglStyleDeclaration>).map({ d -> Pair(d.name, d) }).asMap as Map<String, AglStyleDeclaration>
+    }
+    tagRule: AglStyleTagRule() {
+      selector := child[0]
+      declaration := (with(child[2]) children as List<AglStyleDeclaration>).map({ d -> Pair(d.name, d) }).asMap as Map<String, AglStyleDeclaration>
+    }
+    selectorExpression: (when {
+      $alternative == 0 -> child[0]
+      else -> List(child[0])
+    }) as List<AglStyleSelector>
+    selectorAndComposition: children.items as List<AglStyleSelector>
+    selectorSingle: (when {
+      $alternative == 4 -> child[0]
+      else -> AglStyleSelector(
+        value := child[0],
+        kind := (when {
+          $alternative == 0 -> 'LITERAL'
+          $alternative == 1 -> 'PATTERN'
+          $alternative == 2 -> 'RULE_NAME'
+          else -> 'SPECIAL'
+        }).toEnum<AglStyleSelectorKind>()
+      ) { }
+    }) as AglStyleSelector
+    semanticSelector: AglStyleSelector(
+      value := child[0] + ' ' + child[1].value,
+      kind := (when {
+        child[0] == 'type' -> 'TYPE'
+        child[0] == 'identify' -> 'IDENTIFY'
+        else -> 'REFERS_TO'
+      }).toEnum<AglStyleSelectorKind>()
+    ) { }
+    semanticKind: child[0] as String
+    style: AglStyleDeclaration(name := child[0], value := child[2]) { }
+    styleValue: (when {
+      $alternative == 0 -> AglStyleValueToken() { asWritten := child[0]  unescaped := child[0] }
+      else -> AglStyleValueLiteral() { asWritten := child[0]  unescaped := child[0].removeSurrounding('\'') }
+    }) as AglStyleValue
   }
