@@ -23,7 +23,7 @@ that runs Gradle, so AGL, ANTLR and ART are measured on the same JDK. Single par
 
 - `./gradlew :measure:jvmTest` with the `MEASURE_*` environment variables listed at the top of
   `src/jvmTest/kotlin/test_Measure.kt`.
-- `./gradlew :measure:jsNodeTest` and `:measure:jsBrowserTest` with `MEASURE_JS_CORPUS` (the EXPORT output), `MEASURE_JS_R`, `MEASURE_JS_W`.
+- `./gradlew :measure:jsNodeTest`, `:measure:jsBrowserTest`, `:measure:wasmJsNodeTest` and `:measure:wasmJsBrowserTest` with `MEASURE_JS_CORPUS` (the EXPORT output), `MEASURE_JS_R`, `MEASURE_JS_W`.
 - `./gradlew :measure-baselines:antlr -Pargs="..."`, `:measure-baselines:art`, `:measure-baselines:javaToArt` (arguments in the
   usage comment of each class in `baselines/src/main/java`).
 - `./gradlew :measure-baselines:fetchJavaCorpus`, `:measure-baselines:fetchArt`, `:measure-baselines:gll20Tok`.
@@ -38,7 +38,7 @@ that runs Gradle, so AGL, ANTLR and ART are measured on the same JDK. Single par
     no-lookahead parsing (time, nodes, bytes). These need the patch.
   - `TYPING`: prefixes at MEASURE_CUTS points of each sentence; rejection time including the error report.
   - `FULLSIZE`: the fully built automaton. `BNF`: Bison input from the runtime rules. `EXPORT`: the corpus as files for the JS runner.
-- `src/jsTest/kotlin/test_MeasureJs.kt`: AGL on Node and headless Chromium (`karma.config.d/measure.js`).
+- `src/webTest/kotlin/test_MeasureJs.kt`: AGL on Node and headless Chromium, compiled to JS and to Wasm (`karma.config.d/measure.js`).
 - `instrument/agl-instrument.patch`: `MeasureHooks` in agl-parser (GSS node counting, a no-lookahead switch, a switch that turns off
   structural sharing between grammars). Applied only by the count, ablation and noshare steps and reverted afterwards;
   timing runs use the unchanged sources. The JVM test reaches the hooks by reflection, so it compiles either way.
@@ -57,7 +57,8 @@ that runs Gradle, so AGL, ANTLR and ART are measured on the same JDK. Single par
 - dot (including the graphviz sentences), vistraq, the Statechart sub-grammars.
 - `vistraq-persite`: the vistraq grammar with one renamed copy of Expressions for each place it is embedded.
 - Java 8: OpenJDK 8 GA (`jdk8u`, tag `jdk8-b132`): `langtools/test/tools/javac` and `jdk/src/share/classes/java`, 5,355 files,
-  with the three agl Java 8 grammars.
+  with the three agl Java 8 grammars (aglOptm, aglModular, aglSpec) and the grammars-v4 ANTLR Java grammars written in AGL
+  (antlrOptm, antlrSpec), so the same grammar can be compared in AGL and in ANTLR.
 
 ## Run protocol
 

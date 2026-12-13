@@ -1,6 +1,6 @@
 package net.akehurst.language.comparisons.measure
 
-// AGL on the JS target (Node and headless Chromium). The corpus comes from the JVM test's EXPORT mode; its folder is
+// AGL on the JS and Wasm targets (Node and headless Chromium). The corpus comes from the JVM test's EXPORT mode; its folder is
 // MEASURE_JS_CORPUS when Gradle runs (measureJsConfig in build.gradle.kts). Node reads it with fs, the browser with
 // synchronous requests to Karma's /absolute/ file server (karma.config.d/measure.js). Results go to the console as
 // lines starting with "MEASUREJS," (run/run-js.sh collects them):
@@ -18,16 +18,10 @@ class test_MeasureJs {
     val corpusDir = MEASURE_JS_CORPUS
     val R = MEASURE_JS_R
     val W = MEASURE_JS_W
-    val isNode: Boolean = js("typeof window === 'undefined'") as Boolean
-    val platform = if (isNode) "node" else "browser"
+    val platform = (if (isNode()) "node" else "browser") + "-" + kotlinTarget()
 
-    fun read(path: String): String = if (isNode) {
-        val fs = js("process.getBuiltinModule('fs')"); fs.readFileSync(path, "utf8") as String
-    } else {
-        val x = js("new XMLHttpRequest()"); x.open("GET", "/absolute$path", false); x.send(null)
-        if ((x.status as Int) != 200) error("cannot read $path: ${x.status}"); x.responseText as String
-    }
-    fun now(): Double = js("performance.now()") as Double
+    fun read(path: String): String = if (isNode()) readNode(path) else readBrowser("/absolute$path")
+    fun now(): Double = nowMs()
 
     fun proc(grammar: String, target: String?): LanguageProcessor<Any, Any> = try { proc0(grammar, target) } catch (e: Throwable) {
         println("MEASUREJS-ERROR " + (e.cause ?: e).stackTraceToString()); throw e
@@ -51,7 +45,7 @@ class test_MeasureJs {
     fun measure() {
         // register AGL's own languages (Base, Expressions, ...) so that grammars extending them resolve, as in the JVM harness
         Agl.registry.agl.let { listOf(it.base, it.expressions, it.grammar, it.types, it.asmTransform, it.crossReference, it.style, it.format, it.completion) }
-        println("MEASUREJS-ENV,$platform,${js("typeof navigator !== 'undefined' ? navigator.userAgent : ('node ' + process.version)")},R=$R,W=$W")
+        println("MEASUREJS-ENV,$platform,${userAgent()},R=$R,W=$W")
         for (name in read("$corpusDir/manifest.txt").lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
             val d = "$corpusDir/$name"
             val meta = read("$d/meta.txt").lines()
@@ -68,3 +62,11 @@ class test_MeasureJs {
         println("MEASUREJS-DONE,$platform")
     }
 }
+
+// platform access: top-level functions whose body is js(...), as Kotlin/Wasm requires (Kotlin/JS accepts them too)
+fun isNode(): Boolean = js("typeof window === 'undefined'")
+fun nowMs(): Double = js("performance.now()")
+fun userAgent(): String = js("typeof navigator !== 'undefined' ? navigator.userAgent : ('node ' + process.version)")
+fun readNode(path: String): String = js("process.getBuiltinModule('fs').readFileSync(path, 'utf8')")
+fun readBrowser(url: String): String = js("{ var x = new XMLHttpRequest(); x.open('GET', url, false); x.send(null); if (x.status !== 200) throw new Error('cannot read ' + url + ': ' + x.status); return x.responseText; }")
+expect fun kotlinTarget(): String

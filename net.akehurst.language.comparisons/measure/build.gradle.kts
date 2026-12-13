@@ -20,6 +20,19 @@ kotlin {
             }
         }
     }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs {
+        nodejs {
+            testTask {
+                useMocha { timeout = "0" }
+            }
+        }
+        browser {
+            testTask {
+                useKarma { useChromeHeadlessNoSandbox() }
+            }
+        }
+    }
 
     sourceSets {
         commonTest {
@@ -50,7 +63,7 @@ tasks.withType<Test>().configureEach {
     if (corpora == null || corpora.contains("java")) dependsOn(":measure-baselines:fetchJavaCorpus")
 }
 
-// The JS test reads its settings from a generated file: Karma's browser cannot see environment variables.
+// The JS and Wasm tests read their settings from a generated file: Karma's browser cannot see environment variables.
 val measureJsConfig = tasks.register("measureJsConfig") {
     val dir = layout.buildDirectory.dir("generated/measureJsConfig")
     val corpus = System.getenv("MEASURE_JS_CORPUS") ?: ""
@@ -72,5 +85,5 @@ val measureJsConfig = tasks.register("measureJsConfig") {
         )
     }
 }
-kotlin.sourceSets.named("jsTest") { kotlin.srcDir(measureJsConfig) }
-tasks.matching { it.name == "jsNodeTest" || it.name == "jsBrowserTest" }.configureEach { outputs.upToDateWhen { false } }
+kotlin.sourceSets.matching { it.name == "webTest" }.configureEach { kotlin.srcDir(measureJsConfig) }
+tasks.matching { it.name in setOf("jsNodeTest", "jsBrowserTest", "wasmJsNodeTest", "wasmJsBrowserTest") }.configureEach { outputs.upToDateWhen { false } }

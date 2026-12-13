@@ -32,7 +32,7 @@ baseline() { # task log args
   local t=$1 l=$2; shift 2; log "start $l"; gr ":measure-baselines:$t" -Pargs="$*" > "$O/$l.log" 2>&1; log "end $l exit $?"
 }
 DSL=agl-,sysml20,kerml10,dot,vistraq,sc-
-JAVA=java8-aglOptm,java8-aglModular,java8-aglSpec
+JAVA=java8-aglOptm,java8-aglModular,java8-aglSpec,java8-antlrOptm,java8-antlrSpec
 
 for s in $STEPS; do case $s in
   sizes)       agl sizes 0 $DSL,$JAVA FULLSIZE,BNF,TREES ;;
@@ -57,7 +57,7 @@ for s in $STEPS; do case $s in
   js)          # one corpus group per browser launch (a single launch with all corpora runs out of memory)
                for g in ${DSL//,/ }; do n=js-${g%-}
                  agl $n-export 0 $g EXPORT
-                 for t in jsNodeTest jsBrowserTest; do log "start $n $t"
+                 for t in jsNodeTest jsBrowserTest wasmJsNodeTest wasmJsBrowserTest; do log "start $n $t"
                    MEASURE_JS_CORPUS="$O/$n-export/js-corpus" gr :measure:$t -i > "$O/$n-$t.log" 2>&1; log "end $n $t exit $?"
                    grep -o 'MEASUREJS[^'"'"']*' "$O/$n-$t.log" | sed 's/\\n.*//' > "$O/$n-$t.csv"; done; done ;;
   *)           log "unknown step $s" ;;

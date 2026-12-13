@@ -16,11 +16,6 @@
  
 rootProject.name = file('.').name
 
-include 'common'
-include 'agl'
-include 'antlr3'
-include 'antlr4'
-include 'iguana'
 include 'measure'
 include 'measure-baselines'
 project(':measure-baselines').projectDir = file('measure/baselines')

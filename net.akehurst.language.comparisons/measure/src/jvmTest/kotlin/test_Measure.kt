@@ -133,6 +133,9 @@ class test_Measure {
             Corpus("java8-aglOptm", { file("Java/version_8/languages/aglOptm/grammar.agl-grm").readText() }, "CompilationUnit", null, ::javaFiles),
             Corpus("java8-aglModular", { file("Java/version_8/languages/aglModular/grammar.agl-grm").readText() }, "CompilationUnit", null, ::javaFiles),
             Corpus("java8-aglSpec", { file("Java/version_8/languages/aglSpec/grammar.agl-grm").readText() }, "CompilationUnit", null, ::javaFiles),
+            // the grammars-v4 ANTLR Java grammars written in AGL: the same grammar in AGL and in ANTLR (:measure-baselines:antlr)
+            Corpus("java8-antlrOptm", { file("Java/version_8/languages/antlrOptm/grammar.agl-grm").readText() }, "compilationUnit", null, ::javaFiles),
+            Corpus("java8-antlrSpec", { file("Java/version_8/languages/antlrSpec/grammar.agl-grm").readText() }, "compilationUnit", null, ::javaFiles),
         )
     }
     val corpora: List<Corpus> by lazy {
