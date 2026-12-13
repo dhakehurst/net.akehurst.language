@@ -1,18 +1,117 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.Completion
-  format Completion {
-    net.akehurst.language.repository.Completion.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.repository.Completion.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
-    Import -> "  import $[possiblyQualifiedName sep '.']"
-    net.akehurst.language.repository.Completion.Definition -> "$completion"
-    Completion -> "  completion $identifier {$EOL$[option sep $EOL]$[completionRule sep $EOL]$EOL  }"
-    CompletionRule -> "    $context$forItem -> $completionAction"
-    Context -> "in $identifier "
-    Add -> "add $itemList"
-    Replace -> "replace $itemList"
-    ItemList -> "[ $[expression sep ', '] ]"
-    Hide -> "hide"
-    Decorate -> "decorate $propertyAssignmentBlock"
-    Depth -> "depth $natural"
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  import net.akehurst.language.expressions.asm
+  import net.akehurst.language.api.processor
+  import net.akehurst.language.completion.api
+  format Expressions {
+    RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}$value${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}"
+    CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
+    FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
+    CreateTupleExpression -> "
+      tuple {
+        $[propertyAssignments sep $EOL]
+      }
+    "
+    NavigationExpression -> "$start$[parts sep '']"
+    PropertyCall -> ".${when { asReference -> '&' else -> '' }}$propertyName"
+    MethodCall -> ".$methodName${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}($[arguments sep ', '])"
+    IndexOperation -> "[$[indices sep ', ']]"
+    LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
+    StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
+    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
+    WithExpression -> "with($withContext) $expression"
+    WhenExpression -> "
+      when ${when { subject == $nothing -> '' else -> "${$self via WhenSubject}" }}{
+        $[options sep $EOL]
+        else -> ${elseOption.expression}
+      }
+    "
+    WhenOption -> "$condition -> $expression"
+    TernaryConditionExpression -> "$condition ? $trueExpression : $falseExpression"
+    InfixExpressionDefault -> "${when { operators.size == 1 -> "${$self via InfixBinary}" else -> groupedByPrecedence }}"
+    CastExpression -> "$expression ${when { isSafe -> 'as?' else -> 'as' }} $targetType"
+    PrefixExpression -> "$operator${when { operator == 'not' or expression is PrefixExpression -> ' ' else -> '' }}$expression"
+    TypeTestExpression -> "$expression is $targetType"
+    TypeReferenceExpression -> "$targetType"
+    TypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    GroupExpression -> "($expression)"
+  }
+  format ObjectOneLine {
+    CreateObjectExpression -> "${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) { }"
+  }
+  format ObjectMultiLine {
+    CreateObjectExpression -> "
+      ${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) {
+        $[propertyAssignments sep $EOL via Expressions]
+      }
+    "
+  }
+  format TypeArgs {
+    MethodCall -> "<$[typeArguments sep ', ' via Expressions]>"
+    TypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
+  }
+  format LambdaVars {
+    LambdaExpression -> "$[variables sep ', '] -> "
+  }
+  format BlockOneLine {
+    StatementBlockExpression -> "{ ${expression via Expressions} }"
+  }
+  format BlockMultiLine {
+    StatementBlockExpression -> "
+      {
+        $[assignment sep $EOL via Expressions]
+        ${expression via Expressions}
+      }
+    "
+  }
+  format VarType {
+    VariableDefinition -> ": ${typeRef via Expressions}"
+  }
+  format WhenSubject {
+    WhenExpression -> "(${subject via Expressions}) "
+  }
+  format InfixBinary {
+    InfixExpressionDefault -> "${expressions.first via Expressions} ${operators.first} ${expressions.last via Expressions}"
+  }
+  format Completion : Expressions {
+    AglCompletionDomain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    CompletionNamespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via Option]$[import sep '' via Import]$[completionSet.sortedBy({ d -> d.name.value }) sep $EOL]
+    "
+    CompletionSet -> "
+      completion ${name.value} {
+        $[options.ownOptions sep '' via Option]$[rules sep '' via RuleLine]
+      }
+    "
+    CompletionRule -> "${when { context == $nothing -> '' else -> 'in ' + context + ' ' }}${when { forLiteral -> '\'' + forItem + '\'' else -> forItem }} -> $action"
+    CompletionActionAdd -> "
+      add [
+        $[items sep ',
+']
+      ]
+    "
+    CompletionActionReplace -> "
+      replace [
+        $[items sep ',
+']
+      ]
+    "
+    CompletionActionHide -> "hide"
+    CompletionActionDecorate -> "decorate {${when { label == $nothing -> '' else -> " label := ${label via Expressions}" }}${when { text == $nothing -> '' else -> " text := ${text via Expressions}" }}${when { description == $nothing -> '' else -> " description := ${description via Expressions}" }} }"
+    CompletionActionDepth -> "depth $depth"
+    CompletionItemDefinition -> "CompletionItem() {${when { kind == CompletionItemKind.SEGMENT -> '' else -> " kind := '$kind'" }}${when { label == $nothing -> '' else -> " label := ${label via Expressions}" }} text := ${text via Expressions}${when { description == $nothing -> '' else -> " description := ${description via Expressions}" }} }"
+  }
+  format RuleLine {
+    CompletionRule -> "${$self via Completion}$EOL"
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format Import {
+    Import -> "import $value$EOL"
   }
