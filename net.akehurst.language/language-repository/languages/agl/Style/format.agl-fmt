@@ -29,10 +29,10 @@ namespace net.akehurst.language.repository
     AglStyleSelector -> "$value"
   }
   format StyleDeclaration {
-    Pair -> "${second.name}: ${second.value.asWritten};"
+    Pair<String, AglStyleDeclaration> -> "${second.name}: ${second.value.asWritten};"
   }
   format StyleOption {
-    Pair -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
   }
   format StyleImportTypes {
     Import -> "import-types $value$EOL"
