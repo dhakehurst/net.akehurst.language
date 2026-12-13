@@ -100,6 +100,14 @@ open class AsmSimple(
                         walker.afterStructure(owningProperty, value)
                     }
 
+                    // a Map's values are contained, as the elements of a collection are (keys are names or values, not structures)
+                    is Map<*, *> -> {
+                        val values = value.values.toList()
+                        walker.beforeList(owningProperty, values)
+                        values.forEach { el -> traverse(owningProperty, el) }
+                        walker.afterList(owningProperty, values)
+                    }
+
                     // AsmList, AsmListSeparated, AsmSet
                     is AsmCollection -> {
                         walker.beforeList(owningProperty, value.elements)
@@ -256,6 +264,12 @@ object AnyExt {
             else -> {
                 "[\n${this.joinToString(separator = "\n") { "${indent.inc}${it?.asString(indent.inc)}" }}\n$indent]"
             }
+        }
+
+        // the values are contained (shown in full, as list elements are), each as 'key -> value'
+        is Map<*, *> -> when {
+            isEmpty() -> "{}"
+            else -> "{\n${this.entries.joinToString(separator = "\n") { (k, v) -> "${indent.inc}${k?.asString(indent.inc)} -> ${v?.asString(indent.inc)}" }}\n$indent}"
         }
 
         else -> this.toString()
@@ -434,7 +448,13 @@ class AsmStructureSimple(
     override val children: List<AsmStructureSimple>
         get() = this.property.values
             .filterNot { it.isReference }
-            .flatMap { if (it.value is Collection<*>) (it.value as Collection<*>).toList() else listOf(it.value) }
+            .flatMap {
+                when (val v = it.value) {
+                    is Collection<*> -> v.toList()
+                    is Map<*, *> -> v.values.toList() // a Map's values are contained
+                    else -> listOf(v)
+                }
+            }
             .filterIsInstance<AsmStructureSimple>()
 
 

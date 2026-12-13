@@ -1193,6 +1193,7 @@ class ReferenceResolverSimple(
         is AsmStructure -> listOf(v)
         is TypedObject -> referredElements(v.self)
         is Collection<*> -> v.flatMap { referredElements(it) }
+        is Map<*, *> -> v.values.flatMap { referredElements(it) }
         is AsmCollection -> v.elements.flatMap { referredElements(it) }
         else -> emptyList()
     }
@@ -1204,6 +1205,8 @@ class ReferenceResolverSimple(
         is TypedObject -> structuresIn(v.self)
         // any collection (List, Set, OrderedSet, e.g. from 'toOrderedSet()'), its elements are contained
         is Collection<*> -> v.flatMap { structuresIn(it) }
+        // a Map's values are contained
+        is Map<*, *> -> v.values.flatMap { structuresIn(it) }
         is AsmCollection -> v.elements.flatMap { structuresIn(it) }
         else -> emptyList()
     }

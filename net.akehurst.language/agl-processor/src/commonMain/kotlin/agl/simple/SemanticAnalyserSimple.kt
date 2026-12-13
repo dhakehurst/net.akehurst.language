@@ -275,6 +275,7 @@ class SemanticAnalyserSimple(
 
                 is AsmCollection -> v.elements.forEach { walk(it) }
                 is Collection<*> -> v.forEach { walk(it) }
+                is Map<*, *> -> v.values.forEach { walk(it) }
                 else -> Unit
             }
         }
