@@ -1,2 +1,0 @@
-// options for test_AllLanguages for this language version, see TestOptions in test_AllLanguages.kt
-goal: unit // the default goal of the language object; the first rule of the grammar file is not it

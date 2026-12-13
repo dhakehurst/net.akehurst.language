@@ -623,7 +623,7 @@ class ReferenceResolverSimple(
         val first = qName.first()
         var found = emptyList<Found>()
         for (d in (maxDepth - 1) downTo 0) {
-            found = chains.filter { it.size > d }.flatMap { ch -> firstPartIn(ch[d], first, qName.size > 1, homeRoot) }
+            found = chains.filter { it.size > d }.flatMap { ch -> firstPartIn(ch[d], first, qName.size > 1, homeRoot) }.distinct()
             if (found.isNotEmpty()) break
         }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
@@ -653,8 +653,8 @@ class ReferenceResolverSimple(
                     else -> localResolve(ns, seg, Access.OUTSIDE, mutableListOf()).ifEmpty {
                         // a child scope without an item; not when there is an item that is not visible
                         when {
-                            null != ns.items[seg] -> emptyList()
-                            else -> ns.getChildScopeOrNull(seg)?.let { listOf(Found(seg, it.forTypeName, null, ns)) } ?: emptyList()
+                            sameScopes(ns).any { null != it.items[seg] } -> emptyList()
+                            else -> childScopeInSame(ns, seg)?.let { (o, ch) -> listOf(Found(seg, ch.forTypeName, null, o)) } ?: emptyList()
                         }
                     }
                 }
@@ -674,7 +674,8 @@ class ReferenceResolverSimple(
     private fun localResolve(s: Scope, name: String, access: Access, visited: MutableList<Scope>): List<Found> {
         if (visited.any { it === s }) return emptyList()
         visited.add(s)
-        val owned = ownedItems(s, name, access)
+        // scopes of the same path in different sentences are one namespace (e.g. members put there with 'in-scope' from another sentence)
+        val owned = sameScopes(s).flatMap { ownedItems(it, name, access) }
         if (owned.isNotEmpty()) return owned
         val ownerEl = ownerElementOf(s) ?: return emptyList()
         val scopeImports = crossReferenceDomain.scopeImportsFor(typesDomain, ownerEl.qualifiedTypeName)
@@ -824,7 +825,7 @@ class ReferenceResolverSimple(
         if (qName.isEmpty()) return emptyList()
         val first = qName.first()
         val found = localResolve(s, first, Access.OUTSIDE, mutableListOf()).ifEmpty {
-            s.getChildScopeOrNull(first)?.let { listOf(Found(first, it.forTypeName, null, s)) } ?: emptyList()
+            childScopeInSame(s, first)?.let { (o, ch) -> listOf(Found(first, ch.forTypeName, null, o)) } ?: emptyList()
         }
         return resolveRest(found, qName.drop(1)).filter { null != it.item }
     }
@@ -982,6 +983,34 @@ class ReferenceResolverSimple(
     /** the scope of element 'el': the scope it created, or the root scope of a sentence for its root element */
     private fun scopeOfAnyElement(el: AsmStructure): Scope? =
         scopeOfElement(el) ?: sentenceContext.scopeForSentence.values.firstOrNull { elementOf(it.ownerItem) === el } ?: anonymousScopeOf[el]
+
+    /**
+     * the scopes with the same (non-empty) path in the sentences of the context, they are one namespace
+     * (e.g. the scope of an element, and the scope of the same path created in another sentence for items put there with 'in-scope').
+     * The scopes do not change while references are resolved.
+     */
+    private val sameScopesByPath: Map<List<String>, List<Scope>> by lazy {
+        val map = mutableMapOf<List<String>, MutableList<Scope>>()
+        fun walk(sc: Scope) {
+            sc.childScopes.values.forEach { ch ->
+                map.getOrPut(ch.scopePath) { mutableListOf() }.add(ch)
+                walk(ch)
+            }
+        }
+        sentenceContext.scopeForSentence.values.forEach { walk(it) }
+        // anonymous scopes are numbered per sentence, the same path in another sentence is another element
+        map.filter { (path, l) -> l.size > 1 && path.none { it.startsWith(ScopeCreator.ANONYMOUS_SCOPE_PREFIX) } }
+    }
+
+    /** scope 's' and the scopes with the same path in the other sentences of the context */
+    private fun sameScopes(s: Scope): List<Scope> = when {
+        s.scopePath.isEmpty() -> listOf(s)
+        else -> sameScopesByPath[s.scopePath]?.takeIf { l -> l.any { it === s } } ?: listOf(s)
+    }
+
+    /** the child scope 'name' of 's' or of a scope with the same path in another sentence, with the scope it is a child of */
+    private fun childScopeInSame(s: Scope, name: String): Pair<Scope, Scope>? =
+        sameScopes(s).firstNotNullOfOrNull { o -> o.getChildScopeOrNull(name)?.let { Pair(o, it) } }
 
     /** the anonymous scopes of unnamed elements (they have an ownerItem, and the element has no semantic path) */
     private val anonymousScopeOf: Map<AsmStructure, Scope> by lazy {

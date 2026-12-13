@@ -101,12 +101,9 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         val name = SimpleName("ParsedTransformUnit") //TODO: how to specify name, does it matter?
         //val typeModel = TypeModelSimple(name) //TODO: how to specify type model ?
         // typeModel.addNamespace(SimpleTypeModelStdLib)
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        return AsmTransformDomainDefault(
-            name = name,
-            optHolder,
-            namespaces
-        )
+        return domainFor(options.toMap(), namespaces, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            AsmTransformDomainDefault(name = name, optHolder, nss)
+        }
     }
 
     // override namespace = 'namespace' possiblyQualifiedName option* import* transform* ;
@@ -118,8 +115,9 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         val imports = children[3] as List<Import>
         val transformBuilders = children[4] as List<(AsmTransformNamespaceDefault) -> AsmTransformRuleSet>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val namespace = AsmTransformNamespaceDefault(nsName, optHolder, imports)
+        val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, target.node)) { optHolder, imps ->
+            AsmTransformNamespaceDefault(nsName, optHolder, imps)
+        }
         transformBuilders.map { it.invoke(namespace) }
         return namespace
     }

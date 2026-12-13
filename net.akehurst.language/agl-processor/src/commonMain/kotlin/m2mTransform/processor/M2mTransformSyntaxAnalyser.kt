@@ -108,12 +108,9 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val options = children[0] as List<Pair<String, String>>
         val namespaces = children[1] as List<M2mTransformNamespace>
         val name = SimpleName("ParsedTransformUnit") //TODO: how to specify name, does it matter?
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        return M2mTransformDomainDefault(
-            name = name,
-            optHolder,
-            namespaces
-        )
+        return domainFor(options.toMap(), namespaces, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            M2mTransformDomainDefault(name = name, optHolder, nss)
+        }
     }
 
     // override namespace = 'namespace' possiblyQualifiedName option* import* transform* ;
@@ -124,8 +121,9 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val imports = children[3] as List<Import>
         val transformBuilders = children[4] as List<(M2mTransformNamespaceDefault) -> M2mTransformRuleSet>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val namespace = M2mTransformNamespaceDefault(nsName, optHolder, imports)
+        val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, target.node)) { optHolder, imps ->
+            M2mTransformNamespaceDefault(nsName, optHolder, imps)
+        }
         transformBuilders.map { it.invoke(namespace) }
         return namespace
     }
@@ -529,8 +527,9 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val imports = children[3] as List<Import>
         val transformBuilders = children[4] as List<(M2mTransformNamespaceDefault) -> M2mTransformTest>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val namespace = M2mTransformNamespaceDefault(nsName, optHolder, imports)
+        val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            M2mTransformNamespaceDefault(nsName, optHolder, imps)
+        }
         transformBuilders.map { it.invoke(namespace) }
         return namespace
     }

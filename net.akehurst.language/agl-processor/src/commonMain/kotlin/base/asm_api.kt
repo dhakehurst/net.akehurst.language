@@ -157,9 +157,15 @@ interface Domain<NT : Namespace<DT>, DT : Definition<DT>> : Formatable {
 
     fun resolveReference(reference:DefinitionReference<DT>): DT?
 
+    /** merges each namespace of [other] into this domain (see [mergeNamespace]); returns this domain */
     fun merge(other: Domain<NT, DT>): Domain<NT, DT>
 
     fun addNamespace(value: NT)
+
+    /**
+     * adds [value] if this domain has no namespace with its qualified name, otherwise merges it into that namespace (see [Namespace.merge]).
+     * A merged namespace stays an object of the other domain, its definitions are not moved.
+     */
     fun mergeNamespace(value: NT)
 }
 
@@ -188,6 +194,11 @@ interface Namespace<DT : Definition<DT>> : Formatable {
 
     fun addImport(value: Import)
     fun addDefinition(value: DT)
+    /**
+     * merges the namespace [value] (with the same qualified name, from another domain) into this one: its imports are added.
+     * Its definitions would have to be cloned into this namespace (they must not be moved, they belong to [value]);
+     * a kind of definition that cannot be cloned is an error.
+     */
     fun merge(value: Namespace<DT>)
 }
 

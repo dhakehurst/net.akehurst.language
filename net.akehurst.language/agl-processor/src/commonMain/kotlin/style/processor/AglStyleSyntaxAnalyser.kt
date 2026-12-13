@@ -82,8 +82,9 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
         ruleBuilder.forEach { it.invoke(ns) }
         _pqnLocations.clear()
         _styleLocations.clear()
-        val su = AglStyleDomainDefault(name = SimpleName("ParsedStyleUnit"), namespace = listOf(ns))
-        return su
+        return domainFor<StyleNamespace, AglStyleDomainDefault>(emptyMap(), listOf<StyleNamespace>(ns), locationForNode(sentence, nodeInfo.node)) { _, nss ->
+            AglStyleDomainDefault(name = SimpleName("ParsedStyleUnit"), namespace = nss)
+        }
     }
 
     // namespace = namespace possiblyQualifiedName ;
@@ -93,11 +94,9 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
         val qualifiedName = children[1] as PossiblyQualifiedName
         val options = children[2] as List<Pair<String, Any>>
         val imports = children[3] as List<Import>
-        return StyleNamespaceDefault(
-            qualifiedName = qualifiedName.asQualifiedName(null),
-            options = OptionHolderDefault(null, options.toMap()),
-            import = imports
-        )
+        return namespaceFor(qualifiedName.asQualifiedName(null), options.toMap(), imports, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            StyleNamespaceDefault(qualifiedName = qualifiedName.asQualifiedName(null), options = optHolder, import = imps)
+        }
     }
 
     // styleSet = 'styles' IDENTIFIER extends? '{' typeImport* rule* '}' ;

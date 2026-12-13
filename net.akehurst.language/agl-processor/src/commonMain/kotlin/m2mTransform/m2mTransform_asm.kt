@@ -82,20 +82,9 @@ class M2mTransformNamespaceDefault(
     }
 
     override fun merge(value: Namespace<M2mTransformRuleSet>) {
-        value.definition.forEach {
-            if (_definition.containsKey(it.name)) {
-                _definition[it.name]!!.merge(it)
-            } else {
-                addDefinition(it)
-            }
-        }
-
-        (value as M2mTransformNamespace).testDefinition.forEach {
-            if (_testDefinition.containsKey(it.name)) {
-                _testDefinition[it.name]!!.merge(it)
-            } else {
-                addTestDefinition(it)
-            }
+        super.merge(value) // imports added, rule sets cannot be cloned
+        check((value as M2mTransformNamespace).testDefinition.isEmpty()) {
+            "Cannot merge namespace '${qualifiedName}': its test definitions (${value.testDefinition.joinToString { "'${it.name}'" }}) cannot be cloned into another namespace"
         }
     }
 }

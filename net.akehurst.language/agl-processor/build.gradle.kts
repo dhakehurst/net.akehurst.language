@@ -41,6 +41,7 @@ kotlin {
                 api(libs.nak.kotlinx.utils) // needed for asyncLazy
                 api(libs.nak.kotlinx.collections) // needed for topologicalSort, OrderedSet
                 api(libs.nak.kotlinx.reflect) // needed for KotlinxReflect generated code
+                api(libs.nak.kotlinx.filesystem.api) // needed for Agl.registerLanguage (folders of definition files)
             }
         }
         commonTest {

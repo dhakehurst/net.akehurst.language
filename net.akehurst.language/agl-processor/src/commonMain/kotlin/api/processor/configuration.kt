@@ -21,7 +21,7 @@ import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
-import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.parser.api.Parser
@@ -48,7 +48,7 @@ typealias CompletionProviderResolver<AsmType,  ContextType> = (LanguageProcessor
 
 /**
  * Configuration for the constructing a language processor
- * @param targetGrammarName name of one of the grammars in the grammarDefinitionString to generate parser for (if null use last grammar found)
+ * @param targetGrammarName simple or qualified name of one of the grammars in the grammarDefinitionString to generate parser for (if null use last grammar found; a simple name matches the last grammar with that name)
  * @param goalRuleName name of the default goal rule to use, it must be one of the rules in the target grammar or its super grammars (if null use first non-skip rule found in target grammar)
  * @param syntaxAnalyser a syntax analyser (if null use SyntaxAnalyserSimple)
  * @param semanticAnalyser a semantic analyser (if null use SemanticAnalyserSimple)
@@ -56,7 +56,7 @@ typealias CompletionProviderResolver<AsmType,  ContextType> = (LanguageProcessor
  */
 interface LanguageProcessorConfiguration<AsmType:Any, ContextType : Any> {
     //val grammarResolver: GrammarResolver?
-    val targetGrammarName: SimpleName?
+    val targetGrammarName: PossiblyQualifiedName?
     val defaultGoalRuleName: GrammarRuleName?
 
     val regexEngineKind: RegexEngineKind

@@ -29,7 +29,7 @@ import net.akehurst.language.api.processor.*
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
 import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
-import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.format.asm.FormatDomainDefault
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.grammar.processor.contextFromGrammar
@@ -50,7 +50,7 @@ import net.akehurst.language.types.asm.TypesDomainSimple
 
 
 internal class LanguageProcessorConfigurationEmpty<AsmType : Any, ContextType : Any>(
-    override var targetGrammarName: SimpleName? = null,
+    override var targetGrammarName: PossiblyQualifiedName? = null,
     override var defaultGoalRuleName: GrammarRuleName? = null,
 
     override val grammarString: GrammarString? = null,
@@ -79,7 +79,7 @@ internal class LanguageProcessorConfigurationEmpty<AsmType : Any, ContextType : 
 ) : LanguageProcessorConfiguration<AsmType, ContextType>
 
 internal class LanguageProcessorConfigurationBase<AsmType : Any, ContextType : Any>(
-    override var targetGrammarName: SimpleName? = null,
+    override var targetGrammarName: PossiblyQualifiedName? = null,
     override var defaultGoalRuleName: GrammarRuleName? = null,
 
     override val grammarString: GrammarString? = null,
@@ -127,7 +127,7 @@ internal class LanguageProcessorConfigurationBase<AsmType : Any, ContextType : A
 ) : LanguageProcessorConfiguration<AsmType, ContextType>
 
 internal class LanguageProcessorConfigurationSimple(
-    override var targetGrammarName: SimpleName? = null,
+    override var targetGrammarName: PossiblyQualifiedName? = null,
     override var defaultGoalRuleName: GrammarRuleName? = null,
 
     override val grammarString: GrammarString? = null,

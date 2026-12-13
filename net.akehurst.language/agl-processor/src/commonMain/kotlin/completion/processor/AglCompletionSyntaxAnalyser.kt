@@ -73,9 +73,9 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
     fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglCompletionDomain {
         val options = children[0] as List<Pair<String, String>>
         val namespace = children[1] as List<CompletionNamespace>
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        namespace.forEach { (it.options as OptionHolderDefault).parent = optHolder }
-        return AglCompletionDomainDefault(SimpleName("Unit"), optHolder, namespace)
+        return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            AglCompletionDomainDefault(SimpleName("Unit"), optHolder, nss)
+        }
     }
 
     // override namespace from BaseSyntaxAnalyser
@@ -86,11 +86,12 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
         val import = children[3] as List<Import>
         val definition = children[4] as List<(ns: CompletionNamespace) -> CompletionDefinition>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val ns = CompletionNamespaceDefault(pqn.asQualifiedName(null), optHolder, import)
+        val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            CompletionNamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
+        }
         definition.forEach {
             val def = it.invoke(ns)
-            ns.addDefinition(def)
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
         }
         return ns
     }

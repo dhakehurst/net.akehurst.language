@@ -132,22 +132,29 @@ class TypesDomainSimple(
                         sentence = typesString.value,
                         options = Agl.options { semanticAnalysis { sentenceContext(sentenceContext) } }
                     )
-                    // the parsed domain has a fixed name, the result gets the given name
-                    val named = res.asm?.let { td ->
-                        when (td.name) {
-                            name -> td
-                            else -> TypesDomainSimple(name, td.options).also { nd -> td.namespace.forEach { nd.addNamespace(it) } }
-                        }
-                    }
-                    // as for an empty types string, the std namespace is part of the domain, so that 'import std' can be resolved
-                    named?.let { td ->
-                        val noStd = null == td.findNamespaceOrNull(StdLibDefault.qualifiedName)
-                        if (noStd) td.addNamespace(StdLibDefault)
-                        if (noStd || td !== res.asm) td.resolveImports()
-                    }
-                    ProcessResultDefault(named, res.parse, res.syntaxAnalysis, res.semanticAnalysis, res.processIssues)
+                    withName(name, res)
                 }
             }
+        }
+
+        /**
+         * The domain of [res] (a processed types definition) with the given name, and with the std namespace, as [fromString] gives it.
+         */
+        fun withName(name: SimpleName, res: ProcessResult<TypesDomain>): ProcessResult<TypesDomain> {
+            // the parsed domain has a fixed name, the result gets the given name
+            val named = res.asm?.let { td ->
+                when (td.name) {
+                    name -> td
+                    else -> TypesDomainSimple(name, td.options).also { nd -> td.namespace.forEach { nd.addNamespace(it) } }
+                }
+            }
+            // as for an empty types string, the std namespace is part of the domain, so that 'import std' can be resolved
+            named?.let { td ->
+                val noStd = null == td.findNamespaceOrNull(StdLibDefault.qualifiedName)
+                if (noStd) td.addNamespace(StdLibDefault)
+                if (noStd || td !== res.asm) td.resolveImports()
+            }
+            return ProcessResultDefault(named, res.parse, res.syntaxAnalysis, res.semanticAnalysis, res.processIssues)
         }
     }
 
@@ -185,8 +192,14 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
     }
 
     override fun mergeNamespace(value: TypesNamespace) {
-        if (_namespace.value.containsKey(value.qualifiedName)) {
-            _namespace.value[value.qualifiedName]!!.merge(value)
+        val existing = _namespace.value[value.qualifiedName]
+        if (null != existing) {
+            // the definitions stay in 'value', clones of them are created in 'existing' (a type already in 'existing' is kept)
+            value.import.forEach { existing.addImport(it) }
+            value.definition.forEach { it.findInOrCloneTo(this) }
+            check(value.association.isEmpty()) {
+                "Cannot merge types namespace '${value.qualifiedName}': its associations cannot be cloned into another namespace"
+            }
         } else {
             (namespace as MutableList).add( value)
             _namespace.reset()

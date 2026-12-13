@@ -39,8 +39,9 @@ class test_AglTypes {
             }
         )
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        val actual = res.asm!!.asString()
-        val expected = AglTypes.grammarDomain.asString()
+        // Base and AglTypes are both in namespace net.akehurst.language, so the result holds both grammars
+        val actual = res.asm!!.findDefinitionByQualifiedNameOrNull(AglTypes.defaultTargetGrammar.qualifiedName)!!.asString()
+        val expected = AglTypes.defaultTargetGrammar.asString()
 
         assertEquals(expected, actual)
     }

@@ -21,6 +21,8 @@ import net.akehurst.language.api.processor.*
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
+import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
@@ -38,6 +40,16 @@ import net.akehurst.language.util.cached
 import net.akehurst.language.util.cachedWithLock
 import kotlin.properties.Delegates
 
+/**
+ * the grammar named [name]: a qualified name matches the grammar with that qualified name,
+ * a simple name matches the last grammar with that name (null if there is none, or [name] is null)
+ */
+internal fun GrammarDomain.grammarNamedOrNull(name: PossiblyQualifiedName?): Grammar? = when (name) {
+    null -> null
+    is QualifiedName -> this.allDefinitions.lastOrNull { it.qualifiedName == name }
+    is SimpleName -> this.allDefinitions.lastOrNull { it.name == name }
+}
+
 abstract class LanguageDefinitionAbstract<AsmType:Any, ContextType : Any>(
     argGrammarDomain: GrammarDomain,
     argBuildForDefaultGoal: Boolean
@@ -54,11 +66,11 @@ abstract class LanguageDefinitionAbstract<AsmType:Any, ContextType : Any>(
         }
     }
 
-    override val targetGrammar: Grammar? get() = this.grammarDomain?.allDefinitions?.lastOrNull { it.name == this.targetGrammarName } ?: this.grammarDomain?.primary
+    override val targetGrammar: Grammar? get() = this.grammarDomain?.let { it.grammarNamedOrNull(this.targetGrammarName) ?: it.primary }
 
     abstract override val isModifiable: Boolean
 
-    override var targetGrammarName: SimpleName? by Delegates.observable(null) { _, oldValue, newValue ->
+    override var targetGrammarName: PossiblyQualifiedName? by Delegates.observable(null) { _, oldValue, newValue ->
         if (oldValue != newValue) {
             this._processor_cache.reset()
         }

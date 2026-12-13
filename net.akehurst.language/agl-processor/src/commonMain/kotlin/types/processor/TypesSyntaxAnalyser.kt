@@ -125,13 +125,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val namespaces = namespacesAndAssocs.map { it.first }
         val name = SimpleName("ParsedTypesUnit") //TODO: how to specify name, does it matter?
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        namespaces.forEach { (it.options as OptionHolderDefault).parent = optHolder }
-        return TypesDomainSimple(
-            name = name,
-            optHolder
-        ).also { domain ->
-            namespaces.forEach { ns -> domain.addNamespace(ns) }
+        return domainFor(options.toMap(), namespaces, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            TypesDomainSimple(name = name, optHolder).also { domain -> nss.forEach { ns -> domain.addNamespace(ns) } }
+        }.also { domain ->
             // associations are created once all namespaces are known, their ends may be types from other namespaces
             namespacesAndAssocs.forEach { (ns, assocs) ->
                 assocs.forEach { createAssociation(domain, ns, it) }
@@ -146,10 +142,10 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val imports = children[3] as List<Import>
         val defs = children[4] as List<(namespace: TypesNamespace) -> TypeDefinition>
         val assocs = children[5] as List<AssociationInfo>
-        val optHolder = OptionHolderDefault(null, options.toMap())
-
         val nsName = pqn.asQualifiedName(null)
-        val namespace = TypesNamespaceSimple(nsName, optHolder, imports)
+        val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, target.node)) { optHolder, imps ->
+            TypesNamespaceSimple(nsName, optHolder, imps)
+        }
         setLocationFor(namespace, target, sentence) // e.g. for an import that is not found
         defs.forEach { def -> def.invoke(namespace) }
         return Pair(namespace, assocs)
