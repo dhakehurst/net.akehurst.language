@@ -1,11 +1,3 @@
-namespace net.akehurst.language.repository.Grammar
-    identify Grammar by identifier
-    scope Grammar {
-        identify RuleDefinition by name
-        identify OverrideRule by identifier
-    }
-    references {
-        in Reference {
-            property possiblyQualifiedName refers-to RuleDefinition | OverrideRule
-        }
-    }
+namespace net.akehurst.language.grammar.api
+  identify GrammarNamespace by qualifiedName.value
+  identify Grammar by name.value
