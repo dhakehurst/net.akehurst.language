@@ -1,419 +1,340 @@
-// the types of the ASM that the asm-transform of this directory builds
-namespace net.akehurst.language.repository.Base
+// The types of the ASM that the asm-transform of this directory builds: the Kotlin API types of the M2mTransform language (with those of Base and the embedded Expressions)
+// (packages net.akehurst.language.*.api), and the classes that implement them.
+// A Kotlin interface is a data type here, a Kotlin data class holding one String is a value type,
+// properties that Kotlin computes from others are left out (e.g. the resolved types and rules).
+namespace net.akehurst.language.base.api
   import std
-  data Definition {
-    cmp val identifier: String
+  value SimpleName(val value: String)
+  value QualifiedName(val value: String)
+  value Import(val value: String)
+  union PossiblyQualifiedName { QualifiedName | SimpleName }
+  data Formatable { }
+  data OptionHolder {
+    ref var parent: OptionHolder?
+    cmp var ownOptions: Map<String, Any>
   }
-  data Import {
-    cmp val possiblyQualifiedName: List<String>
+  data Domain : Formatable {
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
+  data Namespace : Formatable {
+    cmp var qualifiedName: QualifiedName
+    cmp var options: OptionHolder
+    cmp var import: List<Import>
   }
-  data Option {
-    constructor()
-    cmp var name: String
-    cmp var value: String?
+  data Definition : Formatable {
+    ref var namespace: Namespace
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data PossiblyQualifiedName {
-    cmp val identifier: List<String>
-  }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
-  }
-namespace net.akehurst.language.repository.Expressions
+namespace net.akehurst.language.base.asm
   import std
-  import net.akehurst.language.repository.Base
-  data ArgumentList {
-    cmp val expression: List<Expression>
+  import net.akehurst.language.base.api
+  data OptionHolderDefault : OptionHolder { }
+namespace net.akehurst.language.expressions.api
+  import std
+  import net.akehurst.language.base.api
+  data Expression : Formatable { }
+  data ExpressionsDomain : Domain, Expression {
+    cmp var namespace: List<ExpressionsNamespace>
   }
-  data Block : Expression {
-    cmp val variableAssignment: List<VariableAssignment>
-    cmp val expression: Expression
+  data ExpressionsNamespace : Namespace {
+    cmp var function: List<FunctionDefinition>
   }
-  data Cast : Expression {
-    cmp val expression: Expression
-    cmp val cast_operator: String
-    cmp val typeReference: TypeReference
+  data FunctionDefinition : Definition {
+    cmp var parameters: List<FunctionParameter>
+    cmp var returnTypeReference: TypeReference?
+    cmp var body: Expression?
   }
-  data ConstructorArguments {
-    cmp val propertyAssignment: List<PropertyAssignment>
-  }
-  data Definition {
-    cmp val function: Function
-  }
-  data Expression {
-    
-  }
-  data Function {
-    constructor()
+  data FunctionParameter {
     cmp var name: String
-    cmp var parameter: List<Parameter>
-    cmp var returnType: TypeReference?
-    cmp var body: Expression
+    cmp var typeRef: TypeReference
+    cmp var defaultValueExpression: Expression?
   }
-  data FunctionCall : Expression, NavigationRoot {
-    cmp val identifier: String
-    cmp val argumentList: List<Expression>
+  data RootExpression : Expression {
+    cmp var name: String
+    cmp var asReference: Boolean
   }
-  data Group : Expression, NavigationRoot {
-    cmp val expression: Expression
+  data LiteralExpression : Expression {
+    cmp var qualifiedTypeName: QualifiedName
+    cmp var value: Any
   }
-  data IndexList {
-    cmp val expression: List<Expression>
+  data CreateObjectExpression : Expression {
+    cmp var possiblyQualifiedTypeName: PossiblyQualifiedName
+    cmp var constructorArguments: List<VariableAssignmentStatement>
+    cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
-  data IndexOperation : NavigationPart {
-    cmp val indexList: List<Expression>
+  data FunctionCall : Expression {
+    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    cmp var arguments: List<Expression>
   }
-  data InfixExpression : Expression {
-    cmp val expression: ListSeparated<Expression, String>
+  data CreateTupleExpression : Expression {
+    cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
-  data Lambda : Expression {
-    cmp val identifier: List<String>
-    cmp val expression: Expression
-  }
-  data LiteralExpression : Expression, NavigationRoot {
-    cmp val literal: String
-  }
-  data MethodCall : NavigationPart {
-    cmp val methodReference: MethodReference
-    cmp val typeArgumentList: TypeArgumentList?
-    cmp val argumentList: List<Expression>
-  }
-  data MethodReference {
-    cmp val identifier: String
-  }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
+  data OnExpression : Expression {
+    cmp var expression: Expression
+    cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
   data NavigationExpression : Expression {
-    cmp val navigationRoot: NavigationRoot
-    cmp val navigationPart: List<NavigationPart>
+    cmp var start: Expression
+    cmp var parts: List<NavigationPart>
   }
-  data NavigationPart {
-    
-  }
-  data NavigationRoot {
-    
-  }
-  data Object : Expression {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val constructorArguments: ConstructorArguments
-    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
-  }
-  data Parameter {
-    constructor()
-    cmp var name: String
-    cmp var type: TypeReference
-    cmp var defaultValue: Expression?
-  }
-  data PrefixExpression : Expression {
-    cmp val prefix_operator: String
-    cmp val expression: Expression
-  }
-  data PropertyAssignment {
-    cmp val propertyName: String
-    cmp val assign_op: String
-    cmp val expression: Expression
-  }
-  data PropertyAssignmentBlock {
-    cmp val propertyAssignment: List<PropertyAssignment>
-  }
+  data NavigationPart : Formatable { }
   data PropertyCall : NavigationPart {
-    cmp val propertyReference: String
+    cmp var propertyName: String
+    cmp var asReference: Boolean
   }
-  data RootExpression : Expression, NavigationRoot {
-    cmp val propertyReference: String
+  data MethodCall : NavigationPart {
+    cmp var methodName: String
+    cmp var arguments: List<Expression>
+    cmp var typeArguments: List<TypeReference>
   }
-  data TernaryConditionExpression : Expression {
-    constructor()
-    cmp var condition: Expression
-    cmp var whenTrue: Expression
-    cmp var whenFalse: Expression
+  data IndexOperation : NavigationPart {
+    cmp var indices: List<Expression>
   }
-  data Tuple : Expression {
-    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  data LambdaExpression : Expression {
+    cmp var variables: List<String>
+    cmp var expression: Expression
   }
-  data TypeArgumentList {
-    cmp val typeReference: List<TypeReference>
+  data StatementBlockExpression : Expression {
+    cmp var assignment: List<VariableAssignmentStatement>
+    cmp var expression: Expression
   }
-  data TypeReference {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val typeArgumentList: TypeArgumentList?
-  }
-  data TypeTest : Expression {
-    cmp val expression: Expression
-    cmp val typeReference: TypeReference
-  }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
-  }
-  data VariableAssignment {
-    cmp val variableDefinition: VariableDefinition
-    cmp val expression: Expression
+  data VariableAssignmentStatement : Expression {
+    cmp var variable: VariableDefinition
+    cmp var rhs: Expression
   }
   data VariableDefinition {
-    constructor()
     cmp var name: String
-    cmp var type: TypeReference?
+    cmp var typeRef: TypeReference?
   }
-  data When : Expression {
-    cmp val whenSubject: WhenSubject?
-    cmp val whenOption: List<WhenOption>
-    cmp val whenOptionElse: WhenOptionElse
+  data WithExpression : Expression {
+    cmp var withContext: Expression
+    cmp var expression: Expression
+  }
+  data WhenExpression : Expression {
+    cmp var subject: Expression?
+    cmp var options: List<WhenOption>
+    cmp var elseOption: WhenOptionElse
   }
   data WhenOption {
-    constructor()
     cmp var condition: Expression
-    cmp var result: Expression
+    cmp var expression: Expression
   }
   data WhenOptionElse {
-    cmp val expression: Expression
+    cmp var expression: Expression
   }
-  data WhenSubject {
-    cmp val expression: Expression
+  data TernaryConditionExpression : Expression {
+    cmp var condition: Expression
+    cmp var trueExpression: Expression
+    cmp var falseExpression: Expression
   }
-  data With : Expression {
-    cmp val expression: Expression
-    cmp val expression2: Expression
+  data InfixExpression : Expression {
+    cmp var expressions: List<Expression>
+    cmp var operators: List<String>
   }
-namespace net.akehurst.language.repository.M2mTransform
-  import std
-  import net.akehurst.language.repository.Base
-  import net.akehurst.language.repository.Expressions
-  data AbstractRule : TransformRule {
-    constructor()
-    cmp var isOverride: Boolean
-    cmp var isTop: Boolean
-    cmp var ruleName: String
-    cmp var ruleParameters: RuleParameters?
-    cmp var extends: Extends?
-    cmp var domainSignature: List<DomainSignature>
+  data CastExpression : Expression {
+    cmp var expression: Expression
+    cmp var targetType: TypeReference
+    cmp var isSafe: Boolean
   }
-  data ArgAssignment {
-    cmp val variableName: String
-    cmp val expression: Expression
+  data PrefixExpression : Expression {
+    cmp var operator: String
+    cmp var expression: Expression
   }
-  data Arguments {
-    cmp val argAssignment: List<ArgAssignment>
+  data TypeTestExpression : Expression {
+    cmp var expression: Expression
+    cmp var targetType: TypeReference
   }
-  data CallMapping : WhereExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data CallMappingForAll : WhereExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data CallRelation : WhereExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data CallRelationForAll : WhereExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data CollectionGap {
-    constructor()
-    cmp var variableName: String?
-  }
-  data CollectionTemplate : PropertyTemplateRhs {
-    constructor()
-    cmp var variableName: String?
-    cmp var startGap: CollectionGap?
-    cmp var element: ListSeparated<PropertyTemplateRhs, CollectionSeparator>
-    cmp var endGap: CollectionGap?
-  }
-  data DomainAssignment {
-    cmp val domainSignature: DomainSignature
-    cmp val expression: Expression
-  }
-  data DomainObjectRhs : DomainTemplateRhs {
-    cmp val propertyTemplateBlock: PropertyTemplateBlock
-  }
-  data DomainParams {
-    cmp val parameterDefinition: List<ParameterDefinition>
-  }
-  data DomainPrimitive {
-    cmp val variableDefinition: VariableDefinition
-  }
-  data DomainPrimitiveRhs : DomainTemplateRhs {
-    cmp val expression: Expression
-  }
-  data DomainSignature {
-    cmp val domainReference: String
-    cmp val variableDefinition: VariableDefinition
-  }
-  data DomainTemplate {
-    cmp val domainSignature: DomainSignature
-    cmp val domainTemplateRhs: DomainTemplateRhs
-  }
-  data DomainTemplateRhs {
-    
-  }
-  data Expression : PropertyTemplateRhs, WhenExpression {
-    cmp val expression: net.akehurst.language.repository.Expressions.Expression
-  }
-  data Extends {
-    cmp val possiblyQualifiedName: List<PossiblyQualifiedName>
-  }
-  data MappingHolds : WhenExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data MappingHoldsForAll : WhenExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data MappingRule : TransformRule {
-    constructor()
-    cmp var isOverride: Boolean
-    cmp var isTop: Boolean
-    cmp var ruleName: String
-    cmp var ruleParameters: RuleParameters?
-    cmp var extends: Extends?
-    cmp var domainTemplate: List<DomainTemplate>
-    cmp var domainAssignment: DomainAssignment
-    cmp var when: When?
-    cmp var where: Where?
-  }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val transform: List<Transform>
-  }
-  data ObjectTemplate : PropertyTemplateRhs {
-    constructor()
-    cmp var variableName: String?
-    cmp var typeReference: TypeReference
-    cmp var propertyTemplateBlock: PropertyTemplateBlock
-  }
-  data ParameterDefinition {
-    cmp val identifier: String
-    cmp val domain_name: String
-  }
-  data Pivot {
-    cmp val variableDefinition: VariableDefinition
-  }
-  data PropertyTemplate {
-    cmp val propertyReference: String
-    cmp val propertyTemplateRhs: PropertyTemplateRhs
-  }
-  data PropertyTemplateBlock {
-    cmp val propertyTemplate: List<PropertyTemplate>
-  }
-  data PropertyTemplateRhs {
-    
-  }
-  data RelationHolds : WhenExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data RelationHoldsForAll : WhenExpression {
-    cmp val ruleCall: RuleCall
-  }
-  data RelationRule : TransformRule {
-    constructor()
-    cmp var isOverride: Boolean
-    cmp var isTop: Boolean
-    cmp var ruleName: String
-    cmp var ruleParameters: RuleParameters?
-    cmp var extends: Extends?
-    cmp var pivot: List<Pivot>
-    cmp var domainTemplate: List<DomainTemplate>
-    cmp var when: When?
-    cmp var where: Where?
-  }
-  data RuleCall {
-    ref val ruleName: String
-    cmp val arguments: Arguments?
-    cmp val argAssignment: List<ArgAssignment>
-  }
-  data RuleParameters {
-    cmp val variableDefinition: List<VariableDefinition>
-  }
-  data TableRule : TransformRule {
-    constructor()
-    cmp var isOverride: Boolean
-    cmp var isTop: Boolean
-    cmp var ruleName: String
-    cmp var ruleParameters: RuleParameters?
-    cmp var extends: Extends?
-    cmp var unnamedDomainSignature: List<UnnamedDomainSignature>
-    cmp var values: List<Values>
-    cmp var when: When?
-    cmp var where: Where?
-  }
-  data TestCase {
-    cmp val identifier: String
-    cmp val testDomain: List<TestDomain>
-  }
-  data TestDomain {
-    cmp val identifier: String
-    cmp val expression: Expression
-  }
-  data TestNamespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val transformTest: List<TransformTest>
-  }
-  data TestUnit {
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val testNamespace: List<TestNamespace>
-  }
-  data Transform {
-    cmp val identifier: String
-    cmp val domainParams: List<ParameterDefinition>
-    cmp val extends: Extends?
-    cmp val option: List<Option>
-    cmp val typeImport: List<TypeImport>
-    cmp val transformRule: List<TransformRule>
-  }
-  data TransformRule {
-    cmp val ruleName: String
-    cmp val ruleParameters: RuleParameters?
-    cmp val extends: Extends?
-  }
-  data TransformTest {
-    cmp val identifier: String
-    cmp val domainParams: List<ParameterDefinition>
-    cmp val testCase: List<TestCase>
-  }
-  data TypeImport {
-    cmp val possiblyQualifiedName: List<String>
+  data TypeReferenceExpression : Expression {
+    cmp var targetType: TypeReference
   }
   data TypeReference {
-    cmp val typeReference: net.akehurst.language.repository.Expressions.TypeReference
+    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    cmp var typeArguments: List<TypeReference>
+    cmp var isNullable: Boolean
   }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
+  data GroupExpression : Expression {
+    cmp var expression: Expression
   }
-  data UnnamedDomainSignature {
-    cmp val domainReference: String
-    cmp val typeReference: TypeReference
+namespace net.akehurst.language.expressions.asm
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  data ExpressionsDomainDefault : ExpressionsDomain { }
+  data ExpressionsNamespaceDefault : ExpressionsNamespace { }
+  data FunctionDefinitionDefault : FunctionDefinition { }
+  data FunctionParameterDefault : FunctionParameter { }
+  data RootExpressionDefault : RootExpression { }
+  data LiteralExpressionDefault : LiteralExpression { }
+  data CreateObjectExpressionDefault : CreateObjectExpression { }
+  data FunctionCallDefault : FunctionCall { }
+  data CreateTupleExpressionDefault : CreateTupleExpression { }
+  data OnExpressionDefault : OnExpression { }
+  data NavigationExpressionDefault : NavigationExpression { }
+  data PropertyCallDefault : PropertyCall { }
+  data MethodCallDefault : MethodCall { }
+  data IndexOperationDefault : IndexOperation { }
+  data LambdaExpressionDefault : LambdaExpression { }
+  data StatementBlockExpressionDefault : StatementBlockExpression { }
+  data VariableAssignmentStatementDefault : VariableAssignmentStatement { }
+  data VariableDefinitionDefault : VariableDefinition { }
+  data WithExpressionDefault : WithExpression { }
+  data WhenExpressionDefault : WhenExpression { }
+  data WhenOptionDefault : WhenOption { }
+  data WhenOptionElseDefault : WhenOptionElse { }
+  data TernaryConditionExpressionDefault : TernaryConditionExpression { }
+  data InfixExpressionDefault : InfixExpression {
+    cmp var groupedByPrecedence: Expression
   }
-  data Values {
-    cmp val expression: List<Expression>
+  data CastExpressionDefault : CastExpression { }
+  data PrefixExpressionDefault : PrefixExpression { }
+  data TypeTestExpressionDefault : TypeTestExpression { }
+  data TypeReferenceExpressionDefault : TypeReferenceExpression { }
+  data TypeReferenceDefault : TypeReference { }
+  data GroupExpressionDefault : GroupExpression { }
+namespace net.akehurst.language.m2mTransform.api
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  value DomainReference(val value: String)
+  data M2mTransformDomain : Domain {
+    cmp var namespace: List<M2mTransformNamespace>
+  }
+  data M2mTransformNamespace : Namespace {
+    cmp var definition: List<M2mTransformRuleSet>
+    cmp var testDefinition: List<M2mTransformTest>
+  }
+  data M2MTransformDefinition : Definition { }
+  data M2mTransformRuleSetReference {
+    ref var localNamespace: M2mTransformNamespace
+    cmp var nameOrQName: PossiblyQualifiedName
+  }
+  data M2mTransformRuleSet : M2MTransformDefinition {
+    cmp var domainParameters: Map<DomainReference, SimpleName>
+    cmp var extends: List<M2mTransformRuleSetReference>
+    cmp var importTypes: List<Import>
+    cmp var rule: Map<SimpleName, M2mTransformRule>
+  }
+  data M2mTransformRuleReference {
+    cmp var nameOrQName: PossiblyQualifiedName
+  }
+  data M2mTransformRule {
+    cmp var isTop: Boolean
+    cmp var isOverride: Boolean
+    cmp var name: SimpleName
+    cmp var parameters: List<VariableDefinition>
+    cmp var extends: List<M2mTransformRuleReference>
+    cmp var domainSignature: Map<DomainReference, DomainSignature>
+  }
+  data DomainSignature {
+    cmp var domainRef: DomainReference
+    cmp var variable: VariableDefinition
   }
   data VariableDefinition {
-    cmp val variableName: String
-    cmp val typeReference: TypeReference
+    cmp var name: SimpleName
+    cmp var typeRef: TypeReference
   }
-  data When {
-    cmp val whenExpression: WhenExpression
+  data M2mTransformAbstractRule : M2mTransformRule { }
+  data M2mTransformPatternRule : M2mTransformRule {
+    cmp var pivot: Map<SimpleName, VariableDefinition>
+    cmp var domainTemplate: Map<DomainReference, PropertyTemplateRhs>
+    cmp var when_: Expression?
+    cmp var where: List<RuleWhere>
   }
-  data WhenExpression {
-    
+  data RuleCall {
+    cmp var ruleName: SimpleName
+    cmp var ruleArguments: Map<SimpleName, Expression>
+    cmp var domainArguments: Map<DomainReference, Expression>
   }
-  data Where {
-    cmp val whereExpression: List<WhereExpression>
+  data RuleWhen : Expression, RuleCall { }
+  data RuleWhenRelationHolds : RuleWhen { }
+  data RuleWhenRelationHoldsForAll : RuleWhen { }
+  data RuleWhenMappingHolds : RuleWhen { }
+  data RuleWhenMappingHoldsForAll : RuleWhen { }
+  data RuleWhere : RuleCall { }
+  data RuleWhereCallRelation : RuleWhere { }
+  data RuleWhereCallRelationForAll : RuleWhere { }
+  data RuleWhereCallMapping : RuleWhere { }
+  data RuleWhereCallMappingForAll : RuleWhere { }
+  data M2MTransformRelation : M2mTransformPatternRule { }
+  data M2MTransformMapping : M2mTransformPatternRule {
+    cmp var expression: Map<DomainReference, Expression?>
   }
-  data WhereExpression {
-    cmp val ruleCall: RuleCall
+  data M2MTransformTable : M2mTransformRule {
+    cmp var values: List<Map<DomainReference, Expression>>
   }
-  union CollectionSeparator { String | CollectionGap }
+  data PropertyTemplateRhs {
+    cmp var identifier: SimpleName?
+  }
+  data ObjectTemplate : PropertyTemplateRhs {
+    cmp var propertyTemplate: Map<SimpleName, PropertyTemplate>
+  }
+  data CollectionTemplate : PropertyTemplateRhs {
+    cmp var elements: List<PropertyTemplateRhs>
+    cmp var gaps: List<CollectionTemplateGap?>
+  }
+  data CollectionTemplateGap {
+    cmp var name: SimpleName?
+  }
+  data PropertyTemplate {
+    cmp var propertyName: SimpleName
+    cmp var rhs: PropertyTemplateRhs
+  }
+  data PropertyTemplateExpression : PropertyTemplateRhs {
+    cmp var expression: Expression
+  }
+  data M2mTransformTest {
+    ref var namespace: M2mTransformNamespace
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
+    cmp var domainParameters: Map<DomainReference, SimpleName>
+    cmp var testCase: Map<SimpleName, M2mTransformTestCase>
+  }
+  data M2mTransformTestCase {
+    cmp var name: SimpleName
+    cmp var domain: Map<DomainReference, Expression>
+    cmp var expectation: List<M2mTransformTestExpectation>
+  }
+  data M2mTransformTestExpectation { }
+  data M2mTransformTestExpectHolds : M2mTransformTestExpectation {
+    cmp var holds: Boolean
+    cmp var relation: SimpleName?
+    cmp var direction: DomainReference?
+  }
+  data M2mTransformTestExpectTarget : M2mTransformTestExpectation {
+    cmp var domain: DomainReference
+    cmp var expression: Expression
+  }
+namespace net.akehurst.language.m2mTransform.asm
+  import std
+  import net.akehurst.language.expressions.api
+  import net.akehurst.language.m2mTransform.api
+  data M2mTransformDomainDefault : M2mTransformDomain { }
+  data M2mTransformNamespaceDefault : M2mTransformNamespace { }
+  data M2mTransformRuleSetReferenceDefault : M2mTransformRuleSetReference { }
+  data M2mTransformRuleSetDefault : M2mTransformRuleSet { }
+  data M2mTransformRuleReferenceDefault : M2mTransformRuleReference { }
+  data M2mTransformAbstractRuleDefault : M2mTransformAbstractRule { }
+  data M2MTransformRelationDefault : M2MTransformRelation { }
+  data M2MTransformMappingDefault : M2MTransformMapping { }
+  data M2MTransformTableDefault : M2MTransformTable { }
+  data DomainSignatureDefault : DomainSignature { }
+  data VariableDefinitionDefault : VariableDefinition { }
+  data RuleWhenRelationHoldsDefault : RuleWhenRelationHolds { }
+  data RuleWhenRelationHoldsForAllDefault : RuleWhenRelationHoldsForAll { }
+  data RuleWhenMappingHoldsDefault : RuleWhenMappingHolds { }
+  data RuleWhenMappingHoldsForAllDefault : RuleWhenMappingHoldsForAll { }
+  data RuleWhereCallRelationDefault : RuleWhereCallRelation { }
+  data RuleWhereCallRelationForAllDefault : RuleWhereCallRelationForAll { }
+  data RuleWhereCallMappingDefault : RuleWhereCallMapping { }
+  data RuleWhereCallMappingForAllDefault : RuleWhereCallMappingForAll { }
+  data ObjectTemplateDefault : ObjectTemplate {
+    cmp var typeRef: TypeReference
+  }
+  data CollectionTemplateDefault : CollectionTemplate { }
+  data CollectionTemplateGapDefault : CollectionTemplateGap { }
+  data PropertyTemplateDefault : PropertyTemplate { }
+  data PropertyTemplateExpressionDefault : PropertyTemplateExpression { }
+  data M2MTransformTestDefault : M2mTransformTest { }
+  data M2mTransformTestCaseDefault : M2mTransformTestCase { }

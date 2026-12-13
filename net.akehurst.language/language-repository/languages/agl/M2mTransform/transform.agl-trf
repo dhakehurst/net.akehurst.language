@@ -1,93 +1,354 @@
 namespace net.akehurst.language.repository
   asm-transform Base {
     #override-default-transform
-    option: Option() {
-      name := child[1]
-      value := with(child[2]) with(child[0]) child[1]
-    }
+    import-types net.akehurst.language.base.api
+    import: Import(value := child[1].value) { }
+    possiblyQualifiedName: (when {
+      children.size > 1 -> QualifiedName(value := children.join) { }
+      else -> SimpleName(value := child[0]) { }
+    }) as PossiblyQualifiedName
+    option: Pair(child[1], with(child[2]) when { child[0] == $nothing -> true else -> with(child[0]) child[1] }) as Pair<String, Any>
+    optionValue: child[0] as Any
   }
   asm-transform Expressions : Base {
     #override-default-transform
-    function: Function() {
-      name := child[1]
-      parameter := with(child[3]) children.items
-      returnType := with(child[5]) with(child[0]) child[1]
-      body := child[7]
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.expressions.api
+    unit: ExpressionsDomain() {
+      name := SimpleName(value := 'ParsedExpressionsUnit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[1]) children as List<ExpressionsNamespace>
     }
-    parameter: Parameter() {
+    namespace: ExpressionsNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).asMap }
+      import := with(child[3]) children as List<Import>
+      function := with(child[4]) children as List<FunctionDefinition>
+    }
+    modify ($result.function) { f: FunctionDefinition -> namespace := $result }
+    definition: child[0] as FunctionDefinition
+    function: FunctionDefinition() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      parameters := (with(child[3]) children as ListSeparated<Any, FunctionParameter, String>).items
+      returnTypeReference := (with(child[5]) when { child[0] == $nothing -> $nothing else -> with(child[0]) child[1] }) as TypeReference?
+      body := child[7] as Expression
+    }
+    parameter: FunctionParameter() {
       name := child[0]
-      type := child[2]
-      defaultValue := with(child[3]) with(child[0]) child[1]
+      typeRef := child[2] as TypeReference
+      defaultValueExpression := (with(child[3]) when { child[0] == $nothing -> $nothing else -> with(child[0]) child[1] }) as Expression?
+    }
+    expression: child[0] as Expression
+    rootExpression: RootExpression() {
+      name := child[1]
+      asReference := (with(child[0]) child[0]) != $nothing
+    }
+    literalExpression: child[0] as Expression
+    literal: (when {
+      $alternative == 0 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Boolean') { }  value := child[0].toBoolean() }
+      $alternative == 1 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Integer') { }  value := child[0].toInteger() }
+      $alternative == 2 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Real') { }  value := child[0].toReal() }
+      else -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.String') { }  value := child[0].removeSurrounding('\'') }
+    }) as LiteralExpression
+    navigationExpression: NavigationExpression() {
+      start := child[0] as Expression
+      parts := with(child[1]) children as List<NavigationPart>
+    }
+    navigationRoot: child[0] as Expression
+    navigationPart: child[0] as NavigationPart
+    ternaryConditionExpression: TernaryConditionExpression() {
+      condition := child[0] as Expression
+      trueExpression := child[2] as Expression
+      falseExpression := child[4] as Expression
+    }
+    infixExpression: InfixExpression() {
+      expressions := (children as ListSeparated<Any, Expression, String>).items
+      operators := (children as ListSeparated<Any, Expression, String>).separators
+    }
+    prefixExpression: PrefixExpression() {
+      operator := child[0]
+      expression := child[1] as Expression
+    }
+    functionCall: FunctionCall() {
+      possiblyQualifiedName := SimpleName(value := child[0]) { }
+      arguments := child[2] as List<Expression>
+    }
+    object: CreateObjectExpression() {
+      possiblyQualifiedTypeName := child[0] as PossiblyQualifiedName
+      constructorArguments := child[1] as List<VariableAssignmentStatement>
+      propertyAssignments := child[2] as List<VariableAssignmentStatement>
+    }
+    constructorArguments: ((with(child[1]) children as ListSeparated<Any, VariableAssignmentStatement, String>).items) as List<VariableAssignmentStatement>
+    tuple: CreateTupleExpression() {
+      propertyAssignments := child[1] as List<VariableAssignmentStatement>
+    }
+    propertyAssignmentBlock: with(child[1]) children as List<VariableAssignmentStatement>
+    propertyAssignment: VariableAssignmentStatement() {
+      variable := VariableDefinition() { name := child[0] }
+      rhs := child[2] as Expression
+    }
+    propertyName: child[0] as String
+    with: WithExpression() {
+      withContext := child[2] as Expression
+      expression := child[4] as Expression
+    }
+    when: WhenExpression() {
+      subject := (with(child[1]) child[0]) as Expression?
+      options := with(child[3]) children as List<WhenOption>
+      elseOption := child[4] as WhenOptionElse
+    }
+    whenSubject: child[1] as Expression
+    whenOption: WhenOption() {
+      condition := child[0] as Expression
+      expression := child[2] as Expression
+    }
+    whenOptionElse: WhenOptionElse() {
+      expression := child[2] as Expression
+    }
+    cast: CastExpression() {
+      expression := child[0] as Expression
+      targetType := child[2] as TypeReference
+      isSafe := child[1] == 'as?'
+    }
+    typeTest: TypeTestExpression() {
+      expression := child[0] as Expression
+      targetType := child[2] as TypeReference
+    }
+    group: GroupExpression() {
+      expression := child[1] as Expression
+    }
+    propertyCall: PropertyCall() {
+      propertyName := child[2]
+      asReference := (with(child[1]) child[0]) != $nothing
+    }
+    methodCall: MethodCall() {
+      methodName := child[1]
+      typeArguments := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeReference>
+      arguments := (child[4] as List<Expression>).map({ a -> when {
+        (a as? StatementBlockExpression).assignment.isEmpty == true -> LambdaExpression() { variables := List()  expression := (a as? StatementBlockExpression).expression }
+        else -> a
+      } }) as List<Expression>
+    }
+    argumentList: ((children as ListSeparated<Any, Expression, String>).items) as List<Expression>
+    lambda: LambdaExpression() {
+      variables := (with(child[1]) children as ListSeparated<Any, String, String>).items
+      expression := child[3] as Expression
+    }
+    block: StatementBlockExpression() {
+      assignment := with(child[1]) children as List<VariableAssignmentStatement>
+      expression := child[2] as Expression
+    }
+    variableAssignment: VariableAssignmentStatement() {
+      variable := child[0] as VariableDefinition
+      rhs := child[2] as Expression
     }
     variableDefinition: VariableDefinition() {
       name := child[0]
-      type := with(child[1]) with(child[0]) child[1]
+      typeRef := (with(child[1]) when { child[0] == $nothing -> $nothing else -> with(child[0]) child[1] }) as TypeReference?
     }
-    ternaryConditionExpression: TernaryConditionExpression() {
-      condition := child[0]
-      whenTrue := child[2]
-      whenFalse := child[4]
+    indexOperation: IndexOperation() {
+      indices := child[1] as List<Expression>
     }
-    whenOption: WhenOption() {
-      condition := child[0]
-      result := child[2]
+    indexList: ((children as ListSeparated<Any, Expression, String>).items) as List<Expression>
+    propertyReference: child[0] as String
+    methodReference: child[0] as String
+    typeReference: TypeReference() {
+      possiblyQualifiedName := child[0] as PossiblyQualifiedName
+      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeReference>
+      isNullable := (with(child[2]) child[0]) != $nothing
     }
+    typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeReference, String>).items) as List<TypeReference>
   }
   asm-transform M2mTransform : Base {
     #override-default-transform
-    collectionGap: CollectionGap() {
-      variableName := with(child[0]) with(child[0]) child[0]
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.m2mTransform.api
+    import-types net.akehurst.language.m2mTransform.asm
+    unit: M2mTransformDomain() {
+      name := SimpleName(value := 'ParsedTransformUnit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[1]) children as List<M2mTransformNamespace>
     }
-    collectionTemplate: CollectionTemplate() {
-      variableName := with(child[0]) with(child[0]) child[0]
-      startGap := with(child[2]) with(child[0]) $self
-      element := with(child[3]) children as ListSeparated<PropertyTemplateRhs, CollectionSeparator>
-      endGap := with(child[4]) with(child[0]) $self
+    namespace: M2mTransformNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).asMap }
+      import := with(child[3]) children as List<Import>
+      definition := with(child[4]) children as List<M2mTransformRuleSet>
+      testDefinition := List() as List<M2mTransformTest>
     }
-    objectTemplate: ObjectTemplate() {
-      variableName := with(child[0]) with(child[0]) child[0]
-      typeReference := child[1]
-      propertyTemplateBlock := child[2]
+    modify ($result.definition) { d: M2mTransformRuleSet -> namespace := $result }
+    modify ($result.definition.flatMap({ d -> d.extends })) { r: M2mTransformRuleSetReference -> localNamespace := $result }
+    transform: M2mTransformRuleSet() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := (with(child[7]) children as List<Pair<String, Any>>).asMap }
+      domainParameters := (child[3] as List<Pair<String, SimpleName>>).map({ p -> Pair(DomainReference(value := p.first) { }, p.second) }).asMap as Map<DomainReference, SimpleName>
+      extends := ((with(child[5]) when { child[0] == $nothing -> List() else -> child[0] }) as List<M2mTransformRuleReference>).map({ r -> M2mTransformRuleSetReference() { nameOrQName := r.nameOrQName } }) as List<M2mTransformRuleSetReference>
+      importTypes := with(child[8]) children as List<Import>
+      rule := (with(child[9]) children as List<M2mTransformRule>).map({ r -> Pair(r.name, r) }).asMap as Map<SimpleName, M2mTransformRule>
     }
-    abstractRule: AbstractRule() {
-      isOverride := child[0] != $nothing
-      isTop := child[2] != $nothing
-      ruleName := child[4]
-      ruleParameters := with(child[5]) with(child[0]) $self
-      extends := with(child[6]) with(child[0]) $self
-      domainSignature := with(child[8]) children as List<DomainSignature>
+    domainParams: ((children as ListSeparated<Any, Pair<String, SimpleName>, String>).items) as List<Pair<String, SimpleName>>
+    parameterDefinition: Pair(child[0], SimpleName(value := child[2]) { }) as Pair<String, SimpleName>
+    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> M2mTransformRuleReference() { nameOrQName := n } }) as List<M2mTransformRuleReference>
+    typeImport: Import(value := child[1].value) { }
+    transformRule: child[0] as M2mTransformRule
+    abstractRule: M2mTransformAbstractRule() {
+      isOverride := (with(child[0]) child[0]) != $nothing
+      isTop := (with(child[2]) child[0]) != $nothing
+      name := SimpleName(value := child[4]) { }
+      parameters := (with(child[5]) when { child[0] == $nothing -> List() else -> child[0] }) as List<VariableDefinition>
+      extends := (with(child[6]) when { child[0] == $nothing -> List() else -> child[0] }) as List<M2mTransformRuleReference>
+      domainSignature := (with(child[8]) children as List<DomainSignature>).map({ s -> Pair(s.domainRef, s) }).asMap as Map<DomainReference, DomainSignature>
     }
-    mappingRule: MappingRule() {
-      isOverride := child[0] != $nothing
-      isTop := child[1] != $nothing
-      ruleName := child[3]
-      ruleParameters := with(child[4]) with(child[0]) $self
-      extends := with(child[5]) with(child[0]) $self
-      domainTemplate := with(child[7]) children as List<DomainTemplate>
-      domainAssignment := child[8]
-      when := with(child[9]) with(child[0]) $self
-      where := with(child[10]) with(child[0]) $self
+    relationRule: ({
+      dts := with(child[8]) children as List<Pair<DomainSignature, PropertyTemplateRhs>>
+      M2MTransformRelation() {
+        isOverride := (with(child[0]) child[0]) != $nothing
+        isTop := (with(child[1]) child[0]) != $nothing
+        name := SimpleName(value := child[3]) { }
+        parameters := (with(child[4]) when { child[0] == $nothing -> List() else -> child[0] }) as List<VariableDefinition>
+        extends := (with(child[5]) when { child[0] == $nothing -> List() else -> child[0] }) as List<M2mTransformRuleReference>
+        pivot := (with(child[7]) children as List<VariableDefinition>).map({ v -> Pair(v.name, v) }).asMap as Map<SimpleName, VariableDefinition>
+        domainSignature := dts.map({ p -> Pair(p.first.domainRef, p.first) }).asMap as Map<DomainReference, DomainSignature>
+        domainTemplate := dts.map({ p -> Pair(p.first.domainRef, p.second) }).asMap as Map<DomainReference, PropertyTemplateRhs>
+        when_ := (with(child[9]) child[0]) as net.akehurst.language.expressions.api.Expression?
+        where := (with(child[10]) when { child[0] == $nothing -> List() else -> child[0] }) as List<RuleWhere>
+      }
+    }) as M2MTransformRelation
+    mappingRule: ({
+      dts := with(child[7]) children as List<Pair<DomainSignature, PropertyTemplateRhs>>
+      out := child[8] as Pair<DomainSignature, net.akehurst.language.expressions.api.Expression>
+      M2MTransformMapping() {
+        isOverride := (with(child[0]) child[0]) != $nothing
+        isTop := (with(child[1]) child[0]) != $nothing
+        name := SimpleName(value := child[3]) { }
+        parameters := (with(child[4]) when { child[0] == $nothing -> List() else -> child[0] }) as List<VariableDefinition>
+        extends := (with(child[5]) when { child[0] == $nothing -> List() else -> child[0] }) as List<M2mTransformRuleReference>
+        pivot := Map() as Map<SimpleName, VariableDefinition>
+        domainSignature := (dts.map({ p -> Pair(p.first.domainRef, p.first) }) + List(Pair(out.first.domainRef, out.first))).asMap as Map<DomainReference, DomainSignature>
+        domainTemplate := dts.map({ p -> Pair(p.first.domainRef, p.second) }).asMap as Map<DomainReference, PropertyTemplateRhs>
+        expression := List(Pair(out.first.domainRef, out.second)).asMap as Map<DomainReference, net.akehurst.language.expressions.api.Expression?>
+        when_ := (with(child[9]) child[0]) as net.akehurst.language.expressions.api.Expression?
+        where := (with(child[10]) when { child[0] == $nothing -> List() else -> child[0] }) as List<RuleWhere>
+      }
+    }) as M2MTransformMapping
+    tableRule: ({
+      sigs := with(child[7]) children as List<DomainSignature>
+      vals := with(child[8]) children as List<List<net.akehurst.language.expressions.api.Expression>>
+      M2MTransformTable() {
+        isOverride := (with(child[0]) child[0]) != $nothing
+        isTop := (with(child[1]) child[0]) != $nothing
+        name := SimpleName(value := child[3]) { }
+        parameters := (with(child[4]) when { child[0] == $nothing -> List() else -> child[0] }) as List<VariableDefinition>
+        extends := (with(child[5]) when { child[0] == $nothing -> List() else -> child[0] }) as List<M2mTransformRuleReference>
+        domainSignature := sigs.map({ s -> Pair(s.domainRef, s) }).asMap as Map<DomainReference, DomainSignature>
+        values := vals.map({ vs -> (vs.foldRight(List(), { v, acc -> List(Pair(sigs.get(vs.size - (acc as List<Any>).size - 1).domainRef, v)) + (acc as List<Any>) }) as List<Pair<DomainReference, net.akehurst.language.expressions.api.Expression>>).asMap }) as List<Map<DomainReference, net.akehurst.language.expressions.api.Expression>>
+      }
+    }) as M2MTransformTable
+    ruleParameters: ((with(child[1]) children as ListSeparated<Any, VariableDefinition, String>).items) as List<VariableDefinition>
+    pivot: child[1] as VariableDefinition
+    domainPrimitive: child[2] as VariableDefinition
+    domainSignature: DomainSignature() {
+      domainRef := DomainReference(value := child[1]) { }
+      variable := child[2] as VariableDefinition
     }
-    relationRule: RelationRule() {
-      isOverride := child[0] != $nothing
-      isTop := child[1] != $nothing
-      ruleName := child[3]
-      ruleParameters := with(child[4]) with(child[0]) $self
-      extends := with(child[5]) with(child[0]) $self
-      pivot := with(child[7]) children as List<Pivot>
-      domainTemplate := with(child[8]) children as List<DomainTemplate>
-      when := with(child[9]) with(child[0]) $self
-      where := with(child[10]) with(child[0]) $self
+    unnamedDomainSignature: DomainSignature() {
+      domainRef := DomainReference(value := child[1]) { }
+      variable := VariableDefinition() { name := SimpleName(value := '<unnamed>') { }  typeRef := child[3] as net.akehurst.language.expressions.api.TypeReference }
     }
-    tableRule: TableRule() {
-      isOverride := child[0] != $nothing
-      isTop := child[1] != $nothing
-      ruleName := child[3]
-      ruleParameters := with(child[4]) with(child[0]) $self
-      extends := with(child[5]) with(child[0]) $self
-      unnamedDomainSignature := with(child[7]) children as List<UnnamedDomainSignature>
-      values := with(child[8]) children as List<Values>
-      when := with(child[9]) with(child[0]) $self
-      where := with(child[10]) with(child[0]) $self
+    domainTemplate: ({
+      ds := child[0] as DomainSignature
+      Pair(ds, when {
+        child[1] is PropertyTemplateExpression -> PropertyTemplateExpression() { identifier := ds.variable.name  expression := (child[1] as PropertyTemplateExpression).expression }
+        else -> ObjectTemplateDefault() { identifier := ds.variable.name  typeRef := ds.variable.typeRef  propertyTemplate := child[1] as Map<SimpleName, PropertyTemplate> }
+      })
+    }) as Pair<DomainSignature, PropertyTemplateRhs>
+    domainTemplateRhs: child[0] as Any
+    domainPrimitiveRhs: PropertyTemplateExpression() { expression := child[1] as net.akehurst.language.expressions.api.Expression }
+    domainObjectRhs: child[0] as Map<SimpleName, PropertyTemplate>
+    domainAssignment: Pair(child[0], child[2]) as Pair<DomainSignature, net.akehurst.language.expressions.api.Expression>
+    variableDefinition: VariableDefinition() {
+      name := SimpleName(value := child[0]) { }
+      typeRef := child[2] as net.akehurst.language.expressions.api.TypeReference
     }
+    values: ((with(child[1]) children as ListSeparated<Any, net.akehurst.language.expressions.api.Expression, String>).items) as List<net.akehurst.language.expressions.api.Expression>
+    typeReference: child[0] as net.akehurst.language.expressions.api.TypeReference
+    expression: child[0] as net.akehurst.language.expressions.api.Expression
+    when: child[2] as net.akehurst.language.expressions.api.Expression
+    whenExpression: child[0] as net.akehurst.language.expressions.api.Expression
+    relationHolds: ({ c := child[1] as RuleCall  RuleWhenRelationHolds() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhenRelationHolds
+    relationHoldsForAll: ({ c := child[2] as RuleCall  RuleWhenRelationHoldsForAll() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhenRelationHoldsForAll
+    mappingHolds: ({ c := child[1] as RuleCall  RuleWhenMappingHolds() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhenMappingHolds
+    mappingHoldsForAll: ({ c := child[2] as RuleCall  RuleWhenMappingHoldsForAll() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhenMappingHoldsForAll
+    where: with(child[2]) children as List<RuleWhere>
+    whereExpression: child[0] as RuleWhere
+    callRelation: ({ c := child[1] as RuleCall  RuleWhereCallRelation() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhereCallRelation
+    callRelationForAll: ({ c := child[2] as RuleCall  RuleWhereCallRelationForAll() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhereCallRelationForAll
+    callMapping: ({ c := child[1] as RuleCall  RuleWhereCallMapping() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhereCallMapping
+    callMappingForAll: ({ c := child[2] as RuleCall  RuleWhereCallMappingForAll() { ruleName := c.ruleName  ruleArguments := c.ruleArguments  domainArguments := c.domainArguments } }) as RuleWhereCallMappingForAll
+    ruleCall: RuleCall() {
+      ruleName := SimpleName(value := child[0]) { }
+      ruleArguments := ((with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<Pair<String, net.akehurst.language.expressions.api.Expression>>).map({ p -> Pair(SimpleName(value := p.first) { }, p.second) }).asMap as Map<SimpleName, net.akehurst.language.expressions.api.Expression>
+      domainArguments := (with(child[3]) children as List<Pair<String, net.akehurst.language.expressions.api.Expression>>).map({ p -> Pair(DomainReference(value := p.first) { }, p.second) }).asMap as Map<DomainReference, net.akehurst.language.expressions.api.Expression>
+    }
+    arguments: ((with(child[1]) children as ListSeparated<Any, Pair<String, net.akehurst.language.expressions.api.Expression>, String>).items) as List<Pair<String, net.akehurst.language.expressions.api.Expression>>
+    argAssignment: Pair(child[0], child[2]) as Pair<String, net.akehurst.language.expressions.api.Expression>
+    propertyTemplateRhs: (when {
+      $alternative == 2 -> PropertyTemplateExpression() { expression := child[0] as net.akehurst.language.expressions.api.Expression }
+      else -> child[0]
+    }) as PropertyTemplateRhs
+    objectTemplate: ObjectTemplateDefault() {
+      identifier := (with(child[0]) when { child[0] == $nothing -> $nothing else -> with(child[0]) SimpleName(value := child[0]) { } }) as SimpleName?
+      typeRef := child[1] as net.akehurst.language.expressions.api.TypeReference
+      propertyTemplate := child[2] as Map<SimpleName, PropertyTemplate>
+    }
+    propertyTemplateBlock: (with(child[1]) children as List<PropertyTemplate>).map({ p -> Pair(p.propertyName, p) }).asMap as Map<SimpleName, PropertyTemplate>
+    propertyTemplate: PropertyTemplate() {
+      propertyName := SimpleName(value := child[0]) { }
+      rhs := child[2] as PropertyTemplateRhs
+    }
+    collectionTemplate: ({
+      lead := (with(child[2]) child[0]) as CollectionTemplateGap?
+      sl := with(child[3]) children as ListSeparated<Any, PropertyTemplateRhs, Any>
+      trail := (with(child[4]) child[0]) as CollectionTemplateGap?
+      CollectionTemplate() {
+        identifier := (with(child[0]) when { child[0] == $nothing -> $nothing else -> with(child[0]) SimpleName(value := child[0]) { } }) as SimpleName?
+        elements := sl.items as List<PropertyTemplateRhs>
+        gaps := (when {
+          sl.items.isEmpty -> List(when { lead == $nothing -> trail else -> lead })
+          else -> List(lead) + sl.separators.map({ s -> s as? CollectionTemplateGap }) + List(trail)
+        }) as List<CollectionTemplateGap?>
+      }
+    }) as CollectionTemplate
+    collectionSeparator: child[0] as Any
+    collectionGap: CollectionTemplateGap() { name := (with(child[0]) when { child[0] == $nothing -> $nothing else -> with(child[0]) SimpleName(value := child[0]) { } }) as SimpleName? }
+    domainReference: child[0] as String
+    ruleName: child[0] as String
+    propertyReference: child[0] as String
+    variableName: child[0] as String
+    testUnit: M2mTransformDomain() {
+      name := SimpleName(value := 'ParsedTransformTestUnit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[2]) children as List<M2mTransformNamespace>
+    }
+    testNamespace: M2mTransformNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).asMap }
+      import := with(child[3]) children as List<Import>
+      definition := List() as List<M2mTransformRuleSet>
+      testDefinition := with(child[4]) children as List<M2mTransformTest>
+    }
+    modify ($result.testDefinition) { t: M2mTransformTest -> namespace := $result }
+    transformTest: M2mTransformTest() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      domainParameters := (child[3] as List<Pair<String, SimpleName>>).map({ p -> Pair(DomainReference(value := p.first) { }, p.second) }).asMap as Map<DomainReference, SimpleName>
+      testCase := (with(child[6]) children as List<M2mTransformTestCase>).map({ tc -> Pair(tc.name, tc) }).asMap as Map<SimpleName, M2mTransformTestCase>
+    }
+    testCase: M2mTransformTestCase() {
+      name := SimpleName(value := child[1]) { }
+      domain := (with(child[3]) children as List<Pair<String, net.akehurst.language.expressions.api.Expression>>).map({ p -> Pair(DomainReference(value := p.first) { }, p.second) }).asMap as Map<DomainReference, net.akehurst.language.expressions.api.Expression>
+      expectation := List() as List<M2mTransformTestExpectation>
+    }
+    testDomain: Pair(child[1], child[3]) as Pair<String, net.akehurst.language.expressions.api.Expression>
   }
