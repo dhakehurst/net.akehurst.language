@@ -1,187 +1,195 @@
-// the types of the ASM that the asm-transform of this directory builds from an expression
-namespace net.akehurst.language.repository.Base
+// The types of the ASM that the asm-transform of this directory builds: the Kotlin API types of the Expressions language
+// (packages net.akehurst.language.*.api), and the classes that implement them.
+// A Kotlin interface is a data type here, a Kotlin data class holding one String is a value type,
+// properties that Kotlin computes from others are left out.
+namespace net.akehurst.language.base.api
   import std
-  data Definition {
-    cmp val identifier: String
+  value SimpleName(val value: String)
+  value QualifiedName(val value: String)
+  value Import(val value: String)
+  union PossiblyQualifiedName { QualifiedName | SimpleName }
+  data Formatable { }
+  data OptionHolder {
+    ref var parent: OptionHolder?
+    cmp var ownOptions: Map<String, Any>
   }
-  data Import {
-    cmp val possiblyQualifiedName: List<String>
+  data Domain : Formatable {
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
+  data Namespace : Formatable {
+    cmp var qualifiedName: QualifiedName
+    cmp var options: OptionHolder
+    cmp var import: List<Import>
   }
-  data Option {
-    constructor()
-    cmp var name: String
-    cmp var value: String?
+  data Definition : Formatable {
+    ref var namespace: Namespace
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data PossiblyQualifiedName {
-    cmp val identifier: List<String>
-  }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
-  }
-namespace net.akehurst.language.repository.Expressions
+namespace net.akehurst.language.base.asm
   import std
-  import net.akehurst.language.repository.Base
-  data ArgumentList {
-    cmp val expression: List<Expression>
+  import net.akehurst.language.base.api
+  data OptionHolderDefault : OptionHolder { }
+namespace net.akehurst.language.expressions.api
+  import std
+  import net.akehurst.language.base.api
+  data Expression : Formatable { }
+  data ExpressionsDomain : Domain, Expression {
+    cmp var namespace: List<ExpressionsNamespace>
   }
-  data Block : Expression {
-    cmp val variableAssignment: List<VariableAssignment>
-    cmp val expression: Expression
+  data ExpressionsNamespace : Namespace {
+    cmp var function: List<FunctionDefinition>
   }
-  data Cast : Expression {
-    cmp val expression: Expression
-    cmp val cast_operator: String
-    cmp val typeReference: TypeReference
+  data FunctionDefinition : Definition {
+    cmp var parameters: List<FunctionParameter>
+    cmp var returnTypeReference: TypeReference?
+    cmp var body: Expression?
   }
-  data ConstructorArguments {
-    cmp val propertyAssignment: List<PropertyAssignment>
-  }
-  data Definition {
-    cmp val function: Function
-  }
-  data Expression {
-    
-  }
-  data Function {
-    constructor()
+  data FunctionParameter {
     cmp var name: String
-    cmp var parameter: List<Parameter>
-    cmp var returnType: TypeReference?
-    cmp var body: Expression
+    cmp var typeRef: TypeReference
+    cmp var defaultValueExpression: Expression?
   }
-  data FunctionCall : Expression, NavigationRoot {
-    cmp val identifier: String
-    cmp val argumentList: List<Expression>
+  data RootExpression : Expression {
+    cmp var name: String
+    cmp var asReference: Boolean
   }
-  data Group : Expression, NavigationRoot {
-    cmp val expression: Expression
+  data LiteralExpression : Expression {
+    cmp var qualifiedTypeName: QualifiedName
+    cmp var value: Any
   }
-  data IndexList {
-    cmp val expression: List<Expression>
+  data CreateObjectExpression : Expression {
+    cmp var possiblyQualifiedTypeName: PossiblyQualifiedName
+    cmp var constructorArguments: List<VariableAssignmentStatement>
+    cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
-  data IndexOperation : NavigationPart {
-    cmp val indexList: List<Expression>
+  data FunctionCall : Expression {
+    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    cmp var arguments: List<Expression>
   }
-  data InfixExpression : Expression {
-    cmp val expression: ListSeparated<Expression, String>
+  data CreateTupleExpression : Expression {
+    cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
-  data Lambda : Expression {
-    cmp val identifier: List<String>
-    cmp val expression: Expression
-  }
-  data LiteralExpression : Expression, NavigationRoot {
-    cmp val literal: String
-  }
-  data MethodCall : NavigationPart {
-    cmp val methodReference: MethodReference
-    cmp val typeArgumentList: TypeArgumentList?
-    cmp val argumentList: List<Expression>
-  }
-  data MethodReference {
-    cmp val identifier: String
-  }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
+  data OnExpression : Expression {
+    cmp var expression: Expression
+    cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
   data NavigationExpression : Expression {
-    cmp val navigationRoot: NavigationRoot
-    cmp val navigationPart: List<NavigationPart>
+    cmp var start: Expression
+    cmp var parts: List<NavigationPart>
   }
-  data NavigationPart {
-    
-  }
-  data NavigationRoot {
-    
-  }
-  data Object : Expression {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val constructorArguments: ConstructorArguments
-    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
-  }
-  data Parameter {
-    constructor()
-    cmp var name: String
-    cmp var type: TypeReference
-    cmp var defaultValue: Expression?
-  }
-  data PrefixExpression : Expression {
-    cmp val prefix_operator: String
-    cmp val expression: Expression
-  }
-  data PropertyAssignment {
-    cmp val propertyName: String
-    cmp val assign_op: String
-    cmp val expression: Expression
-  }
-  data PropertyAssignmentBlock {
-    cmp val propertyAssignment: List<PropertyAssignment>
-  }
+  data NavigationPart : Formatable { }
   data PropertyCall : NavigationPart {
-    cmp val propertyReference: String
+    cmp var propertyName: String
+    cmp var asReference: Boolean
   }
-  data RootExpression : Expression, NavigationRoot {
-    cmp val propertyReference: String
+  data MethodCall : NavigationPart {
+    cmp var methodName: String
+    cmp var arguments: List<Expression>
+    cmp var typeArguments: List<TypeReference>
   }
-  data TernaryConditionExpression : Expression {
-    constructor()
-    cmp var condition: Expression
-    cmp var whenTrue: Expression
-    cmp var whenFalse: Expression
+  data IndexOperation : NavigationPart {
+    cmp var indices: List<Expression>
   }
-  data Tuple : Expression {
-    cmp val propertyAssignmentBlock: PropertyAssignmentBlock
+  data LambdaExpression : Expression {
+    cmp var variables: List<String>
+    cmp var expression: Expression
   }
-  data TypeArgumentList {
-    cmp val typeReference: List<TypeReference>
+  data StatementBlockExpression : Expression {
+    cmp var assignment: List<VariableAssignmentStatement>
+    cmp var expression: Expression
   }
-  data TypeReference {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val typeArgumentList: TypeArgumentList?
-  }
-  data TypeTest : Expression {
-    cmp val expression: Expression
-    cmp val typeReference: TypeReference
-  }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
-  }
-  data VariableAssignment {
-    cmp val variableDefinition: VariableDefinition
-    cmp val expression: Expression
+  data VariableAssignmentStatement : Expression {
+    cmp var variable: VariableDefinition
+    cmp var rhs: Expression
   }
   data VariableDefinition {
-    constructor()
     cmp var name: String
-    cmp var type: TypeReference?
+    cmp var typeRef: TypeReference?
   }
-  data When : Expression {
-    cmp val whenSubject: WhenSubject?
-    cmp val whenOption: List<WhenOption>
-    cmp val whenOptionElse: WhenOptionElse
+  data WithExpression : Expression {
+    cmp var withContext: Expression
+    cmp var expression: Expression
+  }
+  data WhenExpression : Expression {
+    cmp var subject: Expression?
+    cmp var options: List<WhenOption>
+    cmp var elseOption: WhenOptionElse
   }
   data WhenOption {
-    constructor()
     cmp var condition: Expression
-    cmp var result: Expression
+    cmp var expression: Expression
   }
   data WhenOptionElse {
-    cmp val expression: Expression
+    cmp var expression: Expression
   }
-  data WhenSubject {
-    cmp val expression: Expression
+  data TernaryConditionExpression : Expression {
+    cmp var condition: Expression
+    cmp var trueExpression: Expression
+    cmp var falseExpression: Expression
   }
-  data With : Expression {
-    cmp val expression: Expression
-    cmp val expression2: Expression
+  data InfixExpression : Expression {
+    cmp var expressions: List<Expression>
+    cmp var operators: List<String>
   }
+  data CastExpression : Expression {
+    cmp var expression: Expression
+    cmp var targetType: TypeReference
+    cmp var isSafe: Boolean
+  }
+  data PrefixExpression : Expression {
+    cmp var operator: String
+    cmp var expression: Expression
+  }
+  data TypeTestExpression : Expression {
+    cmp var expression: Expression
+    cmp var targetType: TypeReference
+  }
+  data TypeReferenceExpression : Expression {
+    cmp var targetType: TypeReference
+  }
+  data TypeReference {
+    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    cmp var typeArguments: List<TypeReference>
+    cmp var isNullable: Boolean
+  }
+  data GroupExpression : Expression {
+    cmp var expression: Expression
+  }
+namespace net.akehurst.language.expressions.asm
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  data ExpressionsDomainDefault : ExpressionsDomain { }
+  data ExpressionsNamespaceDefault : ExpressionsNamespace { }
+  data FunctionDefinitionDefault : FunctionDefinition { }
+  data FunctionParameterDefault : FunctionParameter { }
+  data RootExpressionDefault : RootExpression { }
+  data LiteralExpressionDefault : LiteralExpression { }
+  data CreateObjectExpressionDefault : CreateObjectExpression { }
+  data FunctionCallDefault : FunctionCall { }
+  data CreateTupleExpressionDefault : CreateTupleExpression { }
+  data OnExpressionDefault : OnExpression { }
+  data NavigationExpressionDefault : NavigationExpression { }
+  data PropertyCallDefault : PropertyCall { }
+  data MethodCallDefault : MethodCall { }
+  data IndexOperationDefault : IndexOperation { }
+  data LambdaExpressionDefault : LambdaExpression { }
+  data StatementBlockExpressionDefault : StatementBlockExpression { }
+  data VariableAssignmentStatementDefault : VariableAssignmentStatement { }
+  data VariableDefinitionDefault : VariableDefinition { }
+  data WithExpressionDefault : WithExpression { }
+  data WhenExpressionDefault : WhenExpression { }
+  data WhenOptionDefault : WhenOption { }
+  data WhenOptionElseDefault : WhenOptionElse { }
+  data TernaryConditionExpressionDefault : TernaryConditionExpression { }
+  data InfixExpressionDefault : InfixExpression {
+    cmp var groupedByPrecedence: Expression
+  }
+  data CastExpressionDefault : CastExpression { }
+  data PrefixExpressionDefault : PrefixExpression { }
+  data TypeTestExpressionDefault : TypeTestExpression { }
+  data TypeReferenceExpressionDefault : TypeReferenceExpression { }
+  data TypeReferenceDefault : TypeReference { }
+  data GroupExpressionDefault : GroupExpression { }

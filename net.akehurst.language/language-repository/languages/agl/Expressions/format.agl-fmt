@@ -1,41 +1,77 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.Expressions
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  import net.akehurst.language.expressions.asm
   format Expressions {
-    net.akehurst.language.repository.Expressions.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    net.akehurst.language.repository.Expressions.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
-    net.akehurst.language.repository.Expressions.Definition -> "  $function"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    Import -> "  import $[possiblyQualifiedName sep '.']"
-    Function -> "fun $name($[parameter sep ', '])${when { returnType != $nothing -> ': ' + returnType else -> '' }} = $body"
-    Parameter -> "$name: $type"
-    RootExpression -> "$propertyReference"
-    LiteralExpression -> "$literal"
-    NavigationExpression -> "$navigationRoot$[navigationPart sep '']"
-    PropertyCall -> ".$propertyReference"
-    MethodCall -> ".$methodReference($[argumentList sep ', '])"
-    MethodReference -> "$identifier"
-    IndexOperation -> "[$[indexList sep ', ']]"
-    FunctionCall -> "$identifier($[argumentList sep ', '])"
-    Group -> "($expression)"
-    InfixExpression -> "$[expression sep ' ']"
-    PrefixExpression -> "$prefix_operator$expression"
-    TernaryConditionExpression -> "$condition ? $whenTrue : $whenFalse"
-    Cast -> "$expression $cast_operator $typeReference"
-    TypeTest -> "$expression is $typeReference"
-    TypeReference -> "$[possiblyQualifiedName sep '.']$typeArgumentList"
-    TypeArgumentList -> "<$[typeReference sep ', ']>"
-    Object -> "$[possiblyQualifiedName sep '.']($constructorArguments) $propertyAssignmentBlock"
-    ConstructorArguments -> "$[propertyAssignment sep ', ']"
-    Tuple -> "tuple $propertyAssignmentBlock"
-    PropertyAssignmentBlock -> "{$EOL$[propertyAssignment sep $EOL]$EOL}"
-    PropertyAssignment -> "$propertyName $assign_op $expression"
-    With -> "with($expression) $expression2"
-    When -> "when $whenSubject{$EOL$[whenOption sep $EOL]$EOL$whenOptionElse$EOL}"
-    WhenSubject -> "($expression) "
-    WhenOption -> "  $condition -> $result"
-    WhenOptionElse -> "  else -> $expression"
-    Lambda -> "{ $[identifier sep ', '] -> $expression }"
-    Block -> "{$EOL$[variableAssignment sep $EOL]$EOL$expression$EOL}"
-    VariableAssignment -> "$variableDefinition := $expression"
-    VariableDefinition -> "$name${when { type != $nothing -> ': ' + type else -> '' }}"
+    RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}$value${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}"
+    CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
+    FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
+    CreateTupleExpression -> "
+      tuple {
+        $[propertyAssignments sep $EOL]
+      }
+    "
+    NavigationExpression -> "$start$[parts sep '']"
+    PropertyCall -> ".${when { asReference -> '&' else -> '' }}$propertyName"
+    MethodCall -> ".$methodName${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}($[arguments sep ', '])"
+    IndexOperation -> "[$[indices sep ', ']]"
+    LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
+    StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
+    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
+    WithExpression -> "with($withContext) $expression"
+    WhenExpression -> "
+      when ${when { subject == $nothing -> '' else -> "${$self via WhenSubject}" }}{
+        $[options sep $EOL]
+        else -> ${elseOption.expression}
+      }
+    "
+    WhenOption -> "$condition -> $expression"
+    TernaryConditionExpression -> "$condition ? $trueExpression : $falseExpression"
+    InfixExpressionDefault -> "${when { operators.size == 1 -> "${$self via InfixBinary}" else -> groupedByPrecedence }}"
+    CastExpression -> "$expression ${when { isSafe -> 'as?' else -> 'as' }} $targetType"
+    PrefixExpression -> "$operator${when { operator == 'not' or expression is PrefixExpression -> ' ' else -> '' }}$expression"
+    TypeTestExpression -> "$expression is $targetType"
+    TypeReferenceExpression -> "$targetType"
+    TypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    GroupExpression -> "($expression)"
+  }
+  format ObjectOneLine {
+    CreateObjectExpression -> "${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) { }"
+  }
+  format ObjectMultiLine {
+    CreateObjectExpression -> "
+      ${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) {
+        $[propertyAssignments sep $EOL via Expressions]
+      }
+    "
+  }
+  format TypeArgs {
+    MethodCall -> "<$[typeArguments sep ', ' via Expressions]>"
+    TypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
+  }
+  format LambdaVars {
+    LambdaExpression -> "$[variables sep ', '] -> "
+  }
+  format BlockOneLine {
+    StatementBlockExpression -> "{ ${expression via Expressions} }"
+  }
+  format BlockMultiLine {
+    StatementBlockExpression -> "
+      {
+        $[assignment sep $EOL via Expressions]
+        ${expression via Expressions}
+      }
+    "
+  }
+  format VarType {
+    VariableDefinition -> ": ${typeRef via Expressions}"
+  }
+  format WhenSubject {
+    WhenExpression -> "(${subject via Expressions}) "
+  }
+  format InfixBinary {
+    InfixExpressionDefault -> "${expressions.first via Expressions} ${operators.first} ${expressions.last via Expressions}"
   }
