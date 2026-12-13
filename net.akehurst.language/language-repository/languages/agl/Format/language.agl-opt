@@ -1,0 +1,3 @@
+// options of this language, read by Agl.registerLanguage
+goal: unit // the default goal of the language object; the first rule of the grammar file is not it
+grammar: net.akehurst.language.repository.Format // target grammar: Format and Template use each other

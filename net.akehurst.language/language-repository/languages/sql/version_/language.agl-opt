@@ -1,0 +1,2 @@
+// options of this language, read by Agl.registerLanguage
+grammar: net.akehurst.language.example.SQL // target grammar: grammar1.agl-grm holds another SQL grammar

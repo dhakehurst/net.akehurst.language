@@ -38,6 +38,13 @@ interface SyntaxAnalysisOptions<AsmType : Any> {
      */
     var streaming: Boolean
 
+    /**
+     * The ASM (a domain of an agl DSL) that the syntax analysis adds to, or null (default) for a new ASM.
+     * Used to build one domain from several sentences (files): a namespace given in several of them is one namespace.
+     * Only the syntax analysers of the agl DSLs use it, and only when the sentence is parsed to a tree (not streaming).
+     */
+    var addToAsm: AsmType?
+
     fun clone(): SyntaxAnalysisOptions<AsmType>
 }
 

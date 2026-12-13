@@ -22,6 +22,11 @@ import io.kotest.engine.stable.IsStableType
 import korlibs.io.file.VfsFile
 import korlibs.io.file.extension
 import korlibs.io.file.std.localCurrentDirVfs
+import net.akehurst.kotlinx.filesystem.DirectoryHandleVfs
+import net.akehurst.kotlinx.filesystem.FileSystemFromVfs
+import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
+import net.akehurst.kotlinx.filesystem.api.FileHandle
+import net.akehurst.kotlinx.filesystem.api.FileSystemObjectHandle
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.LanguageProcessorResult
 import net.akehurst.language.agl.simple.contextAsmSimple
@@ -115,10 +120,40 @@ data class DefinitionData(
 suspend fun processorResultFor(testData: TestData): LanguageProcessorResult<Asm, SentenceContext> =
     processorResultFor(DefinitionData(testData.grammar, testData.sentence.targetGrammarName))
 
+/**
+ * the folder of a language seen without the definition files whose extension is skipped (see [TestOptions]);
+ * the files are given by the folder's own handles, so the paths in issues are those of the files
+ */
+class DirectoryHandleSkipping(private val inner: DirectoryHandle, private val skippedExtensions: Set<String>) : DirectoryHandle by inner {
+    override suspend fun listContent(): List<FileSystemObjectHandle> = inner.listContent().mapNotNull { entry ->
+        when (entry) {
+            is FileHandle -> if (skippedExtensions.contains(entry.extension)) null else entry
+            is DirectoryHandle -> DirectoryHandleSkipping(entry, skippedExtensions)
+            else -> entry
+        }
+    }
+}
+
 suspend fun processorResultFor(definition: DefinitionData): LanguageProcessorResult<Asm, SentenceContext> {
     val key = Pair(definition.grammar.name, definition.targetGrammarName)
     val grammar = definition.grammar
-    return processorResults[key] ?: Agl.processorFromStringSimple(
+    val dir = grammar.definitionDir
+    return processorResults[key] ?: when {
+        // a folder of definition files is one language, built by Agl.registerLanguage (options in the folder's 'language.agl-opt')
+        null != dir && null == definition.targetGrammarName -> {
+            val handle = DirectoryHandleVfs(FileSystemFromVfs(dir), null, dir)
+            val res = Agl.registerLanguage(listOf(DirectoryHandleSkipping(handle, grammar.skippedExtensions)))
+            LanguageProcessorResult(res.language.singleOrNull()?.processor, res.issues)
+        }
+
+        else -> processorFromStrings(definition)
+    }.also { processorResults[key] = it }
+}
+
+/** a grammar file on its own (or with another target grammar than the default), built from the definition strings */
+private suspend fun processorFromStrings(definition: DefinitionData): LanguageProcessorResult<Asm, SentenceContext> {
+    val grammar = definition.grammar
+    return Agl.processorFromStringSimple(
         grammarDefinitionStr = grammar.grammarStr(),
         typeStr = grammar.definitionStr("agl-typ")?.let { TypesString(it) },
         transformStr = grammar.definitionStr("agl-trf")?.let { AsmTransformString(it) },
@@ -129,7 +164,7 @@ suspend fun processorResultFor(definition: DefinitionData): LanguageProcessorRes
         configurationBase = Agl.configuration(Agl.configurationSimple()) {
             definition.targetGrammarName?.let { targetGrammarName(it) }
         }
-    ).also { processorResults[key] = it }
+    )
 }
 
 suspend fun VfsFile.walk(recursive: Boolean, func: suspend (file: VfsFile) -> Unit = { }) {
@@ -385,9 +420,10 @@ suspend fun fetchSentences(langDir: VfsFile, sentenceKind: String, options: Test
  * -- one or more '<name>.agl-grm' files that define grammars, or
  * -- one or more named subdirectories containing a 'grammar.agl-grm' file, the name of the directory is the name for the grammar
  *
- * the other definition files of a language are found by extension next to its 'grammar.agl-grm':
- * '.agl-typ' types, '.agl-trf' asm-transform, '.agl-ref' references, '.agl-sty' style, '.agl-fmt' format, '.agl-cpl' completion
- * (at most one file of each), all are used to build the processor;
+ * the directory of a 'grammar.agl-grm' (the language/version directory, 'language', a variant or a grammar directory) is one language,
+ * built by Agl.registerLanguage: its definition files are found by extension in the directory and its subdirectories,
+ * '.agl-grm' grammar, '.agl-typ' types, '.agl-trf' asm-transform, '.agl-ref' references, '.agl-sty' style, '.agl-fmt' format, '.agl-cpl' completion
+ * (several files of a kind are one definition), and an optional 'language.agl-opt' gives its identity, target grammar and default goal;
  * a file 'test_AllLanguages.options' in the language/version directory can switch off the use of definition files, see [TestOptions]
  *
  * sentences are either:

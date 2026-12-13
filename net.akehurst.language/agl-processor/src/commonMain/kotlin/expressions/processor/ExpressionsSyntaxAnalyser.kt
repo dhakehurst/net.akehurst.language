@@ -95,10 +95,9 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ExpressionsDomain {
         val options = children[0] as List<Pair<String, String>>
         val namespace = children[1] as List<ExpressionsNamespace>
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        namespace.forEach { (it.options as OptionHolderDefault).parent = optHolder }
-        val result = ExpressionsDomainDefault(SimpleName("Unit"), optHolder, namespace)
-        return result
+        return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            ExpressionsDomainDefault(SimpleName("Unit"), optHolder, nss)
+        }
     }
 
     // override namespace from BaseSyntaxAnalyser
@@ -108,11 +107,12 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         val import = children[3] as List<Import>
         val definition = children[4] as List<(ns: ExpressionsNamespace) -> FunctionDefinition>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val ns = ExpressionsNamespaceDefault(pqn.asQualifiedName(null), optHolder, import)
+        val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            ExpressionsNamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
+        }
         definition.forEach {
             val def = it.invoke(ns)
-            ns.addDefinition(def)
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
         }
         return ns
     }

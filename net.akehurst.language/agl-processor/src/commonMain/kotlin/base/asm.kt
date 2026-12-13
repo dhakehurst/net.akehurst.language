@@ -22,8 +22,28 @@ import net.akehurst.kotlinx.utils.Indent
 
 class OptionHolderDefault(
     override var parent: OptionHolder? = null,
-    val options: Map<String, Any> = emptyMap()
+    options: Map<String, Any> = emptyMap()
 ) : OptionHolder {
+
+    private val _options = LinkedHashMap(options)
+
+    val options: Map<String, Any> get() = _options
+
+    /**
+     * Adds the options of another part of the same namespace or domain (e.g. a second `namespace X` block, or another file).
+     * An option that is already set keeps its value; the names of the options given with a different value are returned.
+     */
+    fun addAll(other: Map<String, Any>): List<String> {
+        val conflicts = mutableListOf<String>()
+        other.forEach { (name, value) ->
+            when {
+                _options.containsKey(name).not() -> _options[name] = value
+                _options[name] != value -> conflicts.add(name)
+                else -> Unit
+            }
+        }
+        return conflicts
+    }
 
     override val ownOptions: Map<String, Any> get() = options
 
@@ -231,13 +251,11 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
     }
 
     override fun merge(value: Namespace<DT>) {
-        value.definition.forEach {
-            if(_definition.containsKey(it.name)) {
-                // Do nothing it already exists !, maybe should warn
-                //error("Namespace '${qualifiedName}' already contains a definition named '${it.name}', cannot merge another")
-            } else {
-                addDefinition(it)
-            }
+        value.import.forEach { addImport(it) }
+        // a definition belongs to its namespace, moving it here would leave it pointing at the other namespace;
+        // definitions are cloned where their kind supports it (e.g. types, see TypesDomainSimpleAbstract.mergeNamespace)
+        check(value.definition.isEmpty()) {
+            "Cannot merge namespace '${qualifiedName}': its definitions (${value.definition.joinToString { "'${it.name}'" }}) cannot be cloned into another namespace"
         }
     }
 

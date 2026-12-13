@@ -107,10 +107,9 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val options = children[0] as List<Pair<String, String>>
         val namespace = children[1] as List<CrossReferenceNamespace>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val result = CrossReferenceDomainDefault(SimpleName("Unit"), optHolder, namespace)
-        //namespace.forEach { result.declarationsForNamespace[it.qualifiedName] = it }
-        return result
+        return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            CrossReferenceDomainDefault(SimpleName("Unit"), optHolder, nss)
+        }
     }
 
     // override namespace = namespace = 'namespace' possiblyQualified import* declarations  ;
@@ -120,9 +119,18 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val imports = children[2] as List<Import>
         val declarations = children[3] as (CrossReferenceNamespace) -> DeclarationsForNamespaceDefault
 
-        val ns = CrossReferenceNamespaceDefault(qualifiedName = qualifiedName.asQualifiedName(null), import = imports)
-        locationMap[qualifiedName]?.let { locationMap.add(ParsePath(), PropertyValue(ns, "qualifiedName"), it) }
-        val def = declarations.invoke(ns)
+        val nsLocation = locationForNode(sentence, nodeInfo.node)
+        val ns = namespaceFor(qualifiedName.asQualifiedName(null), emptyMap(), imports, nsLocation) { optHolder, imps ->
+            CrossReferenceNamespaceDefault(qualifiedName = qualifiedName.asQualifiedName(null), options = optHolder, import = imps)
+        }
+        when {
+            // the references of a namespace are one definition, they are given once (in one block, of one file)
+            ns.definition.isNotEmpty() -> issues.error(nsLocation, "The references of namespace '${ns.qualifiedName.value}' are already given, these are ignored")
+            else -> {
+                locationMap[qualifiedName]?.let { locationMap.add(ParsePath(), PropertyValue(ns, "qualifiedName"), it) }
+                declarations.invoke(ns)
+            }
+        }
         return ns
     }
 

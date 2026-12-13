@@ -46,10 +46,9 @@ class BaseSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Any>() {
     private fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): DomainDefault {
         val options = children[0] as List<Pair<String, Any>>
         val namespace = children[1] as List<NamespaceDefault>
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        namespace.forEach { (it.options as OptionHolderDefault).parent = optHolder }
-        val result = DomainDefault(SimpleName("Unit"), optHolder, namespace)
-        return result
+        return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            DomainDefault(SimpleName("Unit"), optHolder, nss)
+        }
     }
 
     // namespace = 'namespace' possiblyQualifiedName option* import* definition*;
@@ -59,11 +58,12 @@ class BaseSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Any>() {
         val import = children[3] as List<Import>
         val definition = children[4] as List<(NamespaceDefault) -> DefinitionDefault>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val ns = NamespaceDefault(pqn.asQualifiedName(null), optHolder, import)
+        val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            NamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
+        }
         definition.forEach {
             val def = it.invoke(ns)
-            ns.addDefinition(def)
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
         }
         return ns
     }

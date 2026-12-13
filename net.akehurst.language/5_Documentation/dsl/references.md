@@ -147,7 +147,7 @@ When an element names its owner instead (for example a language with one stateme
 `identify Port by id in-scope &owner.reference` adds the port to the scope named `Heater`, not to the scope the port statement is in.
 The path is a name path, not a reference: it is evaluated while the scopes are built, before references are resolved, so use the name as written (`&p.reference` for a referring property).
 Each part of the path is a child scope, created if it does not exist yet; the element that owns it may come later in the sentence.
-Scopes with the same path in different sentences are one namespace, so the owner may also be in another sentence of the context.
+Scopes with the same path in different sentences are one namespace, so the owner may also be in another sentence of the context. This holds wherever the scope is used: a name looked up in it, `from E`, a `from $previous...` chain and a scope import (`import members-of ...`).
 The owner's type needs a `scope` block (e.g. `scope Def { }`) for `from` to reach its scope.
 Names inside it are found with `from`, e.g. `property portRef refers-to Port from partRef.type` (the port of the type of the part).
 A name path that is `$nothing` or empty adds the element as without `in-scope`. The expression must have the type String or List<String> (strong typing).
