@@ -1,38 +1,353 @@
 namespace net.akehurst.language.repository
   asm-transform Base {
     #override-default-transform
-    option: Option() {
-      name := child[1]
-      value := with(child[2]) with(child[0]) child[1]
-    }
+    import-types net.akehurst.language.base.api
+    import: Import(value := child[1].value) { }
+    possiblyQualifiedName: (when {
+      children.size > 1 -> QualifiedName(value := children.join) { }
+      else -> SimpleName(value := child[0]) { }
+    }) as PossiblyQualifiedName
+    option: Pair(child[1], with(child[2]) when { child[0] == $nothing -> true else -> with(child[0]) child[1] }) as Pair<String, Any>
+    optionValue: child[0] as Any
   }
   asm-transform Expressions : Base {
     #override-default-transform
-    function: Function() {
-      name := child[1]
-      parameter := with(child[3]) children.items
-      returnType := with(child[5]) with(child[0]) child[1]
-      body := child[7]
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.expressions.api
+    unit: ExpressionsDomain() {
+      name := SimpleName(value := 'ParsedExpressionsUnit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[1]) children as List<ExpressionsNamespace>
     }
-    parameter: Parameter() {
+    namespace: ExpressionsNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).asMap }
+      import := with(child[3]) children as List<Import>
+      function := with(child[4]) children as List<FunctionDefinition>
+    }
+    modify ($result.function) { f: FunctionDefinition -> namespace := $result }
+    definition: child[0] as FunctionDefinition
+    function: FunctionDefinition() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+      parameters := (with(child[3]) children as ListSeparated<Any, FunctionParameter, String>).items
+      returnTypeReference := (with(child[5]) when { child[0] == $nothing -> $nothing else -> with(child[0]) child[1] }) as TypeReference?
+      body := child[7] as Expression
+    }
+    parameter: FunctionParameter() {
       name := child[0]
-      type := child[2]
-      defaultValue := with(child[3]) with(child[0]) child[1]
+      typeRef := child[2] as TypeReference
+      defaultValueExpression := (with(child[3]) when { child[0] == $nothing -> $nothing else -> with(child[0]) child[1] }) as Expression?
+    }
+    expression: child[0] as Expression
+    rootExpression: RootExpression() {
+      name := child[1]
+      asReference := (with(child[0]) child[0]) != $nothing
+    }
+    literalExpression: child[0] as Expression
+    literal: (when {
+      $alternative == 0 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Boolean') { }  value := child[0].toBoolean() }
+      $alternative == 1 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Integer') { }  value := child[0].toInteger() }
+      $alternative == 2 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Real') { }  value := child[0].toReal() }
+      else -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.String') { }  value := child[0].removeSurrounding('\'') }
+    }) as LiteralExpression
+    navigationExpression: NavigationExpression() {
+      start := child[0] as Expression
+      parts := with(child[1]) children as List<NavigationPart>
+    }
+    navigationRoot: child[0] as Expression
+    navigationPart: child[0] as NavigationPart
+    ternaryConditionExpression: TernaryConditionExpression() {
+      condition := child[0] as Expression
+      trueExpression := child[2] as Expression
+      falseExpression := child[4] as Expression
+    }
+    infixExpression: InfixExpression() {
+      expressions := (children as ListSeparated<Any, Expression, String>).items
+      operators := (children as ListSeparated<Any, Expression, String>).separators
+    }
+    prefixExpression: PrefixExpression() {
+      operator := child[0]
+      expression := child[1] as Expression
+    }
+    functionCall: FunctionCall() {
+      possiblyQualifiedName := SimpleName(value := child[0]) { }
+      arguments := child[2] as List<Expression>
+    }
+    object: CreateObjectExpression() {
+      possiblyQualifiedTypeName := child[0] as PossiblyQualifiedName
+      constructorArguments := child[1] as List<VariableAssignmentStatement>
+      propertyAssignments := child[2] as List<VariableAssignmentStatement>
+    }
+    constructorArguments: ((with(child[1]) children as ListSeparated<Any, VariableAssignmentStatement, String>).items) as List<VariableAssignmentStatement>
+    tuple: CreateTupleExpression() {
+      propertyAssignments := child[1] as List<VariableAssignmentStatement>
+    }
+    propertyAssignmentBlock: with(child[1]) children as List<VariableAssignmentStatement>
+    propertyAssignment: VariableAssignmentStatement() {
+      variable := VariableDefinition() { name := child[0] }
+      rhs := child[2] as Expression
+    }
+    propertyName: child[0] as String
+    with: WithExpression() {
+      withContext := child[2] as Expression
+      expression := child[4] as Expression
+    }
+    when: WhenExpression() {
+      subject := (with(child[1]) child[0]) as Expression?
+      options := with(child[3]) children as List<WhenOption>
+      elseOption := child[4] as WhenOptionElse
+    }
+    whenSubject: child[1] as Expression
+    whenOption: WhenOption() {
+      condition := child[0] as Expression
+      expression := child[2] as Expression
+    }
+    whenOptionElse: WhenOptionElse() {
+      expression := child[2] as Expression
+    }
+    cast: CastExpression() {
+      expression := child[0] as Expression
+      targetType := child[2] as TypeReference
+      isSafe := child[1] == 'as?'
+    }
+    typeTest: TypeTestExpression() {
+      expression := child[0] as Expression
+      targetType := child[2] as TypeReference
+    }
+    group: GroupExpression() {
+      expression := child[1] as Expression
+    }
+    propertyCall: PropertyCall() {
+      propertyName := child[2]
+      asReference := (with(child[1]) child[0]) != $nothing
+    }
+    methodCall: MethodCall() {
+      methodName := child[1]
+      typeArguments := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeReference>
+      arguments := (child[4] as List<Expression>).map({ a -> when {
+        (a as? StatementBlockExpression).assignment.isEmpty == true -> LambdaExpression() { variables := List()  expression := (a as? StatementBlockExpression).expression }
+        else -> a
+      } }) as List<Expression>
+    }
+    argumentList: ((children as ListSeparated<Any, Expression, String>).items) as List<Expression>
+    lambda: LambdaExpression() {
+      variables := (with(child[1]) children as ListSeparated<Any, String, String>).items
+      expression := child[3] as Expression
+    }
+    block: StatementBlockExpression() {
+      assignment := with(child[1]) children as List<VariableAssignmentStatement>
+      expression := child[2] as Expression
+    }
+    variableAssignment: VariableAssignmentStatement() {
+      variable := child[0] as VariableDefinition
+      rhs := child[2] as Expression
     }
     variableDefinition: VariableDefinition() {
       name := child[0]
-      type := with(child[1]) with(child[0]) child[1]
+      typeRef := (with(child[1]) when { child[0] == $nothing -> $nothing else -> with(child[0]) child[1] }) as TypeReference?
     }
-    ternaryConditionExpression: TernaryConditionExpression() {
-      condition := child[0]
-      whenTrue := child[2]
-      whenFalse := child[4]
+    indexOperation: IndexOperation() {
+      indices := child[1] as List<Expression>
     }
-    whenOption: WhenOption() {
-      condition := child[0]
-      result := child[2]
+    indexList: ((children as ListSeparated<Any, Expression, String>).items) as List<Expression>
+    propertyReference: child[0] as String
+    methodReference: child[0] as String
+    typeReference: TypeReference() {
+      possiblyQualifiedName := child[0] as PossiblyQualifiedName
+      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeReference>
+      isNullable := (with(child[2]) child[0]) != $nothing
     }
+    typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeReference, String>).items) as List<TypeReference>
   }
   asm-transform CrossReferences : Expressions {
-    #override-default-transform
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.expressions.api
+    import-types net.akehurst.language.reference.api
+    unit: CrossReferenceDomain() {
+      name := SimpleName(value := 'Unit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[1]) children as List<CrossReferenceNamespace>
+    }
+    namespace: CrossReferenceNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := Map() }
+      import := with(child[2]) children as List<Import>
+      definition := List(child[3]) as List<DeclarationsForNamespace>
+    }
+    modify ($result.definition) { d: DeclarationsForNamespace -> namespace := $result }
+    declarations: ({
+      root := child[0] as List<Any>
+      rootScope := ScopeDefinition() {
+        scopeForTypeName := SimpleName(value := '§root') { }
+        identifiables := root.filter({ d -> d is Identifiable }) as List<Identifiable>
+        scopeImports := root.filter({ d -> d is ScopeImport }) as List<ScopeImport>
+      }
+      DeclarationsForNamespace() {
+        name := SimpleName(value := 'Declarations') { }
+        options := OptionHolder() { ownOptions := Map() }
+        scopeDefinition := (List(Pair(rootScope.scopeForTypeName, rootScope)) + (child[1] as List<ScopeDefinition>).map({ s -> Pair(s.scopeForTypeName, s) })).asMap as Map<PossiblyQualifiedName, ScopeDefinition>
+        references := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<ReferenceDefinition>
+        typeGroups := (root.filter({ d -> d is TypeGroup }) as List<TypeGroup>).map({ g -> Pair(g.name, g) }).asMap as Map<SimpleName, TypeGroup>
+        globalPrefix := root.filter({ d -> d is String }).first as String?
+      }
+    }) as DeclarationsForNamespace
+    rootDeclarations: children as List<Any>
+    rootDeclaration: child[0] as Any
+    globalPrefix: child[1].removeSurrounding('\'') as String
+    typeGroup: TypeGroup() {
+      name := SimpleName(value := child[1]) { }
+      typeNames := child[3] as List<PossiblyQualifiedName>
+    }
+    scopes: children as List<ScopeDefinition>
+    scope: ScopeDefinition() {
+      scopeForTypeName := child[1] as PossiblyQualifiedName
+      identifiables := child[3] as List<Identifiable>
+      scopeImports := child[4] as List<ScopeImport>
+    }
+    identifiables: children as List<Identifiable>
+    identifiable: Identifiable() {
+      typeName := child[1] as PossiblyQualifiedName
+      identifiedBy := (child[3] as List<Expression>).first as Expression
+      identifiedByAlternatives := child[3] as List<Expression>
+      inScope := (with(child[4]) child[0]) as Expression?
+      visibility := (with(child[5]) child[0]) as Expression?
+      aliasFor := (with(child[6]) child[0]) as NavigationExpression?
+    }
+    identifyingExpressions: ((children as ListSeparated<Any, Expression, String>).items) as List<Expression>
+    inScope: child[1] as Expression
+    visibility: child[1] as Expression
+    aliasFor: child[1] as NavigationExpression
+    scopeImports: children as List<ScopeImport>
+    scopeImport: child[0] as ScopeImport
+    importDefinition: ScopeImport() {
+      kind := child[2] as ScopeImportKind
+      elements := (with(child[1]) when { child[0] == $nothing -> RootExpression() { name := '$self'  asReference := false } else -> child[0].first }) as Expression
+      ofType := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0].second }) as List<PossiblyQualifiedName>
+      target := child[3] as NavigationExpression
+      recursive := (with(child[4]) child[0]) as Expression?
+      visibility := (with(child[5]) child[0]) as Expression?
+      condition := (with(child[6]) child[0]) as Expression?
+      intoScope := false
+      byPosition := false
+    }
+    scopeForall: ({
+      n := child[1] as NavigationExpression
+      Pair(when { n.parts.isEmpty -> n.start else -> n }, (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }))
+    }) as Pair<Expression, List<PossiblyQualifiedName>>
+    importKind: (when { child[0] == 'element' -> 'IMPORT_ELEMENT' else -> 'IMPORT_MEMBERS' }).toEnum<ScopeImportKind>() as ScopeImportKind
+    importIntoScope: ScopeImport() {
+      kind := child[2] as ScopeImportKind
+      elements := RootExpression() { name := '$self'  asReference := false }
+      ofType := List(child[1]) as List<PossiblyQualifiedName>
+      target := child[3] as NavigationExpression
+      recursive := (with(child[4]) child[0]) as Expression?
+      visibility := (with(child[5]) child[0]) as Expression?
+      condition := (with(child[6]) child[0]) as Expression?
+      intoScope := true
+      byPosition := false
+    }
+    recursive: child[1] as Expression
+    inheritDefinition: ScopeImport() {
+      kind := 'INHERIT'.toEnum<ScopeImportKind>() as ScopeImportKind
+      elements := (with(child[1]) when { child[0] == $nothing -> RootExpression() { name := '$self'  asReference := false } else -> child[0].first }) as Expression
+      ofType := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0].second }) as List<PossiblyQualifiedName>
+      target := child[3] as NavigationExpression
+      condition := (with(child[4]) child[0]) as Expression?
+      intoScope := false
+      byPosition := false
+    }
+    inheritNamedDefinition: ScopeImport() {
+      kind := 'INHERIT'.toEnum<ScopeImportKind>() as ScopeImportKind
+      elements := RootExpression() { name := '$nothing'  asReference := false }
+      ofType := List() as List<PossiblyQualifiedName>
+      target := NavigationExpression() { start := RootExpression() { name := '$nothing'  asReference := false }  parts := List() as List<NavigationPart> }
+      condition := (with(child[3]) child[0]) as Expression?
+      named := child[2] as List<String>
+      intoScope := false
+      byPosition := false
+    }
+    inheritByPositionDefinition: ScopeImport() {
+      kind := 'INHERIT'.toEnum<ScopeImportKind>() as ScopeImportKind
+      elements := RootExpression() { name := '$nothing'  asReference := false }
+      ofType := List() as List<PossiblyQualifiedName>
+      target := NavigationExpression() { start := RootExpression() { name := '$nothing'  asReference := false }  parts := List() as List<NavigationPart> }
+      condition := (with(child[2]) child[0]) as Expression?
+      intoScope := false
+      byPosition := true
+    }
+    namedPath: ((children as ListSeparated<Any, String, String>).items) as List<String>
+    namedSegment: child[0].removeSurrounding('\'') as String
+    references: child[2] as List<ReferenceDefinition>
+    referenceDefinitions: children as List<ReferenceDefinition>
+    referenceDefinition: ReferenceDefinition() {
+      inTypeName := child[1] as PossiblyQualifiedName
+      referenceExpressionList := child[3] as List<ReferenceExpression>
+    }
+    referenceExpressionList: (children as List<Any>).flatMap({ e -> when { e is ReferenceExpression -> List(e) else -> e } }) as List<ReferenceExpression>
+    referenceExpression: child[0] as Any
+    propertyReferenceExpression: ({
+      f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
+      ReferenceExpressionProperty() {
+        referringPropertyNavigation := child[1] as NavigationExpression
+        refersToTypeName := child[3] as List<PossiblyQualifiedName>
+        fromNavigation := f.fromNavigation
+        fromElseNavigation := f.fromElseNavigation
+        fromInherited := f.fromInherited == true
+        condition := (with(child[5]) child[0]) as Expression?
+        whenOptionIndex := -1
+      }
+    }) as ReferenceExpressionProperty
+    propertyReferenceWhen: ({
+      nav := child[1] as NavigationExpression
+      opts := with(child[4]) children as List<ReferenceExpressionProperty>
+      opts.foldRight(List(), { o, acc -> List(ReferenceExpressionProperty() {
+        referringPropertyNavigation := nav
+        refersToTypeName := o.refersToTypeName
+        fromNavigation := o.fromNavigation
+        fromElseNavigation := o.fromElseNavigation
+        fromInherited := o.fromInherited
+        condition := o.condition
+        whenOptionIndex := opts.size - (acc as List<Any>).size - 1
+      }) + (acc as List<Any>) })
+    }) as List<ReferenceExpressionProperty>
+    propertyWhenItem: child[0] as ReferenceExpressionProperty
+    propertyWhenOption: ({
+      f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
+      ReferenceExpressionProperty() {
+        refersToTypeName := child[3] as List<PossiblyQualifiedName>
+        fromNavigation := f.fromNavigation
+        fromElseNavigation := f.fromElseNavigation
+        fromInherited := f.fromInherited == true
+        condition := child[0] as Expression
+      }
+    }) as ReferenceExpressionProperty
+    propertyWhenElse: ({
+      f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
+      ReferenceExpressionProperty() {
+        refersToTypeName := child[3] as List<PossiblyQualifiedName>
+        fromNavigation := f.fromNavigation
+        fromElseNavigation := f.fromElseNavigation
+        fromInherited := f.fromInherited == true
+      }
+    }) as ReferenceExpressionProperty
+    condition: child[1] as Expression
+    from: ReferenceExpressionProperty() {
+      fromNavigation := child[2] as NavigationExpression
+      fromElseNavigation := (with(child[3]) child[0]) as NavigationExpression?
+      fromInherited := (with(child[1]) child[0]) != $nothing
+    }
+    fromElse: child[1] as NavigationExpression
+    fromInherited: child[0] as String
+    collectionReferenceExpression: ReferenceExpressionCollection() {
+      expression := ({ n := child[1] as NavigationExpression  when { n.parts.isEmpty -> n.start else -> n } }) as Expression
+      ofType := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<PossiblyQualifiedName>
+      condition := (with(child[3]) child[0]) as Expression?
+      referenceExpressionList := child[5] as List<ReferenceExpression>
+    }
+    ofType: child[1] as List<PossiblyQualifiedName>
+    rootOrNavigation: (when { child[0] is NavigationExpression -> child[0] else -> NavigationExpression() { start := child[0] as Expression  parts := List() as List<NavigationPart> } }) as NavigationExpression
+    typeReferences: ((children as ListSeparated<Any, PossiblyQualifiedName, String>).items) as List<PossiblyQualifiedName>
+    possiblyQualifiedTypeReference: child[0] as PossiblyQualifiedName
+    simpleTypeName: SimpleName(value := child[0]) { }
   }
