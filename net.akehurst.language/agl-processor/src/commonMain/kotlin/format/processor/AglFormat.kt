@@ -71,7 +71,8 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
         
         grammar $NAME : ${AglExpressions.NAME} {
             override definition = format | function ;
-            format = 'format' IDENTIFIER extends? '{' option* formatRule* '}' ;
+            format = 'format' IDENTIFIER formatParameters? extends? '{' option* formatRule* '}' ;
+            formatParameters = '(' [parameter / ',']* ')' ;
             extends = ':' [possiblyQualifiedName / ',']+ ;
             formatRule = typeReference '->' expression ;
             
@@ -162,10 +163,13 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
                         ref("function")
                     }
                     concatenation("format") {
-                        lit("format"); ref("IDENTIFIER"); opt { ref("extends") }; lit("{");
+                        lit("format"); ref("IDENTIFIER"); opt { ref("formatParameters") }; opt { ref("extends") }; lit("{");
                         lst(0, -1) { ref("option") }
                         lst(0, -1) { ref("formatRule") }
                         lit("}")
+                    }
+                    concatenation("formatParameters") {
+                        lit("("); spLst(0, -1) { ref("parameter"); lit(",") }; lit(")")
                     }
                     concatenation("extends") {
                         lit(":"); spLst(1, -1) { ref("possiblyQualifiedName"); lit(",") }

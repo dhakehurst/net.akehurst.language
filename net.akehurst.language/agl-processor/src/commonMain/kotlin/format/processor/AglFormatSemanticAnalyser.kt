@@ -39,6 +39,7 @@ import net.akehurst.language.formatter.api.FormatEmbeddedExpression
 import net.akehurst.language.formatter.api.FormatExpressionWhen
 import net.akehurst.language.formatter.api.FormatExpression
 import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.expressions.asm.RootExpressionDefault
@@ -47,6 +48,7 @@ import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.formatter.api.AglFormatRule
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypesNamespace
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
 import net.akehurst.language.grammar.api.GrammarReference
@@ -101,19 +103,90 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun checkFormatDomain(context: SentenceContext?, domain: AglFormatDomain) {
+        // first resolve all 'extends', so that the checks of each format set see the format sets it extends
+        domain.namespace.forEach { ns -> ns.formatSet.forEach { this.resolveRefs(context, domain, it) } }
+        val typesDomains = typesDomainsOf(context)
         domain.namespace.forEach { ns ->
             ns.definition.forEach { def ->
                 when (def) {
                     is FormatSet -> {
-                        this.resolveRefs(context, domain, def)
-                        this.checkRuleTypes(context, def)
+                        val paramTypes = parameterTypes(typesDomains, def, true)
+                        this.checkExtendedParameters(typesDomains, def, paramTypes)
+                        this.checkRuleTypes(context, domain, def, paramTypes)
                     }
+
                     is FormatFunctionDefinition -> Unit //TODO
                 }
 
             }
         }
         domain.namespace.forEach { ns -> ns.formatSet.forEach { checkOverlappingRules(context, it) } }
+    }
+
+    private fun typesDomainsOf(context: SentenceContext?): List<TypesDomain> =
+        context?.findItemsConformingTo { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
+
+    /**
+     * EP57: the declared type of each parameter of [def], by name. When [report], a parameter declared twice, a default value
+     * and (where the types of the language are known) an unknown type are errors; an unknown type is taken as Any.
+     */
+    private fun parameterTypes(typesDomains: List<TypesDomain>, def: FormatSet, report: Boolean): Map<String, TypeInstance> {
+        val result = linkedMapOf<String, TypeInstance>()
+        def.parameters.forEach { p ->
+            if (report) {
+                if (result.containsKey(p.name)) issueError(def, "Parameter '${p.name}' of format set '${def.qualifiedName.value}' is declared more than once", null)
+                if (null != p.defaultValueExpression) issueError(def, "Parameter '${p.name}' of format set '${def.qualifiedName.value}' has a default value, format set parameters have no default values", null)
+            }
+            result[p.name] = typeOfParameterType(typesDomains, def, p.name, p.typeRef, report)
+        }
+        return result
+    }
+
+    private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
+        val pqn = typeRef.possiblyQualifiedName
+        val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
+            ?: StdLibDefault.findTypeNamed(pqn)
+        return when (td) {
+            null -> {
+                if (report && typesDomains.isNotEmpty()) {
+                    issueError(def, "Type '${pqn.value}' of parameter '$paramName' of format set '${def.qualifiedName.value}' not found in the types of the language", null)
+                }
+                StdLibDefault.AnyType
+            }
+
+            else -> td.type(typeRef.typeArguments.map { typeOfParameterType(typesDomains, def, paramName, it, report).asTypeArgument }, typeRef.isNullable)
+        }
+    }
+
+    /**
+     * EP57: formatting with [user] also formats with [target] (it extends [target] or uses it 'via'), with the same values,
+     * so [user] must declare each parameter of [target], with a type that conforms to the type [target] declares
+     */
+    private fun checkNeededParameters(
+        typesDomains: List<TypesDomain>, user: FormatSet, userTypes: Map<String, TypeInstance>, target: FormatSet, how: String, item: Any
+    ) {
+        if (target == user) return
+        val ns: TypesNamespace? = null // signatures with qualified type names
+        parameterTypes(typesDomains, target, false).forEach { (name, targetType) ->
+            val userType = userTypes[name]
+            when {
+                null == userType -> issueError(
+                    item,
+                    "Format set '${user.qualifiedName.value}' $how '${target.qualifiedName.value}', which needs parameter '$name: ${targetType.signature(ns, 0)}', declare it in format set '${user.name.value}'",
+                    null
+                )
+
+                userType.conformsTo(targetType).not() -> issueError(
+                    item,
+                    "Format set '${user.qualifiedName.value}' $how '${target.qualifiedName.value}', which needs parameter '$name: ${targetType.signature(ns, 0)}', but parameter '$name' of format set '${user.name.value}' has type '${userType.signature(ns, 0)}'",
+                    null
+                )
+            }
+        }
+    }
+
+    private fun checkExtendedParameters(typesDomains: List<TypesDomain>, def: FormatSet, paramTypes: Map<String, TypeInstance>) {
+        def.extends.forEach { ref -> ref.resolved?.let { checkNeededParameters(typesDomains, def, paramTypes, it, "extends", ref) } }
     }
 
     private fun resolveRefs(context: SentenceContext?, domain: AglFormatDomain, def: FormatSet) {
@@ -126,26 +199,34 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * a 'when' condition) is typed statically on the rule's type, as the expressions of the references DSL are (strict):
      * a property or method that the type does not have is a warning, because formatting then gives no text for it.
      */
-    private fun checkRuleTypes(context: SentenceContext?, def: FormatSet) {
-        val typesDomains = context?.findItemsConformingTo { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
+    private fun checkRuleTypes(context: SentenceContext?, formatDomain: AglFormatDomain, def: FormatSet, paramTypes: Map<String, TypeInstance>) {
+        val typesDomains = typesDomainsOf(context)
         if (typesDomains.isEmpty()) return // nothing to check against
         for (rule in def.rules) {
             val typeName = rule.forTypeName.possiblyQualifiedName
             val domain = typesDomains.firstOrNull { null != it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) }
             when (domain) {
                 null -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
-                else -> checkRuleExpressionTypes(rule, domain, domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)!!)
+                else -> {
+                    val vias = mutableListOf<PossiblyQualifiedName>()
+                    checkRuleExpressionTypes(rule, domain, domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)!!, paramTypes, vias)
+                    vias.distinct().forEach { via ->
+                        val target = formatDomain.findFirstFormatSetDefinitionByNameOrNull(via)
+                            ?: findFormatSetOrNull(context!!, def.namespace.qualifiedName, via)
+                        target?.let { checkNeededParameters(typesDomains, def, paramTypes, it, "uses (via)", rule) }
+                    }
+                }
             }
         }
     }
 
-    private fun checkRuleExpressionTypes(rule: AglFormatRule, domain: TypesDomain, td: TypeDefinition) {
+    private fun checkRuleExpressionTypes(rule: AglFormatRule, domain: TypesDomain, td: TypeDefinition, paramTypes: Map<String, TypeInstance>, vias: MutableList<PossiblyQualifiedName>) {
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val location = this._locationMap?.get(rule)
         val resolver = ExpressionTypeResolver(
             domain, td.namespace, exprIssues, strict = true,
-            specialValueTypes = mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
-            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location) }
+            specialValueTypes = paramTypes + mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
+            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, vias) }
         )
         resolver.typeFor(rule.formatExpression, td.type(), location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
@@ -157,7 +238,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * a format expression (a template, an embedded expression, a format 'when') gives a String;
      * the expressions it holds are typed on the same 'self', wherever the format expression is (also nested in a 'when' or a block)
      */
-    private fun formatExpressionType(resolver: ExpressionTypeResolver, expr: Expression, self: TypeInstance, location: InputLocation?): TypeInstance? {
+    private fun formatExpressionType(resolver: ExpressionTypeResolver, expr: Expression, self: TypeInstance, location: InputLocation?, vias: MutableList<PossiblyQualifiedName>): TypeInstance? {
         fun type(e: Expression) {
             resolver.typeFor(e, self, location)
         }
@@ -170,6 +251,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                     }
 
                     is TemplateElementExpressionList -> {
+                        el.formatSeparatedList.via?.let { vias.add(it) }
                         type(el.formatSeparatedList.listExpression)
                         type(el.formatSeparatedList.separator)
                     }
@@ -179,7 +261,10 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 }
             }
 
-            is FormatEmbeddedExpression -> type(expr.expression)
+            is FormatEmbeddedExpression -> {
+                expr.via?.let { vias.add(it) }
+                type(expr.expression)
+            }
             is FormatExpressionWhen -> expr.options.forEach { o -> type(o.condition); type(o.format) }
             is FormatExpression -> Unit
             else -> return null

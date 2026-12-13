@@ -241,9 +241,13 @@ namespace net.akehurst.language.Format
   }
   data Format : Definition {
     cmp val identifier: String
+    cmp val formatParameters: FormatParameters?
     cmp val extends: Extends?
     cmp val option: List<Option>
     cmp val formatRule: List<FormatRule>
+  }
+  data FormatParameters {
+    cmp val parameter: List<Parameter>
   }
   data FormatRule {
     cmp val typeReference: TypeReference

@@ -136,7 +136,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun parameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): FunctionParameter {
         val name = children[0] as String
         val typeRef = children[2] as TypeReference
-        val defaultExpr = children[3] as? Expression
+        val defaultExpr = (children[3] as? List<*>)?.let { it[1] as Expression } // the optional group ('=' expression)
         return FunctionParameterDefault(name, typeRef, defaultExpr)
     }
 

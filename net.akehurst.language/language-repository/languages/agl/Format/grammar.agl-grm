@@ -156,7 +156,8 @@ namespace net.akehurst.language
         
         grammar Format : Expressions {
             override definition = format | function ;
-            format = 'format' IDENTIFIER extends? '{' option* formatRule* '}' ;
+            format = 'format' IDENTIFIER formatParameters? extends? '{' option* formatRule* '}' ;
+            formatParameters = '(' [parameter / ',']* ')' ;
             extends = ':' [possiblyQualifiedName / ',']+ ;
             formatRule = typeReference '->' expression ;
             

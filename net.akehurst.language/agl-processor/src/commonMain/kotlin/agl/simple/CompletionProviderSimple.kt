@@ -61,8 +61,8 @@ class CompletionProviderSimple(
     val transformRuleSet: AsmTransformRuleSet? = null
 ) : CompletionProviderAbstract<Asm, SentenceContext>() {
 
-    val targetNamespace = typesDomain.findNamespaceOrNull(targetGrammar.qualifiedName) as GrammarTypesNamespaceSimple?
-        ?: error("Namespace not found for grammar '${targetGrammar.qualifiedName}'")
+    /** the types namespace generated for [targetGrammar]; null when there is none (e.g. the asm-transform does not create it), then no rule has a type */
+    val targetNamespace: GrammarTypesNamespaceSimple? = typesDomain.findNamespaceOrNull(targetGrammar.qualifiedName) as? GrammarTypesNamespaceSimple
 
     override fun provide(nextExpected: Set<Spine>, options: CompletionProviderOptions<SentenceContext>): List<CompletionItem> {
         val sentenceContext = options.sentenceContext
@@ -123,7 +123,7 @@ class CompletionProviderSimple(
         }
     }
 
-    fun typeFor(rule: GrammarRule): TypeInstance? = targetNamespace.findTypeForRule(rule.name)
+    fun typeFor(rule: GrammarRule): TypeInstance? = targetNamespace?.findTypeForRule(rule.name)
 
 
     /*

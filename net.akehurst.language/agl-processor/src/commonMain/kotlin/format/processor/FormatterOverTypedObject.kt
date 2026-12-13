@@ -151,8 +151,39 @@ class FormatterOverTypedObject(
         if (evc.namedValues.contains(EOL_NAME).not()) {
             evc.setNamedValue(EOL_NAME, objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "\n"))
         }
+        checkParameterValues(formatSetName, evc)
         val str = formatEvc(formatSetName, evc)
         FormatResultDefault(_output + Pair(FormatResultDefault.DEFAULT, str), issues)
+    }
+
+    /**
+     * EP57: each parameter of the format set needs a value (e.g. from FormatOptions.environment): a missing value is an error
+     * and \$nothing is used; a value whose type does not conform to the declared type (type arguments are not compared,
+     * the run-time element types of collections are not known) is a warning
+     */
+    private fun checkParameterValues(formatSetName: PossiblyQualifiedName, evc: EvaluationContext) {
+        val formatSet = formatDomain.findFirstFormatSetDefinitionByNameOrNull(formatSetName) ?: return
+        formatSet.parameters.forEach { p ->
+            val value = evc.getOrInParent(p.name)
+            when {
+                null == value -> {
+                    issueError(formatSet, "No value for parameter '${p.name}' of format set '${formatSet.qualifiedName.value}', \$nothing is used")
+                    evc.setNamedValue(p.name, objectGraph.nothing())
+                }
+
+                else -> {
+                    val declared = evaluateTypeReferenceOrNull(p.typeRef, null) // null: unknown type, reported by the semantic analysis
+                    val valueDef = value.type.resolvedDefinitionOrNull
+                    val declaredDef = declared?.resolvedDefinitionOrNull
+                    if (null != valueDef && null != declaredDef && valueDef != StdLibDefault.NothingType.resolvedDefinition && valueDef.conformsTo(declaredDef).not()) {
+                        issueWarn(
+                            formatSet,
+                            "The value for parameter '${p.name}' of format set '${formatSet.qualifiedName.value}' has type '${valueDef.name.value}' but the parameter has type '${declaredDef.name.value}'"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun formatEvc(formatSetName: PossiblyQualifiedName, evc: EvaluationContext): String {
