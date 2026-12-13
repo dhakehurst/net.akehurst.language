@@ -20,7 +20,8 @@ package net.akehurst.language.agl.processor
 import net.akehurst.language.api.processor.*
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
-import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.regex.agl.RegexEngineAgl
 import net.akehurst.language.regex.agl.RegexEnginePlatform
@@ -47,7 +48,7 @@ class LanguageProcessorConfigurationBuilder<AsmType : Any, ContextType : Any>(
 
     private var _regexEngineKind: RegexEngineKind = base.regexEngineKind
     private var _scannerKind: ScannerKind = base.scannerKind
-    private var _targetGrammarName: SimpleName? = base.targetGrammarName
+    private var _targetGrammarName: PossiblyQualifiedName? = base.targetGrammarName
     private var _defaultGoalRuleName: GrammarRuleName? = base.defaultGoalRuleName
     private var _scannerResolver: ScannerResolver<AsmType, ContextType>? = base.scannerResolver
     private var _parserResolver: ParserResolver<AsmType, ContextType>? = base.parserResolver
@@ -64,7 +65,7 @@ class LanguageProcessorConfigurationBuilder<AsmType : Any, ContextType : Any>(
     private var _completionProviderResolver: CompletionProviderResolver<AsmType, ContextType>? = base.completionProviderResolver
 
     fun targetGrammarName(value: String?) {
-        _targetGrammarName = value?.let { SimpleName(it) }
+        _targetGrammarName = value?.asPossiblyQualifiedName
     }
 
     fun defaultGoalRuleName(value: String?) {

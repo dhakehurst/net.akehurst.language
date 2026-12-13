@@ -1,4 +1,4 @@
-namespace net.akehurst.language
+namespace net.akehurst.language.repository
   completion M2mTransformTest {
     transformTest -> replace [
       CompletionItem() { label := 'transform-test' text := 'transform-test <IDENTIFIER> {  }' }

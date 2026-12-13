@@ -1,2 +1,2 @@
-namespace net.akehurst.language.Expressions
+namespace net.akehurst.language.repository.Expressions
   identify Function by name

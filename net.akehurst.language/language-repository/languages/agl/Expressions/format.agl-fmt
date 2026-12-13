@@ -1,9 +1,9 @@
-namespace net.akehurst.language
-  import net.akehurst.language.Expressions
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.Expressions
   format Expressions {
-    net.akehurst.language.Expressions.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    net.akehurst.language.Expressions.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
-    net.akehurst.language.Expressions.Definition -> "  $function"
+    net.akehurst.language.repository.Expressions.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    net.akehurst.language.repository.Expressions.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
+    net.akehurst.language.repository.Expressions.Definition -> "  $function"
     Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
     Import -> "  import $[possiblyQualifiedName sep '.']"
     Function -> "fun $name($[parameter sep ', '])${when { returnType != $nothing -> ': ' + returnType else -> '' }} = $body"

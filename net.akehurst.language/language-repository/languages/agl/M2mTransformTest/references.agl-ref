@@ -1,4 +1,4 @@
-namespace net.akehurst.language.M2mTransformTest
+namespace net.akehurst.language.repository.M2mTransformTest
   identify TransformTest by identifier
   scope TransformTest {
     identify TestCase by identifier

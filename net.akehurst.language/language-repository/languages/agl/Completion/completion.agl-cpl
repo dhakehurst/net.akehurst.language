@@ -1,4 +1,4 @@
-namespace net.akehurst.language
+namespace net.akehurst.language.repository
   completion Completion {
     completion -> replace [
       CompletionItem() { label := 'completion' text := 'completion <IDENTIFIER> {  }' }

@@ -180,8 +180,8 @@ class AsmTransformRuleSetDefault(
     override fun findAllTrRuleForGrammarRuleNamedOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule? {
         return findOwnedTrRuleForGrammarRuleNamedOrNull(grmRuleName)
             ?: this.extends.firstNotNullOfOrNull {
-                val res = it.resolved ?: error("Should be resolved!")
-                res.findAllTrRuleForGrammarRuleNamedOrNull(grmRuleName)
+                // an extended rule set that cannot be resolved is reported as an ERROR by the semantic analyser (EH5); it has no rules
+                it.resolved?.findAllTrRuleForGrammarRuleNamedOrNull(grmRuleName)
             }
     }
 

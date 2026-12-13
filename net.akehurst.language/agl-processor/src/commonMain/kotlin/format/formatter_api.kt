@@ -16,6 +16,8 @@
 
 package net.akehurst.language.formatter.api
 
+import net.akehurst.language.expressions.api.FunctionParameter
+
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.Expression
@@ -58,6 +60,12 @@ interface FormatFunctionDefinition : FormatDefinition, FunctionDefinitionFloatin
 
 interface FormatSet : FormatDefinition {
     override val namespace: FormatNamespace
+
+    /**
+     * EP57: the values that formatting with this format set needs from the caller (e.g. FormatOptions.environment),
+     * written `format F(p: T, ...)`; in the rules each is a named value of the declared type
+     */
+    val parameters: List<FunctionParameter>
     val extends: List<FormatSetReference>
     val rules: List<AglFormatRule>
     val allRules:List<AglFormatRule>

@@ -1,10 +1,10 @@
-namespace net.akehurst.language
-  import net.akehurst.language.Grammar
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.Grammar
   format Grammar {
     Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
     Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
     Import -> "import $[possiblyQualifiedName sep '.']"
-    net.akehurst.language.Grammar.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[import sep $EOL]$EOL$[grammar sep $EOL]"
+    net.akehurst.language.repository.Grammar.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[import sep $EOL]$EOL$[grammar sep $EOL]"
     Grammar -> "grammar $identifier${extends} {$EOL$[option sep $EOL]$[rule sep $EOL]$EOL}"
     Extends -> " : $[possiblyQualifiedName sep ', ']"
     PossiblyQualifiedName -> "$[identifier sep '.']"

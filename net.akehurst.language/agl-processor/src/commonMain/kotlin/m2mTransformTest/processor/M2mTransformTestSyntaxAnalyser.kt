@@ -69,9 +69,9 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
     private fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): M2mTransformTestDomain {
         val options = children[0] as List<Pair<String, Any>>
         val namespace = children[1] as List<M2mTransformTestNamespace>
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        namespace.forEach { (it.options as OptionHolderDefault).parent = optHolder }
-        return M2mTransformTestDomainDefault(SimpleName("Unit"), optHolder, namespace)
+        return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            M2mTransformTestDomainDefault(SimpleName("Unit"), optHolder, nss)
+        }
     }
 
     // namespace = 'namespace' possiblyQualifiedName option* import* definition* ;
@@ -81,8 +81,9 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         val import = children[3] as List<Import>
         val definition = children[4] as List<Pair<(ns: M2mTransformTestNamespace) -> M2mTransformTestDefinition, SpptDataNodeInfo>>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val ns = M2mTransformTestNamespaceDefault(pqn.asQualifiedName(null), optHolder, import)
+        val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            M2mTransformTestNamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
+        }
         definition.forEach { (create, defNode) ->
             val def = create.invoke(ns)
             when {

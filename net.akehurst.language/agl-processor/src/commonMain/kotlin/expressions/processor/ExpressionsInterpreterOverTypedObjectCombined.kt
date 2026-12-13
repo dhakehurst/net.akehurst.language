@@ -389,7 +389,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     }
 
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
-    private fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
+    protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
         val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
             ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
@@ -405,26 +405,41 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     } + if (t.isNullable) "?" else ""
 
     /**
-     * true if 'obj' is a collection whose collection type conforms to that of 'tgtType' (e.g. List to List or Collection),
-     * 'tgtType' has one type argument T, and every element of 'obj' conforms to T ($nothing elements only if T is nullable)
+     * NC6 (a), EP56: true if the value 'obj' conforms to 'tgtType', looking into the value where its run-time type does not say
+     * what its type arguments are (e.g. a List or Map created as List<Any> / Map<Any, Any>):
+     * the type (without arguments) of 'obj' must conform to that of 'tgtType', then for the type arguments of 'tgtType'
+     * - Pair<F, S>: 'first' conforms to F and 'second' to S,
+     * - ListSeparated<E, I, S>: each item conforms to I, each separator to S, each element to E,
+     * - Map<K, V>: each entry (a Pair<K, V>) conforms,
+     * - any other collection C<T>: each element conforms to T,
+     * recursively; \$nothing conforms only to a nullable type. A value whose run-time type already conforms is not looked into.
      */
-    private fun isCollectionWithElementsConformingTo(obj: TypedObject, tgtType: TypeInstance): Boolean {
-        val tgtDecl = tgtType.resolvedDefinitionOrNull as? CollectionType ?: return false
-        val objDecl = obj.type.resolvedDefinitionOrNull as? CollectionType ?: return false
+    private fun valueConformsTo(obj: TypedObject, tgtType: TypeInstance): Boolean {
+        if (objectGraph.isNothing(obj)) return tgtType.isNullable
+        if (obj.type.conformsTo(tgtType)) return true
+        val tgtDecl = tgtType.resolvedDefinitionOrNull ?: return false
+        val objDecl = obj.type.resolvedDefinitionOrNull ?: return false
         if (objDecl.conformsTo(tgtDecl).not()) return false
-        if (tgtType.typeArguments.size != 1) return false
-        val elementType = tgtType.typeArguments[0].type
-        var all = true
-        obj.forEachIndexed { _, el ->
-            if (all) {
-                all = when {
-                    objectGraph.isNothing(el) -> elementType.isNullable
-                    // NC6 (a) for each element too, e.g. 'c as List<List<String>>' with elements typed List<Any>
-                    else -> el.type.conformsTo(elementType) || isCollectionWithElementsConformingTo(el, elementType)
-                }
-            }
+        val tArgs = tgtType.typeArguments.map { it.type }
+        if (tArgs.isEmpty()) return true
+        fun allElements(coll: TypedObject, elementType: TypeInstance): Boolean {
+            var all = true
+            coll.forEachIndexed { _, el -> if (all) all = valueConformsTo(el, elementType) }
+            return all
         }
-        return all
+        return when {
+            tgtDecl == StdLibDefault.Pair && 2 == tArgs.size ->
+                valueConformsTo(obj.getProperty("first"), tArgs[0]) && valueConformsTo(obj.getProperty("second"), tArgs[1])
+
+            tgtDecl == StdLibDefault.ListSeparated && 3 == tArgs.size ->
+                allElements(obj.getProperty("items"), tArgs[1]) && allElements(obj.getProperty("separators"), tArgs[2]) && allElements(obj, tArgs[0])
+
+            tgtDecl == StdLibDefault.Map && 2 == tArgs.size ->
+                allElements(obj, StdLibDefault.Pair.type(listOf(tArgs[0].asTypeArgument, tArgs[1].asTypeArgument)))
+
+            tgtDecl is CollectionType && 1 == tArgs.size -> allElements(obj, tArgs[0])
+            else -> false
+        }
     }
 
     private fun castListElement(obj: TypedObject, elem: TypedObject): TypedObject {
@@ -1211,7 +1226,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             exprResult.type.conformsTo(tgtType) -> objectGraph.cast(exprResult, tgtType)
             // NC6 (a): the type of a collection at run time may not say what its elements are (e.g. List<Any>),
             // so 'c as List<T>' is defined when c is a List and every element is a T
-            isCollectionWithElementsConformingTo(exprResult, tgtType) -> objectGraph.cast(exprResult, tgtType)
+            valueConformsTo(exprResult, tgtType) -> objectGraph.cast(exprResult, tgtType)
             expression.isSafe -> objectGraph.nothing()
             else -> {
                 issueWarn(expression, "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}', using value \$nothing")
@@ -1229,7 +1244,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
             ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.possiblyQualifiedName.value}")
-        val res = exprResult.type.conformsTo(tgtType)
+        // EP56: the same check as 'as' (looking into collections, Maps, Pairs whose run-time type arguments are not precise)
+        val res = exprResult.type.conformsTo(tgtType) || (objectGraph.isNothing(exprResult).not() && valueConformsTo(exprResult, tgtType))
         return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, res)
     }
 

@@ -1,5 +1,5 @@
 // the types of the ASM that the asm-transform of this directory builds
-namespace net.akehurst.language.Base
+namespace net.akehurst.language.repository.Base
   import std
   data Definition {
     cmp val identifier: String
@@ -25,9 +25,9 @@ namespace net.akehurst.language.Base
     cmp val option: List<Option>
     cmp val namespace: List<Namespace>
   }
-namespace net.akehurst.language.Expressions
+namespace net.akehurst.language.repository.Expressions
   import std
-  import net.akehurst.language.Base
+  import net.akehurst.language.repository.Base
   data ArgumentList {
     cmp val expression: List<Expression>
   }
@@ -185,9 +185,9 @@ namespace net.akehurst.language.Expressions
     cmp val expression: Expression
     cmp val expression2: Expression
   }
-namespace net.akehurst.language.Template
+namespace net.akehurst.language.repository.Template
   import std
-  import net.akehurst.language.Format
+  import net.akehurst.language.repository.Format
   data TemplateContent {
     
   }
@@ -209,11 +209,11 @@ namespace net.akehurst.language.Template
   data Text : TemplateContent {
     cmp val raw_text: String
   }
-namespace net.akehurst.language.Format
+namespace net.akehurst.language.repository.Format
   import std
-  import net.akehurst.language.Base
-  import net.akehurst.language.Expressions
-  import net.akehurst.language.Template
+  import net.akehurst.language.repository.Base
+  import net.akehurst.language.repository.Expressions
+  import net.akehurst.language.repository.Template
   data ArgumentList {
     cmp val expression: List<Expression>
   }
@@ -229,7 +229,7 @@ namespace net.akehurst.language.Format
   data ConstructorArguments {
     cmp val propertyAssignment: List<PropertyAssignment>
   }
-  data Definition : net.akehurst.language.Expressions.Definition {
+  data Definition : net.akehurst.language.repository.Expressions.Definition {
     cmp val identifier: String
   }
   data EmbeddedExpression {
@@ -241,9 +241,13 @@ namespace net.akehurst.language.Format
   }
   data Format : Definition {
     cmp val identifier: String
+    cmp val formatParameters: FormatParameters?
     cmp val extends: Extends?
     cmp val option: List<Option>
     cmp val formatRule: List<FormatRule>
+  }
+  data FormatParameters {
+    cmp val parameter: List<Parameter>
   }
   data FormatRule {
     cmp val typeReference: TypeReference

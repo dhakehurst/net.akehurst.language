@@ -59,6 +59,7 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         super.register(this::definition)
         super.register(this::function)
         super.register(this::format)
+        super.register(this::formatParameters)
         super.register(this::extends)
         super.register(this::formatRule)
         super.register(this::viaFormatSet)
@@ -73,10 +74,9 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
     fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglFormatDomain {
         val options = children[0] as List<Pair<String, String>>
         val namespace = children[1] as List<FormatNamespace>
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        namespace.forEach { (it.options as OptionHolderDefault).parent = optHolder }
-        val result = FormatDomainDefault(SimpleName("Unit"), optHolder, namespace)
-        return result
+        return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
+            FormatDomainDefault(SimpleName("Unit"), optHolder, nss)
+        }
     }
 
     // override namespace from BaseSyntaxAnalyser
@@ -86,11 +86,12 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         val import = children[3] as List<Import>
         val definition = children[4] as List<(ns: FormatNamespace) -> FormatDefinition>
 
-        val optHolder = OptionHolderDefault(null, options.toMap())
-        val ns = FormatNamespaceDefault(pqn.asQualifiedName(null), optHolder, import)
+        val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
+            FormatNamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
+        }
         definition.forEach {
             val def = it.invoke(ns)
-            ns.addDefinition(def)
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
         }
         return ns
     }
@@ -110,19 +111,24 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         }
     }
 
-    // format = 'format' IDENTIFIER extends? '{' option* ruleList '}' ;
+    // format = 'format' IDENTIFIER formatParameters? extends? '{' option* formatRule* '}' ;
     fun format(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (ns: FormatNamespace) -> FormatSet {
         val name = SimpleName(children[1] as String)
-        val extendsFunc = (children[2] as List<(ns: FormatNamespace) -> FormatSetReference>?) ?: emptyList()
-        val optionsList = (children[4] as List<Pair<String, Any>>)
-        val rules: List<AglFormatRule> = children[5] as List<AglFormatRule>
+        val parameters = (children[2] as List<FunctionParameter>?) ?: emptyList()
+        val extendsFunc = (children[3] as List<(ns: FormatNamespace) -> FormatSetReference>?) ?: emptyList()
+        val optionsList = (children[5] as List<Pair<String, Any>>)
+        val rules: List<AglFormatRule> = children[6] as List<AglFormatRule>
 
         val options = OptionHolderDefault(null, optionsList.toMap())
         return { ns ->
             val extends = extendsFunc.map { it.invoke(ns) }
-            FormatSetDefault(ns, name, extends, options, rules)
+            FormatSetDefault(ns, name, extends, options, rules, parameters).also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
+
+    // formatParameters = '(' [parameter / ',']* ')' ;
+    private fun formatParameters(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<FunctionParameter> =
+        (children[1] as List<Any>).toSeparatedList<Any, FunctionParameter, String>().items
 
     // extends = ':' [possiblyQualifiedName / ',']+ ;
     fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<(ns: FormatNamespace) -> FormatSetReference> {

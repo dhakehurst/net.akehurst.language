@@ -54,3 +54,26 @@ The expressions of a rule (`$prop`, `${expr}`, `$[list sep ...]`, `when` conditi
 A property or method the type does not have is reported as a warning, because formatting then gives no text for it.
 A property that only a subtype has needs a rule for that subtype, or a cast: `${($self as Sub).extra}`.
 `$EOL` is a String; a property named `EOL` is written `${EOL}`.
+
+### Parameters
+
+A format set can declare the values it needs from the caller, like the parameters of a function:
+
+```
+format Java(TARGET_PACKAGE: String, EXCLUDE_PACKAGE: List<String>) : Base {
+  MofClass -> "package ${TARGET_PACKAGE} ..."
+}
+```
+
+The caller gives the values in `FormatOptions.environment`, by name.
+In the rules each parameter is a value of its declared type (`${TARGET_PACKAGE}` or `$TARGET_PACKAGE`).
+A name that is neither a parameter nor a property of the rule's type is a warning.
+A parameter declared twice, an unknown parameter type and a default value (`p: T = e`) are errors.
+
+Formatting with a format set also formats with the sets it extends and the sets it uses `via`, with the same values.
+So a format set must declare every parameter of each set it extends or uses `via`, with a type that conforms to the type that set declares.
+Otherwise this is an error. It is checked where the types of the language are known.
+
+When formatting, a parameter with no value in the environment is an error, and `$nothing` is used.
+A value whose type does not conform to the parameter's type is a warning. Only the type is compared, not its type arguments, because the element types of a collection are not known at run time.
+Environment values that are not parameters can still be read, but are not checked.

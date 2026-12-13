@@ -171,7 +171,8 @@ class FormatSetDefault(
     override val name: SimpleName,
     override val extends: List<FormatSetReference>,
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
-    override val rules: List<AglFormatRule>
+    override val rules: List<AglFormatRule>,
+    override val parameters: List<FunctionParameter> = emptyList()
 ) : FormatSet, DefinitionAbstract<FormatDefinition>() {
 
     /**

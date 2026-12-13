@@ -37,6 +37,7 @@ kotlin {
         commonTest {
             dependencies {
                 implementation(project(":agl-processor"))
+                implementation(libs.nak.kotlinx.filesystem) // DirectoryHandle over a korio VfsFile, for Agl.registerLanguage
                 implementation(libs.kotest.assertions.core)
                 implementation(libs.kotest.framework.engine)
             }

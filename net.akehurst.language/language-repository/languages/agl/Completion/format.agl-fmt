@@ -1,11 +1,11 @@
-namespace net.akehurst.language
-  import net.akehurst.language.Completion
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.Completion
   format Completion {
-    net.akehurst.language.Completion.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    net.akehurst.language.repository.Completion.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
     Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.Completion.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
+    net.akehurst.language.repository.Completion.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
     Import -> "  import $[possiblyQualifiedName sep '.']"
-    net.akehurst.language.Completion.Definition -> "$completion"
+    net.akehurst.language.repository.Completion.Definition -> "$completion"
     Completion -> "  completion $identifier {$EOL$[option sep $EOL]$[completionRule sep $EOL]$EOL  }"
     CompletionRule -> "    $context$forItem -> $completionAction"
     Context -> "in $identifier "

@@ -1,5 +1,5 @@
 // the types of the ASM that the asm-transform of this directory builds from a grammar definition
-namespace net.akehurst.language.Base
+namespace net.akehurst.language.repository.Base
   import std
   data Definition {
     cmp val identifier: String
@@ -25,9 +25,9 @@ namespace net.akehurst.language.Base
     cmp val option: List<Option>
     cmp val namespace: List<Namespace>
   }
-namespace net.akehurst.language.Grammar
+namespace net.akehurst.language.repository.Grammar
   import std
-  import net.akehurst.language.Base
+  import net.akehurst.language.repository.Base
   data Namespace {
     cmp val possiblyQualifiedName: List<String>
     cmp val option: List<Option>
