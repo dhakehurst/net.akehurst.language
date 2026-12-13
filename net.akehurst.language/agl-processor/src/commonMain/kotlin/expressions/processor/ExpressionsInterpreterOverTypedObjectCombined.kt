@@ -389,7 +389,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     }
 
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
-    private fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
+    protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
         val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
             ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
