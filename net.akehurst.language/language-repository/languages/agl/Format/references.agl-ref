@@ -1,7 +1,4 @@
-namespace net.akehurst.language.repository.Format
-  identify Format by identifier
-  references {
-    in ViaFormatSet {
-      property possiblyQualifiedName refers-to Format
-    }
-  }
+namespace net.akehurst.language.formatter.api
+  identify FormatNamespace by qualifiedName.value
+  identify FormatSet by name.value
+  identify FormatFunctionDefinition by name.value
