@@ -679,7 +679,7 @@ internal class Grammar2TransformRuleSet(
         val tt = typeForRuleItem(ruleItem.item, forProperty) //TODO: could cause recursion overflow
         return when (tt) {
             StdLibDefault.NothingType -> StdLibDefault.NothingType
-            else ->  tt.resolvedDefinition.type(emptyList(), true)
+            else ->  tt.nullable() // keeps the type arguments (e.g. of a tuple or list)
         }
     }
 
@@ -1332,7 +1332,7 @@ internal class Grammar2TransformRuleSet(
             StdLibDefault.NothingType.resolvedDefinition -> StdLibDefault.NothingType.toNoActionTrRule()
 
             else -> {
-                val optType = trRule.resolvedType.resolvedDefinition.type(emptyList(), true)
+                val optType = trRule.resolvedType.nullable()
                 val expr = when (ruleItem.item) {
                     //is Choice -> WithExpressionSimple(withContext = EXPRESSION_CHILD(0), expression = trRule.expression)
                     //is OptionalItem -> WithExpressionSimple(withContext = EXPRESSION_CHILD(0), expression = trRule.expression)
