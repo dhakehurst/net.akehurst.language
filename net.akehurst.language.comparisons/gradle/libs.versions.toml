@@ -1,16 +1,18 @@
 [versions]
-project = "4.2.2.0-SNAPSHOT"
+project = "4.2.4.10-SNAPSHOT"
 
-kotlin = "2.2.0"
+kotlin = "2.4.10"
 
-nal-agl = "4.2.2.0-SNAPSHOT"
+nal-agl = "4.2.4.10-SNAPSHOT"
 kotlinx-coroutines = "1.10.2"
 kotlinx-datetime = "0.7.1"
 korlibs = "6.0.2"
 kotest = "5.9.1"
+jol = "0.17"
 
 [libraries]
 nal-agl-processor = { module = "net.akehurst.language:agl-processor", version.ref = "nal-agl" }
+jol-core = { module = "org.openjdk.jol:jol-core", version.ref = "jol" }
 korlibs-korio = { module = "com.soywiz:korlibs-io", version.ref = "korlibs" }
 korlibs-io-nodejs = { module = "com.soywiz:korlibs-io-nodejs-js", version.ref = "korlibs" }
 

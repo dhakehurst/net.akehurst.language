@@ -21,6 +21,16 @@ include 'agl'
 include 'antlr3'
 include 'antlr4'
 include 'iguana'
+include 'measure'
+include 'measure-baselines'
+project(':measure-baselines').projectDir = file('measure/baselines')
+
+// agl from the same checkout, not a published version (measure/README.md)
+includeBuild('../net.akehurst.language') {
+    dependencySubstitution {
+        substitute(module('net.akehurst.language:agl-processor')).using(project(':agl-processor'))
+    }
+}
 
 
 

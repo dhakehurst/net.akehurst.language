@@ -1,0 +1,190 @@
+diff --git a/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/LeftCornerParser.kt b/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/LeftCornerParser.kt
+index bcf71f3c..d1fff04e 100644
+--- a/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/LeftCornerParser.kt
++++ b/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/LeftCornerParser.kt
+@@ -185,6 +185,7 @@ class LeftCornerParser(
+         val cacheSkip = options.cacheSkip
+         val issues = IssueHolder(LanguageProcessorPhase.PARSE)
+         val rp = createRuntimeParser(sentence, goalRuleName, scanner.newInstance(), automatonKind, cacheSkip, issues, options.interrupt)
++        MeasureHooks.outerParser = rp
+         return running(rp) { parse(sentence, options, rp, issues) }
+     }
+ 
+@@ -195,7 +196,7 @@ class LeftCornerParser(
+         val possibleEndOfText = setOf(LookaheadSet.EOT)
+         val parseArgs = RuntimeParserAgl.Companion.GrowArgs(
+             true,
+-            false,
++            MeasureHooks.noLookahead,
+             false,
+             false,
+             reportErrors,
+diff --git a/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/MeasureHooks.kt b/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/MeasureHooks.kt
+new file mode 100644
+index 00000000..bc0c3afd
+--- /dev/null
++++ b/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/MeasureHooks.kt
+@@ -0,0 +1,79 @@
++// MEASUREMENT INSTRUMENTATION (net.akehurst.language.comparisons/measure/instrument): applied only for counting runs, never committed.
++package net.akehurst.language.parser.leftcorner
++
++import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
++
++object MeasureHooks {
++    /** count GSS nodes (slows the parse: never set during timing runs) */
++    var countNodes: Boolean = false
++    /** ablation: the parser ignores lookahead (GrowArgs.noLookahead) */
++    var noLookahead: Boolean = false
++    /** the runtime parser of the outer parse (skip and embedded parses have their own); 'none' checks end of text only there */
++    var outerParser: Any? = null
++    /** no structural sharing of equal rules between grammars (RuntimeRuleSetFamily.share), to measure one automaton per copy */
++    var noFamilySharing: Boolean = false
++
++    private val _isSkip = HashMap<Any, Boolean>()
++    private val _nodes = HashSet<GrowingNodeIndex>()
++    private val _skipNodes = HashSet<GrowingNodeIndex>()
++    private val _lambdas = HashSet<Any>()
++    private val _lambdasAllParses = HashSet<Any>()
++    private var _live = 0
++    private var _peakLive = 0
++    private var _created = 0
++    private var _prevClasses = 0
++
++    /** start of one measured parse */
++    fun reset() {
++        _isSkip.clear(); _nodes.clear(); _skipNodes.clear(); _lambdas.clear(); _live = 0; _peakLive = 0; _created = 0; _prevClasses = 0
++    }
++
++    /** forget the lambdas collected over all parses (start of a corpus) */
++    fun resetAll() { reset(); _lambdasAllParses.clear() }
++
++    internal fun register(gss: Any, isSkip: Boolean) {
++        if (countNodes) _isSkip[gss] = isSkip
++    }
++
++    internal fun newNode(gss: Any, node: Any?, liveInThisGss: Int) {
++        if (!countNodes) return
++        val n = node as? GrowingNodeIndex ?: return
++        _created++
++        if (_isSkip[gss] == true) _skipNodes.add(n) else {
++            _nodes.add(n)
++            _lambdas.add(n.runtimeState.runtimeLookaheadSet)
++            _lambdasAllParses.add(n.runtimeState.runtimeLookaheadSet)
++        }
++        _live++
++        if (_live > _peakLive) _peakLive = _live
++    }
++
++    /** a new shared previous set (SharedPreviousStack.PrevClass) in a non-skip parser */
++    internal fun newPrevClass(gss: Any) { if (countNodes && _isSkip[gss] != true) _prevClasses++ }
++
++    internal fun removedNode(gss: Any) { if (countNodes && _live > 0) _live-- }
++
++    /**
++     * Statistics of the parse since [reset]. Nodes = distinct (state, i, j, lambda, list count) of the non-skip parsers.
++     * nodesPerPosition counts distinct nodes by their right extent j (next input position after skip).
++     */
++    fun stats(): Map<String, Number> {
++        val perPos = _nodes.groupingBy { it.nextInputPositionAfterSkip }.eachCount().values.sorted()
++        val perStart = _nodes.groupingBy { it.startPosition }.eachCount().values.sorted()
++        fun med(l: List<Int>) = if (l.isEmpty()) 0.0 else if (l.size % 2 == 1) l[l.size / 2].toDouble() else (l[l.size / 2 - 1] + l[l.size / 2]) / 2.0
++        return linkedMapOf(
++            "gssNodes" to _nodes.size,
++            "gssSkipNodes" to _skipNodes.size,
++            "gssNodesCreated" to _created,
++            "gssPeakLive" to _peakLive,
++            "prevClasses" to _prevClasses,
++            "distinctLambda" to _lambdas.size,
++            "distinctLambdaAllParses" to _lambdasAllParses.size,
++            "positions" to perPos.size,
++            "nodesPerPosMax" to (perPos.maxOrNull() ?: 0),
++            "nodesPerPosMedian" to med(perPos),
++            "nodesPerStartMax" to (perStart.maxOrNull() ?: 0),
++            "nodesPerStartMedian" to med(perStart)
++        )
++    }
++}
+diff --git a/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/RuntimeParserAgl.kt b/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/RuntimeParserAgl.kt
+index ae29bce8..37e03188 100644
+--- a/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/RuntimeParserAgl.kt
++++ b/net.akehurst.language/agl-parser/src/commonMain/kotlin/parser/leftcorner/RuntimeParserAgl.kt
+@@ -117,6 +117,7 @@ internal class RuntimeParserAgl(
+     // when the rule set shares a canonical rule set (RuntimeRuleSetFamily), its non-skip leaves carry canonical rules and its skip leaves its own:
+     // both are terminals of the same grammar for the keyword conditions
+     val graph = ParseGraph(sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) })
++    init { MeasureHooks.register(graph._gss, stateSet.isSkip) }
+ 
+     // memo of matchedLookahead's resolved sets, a pure function of the lookahead sets (one parse)
+     private val _matchedLookaheadByTransition = ResolvedLookaheadMemo<Transition, Pair<ParseGraph.ResolvedLookahead, LookaheadSetPart>>()
+@@ -613,7 +614,16 @@ internal class RuntimeParserAgl(
+     }
+ 
+     private fun growGoal(head: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>, parseArgs: GrowArgs): Boolean {
+-        return if (head.isComplete) {
++        return if (head.isComplete && MeasureHooks.noLookahead && MeasureHooks.outerParser === this && !this.graph.scanner.isEnd(sentence, head.nextInputPositionAfterSkip)) {
++            // ablation 'none': no lookahead at all, except that the goal of the outer parse (not skip or embedded parses) is accepted only at the end of the text
++            graph.dropStackWithHead(head)
++            false
++        } else if (head.isComplete && MeasureHooks.noLookahead && MeasureHooks.outerParser !== this && !this.stateSet.isSkip &&
++            possibleEndOfText.none { eot -> this.graph.isLookingAtResolved(eot.part, head.nextInputPositionAfterSkip) }) {
++            // ablation 'none': an embedded goal must still be followed by what may follow the embedding (the embedding's end check)
++            graph.dropStackWithHead(head)
++            false
++        } else if (head.isComplete) {
+             graph.recordGoal(head)
+             graph.dropStackWithHead(head)
+             if (Debug.OUTPUT_RUNTIME) Debug.debug(Debug.IndentDelta.NONE) { "Dropped: $head" }
+diff --git a/net.akehurst.language/agl-parser/src/commonMain/kotlin/runtime/graph/SharedPreviousStack.kt b/net.akehurst.language/agl-parser/src/commonMain/kotlin/runtime/graph/SharedPreviousStack.kt
+index bb51a211..49246771 100644
+--- a/net.akehurst.language/agl-parser/src/commonMain/kotlin/runtime/graph/SharedPreviousStack.kt
++++ b/net.akehurst.language/agl-parser/src/commonMain/kotlin/runtime/graph/SharedPreviousStack.kt
+@@ -215,7 +215,7 @@ class SharedPreviousStack<E>(
+ 
+     fun contains(node: E): Boolean = _nodes.containsKey(node)
+ 
+-    private fun info(node: E): NodeInfo<E> = _nodes.getOrPut(node) { NodeInfo() }
++    private fun info(node: E): NodeInfo<E> = _nodes.getOrPut(node) { net.akehurst.language.parser.leftcorner.MeasureHooks.newNode(this, node, _nodes.size + 1); NodeInfo() }
+ 
+     /**
+      * [node] has work to do: make it a head if it is not one. A node that existed before (it was grown, or dropped before it was grown)
+@@ -248,15 +248,15 @@ class SharedPreviousStack<E>(
+     @Suppress("UNCHECKED_CAST")
+     fun classFor(key: Any, stateOfMembers: Any): PrevClass<E> {
+         return when (val v = _classes[key]) {
+-            null -> PrevClass<E>(key, stateOfMembers).also { _classes[key] = it }
++            null -> PrevClass<E>(key, stateOfMembers).also { net.akehurst.language.parser.leftcorner.MeasureHooks.newPrevClass(this) }.also { _classes[key] = it }
+             is PrevClass<*> -> when (v.state) {
+                 stateOfMembers -> v as PrevClass<E>
+-                else -> PrevClass<E>(key, stateOfMembers).also { _classes[key] = arrayListOf(v, it) }
++                else -> PrevClass<E>(key, stateOfMembers).also { net.akehurst.language.parser.leftcorner.MeasureHooks.newPrevClass(this) }.also { _classes[key] = arrayListOf(v, it) }
+             }
+ 
+             else -> {
+                 val l = v as ArrayList<PrevClass<E>>
+-                l.firstOrNull { it.state == stateOfMembers } ?: PrevClass<E>(key, stateOfMembers).also { l.add(it) }
++                l.firstOrNull { it.state == stateOfMembers } ?: PrevClass<E>(key, stateOfMembers).also { net.akehurst.language.parser.leftcorner.MeasureHooks.newPrevClass(this) }.also { l.add(it) }
+             }
+         }
+     }
+@@ -441,7 +441,7 @@ class SharedPreviousStack<E>(
+             val e = itn.next()
+             if (e.value.mark != gen) {
+                 val n = e.key // read before remove: on JS the entry is invalid after itn.remove()
+-                itn.remove()
++                itn.remove(); net.akehurst.language.parser.leftcorner.MeasureHooks.removedNode(this)
+                 release(n)
+             }
+         }
+diff --git a/net.akehurst.language/agl-processor/src/commonMain/kotlin/agl/processor/LanguageProcessorDefault.kt b/net.akehurst.language/agl-processor/src/commonMain/kotlin/agl/processor/LanguageProcessorDefault.kt
+index 9f41dd75..d0df796f 100644
+--- a/net.akehurst.language/agl-processor/src/commonMain/kotlin/agl/processor/LanguageProcessorDefault.kt
++++ b/net.akehurst.language/agl-processor/src/commonMain/kotlin/agl/processor/LanguageProcessorDefault.kt
+@@ -42,7 +42,7 @@ internal class LanguageProcessorDefault<AsmType:Any, ContextType : Any>(
+         val grmToRrs = converters.associateBy({ it.grammar}, { it.runtimeRuleSet })
+         converters.forEach { c -> c.resolveEmbedded(grmToRrs) }
+         // equal rules of the grammars share one automaton (Lemma 'Locality of the automaton'); trees keep each grammar's own rules
+-        RuntimeRuleSetFamily.share(converters.map { it.runtimeRuleSet })
++        if (!net.akehurst.language.parser.leftcorner.MeasureHooks.noFamilySharing) RuntimeRuleSetFamily.share(converters.map { it.runtimeRuleSet })
+         converters.forEach {c ->
+             val rrs = c.runtimeRuleSet
+             val orm = c.originalRuleItemMap
