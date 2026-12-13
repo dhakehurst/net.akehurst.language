@@ -1,15 +1,111 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.M2mTransformTest
-  format M2mTransformTest {
-    net.akehurst.language.repository.M2mTransformTest.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.repository.M2mTransformTest.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
-    Import -> "  import $[possiblyQualifiedName sep '.']"
-    net.akehurst.language.repository.M2mTransformTest.Definition -> "$transformTest"
-    TransformTest -> "  transform-test $identifier for $[possiblyQualifiedName sep '.'] {$EOL$[testCase sep $EOL]$EOL  }"
-    TestCase -> "    test-case $identifier {$EOL$[testDomain sep $EOL]$EOL$[expectation sep $EOL]$EOL    }"
-    TestDomain -> "      domain $domainReference := $expression"
-    ExpectHolds -> "      expect ${when { isNegated -> 'not ' else -> '' }}holds${when { identifier != $nothing -> ' ' + identifier else -> '' }}$direction"
-    Direction -> " direction $domainReference"
-    ExpectTarget -> "      expect target $domainReference := $expression"
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  import net.akehurst.language.expressions.asm
+  import net.akehurst.language.m2mTransform.api
+  import net.akehurst.language.m2mTransformTest.api
+  format Expressions {
+    RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}$value${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}"
+    CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
+    FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
+    CreateTupleExpression -> "
+      tuple {
+        $[propertyAssignments sep $EOL]
+      }
+    "
+    NavigationExpression -> "$start$[parts sep '']"
+    PropertyCall -> ".${when { asReference -> '&' else -> '' }}$propertyName"
+    MethodCall -> ".$methodName${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}($[arguments sep ', '])"
+    IndexOperation -> "[$[indices sep ', ']]"
+    LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
+    StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
+    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
+    WithExpression -> "with($withContext) $expression"
+    WhenExpression -> "
+      when ${when { subject == $nothing -> '' else -> "${$self via WhenSubject}" }}{
+        $[options sep $EOL]
+        else -> ${elseOption.expression}
+      }
+    "
+    WhenOption -> "$condition -> $expression"
+    TernaryConditionExpression -> "$condition ? $trueExpression : $falseExpression"
+    InfixExpressionDefault -> "${when { operators.size == 1 -> "${$self via InfixBinary}" else -> groupedByPrecedence }}"
+    CastExpression -> "$expression ${when { isSafe -> 'as?' else -> 'as' }} $targetType"
+    PrefixExpression -> "$operator${when { operator == 'not' or expression is PrefixExpression -> ' ' else -> '' }}$expression"
+    TypeTestExpression -> "$expression is $targetType"
+    TypeReferenceExpression -> "$targetType"
+    TypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    GroupExpression -> "($expression)"
+  }
+  format ObjectOneLine {
+    CreateObjectExpression -> "${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) { }"
+  }
+  format ObjectMultiLine {
+    CreateObjectExpression -> "
+      ${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) {
+        $[propertyAssignments sep $EOL via Expressions]
+      }
+    "
+  }
+  format TypeArgs {
+    MethodCall -> "<$[typeArguments sep ', ' via Expressions]>"
+    TypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
+  }
+  format LambdaVars {
+    LambdaExpression -> "$[variables sep ', '] -> "
+  }
+  format BlockOneLine {
+    StatementBlockExpression -> "{ ${expression via Expressions} }"
+  }
+  format BlockMultiLine {
+    StatementBlockExpression -> "
+      {
+        $[assignment sep $EOL via Expressions]
+        ${expression via Expressions}
+      }
+    "
+  }
+  format VarType {
+    VariableDefinition -> ": ${typeRef via Expressions}"
+  }
+  format WhenSubject {
+    WhenExpression -> "(${subject via Expressions}) "
+  }
+  format InfixBinary {
+    InfixExpressionDefault -> "${expressions.first via Expressions} ${operators.first} ${expressions.last via Expressions}"
+  }
+  format M2mTransformTest : Expressions {
+    M2mTransformTestDomain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    M2mTransformTestNamespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via Option]$[import sep '' via Import]$[definition.sortedBy({ d -> d.name.value }) sep $EOL]
+    "
+    M2mTransformTestDefinition -> "
+      transform-test ${name.value} for ${transform.nameOrQName.value} {
+        $[testCase sep $EOL via TestCaseEntry]
+      }
+    "
+    M2mTransformTestCase -> "
+      test-case ${name.value} {
+        $[domain sep $EOL via DomainEntry]
+        $[expectation sep $EOL]
+      }
+    "
+    M2mTransformTestExpectHolds -> "expect ${when { holds -> '' else -> 'not ' }}holds${when { relation == $nothing -> '' else -> ' ' + relation.value }}${when { direction == $nothing -> '' else -> ' direction ' + direction.value }}"
+    M2mTransformTestExpectTarget -> "expect target ${domain.value} := $expression"
+  }
+  format TestCaseEntry {
+    Pair<SimpleName, M2mTransformTestCase> -> "${second via M2mTransformTest}"
+  }
+  format DomainEntry {
+    Pair<DomainReference, Expression> -> "domain ${first.value} := ${second via M2mTransformTest}"
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format Import {
+    Import -> "import $value$EOL"
   }

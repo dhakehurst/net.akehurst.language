@@ -56,7 +56,7 @@ class test_AglDslDefinitions : FunSpec({
         "M2mTransformTest" to M2mTransformTest,
     )
 
-    val foldersWithRealTypes = setOf("Style", "Base", "Expressions", "Completion")
+    val foldersWithRealTypes = setOf("Style", "Base", "Expressions", "Completion", "M2mTransformTest")
 
     context("grammar") {
         withData(languageObjects.map { it.first }) { name ->
