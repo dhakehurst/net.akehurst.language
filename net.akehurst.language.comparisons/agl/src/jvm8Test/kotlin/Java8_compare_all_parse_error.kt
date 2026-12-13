@@ -53,10 +53,10 @@ class Java8_compare_all_parse_error(val file: FileData) {
             return res.processor!!
         }
 
-        val aglSpec = createAndBuildProcessor("/agl/Java8AglSpec.agl", "CompilationUnit")
-        val aglOptm = createAndBuildProcessor("/agl/Java8AglOptm.agl", "CompilationUnit")
-        val antlrSpec = createAndBuildProcessor("/agl/Java8AntlrSpec.agl", "compilationUnit")
-        val antlrOptm = createAndBuildProcessor("/agl/Java8AntlrOptm.agl", "compilationUnit")
+        val aglSpec = createAndBuildProcessor("/Java/version_8/languages/aglSpec/grammar.agl-grm", "CompilationUnit")
+        val aglOptm = createAndBuildProcessor("/Java/version_8/languages/aglOptm/grammar.agl-grm", "CompilationUnit")
+        val antlrSpec = createAndBuildProcessor("/Java/version_8/languages/antlrSpec/grammar.agl-grm", "compilationUnit")
+        val antlrOptm = createAndBuildProcessor("/Java/version_8/languages/antlrOptm/grammar.agl-grm", "compilationUnit")
 
         var input: String? = null
 

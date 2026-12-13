@@ -80,8 +80,12 @@ kotlin {
             }
         }
 
+        commonMain {
+            // the grammars come from the language repository of this checkout, not from copies
+            resources.srcDir(projectDir.resolve("../../net.akehurst.language/language-repository/languages"))
+        }
         val jvm8Test by getting {
-            resources.srcDirs("src/commonMain/resources")
+            resources.srcDirs("src/commonMain/resources", "../../net.akehurst.language/language-repository/languages")
         }
     }
 }

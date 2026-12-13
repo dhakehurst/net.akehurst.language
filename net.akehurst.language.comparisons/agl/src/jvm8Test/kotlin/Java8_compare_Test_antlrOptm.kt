@@ -64,7 +64,7 @@ class Java8_compare_Test_antlrOptm(val file: FileData) {
             return res.processor!!
         }
 
-        val optmAntlrJava8Processor = createAndBuildProcessor("/agl/Java8AntlrOptm.agl")
+        val optmAntlrJava8Processor = createAndBuildProcessor("/Java/version_8/languages/antlrOptm/grammar.agl-grm")
 
         var input: String? = null
 

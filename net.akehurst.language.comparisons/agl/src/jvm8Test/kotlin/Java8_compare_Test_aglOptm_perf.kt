@@ -65,7 +65,7 @@ class Java8_compare_Test_aglOptm_perf(val file: FileData) {
             return res.processor!!
         }
 
-        val agl1 = createAndBuildProcessor("/agl/Java8AglSpec.agl")
+        val agl1 = createAndBuildProcessor("/Java/version_8/languages/aglSpec/grammar.agl-grm")
         val agl2 = createAndBuildProcessor("/agl/Java8AglOptm1.agl")
 
         var input: String? = null

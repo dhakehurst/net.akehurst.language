@@ -80,7 +80,7 @@ class test_Java8_aglOptm {
 
     @Test
     fun agl_optm_compilationUnit() = runTest {
-        aglProcessor = createAndBuildProcessor("agl/Java8AglOptm.agl")
+        aglProcessor = createAndBuildProcessor("Java/version_8/languages/aglOptm/grammar.agl-grm")
 
         ResultsCommon.reset()
 

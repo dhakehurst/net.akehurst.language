@@ -86,7 +86,7 @@ class Java8_compare_Test_aglOptm(val file: FileData) {
 
         fun parseWithJava8Agl(file: FileData): SharedPackedParseTree? {
             return try {
-//                var aglProcessor = createProcessor("/agl/Java8AglOptm.agl")
+//                var aglProcessor = createProcessor("/Java/version_8/languages/aglOptm/grammar.agl-grm")
 //                //warm up JVM
 //                TimeLogger("${col}-1", file).use { timer ->
 //                    aglProcessor.parse(input!!, Agl.parseOptions { goalRuleName("CompilationUnit") })
@@ -99,7 +99,7 @@ class Java8_compare_Test_aglOptm(val file: FileData) {
 //                }
 
                 // do test
-                val aglProcessor = createProcessor("/agl/Java8AglOptm.agl")
+                val aglProcessor = createProcessor("/Java/version_8/languages/aglOptm/grammar.agl-grm")
                 TimeLogger("${col}-3", file).use { timer ->
                     aglProcessor.parse(input!!, Agl.parseOptions { goalRuleName("CompilationUnit") })
                     timer.success()

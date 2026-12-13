@@ -178,15 +178,15 @@ suspend fun parseFiles(parserCode: String, numFiles: Int, grammarFile: String, g
 suspend fun runTests() {
     output(SystemFileSystem.list(Path(".")).joinToString("\n"))
 
-    parseFiles("stchrt", 500, "agl/Statechart.agl", "statechart", "nogit/statechartTestFiles.txt", "sctxt",false)
-    parseFiles("dot", 500, "agl/Dot.agl", "graph", "nogit/dotTestFiles.txt", "dot",false)
+    parseFiles("stchrt", 500, "Statecharts/version_/grammar.agl-grm", "statechart", "nogit/statechartTestFiles.txt", "sctxt",false)
+    parseFiles("dot", 500, "dot/version_9.0.0/grammar.agl-grm", "graph", "nogit/dotTestFiles.txt", "dot",false)
 
     parseFiles("nlp", 500, "nogit/nlp_grammar.agl", "pattern", "nogit/nlpTestFiles.txt", "txt", true)
 
-    parseJavaFiles("ant_optm", 4800, "agl/Java8AntlrOptm.agl", "compilationUnit")
-    parseJavaFiles("agl_optm", 5300, "agl/Java8AglOptm.agl", "CompilationUnit")
-    parseJavaFiles("agl_spec", 5240, "agl/Java8AglSpec.agl", "CompilationUnit")
-    parseJavaFiles("ant_spec", 3500, "agl/Java8AntlrSpec.agl", "compilationUnit")
+    parseJavaFiles("ant_optm", 4800, "Java/version_8/languages/antlrOptm/grammar.agl-grm", "compilationUnit")
+    parseJavaFiles("agl_optm", 5300, "Java/version_8/languages/aglOptm/grammar.agl-grm", "CompilationUnit")
+    parseJavaFiles("agl_spec", 5240, "Java/version_8/languages/aglSpec/grammar.agl-grm", "CompilationUnit")
+    parseJavaFiles("ant_spec", 3500, "Java/version_8/languages/antlrSpec/grammar.agl-grm", "compilationUnit")
 }
 
 

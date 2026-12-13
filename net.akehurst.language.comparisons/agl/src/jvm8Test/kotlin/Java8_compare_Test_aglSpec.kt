@@ -77,7 +77,7 @@ class Java8_compare_Test_aglSpec(val file: FileData) {
             Results.write()
         }
 
-        val aglProcessor = createAndBuildProcessor("/agl/Java8AglSpec.agl")
+        val aglProcessor = createAndBuildProcessor("/Java/version_8/languages/aglSpec/grammar.agl-grm")
         fun parseWithJava8Agl(file: FileData): SharedPackedParseTree? {
             return try {
                 TimeLogger("${col}-fst", file).use { timer ->
