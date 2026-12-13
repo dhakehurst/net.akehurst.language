@@ -1,27 +1,38 @@
-// the types of the ASM that the asm-transform of this directory builds
-namespace net.akehurst.language.repository.Base
+// The types of the ASM that the asm-transform of this directory builds: the Kotlin API types of the Base language
+// (package net.akehurst.language.base.api), and the classes that implement them.
+// A Kotlin interface is a data type here, a Kotlin data class holding one String is a value type,
+// properties that Kotlin computes from others are left out.
+namespace net.akehurst.language.base.api
   import std
-  data Definition {
-    cmp val identifier: String
+  value SimpleName(val value: String)
+  value QualifiedName(val value: String)
+  value Import(val value: String)
+  union PossiblyQualifiedName { QualifiedName | SimpleName }
+  data Formatable { }
+  data OptionHolder {
+    ref var parent: OptionHolder?
+    cmp var ownOptions: Map<String, Any>
   }
-  data Import {
-    cmp val possiblyQualifiedName: List<String>
+  data Domain : Formatable {
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
+    cmp var namespace: List<Namespace>
   }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
+  data Namespace : Formatable {
+    cmp var qualifiedName: QualifiedName
+    cmp var options: OptionHolder
+    cmp var import: List<Import>
+    cmp var definition: List<Definition>
   }
-  data Option {
-    constructor()
-    cmp var name: String
-    cmp var value: String?
+  data Definition : Formatable {
+    ref var namespace: Namespace
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data PossiblyQualifiedName {
-    cmp val identifier: List<String>
-  }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
-  }
+namespace net.akehurst.language.base.asm
+  import std
+  import net.akehurst.language.base.api
+  data OptionHolderDefault : OptionHolder { }
+  data DomainDefault : Domain { }
+  data NamespaceDefault : Namespace { }
+  data DefinitionDefault : Definition { }

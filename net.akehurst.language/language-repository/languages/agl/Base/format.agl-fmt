@@ -1,9 +1,14 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.Base
+  import net.akehurst.language.base.api
   format Base {
-    Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
-    Import -> "  import $[possiblyQualifiedName sep '.']"
-    Definition -> "  definition $identifier"
+    Domain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    Namespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via Option]$[import sep '']$[definition sep $EOL]
+    "
+    Import -> "import $value$EOL"
+    Definition -> "definition ${name.value}"
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
   }
