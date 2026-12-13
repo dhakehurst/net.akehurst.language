@@ -98,16 +98,16 @@ class test_AsmTransform_mapValues {
         val expected = """
             :Rule {
               name = 'r'
-              declaration = {
-                'a' -> :Decl {
+              declaration = Map(
+                Pair('a', :Decl {
                   name = 'a'
                   value = 'x'
-                }
-                'b' -> :Decl {
+                }),
+                Pair('b', :Decl {
                   name = 'b'
                   value = 'y'
-                }
-              }
+                })
+              )
               used = ${'$'}nothing
             }
         """.trimIndent()

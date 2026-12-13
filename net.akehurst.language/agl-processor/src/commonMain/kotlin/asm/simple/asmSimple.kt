@@ -266,10 +266,11 @@ object AnyExt {
             }
         }
 
-        // the values are contained (shown in full, as list elements are), each as 'key -> value'
+        // the values are contained (shown in full, as list elements are), written as the std functions Map(Pair(k, v), ...)
+        // (interim notation, a common value notation for literals and asString is still to be designed)
         is Map<*, *> -> when {
-            isEmpty() -> "{}"
-            else -> "{\n${this.entries.joinToString(separator = "\n") { (k, v) -> "${indent.inc}${k?.asString(indent.inc)} -> ${v?.asString(indent.inc)}" }}\n$indent}"
+            isEmpty() -> "Map()"
+            else -> "Map(\n${this.entries.joinToString(separator = ",\n") { (k, v) -> "${indent.inc}Pair(${k?.asString(indent.inc)}, ${v?.asString(indent.inc)})" }}\n$indent)"
         }
 
         else -> this.toString()
