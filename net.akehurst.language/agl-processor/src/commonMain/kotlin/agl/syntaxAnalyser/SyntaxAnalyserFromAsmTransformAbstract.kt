@@ -668,7 +668,8 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             Pair(AsmTransformInterpreter.CHILD.value, childrenAsmList.type),
             Pair(AsmTransformInterpreter.MATCHED_TEXT.value, asmMatchedText.type)
         )
-        val self = objectGraph.createTupleValueWithTypes(typeArgs, props)
+        // the children keep their types: a rule's value whose type is not in the value itself (e.g. an enum literal over AsmSimple) stays typed
+        val self = objectGraph.createTupleValueWithTypes(typeArgs, props, keepTypedValues = true)
 
 
         //TODO: use factory, requires TransformInterpreter to be generic on SelfType
