@@ -1,5 +1,7 @@
 package net.akehurst.language.base.processor
 
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.base.api.Domain
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
@@ -47,5 +49,40 @@ class test_AglBase {
         val str = "a.b.c.d"
         val pqn = str.asPossiblyQualifiedName
         assertTrue(pqn is QualifiedName)
+    }
+
+    @Test
+    fun process_with_semantic_analysis() {
+        val text = """
+            namespace a.b
+              import x.y
+              definition D1
+              definition D2
+            namespace c
+              definition E
+        """.trimIndent()
+        val res = Agl.registry.agl.base.processor!!.process(text)
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        assertNotNull(res.asm)
+    }
+
+    @Test
+    fun asString_with_definitions_round_trip() {
+        val text = """
+            namespace a.b
+              import x.y
+              definition D1
+              definition D2
+            namespace c
+              definition E
+        """.trimIndent()
+        val proc = Agl.registry.agl.base.processor!!
+        val res1 = proc.process(text)
+        assertTrue(res1.allIssues.errors.isEmpty(), res1.allIssues.toString())
+        val str = (res1.asm as Domain<*, *>).asString()
+        assertEquals(text, str)
+        val res2 = proc.process(str)
+        assertTrue(res2.allIssues.errors.isEmpty(), res2.allIssues.toString())
+        assertEquals(str, (res2.asm as Domain<*, *>).asString())
     }
 }

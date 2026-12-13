@@ -100,6 +100,14 @@ open class AsmSimple(
                         walker.afterStructure(owningProperty, value)
                     }
 
+                    // a Map's values are contained, as the elements of a collection are (keys are names or values, not structures)
+                    is Map<*, *> -> {
+                        val values = value.values.toList()
+                        walker.beforeList(owningProperty, values)
+                        values.forEach { el -> traverse(owningProperty, el) }
+                        walker.afterList(owningProperty, values)
+                    }
+
                     // AsmList, AsmListSeparated, AsmSet
                     is AsmCollection -> {
                         walker.beforeList(owningProperty, value.elements)
@@ -258,6 +266,13 @@ object AnyExt {
             }
         }
 
+        // the values are contained (shown in full, as list elements are), written as the std functions Map(Pair(k, v), ...)
+        // (interim notation, a common value notation for literals and asString is still to be designed)
+        is Map<*, *> -> when {
+            isEmpty() -> "Map()"
+            else -> "Map(\n${this.entries.joinToString(separator = ",\n") { (k, v) -> "${indent.inc}Pair(${k?.asString(indent.inc)}, ${v?.asString(indent.inc)})" }}\n$indent)"
+        }
+
         else -> this.toString()
     }
 
@@ -308,10 +323,28 @@ object AnyExt {
 }
 
 class AsmReferenceSimple(
-    override val reference: List<String>,
+    private val _reference: List<String>,
     value: AsmStructure?,
-    override val written: Any = reference
+    private val _written: Any = _reference,
+    /** EP58: the reference text is the semantic path of the referred structure (see [toStructure]) */
+    val pathFromValue: Boolean = false
 ) : AsmValueAbstract(), AsmReference {
+
+    companion object {
+        /**
+         * EP58: a reference to [target] made where [target] is known but has no semantic path yet (e.g. a back reference set by a transform):
+         * resolved from the start; its text is the semanticQualifiedPath of [target] once semantic analysis has given it one, empty until then
+         */
+        fun toStructure(target: AsmStructure): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>(), true)
+    }
+
+    override val reference: List<String>
+        get() = when {
+            pathFromValue -> resolved?.semanticQualifiedPath ?: emptyList()
+            else -> _reference
+        }
+
+    override val written: Any get() = if (pathFromValue) reference else _written
 
     override var resolved: AsmStructure? = value
 
@@ -416,7 +449,13 @@ class AsmStructureSimple(
     override val children: List<AsmStructureSimple>
         get() = this.property.values
             .filterNot { it.isReference }
-            .flatMap { if (it.value is Collection<*>) (it.value as Collection<*>).toList() else listOf(it.value) }
+            .flatMap {
+                when (val v = it.value) {
+                    is Collection<*> -> v.toList()
+                    is Map<*, *> -> v.values.toList() // a Map's values are contained
+                    else -> listOf(v)
+                }
+            }
             .filterIsInstance<AsmStructureSimple>()
 
 

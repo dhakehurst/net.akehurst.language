@@ -107,6 +107,10 @@ attr: Attr() { name := child[1]  member := child[3] }
 Checked statically (ERRORs): `T` must be found; the elements of `target` must be able to be a `T`; each `p` must be a property of `T`, not derived;
 each `e` must conform to the type of `p`.
 
+A clause can set back references, e.g. `modify ($result.item) { i: Item -> owner := $result }` with `ref var owner: Owner?` (EP58).
+An object assigned to a `ref` property is stored as a reference that refers to it from the start; its text (`&owner.reference`)
+is the object's semantic path once semantic analysis (the references DSL `identify`) has given it one, and empty until then.
+
 The expressions are written in the [expressions](expressions.md) language. In a rule, these names refer to the parse node:
 
 | Name | Meaning |
