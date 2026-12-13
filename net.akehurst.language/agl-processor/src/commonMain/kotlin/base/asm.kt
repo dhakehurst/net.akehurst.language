@@ -323,4 +323,8 @@ class DefinitionDefault(
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
 ) : DefinitionAbstract<DefinitionDefault>() {
 
+    // --- Formatable ---
+    // as in the Base grammar: definition = 'definition' IDENTIFIER ;
+    override fun asString(indent: Indent, imports: List<Import>): String = "definition ${name.value}"
+
 }
