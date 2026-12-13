@@ -1,7 +1,7 @@
-namespace net.akehurst.language
-  import net.akehurst.language.Style
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.Style
   format Style {
-    net.akehurst.language.Style.Unit -> "$namespace$EOL$[styleSet sep $EOL]"
+    net.akehurst.language.repository.Style.Unit -> "$namespace$EOL$[styleSet sep $EOL]"
     Namespace -> "namespace $[possiblyQualifiedName sep '.']"
     PossiblyQualifiedName -> "$[identifier sep '.']"
     StyleSet -> "  styles $identifier$extends {$EOL$[typeImport sep $EOL]$[rule sep $EOL]$EOL  }"

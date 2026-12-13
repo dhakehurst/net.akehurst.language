@@ -1,4 +1,4 @@
-namespace net.akehurst.language.Types
+namespace net.akehurst.language.repository.Types
   identify Definition by name
   references {
     in TypeReference {

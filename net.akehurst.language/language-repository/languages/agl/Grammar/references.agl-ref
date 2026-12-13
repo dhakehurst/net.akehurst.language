@@ -1,4 +1,4 @@
-namespace net.akehurst.language.Grammar
+namespace net.akehurst.language.repository.Grammar
     identify Grammar by identifier
     scope Grammar {
         identify RuleDefinition by name

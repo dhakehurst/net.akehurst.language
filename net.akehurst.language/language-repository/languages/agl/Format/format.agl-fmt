@@ -1,16 +1,16 @@
-namespace net.akehurst.language
-  import net.akehurst.language.Format
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.Format
   format Format {
-    net.akehurst.language.Format.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    net.akehurst.language.repository.Format.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
     Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.Format.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
+    net.akehurst.language.repository.Format.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]"
     Import -> "  import $[possiblyQualifiedName sep '.']"
     Format -> "  format $identifier$formatParameters$extends {$EOL$[option sep $EOL]$[formatRule sep $EOL]$EOL  }"
-    net.akehurst.language.Format.Extends -> " : $[possiblyQualifiedName sep ', ']"
+    net.akehurst.language.repository.Format.Extends -> " : $[possiblyQualifiedName sep ', ']"
     FormatParameters -> "($[parameter sep ', '])"
     PossiblyQualifiedName -> "$[identifier sep '.']"
     FormatRule -> "    $typeReference -> $expression"
-    net.akehurst.language.Format.TemplateExpression -> "$templateString"
+    net.akehurst.language.repository.Format.TemplateExpression -> "$templateString"
     TemplateString -> "\"$[templateContent sep '']\""
     Text -> "$raw_text"
     TemplateExpressionProperty -> "$dollar_identifier"

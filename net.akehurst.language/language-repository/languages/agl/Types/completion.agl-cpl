@@ -1,4 +1,4 @@
-namespace net.akehurst.language
+namespace net.akehurst.language.repository
   completion Types {
     dataDefinition -> replace [
       CompletionItem() { label := 'data' text := 'data <IDENTIFIER> {  }' }

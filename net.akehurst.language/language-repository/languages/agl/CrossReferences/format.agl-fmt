@@ -1,9 +1,9 @@
-namespace net.akehurst.language
-  import net.akehurst.language.CrossReferences
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.CrossReferences
   format CrossReferences {
-    net.akehurst.language.CrossReferences.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    net.akehurst.language.repository.CrossReferences.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
     Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.CrossReferences.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[import sep $EOL]$declarations"
+    net.akehurst.language.repository.CrossReferences.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[import sep $EOL]$declarations"
     Import -> "  import $[possiblyQualifiedName sep '.']"
     Declarations -> "$[rootDeclarations sep $EOL]$EOL$[scopes sep $EOL]$EOL$references"
     GlobalPrefix -> "  global-prefix $string"

@@ -1,5 +1,5 @@
 // the types of the ASM that the asm-transform of this directory builds
-namespace net.akehurst.language.Base
+namespace net.akehurst.language.repository.Base
   import std
   data Definition {
     cmp val identifier: String
@@ -25,9 +25,9 @@ namespace net.akehurst.language.Base
     cmp val option: List<Option>
     cmp val namespace: List<Namespace>
   }
-namespace net.akehurst.language.Expressions
+namespace net.akehurst.language.repository.Expressions
   import std
-  import net.akehurst.language.Base
+  import net.akehurst.language.repository.Base
   data ArgumentList {
     cmp val expression: List<Expression>
   }
@@ -185,10 +185,10 @@ namespace net.akehurst.language.Expressions
     cmp val expression: Expression
     cmp val expression2: Expression
   }
-namespace net.akehurst.language.AsmTransform
+namespace net.akehurst.language.repository.AsmTransform
   import std
-  import net.akehurst.language.Base
-  import net.akehurst.language.Expressions
+  import net.akehurst.language.repository.Base
+  import net.akehurst.language.repository.Expressions
   data AsmTransform {
     cmp val identifier: String
     cmp val extends: Extends?
@@ -201,7 +201,7 @@ namespace net.akehurst.language.AsmTransform
     cmp val expression: Expression
   }
   data Expression {
-    cmp val expression: net.akehurst.language.Expressions.Expression
+    cmp val expression: net.akehurst.language.repository.Expressions.Expression
   }
   data ExpressionRule : TransformRuleRhs {
     cmp val expression: Expression
