@@ -1,4 +1,4 @@
-namespace net.akehurst.language
+namespace net.akehurst.language.repository
   completion Grammar {
     grammar -> replace [
       CompletionItem() { label := 'grammar' text := 'grammar <IDENTIFIER> {  }' }

@@ -1,4 +1,4 @@
-namespace net.akehurst.language
+namespace net.akehurst.language.repository
   completion Base {
     option -> replace [
       CompletionItem() { label := 'option' text := '#<OPTION_NAME>' description := 'an option, e.g. #override-default-transform' }

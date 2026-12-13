@@ -1,4 +1,4 @@
-namespace net.akehurst.language
+namespace net.akehurst.language.repository
   completion Format {
     format -> replace [
       CompletionItem() { label := 'format' text := 'format <IDENTIFIER> {  }' }

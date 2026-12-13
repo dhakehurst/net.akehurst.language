@@ -1,5 +1,5 @@
 // the types of the ASM that the asm-transform of this directory builds
-namespace net.akehurst.language.Base
+namespace net.akehurst.language.repository.Base
   import std
   data Definition {
     cmp val identifier: String
@@ -25,9 +25,9 @@ namespace net.akehurst.language.Base
     cmp val option: List<Option>
     cmp val namespace: List<Namespace>
   }
-namespace net.akehurst.language.Expressions
+namespace net.akehurst.language.repository.Expressions
   import std
-  import net.akehurst.language.Base
+  import net.akehurst.language.repository.Base
   data ArgumentList {
     cmp val expression: List<Expression>
   }
@@ -185,10 +185,10 @@ namespace net.akehurst.language.Expressions
     cmp val expression: Expression
     cmp val expression2: Expression
   }
-namespace net.akehurst.language.M2mTransform
+namespace net.akehurst.language.repository.M2mTransform
   import std
-  import net.akehurst.language.Base
-  import net.akehurst.language.Expressions
+  import net.akehurst.language.repository.Base
+  import net.akehurst.language.repository.Expressions
   data AbstractRule : TransformRule {
     constructor()
     cmp var isOverride: Boolean
@@ -256,7 +256,7 @@ namespace net.akehurst.language.M2mTransform
     
   }
   data Expression : PropertyTemplateRhs, WhenExpression {
-    cmp val expression: net.akehurst.language.Expressions.Expression
+    cmp val expression: net.akehurst.language.repository.Expressions.Expression
   }
   data Extends {
     cmp val possiblyQualifiedName: List<PossiblyQualifiedName>
@@ -387,7 +387,7 @@ namespace net.akehurst.language.M2mTransform
     cmp val possiblyQualifiedName: List<String>
   }
   data TypeReference {
-    cmp val typeReference: net.akehurst.language.Expressions.TypeReference
+    cmp val typeReference: net.akehurst.language.repository.Expressions.TypeReference
   }
   data Unit {
     cmp val option: List<Option>

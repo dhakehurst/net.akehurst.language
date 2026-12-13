@@ -1,10 +1,10 @@
-namespace net.akehurst.language
-  import net.akehurst.language.Types
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.Types
   format Types {
-    net.akehurst.language.Types.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    net.akehurst.language.repository.Types.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
     Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.Types.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]$[association sep $EOL]"
-    net.akehurst.language.Types.Import -> "  import $[possiblyQualifiedName sep '.']"
+    net.akehurst.language.repository.Types.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]$[association sep $EOL]"
+    net.akehurst.language.repository.Types.Import -> "  import $[possiblyQualifiedName sep '.']"
     SingletonDefinition -> "  singleton $name"
     PrimitiveDefinition -> "  primitive $name"
     EnumDefinition -> "  enum $name$enumLiterals"

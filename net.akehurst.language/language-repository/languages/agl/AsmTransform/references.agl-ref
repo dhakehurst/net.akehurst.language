@@ -1,2 +1,2 @@
-namespace net.akehurst.language.AsmTransform
+namespace net.akehurst.language.repository.AsmTransform
   identify AsmTransform by identifier

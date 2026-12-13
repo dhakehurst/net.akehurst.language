@@ -1,4 +1,4 @@
-namespace net.akehurst.language.M2mTransform
+namespace net.akehurst.language.repository.M2mTransform
   identify Transform by identifier
   scope Transform {
     identify TransformRule by ruleName

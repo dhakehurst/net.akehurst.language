@@ -1,2 +1,2 @@
-namespace net.akehurst.language.Completion
+namespace net.akehurst.language.repository.Completion
   identify Completion by identifier

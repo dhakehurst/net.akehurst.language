@@ -1,2 +1,2 @@
-namespace net.akehurst.language.CrossReferences
+namespace net.akehurst.language.repository.CrossReferences
   identify TypeGroup by identifier

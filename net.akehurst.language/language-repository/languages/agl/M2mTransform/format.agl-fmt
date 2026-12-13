@@ -1,13 +1,13 @@
-namespace net.akehurst.language
-  import net.akehurst.language.M2mTransform
+namespace net.akehurst.language.repository
+  import net.akehurst.language.repository.M2mTransform
   format M2mTransform {
-    net.akehurst.language.M2mTransform.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
+    net.akehurst.language.repository.M2mTransform.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
     Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.M2mTransform.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[transform sep $EOL]"
+    net.akehurst.language.repository.M2mTransform.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[transform sep $EOL]"
     Import -> "  import $[possiblyQualifiedName sep '.']"
     Transform -> "  transform $identifier($[domainParams sep ', '])$extends {$EOL$[option sep $EOL]$[typeImport sep $EOL]$[transformRule sep $EOL]$EOL  }"
     ParameterDefinition -> "$identifier: $domain_name"
-    net.akehurst.language.M2mTransform.Extends -> " : $[possiblyQualifiedName sep ', ']"
+    net.akehurst.language.repository.M2mTransform.Extends -> " : $[possiblyQualifiedName sep ', ']"
     TypeImport -> "    import-types $[possiblyQualifiedName sep '.']"
     AbstractRule -> "    ${when { isOverride -> 'override ' else -> '' }}abstract ${when { isTop -> 'top ' else -> '' }}rule $ruleName$ruleParameters$extends {$EOL$[domainSignature sep $EOL]$EOL    }"
     RelationRule -> "    ${when { isOverride -> 'override ' else -> '' }}${when { isTop -> 'top ' else -> '' }}relation $ruleName$ruleParameters$extends {$EOL$[pivot sep $EOL]$[domainTemplate sep $EOL]$EOL$when$where$EOL    }"
@@ -21,11 +21,11 @@ namespace net.akehurst.language
     DomainPrimitiveRhs -> "== $expression"
     DomainObjectRhs -> "$propertyTemplateBlock"
     DomainAssignment -> "$domainSignature := $expression"
-    net.akehurst.language.M2mTransform.VariableDefinition -> "$variableName : $typeReference"
+    net.akehurst.language.repository.M2mTransform.VariableDefinition -> "$variableName : $typeReference"
     Values -> "      values $[expression sep ' to ']"
-    net.akehurst.language.M2mTransform.TypeReference -> "$typeReference"
-    net.akehurst.language.M2mTransform.Expression -> "$expression"
-    net.akehurst.language.M2mTransform.When -> "      when { $whenExpression }$EOL"
+    net.akehurst.language.repository.M2mTransform.TypeReference -> "$typeReference"
+    net.akehurst.language.repository.M2mTransform.Expression -> "$expression"
+    net.akehurst.language.repository.M2mTransform.When -> "      when { $whenExpression }$EOL"
     RelationHolds -> "related $ruleCall"
     RelationHoldsForAll -> "related all $ruleCall"
     MappingHolds -> "mapped $ruleCall"

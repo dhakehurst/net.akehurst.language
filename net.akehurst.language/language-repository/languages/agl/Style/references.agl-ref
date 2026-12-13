@@ -1,4 +1,4 @@
-namespace net.akehurst.language.Style
+namespace net.akehurst.language.repository.Style
   identify StyleSet by identifier
   references {
     in Extends {
