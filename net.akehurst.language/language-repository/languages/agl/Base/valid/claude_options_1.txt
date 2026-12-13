@@ -1,0 +1,12 @@
+#unit
+#flag
+#name: identifier
+#text: 'a string value'
+#count: 42
+#negative: -7
+#ratio: 3.14
+#enabled: true
+#disabled: false
+namespace example.options
+  #local-option
+  definition A

@@ -26,6 +26,8 @@ import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.style.api.AglStyleMetaRule
 import net.akehurst.language.style.api.AglStyleSelectorKind
 import net.akehurst.language.style.api.AglStyleTagRule
+import net.akehurst.language.style.api.AglStyleValueLiteral
+import net.akehurst.language.style.api.AglStyleValueToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -304,12 +306,12 @@ class test_AglStyleLanguage {
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         assertNotNull(result.asm)
         val actual_0_0 = result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
-        assertEquals("#82AAFF", actual_0_0.declaration["foreground"]?.value)
-        assertEquals("#102030", actual_0_0.declaration["background"]?.value)
-        assertEquals("bold", actual_0_0.declaration["font-weight"]?.value)
+        assertEquals("#82AAFF", actual_0_0.declaration["foreground"]?.value?.unescaped)
+        assertEquals("#102030", actual_0_0.declaration["background"]?.value?.unescaped)
+        assertEquals("bold", actual_0_0.declaration["font-weight"]?.value?.unescaped)
     }
 
-    // a value that is not a STYLE_VALUE is written back as a STRING, so asString can be parsed again
+    // a value written as a STRING stays a literal and is written back as written, a STYLE_VALUE stays a token, so asString can be parsed again
     @Test
     fun asString_quotes_string_values() {
         val text = """
@@ -326,19 +328,41 @@ class test_AglStyleLanguage {
         val result = process(text)
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val rule = result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
-        assertEquals("Courier New", rule.declaration["font-family"]?.value)
-        assertEquals("it's here", rule.declaration["content"]?.value)
+        assertEquals("Courier New", rule.declaration["font-family"]?.value?.unescaped)
+        assertEquals("it's here", rule.declaration["content"]?.value?.unescaped)
 
         val str = result.asm!!.asString()
         assertTrue(str.contains("font-family: 'Courier New';"), str)
         assertTrue(str.contains("content: 'it\\'s here';"), str)
         assertTrue(str.contains("foreground: #82AAFF;"), str)
-        assertTrue(str.contains("background: #102030;"), str)
+        assertTrue(str.contains("background: '#102030';"), str)
         val result2 = process(str)
         assertTrue(result2.allIssues.errors.isEmpty(), result2.allIssues.toString())
         assertEquals(str, result2.asm!!.asString())
         val rule2 = result2.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
         assertEquals(rule.declaration, rule2.declaration)
+    }
+
+    // a literal ('#102030') and a token (#102030) with the same text are different values with the same unescaped text
+    @Test
+    fun literal_and_token_values_differ() {
+        val text = """
+            namespace test
+            styles Test {
+                ID {
+                    foreground: #102030;
+                    background: '#102030';
+                    content: 'a\\b\'c';
+                }
+            }
+        """.trimIndent()
+        val result = process(text)
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        val rule = result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
+        assertEquals(AglStyleValueToken("#102030"), rule.declaration["foreground"]?.value)
+        assertEquals(AglStyleValueLiteral("'#102030'", "#102030"), rule.declaration["background"]?.value)
+        assertEquals(AglStyleValueLiteral("'a\\\\b\\'c'", "a\\b'c"), rule.declaration["content"]?.value)
+        assertEquals(rule.declaration["foreground"]?.value?.unescaped, rule.declaration["background"]?.value?.unescaped)
     }
 
     // a second style set with the same name in one namespace is an error, the first is kept
@@ -389,9 +413,9 @@ class test_AglStyleLanguage {
             result.allIssues.toList()
         )
         val rule = result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
-        assertEquals("blue", rule.declaration["foreground"]?.value)
+        assertEquals("blue", rule.declaration["foreground"]?.value?.unescaped)
         val meta = result.asm!!.allDefinitions[0].rules[1] as AglStyleMetaRule
-        assertEquals("normal", meta.declaration["font-weight"]?.value)
+        assertEquals("normal", meta.declaration["font-weight"]?.value?.unescaped)
     }
 
 }

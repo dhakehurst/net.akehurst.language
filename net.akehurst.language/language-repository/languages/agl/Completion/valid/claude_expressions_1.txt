@@ -1,0 +1,8 @@
+namespace example
+completion Computed {
+    item -> add [
+        CompletionItem() { label := 'item ' + 'one' text := 'one' },
+        CompletionItem() { label := 'item ' + 'two' text := 'two' description := 'the second item' }
+    ]
+    title -> decorate { label := 'title' text := 'title ' + '<text>' }
+}

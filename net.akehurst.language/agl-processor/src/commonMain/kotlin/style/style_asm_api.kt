@@ -90,5 +90,30 @@ data class AglStyleSelector(
 
 data class AglStyleDeclaration(
     val name: String,
-    val value: String
+    val value: AglStyleValue
 )
+
+/**
+ * the value of a style declaration, either a token (STYLE_VALUE, e.g. #102030, bold, red)
+ * or a literal (STRING, e.g. '#102030', 'Courier New')
+ */
+sealed interface AglStyleValue {
+    /** the value as written in the style definition, for a literal with its quotes and escapes */
+    val asWritten: String
+
+    /** the value to use: for a token the text as written, for a literal the text without its quotes and escapes */
+    val unescaped: String
+}
+
+/** a value written as a STYLE_VALUE token, e.g. #102030 */
+data class AglStyleValueToken(
+    override val asWritten: String
+) : AglStyleValue {
+    override val unescaped: String get() = asWritten
+}
+
+/** a value written as a STRING literal, e.g. 'it\'s here' (asWritten) with unescaped text it's here */
+data class AglStyleValueLiteral(
+    override val asWritten: String,
+    override val unescaped: String
+) : AglStyleValue

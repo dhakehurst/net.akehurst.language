@@ -1,0 +1,12 @@
+namespace example.test
+  import example
+transform-test LabelsTest for Labels {
+  test-case CircleLabel {
+    domain s := Circle(name := 'c1') { }
+    expect target d := 'item c1'
+  }
+  test-case SquareLabel {
+    domain s := Square(name := 'sq') { }
+    expect target d := 'item sq'
+  }
+}

@@ -151,8 +151,9 @@ namespace net.akehurst.language
         scopes = scope* ;
         scope = 'scope' possiblyQualifiedTypeReference '{' identifiables scopeImports '}' ;
         identifiables = identifiable* ;
-        identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions visibility? aliasFor? ;
+        identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
         identifyingExpressions = [expression / '|']+ ;
+        inScope = 'in-scope' expression ;
         visibility = 'visibility' expression ;
         aliasFor = 'alias-for' rootOrNavigation ;
         scopeImports = scopeImport* ;

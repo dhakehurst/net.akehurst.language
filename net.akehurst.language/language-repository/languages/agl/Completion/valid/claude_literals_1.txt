@@ -1,0 +1,8 @@
+namespace example
+completion Punctuation {
+    '{' -> add [ CompletionItem() { label := 'block' text := '{ }' } ]
+    '(' -> add [ CompletionItem() { label := 'group' text := '( )' } ]
+    in list '[' -> replace [ CompletionItem() { label := 'empty list' text := '[]' } ]
+    ';' -> hide
+    ',' -> decorate { description := 'separator' }
+}

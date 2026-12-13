@@ -30,6 +30,12 @@ data class ItemInScope(
 )
 
 /**
+ * the 'forTypeName' of a child scope created before the element that owns it is known (e.g. by a qualified name, or by 'identify ... in-scope ...');
+ * 'createOrGetChildScope' with a real type name replaces it
+ */
+val SCOPE_FOR_TYPE_UNKNOWN = QualifiedName("<unknown>")
+
+/**
  * ItemType - type of elements in the scope
  * TypeNames are specifically passed as Strings so that A Scope is easily serialised
  */
@@ -95,6 +101,7 @@ interface Scope {
 
     fun getChildScopeOrNull(childScopeIdentityInThis: String): Scope?
 
+    /** an existing child scope whose 'forTypeName' is SCOPE_FOR_TYPE_UNKNOWN gets 'forTypeName' */
     fun createOrGetChildScope(childScopeIdentityInThis: String, forTypeName: QualifiedName): Scope
 
     /**

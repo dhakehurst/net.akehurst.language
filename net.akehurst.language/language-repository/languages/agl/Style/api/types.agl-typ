@@ -340,9 +340,23 @@ namespace net.akehurst.language.style.api
   import net.akehurst.language.base.api
   import net.akehurst.language.regex.api
   data AglStyleDeclaration {
-    constructor(name: String, value: String)
+    constructor(name: String, value: AglStyleValue)
     ref val str name: String
-    ref val str value: String
+    cmp val str value: AglStyleValue
+  }
+  interface AglStyleValue {
+    ref val str asWritten: String
+    ref val str unescaped: String
+  }
+  data AglStyleValueLiteral : AglStyleValue {
+    constructor(asWritten: String, unescaped: String)
+    ref val str asWritten: String
+    ref val str unescaped: String
+  }
+  data AglStyleValueToken : AglStyleValue {
+    constructor(asWritten: String)
+    ref val str asWritten: String
+    ref val str unescaped: String
   }
   data AglStyleSelector {
     constructor(value: String, kind: AglStyleSelectorKind)

@@ -1,0 +1,9 @@
+namespace example
+// a completion set that only hides the noise of a grammar
+completion Quiet {
+    WHITESPACE -> hide
+    COMMENT -> hide
+    STRING -> hide
+    'begin' -> hide
+    'end' -> hide
+}

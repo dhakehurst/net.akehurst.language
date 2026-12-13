@@ -1,0 +1,9 @@
+namespace example.one
+  import example.common
+completion One {
+    statement -> add [ CompletionItem() { label := 'print' text := 'print <expression>;' } ]
+}
+namespace example.two
+completion Two {
+    statement -> add [ CompletionItem() { label := 'return' text := 'return <expression>;' } ]
+}

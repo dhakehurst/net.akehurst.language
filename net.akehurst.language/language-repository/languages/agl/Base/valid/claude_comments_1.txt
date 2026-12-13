@@ -1,0 +1,9 @@
+/* a multi-line comment
+   before the first namespace */
+namespace example.one // trailing comment
+  import example.two
+  /* between imports */
+  import example.three
+  definition One
+namespace example.two
+  definition Two
