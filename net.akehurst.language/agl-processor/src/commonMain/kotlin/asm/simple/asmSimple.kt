@@ -308,10 +308,28 @@ object AnyExt {
 }
 
 class AsmReferenceSimple(
-    override val reference: List<String>,
+    private val _reference: List<String>,
     value: AsmStructure?,
-    override val written: Any = reference
+    private val _written: Any = _reference,
+    /** EP58: the reference text is the semantic path of the referred structure (see [toStructure]) */
+    val pathFromValue: Boolean = false
 ) : AsmValueAbstract(), AsmReference {
+
+    companion object {
+        /**
+         * EP58: a reference to [target] made where [target] is known but has no semantic path yet (e.g. a back reference set by a transform):
+         * resolved from the start; its text is the semanticQualifiedPath of [target] once semantic analysis has given it one, empty until then
+         */
+        fun toStructure(target: AsmStructure): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>(), true)
+    }
+
+    override val reference: List<String>
+        get() = when {
+            pathFromValue -> resolved?.semanticQualifiedPath ?: emptyList()
+            else -> _reference
+        }
+
+    override val written: Any get() = if (pathFromValue) reference else _written
 
     override var resolved: AsmStructure? = value
 
