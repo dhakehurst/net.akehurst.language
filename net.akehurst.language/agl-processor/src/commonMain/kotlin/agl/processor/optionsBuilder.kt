@@ -217,9 +217,17 @@ class SyntaxAnalysisOptionsBuilder<AsmType : Any, ContextType : Any>(
 
     private var _enabled = base.enabled
     private var _streaming = base.streaming
+    private var _addToAsm = base.addToAsm
 
     fun enabled(value: Boolean) {
         _enabled = value
+    }
+
+    /**
+     * Add the result of the syntax analysis to this ASM (see [SyntaxAnalysisOptions.addToAsm]).
+     */
+    fun addToAsm(value: AsmType?) {
+        _addToAsm = value
     }
 
     /**
@@ -230,7 +238,7 @@ class SyntaxAnalysisOptionsBuilder<AsmType : Any, ContextType : Any>(
     }
 
     fun build(): SyntaxAnalysisOptions<AsmType> {
-        return SyntaxAnalysisOptionsDefault<AsmType>(_enabled, _streaming)
+        return SyntaxAnalysisOptionsDefault<AsmType>(_enabled, _streaming, _addToAsm)
     }
 }
 

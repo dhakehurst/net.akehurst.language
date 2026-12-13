@@ -29,6 +29,7 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserFromAsmTransformAbstract
+import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserFromTreeDataAbstract
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalysisStream
 import net.akehurst.language.api.processor.*
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
@@ -37,7 +38,6 @@ import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
 import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
 import net.akehurst.language.automaton.api.Automaton
-import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.format.processor.FormatterOverAsmSimple
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.*
@@ -125,7 +125,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     override val targetGrammar: Grammar? by lazy {
-        this.grammarDomain.allDefinitions.lastOrNull { it.name == configuration.targetGrammarName } ?: this.grammarDomain.primary
+        this.grammarDomain.grammarNamedOrNull(configuration.targetGrammarName) ?: this.grammarDomain.primary
     }
 
     // the types definition as parsed (with its locations), its type references are checked once the transform domain has added the types from the grammar
@@ -307,6 +307,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             ?: error("The processor for grammar '${this.targetGrammar?.qualifiedName}' was not configured with a SyntaxAnalyser")
         return analysisLock.withLock {
             sa.clear<AsmType>()
+            (sa as? SyntaxAnalyserFromTreeDataAbstract<*>)?.addToAsm = opts.syntaxAnalysis.addToAsm
             sa.transform(sppt) as SyntaxAnalysisResult<AsmType>
         }
     }

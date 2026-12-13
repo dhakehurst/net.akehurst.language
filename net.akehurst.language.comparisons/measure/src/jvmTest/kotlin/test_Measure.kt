@@ -79,10 +79,10 @@ class test_Measure {
     }
 
     // AGL's own languages: the hand-written corpus language-repository/languages/agl/<Dsl>/valid,
-    // parsed with the registry's grammar for that DSL, from the goal in the folder's test_AllLanguages.options ('goal: <rule>').
+    // parsed with the registry's grammar for that DSL, from the goal in the folder's language.agl-opt ('goal: <rule>').
     // A first line '#<goal>' is the file's own goal (as in test_AllLanguages); it is stripped and must equal the folder goal.
     fun aglDir(dsl: String) = file("agl/$dsl")
-    fun aglGoal(dsl: String): String = File(aglDir(dsl), "test_AllLanguages.options").readLines()
+    fun aglGoal(dsl: String): String = File(aglDir(dsl), "language.agl-opt").readLines()
         .map { it.substringBefore("//").trim() }.first { it.startsWith("goal:") }.substringAfter("goal:").trim()
     fun aglFiles(dsl: String): List<Pair<String, String>> {
         val goal = aglGoal(dsl)
