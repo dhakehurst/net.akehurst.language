@@ -622,7 +622,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 resIssues.clear()
                 val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
                 // EP52: a 'k' that is not an alternative in 'when (X.\$alternative) { k -> ... }' (the values are typed only here)
-                resIssues.errors.filter { it.data == ExpressionTypeResolver.NOT_AN_ALTERNATIVE }.forEach {
+                // EP52: ...; and 'toEnum' called on an enum-typed value (strong typing)
+                resIssues.errors.filter { it.data == ExpressionTypeResolver.NOT_AN_ALTERNATIVE || it.data == ExpressionTypeResolver.TO_ENUM_ON_ENUM }.forEach {
                     _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), "${it.message} (in the transformation rule for '${trr.grammarRuleName.value}')")
                 }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here

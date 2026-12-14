@@ -17,6 +17,8 @@
 package net.akehurst.language.asmTransform.processor
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.contextFromGrammarAndTypesDomain
+import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
@@ -124,4 +126,21 @@ class test_AsmTransform_enumChildValue {
 
     @Test
     fun enum_literal_in_child_rule() = test("when { child[0] == 'element' -> Kind.ELEMENT else -> Kind.MEMBERS } as Kind")
+
+    // toEnum is a method of String: calling it on a value that is already the enum is a static ERROR
+    @Test
+    fun toEnum_on_enum_is_static_error() {
+        val tr = """
+            namespace test
+            asm-transform Test {
+                import-types test.model
+                unit: Unit() { item := children as List<Item> }
+                item: Item() { name := child[2]  kind := child[1].toEnum<Kind>() }
+                kind: (when { child[0] == 'element' -> 'ELEMENT' else -> 'MEMBERS' }).toEnum<Kind>() as Kind
+            }
+        """.trimIndent()
+        val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES)).processor!!
+        val res = AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(proc.grammarDomain!!, proc.baseTypesDomain), AsmTransformString(tr))
+        assertTrue(res.allIssues.errors.any { it.message.contains("'toEnum' is a method of String, not of 'Kind") }, res.allIssues.toString())
+    }
 }
