@@ -1059,8 +1059,9 @@ class ReferenceResolverSimple(
         return normaliseVisibility(evaluate(id.visibility, el))
     }
 
-    private fun normaliseVisibility(v: Any?): String = when (v) {
-        PROTECTED, PRIVATE -> v as String
+    /** the visibility given by a String or an enum literal (EP61: an enum value carries its type), anything else is public */
+    private fun normaliseVisibility(v: Any?): String = when (val s = (v as? AsmEnumLiteral)?.literal ?: v) {
+        PROTECTED, PRIVATE -> s as String
         else -> PUBLIC
     }
 
