@@ -87,7 +87,7 @@ class test_Expressions_enumLiteral {
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             val r = res.processor!!.process("k x")
             assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
-            assertEquals(":Thing {\n  k = '$lit'\n}", r.asm!!.asString().trim())
+            assertEquals("test.model.Thing() { k := '$lit' }", r.asm!!.asString().trim())
         }
     }
 
@@ -97,7 +97,7 @@ class test_Expressions_enumLiteral {
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val r = res.processor!!.process("k x")
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
-        assertEquals(":Thing {\n  k = 'alpha'\n}", r.asm!!.asString().trim())
+        assertEquals("test.model.Thing() { k := 'alpha' }", r.asm!!.asString().trim())
     }
 
     @Test

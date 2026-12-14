@@ -308,9 +308,9 @@ class test_ProvidedTransform {
                     expectedAsm {
                         element("S1") {
                             propertyElementExplicitType("b", "BI") {
-                                propertyElementExplicitType("inner", "S1") {
-                                    propertyElementExplicitType("s", "S1") {
-                                        propertyElementExplicitType("s", "S1") {
+                                propertyElementExplicitType("inner", "test.Inner.S1") {
+                                    propertyElementExplicitType("s", "test.Inner.S1") {
+                                        propertyElementExplicitType("s", "test.Inner.S1") {
                                             propertyString("s", "a")
                                             propertyString("a", "a")
                                         }

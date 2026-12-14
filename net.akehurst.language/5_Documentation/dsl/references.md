@@ -33,7 +33,7 @@ val result = processor.process(sentence, options)
 ```
 
 A sentence context is needed, otherwise references are not resolved (`process` gives an information issue).
-In the ASM, a resolved reference prints as `source = &{'c' : Circle}`.
+In the ASM, a resolved reference prints as `source := Reference<example.Shapes.Circle>() { reference := List('c') }`.
 `circle c connect c to x` gives the error `Reference 'x' not resolved, to type(s) [Circle, Square] in scope '/'`.
 
 ## Syntax

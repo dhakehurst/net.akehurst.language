@@ -60,11 +60,11 @@ class test_ProvidedTransform_foldRight {
         val processed = proc.process("x,y,z")
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
         val expected = """
-            :N {
-              v = 'x'
-              n = :N {
-                v = 'y'
-                n = 'z'
+            test.model.N() {
+              v := 'x'
+              n := test.model.N() {
+                v := 'y'
+                n := 'z'
               }
             }
         """.trimIndent()

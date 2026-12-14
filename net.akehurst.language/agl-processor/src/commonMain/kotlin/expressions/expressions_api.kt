@@ -78,6 +78,9 @@ interface LiteralExpression : Expression {
 
 interface CreateObjectExpression : Expression {
     val possiblyQualifiedTypeName: PossiblyQualifiedName
+
+    /** e.g. 'T' in 'Reference<T>() { ... }', empty if none are written (VN9) */
+    val typeArguments: List<TypeReference>
     val constructorArguments: List<VariableAssignmentStatement>
     val propertyAssignments: List<VariableAssignmentStatement>
 }

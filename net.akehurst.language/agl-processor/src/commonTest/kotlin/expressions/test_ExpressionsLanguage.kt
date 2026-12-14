@@ -117,9 +117,9 @@ class test_ExpressionsLanguage {
             "(a+b) as C",
             "(a as C).f",
             // block
-            "{ a:=1 a}",
-            "{ a:Integer := 1 a}",
-            "{ a:=1 b:=2 c:=3 a+b+c}"
+            "{ a:=1 in a}",
+            "{ a:Integer := 1 in a}",
+            "{ a:=1 b:=2 c:=3 in a+b+c}"
         )
     }
 
@@ -179,7 +179,7 @@ class test_ExpressionsLanguage {
         val sens = listOf(
             "namespace t fun f() = 1",
             "namespace t fun f():Integer = 1",
-            "namespace t fun f() = { a:=1 b:=2 a+b }",
+            "namespace t fun f() = { a:=1 b:=2 in a+b }",
             "namespace t fun f(a:Integer, b:Integer) = a+b",
             "namespace t fun f(name:String='World!') = 'Hello '+name",
         )

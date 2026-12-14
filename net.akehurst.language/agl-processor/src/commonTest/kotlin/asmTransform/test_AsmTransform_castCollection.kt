@@ -61,16 +61,10 @@ class test_AsmTransform_castCollection {
         val res = process("children.items as List<Reference>")
         assertTrue(res.allIssues.errors.isEmpty() && res.allIssues.warnings.isEmpty(), res.allIssues.toString())
         val expected = """
-            :QualifiedReference {
-              parts = [
-                :Reference {
-                  to = 'a'
-                }
-                :Reference {
-                  to = 'b'
-                }
-              ]
-            }
+            test.Test.QualifiedReference() { parts := List(
+              test.Test.Reference() { to := 'a' },
+              test.Test.Reference() { to := 'b' }
+            ) }
         """.trimIndent()
         assertEquals(expected, res.asm!!.asString().trim())
     }
@@ -88,7 +82,7 @@ class test_AsmTransform_castCollection {
         val warnings = res.allIssues.warnings.map { it.message }
         assertEquals(1, warnings.size, warnings.toString())
         assertTrue(warnings[0].startsWith("Cannot cast a value of type 'std.List<std.Any>' to 'std.List<std.String>', using value \$nothing"), warnings[0])
-        assertTrue(res.asm!!.asString().contains("parts = \$nothing"), res.asm!!.asString())
+        assertTrue(res.asm!!.asString().contains("parts := \$nothing"), res.asm!!.asString())
     }
 
     @Test
@@ -119,15 +113,13 @@ class test_AsmTransform_castCollection {
         ).also { assertTrue(it.issues.errors.isEmpty(), it.issues.toString()) }.processor!!.process("a :: b, c")
         assertTrue(res.allIssues.errors.isEmpty() && res.allIssues.warnings.isEmpty(), res.allIssues.toString())
         val expected = """
-            :Names {
-              names = [
-                [
-                  'a'
-                  'b'
-                ]
-                [ 'c' ]
-              ]
-            }
+            test.Test.Names() { names := OrderedSet(
+              List(
+                'a',
+                'b'
+              ),
+              List('c')
+            ) }
         """.trimIndent()
         assertEquals(expected, res.asm!!.asString().trim())
     }

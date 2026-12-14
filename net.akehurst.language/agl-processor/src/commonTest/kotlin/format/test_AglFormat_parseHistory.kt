@@ -18,8 +18,8 @@ class test_AglFormat_parseHistory {
             Agl.configuration { targetGrammarName("Format"); defaultGoalRuleName("unit") }
         )
 
-        const val P = "namespace n\nformat U{y ->{s:=when{d()->''else->''}\"\"}o ->{m:=e?e.v:u when{i ->{\"\"}else->\"\"}}}"
-        const val T = "namespace e\nformat M{l ->{s:=r({t ->false==s()})\"\"}}"
+        const val P = "namespace n\nformat U{y ->{s:=when{d()->''else->''}in \"\"}o ->{m:=e?e.v:u in when{i ->{\"\"}else->\"\"}}}"
+        const val T = "namespace e\nformat M{l ->{s:=r({t ->false==s()})in \"\"}}"
 
         fun assertParses(proc: LanguageProcessor<Any, Any>, sentence: String, context: String) {
             val res = proc.parse(sentence)

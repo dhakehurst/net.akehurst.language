@@ -67,18 +67,16 @@ class test_AsmTransform_enumChildValue {
             val problems = res.allIssues.filter { it.kind == LanguageIssueKind.ERROR || it.kind == LanguageIssueKind.WARNING }
             assertTrue(problems.isEmpty(), problems.toString())
             val expected = """
-                :Unit {
-                  item = [
-                    :Item {
-                      name = 'A'
-                      kind = 'ELEMENT'
-                    }
-                    :Item {
-                      name = 'B'
-                      kind = 'MEMBERS'
-                    }
-                  ]
-                }
+                test.model.Unit() { item := List(
+                  test.model.Item() {
+                    name := 'A'
+                    kind := 'ELEMENT'
+                  },
+                  test.model.Item() {
+                    name := 'B'
+                    kind := 'MEMBERS'
+                  }
+                ) }
             """.trimIndent()
             assertEquals(expected, res.asm!!.asString().trim())
         }

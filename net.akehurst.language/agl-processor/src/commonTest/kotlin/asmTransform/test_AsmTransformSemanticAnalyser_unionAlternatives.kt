@@ -90,7 +90,7 @@ class test_AsmTransformSemanticAnalyser_unionAlternatives {
             val res = proc.process(sentence)
             assertTrue(res.allIssues.errors.isEmpty() && res.allIssues.warnings.isEmpty(), res.allIssues.toString())
             val asm = res.asm!!.asString()
-            assertEquals(":$expectedType", asm.lines()[1].substringAfter("e = ").trim().substringBefore(" "), asm)
+            assertEquals("test.Test.$expectedType", asm.substringAfter("e := ").substringBefore("("), asm)
         }
     }
 

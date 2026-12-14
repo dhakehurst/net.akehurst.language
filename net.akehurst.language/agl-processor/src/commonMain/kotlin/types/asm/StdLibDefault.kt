@@ -75,6 +75,35 @@ object StdFunctionLib : FunctionLib {
         ).also {
             it.execution = { args -> args }
         }
+        // VN7 (David 2026-12-14): a construction function for each std collection type
+        (declaration as MutableMap)["OrderedSet"] = FunctionDefinitionPrimitive(
+            SimpleName("OrderedSet"),
+            listOf(), //TODO
+            TypeReferenceDefault(StdLibDefault.OrderedSet.qualifiedName, emptyList(), false),
+            null
+        ).also {
+            it.execution = { args -> args.toOrderedSet() }
+        }
+        (declaration as MutableMap)["Bag"] = FunctionDefinitionPrimitive(
+            SimpleName("Bag"),
+            listOf(), //TODO
+            TypeReferenceDefault(StdLibDefault.Bag.qualifiedName, emptyList(), false),
+            null
+        ).also {
+            it.execution = { args -> args.toBag() }
+        }
+        // items and separators alternate, item first and last: ListSeparated(a, '+', b, '*', c)
+        (declaration as MutableMap)["ListSeparated"] = FunctionDefinitionPrimitive(
+            SimpleName("ListSeparated"),
+            listOf(), //TODO
+            TypeReferenceDefault(StdLibDefault.ListSeparated.qualifiedName, emptyList(), false),
+            null
+        ).also {
+            it.execution = { args ->
+                check(args.isEmpty() || 1 == args.size % 2) { "Function 'ListSeparated' takes items and separators alternating, starting and ending with an item, received ${args.size} arguments" }
+                args.toSeparatedList<Any?, Any?, Any?>()
+            }
+        }
         (declaration as MutableMap)["Map"] = FunctionDefinitionPrimitive(
             SimpleName("Map"),
             listOf(), //TODO
@@ -419,6 +448,16 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         check(args.isEmpty()) { "Method '${methodName}' has wrong number of argument, expecting 0, received ${args.size}" }
                         (self as List<*>).toSeparatedList()
                     }
+                }
+                // VN7 (David 2026-12-14): a ListSeparated with the same separator between every two items, e.g. List(a, b, c).separatedBy(',')
+                methodPrimitive("separatedBy", ListSeparated_typeName.value, true) {
+                    description("Returns a ListSeparated of the elements of this List as its items, with the given separator between every two items.")
+                    parameter("separator", "Any")
+                    returnTypeArgument("Any")
+                    returnTypeArgument("E")
+                    returnTypeArgument("Any")
+                    execution { self, args -> List_separatedBy(methodName, self, args) }
+                    executionSuspend { self, args -> List_separatedBy(methodName, self, args) }
                 }
                 methodPrimitive("transitiveClosure", "List", false) {
                     description("")
@@ -869,6 +908,13 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         (self as Collection<*>).union(Collection_otherArgument(methodName, args))
 
     /** 'toList', 'toSet', 'toOrderedSet', 'toBag': no arguments, the elements of 'self' converted by [convert] */
+    private fun List_separatedBy(methodName: String, self: Any, args: List<*>): ListSeparated<*, *, *> {
+        check(1 == args.size) { "Method '${methodName}' takes 1 argument, received ${args.size}" }
+        val sep = args[0]
+        val alternating = (self as List<*>).flatMapIndexed { i, e -> if (0 == i) listOf(e) else listOf(sep, e) }
+        return alternating.toSeparatedList<Any?, Any?, Any?>()
+    }
+
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {
         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
         return convert(self as Collection<*>)

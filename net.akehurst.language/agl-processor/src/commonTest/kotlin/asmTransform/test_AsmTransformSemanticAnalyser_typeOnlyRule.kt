@@ -75,16 +75,10 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
         val res = proc.process("circle c square s")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val expected = """
-            :Unit {
-              item = [
-                :Circle {
-                  id = 'c'
-                }
-                :Square {
-                  id = 's'
-                }
-              ]
-            }
+            example.Shapes.Unit() { item := List(
+              example.Shapes.Circle() { id := 'c' },
+              example.Shapes.Square() { id := 's' }
+            ) }
         """.trimIndent()
         assertEquals(expected, res.asm!!.asString().trim())
 
@@ -112,16 +106,10 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
         val res = proc.process("circle c square s")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val expected = """
-            :Unit {
-              item = [
-                :Disc {
-                  id = 'c'
-                }
-                :Square {
-                  id = 's'
-                }
-              ]
-            }
+            example.Shapes.Unit() { item := List(
+              example.Shapes.Disc() { id := 'c' },
+              example.Shapes.Square() { id := 's' }
+            ) }
         """.trimIndent()
         assertEquals(expected, res.asm!!.asString().trim())
         val disc = type(proc, "example.Shapes.Disc") as DataType

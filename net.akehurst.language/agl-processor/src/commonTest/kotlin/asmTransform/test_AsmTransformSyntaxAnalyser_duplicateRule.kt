@@ -74,6 +74,6 @@ class test_AsmTransformSyntaxAnalyser_duplicateRule {
         val proc = Agl.processorFromStringSimple(GrammarString(grammar), transformStr = AsmTransformString(transform)).processor!!
         val res = proc.process("circle c")
         assertTrue(res.allIssues.errors.any { it.message.endsWith("Rule 'circle' is already transformed in 'example.Shapes'") }, res.allIssues.toString())
-        assertTrue(res.asm!!.asString().contains(":A {"), res.asm!!.asString())
+        assertTrue(res.asm!!.asString().contains("example.Shapes.A() {"), res.asm!!.asString())
     }
 }

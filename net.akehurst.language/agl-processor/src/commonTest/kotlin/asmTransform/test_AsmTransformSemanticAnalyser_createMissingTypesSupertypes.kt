@@ -68,7 +68,7 @@ class test_AsmTransformSemanticAnalyser_createMissingTypesSupertypes {
         fun check(proc: LanguageProcessor<Asm, *>, sentence: String, expectedType: String) {
             val res = proc.process(sentence)
             assertTrue(res.allIssues.errors.isEmpty() && res.allIssues.warnings.isEmpty(), res.allIssues.toString())
-            assertEquals(":$expectedType", res.asm!!.asString().trim().substringBefore(" "))
+            assertEquals("test.Test.$expectedType()", res.asm!!.asString().trim().substringBefore(" "))
         }
     }
 

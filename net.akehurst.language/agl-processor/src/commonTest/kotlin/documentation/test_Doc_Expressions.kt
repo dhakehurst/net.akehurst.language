@@ -51,7 +51,7 @@ class test_Doc_Expressions {
         assertEquals(7L, eval("1 + 2 * 3"))
         assertEquals("three", eval("when { item.size == 3 -> 'three' else -> 'other' }"))
         assertEquals("s", eval("with(item[1]) name"))
-        assertEquals(6L, eval("{ x := 2 x * 3 }"))
+        assertEquals(6L, eval("{ x := 2 in x * 3 }"))
         assertEquals(unit, eval("\$self"))
         assertEquals("c", eval("item.first.name"))
         assertEquals("s", eval("item.last.target"))

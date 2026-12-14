@@ -167,7 +167,7 @@ class test_m2mTransform_recordsAppend {
         assertEquals(1, res.targets.size, res.targets.toString())
         val discs = (res.targets[0].self as AsmStructure).getProperty(PropertyValueName("discs")).asString()
         val circles = (0 until n).filter { 0 == it % 2 }.map { "'c${nm(it)}'" }
-        assertEquals(circles + circles, Regex("label = ('[^']*')").findAll(discs).map { it.groupValues[1] }.toList(), discs)
+        assertEquals(circles + circles, Regex("label := ('[^']*')").findAll(discs).map { it.groupValues[1] }.toList(), discs)
         val rec = res.record.entries.first { it.key.name.value == "CircleToDisc" }.value
         assertEquals(n / 2, rec.alternatives.size)
         assertEquals(n / 2, rec.arguments.size)

@@ -18,7 +18,7 @@ On the ASM of the [Shapes sentence](../GETTING_STARTED.md#the-example-language),
 | `1 + 2 * 3` | `7` |
 | `when { item.size == 3 -> 'three' else -> 'other' }` | `'three'` |
 | `with(item[1]) name` | `'s'` |
-| `{ x := 2 x * 3 }` | `6` |
+| `{ x := 2 in x * 3 }` | `6` |
 | `item.first.name`, `item.last.target` | `'c'`, `'s'` |
 | `item.get(1).name` | `'s'` |
 | `item[1].point.map({ p -> p.number })` | `['1', '3']` |
@@ -105,7 +105,11 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
 | `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
-| `{ x := e ... expr }` | block with local variables; `x: T := e` declares the type of `x`, and the type of `e` must conform to `T`, otherwise it is an error (no implied cast, write `e as T` to narrow, EP41). Expressions do not modify anything: each `x := e` defines a variable of the block, also when `x` is a property of `$self`; the variable then shadows the property in the block (a WARNING), `$self.x` is the property (EP42). Properties are set only on new objects (`T() { p := e }`) and by the transform DSLs |
+| `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { reference := List('a', 'b') }` |
+| `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
+| `Map(Pair(k1, v1), Pair(k2, v2))`, `Pair(a, b)` | create a `Map` from its entries (VN3), a `Pair` |
+| `ListSeparated(a, '+', b, '-', c)`, `List(a, b).separatedBy(',')` | create a `ListSeparated`: items and separators alternating (an odd number of arguments, so separators may differ), or a `List` of items with one separator between each (VN7) |
+| `{ x := e ... in expr }` | block with local variables; `x: T := e` declares the type of `x`, and the type of `e` must conform to `T`, otherwise it is an error (no implied cast, write `e as T` to narrow, EP41). Expressions do not modify anything: each `x := e` defines a variable of the block, also when `x` is a property of `$self`; the variable then shadows the property in the block (a WARNING), `$self.x` is the property (EP42). Properties are set only on new objects (`T() { p := e }`) and by the transform DSLs |
 | `$nothing` | no value |
 | `e.$type` | the runtime type of `e`, see [Reflection](#reflection) |
 
@@ -121,7 +125,29 @@ A property that is not set reads as `$nothing` if it is nullable, and as an empt
 Special names: `$self` (current object), `$nothing`, `.$type` (of every value); in [asm-transform](asm-transform.md) also `child`, `children`,
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
 
-Keywords (`and as else fun is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
+Keywords (`and as else fun in is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
+
+## Values
+
+Every value is printed (`asString` of an ASM or value) in the notation in which it is written in an expression (VN1), so a printed value can be read back:
+
+```
+test.model.Unit() {
+  name := 'u'
+  item := List(
+    test.model.Item() { name := 'a' },
+    test.model.Item() { name := 'b' }
+  )
+  owner := Reference<test.model.Owner>() { reference := List('o') }
+  size := $nothing
+}
+```
+
+* an object is `T() { p := v ... }` with all its properties (VN4); a property with no value is `p := $nothing`; a tuple is `tuple { a := v ... }`;
+* collections are `List(..)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)`, `Map(Pair(k, v), ..)`, `ListSeparated(..)` or `List(..).separatedBy(s)` when all separators are the same;
+* a reference is `Reference<T>() { reference := List('A', 'b') }` (VN5), `T` being the type of the element referred to, left out if it is not resolved; read back, a reference is unresolved until the resolver resolves it;
+* an empty or one-element value is on one line, otherwise each element or property is on its own line, indented, with commas between collection elements (VN8);
+* a type name is simple if its namespace is `std` or one of the imports given to `asString(indent, imports)`, otherwise qualified (VN10).
 
 ## Reflection
 

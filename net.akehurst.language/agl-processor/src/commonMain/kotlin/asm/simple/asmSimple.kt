@@ -22,8 +22,14 @@ import net.akehurst.kotlinx.utils.referenceEquals
 import net.akehurst.kotlinx.utils.referenceHashCode
 import net.akehurst.language.asm.api.*
 import net.akehurst.language.asm.simple.AnyExt.asString
+import net.akehurst.language.asm.simple.AnyExt.asStringIn
+import net.akehurst.language.asm.simple.AnyExt.callAsString
+import net.akehurst.language.asm.simple.AnyExt.listSeparatedAsString
 import net.akehurst.language.asm.simple.AnyExt.equalToDeep
 import net.akehurst.language.base.api.Formatable
+import net.akehurst.language.base.api.Import
+import net.akehurst.kotlinx.collections.Bag
+import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
@@ -147,8 +153,8 @@ open class AsmSimple(
 
     override fun traverseDepthFirst(walker: AsmTreeWalker) = traverseDepthFirst(this.root, walker)
 
-    override fun asString(indent: Indent): String = this.root.joinToString(separator = "\n") {
-        it.asString(indent)
+    override fun asString(indent: Indent, imports: List<Import>): String = this.root.joinToString(separator = "\n") {
+        it.asString(indent, imports)
     }
 
 }
@@ -162,7 +168,7 @@ abstract class AsmValueAbstract() : AsmValue {
 @Deprecated("Use Unit instead")
 object AsmNothingSimple : AsmValueAbstract(), AsmNothing {
     override val qualifiedTypeName: QualifiedName get() = StdLibDefault.NothingType.qualifiedTypeName
-    override fun asString(indent: Indent): String = $$"$nothing"
+    override fun asString(indent: Indent, imports: List<Import>): String = $$"$nothing"
     override fun equalToDeep(other: AsmValue): Boolean = other is AsmNothing
 
     override fun hashCode(): Int = 0
@@ -183,7 +189,7 @@ class AsmAnySimple(
 
     override val qualifiedTypeName: QualifiedName get() = StdLibDefault.AnyType.qualifiedTypeName
 
-    override fun asString(indent: Indent): String = value.asString(indent)
+    override fun asString(indent: Indent, imports: List<Import>): String = value.asString(indent, imports)
 
     override fun equalToDeep(other: AsmValue): Boolean = when {
         other !is AsmAny -> false
@@ -213,7 +219,7 @@ class AsmPrimitiveSimple(
         fun stdReal(value: Double) = AsmPrimitiveSimple(StdLibDefault.Real.qualifiedTypeName, value)
     }
 
-    override fun asString(indent: Indent): String = value.asString(indent)
+    override fun asString(indent: Indent, imports: List<Import>): String = value.asString(indent, imports)
     override fun equalToDeep(other: AsmValue): Boolean = when {
         other !is AsmPrimitive -> false
         this.qualifiedTypeName != other.qualifiedTypeName -> false
@@ -252,28 +258,60 @@ val Any.raw: Any
     }
 
 object AnyExt {
-    fun Any.asString(indent: Indent = Indent()): String = when (this) {
-        is Unit -> AsmNothingSimple.asString(indent)
-        is String -> "'$this'"
-        is AsmValue -> this.asString(indent)
-        is TypedObject -> this.self.asString(indent)
-        is Formatable -> this.asString(indent)
-        is Collection<*> -> when {
-            isEmpty() -> "[]"
-            1 == size -> "[ ${this.first()?.asString(indent)} ]"
-            else -> {
-                "[\n${this.joinToString(separator = "\n") { "${indent.inc}${it?.asString(indent.inc)}" }}\n$indent]"
-            }
-        }
-
-        // the values are contained (shown in full, as list elements are), written as the std functions Map(Pair(k, v), ...)
-        // (interim notation, a common value notation for literals and asString is still to be designed)
-        is Map<*, *> -> when {
-            isEmpty() -> "Map()"
-            else -> "Map(\n${this.entries.joinToString(separator = ",\n") { (k, v) -> "${indent.inc}Pair(${k?.asString(indent.inc)}, ${v?.asString(indent.inc)})" }}\n$indent)"
-        }
-
+    /**
+     * The value written in the agl value notation (VN1-VN10, David 2026-12-13/14): the text is an expression that gives an equal value, e.g.
+     * 'a', 1, true, $nothing, List(..), Set(..), OrderedSet(..), Bag(..), ListSeparated(a, s, b), List(a, b).separatedBy(s),
+     * Map(Pair(k, v), ..), Pair(a, b), tuple { a := 1 }, T() { p := v }, Reference<T>() { reference := List('A', 'b') }.
+     * A value with no or one element is written on one line, otherwise one element per line (VN8).
+     * A type name is written simple if its namespace is std or one of [imports], otherwise qualified (VN10).
+     */
+    fun Any.asString(indent: Indent = Indent(), imports: List<Import> = emptyList()): String = when (this) {
+        is Unit -> AsmNothingSimple.asString(indent, imports)
+        is String -> stringLiteral(this)
+        is AsmValue -> this.asString(indent, imports)
+        is TypedObject -> this.self.asString(indent, imports)
+        is Formatable -> this.asString(indent, imports)
+        is Pair<*, *> -> "Pair(${(first ?: Unit).asString(indent, imports)}, ${(second ?: Unit).asString(indent, imports)})"
+        is ListSeparated<*, *, *> -> listSeparatedAsString(this, indent, imports)
+        is OrderedSet<*> -> callAsString("OrderedSet", this.toList(), indent, imports)
+        is Set<*> -> callAsString("Set", this.toList(), indent, imports)
+        is Bag<*> -> callAsString("Bag", this.toList(), indent, imports)
+        is Collection<*> -> callAsString("List", this.toList(), indent, imports)
+        // the values are contained (shown in full, as list elements are)
+        is Map<*, *> -> callAsString("Map", this.entries.map { (k, v) -> Pair(k, v) }, indent, imports)
         else -> this.toString()
+    }
+
+    /** a String literal, with the escapes \' and \\ (the expression STRING literal) */
+    fun stringLiteral(value: String): String = "'${value.replace("\\", "\\\\").replace("'", "\\'")}'"
+
+    /** VN10: the type name, simple if its namespace is std or one of [imports], otherwise qualified */
+    fun QualifiedName.asStringIn(imports: List<Import>): String = when {
+        this.isQualified.not() -> this.value
+        StdLibDefault.qualifiedName.value == this.front.value -> this.last.value
+        imports.any { it.value == this.front.value } -> this.last.value
+        else -> this.value
+    }
+
+    /** VN2/VN8: a std construction function call, e.g. List(a, b); no or one argument on one line, otherwise one argument per line */
+    fun callAsString(name: String, args: List<Any?>, indent: Indent, imports: List<Import>): String = when {
+        args.isEmpty() -> "$name()"
+        1 == args.size -> "$name(${(args[0] ?: Unit).asString(indent, imports)})"
+        else -> {
+            val ni = indent.inc
+            "$name(\n${args.joinToString(separator = ",\n") { "$ni${(it ?: Unit).asString(ni, imports)}" }}\n$indent)"
+        }
+    }
+
+    /** VN7: List(a, b, c).separatedBy(s) if every separator is the same, otherwise items and separators alternating: ListSeparated(a, s1, b, s2, c) */
+    fun listSeparatedAsString(value: ListSeparated<*, *, *>, indent: Indent, imports: List<Import>): String {
+        val separators = value.separators
+        return when {
+            separators.isNotEmpty() && separators.all { it == separators[0] } ->
+                "${callAsString("List", value.items, indent, imports)}.separatedBy(${(separators[0] ?: Unit).asString(indent, imports)})"
+
+            else -> callAsString("ListSeparated", value.elements, indent, imports)
+        }
     }
 
     val Any.toAsmSimple: AsmValue
@@ -368,9 +406,10 @@ class AsmReferenceSimple(
         this.resolved = value
     }
 
-    override fun asString(indent: Indent): String = when (value) {
-        null -> "<unresolved> &$referenceString"
-        else -> "&{'${value!!.parsePath.toString()}' : ${value!!.typeName}}"
+    /** VN5: as the std Reference it is, e.g. Reference<T>() { reference := List('A', 'b') }; T is the type of the referred structure, not written if unresolved */
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val tArg = resolved?.let { "<${it.qualifiedTypeName.asStringIn(imports)}>" } ?: ""
+        return "Reference$tArg() { reference := ${callAsString("List", reference, indent, imports)} }"
     }
 
     /** by reference text only, the referred structure is not followed */
@@ -484,19 +523,20 @@ class AsmStructureSimple(
         value.forEach { this._properties[it.name] = it }
     }
 
-    override fun asString(indent: Indent): String {
+    /** VN4: the state of the structure, every property in the block, e.g. T() { p := v }; a tuple as tuple { a := v } */
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val head = when (qualifiedTypeName) {
+            StdLibDefault.TupleType.qualifiedName -> "tuple"
+            else -> "${qualifiedTypeName.asStringIn(imports)}()"
+        }
+        val props = this.property.values.toList()
         return when {
-            this.property.isEmpty() -> ":$typeName { }"
+            props.isEmpty() -> "$head { }"
+            1 == props.size -> "$head { ${props[0].name} := ${props[0].value.asString(indent, imports)} }"
             else -> {
-                val propsStr = this.property.values.joinToString(separator = "\n") {
-                    if (it.isReference) {
-                        val ref = it.value as AsmReferenceSimple
-                        "${indent.inc}${it.name} = $ref"
-                    } else {
-                        "${indent.inc}${it.name} = ${it.value.asString(indent.inc)}"
-                    }
-                }
-                ":$typeName {\n$propsStr\n$indent}"
+                val ni = indent.inc
+                val propsStr = props.joinToString(separator = "\n") { "$ni${it.name} := ${it.value.asString(ni, imports)}" }
+                "$head {\n$propsStr\n$indent}"
             }
         }
     }
@@ -600,11 +640,7 @@ class AsmSetSimple(
     override val isEmpty: Boolean get() = elements.isEmpty()
     override val isNotEmpty: Boolean get() = elements.isNotEmpty()
 
-    override fun asString(indent: Indent): String = when {
-        elements.isEmpty() -> "[]"
-        1 == elements.size -> "[ ${elements.first().asString(indent)} ]"
-        else -> "[\n${this.elements.joinToString(separator = "\n") { "${indent.inc}${it.asString(indent.inc)}" }}\n$indent]"
-    }
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("Set", elements.toList(), indent, imports)
 
     override fun equalToDeep(other: AsmValue): Boolean = when {
         other !is AsmSet -> false
@@ -629,11 +665,7 @@ class AsmListSimple(
     override val isEmpty: Boolean get() = elements.isEmpty()
     override val isNotEmpty: Boolean get() = elements.isNotEmpty()
 
-    override fun asString(indent: Indent): String = when {
-        elements.isEmpty() -> "[]"
-        1 == elements.size -> "[ ${elements[0].asString(indent)} ]"
-        else -> "[\n${this.elements.joinToString(separator = "\n") { "${indent.inc}${it.asString(indent.inc)}" }}\n$indent]"
-    }
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("List", elements, indent, imports)
 
     override fun equalToDeep(other: AsmValue): Boolean = when {
         other !is AsmList -> false
@@ -658,11 +690,7 @@ class AsmListSeparatedSimple(
     override val isEmpty: Boolean get() = elements.isEmpty()
     override val isNotEmpty: Boolean get() = elements.isNotEmpty()
 
-    override fun asString(indent: Indent): String = when {
-        elements.isEmpty() -> "[]"
-        1 == elements.size -> "[ ${elements[0].asString(indent)} ]"
-        else -> "[\n${this.elements.joinToString(separator = "\n") { "${indent.inc}${it.asString(indent.inc)}" }}\n$indent]"
-    }
+    override fun asString(indent: Indent, imports: List<Import>): String = listSeparatedAsString(elements, indent, imports)
 
     override fun equalToDeep(other: AsmValue): Boolean = when {
         other !is AsmListSeparated -> false
@@ -692,7 +720,7 @@ class AsmLambdaSimple(
 
     override fun equalToDeep(other: AsmValue): Boolean = this === other
 
-    override fun asString(indent: Indent): String {
+    override fun asString(indent: Indent, imports: List<Import>): String {
         return "{ <lambda expression> }" //TODO
     }
 }
