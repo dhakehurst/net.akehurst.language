@@ -78,6 +78,8 @@ class ExpressionTypeResolver(
     companion object {
         /** the data of the issue for a 'k' in 'when (X.\$alternative) { k -> ... }' that is not an alternative of X (EP52) */
         const val NOT_AN_ALTERNATIVE = "notAnAlternative"
+        /** data of the ERROR for 'toEnum' called on a value that is already an enum (reported also by resolvers with their own issue holder) */
+        const val TO_ENUM_ON_ENUM = "toEnumOnEnum"
     }
 
     /**
@@ -429,8 +431,13 @@ class ExpressionTypeResolver(
 
     fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
         strict && null != self -> typeOfMethodCallStrict(self)
-        METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size ->
+        METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size -> {
+            // strong typing, also when not strict: 'toEnum' is a method of String, so a receiver of a known other type (e.g. already the enum) is an ERROR
+            if (null != self && self.resolvedDefinitionOrNull is EnumType) {
+                issues.error(_location, "'$METHOD_TO_ENUM' is a method of String, not of '${self.typeName.value}'", TO_ENUM_ON_ENUM)
+            }
             this.typeArguments[0].typeOfTypeReference().takeIf { it.resolvedDefinitionOrNull is EnumType }?.nullable() ?: StdLibDefault.NothingType
+        }
         // a lambda argument is typed as in strict mode (its parameter, 'map'/'flatMap' results), without the strict issues
         null != self && self != StdLibDefault.NothingType && this.arguments.any { it is LambdaExpression }
                 && null != self.allResolvedMethod[MethodName(this.methodName)] -> typeOfMethodCallStrict(self)
