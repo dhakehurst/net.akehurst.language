@@ -158,10 +158,11 @@ namespace net.akehurst.language.expressions.asm
     ref val str isSafe: Boolean
   }
   data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
-    constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List)
+    constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List, typeArguments: List)
     ref var str constructorArguments: List<AssignmentStatement>
     ref val str possiblyQualifiedTypeName: PossiblyQualifiedName
     ref var str propertyAssignments: List<AssignmentStatement>
+    ref val str typeArguments: List<TypeReference>
   }
   data CreateTupleExpressionDefault : CreateTupleExpression, ExpressionAbstract {
     constructor(propertyAssignments: List)
