@@ -47,45 +47,80 @@ class test_AsmTransform_enumChildValue {
               import std
               enum Kind { MEMBERS, ELEMENT }
               data Unit { cmp var item: List<Item> }
-              data Item { cmp var name: String  cmp var kind: Kind? }
+              data Item { cmp var name: String  cmp var kind: Kind?  cmp var kl: List<Kind>?  cmp var ks: Set<Kind>? }
         """.trimIndent()
 
-        fun transform(kindRule: String) = """
+        val EXPECTED = """
+            :Unit {
+              item = [
+                :Item {
+                  name = 'A'
+                  kind = 'ELEMENT'
+                }
+                :Item {
+                  name = 'B'
+                  kind = 'MEMBERS'
+                }
+              ]
+            }
+        """.trimIndent()
+
+        fun transform(kindRule: String, itemExtra: String = "") = """
             namespace test
             asm-transform Test {
                 import-types test.model
                 unit: Unit() { item := children as List<Item> }
-                item: Item() { name := child[2]  kind := child[1] as Kind? }
+                item: Item() { name := child[2]  kind := child[1] as Kind?  $itemExtra }
                 kind: $kindRule
             }
         """.trimIndent()
 
-        fun test(kindRule: String) {
-            val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(transform(kindRule)))
+        fun test(kindRule: String, itemExtra: String = "", expected: String = EXPECTED) {
+            val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(transform(kindRule, itemExtra)))
             assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
             val res = pr.processor!!.process("item element A item members-of B")
             val problems = res.allIssues.filter { it.kind == LanguageIssueKind.ERROR || it.kind == LanguageIssueKind.WARNING }
             assertTrue(problems.isEmpty(), problems.toString())
-            val expected = """
-                :Unit {
-                  item = [
-                    :Item {
-                      name = 'A'
-                      kind = 'ELEMENT'
-                    }
-                    :Item {
-                      name = 'B'
-                      kind = 'MEMBERS'
-                    }
-                  ]
-                }
-            """.trimIndent()
             assertEquals(expected, res.asm!!.asString().trim())
         }
     }
 
     @Test
     fun enum_from_toEnum_in_child_rule() = test("(when { child[0] == 'element' -> 'ELEMENT' else -> 'MEMBERS' }).toEnum<Kind>() as Kind")
+
+    // EP61: an enum value held in a collection keeps its type, so a cast to a collection of the enum succeeds
+    @Test
+    fun enum_values_in_collections_cast() = test(
+        "(when { child[0] == 'element' -> 'ELEMENT' else -> 'MEMBERS' }).toEnum<Kind>() as Kind",
+        "kl := List(child[1], Kind.ELEMENT) as List<Kind>  ks := (List(child[1]) + List(Kind.MEMBERS)).toSet() as Set<Kind>",
+        """
+            :Unit {
+              item = [
+                :Item {
+                  name = 'A'
+                  kind = 'ELEMENT'
+                  kl = [
+                    'ELEMENT'
+                    'ELEMENT'
+                  ]
+                  ks = [
+                    'ELEMENT'
+                    'MEMBERS'
+                  ]
+                }
+                :Item {
+                  name = 'B'
+                  kind = 'MEMBERS'
+                  kl = [
+                    'MEMBERS'
+                    'ELEMENT'
+                  ]
+                  ks = [ 'MEMBERS' ]
+                }
+              ]
+            }
+        """.trimIndent()
+    )
 
     @Test
     fun enum_literal_in_child_rule() = test("when { child[0] == 'element' -> Kind.ELEMENT else -> Kind.MEMBERS } as Kind")

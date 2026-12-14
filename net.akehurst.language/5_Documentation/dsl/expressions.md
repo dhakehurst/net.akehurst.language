@@ -67,6 +67,9 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
   literal to the Kotlin constant of the same name, or, where the names differ, to the constant given in `literalImplementation`
   (e.g. `mapOf("in" to "in_")`). Binding fails (IllegalStateException) if a key is not a literal or a literal has no constant.
   The constant is printed (formatter, String `+`) as its literal.
+  An enum type with no Kotlin enum class (e.g. over AsmSimple) gives an `AsmEnumLiteral` value, which carries its enum type (EP61),
+  so a literal keeps that type wherever it is held (a List or Set element, a property typed `Any`, a rule's value): `List(Kind.A) as List<Kind>` succeeds.
+  It is not equal to the String of the same name; it is printed (formatter, asString) as its literal.
 
 ## Syntax
 

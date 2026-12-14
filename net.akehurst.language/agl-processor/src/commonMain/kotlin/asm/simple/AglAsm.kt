@@ -57,6 +57,9 @@ interface AsmListSeparated {
                 interface_("AsmPrimitive") {
                     supertype("AsmValue")
                 }
+                interface_("AsmEnumLiteral") {
+                    supertype("AsmValue")
+                }
                 interface_("AsmPath") {
 
                 }
@@ -159,6 +162,14 @@ interface AsmListSeparated {
                     }
                     //propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
                     //propertyOf(setOf(VAL, REF, STR), "value", "Any", false)
+                }
+                data("AsmEnumLiteralSimple") {
+                    supertype("AsmValueAbstract")
+                    supertype("AsmEnumLiteral")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP), "qualifiedTypeName", "QualifiedName")
+                        parameter(setOf(VAL, CMP), "literal", "String")
+                    }
                 }
                 data("AsmPathSimple") {
                     supertype("AsmPath")

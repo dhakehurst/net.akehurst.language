@@ -16,6 +16,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.withLastStepAsReference
 import net.akehurst.kotlinx.collections.lazyMap
 import net.akehurst.language.agl.Agl
@@ -327,6 +328,7 @@ class FormatterOverTypedObject(
     private fun formatWhenNoRule(formatSetName: PossiblyQualifiedName, elType: TypeInstance, evc: EvaluationContext): String {
         when {
             elType.isPrimitive -> Unit // not need to warn
+            elType.resolvedDefinitionOrNull is EnumType -> Unit // an enum value prints as its literal
             else -> issueWarn(null, "No format rule found for type '${elType.typeName.value}' in formatSet '${formatSetName.value}'.")
         }
         val self = evc.self
@@ -354,7 +356,13 @@ class FormatterOverTypedObject(
 
             is PrimitiveType -> objectGraph.valueOf(self).toString()
             // BT1: a Kotlin enum constant prints as its literal
-            is EnumType -> objectGraph.valueOf(self).let { v -> if (v is Enum<*>) selfType.literalOfImplementationName(v.name) else v.toString() }
+            is EnumType -> objectGraph.valueOf(self).let { v ->
+                when (v) {
+                    is Enum<*> -> selfType.literalOfImplementationName(v.name)
+                    is AsmEnumLiteral -> v.literal // EP61
+                    else -> v.toString()
+                }
+            }
             is SingletonType, is ValueType -> {
                 issues.warn(null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
                 objectGraph.valueOf(self).toString()

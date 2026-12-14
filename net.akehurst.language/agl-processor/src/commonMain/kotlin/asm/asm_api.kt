@@ -80,6 +80,15 @@ interface AsmPrimitive : AsmValue {
 }
 
 /**
+ * EP61 (David 2026-12-14): a literal of an enum type that has no Kotlin enum class (e.g. made by 'Kind.A' or 'toEnum'),
+ * it carries its enum type ([qualifiedTypeName]), so that it keeps that type wherever it is held (lists, properties typed Any, ...).
+ */
+interface AsmEnumLiteral : AsmValue {
+    /** the name of the literal */
+    val literal: String
+}
+
+/**
  * A reference in an ASM: the key is the parts of the name, the resolved object is the structure referred to.
  * It is a kotlinx [ResolvableReference], so it equals any other kotlinx Reference with the same key.
  */
