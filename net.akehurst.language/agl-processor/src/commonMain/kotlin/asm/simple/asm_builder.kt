@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asm.builder
 
+import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.language.agl.simple.*
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.ResolvedReference
@@ -283,6 +284,14 @@ class AsmElementSimpleBuilder(
         val list = b.build()
         this._element.setProperty(PropertyValueName(name), list)
         return list
+    }
+
+    /** a separated list: the values given in [init] are the items and separators alternating, item first, e.g. item, separator, item */
+    fun propertyListSeparatedOfElement(name: String, init: ListAsmElementSimpleBuilder.() -> Unit): AsmListSeparated {
+        val list = this.propertyListOfElement(name, init)
+        val sl = AsmListSeparatedSimple(list.elements.toSeparatedList())
+        this._element.setProperty(PropertyValueName(name), sl)
+        return sl
     }
 
     /** a reference to the element with the given name, the whole String is one name (it is not split on '.') */
