@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.asm.simple.AsmEnumLiteralSimple
 import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.kotlinx.collections.toBag
@@ -312,9 +313,10 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
     override fun typedAs(obj: Any, type: TypeInstance): TypedObject =
         TypedObjectAny(this, type, obj)
 
-    // an enum type bound to a Kotlin enum class gives the Kotlin enum value (BT1: of the constant mapped to the literal), otherwise the name of the literal
+    // an enum type bound to a Kotlin enum class gives the Kotlin enum value (BT1: of the constant mapped to the literal),
+    // otherwise an AsmEnumLiteral, which carries its enum type (EP61)
     override fun createEnumValue(type: EnumType, literal: String): TypedObject {
-        val value: Any = type.implementation?.let { type.valueOf<Nothing>(type.implementationNameOf(literal)) } ?: literal
+        val value: Any = type.implementation?.let { type.valueOf<Nothing>(type.implementationNameOf(literal)) } ?: AsmEnumLiteralSimple(type.qualifiedName, literal)
         return typedAs(value, type.type())
     }
 

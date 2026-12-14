@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
@@ -438,6 +439,8 @@ class AsmSimpleMapping(
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> {
         val td = when (obj) {
             is AsmStructure -> typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)
+            // EP61: an enum literal carries its enum type
+            is AsmEnumLiteral -> typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)
             // a reference itself ('a.&b') is a std Reference of the type of the element it refers to (Any until resolved)
             is AsmReference -> {
                 val refTo = obj.value?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType

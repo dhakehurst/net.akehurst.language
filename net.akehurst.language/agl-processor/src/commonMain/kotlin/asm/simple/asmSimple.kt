@@ -231,6 +231,19 @@ class AsmPrimitiveSimple(
     override fun toString(): String = "$qualifiedTypeName($value)"
 }
 
+/** EP61: a literal of an enum type without a Kotlin enum class, typed by the enum type it carries; equal to the same literal of the same type */
+class AsmEnumLiteralSimple(
+    override val qualifiedTypeName: QualifiedName,
+    override val literal: String
+) : AsmValueAbstract(), AsmEnumLiteral {
+    // printed as the name of the literal, as before EP61 (the value notation is designed elsewhere)
+    override fun asString(indent: Indent): String = "'$literal'"
+    override fun equalToDeep(other: AsmValue): Boolean = this == other
+    override fun hashCode(): Int = listOf(qualifiedTypeName, literal).hashCode()
+    override fun equals(other: Any?): Boolean = other is AsmEnumLiteral && other.qualifiedTypeName == this.qualifiedTypeName && other.literal == this.literal
+    override fun toString(): String = "$qualifiedTypeName.$literal"
+}
+
 val AsmValue.isStdString get() = this is AsmPrimitive && this.qualifiedTypeName == StdLibDefault.String.qualifiedTypeName
 val AsmValue.isStdInteger get() = this is AsmPrimitive && this.qualifiedTypeName == StdLibDefault.Integer.qualifiedTypeName
 val AsmValue.isNothing get() = this is AsmNothing

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -751,7 +752,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     val rhsv = objectGraph.untyped(rhs).let { v ->
                         // BT1: a Kotlin enum constant is its literal
                         val td = rhs.type.resolvedDefinition
-                        if (v is Enum<*> && td is EnumType) td.literalOfImplementationName(v.name) else v.toString()
+                        when {
+                            v is Enum<*> && td is EnumType -> td.literalOfImplementationName(v.name)
+                            v is AsmEnumLiteral -> v.literal // EP61
+                            else -> v.toString()
+                        }
                     }
                     objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv + rhsv)
                 }
