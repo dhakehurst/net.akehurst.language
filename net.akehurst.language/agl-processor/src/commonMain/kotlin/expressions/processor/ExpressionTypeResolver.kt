@@ -802,7 +802,8 @@ class ExpressionTypeResolver(
 
     /**
      * List(a, b, ...) and Set(a, b, ...) are a List/Set of the common supertype of the argument types (Any if there are no arguments),
-     * Pair(a, b) is a Pair of the argument types, other functions have their declared return type.
+     * Pair(a, b) is a Pair of the argument types, Map(Pair(k, v), ...) a Map of the common supertypes of keys and values,
+     * other functions have their declared return type.
      * A function that is not in the std function library is given by the user of the interpreter, so its type is Any.
      */
     fun FunctionCall.typeOfFunctionCallFor(self: TypeInstance): TypeInstance {
@@ -819,6 +820,18 @@ class ExpressionTypeResolver(
         return when (funcName) {
             "List" -> StdLibDefault.List.type(listOf(elementType().asTypeArgument))
             "Set" -> StdLibDefault.Set.type(listOf(elementType().asTypeArgument))
+            // Map(Pair(k, v), ...) is a Map of the common supertypes of the keys and of the values (Any if not known)
+            "Map" -> {
+                val pairs = argTypes.filter { it != StdLibDefault.NothingType }
+                val known = pairs.isNotEmpty() && pairs.all { it.resolvedDefinitionOrNull == StdLibDefault.Pair && 2 == it.typeArguments.size }
+                when {
+                    known -> StdLibDefault.Map.type(listOf(
+                        commonSuperTypeOf(pairs.map { it.typeArguments[0].type }).asTypeArgument,
+                        commonSuperTypeOf(pairs.map { it.typeArguments[1].type }).asTypeArgument
+                    ))
+                    else -> StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
+                }
+            }
             "Pair" -> when (argTypes.size) {
                 2 -> StdLibDefault.Pair.type(listOf(argTypes[0].asTypeArgument, argTypes[1].asTypeArgument))
                 else -> StdLibDefault.Pair.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))

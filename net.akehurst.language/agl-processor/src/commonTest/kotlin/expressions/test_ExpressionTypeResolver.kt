@@ -174,4 +174,34 @@ class test_ExpressionTypeResolver {
         }
     }
 
+    // the std functions List, Set, Pair and Map are typed from their arguments
+    @Test
+    fun typeOfExpressionStr__collection_functions() {
+        val tm = typesDomain("Test", true) {
+            namespace("test") {
+                data("Test") {
+                    propertyPrimitiveType("name", "String", false)
+                    propertyPrimitiveType("count", "Integer", false)
+                }
+            }
+        }
+        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val s = StdLibDefault.String.asTypeArgument
+        val i = StdLibDefault.Integer.asTypeArgument
+        val cases = listOf(
+            "List(name, name)" to StdLibDefault.List.type(listOf(s)),
+            "Set(count)" to StdLibDefault.Set.type(listOf(i)),
+            "Pair(name, count)" to StdLibDefault.Pair.type(listOf(s, i)),
+            "Map(Pair(name, count), Pair('x', 1))" to StdLibDefault.Map.type(listOf(s, i)),
+            "Map()" to StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument)),
+        )
+        for ((expression, expected) in cases) {
+            val issues = IssueHolder(LanguageProcessorPhase.ALL)
+            val typeResolver = ExpressionTypeResolver(tm, StdLibDefault, issues)
+            val actual = typeResolver.typeOfExpressionStr(expression, dt)
+            assertEquals(expected, actual, expression)
+            assertEquals(true, issues.errors.isEmpty(), "$expression: $issues")
+        }
+    }
+
 }
