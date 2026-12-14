@@ -77,7 +77,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 |---|---|
 | `'text'`, `12`, `1.5`, `true` | literals; number literals are unsigned, `-3` is the prefix operator `-` applied to `3` (EP47) |
 | `name`, `$self` | a property of the current object, the current object |
-| `a.b`, `a.m(x)`, `a[i]` | property, method call, index |
+| `a.b`, `a.m(x)`, `a[i]` | property, method call, index; a `List` is indexed by position (`list[0]`), a `Map` by key (EP63): `m[k]` is the value for the key `k`, typed `V?`, `$nothing` when the key is absent, and `k` must conform to the key type `K` (static ERROR otherwise). A `Map` has no method `get`; calling a method the type of the value does not have is a static ERROR |
 | `a.&b`, `&b` | property `b` read as a reference, see [References](#references) |
 | `list.size`, `.isEmpty`, `.first`, `.last`, `.get(i)`, `.map(f)`, `.filter(f)` | list properties and methods |
 | `set.size`, `.isEmpty`, `.map(f)`, `.filter(f)` | properties and methods of any collection (`List`, `Set`, `OrderedSet`, `Bag`, `Map`); an `OrderedSet` also has `.first` and `.last`. A `Bag` is unordered and keeps duplicates; it is also the value made for a property typed with the abstract `Collection` |

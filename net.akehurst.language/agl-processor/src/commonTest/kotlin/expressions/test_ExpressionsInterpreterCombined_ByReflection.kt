@@ -137,6 +137,15 @@ class test_ExpressionsInterpreterCombined_ByReflection {
     }
 
     @Test
+    fun Map_function_absent_key_is_nothing() {
+        // EP63: m[k] is \$nothing when the key is absent
+        val expression = $$"Map(Pair('a', 1), Pair('b', 2))['x']"
+        val tm = typesDomain("test", true) {
+        }
+        test(tm, Unit, StdLibDefault.NothingType.qualifiedTypeName.value, expression, Unit)
+    }
+
+    @Test
     fun List_function_index() {
         val expression = $$"List('a', 'b', 'c')[1]"
         val tm = typesDomain("test", true) {

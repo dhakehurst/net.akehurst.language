@@ -24,6 +24,7 @@ import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class test_ExpressionTypeResolver {
 
@@ -204,4 +205,41 @@ class test_ExpressionTypeResolver {
         }
     }
 
+
+    @Test
+    fun typeOfExpressionStr__map_index() {
+        // EP63: m[k] is the value for key k, V? ($nothing when absent); the key must conform to the key type; Map has no method 'get'
+        val tm = typesDomain("Test", true) {
+            namespace("test") {
+                data("Test") {
+                    propertyPrimitiveType("name", "String", false)
+                    propertyPrimitiveType("count", "Integer", false)
+                }
+            }
+        }
+        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        for (strict in listOf(true, false)) {
+            val okCases = listOf(
+                "Map(Pair(name, count))[name]" to StdLibDefault.Integer.nullable(),
+                "Map(Pair(name, count))['x']" to StdLibDefault.Integer.nullable(),
+                "List(name, name)[0]" to StdLibDefault.String,
+                "List(name, name).get(0)" to StdLibDefault.String.nullable(),
+            )
+            for ((expression, expected) in okCases) {
+                val issues = IssueHolder(LanguageProcessorPhase.ALL)
+                val actual = ExpressionTypeResolver(tm, StdLibDefault, issues, strict).typeOfExpressionStr(expression, dt)
+                assertEquals(expected, actual, "$expression (strict=$strict)")
+                assertEquals(true, issues.errors.isEmpty(), "$expression (strict=$strict): $issues")
+            }
+            val errorCases = listOf(
+                "Map(Pair(name, count))[count]" to "Index value of type 'std.Integer' does not conform to the Map key type 'std.String'",
+                "Map(Pair(name, count)).get(name)" to "Type 'Map' has no method 'get'",
+            )
+            for ((expression, expected) in errorCases) {
+                val issues = IssueHolder(LanguageProcessorPhase.ALL)
+                ExpressionTypeResolver(tm, StdLibDefault, issues, strict).typeOfExpressionStr(expression, dt)
+                assertTrue(issues.errors.any { it.message.contains(expected) }, "$expression (strict=$strict): $issues")
+            }
+        }
+    }
 }

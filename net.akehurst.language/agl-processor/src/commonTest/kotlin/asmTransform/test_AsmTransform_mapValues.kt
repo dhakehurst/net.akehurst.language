@@ -17,6 +17,8 @@
 package net.akehurst.language.asmTransform.processor
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.contextFromGrammarAndTypesDomain
+import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
 import net.akehurst.language.agl.simple.contextAsmSimple
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.CrossReferenceString
@@ -131,4 +133,44 @@ class test_AsmTransform_mapValues {
         assertEquals("b", ref.value!!.getProperty(PropertyValueName("name")))
     }
 
+
+    @Test
+    fun map_index_by_key() {
+        // EP63: m[k] gives the value for the key, $nothing when absent
+        val proc = Agl.processorFromStringSimple(
+            GrammarString(GRAMMAR),
+            typeStr = TypesString(TYPES.replace("ref var used: Decl?", "cmp var used: Decl?")),
+            transformStr = AsmTransformString(
+                """
+                namespace test
+                asm-transform Test {
+                    import-types test.model
+                    rule: Rule() {
+                        name := child[0]
+                        declaration := (with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>
+                        used := ((with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>)[child[0]]
+                    }
+                    decl: Decl() { name := child[0]  value := child[2] }
+                    use: child[1] as String
+                }
+                """.trimIndent()
+            )
+        ).also { assertTrue(it.issues.errors.isEmpty(), it.issues.toString()) }.processor!!
+        val res1 = proc.process("b { a : x ; b : y ; }")
+        assertTrue(res1.allIssues.errors.isEmpty(), res1.allIssues.toString())
+        val used = (res1.asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("used")) as AsmStructure
+        assertEquals("y", used.getProperty(PropertyValueName("value")))
+        val res2 = proc.process("c { a : x ; }")
+        assertTrue(res2.allIssues.errors.isEmpty(), res2.allIssues.toString())
+        assertTrue(res2.asm!!.asString().contains("used = ${'$'}nothing"), res2.asm!!.asString())
+    }
+
+    @Test
+    fun map_get_method_is_static_error() {
+        // EP63: a Map is indexed by key, 'm[k]'; it has no method 'get'
+        val tr = TRANSFORM.replace("used := with(child[4]) child[0]", "used := ((with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>).get('a')")
+        val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES)).processor!!
+        val res = AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(proc.grammarDomain!!, proc.baseTypesDomain), AsmTransformString(tr))
+        assertTrue(res.allIssues.errors.any { it.message.contains("Type 'Map' has no method 'get'") }, res.allIssues.toString())
+    }
 }
