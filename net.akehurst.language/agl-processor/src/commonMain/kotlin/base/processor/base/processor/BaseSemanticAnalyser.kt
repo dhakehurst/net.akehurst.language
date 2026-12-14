@@ -16,21 +16,34 @@
 
 package net.akehurst.language.base.processor
 
+import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
+import net.akehurst.language.api.processor.ResolvedReference
 import net.akehurst.language.api.processor.SemanticAnalysisOptions
 import net.akehurst.language.api.processor.SemanticAnalysisResult
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
 
 
+/**
+ * The Base language has no semantic rules beyond those checked by [BaseSyntaxAnalyser]
+ * (a namespace holds at most one definition with a given name),
+ * so semantic analysis finds no issues and resolves no references.
+ */
 class BaseSemanticAnalyser() : SemanticAnalyser<Any, SentenceContext> {
 
+    private val _issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+    private val _resolvedReferences = mutableListOf<ResolvedReference>()
+
     override fun clear() {
-        TODO("not implemented")
+        _issues.clear()
+        _resolvedReferences.clear()
     }
 
     override fun analyse(sentenceIdentity: Any?, asm: Any, locationMap: LocationMap?, options: SemanticAnalysisOptions<SentenceContext>): SemanticAnalysisResult {
-        TODO("not implemented")
+        return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 
 }

@@ -263,7 +263,7 @@ class test_TypesAsStringRoundTrip {
 
     @Test
     fun types_generated_from_a_grammar() {
-        // these have names with '$' and tuple types (with named type arguments, possibly none)
+        // these have names with '$' and tuple types (with named type arguments)
         val grammarStr = """
             namespace test
             grammar Test {
@@ -279,7 +279,8 @@ class test_TypesAsStringRoundTrip {
         val res = Agl.processorFromStringSimple(net.akehurst.language.api.processor.GrammarString(grammarStr))
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val actual = assertRoundTrip(assertNotNull(res.processor).typesDomain)
-        assertTrue(actual.contains("\$group: TupleType<>?"), actual)
+        assertTrue(actual.contains("\$group: TupleType<type:Type>?"), actual)
+        assertTrue(actual.contains("\$group2: TupleType<expr:Expr>?"), actual)
         assertTrue(actual.contains("TupleType<expr:Expr, expr2:Expr>"), actual)
     }
 
