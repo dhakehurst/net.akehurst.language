@@ -341,12 +341,40 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         return createTupleValueWithTypes(typeArgs, args)
     }
 
-    override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>): TypedObject {
+    /**
+     * like [untypedAny], except that a TypedObject whose plain value has a type (by [typeFor]) that does not conform to the TypedObject's type
+     * stays a TypedObject (its type is not in the value itself, e.g. an enum literal over AsmSimple is the name of the literal);
+     * the elements of a List are treated the same way. A value cast to a supertype (e.g. 'as Any') gives its plain value, so its own type is used.
+     */
+    private fun untypedUnlessTypeLost(possiblyTypedObject: Any?): Any = when (possiblyTypedObject) {
+        is TypedObject -> when (val self = possiblyTypedObject.self) {
+            is ListSeparated<*, *, *> -> self.map { untypedUnlessTypeLost(it) }.toSeparatedList()
+            is LazyTypedList -> untypedAny(possiblyTypedObject)
+            is List<*> -> self.map { untypedUnlessTypeLost(it) }
+            else -> {
+                val plain = untypedAny(possiblyTypedObject)
+                when {
+                    Unit == plain -> plain
+                    typeFor(plain, StdLibDefault.AnyType).conformsTo(possiblyTypedObject.type) -> plain
+                    else -> possiblyTypedObject
+                }
+            }
+        }
+
+        is ListSeparated<*, *, *> -> possiblyTypedObject.map { untypedUnlessTypeLost(it) }.toSeparatedList()
+        is LazyTypedList -> untypedAny(possiblyTypedObject)
+        is List<*> -> possiblyTypedObject.map { untypedUnlessTypeLost(it) }
+        else -> untypedAny(possiblyTypedObject)
+    }
+
+    override fun createTupleValueWithTypes(typeArgs: Map<String, TypeInstance>, args: Map<String, Any>, keepTypedValues: Boolean): TypedObject {
         val tArgs = typeArgs.map { (k, v) -> TypeArgumentNamedSimple(PropertyName(k), v) }
         val type = StdLibDefault.TupleType.type(tArgs)
         val obj = AsmStructureSimple(type.qualifiedTypeName)
-        // store plain values (as setProperty does), so that walkers over the ASM (scopes, references) see the tuple's content
-        val asmPv = args.entries.map { (k, v) -> AsmStructurePropertySimple(PropertyValueName(k), untypedAny(v)) }
+        // store plain values (as setProperty does), so that walkers over the ASM (scopes, references) see the tuple's content;
+        // asked to keep types (a parse-node tuple, not part of the ASM), a value whose own type would not give back its type stays typed
+        // (e.g. an enum literal over AsmSimple, which is a String)
+        val asmPv = args.entries.map { (k, v) -> AsmStructurePropertySimple(PropertyValueName(k), if (keepTypedValues) untypedUnlessTypeLost(v) else untypedAny(v)) }
         obj.addAllProperty(asmPv)
         return typedAs(obj, type)
     }
