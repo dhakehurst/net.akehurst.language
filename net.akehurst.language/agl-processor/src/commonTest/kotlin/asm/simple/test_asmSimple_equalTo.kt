@@ -78,11 +78,16 @@ class test_asmSimple_equalTo {
     }
 
     @Test
-    fun equalToDeep_compares_references_by_text_only() {
+    fun equalToDeep_compares_resolved_references_by_target_identity() {
+        // requirements point 6 (David 15 Dec 2026): resolved references compare their targets' identity, the targets are not compared deeply
         val t1 = point(1, 2)
         val t2 = point(9, 9)
+        // targets without a semantic identity: by text
         assertTrue(AsmReferenceSimple("x", t1).equalToDeep(AsmReferenceSimple("x", t2)))
-        assertFalse(AsmReferenceSimple("x", t1).equalToDeep(AsmReferenceSimple("y", t1)))
+        // the same target: equal, whatever the text
+        assertTrue(AsmReferenceSimple("x", t1).equalToDeep(AsmReferenceSimple("y", t1)))
+        // different targets without a semantic identity, different text: not equal
+        assertFalse(AsmReferenceSimple("x", t1).equalToDeep(AsmReferenceSimple("y", t2)))
     }
 
     @Test
