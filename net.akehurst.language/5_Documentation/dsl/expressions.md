@@ -67,6 +67,9 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
   literal to the Kotlin constant of the same name, or, where the names differ, to the constant given in `literalImplementation`
   (e.g. `mapOf("in" to "in_")`). Binding fails (IllegalStateException) if a key is not a literal or a literal has no constant.
   The constant is printed (formatter, String `+`) as its literal.
+  An enum type with no Kotlin enum class (e.g. over AsmSimple) gives an `AsmEnumLiteral` value, which carries its enum type (EP61),
+  so a literal keeps that type wherever it is held (a List or Set element, a property typed `Any`, a rule's value): `List(Kind.A) as List<Kind>` succeeds.
+  It is not equal to the String of the same name; it is printed (formatter, asString) as its literal.
 
 ## Syntax
 
@@ -74,7 +77,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 |---|---|
 | `'text'`, `12`, `1.5`, `true` | literals; number literals are unsigned, `-3` is the prefix operator `-` applied to `3` (EP47) |
 | `name`, `$self` | a property of the current object, the current object |
-| `a.b`, `a.m(x)`, `a[i]` | property, method call, index |
+| `a.b`, `a.m(x)`, `a[i]` | property, method call, index; a `List` is indexed by position (`list[0]`), a `Map` by key (EP63): `m[k]` is the value for the key `k`, typed `V?`, `$nothing` when the key is absent, and `k` must conform to the key type `K` (static ERROR otherwise). A `Map` has no method `get`; calling a method the type of the value does not have is a static ERROR |
 | `a.&b`, `&b` | property `b` read as a reference, see [References](#references) |
 | `list.size`, `.isEmpty`, `.first`, `.last`, `.get(i)`, `.map(f)`, `.filter(f)` | list properties and methods |
 | `set.size`, `.isEmpty`, `.map(f)`, `.filter(f)` | properties and methods of any collection (`List`, `Set`, `OrderedSet`, `Bag`, `Map`); an `OrderedSet` also has `.first` and `.last`. A `Bag` is unordered and keeps duplicates; it is also the value made for a property typed with the abstract `Collection` |
@@ -87,7 +90,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `m.keys`, `m.values` | the keys (`Set<K>`) and values (`Collection<V>`) of a `Map`; iterating a `Map` gives `Pair`s (`first`, `second`) |
 | `s.toInteger()`, `.toReal()`, `.toBoolean()` | the value of String `s` as an `Integer?`, `Real?`, `Boolean?` (`$nothing` if it is not one) |
 | `Kind.literal`, `a.b.Kind.literal` | the literal of enum type `Kind` (simple or qualified name), typed `Kind`; an unknown literal is a static ERROR. If a variable or a property of the current object has the name `Kind` (the first name of a qualified one), that wins, as in Kotlin. Literals that are words of the language (`Kind.in`, `Kind.when`) are fine after the `.` |
-| `s.toEnum<Kind>()` | the literal of enum type `Kind` named by String `s`, typed `Kind?`; `$nothing` with a WARNING if `Kind` has no such literal; an ERROR if `Kind` is not an enum type. A method call may have type arguments: `.name<T>(...)` |
+| `s.toEnum<Kind>()` | the literal of enum type `Kind` named by String `s`, typed `Kind?`; `$nothing` with a WARNING if `Kind` has no such literal; an ERROR if `Kind` is not an enum type, and a static ERROR if `s` is already of an enum type (`toEnum` is a method of String). A method call may have type arguments: `.name<T>(...)` |
 | `list.foldRight(initial, { x, acc -> expr })` | accumulates a value from the last element to the first, as Kotlin `foldRight`; e.g. nested objects from a list: `l.front.foldRight(l.last, { x, acc -> N() { v := x  n := acc } })` |
 | `+ - * / %`, `== != < <= > >=`, `and or xor` | infix operators, Kotlin precedence (tightest first): `as as?`, `* / %`, `+ -`, `is`, `< <= > >=`, `== !=`, `and`, `xor`, `or`; all left associative. `as`, `as?` and `is` are in the chain too (EP53), so `a is T or b is U` is `(a is T) or (b is U)`, `a + b as T` is `a + (b as T)` and `a + b is T` is `(a + b) is T`. Precedence is applied when the expression is evaluated or typed; the ASM keeps the chain as written (a chain of only `as`/`is`, e.g. `a as T`, is a cast or type test) |
 | `not e`, `-e` | prefix operators (EP46): `not` on a `Boolean`, `-` on an `Integer` or `Real` (the result has the same type); `not $nothing` and `-$nothing` are `$nothing`; any other operand type is an error. They bind tighter than `as`, `is`, the infix operators and `? :`, and looser than navigation: `-a.b` is `-(a.b)`, `-a + b` is `(-a) + b`, `not a and b` is `(not a) and b`, `-a as T` is `(-a) as T` |

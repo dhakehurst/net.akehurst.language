@@ -16,6 +16,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.withLastStepAsReference
 import net.akehurst.kotlinx.collections.lazyMap
 import net.akehurst.language.agl.Agl
@@ -126,9 +127,9 @@ class FormatterOverTypedObject(
     fun findRuleFor(formatSetName: PossiblyQualifiedName, type: TypeInstance): AglFormatRule? {
         val key = Pair(formatSetName, type)
         if (_ruleFor.containsKey(key)) return _ruleFor[key]
-        val candidates = _rules[formatSetName]?.filter { (ti, _) -> type.conformsTo(ti) } ?: emptyList()
+        val candidates = _rules[formatSetName]?.filter { (ti, _) -> conformsToRuleType(type, ti) } ?: emptyList()
         val mostSpecific = candidates.filter { c ->
-            candidates.none { o -> o !== c && o.first.conformsTo(c.first) && c.first.conformsTo(o.first).not() }
+            candidates.none { o -> o !== c && conformsToRuleType(o.first, c.first) && conformsToRuleType(c.first, o.first).not() }
         }
         if (mostSpecific.size > 1) {
             issueWarn(
@@ -139,6 +140,22 @@ class FormatterOverTypedObject(
         val rule = mostSpecific.firstOrNull()?.second
         _ruleFor[key] = rule
         return rule
+    }
+
+    /**
+     * EP59 (David 2026-12-14): the type of a rule written without type arguments, for a type that has type parameters (e.g. 'Pair'),
+     * stands for that type with any type arguments (as Kotlin's 'Pair<*, *>'); otherwise [type] must conform to it.
+     * So a rule for 'Pair<String, Decl>' is more specific than a rule for 'Pair'.
+     */
+    private fun conformsToRuleType(type: TypeInstance, ruleType: TypeInstance): Boolean = when {
+        type.conformsTo(ruleType) -> true
+        ruleType.typeArguments.isEmpty() -> {
+            val rd = ruleType.resolvedDefinitionOrNull
+            val td = type.resolvedDefinitionOrNull
+            null != rd && null != td && rd.typeParameters.isNotEmpty() && td.conformsTo(rd)
+        }
+
+        else -> false
     }
 
     override fun formatSelf(formatSetName: PossiblyQualifiedName, self: Any): FormatResult = _lock.withLock {
@@ -311,6 +328,7 @@ class FormatterOverTypedObject(
     private fun formatWhenNoRule(formatSetName: PossiblyQualifiedName, elType: TypeInstance, evc: EvaluationContext): String {
         when {
             elType.isPrimitive -> Unit // not need to warn
+            elType.resolvedDefinitionOrNull is EnumType -> Unit // an enum value prints as its literal
             else -> issueWarn(null, "No format rule found for type '${elType.typeName.value}' in formatSet '${formatSetName.value}'.")
         }
         val self = evc.self
@@ -338,7 +356,13 @@ class FormatterOverTypedObject(
 
             is PrimitiveType -> objectGraph.valueOf(self).toString()
             // BT1: a Kotlin enum constant prints as its literal
-            is EnumType -> objectGraph.valueOf(self).let { v -> if (v is Enum<*>) selfType.literalOfImplementationName(v.name) else v.toString() }
+            is EnumType -> objectGraph.valueOf(self).let { v ->
+                when (v) {
+                    is Enum<*> -> selfType.literalOfImplementationName(v.name)
+                    is AsmEnumLiteral -> v.literal // EP61
+                    else -> v.toString()
+                }
+            }
             is SingletonType, is ValueType -> {
                 issues.warn(null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
                 objectGraph.valueOf(self).toString()

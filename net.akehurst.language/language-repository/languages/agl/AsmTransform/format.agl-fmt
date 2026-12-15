@@ -1,23 +1,117 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.AsmTransform
-  format AsmTransform {
-    net.akehurst.language.repository.AsmTransform.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.repository.AsmTransform.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[asmTransform sep $EOL]"
-    Import -> "  import $[possiblyQualifiedName sep '.']"
-    AsmTransform -> "  asm-transform $identifier$extends {$EOL$[option sep $EOL]$[typeImport sep $EOL]$[transformRule sep $EOL]$EOL  }"
-    net.akehurst.language.repository.AsmTransform.Extends -> " : $[possiblyQualifiedName sep ', ']"
-    PossiblyQualifiedName -> "$[identifier sep '.']"
-    TypeImport -> "    import-types $[possiblyQualifiedName sep '.']"
-    TransformRule -> "    $grammarRuleName: $transformRuleRhs$[modifyClause sep '']"
-    GrammarRuleName -> "$identifier"
-    ExpressionRule -> "$expression"
-    ModifyRule -> "$modifyBlock"
-    ModifyClause -> " modify ($expression) $modifyBlock"
-    ModifyBlock -> "{ $modifyVariable$possiblyQualifiedTypeName ->$EOL$[assignmentStatement sep $EOL]$EOL    }"
-    ModifyVariable -> "$identifier: "
-    PossiblyQualifiedTypeName -> "$[possiblyQualifiedName sep '.']"
-    AssignmentStatement -> "      $propertyName := $expression"
-    PropertyName -> "$identifier"
-    net.akehurst.language.repository.AsmTransform.Expression -> "$expression"
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  import net.akehurst.language.expressions.asm
+  import net.akehurst.language.grammar.api
+  import net.akehurst.language.asmTransform.api
+  format Expressions {
+    RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}$value${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}"
+    CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
+    FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
+    CreateTupleExpression -> "
+      tuple {
+        $[propertyAssignments sep $EOL]
+      }
+    "
+    NavigationExpression -> "$start$[parts sep '']"
+    PropertyCall -> ".${when { asReference -> '&' else -> '' }}$propertyName"
+    MethodCall -> ".$methodName${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}($[arguments sep ', '])"
+    IndexOperation -> "[$[indices sep ', ']]"
+    LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
+    StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
+    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
+    WithExpression -> "with($withContext) $expression"
+    WhenExpression -> "
+      when ${when { subject == $nothing -> '' else -> "${$self via WhenSubject}" }}{
+        $[options sep $EOL]
+        else -> ${elseOption.expression}
+      }
+    "
+    WhenOption -> "$condition -> $expression"
+    TernaryConditionExpression -> "$condition ? $trueExpression : $falseExpression"
+    InfixExpressionDefault -> "${when { operators.size == 1 -> "${$self via InfixBinary}" else -> groupedByPrecedence }}"
+    CastExpression -> "$expression ${when { isSafe -> 'as?' else -> 'as' }} $targetType"
+    PrefixExpression -> "$operator${when { operator == 'not' or expression is PrefixExpression -> ' ' else -> '' }}$expression"
+    TypeTestExpression -> "$expression is $targetType"
+    TypeReferenceExpression -> "$targetType"
+    TypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    GroupExpression -> "($expression)"
+  }
+  format ObjectOneLine {
+    CreateObjectExpression -> "${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) { }"
+  }
+  format ObjectMultiLine {
+    CreateObjectExpression -> "
+      ${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) {
+        $[propertyAssignments sep $EOL via Expressions]
+      }
+    "
+  }
+  format TypeArgs {
+    MethodCall -> "<$[typeArguments sep ', ' via Expressions]>"
+    TypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
+  }
+  format LambdaVars {
+    LambdaExpression -> "$[variables sep ', '] -> "
+  }
+  format BlockOneLine {
+    StatementBlockExpression -> "{ ${expression via Expressions} }"
+  }
+  format BlockMultiLine {
+    StatementBlockExpression -> "
+      {
+        $[assignment sep $EOL via Expressions]
+        ${expression via Expressions}
+      }
+    "
+  }
+  format VarType {
+    VariableDefinition -> ": ${typeRef via Expressions}"
+  }
+  format WhenSubject {
+    WhenExpression -> "(${subject via Expressions}) "
+  }
+  format InfixBinary {
+    InfixExpressionDefault -> "${expressions.first via Expressions} ${operators.first} ${expressions.last via Expressions}"
+  }
+  format AsmTransform : Expressions {
+    AsmTransformDomain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    AsmTransformNamespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via Option]$[import.sortedBy({ i -> i.value }) sep '' via Import]$[definition.sortedBy({ d -> d.name.value }) sep $EOL]
+    "
+    AsmTransformRuleSet -> "
+      asm-transform ${name.value}${when { extends.isEmpty -> ' ' else -> ' : ' }}$[extends.map({ r -> r.nameOrQName.value }) sep ', ']${when { extends.isEmpty -> '' else -> ' ' }}{
+        $[options.ownOptions sep '' via Option]$[importTypes.sortedBy({ i -> i.value }) sep '' via ImportTypes]$[rules.sortedBy({ p -> p.first.value }) sep $EOL via RuleEntry]
+      }
+    "
+    AsmTransformationRule -> "${grammarRuleName.value}: $expression$[modifyClauses sep '' via ModifyClauseLine]"
+    ModifyObjectRule -> "
+      ${grammarRuleName.value}: { ${when { variableName == $nothing -> '' else -> variableName + ': ' }}${possiblyQualifiedTypeName.value} ->
+        $[modifyStatements sep $EOL]
+      }$[modifyClauses sep '' via ModifyClauseLine]
+    "
+    ModifyClause -> "
+      modify ($target) { ${when { variableName == $nothing -> '' else -> variableName + ': ' }}${possiblyQualifiedTypeName.value} ->
+        $[modifyStatements sep $EOL]
+      }
+    "
+  }
+  format RuleEntry {
+    Pair<GrammarRuleName, AsmTransformationRule> -> "${second via AsmTransform}"
+  }
+  format ModifyClauseLine {
+    ModifyClause -> "$EOL  ${$self via AsmTransform}"
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format Import {
+    Import -> "import $value$EOL"
+  }
+  format ImportTypes {
+    Import -> "import-types $value$EOL"
   }

@@ -1,8 +1,33 @@
 namespace net.akehurst.language.repository
   asm-transform Base {
-    #override-default-transform
-    option: Option() {
-      name := child[1]
-      value := with(child[2]) with(child[0]) child[1]
+    import-types net.akehurst.language.base.api
+    unit: Domain() {
+      name := SimpleName(value := 'Unit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[1]) children as List<Namespace>
     }
+    namespace: Namespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).asMap }
+      import := with(child[3]) children as List<Import>
+      definition := with(child[4]) children as List<Definition>
+    }
+    modify ($result.definition) { d: Definition -> namespace := $result }
+    import: Import(value := child[1].value) { }
+    definition: Definition() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := Map() }
+    }
+    possiblyQualifiedName: (when {
+      children.size > 1 -> QualifiedName(value := children.join) { }
+      else -> SimpleName(value := child[0]) { }
+    }) as PossiblyQualifiedName
+    option: Pair(child[1], with(child[2]) when { child[0] == $nothing -> true else -> with(child[0]) child[1] }) as Pair<String, Any>
+    optionValue: child[0] as Any
+    literal: (when {
+      $alternative == 0 -> child[0].toBoolean()
+      $alternative == 1 -> child[0].toInteger()
+      $alternative == 2 -> child[0].toReal()
+      else -> child[0].removeSurrounding('\'')
+    }) as Any
   }

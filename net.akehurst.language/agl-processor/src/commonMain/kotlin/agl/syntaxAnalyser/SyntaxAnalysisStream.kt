@@ -45,6 +45,7 @@ import net.akehurst.language.sppt.api.SpptDataNodeInfo
 import net.akehurst.language.sppt.treedata.locationForNode
 import net.akehurst.language.types.asm.StdLibDefault
 
+// TODO #83 typed event API on top of this stream, for consumers building their own objects
 /**
  * Builds the ASM while a streaming parse runs, using the same transform rules as
  * [SyntaxAnalyserFromAsmTransformAbstract.walkTree], so no parse tree is needed.

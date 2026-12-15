@@ -40,6 +40,8 @@ import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.reference.api.GlobalIdentifiable
+import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.types.api.TypesDomain
@@ -137,6 +139,35 @@ class SemanticAnalyserSimple(
                 else -> exps.mapNotNull { identifyingValueOf(interpreter, it, self, specialValuesFor) }.distinct()
             }
         }
+
+        /**
+         * the value of the 'identify' declaration 'identifiable' for 'self': the value of its first alternative ('identify T by a | b') that has one,
+         * a String or a List of String; null if none has a value.
+         * Used for an element whose scope is not known yet (e.g. created by a transform), so there are no special values.
+         */
+        fun identifyingValueOfIdentifiable(interpreter: ExpressionsInterpreterOverTypedObjectCombined, identifiable: Identifiable, self: AsmStructure): Any? {
+            val exps = identifiable.identifiedByAlternatives
+            return when {
+                exps.size > 1 -> exps.firstNotNullOfOrNull { exp ->
+                    interpreter.objectGraph.issues.dropIssuesRaisedIf(LanguageIssueKind.WARNING, { identifyingValueOf(interpreter, exp, self, NO_SPECIAL_VALUES) }) { it == null }
+                }
+
+                else -> exps.firstNotNullOfOrNull { identifyingValueOf(interpreter, it, self, NO_SPECIAL_VALUES) }
+            }
+        }
+
+        /**
+         * 'globally identify T by e' (GI3, GI5): the global identity that [gid] gives for [self], a non-empty List<String>;
+         * null when it has no value (also when the evaluation fails, its message is the failure).
+         */
+        fun globalIdentityOf(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: AsmStructure): Result<List<String>?> =
+            runCatching { identifyingValueOf(interpreter, gid.identifiedBy, self, NO_SPECIAL_VALUES) }
+                .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
+
+        /** as [globalIdentityOf], for any object (e.g. a Kotlin object, ID2) */
+        fun globalIdentityOfObject(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: TypedObject): Result<List<String>?> =
+            runCatching { identifyingValueFrom(interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy).self) }
+                .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
 
         /**
          * 'identify T by e in-scope p': the name path that 'p' gives for 'self' (a String is a path of one name),
@@ -349,11 +380,78 @@ class SemanticAnalyserSimple(
             _specialValuesFor = resolver::specialValuesFor
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
             _accessor.withTypeCache { asm.traverseDepthFirst(resolver) }
+            // GI4: the declared global identities are evaluated after the references are resolved, so they may use them
+            _accessor.withTypeCache { setGlobalIdentities(asm) }
             _specialValuesFor = NO_SPECIAL_VALUES
             _resolvedReferences = resolver.resolvedReferences
         } else {
             _issues.info(null, "Scope for sentence with Identity '${sentenceId}' not found, so cannot resolve references.")
             false
+        }
+    }
+
+    /**
+     * 'globally identify T by e' (GI1-GI6): the identity (semanticQualifiedPath) of each element whose type has one is the value of 'e' (a List<String>),
+     * instead of the identity deduced from the scopes. No value: an error, and the element keeps the deduced identity (GI5).
+     * An element whose declared identity is the same as the identity of another element of the sentence is an error (GI6);
+     * two deduced identities that are the same are duplicate definitions in a scope, already reported when the scope is built.
+     */
+    private fun setGlobalIdentities(asm: Asm) {
+        if (crossReferenceDomain.declarationsForNamespace.values.all { it.globalIdentifiable.isEmpty() }) return
+        val elements = mutableListOf<AsmStructure>()
+        val visited = mutableSetOf<AsmStructure>()
+        fun walk(v: Any?) {
+            when (v) {
+                is AsmStructure -> if (visited.add(v)) {
+                    elements.add(v)
+                    v.children.forEach { walk(it) }
+                }
+                is AsmCollection -> v.elements.forEach { walk(it) }
+                is Collection<*> -> v.forEach { walk(it) }
+                is Map<*, *> -> v.values.forEach { walk(it) }
+                else -> Unit
+            }
+        }
+        asm.root.forEach { walk(it) }
+        val declared = mutableSetOf<AsmStructure>()
+        for (el in elements) {
+            val match = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName)
+            when {
+                match.candidates.isEmpty() -> Unit
+                match.isAmbiguous -> _issues.error(
+                    _locationMap[el],
+                    "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
+                )
+                else -> {
+                    val gid = match.candidates.first()
+                    // GI5: an evaluation that fails is reported like one that gives no value
+                    val evaluated = runCatching { identifyingValueOf(_interpreter, gid.identifiedBy, el, _specialValuesFor) }
+                    val path = (evaluated.getOrNull() as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String }
+                    when (path) {
+                        null -> _issues.error(
+                            _locationMap[el],
+                            "'${gid.asString().trim()}' gives no global identity (a non-empty List<String>) for this '${el.qualifiedTypeName.value}'" +
+                                    (evaluated.exceptionOrNull()?.let { " (${it.message})" } ?: "") +
+                                    ", it keeps the identity deduced from the scopes ${el.semanticQualifiedPath?.let { "'${it.joinToString("/")}'" } ?: "(none)"}"
+                        )
+                        else -> {
+                            el.semanticQualifiedPath = path
+                            declared.add(el)
+                        }
+                    }
+                }
+            }
+        }
+        // GI6: a declared identity must not be the identity of another element (declared or deduced)
+        if (declared.isNotEmpty()) {
+            val byPath = elements.filter { null != it.semanticQualifiedPath }.groupBy { it.semanticQualifiedPath!! }
+            for ((path, els) in byPath) {
+                if (els.size > 1 && els.any { it in declared }) {
+                    els.forEach { el ->
+                        _issues.error(_locationMap[el], "The global identity '${path.joinToString("/")}' of this '${el.qualifiedTypeName.value}' is also the identity of ${els.size - 1} other element(s)")
+                    }
+                }
+            }
         }
     }
 

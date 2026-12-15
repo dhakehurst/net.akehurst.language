@@ -1,29 +1,61 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.Grammar
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.regex.api
+  import net.akehurst.language.grammar.api
   format Grammar {
-    Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    Import -> "import $[possiblyQualifiedName sep '.']"
-    net.akehurst.language.repository.Grammar.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[import sep $EOL]$EOL$[grammar sep $EOL]"
-    Grammar -> "grammar $identifier${extends} {$EOL$[option sep $EOL]$[rule sep $EOL]$EOL}"
-    Extends -> " : $[possiblyQualifiedName sep ', ']"
-    PossiblyQualifiedName -> "$[identifier sep '.']"
-    RuleDefinition -> "  ${when { isSkip -> 'skip ' else -> '' }}${when { isLeaf -> 'leaf ' else -> '' }}$name = $rhs ;"
-    OverrideRule -> "  override $identifier $overrideOperator $rhs ;"
-    PreferenceRule -> "  preference $simpleItem {$EOL$[preferenceOption sep $EOL]$EOL  }"
-    PreferenceOption -> "    $[spine sep ' '] on $[terminalList sep ','] $associativity"
-    Sequence -> "$[concatenationItem sep ' ']"
-    SimpleChoice -> "$[concatenation sep ' | ']"
-    AmbiguousChoice -> "$[concatenation sep ' || ']"
+    GrammarDomain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    GrammarNamespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via Option]$[import sep '' via Import]$[definition.sortedBy({ g -> g.name.value }) sep $EOL]
+    "
+    Grammar -> "
+      grammar ${name.value}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends sep ', '] {
+        $[options.ownOptions sep '' via Option]$[grammarRule sep $EOL]$[preferenceRule sep '' via Preference]
+      }
+    "
+    GrammarReference -> "${nameOrQName.value}"
+    NormalRule -> "${when { isSkip -> 'skip ' else -> '' }}${when { isLeaf -> 'leaf ' else -> '' }}${name.value} = $rhs ;"
+    OverrideRule -> "override ${when { isSkip -> 'skip ' else -> '' }}${when { isLeaf -> 'leaf ' else -> '' }}${name.value} ${when { overrideKind == OverrideKind.REPLACE -> '=' overrideKind == OverrideKind.SUBSTITUTION -> '==' else -> '+=|' }} ${overriddenRhs via Grammar} ;"
+    PreferenceRule -> "
+      preference $forItem {
+        $[optionList sep $EOL]
+      }
+    "
+    PreferenceOption -> "$[spine.parts sep ' <- ']${when { choiceIndicator == ChoiceIndicator.NONE -> '' choiceIndicator == ChoiceIndicator.NUMBER -> ' ' + choiceNumber else -> ' ' + choiceIndicator }} on $[onTerminals sep ', '] ${when { associativity == Associativity.LEFT -> 'left' else -> 'right' }}"
+    Concatenation -> "$[items sep ' ' via Nested]"
+    ChoiceLongest -> "$[alternative sep ' | ' via Alternative]"
+    ChoiceAmbiguous -> "$[alternative sep ' || ' via Alternative]"
+    OptionalItem -> "${item via Optional}"
     Group -> "( $groupedContent )"
-    SimpleList -> "$simpleItemOrGroup$multiplicity"
-    SeparatedList -> "[ $simpleItemOrGroup / $simpleItemOrGroup2 ]$multiplicity"
-    RangeBraced -> "{$natural$rangeMax}"
-    RangeUnBraced -> "$natural$rangeMax"
-    RangeMaxBounded -> "..$natural_gt_zero"
-    Unbounded -> "+"
-    Terminal -> "$value"
-    Reference -> "$[possiblyQualifiedName sep '.']"
-    Embedded -> "$[possiblyQualifiedName sep '.']::$nonTerminal"
-    Empty -> ""
+    EmptyRule -> "/* empty */"
+    Terminal -> "${when { isPattern -> '\"' else -> '\'' }}${escapedValue.value}${when { isPattern -> '\"' else -> '\'' }}"
+    NonTerminal -> "${when { targetGrammar == $nothing -> '' else -> targetGrammar.nameOrQName.value + '.' }}${ruleReference.value}"
+    Embedded -> "${embeddedGrammarReference.nameOrQName.value}::${embeddedGoalName.value}"
+    SimpleList -> "${item via Nested}${when { min == 0 and max == 1 -> '?' min == 0 and max == -1 -> '*' min == 1 and max == -1 -> '+' max == -1 -> ' ' + min + '+' else -> ' ' + min + '..' + max }}"
+    SeparatedList -> "[${item via Nested} / ${separator via Nested}]${when { min == 0 and max == 1 -> '?' min == 0 and max == -1 -> '*' min == 1 and max == -1 -> '+' max == -1 -> ' ' + min + '+' else -> ' ' + min + '..' + max }}"
+  }
+  // an item where the syntax needs a single item: a choice or a concatenation of several items is put in parentheses
+  format Nested {
+    RuleItem -> "${$self via Grammar}"
+    Choice -> "( ${$self via Grammar} )"
+    Concatenation -> "( ${$self via Grammar} )"
+  }
+  format Alternative {
+    RuleItem -> "${$self via Grammar}"
+    Choice -> "( ${$self via Grammar} )"
+  }
+  format Optional {
+    RuleItem -> "${$self via Grammar}?"
+    Choice -> "(${$self via Grammar})?"
+    Concatenation -> "(${$self via Grammar})?"
+  }
+  format Preference {
+    PreferenceRule -> "$EOL${$self via Grammar}"
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format Import {
+    Import -> "import $value$EOL"
   }

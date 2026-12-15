@@ -78,6 +78,10 @@ class ExpressionTypeResolver(
     companion object {
         /** the data of the issue for a 'k' in 'when (X.\$alternative) { k -> ... }' that is not an alternative of X (EP52) */
         const val NOT_AN_ALTERNATIVE = "notAnAlternative"
+        /** data of the ERROR for 'toEnum' called on a value that is already an enum (reported also by resolvers with their own issue holder) */
+        const val TO_ENUM_ON_ENUM = "toEnumOnEnum"
+        /** data of the ERROR for a method that the (known) receiver type does not have, or a Map key of the wrong type (reported also by resolvers with their own issue holder) */
+        const val UNKNOWN_METHOD_OR_KEY = "unknownMethodOrKey"
     }
 
     /**
@@ -364,7 +368,7 @@ class ExpressionTypeResolver(
                     acc = pd?.typeInstance
                 }
                 // an index into a collection (e.g. 'a.b[0].c'): the element type, the last property stays the collection property
-                is IndexOperation -> acc = acc?.typeArguments?.firstOrNull()?.type
+                is IndexOperation -> acc = indexedTypeOrNull(acc)
                 else -> {
                     //everything else must be property calls or index operations
                     pd = null
@@ -429,12 +433,25 @@ class ExpressionTypeResolver(
 
     fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
         strict && null != self -> typeOfMethodCallStrict(self)
-        METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size ->
+        METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size -> {
+            // strong typing, also when not strict: 'toEnum' is a method of String, so a receiver of a known other type (e.g. already the enum) is an ERROR
+            if (null != self && self.resolvedDefinitionOrNull is EnumType) {
+                issues.error(_location, "'$METHOD_TO_ENUM' is a method of String, not of '${self.typeName.value}'", TO_ENUM_ON_ENUM)
+            }
             this.typeArguments[0].typeOfTypeReference().takeIf { it.resolvedDefinitionOrNull is EnumType }?.nullable() ?: StdLibDefault.NothingType
+        }
         // a lambda argument is typed as in strict mode (its parameter, 'map'/'flatMap' results), without the strict issues
         null != self && self != StdLibDefault.NothingType && this.arguments.any { it is LambdaExpression }
                 && null != self.allResolvedMethod[MethodName(this.methodName)] -> typeOfMethodCallStrict(self)
-        else -> self?.allResolvedMethod?.get(MethodName(this.methodName))?.returnType ?: StdLibDefault.NothingType
+        else -> {
+            val meth = self?.allResolvedMethod?.get(MethodName(this.methodName))
+            // strong typing (EP14, EP63), also when not strict: a receiver of a known type must have the method (e.g. 'm.get(k)' on a Map, use 'm[k]')
+            val selfDef = self?.resolvedDefinitionOrNull
+            if (null == meth && null != selfDef && StdLibDefault.NothingType.resolvedDefinitionOrNull != selfDef && StdLibDefault.AnyType.resolvedDefinitionOrNull != selfDef) {
+                issues.error(_location, "Type '${self?.typeName?.value}' has no method '${this.methodName}'", UNKNOWN_METHOD_OR_KEY)
+            }
+            meth?.returnType ?: StdLibDefault.NothingType
+        }
     }
 
     /**
@@ -587,8 +604,34 @@ class ExpressionTypeResolver(
         return StdLibDefault.NothingType
     }
 
-    fun IndexOperation.typeOfIndexOperationFor(self: TypeInstance?): TypeInstance =
-        self?.typeArguments?.firstOrNull()?.type ?: StdLibDefault.NothingType
+    /**
+     * EP63 (David 2026-12-14): a Map is indexed by key, 'm[k]' is the value for the key, 'V?' ($nothing when the key is absent);
+     * the key must conform to the Map's key type. Other collections are indexed by position and give the element type.
+     */
+    fun IndexOperation.typeOfIndexOperationFor(self: TypeInstance?): TypeInstance = when {
+        null == self -> StdLibDefault.NothingType
+        StdLibDefault.Map == self.resolvedDefinitionOrNull -> {
+            val keyType = self.typeArguments.getOrNull(0)?.type
+            val valueType = self.typeArguments.getOrNull(1)?.type
+            if (null != keyType && 1 == this.indices.size) {
+                // the index is evaluated on the 'self' of the navigation, not on the Map
+                val indexType = this.indices[0].typeOfExpressionFor(_navigationSelf ?: self)
+                if (StdLibDefault.NothingType != indexType && indexType.conformsTo(keyType).not()) {
+                    issues.error(_location, "Index value of type '${indexType.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'", UNKNOWN_METHOD_OR_KEY)
+                }
+            }
+            valueType?.nullable() ?: StdLibDefault.NothingType
+        }
+
+        else -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.NothingType
+    }
+
+    /** the type of the value given by an index into [self] (the Map value type, else the element type), null if unknown */
+    private fun indexedTypeOrNull(self: TypeInstance?): TypeInstance? = when {
+        null == self -> null
+        StdLibDefault.Map == self.resolvedDefinitionOrNull -> self.typeArguments.getOrNull(1)?.type?.nullable()
+        else -> self.typeArguments.firstOrNull()?.type
+    }
 
     fun WithExpression.typeOfWithExpressionFor(self: TypeInstance): TypeInstance {
         val ctxType = this.withContext.typeOfExpressionFor(self)
@@ -804,7 +847,8 @@ class ExpressionTypeResolver(
     /**
      * List(a, b, ...), Set(a, b, ...), OrderedSet(a, b, ...) and Bag(a, b, ...) are a collection of the common supertype of the argument types (Any if there are no arguments),
      * ListSeparated(a, s, b, ...) has items and separators alternating,
-     * Pair(a, b) is a Pair of the argument types, other functions have their declared return type.
+     * Pair(a, b) is a Pair of the argument types, Map(Pair(k, v), ...) a Map of the common supertypes of keys and values,
+     * other functions have their declared return type.
      * A function that is not in the std function library is given by the user of the interpreter, so its type is Any.
      */
     fun FunctionCall.typeOfFunctionCallFor(self: TypeInstance): TypeInstance {
@@ -833,6 +877,18 @@ class ExpressionTypeResolver(
                 val items = argTypes.filterIndexed { i, _ -> 0 == i % 2 }
                 val seps = argTypes.filterIndexed { i, _ -> 1 == i % 2 }
                 StdLibDefault.ListSeparated.type(listOf(elementType().asTypeArgument, common(items).asTypeArgument, common(seps).asTypeArgument))
+            }
+            // Map(Pair(k, v), ...) is a Map of the common supertypes of the keys and of the values (Any if not known)
+            "Map" -> {
+                val pairs = argTypes.filter { it != StdLibDefault.NothingType }
+                val known = pairs.isNotEmpty() && pairs.all { it.resolvedDefinitionOrNull == StdLibDefault.Pair && 2 == it.typeArguments.size }
+                when {
+                    known -> StdLibDefault.Map.type(listOf(
+                        commonSuperTypeOf(pairs.map { it.typeArguments[0].type }).asTypeArgument,
+                        commonSuperTypeOf(pairs.map { it.typeArguments[1].type }).asTypeArgument
+                    ))
+                    else -> StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
+                }
             }
             "Pair" -> when (argTypes.size) {
                 2 -> StdLibDefault.Pair.type(listOf(argTypes[0].asTypeArgument, argTypes[1].asTypeArgument))

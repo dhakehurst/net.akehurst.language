@@ -1,46 +1,127 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.M2mTransform
-  format M2mTransform {
-    net.akehurst.language.repository.M2mTransform.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.repository.M2mTransform.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[transform sep $EOL]"
-    Import -> "  import $[possiblyQualifiedName sep '.']"
-    Transform -> "  transform $identifier($[domainParams sep ', '])$extends {$EOL$[option sep $EOL]$[typeImport sep $EOL]$[transformRule sep $EOL]$EOL  }"
-    ParameterDefinition -> "$identifier: $domain_name"
-    net.akehurst.language.repository.M2mTransform.Extends -> " : $[possiblyQualifiedName sep ', ']"
-    TypeImport -> "    import-types $[possiblyQualifiedName sep '.']"
-    AbstractRule -> "    ${when { isOverride -> 'override ' else -> '' }}abstract ${when { isTop -> 'top ' else -> '' }}rule $ruleName$ruleParameters$extends {$EOL$[domainSignature sep $EOL]$EOL    }"
-    RelationRule -> "    ${when { isOverride -> 'override ' else -> '' }}${when { isTop -> 'top ' else -> '' }}relation $ruleName$ruleParameters$extends {$EOL$[pivot sep $EOL]$[domainTemplate sep $EOL]$EOL$when$where$EOL    }"
-    MappingRule -> "    ${when { isOverride -> 'override ' else -> '' }}${when { isTop -> 'top ' else -> '' }}mapping $ruleName$ruleParameters$extends {$EOL$[domainTemplate sep $EOL]$EOL$domainAssignment$EOL$when$where$EOL    }"
-    TableRule -> "    ${when { isOverride -> 'override ' else -> '' }}${when { isTop -> 'top ' else -> '' }}table $ruleName$ruleParameters$extends {$EOL$[unnamedDomainSignature sep $EOL]$EOL$[values sep $EOL]$EOL$when$where$EOL    }"
-    RuleParameters -> "($[variableDefinition sep ', '])"
-    Pivot -> "      pivot $variableDefinition"
-    DomainSignature -> "      domain $domainReference $variableDefinition"
-    UnnamedDomainSignature -> "      domain $domainReference : $typeReference"
-    DomainTemplate -> "$domainSignature $domainTemplateRhs"
-    DomainPrimitiveRhs -> "== $expression"
-    DomainObjectRhs -> "$propertyTemplateBlock"
-    DomainAssignment -> "$domainSignature := $expression"
-    net.akehurst.language.repository.M2mTransform.VariableDefinition -> "$variableName : $typeReference"
-    Values -> "      values $[expression sep ' to ']"
-    net.akehurst.language.repository.M2mTransform.TypeReference -> "$typeReference"
-    net.akehurst.language.repository.M2mTransform.Expression -> "$expression"
-    net.akehurst.language.repository.M2mTransform.When -> "      when { $whenExpression }$EOL"
-    RelationHolds -> "related $ruleCall"
-    RelationHoldsForAll -> "related all $ruleCall"
-    MappingHolds -> "mapped $ruleCall"
-    MappingHoldsForAll -> "mapped all $ruleCall"
-    Where -> "      where {$EOL$[whereExpression sep $EOL]$EOL      }"
-    CallRelation -> "        relate $ruleCall"
-    CallRelationForAll -> "        relate all $ruleCall"
-    CallMapping -> "        map $ruleCall"
-    CallMappingForAll -> "        map all $ruleCall"
-    RuleCall -> "$ruleName$arguments { $[argAssignment sep ' '] }"
-    Arguments -> "($[argAssignment sep ', '])"
-    ArgAssignment -> "$variableName := $expression"
-    ObjectTemplate -> "${when { variableName != $nothing -> variableName + ' : ' else -> '' }}$typeReference $propertyTemplateBlock"
-    PropertyTemplateBlock -> "{$EOL$[propertyTemplate sep $EOL]$EOL}"
-    PropertyTemplate -> "$propertyReference == $propertyTemplateRhs"
-    CollectionTemplate -> "${when { variableName != $nothing -> variableName + ' : ' else -> '' }}[$startGap$[element sep ', ']$endGap]"
-    CollectionGap -> "${when { variableName != $nothing -> variableName + ' : ' else -> '' }}..."
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  import net.akehurst.language.expressions.asm
+  import net.akehurst.language.m2mTransform.api
+  import net.akehurst.language.m2mTransform.asm
+  format Expressions {
+    RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}$value${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}"
+    CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
+    FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
+    CreateTupleExpression -> "
+      tuple {
+        $[propertyAssignments sep $EOL]
+      }
+    "
+    NavigationExpression -> "$start$[parts sep '']"
+    PropertyCall -> ".${when { asReference -> '&' else -> '' }}$propertyName"
+    MethodCall -> ".$methodName${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}($[arguments sep ', '])"
+    IndexOperation -> "[$[indices sep ', ']]"
+    LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
+    StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
+    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
+    WithExpression -> "with($withContext) $expression"
+    WhenExpression -> "
+      when ${when { subject == $nothing -> '' else -> "${$self via WhenSubject}" }}{
+        $[options sep $EOL]
+        else -> ${elseOption.expression}
+      }
+    "
+    WhenOption -> "$condition -> $expression"
+    TernaryConditionExpression -> "$condition ? $trueExpression : $falseExpression"
+    InfixExpressionDefault -> "${when { operators.size == 1 -> "${$self via InfixBinary}" else -> groupedByPrecedence }}"
+    CastExpression -> "$expression ${when { isSafe -> 'as?' else -> 'as' }} $targetType"
+    PrefixExpression -> "$operator${when { operator == 'not' or expression is PrefixExpression -> ' ' else -> '' }}$expression"
+    TypeTestExpression -> "$expression is $targetType"
+    TypeReferenceExpression -> "$targetType"
+    TypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    GroupExpression -> "($expression)"
+  }
+  format ObjectOneLine {
+    CreateObjectExpression -> "${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) { }"
+  }
+  format ObjectMultiLine {
+    CreateObjectExpression -> "
+      ${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) {
+        $[propertyAssignments sep $EOL via Expressions]
+      }
+    "
+  }
+  format TypeArgs {
+    MethodCall -> "<$[typeArguments sep ', ' via Expressions]>"
+    TypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
+  }
+  format LambdaVars {
+    LambdaExpression -> "$[variables sep ', '] -> "
+  }
+  format BlockOneLine {
+    StatementBlockExpression -> "{ ${expression via Expressions} }"
+  }
+  format BlockMultiLine {
+    StatementBlockExpression -> "
+      {
+        $[assignment sep $EOL via Expressions]
+        ${expression via Expressions}
+      }
+    "
+  }
+  format VarType {
+    VariableDefinition -> ": ${typeRef via Expressions}"
+  }
+  format WhenSubject {
+    WhenExpression -> "(${subject via Expressions}) "
+  }
+  format InfixBinary {
+    InfixExpressionDefault -> "${expressions.first via Expressions} ${operators.first} ${expressions.last via Expressions}"
+  }
+  format M2mTransform : Expressions {
+    M2mTransformDomain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    M2mTransformNamespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via Option]$[import sep '' via Import]$[definition sep $EOL]
+    "
+    M2mTransformRuleSet -> "
+      transform ${name.value}($[domainParameters sep ', ' via DomainParam])${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.nameOrQName.value }) sep ', '] {
+        $[options.ownOptions sep '' via Option]$[importTypes sep '' via ImportTypes]$[rule sep $EOL via RuleEntry]
+      }
+    "
+    M2mTransformAbstractRule -> "${$self via RuleHead}abstract rule ${name.value} { $[domainSignature sep ' ' via SigEntry] }"
+    M2MTransformRelation -> "${$self via RuleHead}relation ${name.value} { $[domainTemplate sep ' ' via TemplateEntry] }"
+    M2MTransformMapping -> "${$self via RuleHead}mapping ${name.value} { $[domainTemplate sep ' ' via TemplateEntry] }"
+    M2MTransformTable -> "${$self via RuleHead}table ${name.value} { $[domainSignature sep ' ' via SigEntry] }"
+    DomainSignature -> "domain ${domainRef.value} ${variable.name.value}: ${variable.typeRef}"
+    ObjectTemplateDefault -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}$typeRef { $[propertyTemplate sep ' ' via PropEntry] }"
+    CollectionTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}[ $[elements sep ', '] ]"
+    PropertyTemplateExpression -> "$expression"
+    PropertyTemplate -> "${propertyName.value} == $rhs"
+  }
+  format RuleHead {
+    M2mTransformRule -> "${when { isOverride -> 'override ' else -> '' }}${when { isTop -> 'top ' else -> '' }}"
+  }
+  format RuleEntry {
+    Pair<SimpleName, M2mTransformRule> -> "${second via M2mTransform}"
+  }
+  format SigEntry {
+    Pair<DomainReference, DomainSignature> -> "${second via M2mTransform}"
+  }
+  format TemplateEntry {
+    Pair<DomainReference, PropertyTemplateRhs> -> "domain ${first.value} ${second via M2mTransform}"
+  }
+  format PropEntry {
+    Pair<SimpleName, PropertyTemplate> -> "${second via M2mTransform}"
+  }
+  format DomainParam {
+    Pair<DomainReference, SimpleName> -> "${first.value}: ${second.value}"
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format Import {
+    Import -> "import $value$EOL"
+  }
+  format ImportTypes {
+    Import -> "import-types $value$EOL"
   }

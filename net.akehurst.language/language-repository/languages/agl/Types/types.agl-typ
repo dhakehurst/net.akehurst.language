@@ -1,162 +1,145 @@
-// the types of the ASM that the asm-transform of this directory builds
-namespace net.akehurst.language.repository.Base
+// The types of the ASM that the asm-transform of this directory builds: the Kotlin API types of the Types language (with those of Base that it extends)
+// (packages net.akehurst.language.*.api), and the classes that implement them.
+// A Kotlin interface is a data type here, a Kotlin data class holding one String is a value type,
+// properties that Kotlin computes from others are left out (e.g. resolved types, subtypes, all-properties maps).
+namespace net.akehurst.language.base.api
   import std
-  data Definition {
-    cmp val identifier: String
+  value SimpleName(val value: String)
+  value QualifiedName(val value: String)
+  value Import(val value: String)
+  union PossiblyQualifiedName { QualifiedName | SimpleName }
+  data Formatable { }
+  data OptionHolder {
+    ref var parent: OptionHolder?
+    cmp var ownOptions: Map<String, Any>
   }
-  data Import {
-    cmp val possiblyQualifiedName: List<String>
+  data Domain : Formatable {
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
+  data Namespace : Formatable {
+    cmp var qualifiedName: QualifiedName
+    cmp var options: OptionHolder
+    cmp var import: List<Import>
   }
-  data Option {
-    constructor()
-    cmp var name: String
-    cmp var value: String?
+  data Definition : Formatable {
+    ref var namespace: Namespace
+    cmp var name: SimpleName
+    cmp var options: OptionHolder
   }
-  data PossiblyQualifiedName {
-    cmp val identifier: List<String>
-  }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
-  }
-namespace net.akehurst.language.repository.Types
+namespace net.akehurst.language.base.asm
   import std
-  import net.akehurst.language.repository.Base
-  data Alternatives {
-    cmp val typeReference: List<TypeReference>
+  import net.akehurst.language.base.api
+  data OptionHolderDefault : OptionHolder { }
+namespace net.akehurst.language.types.api
+  import std
+  import net.akehurst.language.base.api
+  value PropertyName(val value: String)
+  value MethodName(val value: String)
+  value TmParameterName(val value: String)
+  enum PropertyCharacteristic { REFERENCE, COMPOSITE, READ_ONLY, READ_WRITE, STORED, DERIVED, PRIMITIVE, CONSTRUCTOR, IDENTITY }
+  data TypesDomain : Domain {
+    cmp var namespace: List<TypesNamespace>
   }
-  data Association {
-    constructor()
-    cmp var end1: AssociationEnd
-    cmp var end2: AssociationEnd
+  data TypesNamespace : Namespace {
+    cmp var definition: List<TypeDefinition>
+    cmp var association: List<TypesAssociation>
+  }
+  data TypesAssociation {
+    ref var namespace: TypesNamespace
+    cmp var end: List<AssociationEnd>
   }
   data AssociationEnd {
-    constructor()
-    cmp var isOwned: Boolean
-    cmp var characteristics: Characteristics
-    cmp var name: String
-    cmp var typeReference: TypeReference
+    cmp var endName: PropertyName
+    ref var endType: DataType
+    cmp var isNullable: Boolean
+    cmp var collectionTypeName: PossiblyQualifiedName?
+    cmp var characteristics: Set<PropertyCharacteristic>
+    cmp var navigable: Boolean
+    cmp var ownedByAssociation: Boolean
   }
-  data Characteristics {
-    constructor()
-    cmp var cmpRef: String?
-    cmp var valVar: String?
-    cmp var strDrv: String?
-    cmp var isIdentity: Boolean
-  }
-  data CollectionDefinition : Definition {
-    cmp val name: String
-    cmp val typeParameterList: TypeParameterList
-    cmp val supertypes: Supertypes?
-    cmp val interfaceBody: InterfaceBody?
-  }
-  data Constructor {
-    cmp val constructorParameter: List<ConstructorParameter>
-  }
-  data ConstructorParameter {
-    cmp val characteristics: Characteristics
-    cmp val name: String
-    cmp val typeReference: TypeReference
-  }
-  data DataDefinition : Definition {
-    cmp val name: String
-    cmp val typeParameterList: TypeParameterList?
-    cmp val supertypes: Supertypes?
-    cmp val constructor: List<Constructor>
-    cmp val property: List<Property>
-    cmp val method: List<Method>
-  }
-  data Definition : net.akehurst.language.repository.Base.Definition {
-    cmp val name: String
-  }
-  data EnumDefinition : Definition {
-    cmp val name: String
-    cmp val enumLiterals: EnumLiterals?
-  }
-  data EnumLiterals {
-    cmp val identifier: List<String>
-  }
-  data Import {
-    cmp val possiblyQualifiedName: List<String>
-  }
-  data InterfaceBody {
-    cmp val property: List<Property>
-    cmp val method: List<Method>
-  }
-  data InterfaceDefinition : Definition {
-    cmp val name: String
-    cmp val typeParameterList: TypeParameterList?
-    cmp val supertypes: Supertypes?
-    cmp val interfaceBody: InterfaceBody?
-  }
-  data Method {
-    cmp val name: String
-    cmp val methodParameter: List<MethodParameter>
-    cmp val typeReference: TypeReference
-  }
-  data MethodParameter {
-    cmp val name: String
-    cmp val typeReference: TypeReference
-  }
-  data Namespace {
-    cmp val possiblyQualifiedName: List<String>
-    cmp val option: List<Option>
-    cmp val import: List<Import>
-    cmp val definition: List<Definition>
-    cmp val association: List<Association>
-  }
-  data PossiblyQualifiedName {
-    cmp val name: List<String>
-  }
-  data PrimitiveDefinition : Definition {
-    cmp val name: String
-  }
-  data Property {
-    cmp val characteristics: Characteristics
-    cmp val name: String
-    cmp val typeReference: TypeReference
-  }
-  data SingletonDefinition : Definition {
-    cmp val name: String
-  }
-  data Supertypes {
-    cmp val typeReference: List<TypeReference>
+  data TypeParameter {
+    cmp var name: SimpleName
   }
   data TypeArgument {
-    cmp val typeArgumentName: TypeArgumentName?
-    cmp val typeReference: TypeReference
+    cmp var type: TypeInstance
   }
-  data TypeArgumentList {
-    cmp val typeArgument: List<TypeArgument>
+  data TypeArgumentNamed : TypeArgument {
+    cmp var name: PropertyName
   }
-  data TypeArgumentName {
-    cmp val name: String
-  }
-  data TypeParameterList {
-    cmp val identifier: List<String>
-  }
-  data TypeReference {
-    constructor()
-    ref var possiblyQualifiedName: List<String>
-    cmp var typeArgumentList: TypeArgumentList?
+  data TypeInstance {
+    ref var namespace: TypesNamespace
+    cmp var typeArguments: List<TypeArgument>
     cmp var isNullable: Boolean
   }
-  data UnionDefinition : Definition {
-    cmp val name: String
-    cmp val alternatives: List<TypeReference>
+  data TypeDefinition : Definition {
+    cmp var supertypes: List<TypeInstance>
+    cmp var typeParameters: List<TypeParameter>
+    cmp var property: List<PropertyDeclaration>
+    cmp var method: List<MethodDefinition>
   }
-  data Unit {
-    cmp val option: List<Option>
-    cmp val namespace: List<Namespace>
+  data SingletonType : TypeDefinition { }
+  data PrimitiveType : TypeDefinition { }
+  data EnumType : TypeDefinition {
+    cmp var literals: List<String>
   }
-  data ValueDefinition : Definition {
-    cmp val name: String
-    cmp val supertypes: Supertypes?
-    cmp val constructorParameter: ConstructorParameter
+  data StructuredType : TypeDefinition { }
+  data ValueType : StructuredType {
+    cmp var constructors: List<ConstructorDefinition>
   }
+  data InterfaceType : StructuredType { }
+  data DataType : StructuredType {
+    cmp var constructors: List<ConstructorDefinition>
+  }
+  data UnionType : TypeDefinition {
+    cmp var alternatives: List<TypeInstance>
+  }
+  data CollectionType : StructuredType { }
+  data PropertyDeclaration {
+    ref var owner: TypeDefinition
+    cmp var name: PropertyName
+    cmp var typeInstance: TypeInstance
+    cmp var characteristics: Set<PropertyCharacteristic>
+  }
+  data MethodDefinition {
+    ref var owner: TypeDefinition
+    cmp var name: MethodName
+    cmp var parameters: List<ParameterDeclaration>
+    cmp var returnType: TypeInstance
+  }
+  data ConstructorDefinition {
+    ref var owner: TypeDefinition
+    cmp var parameters: List<ParameterDeclaration>
+  }
+  data ParameterDeclaration {
+    cmp var name: TmParameterName
+    cmp var typeInstance: TypeInstance
+    cmp var defaultValue: String?
+    ref var property: PropertyDeclaration?
+  }
+namespace net.akehurst.language.types.asm
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.types.api
+  data TypesDomainSimple : TypesDomain { }
+  data TypesNamespaceSimple : TypesNamespace { }
+  data TypesAssociationSimple : TypesAssociation { }
+  data TypeParameterSimple : TypeParameter { }
+  data TypeArgumentSimple : TypeArgument { }
+  data TypeArgumentNamedSimple : TypeArgumentNamed { }
+  data TypeInstanceSimple : TypeInstance {
+    cmp var qualifiedOrImportedTypeName: PossiblyQualifiedName
+  }
+  data SingletonTypeSimple : SingletonType { }
+  data PrimitiveTypeSimple : PrimitiveType { }
+  data EnumTypeSimple : EnumType { }
+  data ValueTypeSimple : ValueType { }
+  data InterfaceTypeSimple : InterfaceType { }
+  data DataTypeSimple : DataType { }
+  data UnionTypeSimple : UnionType { }
+  data CollectionTypeSimple : CollectionType { }
+  data PropertyDeclarationStored : PropertyDeclaration { }
+  data PropertyDeclarationDerived : PropertyDeclaration { }
+  data MethodDefinitionPrimitiveSimple : MethodDefinition { }
+  data ConstructorDefinitionSimple : ConstructorDefinition { }
+  data ParameterDefinitionSimple : ParameterDeclaration { }

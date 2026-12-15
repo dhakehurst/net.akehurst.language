@@ -1,35 +1,128 @@
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.CrossReferences
-  format CrossReferences {
-    net.akehurst.language.repository.CrossReferences.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.repository.CrossReferences.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[import sep $EOL]$declarations"
-    Import -> "  import $[possiblyQualifiedName sep '.']"
-    Declarations -> "$[rootDeclarations sep $EOL]$EOL$[scopes sep $EOL]$EOL$references"
-    GlobalPrefix -> "  global-prefix $string"
-    TypeGroup -> "  type-group $identifier = $[typeReferences sep ' | ']"
-    Identifiable -> "  identify $possiblyQualifiedTypeReference by $[identifyingExpressions sep ' | ']$inScope$visibility$aliasFor"
-    InScope -> " in-scope $expression"
-    Visibility -> " visibility $expression"
-    AliasFor -> " alias-for $rootOrNavigation"
-    Scope -> "  scope $possiblyQualifiedTypeReference {$EOL$[identifiables sep $EOL]$EOL$[scopeImports sep $EOL]$EOL  }"
-    ImportDefinition -> "    import $scopeForall$importKind $rootOrNavigation$recursive$visibility$condition"
-    ScopeForall -> "forall $rootOrNavigation$ofType "
-    ImportIntoScope -> "  import-into-scope $possiblyQualifiedTypeReference $importKind $rootOrNavigation$recursive$visibility$condition"
-    Recursive -> " recursive $expression"
-    InheritDefinition -> "    inherit $scopeForall members-of $rootOrNavigation$condition"
-    InheritNamedDefinition -> "    inherit named $[namedPath sep '.']$condition"
-    InheritByPositionDefinition -> "    inherit by-position$condition"
-    References -> "  references {$EOL$[referenceDefinitions sep $EOL]$EOL  }"
-    ReferenceDefinition -> "    in $possiblyQualifiedTypeReference {$EOL$[referenceExpressionList sep $EOL]$EOL    }"
-    PropertyReferenceExpression -> "      property $rootOrNavigation refers-to $[typeReferences sep ' | ']$from$condition"
-    PropertyReferenceWhen -> "      property $rootOrNavigation when {$EOL$[propertyWhenItem sep $EOL]$EOL      }"
-    PropertyWhenOption -> "        $expression -> refers-to $[typeReferences sep ' | ']$from"
-    PropertyWhenElse -> "        else -> refers-to $[typeReferences sep ' | ']$from"
-    Condition -> " when $expression"
-    From -> " from ${when { fromInherited != $nothing -> 'inherited ' else -> '' }}$rootOrNavigation$fromElse"
-    FromElse -> " else $rootOrNavigation"
-    CollectionReferenceExpression -> "      forall $rootOrNavigation$ofType$condition {$EOL$[referenceExpressionList sep $EOL]$EOL      }"
-    OfType -> " of-type $[typeReferences sep ' | ']"
-    PossiblyQualifiedTypeReference -> "$[possiblyQualifiedName sep '.']"
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.expressions.api
+  import net.akehurst.language.expressions.asm
+  import net.akehurst.language.reference.api
+  format Expressions {
+    RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}$value${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}"
+    CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
+    FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
+    CreateTupleExpression -> "
+      tuple {
+        $[propertyAssignments sep $EOL]
+      }
+    "
+    NavigationExpression -> "$start$[parts sep '']"
+    PropertyCall -> ".${when { asReference -> '&' else -> '' }}$propertyName"
+    MethodCall -> ".$methodName${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}($[arguments sep ', '])"
+    IndexOperation -> "[$[indices sep ', ']]"
+    LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
+    StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
+    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
+    WithExpression -> "with($withContext) $expression"
+    WhenExpression -> "
+      when ${when { subject == $nothing -> '' else -> "${$self via WhenSubject}" }}{
+        $[options sep $EOL]
+        else -> ${elseOption.expression}
+      }
+    "
+    WhenOption -> "$condition -> $expression"
+    TernaryConditionExpression -> "$condition ? $trueExpression : $falseExpression"
+    InfixExpressionDefault -> "${when { operators.size == 1 -> "${$self via InfixBinary}" else -> groupedByPrecedence }}"
+    CastExpression -> "$expression ${when { isSafe -> 'as?' else -> 'as' }} $targetType"
+    PrefixExpression -> "$operator${when { operator == 'not' or expression is PrefixExpression -> ' ' else -> '' }}$expression"
+    TypeTestExpression -> "$expression is $targetType"
+    TypeReferenceExpression -> "$targetType"
+    TypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    GroupExpression -> "($expression)"
+  }
+  format ObjectOneLine {
+    CreateObjectExpression -> "${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) { }"
+  }
+  format ObjectMultiLine {
+    CreateObjectExpression -> "
+      ${possiblyQualifiedTypeName.value}($[constructorArguments sep ', ' via Expressions]) {
+        $[propertyAssignments sep $EOL via Expressions]
+      }
+    "
+  }
+  format TypeArgs {
+    MethodCall -> "<$[typeArguments sep ', ' via Expressions]>"
+    TypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
+  }
+  format LambdaVars {
+    LambdaExpression -> "$[variables sep ', '] -> "
+  }
+  format BlockOneLine {
+    StatementBlockExpression -> "{ ${expression via Expressions} }"
+  }
+  format BlockMultiLine {
+    StatementBlockExpression -> "
+      {
+        $[assignment sep $EOL via Expressions]
+        ${expression via Expressions}
+      }
+    "
+  }
+  format VarType {
+    VariableDefinition -> ": ${typeRef via Expressions}"
+  }
+  format WhenSubject {
+    WhenExpression -> "(${subject via Expressions}) "
+  }
+  format InfixBinary {
+    InfixExpressionDefault -> "${expressions.first via Expressions} ${operators.first} ${expressions.last via Expressions}"
+  }
+  format CrossReferences : Expressions {
+    CrossReferenceDomain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    CrossReferenceNamespace -> "
+      namespace ${qualifiedName.value}
+        $[import sep '' via Import]$[definition sep $EOL]
+    "
+    DeclarationsForNamespace -> "${when { globalPrefix == $nothing -> '' else -> 'global-prefix \'' + globalPrefix + '\'' + $EOL }}$[typeGroups sep '' via TypeGroupEntry]$[scopeDefinition sep '' via ScopeEntry]${when { references.isEmpty -> '' else -> "${$self via ReferencesBlock}" }}"
+    TypeGroup -> "type-group ${name.value} = $[typeNames.map({ n -> n.value }) sep ' | ']$EOL"
+    ScopeDefinition -> "
+      scope ${scopeForTypeName.value} {
+        $[identifiables sep $EOL]
+        $[scopeImports sep $EOL]
+      }
+    "
+    Identifiable -> "identify ${typeName.value} by $[identifiedByAlternatives sep ' | ']${when { inScope == $nothing -> '' else -> ' in-scope ' + inScope }}${when { visibility == $nothing -> '' else -> ' visibility ' + visibility }}${when { aliasFor == $nothing -> '' else -> ' alias-for ' + aliasFor }}"
+    ScopeImport -> "${when { intoScope -> 'import-into-scope ' else -> 'import ' }}$elements $kind $target"
+    ReferenceDefinition -> "
+      in ${inTypeName.value} {
+        $[referenceExpressionList sep $EOL]
+      }
+    "
+    ReferenceExpressionProperty -> "property $referringPropertyNavigation refers-to $[refersToTypeName.map({ n -> n.value }) sep ' | ']${when { fromNavigation == $nothing -> '' else -> ' from ' + fromNavigation }}${when { condition == $nothing -> '' else -> ' when ' + condition }}"
+    ReferenceExpressionCollection -> "
+      forall $expression {
+        $[referenceExpressionList sep $EOL]
+      }
+    "
+  }
+  format TypeGroupEntry {
+    Pair<SimpleName, TypeGroup> -> "${second via CrossReferences}"
+  }
+  format ScopeEntry {
+    Pair<PossiblyQualifiedName, ScopeDefinition> -> "${second via ScopeOrRoot}"
+  }
+  format ScopeOrRoot {
+    ScopeDefinition -> "${when { scopeForTypeName.value == '§root' -> "$[identifiables sep $EOL via CrossReferences]$[scopeImports sep $EOL via CrossReferences]" else -> "${$self via CrossReferences}" }}$EOL"
+  }
+  format ReferencesBlock {
+    DeclarationsForNamespace -> "
+      references {
+        $[references sep $EOL via CrossReferences]
+      }
+    "
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format Import {
+    Import -> "import $value$EOL"
   }

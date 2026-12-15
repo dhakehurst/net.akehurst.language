@@ -85,6 +85,12 @@ interface ObjectMapping {
     /** sets the association-owned [end] of [obj] to [value], see [getLinkEnd] */
     fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.NotMine
     suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = setLinkEnd(association, end, obj, value)
+
+    /**
+     * the objects reached from [roots] (by their composite properties) are complete, e.g. at the end of a transform that created them:
+     * a mapping may finish what it keeps about them (e.g. their identities). Every mapping is told, the answer is not used.
+     */
+    fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = Mapped.NotMine
 }
 
 /**

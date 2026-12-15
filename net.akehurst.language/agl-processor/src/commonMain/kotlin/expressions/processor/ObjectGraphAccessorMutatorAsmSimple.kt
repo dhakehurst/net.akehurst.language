@@ -98,6 +98,10 @@ class ExternalGetterAsmSimple(
 
     override fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Any? = _links.get(association, end, obj)
     override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) = _links.set(association, end, obj, value)
+
+    override fun objectGraphComplete(roots: List<Any>) {
+        asmSimpleMapping.objectGraphComplete(roots)
+    }
 }
 
 /**

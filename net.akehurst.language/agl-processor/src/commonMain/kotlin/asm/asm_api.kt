@@ -87,6 +87,15 @@ interface AsmPrimitive : AsmValue {
 }
 
 /**
+ * EP61 (David 2026-12-14): a literal of an enum type that has no Kotlin enum class (e.g. made by 'Kind.A' or 'toEnum'),
+ * it carries its enum type ([qualifiedTypeName]), so that it keeps that type wherever it is held (lists, properties typed Any, ...).
+ */
+interface AsmEnumLiteral : AsmValue {
+    /** the name of the literal */
+    val literal: String
+}
+
+/**
  * A reference in an ASM: the key is the parts of the name, the resolved object is the structure referred to.
  * It is a kotlinx [ResolvableReference], so it equals any other kotlinx Reference with the same key.
  */
@@ -128,7 +137,17 @@ interface AsmStructure : AsmValue {
     /** '/' separated String representation of ParsePath */
     val parsePath: String
     var syntaxAnalyserPath: AsmPath? //TODO: not sure we still need this, maybe it is useful?
+    /**
+     * The semantic identity (global id) of this structure: the scope path deduced by semantic analysis ([semanticScopePath]),
+     * or, if the type has a 'globally identify T by e' in the references definition, the value of 'e' (set after the references are resolved).
+     */
     var semanticQualifiedPath:List<String>?
+
+    /**
+     * Where this structure is an item in the scopes built by semantic analysis: the path of its scope and its (first) name.
+     * Name lookup (reference resolution) uses it to find the element in the scopes; it is not the identity (see [semanticQualifiedPath]).
+     */
+    var semanticScopePath: List<String>?
 
     val property: Map<PropertyValueName, AsmStructureProperty>
 

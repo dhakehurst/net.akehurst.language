@@ -1570,6 +1570,8 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
+        // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
+        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef).targets)
         val allIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         // first collect from every holder, then put back (a holder can be shared by the interpreter and accessor-mutators)
         allIssues.addAll(issues.all)
@@ -1854,7 +1856,15 @@ class M2mTransformInterpreterCombined(
             l is AsmStructure && r is AsmStructure && null != l.semanticQualifiedPath && null != r.semanticQualifiedPath ->
                 l.qualifiedTypeName == r.qualifiedTypeName && l.semanticQualifiedPath == r.semanticQualifiedPath
             l is AsmValue && r is AsmValue -> l.equalToDeep(r)
-            else -> og.equalTo(lhs, rhs)
+            else -> {
+                // ID2: objects with a declared global identity (e.g. Kotlin objects) are equal when their identities are
+                val li = og.globalIdentityOf(lhs)
+                val ri = if (null == li) null else og.globalIdentityOf(rhs)
+                when {
+                    null != li && null != ri -> li == ri && lhs.type.qualifiedTypeName == rhs.type.qualifiedTypeName
+                    else -> og.equalTo(lhs, rhs)
+                }
+            }
         }
     }
 

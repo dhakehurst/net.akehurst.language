@@ -290,7 +290,7 @@ open class ExpressionsInterpreterOverTypedObject(
                     }
 
                     else -> {
-                        issues.error(null, "Index value must evaluate to an Integer for Lists")
+                        issues.error(null, "Index value of type '${idx.type.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'")
                         objectGraph.nothing()
                     }
                 }

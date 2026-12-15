@@ -40,6 +40,7 @@ import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.ReferenceExpression
 import net.akehurst.language.reference.api.Identifiable
+import net.akehurst.language.reference.api.GlobalIdentifiable
 import net.akehurst.language.reference.asm.*
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
@@ -184,6 +185,7 @@ class ReferencesSemanticAnalyser(
                             checkScopeDefinition(it as ScopeDefinitionDefault, importedNamespaces)
                             checkScopeImports(it, importedNamespaces)
                         }
+                        it.globalIdentifiable.forEach { gid -> checkGlobalIdentifiable(gid, importedNamespaces) }
                         it.references.forEach { ref ->
                             checkReferenceDefinition(asm, ref as ReferenceDefinitionDefault, importedNamespaces)
                         }
@@ -351,6 +353,29 @@ class ReferencesSemanticAnalyser(
     /**
      * checks that the properties navigated to in 'expr' (evaluated on an element of type 'selfType') exist, an error for each that does not.
      */
+    /** 'globally identify T by e': T must exist, and 'e' must be typed (strong typing) and give a List<String> (GI3) */
+    private fun checkGlobalIdentifiable(gid: GlobalIdentifiable, importedNamespaces: List<TypesNamespace>) {
+        val typeLoc = ReferencesSyntaxAnalyser.PropertyValue(gid, "typeName").takeIf { null != _locationMap?.get(it) } ?: gid
+        val exprLoc = ReferencesSyntaxAnalyser.PropertyValue(gid, "identifiedBy").takeIf { null != _locationMap?.get(it) } ?: gid
+        val identifiedType = findReferredToType(gid.typeName, importedNamespaces)
+        when (identifiedType) {
+            null -> raiseError(typeLoc, "Type to globally identify '${gid.typeName}' not found")
+            else -> {
+                val what = "In 'globally identify ${gid.typeName.value}'"
+                val missing = missingProperties(gid.identifiedBy, identifiedType)
+                when {
+                    missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, "$what, $it") }
+                    else -> {
+                        val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
+                            .typeFor(gid.identifiedBy, identifiedType.type())
+                        val isListOfString = t.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String) == true
+                        if (!isListOfString) raiseError(exprLoc, "$what, '${gid.identifiedBy.asString()}' has type '${t.signature(null, 0)}', it must be a List<String>")
+                    }
+                }
+            }
+        }
+    }
+
     /** 'identify T by e in-scope p': 'p' must be typed (strong typing) and give a name path, a String or a List of Strings */
     private fun checkInScope(identifiable: Identifiable, identifiedType: TypeDefinition, msgStart: String) {
         val expr = identifiable.inScope ?: return

@@ -48,6 +48,9 @@ Each rule is `TypeName -> expression`. The expression is usually a template stri
 | `${expr via F}`, `$[list sep ',' via F]` | format with the rules of format set `F` |
 
 A rule can also be any expression, for example `when { cond -> "..." else -> "..." }`.
+An object is formatted by the rule for the most specific of the rule types it conforms to.
+A rule type written without type arguments for a type that has type parameters, e.g. `Pair -> "..."`, matches that type with any type arguments;
+a rule with type arguments, e.g. `Pair<String, Decl> -> "..."`, is more specific and wins where both match.
 `format B : A { }` extends format set `A`.
 
 The expressions of a rule (`$prop`, `${expr}`, `$[list sep ...]`, `when` conditions) are typed on the rule's type, as in the other DSLs (strong typing).

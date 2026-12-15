@@ -99,6 +99,8 @@ class CrossReferenceLookup(
 
     private val _scopes = mutableListOf<ResolvedScope>()
     private val _everywhere = mutableListOf<ResolvedIdentifiable>()
+    private val _global = mutableListOf<Pair<TypeDefinition, GlobalIdentifiable>>()
+    private val _globalCache = mutableMapOf<QualifiedName, CrossReferenceMatch<GlobalIdentifiable>>()
     private val _references = mutableListOf<ResolvedReferenceDefinition>()
 
     private val _nameContext = mutableMapOf<ByIdentity, NameContext>()
@@ -131,6 +133,9 @@ class CrossReferenceLookup(
                 } else {
                     resolveTypeOrNull(typesNamespace, imported, scopeTypeName)?.let { _scopes.add(ResolvedScope(it, ids, scopeDef)) }
                 }
+            }
+            for (gid in decl.globalIdentifiable) {
+                resolveTypeOrNull(typesNamespace, imported, gid.typeName)?.let { _global.add(Pair(it, gid)) }
             }
             for (ref in decl.references) {
                 resolveTypeOrNull(typesNamespace, imported, ref.inTypeName)?.let { _references.add(ResolvedReferenceDefinition(it, ref)) }
@@ -175,6 +180,32 @@ class CrossReferenceLookup(
                 }
             }
         }
+
+    /** the 'globally identify' for the type: the nearest declared type that it conforms to wins, equally near different declarations are ambiguous */
+    fun globalIdentifyingExpressionFor(typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> = _globalCache.getOrPut(typeQualifiedName) {
+        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        when (type) {
+            null -> CrossReferenceMatch.none()
+            else -> {
+                val candidates = _global.mapNotNull { (t, gid) -> distance(type, t)?.let { Candidate(listOf(it), gid) } }
+                CrossReferenceMatch(nearest(candidates).distinctBy { it.identifiedBy.asString() })
+            }
+        }
+    }
+
+    private val _allIdentifiablesCache = mutableMapOf<QualifiedName, List<Identifiable>>()
+
+    /** every 'identify' (of any 'scope' block, and top-level) whose declared type the type conforms to */
+    fun allIdentifiablesFor(typeQualifiedName: QualifiedName): List<Identifiable> = _allIdentifiablesCache.getOrPut(typeQualifiedName) {
+        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        when (type) {
+            null -> emptyList()
+            else -> (_scopes.flatMap { it.identifiables } + _everywhere)
+                .filter { null != distance(type, it.type) }
+                .map { it.identifiable }
+                .distinct()
+        }
+    }
 
     /**
      * the 'import' and 'inherit' declarations of the scope definitions for the type and its supertypes, nearest first

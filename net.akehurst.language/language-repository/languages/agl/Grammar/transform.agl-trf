@@ -1,28 +1,166 @@
 namespace net.akehurst.language.repository
   asm-transform Base {
     #override-default-transform
-    option: Option() {
-      name := child[1]
-      value := with(child[2]) with(child[0]) child[1]
-    }
+    import-types net.akehurst.language.base.api
+    import: Import(value := child[1].value) { }
+    possiblyQualifiedName: (when {
+      children.size > 1 -> QualifiedName(value := children.join) { }
+      else -> SimpleName(value := child[0]) { }
+    }) as PossiblyQualifiedName
+    option: Pair(child[1], with(child[2]) when { child[0] == $nothing -> true else -> with(child[0]) child[1] }) as Pair<String, Any>
+    optionValue: child[0] as Any
   }
   asm-transform Grammar : Base {
     #override-default-transform
-    grammarRule: RuleDefinition() {
-      isSkip := child[0].isSkip
-      isLeaf := child[0].isLeaf
-      name := child[1]
-      rhs := child[3]
+    import-types net.akehurst.language.base.api
+    import-types net.akehurst.language.regex.api
+    import-types net.akehurst.language.grammar.api
+    unit: GrammarDomain() {
+      name := SimpleName(value := 'ParsedGrammarUnit') { }
+      options := OptionHolder() { ownOptions := (with(child[0]) children as List<Pair<String, Any>>).asMap }
+      namespace := with(child[1]) children as List<GrammarNamespace>
     }
-    ruleTypeLabels: RuleKind() {
-      isSkip := child[0] != $nothing
-      isLeaf := child[1] != $nothing
+    namespace: GrammarNamespace() {
+      qualifiedName := QualifiedName(value := child[1].value) { }
+      options := OptionHolder() { ownOptions := (with(child[2]) children as List<Pair<String, Any>>).asMap }
+      import := with(child[3]) children as List<Import>
+      definition := with(child[4]) children as List<Grammar>
     }
-    concatenation: Sequence
-    nonTerminal: Reference
+    modify ($result.definition) { g: Grammar -> namespace := $result }
+    modify ($result.definition.flatMap({ g -> g.extends })) { r: GrammarReference -> localNamespace := $result }
+    modify ($result.definition.flatMap({ g -> g.grammarRule.map({ r -> r.rhs }) + g.grammarRule.filter({ r -> r is OverrideRule }).map({ r -> (r as OverrideRule).overriddenRhs }) }).transitiveClosure({ i -> (when {
+        i is Choice -> (i as Choice).alternative
+        i is Concatenation -> (i as Concatenation).items
+        i is SeparatedList -> List((i as SeparatedList).item, (i as SeparatedList).separator)
+        i is ListOfItems -> List((i as ListOfItems).item)
+        i is OptionalItem -> List((i as OptionalItem).item)
+        i is Group -> List((i as Group).groupedContent)
+        else -> List()
+      }) as List<RuleItem> }).filter({ i -> i is Embedded }).map({ e -> (e as Embedded).embeddedGrammarReference })) { r: GrammarReference -> localNamespace := $result }
+    grammar: Grammar() {
+      name := SimpleName(value := child[1]) { }
+      options := OptionHolder() { ownOptions := (with(child[4]) children as List<Pair<String, Any>>).asMap }
+      extends := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<GrammarReference>
+      grammarRule := (with(child[5]) children as List<GrammarItem>).filter({ r -> r is GrammarRule }) as List<GrammarRule>
+      preferenceRule := (with(child[5]) children as List<GrammarItem>).filter({ r -> r is PreferenceRule }) as List<PreferenceRule>
+    }
+    modify ($result.grammarRule) { r: GrammarRule -> grammar := $result }
+    modify ($result.preferenceRule) { r: PreferenceRule -> grammar := $result }
+    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> GrammarReference() { nameOrQName := n } }) as List<GrammarReference>
+    rule: child[0] as GrammarItem
+    grammarRule: NormalRule() {
+      isSkip := (child[0] as Pair<Boolean, Boolean>).first
+      isLeaf := (child[0] as Pair<Boolean, Boolean>).second
+      name := GrammarRuleName(value := child[1]) { }
+      rhs := child[3] as RuleItem
+    }
+    modify (List($result.rhs).transitiveClosure({ i -> (when {
+        i is Choice -> (i as Choice).alternative
+        i is Concatenation -> (i as Concatenation).items
+        i is SeparatedList -> List((i as SeparatedList).item, (i as SeparatedList).separator)
+        i is ListOfItems -> List((i as ListOfItems).item)
+        i is OptionalItem -> List((i as OptionalItem).item)
+        i is Group -> List((i as Group).groupedContent)
+        else -> List()
+      }) as List<RuleItem> })) { i: RuleItem -> owningRule := $result }
+    overrideRule: OverrideRule() {
+      isSkip := (child[1] as Pair<Boolean, Boolean>).first
+      isLeaf := (child[1] as Pair<Boolean, Boolean>).second
+      name := GrammarRuleName(value := child[2]) { }
+      overrideKind := (when { child[3] == '==' -> 'SUBSTITUTION'  child[3] == '=' -> 'REPLACE'  else -> 'APPEND_ALTERNATIVE' }).toEnum<OverrideKind>()
+      overriddenRhs := child[4] as RuleItem
+    }
+    modify (List($result.overriddenRhs).transitiveClosure({ i -> (when {
+        i is Choice -> (i as Choice).alternative
+        i is Concatenation -> (i as Concatenation).items
+        i is SeparatedList -> List((i as SeparatedList).item, (i as SeparatedList).separator)
+        i is ListOfItems -> List((i as ListOfItems).item)
+        i is OptionalItem -> List((i as OptionalItem).item)
+        i is Group -> List((i as Group).groupedContent)
+        else -> List()
+      }) as List<RuleItem> })) { i: RuleItem -> owningRule := $result }
+    overrideOperator: child[0] as String
+    ruleTypeLabels: Pair((with(child[0]) child[0]) != $nothing, (with(child[1]) child[0]) != $nothing) as Pair<Boolean, Boolean>
+    rhs: (when { (child[0] as? Concatenation).items.size == 1 -> (child[0] as Concatenation).items.first  else -> child[0] }) as RuleItem
+    empty: EmptyRule() { }
+    choice: child[0] as Choice
+    ambiguousChoice: ChoiceAmbiguous() { alternative := ((children as ListSeparated<Any, Concatenation, String>).items as List<Concatenation>).map({ c -> (when { c.items.size == 1 -> c.items.first else -> c }) as RuleItem }) as List<RuleItem> }
+    simpleChoice: ChoiceLongest() { alternative := ((children as ListSeparated<Any, Concatenation, String>).items as List<Concatenation>).map({ c -> (when { c.items.size == 1 -> c.items.first else -> c }) as RuleItem }) as List<RuleItem> }
+    concatenation: Concatenation() { items := children as List<RuleItem> }
+    concatenationItem: child[0] as RuleItem
+    simpleItemOrGroup: child[0] as RuleItem
+    simpleItem: child[0] as SimpleItem
+    listOfItems: child[0] as ConcatenationItem
+    multiplicity: (when {
+      $alternative == 0 -> Pair(0, -1)
+      $alternative == 1 -> Pair(1, -1)
+      $alternative == 2 -> Pair(0, 1)
+      else -> child[0]
+    }) as Pair<Integer, Integer>
+    range: child[0] as Pair<Integer, Integer>
+    rangeUnBraced: ({
+      mn := child[0].toInteger()
+      mx := (with(child[1]) child[0]) as Integer?
+      Pair(mn, when { mx == $nothing -> mn else -> mx })
+    }) as Pair<Integer, Integer>
+    rangeBraced: ({
+      mn := child[1].toInteger()
+      mx := (with(child[2]) child[0]) as Integer?
+      Pair(mn, when { mx == $nothing -> mn else -> mx })
+    }) as Pair<Integer, Integer>
+    rangeMax: child[0] as Integer
+    rangeMaxUnbounded: (-1) as Integer
+    rangeMaxBounded: child[1].toInteger() as Integer
+    simpleList: ({
+      m := child[1] as Pair<Integer, Integer>
+      when {
+        m.first == 0 and m.second == 1 -> OptionalItem() { item := child[0] as RuleItem }
+        else -> SimpleList() { min := m.first  max := m.second  item := child[0] as RuleItem }
+      }
+    }) as ConcatenationItem
+    separatedList: ({
+      m := child[5] as Pair<Integer, Integer>
+      SeparatedList() { min := m.first  max := m.second  item := child[1] as RuleItem  separator := child[3] as RuleItem }
+    }) as SeparatedList
+    group: ({
+      c := child[1] as RuleItem
+      when {
+        c is Choice -> c
+        else -> Group() { groupedContent := (when { (c as? Concatenation).items.size == 1 -> (c as Concatenation).items.first  else -> c }) as RuleItem }
+      }
+    }) as RuleItem
+    groupedContent: child[0] as RuleItem
+    nonTerminal: NonTerminal() { ruleReference := GrammarRuleName(value := (child[0] as PossiblyQualifiedName).value) { } }
+    embedded: Embedded() {
+      embeddedGoalName := (child[2] as NonTerminal).ruleReference
+      embeddedGrammarReference := GrammarReference() { nameOrQName := child[0] as PossiblyQualifiedName }
+    }
     terminal: Terminal() {
-      value := child[0]
       isPattern := $alternative == 1
+      escapedValue := (when {
+        $alternative == 0 -> EscapedLiteral() { value := child[0].removeSurrounding('\'') }
+        else -> EscapedPattern() { value := child[0].removeSurrounding('"') }
+      }) as EscapedValue
     }
-    rangeMaxUnbounded: Unbounded
+    preferenceRule: PreferenceRule() {
+      forItem := child[1] as SimpleItem
+      optionList := with(child[3]) children as List<PreferenceOption>
+    }
+    preferenceOption: ({
+      ci := (with(child[1]) child[0]) as Pair<String, Integer>?
+      PreferenceOption() {
+        spine := child[0] as Spine
+        choiceIndicator := (when { ci == $nothing -> 'NONE' else -> ci.first }).toEnum<ChoiceIndicator>()
+        choiceNumber := (when { ci == $nothing -> -1 else -> ci.second }) as Integer
+        onTerminals := child[3] as List<SimpleItem>
+        associativity := (when { child[4] == 'left' -> 'LEFT' else -> 'RIGHT' }).toEnum<Associativity>()
+      }
+    }) as PreferenceOption
+    choiceNumber: (when {
+      $alternative == 0 -> Pair('NUMBER', child[0].toInteger())
+      else -> Pair(child[0], -1)
+    }) as Pair<String, Integer>
+    terminalList: ((children as ListSeparated<Any, SimpleItem, String>).items) as List<SimpleItem>
+    spine: Spine() { parts := ((children as ListSeparated<Any, NonTerminal, String>).items) as List<NonTerminal> }
+    associativity: child[0] as String
   }

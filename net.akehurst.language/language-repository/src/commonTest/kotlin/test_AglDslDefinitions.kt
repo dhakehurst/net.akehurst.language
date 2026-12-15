@@ -56,6 +56,8 @@ class test_AglDslDefinitions : FunSpec({
         "M2mTransformTest" to M2mTransformTest,
     )
 
+    val foldersWithRealTypes = setOf("Style", "Base", "Expressions", "Completion", "M2mTransformTest", "AsmTransform", "CrossReferences", "Format", "M2mTransform", "Grammar", "Types")
+
     context("grammar") {
         withData(languageObjects.map { it.first }) { name ->
             val lo = languageObjects.first { it.first == name }.second
@@ -65,7 +67,8 @@ class test_AglDslDefinitions : FunSpec({
         }
     }
     context("types") {
-        withData(languageObjects.map { it.first }) { name ->
+        // a folder whose types.agl-typ holds the real API types has no api copy any more (David 13 Dec 2026: drop the copies)
+        withData(languageObjects.map { it.first }.filter { it !in foldersWithRealTypes }) { name ->
             val lo = languageObjects.first { it.first == name }.second
             val fileText = rootFs["agl"][name]["api"]["types.agl-typ"].readString()
             assertTrue(fileText.contains(lo.typesString.trim()), "languages/agl/$name/api/types.agl-typ does not hold the typesString of ${lo.identity.value}")

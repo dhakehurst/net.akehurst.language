@@ -147,14 +147,14 @@ class ReferenceResolverSimple(
     /** the scope of element 'value', whose parent element (in the ASM) has scope 'parentScope' (as the tree walk gives it) */
     private fun scopeOfChildElement(parentScope: Scope, value: AsmStructure): Scope {
         val inTypeName = parentScope.forTypeName
-        // an element identified when the scope was built has a semantic path; its identifying value is not evaluated again,
+        // an element identified when the scope was built has a scope path; its identifying value is not evaluated again,
         // because by now a referring property it uses may have become a reference (e.g. resolved on demand)
         val refInParent = when {
-            null != value.semanticQualifiedPath -> null
+            null != value.semanticScopePath -> null
             else -> identifyingValueInFor.invoke(inTypeName, value)
         }
         val elScope = when {
-            null != value.semanticQualifiedPath -> scopeOfElement(value) ?: parentScope
+            null != value.semanticScopePath -> scopeOfElement(value) ?: parentScope
             else -> when (refInParent) {
                 // an unnamed element: its anonymous scope, if it has one (see ScopeCreator)
                 null -> anonymousScopeOf[value] ?: parentScope
@@ -1012,7 +1012,7 @@ class ReferenceResolverSimple(
     private fun childScopeInSame(s: Scope, name: String): Pair<Scope, Scope>? =
         sameScopes(s).firstNotNullOfOrNull { o -> o.getChildScopeOrNull(name)?.let { Pair(o, it) } }
 
-    /** the anonymous scopes of unnamed elements (they have an ownerItem, and the element has no semantic path) */
+    /** the anonymous scopes of unnamed elements (they have an ownerItem, and the element has no scope path) */
     private val anonymousScopeOf: Map<AsmStructure, Scope> by lazy {
         val map = mutableMapOf<AsmStructure, Scope>()
         fun walk(sc: Scope) {
@@ -1025,9 +1025,9 @@ class ReferenceResolverSimple(
         map
     }
 
-    /** the scope created by element 'el', found via its semantic path */
+    /** the scope created by element 'el', found via its scope path (not its identity, which a 'globally identify' may give) */
     private fun scopeOfElement(el: AsmStructure): Scope? {
-        val path = el.semanticQualifiedPath ?: return null
+        val path = el.semanticScopePath ?: return null
         if (path.isEmpty()) return null
         return sentenceContext.scopeForSentence.values.firstNotNullOfOrNull { root ->
             val ch = chainFrom(root, path)
@@ -1041,7 +1041,7 @@ class ReferenceResolverSimple(
 
     /** where element 'el' is an item in a scope */
     private fun foundForElement(el: AsmStructure): List<Found> {
-        val path = el.semanticQualifiedPath ?: return emptyList()
+        val path = el.semanticScopePath ?: return emptyList()
         if (path.isEmpty()) return emptyList()
         val name = path.last()
         return sentenceContext.scopeForSentence.values.flatMap { root ->
@@ -1059,8 +1059,9 @@ class ReferenceResolverSimple(
         return normaliseVisibility(evaluate(id.visibility, el))
     }
 
-    private fun normaliseVisibility(v: Any?): String = when (v) {
-        PROTECTED, PRIVATE -> v as String
+    /** the visibility given by a String or an enum literal (EP61: an enum value carries its type), anything else is public */
+    private fun normaliseVisibility(v: Any?): String = when (val s = (v as? AsmEnumLiteral)?.literal ?: v) {
+        PROTECTED, PRIVATE -> s as String
         else -> PUBLIC
     }
 

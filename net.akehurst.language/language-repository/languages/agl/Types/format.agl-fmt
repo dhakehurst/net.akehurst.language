@@ -1,32 +1,74 @@
+// A format over the Kotlin API types of the Types language (see types.agl-typ), best effort
 namespace net.akehurst.language.repository
-  import net.akehurst.language.repository.Types
+  import std
+  import net.akehurst.language.base.api
+  import net.akehurst.language.types.api
+  import net.akehurst.language.types.asm
   format Types {
-    net.akehurst.language.repository.Types.Unit -> "$[option sep $EOL]$[namespace sep $EOL]"
-    Option -> "#$name${when { value != $nothing -> ': ' + value else -> '' }}"
-    net.akehurst.language.repository.Types.Namespace -> "namespace $[possiblyQualifiedName sep '.']$EOL$[option sep $EOL]$[import sep $EOL]$[definition sep $EOL]$[association sep $EOL]"
-    net.akehurst.language.repository.Types.Import -> "  import $[possiblyQualifiedName sep '.']"
-    SingletonDefinition -> "  singleton $name"
-    PrimitiveDefinition -> "  primitive $name"
-    EnumDefinition -> "  enum $name$enumLiterals"
-    EnumLiterals -> " { $[identifier sep ', '] }"
-    ValueDefinition -> "  value $name$supertypes($constructorParameter)"
-    CollectionDefinition -> "  collection $name$typeParameterList$supertypes$interfaceBody"
-    DataDefinition -> "  data $name$typeParameterList$supertypes {$EOL$[constructor sep $EOL]$[property sep $EOL]$[method sep $EOL]$EOL  }"
-    InterfaceDefinition -> "  interface $name$typeParameterList$supertypes$interfaceBody"
-    InterfaceBody -> " {$EOL$[property sep $EOL]$[method sep $EOL]$EOL  }"
-    UnionDefinition -> "  union $name { $[alternatives sep ' | '] }"
-    TypeParameterList -> "<$[identifier sep ', ']>"
-    Supertypes -> " : $[typeReference sep ', ']"
-    Constructor -> "    constructor($[constructorParameter sep ', '])"
-    ConstructorParameter -> "$characteristics$name: $typeReference"
-    Property -> "    $characteristics$name: $typeReference"
-    Method -> "    fun $name($[methodParameter sep ', ']): $typeReference"
-    MethodParameter -> "$name: $typeReference"
-    TypeReference -> "$[possiblyQualifiedName sep '.']$typeArgumentList${when { isNullable -> '?' else -> '' }}"
-    TypeArgumentList -> "<$[typeArgument sep ', ']>"
-    TypeArgument -> "$typeArgumentName$typeReference"
-    TypeArgumentName -> "$name: "
-    Characteristics -> "${when { cmpRef != $nothing -> cmpRef + ' ' else -> '' }}${when { valVar != $nothing -> valVar + ' ' else -> '' }}${when { strDrv != $nothing -> strDrv + ' ' else -> '' }}${when { isIdentity -> 'idn ' else -> '' }}"
-    Association -> "  association {$EOL$end1$EOL$end2$EOL  }"
-    AssociationEnd -> "    end ${when { isOwned -> 'owned ' else -> '' }}$characteristics$name: $typeReference"
+    TypesDomain -> "$[options.ownOptions sep '' via Option]$[namespace sep $EOL]"
+    TypesNamespace -> "
+      namespace ${qualifiedName.value}
+        $[options.ownOptions sep '' via Option]$[import sep '' via Import]$[definition sep $EOL]$[association sep '' via Association]
+    "
+    SingletonType -> "singleton ${name.value}"
+    PrimitiveType -> "primitive ${name.value}"
+    EnumType -> "enum ${name.value}${when { literals.isEmpty -> '' else -> "${$self via Literals}" }}"
+    ValueType -> "value ${name.value}${$self via Supertypes}($[constructors.first.parameters sep ', ' via CtorParam])"
+    CollectionType -> "
+      collection ${name.value}${$self via TypeParams}${$self via Supertypes} {
+        $[property sep $EOL]$[method sep '' via Method]
+      }
+    "
+    InterfaceType -> "
+      interface ${name.value}${$self via TypeParams}${$self via Supertypes} {
+        $[property sep $EOL]$[method sep '' via Method]
+      }
+    "
+    DataType -> "
+      data ${name.value}${$self via TypeParams}${$self via Supertypes} {
+        $[constructors sep '' via Constructor]$[property.filter({ p -> p.characteristics.filter({ c -> c == PropertyCharacteristic.CONSTRUCTOR }).isEmpty }) sep $EOL]$[method sep '' via Method]
+      }
+    "
+    UnionType -> "union ${name.value} { $[alternatives sep ' | '] }"
+    PropertyDeclaration -> "${$self via Characteristics}${name.value}: $typeInstance"
+    MethodDefinition -> "fun ${name.value}($[parameters sep ', ']): $returnType"
+    ParameterDeclaration -> "${name.value}: $typeInstance"
+    TypeInstanceSimple -> "${qualifiedOrImportedTypeName.value}${when { typeArguments.isEmpty -> '' else -> "<$[typeArguments sep ', ']>" }}${when { isNullable -> '?' else -> '' }}"
+    TypeArgumentNamed -> "${name.value}: $type"
+    TypeArgument -> "$type"
+  }
+  format Literals {
+    EnumType -> " { $[literals sep ', '] }"
+  }
+  format TypeParams {
+    TypeDefinition -> "${when { typeParameters.isEmpty -> '' else -> "<$[typeParameters.map({ t -> t.name.value }) sep ', ']>" }}"
+  }
+  format Supertypes {
+    TypeDefinition -> "${when { supertypes.isEmpty -> '' else -> " : $[supertypes sep ', ' via Types]" }}"
+  }
+  format Constructor {
+    ConstructorDefinition -> "constructor($[parameters sep ', ' via CtorParam])$EOL"
+  }
+  format CtorParam {
+    ParameterDeclaration -> "${when { property == $nothing -> '' else -> "${property via Characteristics}" }}${name.value}: ${typeInstance via Types}"
+  }
+  format Method {
+    MethodDefinition -> "$EOL${$self via Types}"
+  }
+  format Characteristics {
+    PropertyDeclaration -> "${when { characteristics.filter({ c -> c == PropertyCharacteristic.COMPOSITE }).isEmpty -> '' else -> 'cmp ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.REFERENCE }).isEmpty -> '' else -> 'ref ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.READ_ONLY }).isEmpty -> '' else -> 'val ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.READ_WRITE }).isEmpty -> '' else -> 'var ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.STORED }).isEmpty -> '' else -> 'str ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.DERIVED }).isEmpty -> '' else -> 'drv ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.IDENTITY }).isEmpty -> '' else -> 'idn ' }}"
+  }
+  format Association {
+    TypesAssociation -> "
+      association {
+        $[end sep $EOL]
+      }
+    "
+    AssociationEnd -> "end ${when { ownedByAssociation -> 'owned ' else -> '' }}${endName.value}: ${collectionTypeName.value}"
+  }
+  format Option {
+    Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"
+  }
+  format Import {
+    Import -> "import $value$EOL"
   }
