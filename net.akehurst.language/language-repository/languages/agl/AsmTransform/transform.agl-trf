@@ -194,7 +194,7 @@ namespace net.akehurst.language.repository
     expressionRule: AsmTransformationRule() { expression := child[0] as Expression }
     modifyRule: ({
       b := child[0] as ModifyClause
-      ModifyObjectRule() {
+      in ModifyObjectRule() {
         variableName := b.variableName
         possiblyQualifiedTypeName := b.possiblyQualifiedTypeName
         modifyStatements := b.modifyStatements
@@ -202,7 +202,7 @@ namespace net.akehurst.language.repository
     }) as ModifyObjectRule
     modifyClause: ({
       b := child[4] as ModifyClause
-      ModifyClause() {
+      in ModifyClause() {
         target := child[2] as Expression
         variableName := b.variableName
         possiblyQualifiedTypeName := b.possiblyQualifiedTypeName

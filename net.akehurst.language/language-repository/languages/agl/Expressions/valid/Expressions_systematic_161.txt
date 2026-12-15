@@ -1,1 +1,1 @@
-{ x: B := aList[1] x }
+{ x: B := aList[1] in x }

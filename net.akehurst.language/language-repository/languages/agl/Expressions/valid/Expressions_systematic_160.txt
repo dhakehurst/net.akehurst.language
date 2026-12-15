@@ -1,1 +1,1 @@
-{ x: String := 2 x }
+{ x: String := 2 in x }

@@ -183,7 +183,7 @@ namespace net.akehurst.language.repository
         identifiables := root.filter({ d -> d is Identifiable }) as List<Identifiable>
         scopeImports := root.filter({ d -> d is ScopeImport }) as List<ScopeImport>
       }
-      DeclarationsForNamespace() {
+      in DeclarationsForNamespace() {
         name := SimpleName(value := 'Declarations') { }
         options := OptionHolder() { ownOptions := Map() }
         scopeDefinition := (List(Pair(rootScope.scopeForTypeName, rootScope)) + (child[1] as List<ScopeDefinition>).map({ s -> Pair(s.scopeForTypeName, s) })).asMap as Map<PossiblyQualifiedName, ScopeDefinition>
@@ -233,7 +233,7 @@ namespace net.akehurst.language.repository
     }
     scopeForall: ({
       n := child[1] as NavigationExpression
-      Pair(when { n.parts.isEmpty -> n.start else -> n }, (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }))
+      in Pair(when { n.parts.isEmpty -> n.start else -> n }, (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }))
     }) as Pair<Expression, List<PossiblyQualifiedName>>
     importKind: (when { child[0] == 'element' -> 'IMPORT_ELEMENT' else -> 'IMPORT_MEMBERS' }).toEnum<ScopeImportKind>() as ScopeImportKind
     importIntoScope: ScopeImport() {
@@ -288,7 +288,7 @@ namespace net.akehurst.language.repository
     referenceExpression: child[0] as Any
     propertyReferenceExpression: ({
       f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
-      ReferenceExpressionProperty() {
+      in ReferenceExpressionProperty() {
         referringPropertyNavigation := child[1] as NavigationExpression
         refersToTypeName := child[3] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
@@ -301,7 +301,7 @@ namespace net.akehurst.language.repository
     propertyReferenceWhen: ({
       nav := child[1] as NavigationExpression
       opts := with(child[4]) children as List<ReferenceExpressionProperty>
-      opts.foldRight(List(), { o, acc -> List(ReferenceExpressionProperty() {
+      in opts.foldRight(List(), { o, acc -> List(ReferenceExpressionProperty() {
         referringPropertyNavigation := nav
         refersToTypeName := o.refersToTypeName
         fromNavigation := o.fromNavigation
@@ -314,7 +314,7 @@ namespace net.akehurst.language.repository
     propertyWhenItem: child[0] as ReferenceExpressionProperty
     propertyWhenOption: ({
       f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
-      ReferenceExpressionProperty() {
+      in ReferenceExpressionProperty() {
         refersToTypeName := child[3] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
@@ -324,7 +324,7 @@ namespace net.akehurst.language.repository
     }) as ReferenceExpressionProperty
     propertyWhenElse: ({
       f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
-      ReferenceExpressionProperty() {
+      in ReferenceExpressionProperty() {
         refersToTypeName := child[3] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
@@ -340,7 +340,7 @@ namespace net.akehurst.language.repository
     fromElse: child[1] as NavigationExpression
     fromInherited: child[0] as String
     collectionReferenceExpression: ReferenceExpressionCollection() {
-      expression := ({ n := child[1] as NavigationExpression  when { n.parts.isEmpty -> n.start else -> n } }) as Expression
+      expression := ({ n := child[1] as NavigationExpression  in when { n.parts.isEmpty -> n.start else -> n } }) as Expression
       ofType := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<PossiblyQualifiedName>
       condition := (with(child[3]) child[0]) as Expression?
       referenceExpressionList := child[5] as List<ReferenceExpression>

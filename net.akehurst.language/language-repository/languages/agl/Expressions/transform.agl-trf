@@ -75,8 +75,9 @@ namespace net.akehurst.language.repository
     }
     object: CreateObjectExpression() {
       possiblyQualifiedTypeName := child[0] as PossiblyQualifiedName
-      constructorArguments := child[1] as List<VariableAssignmentStatement>
-      propertyAssignments := child[2] as List<VariableAssignmentStatement>
+      typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeReference>
+      constructorArguments := child[2] as List<VariableAssignmentStatement>
+      propertyAssignments := child[3] as List<VariableAssignmentStatement>
     }
     constructorArguments: ((with(child[1]) children as ListSeparated<Any, VariableAssignmentStatement, String>).items) as List<VariableAssignmentStatement>
     tuple: CreateTupleExpression() {
@@ -135,9 +136,10 @@ namespace net.akehurst.language.repository
       expression := child[3] as Expression
     }
     block: StatementBlockExpression() {
-      assignment := with(child[1]) children as List<VariableAssignmentStatement>
+      assignment := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<VariableAssignmentStatement>
       expression := child[2] as Expression
     }
+    blockVariables: (with(child[0]) children) as List<VariableAssignmentStatement>
     variableAssignment: VariableAssignmentStatement() {
       variable := child[0] as VariableDefinition
       rhs := child[2] as Expression
