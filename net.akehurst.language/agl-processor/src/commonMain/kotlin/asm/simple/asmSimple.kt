@@ -18,6 +18,7 @@
 package net.akehurst.language.asm.simple
 
 import net.akehurst.kotlinx.utils.Indent
+import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.kotlinx.utils.referenceEquals
 import net.akehurst.kotlinx.utils.referenceHashCode
 import net.akehurst.language.asm.api.*
@@ -398,6 +399,22 @@ class AsmReferenceSimple(
     override val written: Any get() = if (pathFromValue) reference else _written
 
     override var resolved: AsmStructure? = value
+        set(v) {
+            field = v
+            resolution = if (null != v) ResolutionState.RESOLVED else ResolutionState.NOT_ATTEMPTED
+        }
+
+    override var resolution: ResolutionState = if (null != value) ResolutionState.RESOLVED else ResolutionState.NOT_ATTEMPTED
+        private set
+
+    override fun resolutionFailed() {
+        resolved = null
+        resolution = ResolutionState.FAILED
+    }
+
+    override fun resetResolution() {
+        resolved = null
+    }
 
     /** the same as [resolved]; settable, because the ASM komposite definition (AglAsm) declares 'value' as a var */
     override var value: AsmStructure?
@@ -425,10 +442,29 @@ class AsmReferenceSimple(
         return "Reference$tArg() { reference := ${callAsString("List", reference, indent, imports)} }"
     }
 
-    /** by reference text only, the referred structure is not followed */
+    /**
+     * Two references are deeply equal (as two models are compared, e.g. expected and actual):
+     * never if either failed to resolve; if both are resolved, when their targets have the same semantic identity
+     * (the same target, or equal [AsmStructure.semanticQualifiedPath]; by reference text if neither target has one);
+     * if neither has been resolved yet, by reference text; one resolved and one not: not equal.
+     * The referred structures are not compared deeply.
+     */
     override fun equalToDeep(other: AsmValue): Boolean = when {
         other !is AsmReference -> false
-        else -> other.reference == this.reference
+        ResolutionState.FAILED == this.resolution || ResolutionState.FAILED == other.resolution -> false
+        ResolutionState.RESOLVED == this.resolution && ResolutionState.RESOLVED == other.resolution -> {
+            val t1 = this.resolved!!
+            val t2 = other.resolved!!
+            val p1 = t1.semanticQualifiedPath
+            val p2 = t2.semanticQualifiedPath
+            when {
+                t1 === t2 -> true
+                null == p1 && null == p2 -> other.reference == this.reference
+                else -> p1 == p2
+            }
+        }
+        ResolutionState.NOT_ATTEMPTED == this.resolution && ResolutionState.NOT_ATTEMPTED == other.resolution -> other.reference == this.reference
+        else -> false
     }
 
     /** by key, as kotlinx requires: equal to any kotlinx Reference with the same key */

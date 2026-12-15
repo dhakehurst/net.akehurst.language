@@ -303,10 +303,24 @@ class ReferenceResolverSimple(
         val done = ReferenceDone(self, refExpr)
         if (_referenceDone.contains(done)) return
         val issuesBefore = _issues.size
+        val unresolvedBefore = _createdUnresolved.size
         handlePropertyReferenceExpressionOnce(refExpr, exprContext, self, type)
+        val isFinal = _resolving.size <= 1
+        val raisedError = _issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)
+        // a reference left unresolved by an error that is final has FAILED; an on-demand failure is not final (see resolveReferencesOf)
+        if (isFinal) {
+            for (i in unresolvedBefore until _createdUnresolved.size) {
+                val (ref, dependsOnFailed) = _createdUnresolved[i]
+                if (raisedError || dependsOnFailed) ref.resolutionFailed()
+            }
+        }
+        while (_createdUnresolved.size > unresolvedBefore) _createdUnresolved.removeLast()
         // done when it gave no error, or when its error is final (not on demand, see resolveReferencesOf)
-        if (_resolving.size <= 1 || !_issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)) _referenceDone.add(done)
+        if (isFinal || !raisedError) _referenceDone.add(done)
     }
+
+    // references created unresolved while a property reference expression is handled, and whether that is because a reference they depend on is not resolved
+    private val _createdUnresolved = mutableListOf<Pair<AsmReference, Boolean>>()
 
     private fun handlePropertyReferenceExpressionOnce(refExpr: ReferenceExpressionPropertyDefault, exprContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
         // 'in' typeReference '{' referenceExpression* '}'
@@ -449,7 +463,7 @@ class ReferenceResolverSimple(
         if (null != chain && null == chain.previousTarget) {
             // the previous element's reference is not resolved (its error is already reported), so this one cannot be resolved either; no further error
             val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type)
-            createReference(self, referringProperty, null, qName)
+            createReference(self, referringProperty, null, qName, dependsOnFailed = true)
             return
         }
         val chainScope = chain?.previousTarget?.let { scopeOfElement(it) }
@@ -1452,9 +1466,12 @@ class ReferenceResolverSimple(
     /** the name each reference was looked up by (the referring value, after any method calls on the property, e.g. 'removeSurrounding') */
     private val _lookedUpNameOf = mutableMapOf<AsmReference, List<String>>()
 
-    private fun createReference(source: Any, referringProperty: AsmStructureProperty, refersTo: AsmStructure?, lookedUpName: List<String>) {
+    private fun createReference(source: Any, referringProperty: AsmStructureProperty, refersTo: AsmStructure?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
         referringProperty.convertToReferenceTo(refersTo)
-        (referringProperty.value as? AsmReference)?.let { _lookedUpNameOf[it] = lookedUpName }
+        (referringProperty.value as? AsmReference)?.let {
+            _lookedUpNameOf[it] = lookedUpName
+            if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))
+        }
         if (null != refersTo) {
             val srcLocation = _locationMap[source]
             val tgtLocation = _locationMap[refersTo]
