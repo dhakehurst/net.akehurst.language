@@ -110,8 +110,8 @@ class test_M2m_docsBugs {
         """
 
         fun disc(label: String, size: String? = null) = when (size) {
-            null -> ":Disc {\n  label = '$label'\n}"
-            else -> ":Disc {\n  label = '$label'\n  size = '$size'\n}"
+            null -> "drawing.Disc() { label := '$label' }"
+            else -> "drawing.Disc() {\n  label := '$label'\n  size := '$size'\n}"
         }
     }
 
@@ -211,8 +211,8 @@ class test_M2m_docsBugs {
             """, input = input("circle c r 5  circle d r 50", withUnit = true)
         )
         assertEquals(3, actual.size, actual.toString())
-        assertTrue(actual[2].startsWith(":Drawing"), actual.toString())
-        assertTrue(actual[2].contains("label = 'c'") && actual[2].contains("label = 'd'"), actual.toString())
+        assertTrue(actual[2].startsWith("drawing.Drawing()"), actual.toString())
+        assertTrue(actual[2].contains("label := 'c'") && actual[2].contains("label := 'd'"), actual.toString())
     }
 
     @Test

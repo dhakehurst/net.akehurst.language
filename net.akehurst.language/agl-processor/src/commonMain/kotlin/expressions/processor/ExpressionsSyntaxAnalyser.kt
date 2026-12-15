@@ -74,6 +74,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::argumentList)
         super.register(this::lambda)
         super.register(this::block)
+        super.register(this::blockVariables)
         super.register(this::variableAssignment)
         super.register(this::variableDefinition)
         super.register(this::propertyReference)
@@ -297,12 +298,13 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         return FunctionCallDefault(n.asSimpleName, args)
     }
 
-    // object = possiblyQualifiedName constructorArguments assignmentBlock ;
+    // object = possiblyQualifiedName typeArgumentList? constructorArguments propertyAssignmentBlock ;
     private fun object_(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CreateObjectExpression {
         val pqn = children[0] as PossiblyQualifiedName
-        val args = children[1] as List<VariableAssignmentStatement>
-        val propertyAssignments = children[2] as List<VariableAssignmentStatement>
-        val exp = CreateObjectExpressionDefault(pqn, args)
+        val typeArguments = (children[1] as List<TypeReference>?) ?: emptyList()
+        val args = children[2] as List<VariableAssignmentStatement>
+        val propertyAssignments = children[3] as List<VariableAssignmentStatement>
+        val exp = CreateObjectExpressionDefault(pqn, args, typeArguments)
         exp.propertyAssignments = propertyAssignments
         return exp
     }
@@ -404,12 +406,16 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         return LambdaExpressionDefault(idList, expression)
     }
 
-    // block = '{' variableAssignment* expression '}' ;
+    // block = '{' blockVariables? expression '}' ;
     private fun block(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): StatementBlockExpression {
-        val assignments = children[1] as List<VariableAssignmentStatement>
+        val assignments = (children[1] as List<VariableAssignmentStatement>?) ?: emptyList()
         val expression = children[2] as Expression
         return StatementBlockExpressionDefault(assignments, expression)
     }
+
+    // blockVariables = variableAssignment+ 'in' ;
+    private fun blockVariables(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<VariableAssignmentStatement> =
+        children[0] as List<VariableAssignmentStatement>
 
     // variableAssignment = variableDefinition ':=' expression ;
     private fun variableAssignment(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): VariableAssignmentStatement {

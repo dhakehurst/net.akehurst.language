@@ -83,8 +83,8 @@ class test_Doc_M2mTransform {
         }
 
         fun disc(label: String, size: String? = null) = when (size) {
-            null -> ":Disc {\n  label = '$label'\n}"
-            else -> ":Disc {\n  label = '$label'\n  size = '$size'\n}"
+            null -> "drawing.Disc() { label := '$label' }"
+            else -> "drawing.Disc() {\n  label := '$label'\n  size := '$size'\n}"
         }
     }
 
@@ -138,7 +138,7 @@ class test_Doc_M2mTransform {
         assertEquals(listOf(disc("c"), disc("d")), result.targets.map { it.untyped.asString().trim() })
 
         val back = transform(rules, input = result.targets, source = "d", target = "s")
-        assertEquals(listOf(":Circle {\n  name = 'c'\n}", ":Circle {\n  name = 'd'\n}"), back)
+        assertEquals(listOf("example.Shapes.Circle() { name := 'c' }", "example.Shapes.Circle() { name := 'd' }"), back)
     }
 
     @Test
@@ -316,16 +316,10 @@ class test_Doc_M2mTransform {
             input = listOf(ogS.toTypedObject(unit, StdLibDefault.AnyType))
         )
         val expected = """
-            :Drawing {
-              discs = [
-                :Disc {
-                  label = 'disc-c'
-                }
-                :Disc {
-                  label = 'disc-d'
-                }
-              ]
-            }
+            drawing.Drawing() { discs := List(
+              drawing.Disc() { label := 'disc-c' },
+              drawing.Disc() { label := 'disc-d' }
+            ) }
         """.trimIndent()
         assertEquals(listOf(expected), actual)
     }

@@ -760,7 +760,7 @@ class test_mscript {
 
         val expected = asmSimple(typesDomain = sut.typesDomain) {
             element("Script") {
-                propertyListOfElement("statementList") {
+                propertyListSeparatedOfElement("statementList") {
                     element("Line") {
                         propertyListOfElement("statement") {
                             element("ExpressionStatement") {
@@ -831,7 +831,7 @@ class test_mscript {
                 propertyElementExplicitType("lhs", "Matrix") {
                     propertyListOfElement("row") {
                         element("Row") {
-                            propertyListOfElement("expression") {
+                            propertyListSeparatedOfElement("expression") {
                                 element("RootVariable") {
                                     propertyString("name", "x")
                                 }

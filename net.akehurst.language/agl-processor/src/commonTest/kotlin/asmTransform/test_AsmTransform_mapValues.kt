@@ -98,19 +98,19 @@ class test_AsmTransform_mapValues {
         val res = processor.process("r { a : x ; b : y ; }")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val expected = """
-            :Rule {
-              name = 'r'
-              declaration = Map(
-                Pair('a', :Decl {
-                  name = 'a'
-                  value = 'x'
+            test.model.Rule() {
+              name := 'r'
+              declaration := Map(
+                Pair('a', test.model.Decl() {
+                  name := 'a'
+                  value := 'x'
                 }),
-                Pair('b', :Decl {
-                  name = 'b'
-                  value = 'y'
+                Pair('b', test.model.Decl() {
+                  name := 'b'
+                  value := 'y'
                 })
               )
-              used = ${'$'}nothing
+              used := ${'$'}nothing
             }
         """.trimIndent()
         assertEquals(expected, res.asm!!.asString().trim())
@@ -162,7 +162,7 @@ class test_AsmTransform_mapValues {
         assertEquals("y", used.getProperty(PropertyValueName("value")))
         val res2 = proc.process("c { a : x ; }")
         assertTrue(res2.allIssues.errors.isEmpty(), res2.allIssues.toString())
-        assertTrue(res2.asm!!.asString().contains("used = ${'$'}nothing"), res2.asm!!.asString())
+        assertTrue(res2.asm!!.asString().contains("used := ${'$'}nothing"), res2.asm!!.asString())
     }
 
     @Test

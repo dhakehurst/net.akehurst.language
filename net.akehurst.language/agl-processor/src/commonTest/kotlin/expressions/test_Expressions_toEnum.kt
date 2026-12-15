@@ -133,9 +133,7 @@ class test_Expressions_toEnum {
         val r = res.processor!!.process("k beta")
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         val expected = """
-            :Thing {
-              k = 'beta'
-            }
+            test.model.Thing() { k := test.model.Kind.beta }
         """.trimIndent()
         assertEquals(expected, r.asm!!.asString().trim())
     }
@@ -148,9 +146,7 @@ class test_Expressions_toEnum {
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         assertTrue(r.allIssues.any { it.kind == LanguageIssueKind.WARNING && it.message.contains("no literal 'gamma'") }, r.allIssues.toString())
         val expected = """
-            :Thing {
-              k = ${'$'}nothing
-            }
+            test.model.Thing() { k := ${'$'}nothing }
         """.trimIndent()
         assertEquals(expected, r.asm!!.asString().trim())
     }

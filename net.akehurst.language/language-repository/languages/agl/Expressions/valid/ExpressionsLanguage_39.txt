@@ -1,1 +1,1 @@
-{ a:Integer := 1 a}
+{ a:Integer := 1 in a}

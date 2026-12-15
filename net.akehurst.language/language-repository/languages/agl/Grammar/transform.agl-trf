@@ -101,30 +101,30 @@ namespace net.akehurst.language.repository
     rangeUnBraced: ({
       mn := child[0].toInteger()
       mx := (with(child[1]) child[0]) as Integer?
-      Pair(mn, when { mx == $nothing -> mn else -> mx })
+      in Pair(mn, when { mx == $nothing -> mn else -> mx })
     }) as Pair<Integer, Integer>
     rangeBraced: ({
       mn := child[1].toInteger()
       mx := (with(child[2]) child[0]) as Integer?
-      Pair(mn, when { mx == $nothing -> mn else -> mx })
+      in Pair(mn, when { mx == $nothing -> mn else -> mx })
     }) as Pair<Integer, Integer>
     rangeMax: child[0] as Integer
     rangeMaxUnbounded: (-1) as Integer
     rangeMaxBounded: child[1].toInteger() as Integer
     simpleList: ({
       m := child[1] as Pair<Integer, Integer>
-      when {
+      in when {
         m.first == 0 and m.second == 1 -> OptionalItem() { item := child[0] as RuleItem }
         else -> SimpleList() { min := m.first  max := m.second  item := child[0] as RuleItem }
       }
     }) as ConcatenationItem
     separatedList: ({
       m := child[5] as Pair<Integer, Integer>
-      SeparatedList() { min := m.first  max := m.second  item := child[1] as RuleItem  separator := child[3] as RuleItem }
+      in SeparatedList() { min := m.first  max := m.second  item := child[1] as RuleItem  separator := child[3] as RuleItem }
     }) as SeparatedList
     group: ({
       c := child[1] as RuleItem
-      when {
+      in when {
         c is Choice -> c
         else -> Group() { groupedContent := (when { (c as? Concatenation).items.size == 1 -> (c as Concatenation).items.first  else -> c }) as RuleItem }
       }
@@ -148,7 +148,7 @@ namespace net.akehurst.language.repository
     }
     preferenceOption: ({
       ci := (with(child[1]) child[0]) as Pair<String, Integer>?
-      PreferenceOption() {
+      in PreferenceOption() {
         spine := child[0] as Spine
         choiceIndicator := (when { ci == $nothing -> 'NONE' else -> ci.first }).toEnum<ChoiceIndicator>()
         choiceNumber := (when { ci == $nothing -> -1 else -> ci.second }) as Integer

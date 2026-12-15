@@ -74,11 +74,7 @@ class test_AsmTransformSemanticAnalyser_overrideDefaultInherited {
         val r = res.processor!!.process("q d", Agl.options { parse { goalRuleName("unit") } })
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         val expected = """
-            :Unit {
-              q = :Quote {
-                part = :D { }
-              }
-            }
+            example.Derived.Unit() { q := example.model.Quote() { part := example.Derived.D() { } } }
         """.trimIndent()
         assertEquals(expected, r.asm!!.asString().trim())
     }

@@ -61,6 +61,7 @@ namespace net.akehurst.language.expressions.api
   }
   data CreateObjectExpression : Expression {
     cmp var possiblyQualifiedTypeName: PossiblyQualifiedName
+    cmp var typeArguments: List<TypeReference>
     cmp var constructorArguments: List<VariableAssignmentStatement>
     cmp var propertyAssignments: List<VariableAssignmentStatement>
   }

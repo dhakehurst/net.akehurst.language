@@ -160,7 +160,7 @@ class test_AglFormat {
                         Type1 -> {
                           x := 'abc'
                           y := 1
-                          "$x $y"
+                          in "$x $y"
                         }
                     }
                 """.trimIndent()

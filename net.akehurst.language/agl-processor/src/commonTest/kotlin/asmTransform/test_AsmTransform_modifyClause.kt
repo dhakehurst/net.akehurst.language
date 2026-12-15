@@ -102,31 +102,29 @@ class test_AsmTransform_modifyClause {
         val res = proc.process("part a { port x  ref port y  attribute b { part c { } } }")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val expected = """
-            :Unit {
-              member = [ :Part {
-                name = 'a'
-                isComposite = true
-                member = [
-                  :Port {
-                    name = 'x'
-                    isComposite = false
-                  }
-                  :Port {
-                    name = 'y'
-                    isComposite = false
-                  }
-                  :Attr {
-                    name = 'b'
-                    isComposite = false
-                    member = [ :Part {
-                      name = 'c'
-                      isComposite = false
-                      member = []
-                    } ]
-                  }
-                ]
-              } ]
-            }
+            test.model.Unit() { member := List(test.model.Part() {
+              name := 'a'
+              isComposite := true
+              member := List(
+                test.model.Port() {
+                  name := 'x'
+                  isComposite := false
+                },
+                test.model.Port() {
+                  name := 'y'
+                  isComposite := false
+                },
+                test.model.Attr() {
+                  name := 'b'
+                  isComposite := false
+                  member := List(test.model.Part() {
+                    name := 'c'
+                    isComposite := false
+                    member := List()
+                  })
+                }
+              )
+            }) }
         """.trimIndent()
         assertEquals(expected, res.asm!!.asString().trim())
     }
@@ -139,7 +137,7 @@ class test_AsmTransform_modifyClause {
         val res = proc.process("part a { port x }")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val str = res.asm!!.asString()
-        assertTrue(str.contains("name = 'a!'") && str.contains("name = 'x!'"), str)
+        assertTrue(str.contains("name := 'a!'") && str.contains("name := 'x!'"), str)
     }
 
     @Test

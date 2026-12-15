@@ -58,18 +58,16 @@ class test_Doc_AsmTransform {
             }
         """
         val expected = """
-            :Unit {
-              item = [
-                :Circle {
-                  name = 'c'
-                  radius = '5'
-                }
-                :Link {
-                  from = 'c'
-                  to = 'c'
-                }
-              ]
-            }
+            example.Shapes.Unit() { item := List(
+              example.Shapes.Circle() {
+                name := 'c'
+                radius := '5'
+              },
+              example.Shapes.Link() {
+                from := 'c'
+                to := 'c'
+              }
+            ) }
         """.trimIndent()
         assertEquals(expected, asm(transform))
     }
@@ -86,20 +84,16 @@ class test_Doc_AsmTransform {
             }
         """
         val expected = """
-            :Unit {
-              item = [
-                :Disc {
-                  name = 'c'
-                  radius = :Radius {
-                    number = '5'
-                  }
-                }
-                :Connection {
-                  source = 'c'
-                  target = 'c'
-                }
-              ]
-            }
+            example.Shapes.Unit() { item := List(
+              example.Shapes.Disc() {
+                name := 'c'
+                radius := example.Shapes.Radius() { number := '5' }
+              },
+              example.Shapes.Connection() {
+                source := 'c'
+                target := 'c'
+              }
+            ) }
         """.trimIndent()
         assertEquals(expected, asm(transform))
     }
@@ -133,18 +127,16 @@ class test_Doc_AsmTransform {
         val processed = result.processor!!.process("circle c red square s blue")
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
         val expected = """
-            :Unit {
-              coloured = [
-                :Circle {
-                  id = 'c'
-                  colour = 'red'
-                }
-                :Square {
-                  id = 's'
-                  colour = 'blue'
-                }
-              ]
-            }
+            example.Shapes.Unit() { coloured := List(
+              example.Shapes.Circle() {
+                id := 'c'
+                colour := 'red'
+              },
+              example.Shapes.Square() {
+                id := 's'
+                colour := 'blue'
+              }
+            ) }
         """.trimIndent()
         assertEquals(expected, processed.asm!!.asString().trim(), result.processor!!.typesDomain.asString())
     }
@@ -177,20 +169,16 @@ class test_Doc_AsmTransform {
             }
         """
         val expected = """
-            :Unit {
-              item = [
-                :Circle {
-                  name = 'c'
-                  radius = :Radius {
-                    number = '5'
-                  }
-                }
-                :Connection {
-                  source = 'c'
-                  target = 'c'
-                }
-              ]
-            }
+            example.Shapes.Unit() { item := List(
+              example.Shapes.Circle() {
+                name := 'c'
+                radius := example.Shapes.Radius() { number := '5' }
+              },
+              example.Shapes.Connection() {
+                source := 'c'
+                target := 'c'
+              }
+            ) }
         """.trimIndent()
         assertEquals(expected, asm(transform))
     }

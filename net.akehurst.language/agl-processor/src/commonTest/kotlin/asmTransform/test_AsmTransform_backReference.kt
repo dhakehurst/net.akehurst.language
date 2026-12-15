@@ -113,7 +113,7 @@ class test_AsmTransform_backReference {
         val res = processor(false).process("owner o { item a }")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val str = res.asm!!.asString()
-        assertTrue(str.contains("owner = &{"), str)
+        assertTrue(str.contains("owner := Reference<test.model.Owner>()"), str)
     }
 
 }

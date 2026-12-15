@@ -43,8 +43,14 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
 Result, one `Disc` per `Circle`:
 
 ```
-:Disc { label = 'c'  size = '5' }
-:Disc { label = 'd'  size = '50' }
+drawing.Disc() {
+  label := 'c'
+  size := '5'
+}
+drawing.Disc() {
+  label := 'd'
+  size := '50'
+}
 ```
 
 ## Running a transform

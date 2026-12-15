@@ -68,7 +68,7 @@ namespace net.akehurst.language.repository
     enumLiterals: ((with(child[1]) children as ListSeparated<Any, String, String>).items) as List<String>
     valueDefinition: ({
       cp := child[4] as ParameterDeclaration
-      ValueType() {
+      in ValueType() {
         name := SimpleName(value := child[1]) { }
         options := OptionHolder() { ownOptions := Map() }
         supertypes := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeInstance>
@@ -83,7 +83,7 @@ namespace net.akehurst.language.repository
     modify ($result.constructors) { c: ConstructorDefinition -> owner := $result }
     collectionDefinition: ({
       body := (with(child[4]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
-      CollectionType() {
+      in CollectionType() {
         name := SimpleName(value := child[1]) { }
         options := OptionHolder() { ownOptions := Map() }
         typeParameters := child[2] as List<TypeParameter>
@@ -106,7 +106,7 @@ namespace net.akehurst.language.repository
     alternatives: ((children as ListSeparated<Any, TypeInstance, String>).items) as List<TypeInstance>
     interfaceDefinition: ({
       body := (with(child[4]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
-      InterfaceType() {
+      in InterfaceType() {
         name := SimpleName(value := child[1]) { }
         options := OptionHolder() { ownOptions := Map() }
         typeParameters := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
@@ -120,7 +120,7 @@ namespace net.akehurst.language.repository
     interfaceBody: Pair(with(child[1]) children as List<PropertyDeclaration>, with(child[2]) children as List<MethodDefinition>) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
     dataDefinition: ({
       cs := with(child[5]) children as List<ConstructorDefinition>
-      DataType() {
+      in DataType() {
         name := SimpleName(value := child[1]) { }
         options := OptionHolder() { ownOptions := Map() }
         typeParameters := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeParameter>
@@ -139,7 +139,7 @@ namespace net.akehurst.language.repository
     constructorParameter: ({
       ch := child[0] as Set<PropertyCharacteristic>
       ti := child[3] as TypeInstance
-      ParameterDeclaration() {
+      in ParameterDeclaration() {
         name := TmParameterName(value := child[1]) { }
         typeInstance := ti
         defaultValue := $nothing
@@ -177,7 +177,7 @@ namespace net.akehurst.language.repository
     typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeArgument, String>).items) as List<TypeArgument>
     typeArgument: ({
       n := (with(child[0]) child[0]) as String?
-      when {
+      in when {
         n == $nothing -> TypeArgument() { type := child[1] as TypeInstance }
         else -> TypeArgumentNamed() { name := PropertyName(value := n) { }  type := child[1] as TypeInstance }
       }
@@ -187,7 +187,7 @@ namespace net.akehurst.language.repository
     association: TypesAssociation() { end := List(child[2], child[3]) as List<AssociationEnd> }
     associationEnd: ({
       ti := child[5] as TypeInstance
-      AssociationEnd() {
+      in AssociationEnd() {
         endName := PropertyName(value := child[3]) { }
         isNullable := (when { ti.typeArguments.size == 1 -> ti.typeArguments.first.type.isNullable else -> ti.isNullable }) as Boolean
         collectionTypeName := (when { ti.typeArguments.size == 1 -> (ti as TypeInstanceSimple).qualifiedOrImportedTypeName else -> $nothing }) as PossiblyQualifiedName?

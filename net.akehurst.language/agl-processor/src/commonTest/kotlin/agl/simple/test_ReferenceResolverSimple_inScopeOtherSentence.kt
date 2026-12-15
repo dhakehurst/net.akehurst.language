@@ -123,7 +123,9 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
             val context = contextAsmSimple()
             return sentences.mapIndexed { i, s ->
                 val result = processor.process(s, Agl.options { parse { sentenceIdentity { "s$i" } }; semanticAnalysis { sentenceContext(context) } })
-                val targets = result.asm!!.asString().lines().filter { it.contains("to =") }.map { it.substringAfter("to = ").trim() }
+                // the value notation written on one line, so that multi-line values can be matched
+                val flat = result.asm!!.asString().replace(Regex("\\(\\s+"), "(").replace(Regex("\\s+\\)"), ")").replace(Regex(",\\s+"), ", ")
+                val targets = Regex("to := (Reference[^}]*})").findAll(flat).map { it.groupValues[1] }.toList()
                 Pair(result.allIssues.errors.map { it.message }, targets)
             }
         }
@@ -131,31 +133,31 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
 
     @Test
     fun previous_chain__member_from_other_sentence() = assertEquals(
-        Pair(emptyList<String>(), listOf("&{'A' : Def}", "&{'A.p' : Port}")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference<test.Test.Port>() { reference := List('p') }")),
         test(chainRule, "def A", "port p of A", "use q A.p").last()
     )
 
     @Test
     fun previous_chain__unknown_member__error() = assertEquals(
-        Pair(listOf("Reference 'x' not resolved, to type(s) [Referable] in scope '/A'"), listOf("&{'A' : Def}", "<unresolved> &x")),
+        Pair(listOf("Reference 'x' not resolved, to type(s) [Referable] in scope '/A'"), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference() { reference := List('x') }")),
         test(chainRule, "def A", "port p of A", "use q A.x").last()
     )
 
     @Test
     fun from__member_from_other_sentence() = assertEquals(
-        Pair(emptyList<String>(), listOf("&{'A' : Def}", "&{'A.p' : Port}")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference<test.Test.Port>() { reference := List('p') }")),
         test(fromRule, "def A", "port p of A", "use q A.p").last()
     )
 
     @Test
     fun scope_import__member_from_other_sentence() = assertEquals(
-        Pair(emptyList<String>(), listOf("&{'V' : View}", "&{'A.p' : Port}")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.View>() { reference := List('V') }", "Reference<test.Test.Port>() { reference := List('p') }")),
         test(chainRule, "def A", "port p of A", "view V of A", "use q V.p").last()
     )
 
     @Test
     fun owner_after_member__previous_chain() = assertEquals(
-        Pair(emptyList<String>(), listOf("&{'A' : Def}", "&{'A.p' : Port}")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference<test.Test.Port>() { reference := List('p') }")),
         test(chainRule, "port p of A", "def A", "use q A.p").last()
     )
 }

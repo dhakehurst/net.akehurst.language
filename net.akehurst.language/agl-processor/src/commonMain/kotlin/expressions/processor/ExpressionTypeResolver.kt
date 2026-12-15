@@ -750,7 +750,8 @@ class ExpressionTypeResolver(
             null -> typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)
             else -> typeLookup.invoke(this.possiblyQualifiedTypeName)
         }
-        val created = createdDef?.type() ?: StdLibDefault.NothingType
+        // VN9: the type arguments written, e.g. Reference<T>() { ... }
+        val created = createdDef?.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }) ?: StdLibDefault.NothingType
         if (checkCreatedObjectProperties && created != StdLibDefault.NothingType) {
             // EP44 (David 2026-12-07): each 'p := e' must set a property of the created type, and e must conform to its type (no implied cast, as EP41);
             // the value is evaluated where the object is created, so 'e' is typed on 'self'
@@ -844,7 +845,8 @@ class ExpressionTypeResolver(
         this.expression.typeOfExpressionFor(self)
 
     /**
-     * List(a, b, ...) and Set(a, b, ...) are a List/Set of the common supertype of the argument types (Any if there are no arguments),
+     * List(a, b, ...), Set(a, b, ...), OrderedSet(a, b, ...) and Bag(a, b, ...) are a collection of the common supertype of the argument types (Any if there are no arguments),
+     * ListSeparated(a, s, b, ...) has items and separators alternating,
      * Pair(a, b) is a Pair of the argument types, Map(Pair(k, v), ...) a Map of the common supertypes of keys and values,
      * other functions have their declared return type.
      * A function that is not in the std function library is given by the user of the interpreter, so its type is Any.
@@ -863,6 +865,19 @@ class ExpressionTypeResolver(
         return when (funcName) {
             "List" -> StdLibDefault.List.type(listOf(elementType().asTypeArgument))
             "Set" -> StdLibDefault.Set.type(listOf(elementType().asTypeArgument))
+            // VN7: the other std collection construction functions
+            "OrderedSet" -> StdLibDefault.OrderedSet.type(listOf(elementType().asTypeArgument))
+            "Bag" -> StdLibDefault.Bag.type(listOf(elementType().asTypeArgument))
+            "ListSeparated" -> {
+                // items and separators alternate: ListSeparated<E, I, S>, E the common supertype of all, I of the items, S of the separators
+                fun common(ts: List<TypeInstance>): TypeInstance = when {
+                    ts.isEmpty() -> StdLibDefault.AnyType
+                    else -> commonSuperTypeOf(ts.filter { it != StdLibDefault.NothingType }.ifEmpty { ts })
+                }
+                val items = argTypes.filterIndexed { i, _ -> 0 == i % 2 }
+                val seps = argTypes.filterIndexed { i, _ -> 1 == i % 2 }
+                StdLibDefault.ListSeparated.type(listOf(elementType().asTypeArgument, common(items).asTypeArgument, common(seps).asTypeArgument))
+            }
             // Map(Pair(k, v), ...) is a Map of the common supertypes of the keys and of the values (Any if not known)
             "Map" -> {
                 val pairs = argTypes.filter { it != StdLibDefault.NothingType }

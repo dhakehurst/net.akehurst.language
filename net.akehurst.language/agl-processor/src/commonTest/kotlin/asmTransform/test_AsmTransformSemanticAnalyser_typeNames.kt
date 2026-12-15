@@ -115,21 +115,21 @@ class test_AsmTransformSemanticAnalyser_typeNames {
         // (the static EP45 error above does not stop the evaluation)
         val (issues, asm) = process("name := child[1] p := child[2] as Part", "", staticErrorsExpected = true)
         assertTrue(issues.none { it.message.contains("Cannot cast") }, issues.toString())
-        assertTrue(asm!!.contains("p = :Part"), asm)
+        assertTrue(asm!!.contains("p := test.Test.Part()"), asm)
     }
 
     @Test
     fun created_imported_type() {
         val (issues, asm) = process("name := child[1] other := Item() { name := 'x' }")
         assertTrue(issues.isEmpty(), issues.toString())
-        assertTrue(asm!!.contains("other = :Item"), asm)
+        assertTrue(asm!!.contains("other := test.model.Item()"), asm)
     }
 
     @Test
     fun is_imported_type() {
         val (issues, asm) = process("name := when { child[2] is Part -> 'yes' else -> 'no' }")
         assertTrue(issues.isEmpty(), issues.toString())
-        assertTrue(asm!!.contains("name = 'yes'"), asm)
+        assertTrue(asm!!.contains("name := 'yes'"), asm)
     }
 
     @Test

@@ -30,18 +30,16 @@ processor.process("circle c r 5 connect c to c").asm
 ```
 
 ```
-:Unit {
-  item = [
-    :Circle {
-      name = 'c'
-      radius = '5'
-    }
-    :Link {
-      from = 'c'
-      to = 'c'
-    }
-  ]
-}
+example.Shapes.Unit() { item := List(
+  example.Shapes.Circle() {
+    name := 'c'
+    radius := '5'
+  },
+  example.Shapes.Link() {
+    from := 'c'
+    to := 'c'
+  }
+) }
 ```
 
 The namespace and name are those of the grammar (`example` and `Shapes`). Each rule is `grammarRuleName: expression`.

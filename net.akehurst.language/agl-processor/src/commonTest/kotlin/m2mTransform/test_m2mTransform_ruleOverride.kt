@@ -198,6 +198,6 @@ class test_m2mTransform_ruleOverride {
         assertEquals(1, res.targets.size, res.targets.toString())
         @Suppress("UNCHECKED_CAST")
         val discs = (res.targets[0].self as AsmStructure).getProperty(PropertyValueName("discs")).asString()
-        assertEquals(listOf("'Circle c'", "'any'"), Regex("label = ('[^']*')").findAll(discs).map { it.groupValues[1] }.toList(), discs)
+        assertEquals(listOf("'Circle c'", "'any'"), Regex("label := ('[^']*')").findAll(discs).map { it.groupValues[1] }.toList(), discs)
     }
 }

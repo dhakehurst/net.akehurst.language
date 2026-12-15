@@ -127,6 +127,6 @@ class test_AsmTransform_whenAlternative {
         val res = proc.process("item A named B item C unnamed")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val actual = res.asm!!.asString()
-        assertTrue(actual.contains("label = 'B'") && actual.contains("label = 'none'"), actual)
+        assertTrue(actual.contains("label := 'B'") && actual.contains("label := 'none'"), actual)
     }
 }

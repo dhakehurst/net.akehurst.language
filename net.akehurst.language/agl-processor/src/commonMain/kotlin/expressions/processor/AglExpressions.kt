@@ -112,7 +112,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             leaf PREFIX_OPERATOR = 'not' | '-' ;
             
             functionCall = IDENTIFIER '(' argumentList ')' ;
-            object = possiblyQualifiedName constructorArguments propertyAssignmentBlock ;
+            // VN9 (David 2026-12-14): an object of a generic type is constructed with its type arguments, e.g. Reference<T>() { ... }
+            object = possiblyQualifiedName typeArgumentList? constructorArguments propertyAssignmentBlock ;
             constructorArguments = '(' [propertyAssignment / ',']* ')' ;
             tuple = 'tuple' propertyAssignmentBlock ;
             propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
@@ -142,7 +143,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             
             lambda = '{' [IDENTIFIER / ',']+ '->' expression '}' ;
             
-            block = '{' variableAssignment* expression '}' ;
+            // VN6 (David 2026-12-14): '{ e }' or '{ x := e1  y := e2 in e }', 'in' separates the variables from the result
+            block = '{' blockVariables? expression '}' ;
+            blockVariables = variableAssignment+ 'in' ;
             variableAssignment = variableDefinition ':=' expression ;
             variableDefinition = IDENTIFIER (':' typeReference)? ;
             
@@ -266,10 +269,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str isSafe: Boolean
           }
           data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
-            constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List)
+            constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List, typeArguments: List)
             ref var str constructorArguments: List<AssignmentStatement>
             ref val str possiblyQualifiedTypeName: PossiblyQualifiedName
             ref var str propertyAssignments: List<AssignmentStatement>
+            ref val str typeArguments: List<TypeReference>
           }
           data CreateTupleExpressionDefault : CreateTupleExpression, ExpressionAbstract {
             constructor(propertyAssignments: List)
@@ -526,7 +530,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         ref("IDENTIFIER"); lit("("); ref("argumentList"); lit(")")
                     }
                     concatenation("object") {
-                        ref("possiblyQualifiedName"); ref("constructorArguments"); ref("propertyAssignmentBlock")
+                        ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; ref("constructorArguments"); ref("propertyAssignmentBlock")
                     }
                     concatenation("constructorArguments") {
                         lit("("); spLst(0, -1) { ref("propertyAssignment"); lit(",") }; lit(")");
@@ -582,7 +586,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     }
                     concatenation("lambda") { lit("{"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit ("->"); ref("expression"); lit("}") }
                     // block = '{' variableAssignment* expression '}' ;
-                    concatenation("block") { lit("{"); lst(0, -1) { ref("variableAssignment") }; ref("expression"); lit("}") }
+                    concatenation("block") { lit("{"); opt { ref("blockVariables") }; ref("expression"); lit("}") }
+                    concatenation("blockVariables") { lst(1, -1) { ref("variableAssignment") }; lit("in") }
                     // variableAssignment = variableDefinition ':=' expression ;
                     concatenation("variableAssignment") { ref("variableDefinition"); lit(":="); ref("expression"); }
                     // variableDefinition = IDENTIFIER (':' typeReference)? ;
@@ -932,6 +937,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "possiblyQualifiedTypeName", "PossiblyQualifiedName")
                         parameter(setOf(), "constructorArguments", "List")
+                        parameter(setOf(), "typeArguments", "List")
                     }
                     propertyOf(setOf(VAR, REF, STR), "constructorArguments", "List", false) {
                         typeArgument("AssignmentStatement")
@@ -939,6 +945,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAL, REF, STR), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
                     propertyOf(setOf(VAR, REF, STR), "propertyAssignments", "List", false) {
                         typeArgument("AssignmentStatement")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "typeArguments", "List", false) {
+                        typeArgument("TypeReference")
                     }
                 }
                 data("CastExpressionDefault") {

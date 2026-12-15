@@ -83,33 +83,29 @@ class test_Doc_GettingStarted {
         val processResult = processor.process(SHAPES_SENTENCE)
         assertTrue(processResult.allIssues.errors.isEmpty(), processResult.allIssues.toString())
         val expected = """
-            :Unit {
-              item = [
-                :Circle {
-                  name = 'c'
-                  radius = :Radius {
-                    number = '5'
+            example.Shapes.Unit() { item := List(
+              example.Shapes.Circle() {
+                name := 'c'
+                radius := example.Shapes.Radius() { number := '5' }
+              },
+              example.Shapes.Square() {
+                name := 's'
+                point := List(
+                  example.Shapes.Point() {
+                    number := '1'
+                    number2 := '2'
+                  },
+                  example.Shapes.Point() {
+                    number := '3'
+                    number2 := '4'
                   }
-                }
-                :Square {
-                  name = 's'
-                  point = [
-                    :Point {
-                      number = '1'
-                      number2 = '2'
-                    }
-                    :Point {
-                      number = '3'
-                      number2 = '4'
-                    }
-                  ]
-                }
-                :Connection {
-                  source = 'c'
-                  target = 's'
-                }
-              ]
-            }
+                )
+              },
+              example.Shapes.Connection() {
+                source := 'c'
+                target := 's'
+              }
+            ) }
         """.trimIndent()
         assertEquals(expected, processResult.asm!!.asString().trim())
     }

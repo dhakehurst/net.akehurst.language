@@ -199,7 +199,7 @@ namespace net.akehurst.language.repository
     replace: CompletionActionReplace() { items := child[1] as List<CompletionItemDefinition> }
     itemList: ((with(child[1]) children as ListSeparated<Any, Expression, String>).items.map({ e -> {
       pa: List<VariableAssignmentStatement> := (e as CreateObjectExpression).propertyAssignments
-      CompletionItemDefinition() {
+      in CompletionItemDefinition() {
         kind := (when {
           pa.filter({ a -> a.variable.name == 'kind' }).isEmpty -> 'SEGMENT'
           else -> (pa.filter({ a -> a.variable.name == 'kind' }).first.rhs as LiteralExpression).value as String
@@ -212,7 +212,7 @@ namespace net.akehurst.language.repository
     hide: CompletionActionHide() { }
     decorate: ({
       pa: List<VariableAssignmentStatement> := (child[1] as List<VariableAssignmentStatement>)
-      CompletionActionDecorate() {
+      in CompletionActionDecorate() {
         label := pa.filter({ a -> a.variable.name == 'label' }).first.rhs as Expression?
         text := pa.filter({ a -> a.variable.name == 'text' }).first.rhs as Expression?
         description := pa.filter({ a -> a.variable.name == 'description' }).first.rhs as Expression?

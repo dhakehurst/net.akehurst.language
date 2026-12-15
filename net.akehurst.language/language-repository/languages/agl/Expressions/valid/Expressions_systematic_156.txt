@@ -1,1 +1,1 @@
-{ x: Integer := 2 x }
+{ x: Integer := 2 in x }

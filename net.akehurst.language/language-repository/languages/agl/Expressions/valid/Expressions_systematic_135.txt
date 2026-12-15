@@ -1,1 +1,1 @@
-{ v := when (aList.size) { 2 -> 2  else -> 0 }  v }
+{ v := when (aList.size) { 2 -> 2  else -> 0 }  in v }

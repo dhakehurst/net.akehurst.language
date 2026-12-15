@@ -137,7 +137,8 @@ data class CreateTupleExpressionDefault(
 
 data class CreateObjectExpressionDefault(
     override val possiblyQualifiedTypeName: PossiblyQualifiedName,
-    override val constructorArguments: List<VariableAssignmentStatement>
+    override val constructorArguments: List<VariableAssignmentStatement>,
+    override val typeArguments: List<TypeReference> = emptyList()
 ) : ExpressionAbstract(), CreateObjectExpression {
 
     override var propertyAssignments: List<VariableAssignmentStatement> = emptyList()
@@ -149,7 +150,11 @@ data class CreateObjectExpressionDefault(
             else -> possiblyQualifiedTypeName.value
         }
         val cArgs = constructorArguments.joinToString(separator = ", ") { it.asString(Indent(), imports) }
-        sb.append("$pqn($cArgs) {")
+        val tArgs = when {
+            typeArguments.isEmpty() -> ""
+            else -> typeArguments.joinToString(prefix = "<", separator = ", ", postfix = ">") { it.asString(Indent(), imports) }
+        }
+        sb.append("$pqn$tArgs($cArgs) {")
         if (propertyAssignments.isEmpty()) {
             sb.append(" }")
         } else {
@@ -362,8 +367,9 @@ data class StatementBlockExpressionDefault(
             assignment.isEmpty() -> "{ ${expression.asString(Indent(), imports)} }"
             else -> {
                 val ni = indent.inc
+                // VN6: 'in' separates the variables from the result
                 val ass = assignment.joinToString(separator = "\n") { "$ni${it.asString(ni, imports)}" }
-                "{\n$ass\n$ni${expression.asString(ni, imports)}\n$indent}"
+                "{\n$ass\n${ni}in ${expression.asString(ni, imports)}\n$indent}"
             }
         }
     }

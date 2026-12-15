@@ -162,7 +162,7 @@ class test_Expressions_systematic {
             "a is B" to TypeTestExpression::class,
             "{ x -> x }" to LambdaExpression::class,
             "(a)" to GroupExpression::class,
-            "{ x := 1 x }" to StatementBlockExpression::class,
+            "{ x := 1 in x }" to StatementBlockExpression::class,
         )
         for ((s, k) in cases) {
             val asm = parse(s)
@@ -181,7 +181,7 @@ class test_Expressions_systematic {
         }
         // multi-line constructs: asString parses back to the same asString
         listOf(
-            "when { a -> 1 b -> 2 else -> 3 }", "tuple { a := 1 b := 'x' }", "A() { a := 1 }", "{ x := 1 y := x x + y }",
+            "when { a -> 1 b -> 2 else -> 3 }", "tuple { a := 1 b := 'x' }", "A() { a := 1 }", "{ x := 1 y := x in x + y }",
         ).forEach { s ->
             val s1 = parse(s).asString(Indent(), emptyList())
             val s2 = parse(s1).asString(Indent(), emptyList())
@@ -493,7 +493,7 @@ class test_Expressions_systematic {
         assertTrue(arg is LambdaExpression && arg.variables.isEmpty(), arg.toString())
         assertEquals("aList.map({ it.prop1 })", e.asString(Indent(), emptyList()))
         // a block with assignments stays a block
-        val b = parse("aList.map({ v := 1 v })") as NavigationExpression
+        val b = parse("aList.map({ v := 1 in v })") as NavigationExpression
         assertTrue((b.parts[0] as MethodCall).arguments[0] is StatementBlockExpression)
     }
 
@@ -562,7 +562,7 @@ class test_Expressions_systematic {
         // a \$nothing subject matches no option
         assertValue("none", "when (opt) { 'x' -> 'ex'  else -> 'none' }")
         // the subject is evaluated once
-        assertValue(2L, "{ v := when (aList.size) { 2 -> 2  else -> 0 }  v }")
+        assertValue(2L, "{ v := when (aList.size) { 2 -> 2  else -> 0 }  in v }")
     }
 
     @Test
@@ -633,9 +633,9 @@ class test_Expressions_systematic {
 
     @Test
     fun eval_block() = runTest {
-        assertValue(6L, "{ x := 2 x * 3 }")
-        assertValue(3L, "{ x := 2 y := x + 1 y }")
-        assertValue(2L, "{ x := 2 { y := x y } }")
+        assertValue(6L, "{ x := 2 in x * 3 }")
+        assertValue(3L, "{ x := 2 y := x + 1 in y }")
+        assertValue(2L, "{ x := 2 in { y := x in y } }")
     }
 
     @Test
@@ -689,10 +689,10 @@ class test_Expressions_systematic {
     @Test
     fun ep3_B_type_resolver() {
         assertEquals(StdLibDefault.Boolean, typeOf("aList[0] is B"))
-        assertEquals(StdLibDefault.Integer, typeOf("{ x := 2 x * 3 }"))
-        assertEquals(StdLibDefault.Integer, typeOf("{ x := 2 y := x + 1 y }"))
-        assertEquals(StdLibDefault.Integer, typeOf("{ x := 2 { y := x y } }"))
-        assertEquals(StdLibDefault.String, typeOf("{ x := 'a' x }"))
+        assertEquals(StdLibDefault.Integer, typeOf("{ x := 2 in x * 3 }"))
+        assertEquals(StdLibDefault.Integer, typeOf("{ x := 2 y := x + 1 in y }"))
+        assertEquals(StdLibDefault.Integer, typeOf("{ x := 2 in { y := x in y } }"))
+        assertEquals(StdLibDefault.String, typeOf("{ x := 'a' in x }"))
         assertEquals("ns.B", typeOf("aList[1] as B").qualifiedTypeName.value)
         assertEquals(StdLibDefault.Integer, typeOf("(aList[1] as B).prop2"))
     }
@@ -701,19 +701,19 @@ class test_Expressions_systematic {
 
     @Test
     fun ep41_block_variable_declared_type() {
-        assertEquals(emptyList(), typeErrorsOf("{ x: Integer := 2 x }"))
-        assertEquals(emptyList(), typeErrorsOf("{ x: A := aList[1] as B x }"))  // a subtype conforms
-        assertEquals(emptyList(), typeErrorsOf("{ x: Any := 'a' x }"))
-        assertEquals(emptyList(), typeErrorsOf("{ x: String? := opt x }"))
-        assertEquals("ns.B", typeOf("{ x: B := aList[1] as B x }").qualifiedTypeName.value)
+        assertEquals(emptyList(), typeErrorsOf("{ x: Integer := 2 in x }"))
+        assertEquals(emptyList(), typeErrorsOf("{ x: A := aList[1] as B in x }"))  // a subtype conforms
+        assertEquals(emptyList(), typeErrorsOf("{ x: Any := 'a' in x }"))
+        assertEquals(emptyList(), typeErrorsOf("{ x: String? := opt in x }"))
+        assertEquals("ns.B", typeOf("{ x: B := aList[1] as B in x }").qualifiedTypeName.value)
         assertEquals(
             listOf("Variable 'x' is declared 'String' but its value has type 'Integer', use 'as' to narrow"),
-            typeErrorsOf("{ x: String := 2 x }")
+            typeErrorsOf("{ x: String := 2 in x }")
         )
         // no implied cast: a supertype value needs 'as'
         assertEquals(
             listOf("Variable 'x' is declared 'B' but its value has type 'A', use 'as' to narrow"),
-            typeErrorsOf("{ x: B := aList[1] x }")
+            typeErrorsOf("{ x: B := aList[1] in x }")
         )
     }
 
@@ -721,12 +721,12 @@ class test_Expressions_systematic {
 
     @Test
     fun ep42_block_variable_shadows_self_property() = runTest {
-        assertValue(5L, "{ num := 5 num }")
-        assertValue(3L, "{ num := 5 \$self.num }")
-        assertValue(3L, "{ x := { num := 5 num } num }") // self is not modified
+        assertValue(5L, "{ num := 5 in num }")
+        assertValue(3L, "{ num := 5 in \$self.num }")
+        assertValue(3L, "{ x := { num := 5 in num } in num }") // self is not modified
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
         val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
-        assertEquals(StdLibDefault.String, ExpressionTypeResolver(tm, ns, issues).typeOfExpressionStr("{ num := 'a' num }", selfType))
+        assertEquals(StdLibDefault.String, ExpressionTypeResolver(tm, ns, issues).typeOfExpressionStr("{ num := 'a' in num }", selfType))
         assertEquals(
             listOf("Variable 'num' shadows property 'num' of 'Test' in the block, use '\$self.num' for the property"),
             issues.warnings.map { it.message }

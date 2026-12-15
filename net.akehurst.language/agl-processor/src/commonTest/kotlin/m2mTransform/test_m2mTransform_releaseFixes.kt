@@ -131,7 +131,7 @@ class test_m2mTransform_releaseFixes {
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         assertEquals(1, res.targets.size, res.targets.toString())
         val discs = (res.targets[0].self as AsmStructure).getProperty(PropertyValueName("discs")).asString()
-        assertEquals(listOf("'a-c'", "'b-c'"), Regex("label = ('[^']*')").findAll(discs).map { it.groupValues[1] }.toList(), discs)
+        assertEquals(listOf("'a-c'", "'b-c'"), Regex("label := ('[^']*')").findAll(discs).map { it.groupValues[1] }.toList(), discs)
     }
 
     @Test

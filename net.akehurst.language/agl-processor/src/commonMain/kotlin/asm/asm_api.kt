@@ -22,6 +22,7 @@ import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.Formatable
 import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.kotlinx.collections.ListSeparated
 
@@ -41,7 +42,9 @@ interface Asm {
 
     fun addToIndex(value: AsmStructure)
      fun traverseDepthFirst(callback: AsmTreeWalker)
-    fun asString(indent: Indent = Indent()): String
+
+    /** the root values in the agl value notation, type names simple if their namespace is std or one of [imports] (VN10) */
+    fun asString(indent: Indent = Indent(), imports: List<Import> = emptyList()): String
 }
 
 interface AsmValue {
@@ -53,7 +56,11 @@ interface AsmValue {
      */
     val typeName: SimpleName
 
-    fun asString(indent: Indent = Indent()): String
+    /**
+     * the value in the agl value notation: an expression giving an equal value (e.g. T() { p := v }, List(a, b)),
+     * type names simple if their namespace is std or one of [imports] (VN10)
+     */
+    fun asString(indent: Indent = Indent(), imports: List<Import> = emptyList()): String
 
     /**
      * the same as equals (and consistent with hashCode): for an AsmStructure its fixed identity.

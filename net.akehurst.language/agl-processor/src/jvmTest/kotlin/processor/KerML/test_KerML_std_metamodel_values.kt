@@ -50,14 +50,19 @@ class test_KerML_std_metamodel_values {
 
         fun check(version: String, variant: String = "std-metamodel") {
             val asm = asmText(version, variant)
+            // the value notation written on one line, so that multi-line values can be matched
+            val flat = asm.replace(Regex("\\(\\s+"), "(").replace(Regex("\\s+\\)"), ")").replace(Regex(",\\s+"), ", ")
             // multiplicity '[1..2]': both bounds
-            assertTrue(asm.contains("value = 1") && asm.contains("value = 2"), "multiplicity bounds missing ($version):\n$asm")
+            assertTrue(asm.contains("value := 1") && asm.contains("value := 2"), "multiplicity bounds missing ($version):\n$asm")
             // 'true' is a Boolean, not the String 'true'
-            assertTrue(asm.contains("value = true") && !asm.contains("value = 'true'"), "LiteralBoolean value is not a Boolean ($version):\n$asm")
+            assertTrue(asm.contains("value := true") && !asm.contains("value := 'true'"), "LiteralBoolean value is not a Boolean ($version):\n$asm")
             // 'import A::*[@F]': a NamespaceImport of a filter package, which owns the import of 'A' and the filter
-            assertTrue(asm.contains("importedNamespace = <unresolved> &A") && asm.contains(":ElementFilterMembership") && asm.contains("type = <unresolved> &F"), "filtered import missing ($version):\n$asm")
-            // global name '$::A::B' (q58): '$::' is kept as the first name part (an unresolved reference prints its name parts joined by '.', EP27)
-            assertTrue(asm.contains("<unresolved> &\$::.A.B"), "global name prefix missing ($version):\n$asm")
+            assertTrue(
+                asm.contains("importedNamespace := Reference() { reference := List('A') }") && asm.contains(".ElementFilterMembership()") && asm.contains("type := Reference() { reference := List('F') }"),
+                "filtered import missing ($version):\n$asm"
+            )
+            // global name '$::A::B' (q58): '$::' is kept as the first name part of the (unresolved) reference
+            assertTrue(flat.contains("Reference() { reference := List('\$::', 'A', 'B') }"), "global name prefix missing ($version):\n$asm")
         }
     }
 

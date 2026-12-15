@@ -343,7 +343,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun retypeCreatedObject(trs: AsmTransformRuleSet, trr: AsmTransformationRule, pqn: PossiblyQualifiedName, defRule: AsmTransformationRule, defExpr: CreateObjectExpression) {
         val exprType = _typesDomain.findAsmTransformTypeOrNull(trs, pqn)?.type() ?: StdLibDefault.NothingType
         val clonedTypeDeclOrCreated = findOrCloneFromDefaultTypeForTransformRule(pqn, trs, trr)
-        val newExpr = CreateObjectExpressionDefault(pqn, defExpr.constructorArguments).also { it.propertyAssignments = defExpr.propertyAssignments }
+        val newExpr = CreateObjectExpressionDefault(pqn, defExpr.constructorArguments, defExpr.typeArguments).also { it.propertyAssignments = defExpr.propertyAssignments }
         val newRule = asmTransformationRule(clonedTypeDeclOrCreated.type(), newExpr)
         newRule.grammarRuleName = trr.grammarRuleName
         trs.setRule(newRule)
