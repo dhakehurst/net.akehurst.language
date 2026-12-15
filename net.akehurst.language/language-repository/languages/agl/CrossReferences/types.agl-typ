@@ -212,6 +212,7 @@ namespace net.akehurst.language.reference.api
     cmp var references: List<ReferenceDefinition>
     cmp var typeGroups: Map<SimpleName, TypeGroup>
     cmp var globalPrefix: String?
+    cmp var globalIdentifiable: List<GlobalIdentifiable>
   }
   data ReferenceDefinition : Formatable {
     cmp var inTypeName: PossiblyQualifiedName
@@ -221,6 +222,10 @@ namespace net.akehurst.language.reference.api
     cmp var scopeForTypeName: PossiblyQualifiedName
     cmp var identifiables: List<Identifiable>
     cmp var scopeImports: List<ScopeImport>
+  }
+  data GlobalIdentifiable : Formatable {
+    cmp var typeName: PossiblyQualifiedName
+    cmp var identifiedBy: Expression
   }
   data Identifiable : Formatable {
     cmp var typeName: PossiblyQualifiedName
@@ -268,6 +273,7 @@ namespace net.akehurst.language.reference.asm
   data DeclarationsForNamespaceDefault : DeclarationsForNamespace { }
   data ReferenceDefinitionDefault : ReferenceDefinition { }
   data ScopeDefinitionDefault : ScopeDefinition { }
+  data GlobalIdentifiableDefault : GlobalIdentifiable { }
   data IdentifiableDefault : Identifiable { }
   data ScopeImportDefault : ScopeImport { }
   data ReferenceExpressionPropertyDefault : ReferenceExpressionProperty { }
