@@ -23,6 +23,7 @@ import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
+import net.akehurst.language.agl.simple.SemanticAnalyserSimple
 import net.akehurst.language.asm.api.AsmList
 import net.akehurst.language.asm.api.AsmPrimitive
 import net.akehurst.language.asm.simple.isStdString
@@ -132,8 +133,8 @@ fun objectGraphSimpleAsm(
     externalGetter: ExternalGetter? = null,
     functionLib: FunctionLib = StdFunctionLib
 ): ObjectGraphAccessorMutatorByReflection = when (externalGetter) {
-    null -> ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, ObjectMappingPolicy.asmSimple(typesDomain, crossRefs, issues, locationMap), functionLib)
-    else -> ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, externalGetter, functionLib)
+    null -> ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, ObjectMappingPolicy.asmSimple(typesDomain, crossRefs, issues, locationMap), functionLib, crossRefs)
+    else -> ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, externalGetter, functionLib, crossRefs)
 }
 
 /**
@@ -147,7 +148,9 @@ open class ObjectGraphAccessorMutatorByReflection(
     issues: IssueHolder,
     locationMap: LocationMap,
     val mappingPolicy: ObjectMappingPolicy,
-    override val functionLib: FunctionLib = StdFunctionLib
+    override val functionLib: FunctionLib = StdFunctionLib,
+    /** the references definition of the objects, for their declared global identities ('globally identify') */
+    val crossReferenceDomain: CrossReferenceDomain? = null
 ) : ObjectGraphAccessorMutatorCommonByReflectionAbstract<Any>(typesDomain, issues, locationMap), ObjectGraphAccessorMutator {
 
     /**
@@ -160,12 +163,30 @@ open class ObjectGraphAccessorMutatorByReflection(
         issues: IssueHolder,
         locationMap: LocationMap,
         externalGetter: ExternalGetter = ExternalGetterByReflection(typesDomain, issues),
-        functionLib: FunctionLib = StdFunctionLib
-    ) : this(typesDomain, issues, locationMap, ObjectMappingPolicy.ofExternalGetter(typesDomain, issues, externalGetter), functionLib) {
+        functionLib: FunctionLib = StdFunctionLib,
+        crossReferenceDomain: CrossReferenceDomain? = null
+    ) : this(typesDomain, issues, locationMap, ObjectMappingPolicy.ofExternalGetter(typesDomain, issues, externalGetter), functionLib, crossReferenceDomain) {
         _externalGetter = externalGetter
     }
 
     private var _externalGetter: ExternalGetter? = null
+
+    private val _identityInterpreter by lazy { ExpressionsInterpreterOverTypedObjectCombined(this) }
+
+    /** ID2 (David 15 Dec 2026): an object other than an AsmStructure stores no identity, its declared global identity is evaluated whenever needed */
+    override fun globalIdentityOf(obj: TypedObject): List<String>? {
+        val self = obj.self.let { if (it is AsmReference) it.value ?: it else it }
+        return when (self) {
+            is AsmStructure -> self.semanticQualifiedPath
+            is AsmValue -> null
+            else -> {
+                val crd = crossReferenceDomain ?: return null
+                val qn = obj.type.qualifiedTypeName
+                val gid = crd.globalIdentifyingExpressionFor(typesDomain, qn).singleOrNull ?: return null
+                SemanticAnalyserSimple.globalIdentityOfObject(_identityInterpreter, gid, obj).getOrNull()
+            }
+        }
+    }
 
     /** the ExternalGetter this accessor-mutator was made with, else one that asks this accessor-mutator's chain (S7) */
     override val externalGetter: ExternalGetter by lazy { _externalGetter ?: ExternalGetterOverChain() }

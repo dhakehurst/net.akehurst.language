@@ -275,6 +275,13 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun objectGraphComplete(roots: List<TypedObject>) {}
 
+    /**
+     * the global identity of [obj], if it has one: the stored identity of an AsmStructure (semanticQualifiedPath),
+     * else the value of the 'globally identify' for its type, evaluated now (ID2, David 15 Dec 2026), if this accessor-mutator knows the references definition.
+     * By default none.
+     */
+    fun globalIdentityOf(obj: TypedObject): List<String>? = null
+
     suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject
     suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject
     suspend fun getPropertySuspend(tobj: TypedObject, propertyName: String): TypedObject

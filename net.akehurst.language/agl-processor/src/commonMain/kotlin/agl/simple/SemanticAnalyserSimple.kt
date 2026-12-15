@@ -164,6 +164,11 @@ class SemanticAnalyserSimple(
             runCatching { identifyingValueOf(interpreter, gid.identifiedBy, self, NO_SPECIAL_VALUES) }
                 .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
 
+        /** as [globalIdentityOf], for any object (e.g. a Kotlin object, ID2) */
+        fun globalIdentityOfObject(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: TypedObject): Result<List<String>?> =
+            runCatching { identifyingValueFrom(interpreter.evaluateExpression(EvaluationContext.ofSelf(self), gid.identifiedBy).self) }
+                .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
+
         /**
          * 'identify T by e in-scope p': the name path that 'p' gives for 'self' (a String is a path of one name),
          * null if the identify line for 'self' in a scope for type 'inScopeForTypeQualifiedName' has no 'in-scope' or 'p' gives no name path
