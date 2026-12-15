@@ -177,7 +177,7 @@ namespace net.akehurst.language.repository
     }
     modify ($result.definition) { d: DeclarationsForNamespace -> namespace := $result }
     declarations: ({
-      root := child[0] as List<Any>
+      root := with(child[0]) children as List<Any>
       rootScope := ScopeDefinition() {
         scopeForTypeName := SimpleName(value := '§root') { }
         identifiables := root.filter({ d -> d is Identifiable }) as List<Identifiable>
@@ -186,26 +186,28 @@ namespace net.akehurst.language.repository
       in DeclarationsForNamespace() {
         name := SimpleName(value := 'Declarations') { }
         options := OptionHolder() { ownOptions := Map() }
-        scopeDefinition := (List(Pair(rootScope.scopeForTypeName, rootScope)) + (child[1] as List<ScopeDefinition>).map({ s -> Pair(s.scopeForTypeName, s) })).asMap as Map<PossiblyQualifiedName, ScopeDefinition>
+        scopeDefinition := (List(Pair(rootScope.scopeForTypeName, rootScope)) + (with(child[1]) children as List<ScopeDefinition>).map({ s -> Pair(s.scopeForTypeName, s) })).asMap as Map<PossiblyQualifiedName, ScopeDefinition>
         references := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<ReferenceDefinition>
         typeGroups := (root.filter({ d -> d is TypeGroup }) as List<TypeGroup>).map({ g -> Pair(g.name, g) }).asMap as Map<SimpleName, TypeGroup>
         globalPrefix := root.filter({ d -> d is String }).first as String?
+        globalIdentifiable := root.filter({ d -> d is GlobalIdentifiable }) as List<GlobalIdentifiable>
       }
     }) as DeclarationsForNamespace
-    rootDeclarations: children as List<Any>
     rootDeclaration: child[0] as Any
     globalPrefix: child[1].removeSurrounding('\'') as String
+    globalIdentifiable: GlobalIdentifiable() {
+      typeName := child[2] as PossiblyQualifiedName
+      identifiedBy := child[4] as Expression
+    }
     typeGroup: TypeGroup() {
       name := SimpleName(value := child[1]) { }
       typeNames := child[3] as List<PossiblyQualifiedName>
     }
-    scopes: children as List<ScopeDefinition>
     scope: ScopeDefinition() {
       scopeForTypeName := child[1] as PossiblyQualifiedName
-      identifiables := child[3] as List<Identifiable>
-      scopeImports := child[4] as List<ScopeImport>
+      identifiables := with(child[3]) children as List<Identifiable>
+      scopeImports := with(child[4]) children as List<ScopeImport>
     }
-    identifiables: children as List<Identifiable>
     identifiable: Identifiable() {
       typeName := child[1] as PossiblyQualifiedName
       identifiedBy := (child[3] as List<Expression>).first as Expression
@@ -218,7 +220,6 @@ namespace net.akehurst.language.repository
     inScope: child[1] as Expression
     visibility: child[1] as Expression
     aliasFor: child[1] as NavigationExpression
-    scopeImports: children as List<ScopeImport>
     scopeImport: child[0] as ScopeImport
     importDefinition: ScopeImport() {
       kind := child[2] as ScopeImportKind
@@ -278,13 +279,12 @@ namespace net.akehurst.language.repository
     }
     namedPath: ((children as ListSeparated<Any, String, String>).items) as List<String>
     namedSegment: child[0].removeSurrounding('\'') as String
-    references: child[2] as List<ReferenceDefinition>
-    referenceDefinitions: children as List<ReferenceDefinition>
+    references: with(child[2]) children as List<ReferenceDefinition>
     referenceDefinition: ReferenceDefinition() {
       inTypeName := child[1] as PossiblyQualifiedName
-      referenceExpressionList := child[3] as List<ReferenceExpression>
+      // a 'property p when { ... }' gives one reference expression per option
+      referenceExpressionList := (with(child[3]) children as List<Any>).flatMap({ e -> when { e is ReferenceExpression -> List(e) else -> e } }) as List<ReferenceExpression>
     }
-    referenceExpressionList: (children as List<Any>).flatMap({ e -> when { e is ReferenceExpression -> List(e) else -> e } }) as List<ReferenceExpression>
     referenceExpression: child[0] as Any
     propertyReferenceExpression: ({
       f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
@@ -343,7 +343,7 @@ namespace net.akehurst.language.repository
       expression := ({ n := child[1] as NavigationExpression  in when { n.parts.isEmpty -> n.start else -> n } }) as Expression
       ofType := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<PossiblyQualifiedName>
       condition := (with(child[3]) child[0]) as Expression?
-      referenceExpressionList := child[5] as List<ReferenceExpression>
+      referenceExpressionList := (with(child[5]) children as List<Any>).flatMap({ e -> when { e is ReferenceExpression -> List(e) else -> e } }) as List<ReferenceExpression>
     }
     ofType: child[1] as List<PossiblyQualifiedName>
     rootOrNavigation: (when { child[0] is NavigationExpression -> child[0] else -> NavigationExpression() { start := child[0] as Expression  parts := List() as List<NavigationPart> } }) as NavigationExpression

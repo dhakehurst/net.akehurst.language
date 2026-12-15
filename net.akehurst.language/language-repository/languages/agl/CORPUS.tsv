@@ -693,6 +693,7 @@ CrossReferences/valid/editor_AglWorkerAbstract_3.txt	CrossReferences	213	hand-wr
 Style/valid/editor_AglWorkerAbstract_4.txt	Style	32	hand-written	editor net.akehurst.language.editor/browser/agl-editor-browser-worker/src/commonTest/kotlin/test_AglWorkerAbstract.kt@eafef24 inwork-2.4.10 (test input)
 Grammar/valid/editor_AglWorkerAbstract_7.txt	Grammar	63	hand-written	editor net.akehurst.language.editor/browser/agl-editor-browser-worker/src/commonTest/kotlin/test_AglWorkerAbstract.kt@eafef24 inwork-2.4.10 (test input)
 CrossReferences/valid/editor_AglWorkerAbstract_8.txt	CrossReferences	40	hand-written	editor net.akehurst.language.editor/browser/agl-editor-browser-worker/src/commonTest/kotlin/test_AglWorkerAbstract.kt@eafef24 inwork-2.4.10 (test input)
+CrossReferences/valid/SemanticAnalyserSimple_globalIdentity_1.txt	CrossReferences	127	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/agl/simple/test_SemanticAnalyserSimple_globalIdentity.kt@9176284c (test input)
 Expressions/valid/ExecutionTrace_3.txt	Expressions	14	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_ExecutionTrace.kt@0e9cf54f (test input)
 Expressions/valid/ExecutionTrace_5.txt	Expressions	17	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_ExecutionTrace.kt@0e9cf54f (test input)
 Expressions/valid/ExecutionTrace_6.txt	Expressions	27	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_ExecutionTrace.kt@0e9cf54f (test input)
