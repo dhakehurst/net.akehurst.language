@@ -242,8 +242,8 @@ class AsmEnumLiteralSimple(
     override val qualifiedTypeName: QualifiedName,
     override val literal: String
 ) : AsmValueAbstract(), AsmEnumLiteral {
-    // printed as the name of the literal, as before EP61 (the value notation is designed elsewhere)
-    override fun asString(indent: Indent): String = "'$literal'"
+    // value notation (VN1, VN10): written as in an expression, the enum type then the literal, e.g. test.model.Kind.ELEMENT
+    override fun asString(indent: Indent, imports: List<Import>): String = "${qualifiedTypeName.asStringIn(imports)}.$literal"
     override fun equalToDeep(other: AsmValue): Boolean = this == other
     override fun hashCode(): Int = listOf(qualifiedTypeName, literal).hashCode()
     override fun equals(other: Any?): Boolean = other is AsmEnumLiteral && other.qualifiedTypeName == this.qualifiedTypeName && other.literal == this.literal

@@ -53,18 +53,16 @@ class test_AsmTransform_enumChildValue {
         """.trimIndent()
 
         val EXPECTED = """
-            :Unit {
-              item = [
-                :Item {
-                  name = 'A'
-                  kind = 'ELEMENT'
-                }
-                :Item {
-                  name = 'B'
-                  kind = 'MEMBERS'
-                }
-              ]
-            }
+            test.model.Unit() { item := List(
+              test.model.Item() {
+                name := 'A'
+                kind := test.model.Kind.ELEMENT
+              },
+              test.model.Item() {
+                name := 'B'
+                kind := test.model.Kind.MEMBERS
+              }
+            ) }
         """.trimIndent()
 
         fun transform(kindRule: String, itemExtra: String = "") = """
@@ -96,31 +94,29 @@ class test_AsmTransform_enumChildValue {
         "(when { child[0] == 'element' -> 'ELEMENT' else -> 'MEMBERS' }).toEnum<Kind>() as Kind",
         "kl := List(child[1], Kind.ELEMENT) as List<Kind>  ks := (List(child[1]) + List(Kind.MEMBERS)).toSet() as Set<Kind>",
         """
-            :Unit {
-              item = [
-                :Item {
-                  name = 'A'
-                  kind = 'ELEMENT'
-                  kl = [
-                    'ELEMENT'
-                    'ELEMENT'
-                  ]
-                  ks = [
-                    'ELEMENT'
-                    'MEMBERS'
-                  ]
-                }
-                :Item {
-                  name = 'B'
-                  kind = 'MEMBERS'
-                  kl = [
-                    'MEMBERS'
-                    'ELEMENT'
-                  ]
-                  ks = [ 'MEMBERS' ]
-                }
-              ]
-            }
+            test.model.Unit() { item := List(
+              test.model.Item() {
+                name := 'A'
+                kind := test.model.Kind.ELEMENT
+                kl := List(
+                  test.model.Kind.ELEMENT,
+                  test.model.Kind.ELEMENT
+                )
+                ks := Set(
+                  test.model.Kind.ELEMENT,
+                  test.model.Kind.MEMBERS
+                )
+              },
+              test.model.Item() {
+                name := 'B'
+                kind := test.model.Kind.MEMBERS
+                kl := List(
+                  test.model.Kind.MEMBERS,
+                  test.model.Kind.ELEMENT
+                )
+                ks := Set(test.model.Kind.MEMBERS)
+              }
+            ) }
         """.trimIndent()
     )
 

@@ -147,6 +147,7 @@ test.model.Unit() {
 ```
 
 * an object is `T() { p := v ... }` with all its properties (VN4); a property with no value is `p := $nothing`; a tuple is `tuple { a := v ... }`;
+* an enum literal is `Kind.LITERAL`, e.g. `test.model.Kind.ELEMENT`;
 * collections are `List(..)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)`, `Map(Pair(k, v), ..)`, `ListSeparated(..)` or `List(..).separatedBy(s)` when all separators are the same;
 * a reference is `Reference<T>() { reference := List('A', 'b') }` (VN5), `T` being the type of the element referred to, left out if it is not resolved; read back, a reference is unresolved until the resolver resolves it;
 * an empty or one-element value is on one line, otherwise each element or property is on its own line, indented, with commas between collection elements (VN8);

@@ -162,7 +162,7 @@ class test_AsmTransform_mapValues {
         assertEquals("y", used.getProperty(PropertyValueName("value")))
         val res2 = proc.process("c { a : x ; }")
         assertTrue(res2.allIssues.errors.isEmpty(), res2.allIssues.toString())
-        assertTrue(res2.asm!!.asString().contains("used = ${'$'}nothing"), res2.asm!!.asString())
+        assertTrue(res2.asm!!.asString().contains("used := ${'$'}nothing"), res2.asm!!.asString())
     }
 
     @Test
