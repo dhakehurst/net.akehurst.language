@@ -135,6 +135,9 @@ class CrossReferenceDomainDefault(
     override fun globalPrefixFor(typesDomain: TypesDomain, declaration: Any): String? =
         lookupFor(typesDomain).globalPrefixFor(declaration)
 
+    override fun globalIdentifyingExpressionFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> =
+        lookupFor(typesDomain).globalIdentifyingExpressionFor(typeQualifiedName)
+
     private var _lookup: CrossReferenceLookup? = null
 
     /**
@@ -185,13 +188,14 @@ data class DeclarationsForNamespaceDefault(
     override val references = mutableListOf<ReferenceDefinition>()
     override val typeGroups = linkedMapOf<SimpleName, TypeGroupDefault>()
     override var globalPrefix: String? = null
+    override val globalIdentifiable = mutableListOf<GlobalIdentifiable>()
 
     init {
         namespace.addDefinition(this)
         scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last] = ScopeDefinitionDefault(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)
     }
 
-    override val isEmpty: Boolean get() = scopeDefinition.isEmpty() && references.isEmpty()
+    override val isEmpty: Boolean get() = scopeDefinition.isEmpty() && references.isEmpty() && globalIdentifiable.isEmpty()
 
     override fun isScopeDefinedFor(typeName: SimpleName): Boolean {
         return scopeDefinition.keys.any { it.simpleName == typeName }
@@ -224,6 +228,7 @@ data class DeclarationsForNamespaceDefault(
         val lines = mutableListOf<String>()
         globalPrefix?.let { lines.add("${indent}global-prefix '${it.replace("\\", "\\\\").replace("'", "\\'")}'") }
         typeGroups.values.forEach { lines.add(it.asString(indent)) }
+        globalIdentifiable.forEach { lines.add(it.asString(indent)) }
         // identifiables of the root scope are written at the top level
         scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.let { root ->
             root.identifiables.forEach { lines.add(it.asString(indent)) }
@@ -267,6 +272,14 @@ data class ScopeDefinitionDefault(
         }
         return sb.toString()
     }
+}
+
+data class GlobalIdentifiableDefault(
+    override val typeName: PossiblyQualifiedName,
+    override val identifiedBy: Expression
+) : GlobalIdentifiable {
+    override fun asString(indent: Indent, imports: List<Import>): String =
+        "${indent}globally identify ${typeName.value} by ${identifiedBy.asString(indent, emptyList())}"
 }
 
 data class IdentifiableDefault(

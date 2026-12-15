@@ -79,6 +79,12 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
 
     /** the 'global-prefix' of the namespace block that holds 'declaration' (a ReferenceExpression of the domain), null if it has none */
     fun globalPrefixFor(typesDomain: TypesDomain, declaration: Any): String? = null
+
+    /**
+     * the 'globally identify' declaration for an element of the type, found by type conformance: the exact type first, then the nearest supertype.
+     * Empty if there is none (the element's global identity is the one deduced from scopes), more than one candidate if ambiguous.
+     */
+    fun globalIdentifyingExpressionFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> = CrossReferenceMatch.none()
 }
 
 /**
@@ -129,6 +135,11 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
      */
     val globalPrefix: String? get() = null
 
+    /**
+     * 'globally identify T by e': the declared global identities of this namespace block (top-level lines only)
+     */
+    val globalIdentifiable: List<GlobalIdentifiable> get() = emptyList()
+
     val isEmpty: Boolean
 
     fun isScopeDefinedFor(typeName: SimpleName): Boolean
@@ -172,6 +183,17 @@ interface ScopeDefinition : Formatable {
      * other scopes whose items are also visible in this scope ('import' and 'inherit')
      */
     val scopeImports: List<ScopeImport> get() = emptyList()
+}
+
+/**
+ * 'globally identify T by e': the global identity (semantic path) of an element of type T is the value of 'e', a List<String>,
+ * instead of the identity deduced from scopes (the names of the scope-owning elements it is in, then its own name).
+ * It is the element's identity only: where the element is found by name (its scopes) does not change.
+ * It is evaluated after the references are resolved, so 'e' may use them.
+ */
+interface GlobalIdentifiable : Formatable {
+    val typeName: PossiblyQualifiedName
+    val identifiedBy: Expression
 }
 
 interface Identifiable  : Formatable {

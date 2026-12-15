@@ -130,7 +130,17 @@ interface AsmStructure : AsmValue {
     /** '/' separated String representation of ParsePath */
     val parsePath: String
     var syntaxAnalyserPath: AsmPath? //TODO: not sure we still need this, maybe it is useful?
+    /**
+     * The semantic identity (global id) of this structure: the scope path deduced by semantic analysis ([semanticScopePath]),
+     * or, if the type has a 'globally identify T by e' in the references definition, the value of 'e' (set after the references are resolved).
+     */
     var semanticQualifiedPath:List<String>?
+
+    /**
+     * Where this structure is an item in the scopes built by semantic analysis: the path of its scope and its (first) name.
+     * Name lookup (reference resolution) uses it to find the element in the scopes; it is not the identity (see [semanticQualifiedPath]).
+     */
+    var semanticScopePath: List<String>?
 
     val property: Map<PropertyValueName, AsmStructureProperty>
 

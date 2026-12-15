@@ -52,8 +52,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 override namespace = 'namespace' possiblyQualifiedName import* declarations ;
                 declarations = rootDeclarations scopes references? ;
                 rootDeclarations = rootDeclaration* ;
-                rootDeclaration = globalPrefix | typeGroup | identifiable | importIntoScope ;
+                rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | importIntoScope ;
                 globalPrefix = 'global-prefix' STRING ;
+                globalIdentifiable = 'globally' 'identify' possiblyQualifiedTypeReference 'by' expression ;
                 typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
                 scopes = scope* ;
                 scope = 'scope' possiblyQualifiedTypeReference '{' identifiables scopeImports '}' ;
@@ -116,8 +117,13 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
             cmp val str typeGroups:Map<SimpleName, TypeGroup>
             cmp val str globalPrefix:String?
+            cmp val str globalIdentifiable:List<GlobalIdentifiable>
             cmp var str references:List<ReferenceDefinition>
             cmp var str scopeDefinition:Map<PossiblyQualifiedName, ScopeDefinition>
+          }
+          interface GlobalIdentifiable : Formatable {
+            cmp val str typeName:PossiblyQualifiedName
+            cmp val str identifiedBy:Expression
           }
           interface Identifiable : Formatable {
             cmp val str typeName:PossiblyQualifiedName
@@ -193,6 +199,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str scopeDefinition: Map<PossiblyQualifiedName, ScopeDefinition>
             cmp val str typeGroups: Map<SimpleName, TypeGroup>
             cmp var str globalPrefix: String?
+            cmp val str globalIdentifiable: List<GlobalIdentifiable>
+          }
+          data GlobalIdentifiableDefault : GlobalIdentifiable {
+            constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression)
+            cmp val str typeName: PossiblyQualifiedName
+            cmp val str identifiedBy: Expression
           }
           data IdentifiableDefault : Identifiable {
             constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List, inScope: Expression)
@@ -263,6 +275,10 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 cmp references
                 cmp options
                 cmp typeGroups
+                cmp globalIdentifiable
+            }
+            interface GlobalIdentifiable {
+                cmp identifiedBy
             }
             interface TypeGroup {
                 cmp typeNames
@@ -314,6 +330,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
               property scopeForTypeName refers-to TypeDefinition
             }
             in IdentifiableDefault {
+              property typeName refers-to TypeDefinition
+            }
+            in GlobalIdentifiableDefault {
               property typeName refers-to TypeDefinition
             }
             in ScopeImportDefault {
@@ -368,10 +387,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     choice("rootDeclaration") {
                         ref("globalPrefix")
                         ref("typeGroup")
+                        ref("globalIdentifiable")
                         ref("identifiable")
                         ref("importIntoScope")
                     }
                     concatenation("globalPrefix") { lit("global-prefix"); ref("STRING") }
+                    concatenation("globalIdentifiable") { lit("globally"); lit("identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression") }
                     concatenation("typeGroup") { lit("type-group"); ref("IDENTIFIER"); lit("="); ref("typeReferences") }
                     list("scopes", 0, -1) { ref("scope") }
                     concatenation("scope") {
@@ -545,6 +566,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "aliasFor", "NavigationExpression", true)
                     propertyOf(setOf(VAL, CMP, STR), "inScope", "Expression", true)
                 }
+                interface_("GlobalIdentifiable") {
+                    supertype("Formatable")
+                    propertyOf(setOf(VAL, CMP, STR), "typeName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
+                }
                 interface_("TypeGroup") {
                     propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeNames", "List", false){
@@ -558,6 +584,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         typeArgument("TypeGroup")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "globalPrefix", "String", true)
+                    propertyOf(setOf(VAL, CMP, STR), "globalIdentifiable", "List", false){
+                        typeArgument("GlobalIdentifiable")
+                    }
                     propertyOf(setOf(VAR, CMP, STR), "references", "List", false){
                         typeArgument("ReferenceDefinition")
                     }
@@ -729,6 +758,18 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         typeArgument("TypeGroup")
                     }
                     propertyOf(setOf(VAR, CMP, STR), "globalPrefix", "String", true)
+                    propertyOf(setOf(VAL, CMP, STR), "globalIdentifiable", "List", false){
+                        typeArgument("GlobalIdentifiable")
+                    }
+                }
+                data("GlobalIdentifiableDefault") {
+                    supertype("GlobalIdentifiable")
+                    constructor_ {
+                        parameter(setOf(), "typeName", "PossiblyQualifiedName")
+                        parameter(setOf(), "identifiedBy", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "typeName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
                 }
                 data("CrossReferenceNamespaceDefault") {
                     supertype("NamespaceAbstract"){ ref("net.akehurst.language.reference.api.DeclarationsForNamespace") }
@@ -763,6 +804,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     importTypes("net.akehurst.language.base.api", "net.akehurst.language.reference.asm")
                     createObject("scope", "ScopeDefinitionDefault") { /* custom SyntaxAnalyser */ assignment("scopeForTypeName", "child[1]") }
                     createObject("identifiable", "IdentifiableDefault") { /* custom SyntaxAnalyser */ assignment("typeName", "child[1]") }
+                    createObject("globalIdentifiable", "GlobalIdentifiableDefault") { /* custom SyntaxAnalyser */ assignment("typeName", "child[2]") }
                     // 'forall elements of-type T' of an import or inherit
                     createObject("scopeForall", "ScopeImportDefault") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
                     createObject("importIntoScope", "ScopeImportDefault") { /* custom SyntaxAnalyser */ assignment("ofType", "child[1]") }
@@ -786,6 +828,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             declarationsFor("${NAMESPACE_NAME}.reference.asm") {
                 reference("ScopeDefinitionDefault") { property("scopeForTypeName", listOf("TypeDefinition"), null) }
                 reference("IdentifiableDefault") { property("typeName", listOf("TypeDefinition"), null) }
+                reference("GlobalIdentifiableDefault") { property("typeName", listOf("TypeDefinition"), null) }
                 reference("ScopeImportDefault") { property("ofType", listOf("TypeDefinition"), null) }
                 reference("ReferenceDefinitionDefault") { property("inTypeName", listOf("TypeDefinition"), null) }
                 reference("ReferenceExpressionPropertyDefault") { property("refersToTypeName", listOf("TypeDefinition"), null) }

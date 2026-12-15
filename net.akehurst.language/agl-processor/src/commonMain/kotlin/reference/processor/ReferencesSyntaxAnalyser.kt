@@ -52,6 +52,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         super.register(this::scopeForall)
         super.register(this::typeGroup)
         super.register(this::globalPrefix)
+        super.register(this::globalIdentifiable)
         super.register(this::scopes)
         super.register(this::scope)
         super.register(this::identifiables)
@@ -141,6 +142,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val importsIntoScope = rootDeclarations.filterIsInstance<ScopeImportDefault>()
         val typeGroups = rootDeclarations.filterIsInstance<TypeGroupDefault>()
         val globalPrefixes = rootDeclarations.filterIsInstance<GlobalPrefix>()
+        val globalIdentifiables = rootDeclarations.filterIsInstance<GlobalIdentifiableDefault>()
         val scopes = children[1] as List<ScopeDefinitionDefault>
         val referencesOpt = children[2] as List<ReferenceDefinitionDefault>?
         return { ns ->
@@ -180,6 +182,14 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                     else -> decl.globalPrefix = gp.prefix
                 }
             }
+            globalIdentifiables.forEach { gid ->
+                // one 'globally identify' per type
+                if (decl.globalIdentifiable.any { it.typeName == gid.typeName }) {
+                    issues.error(locationMap[gid], "There is more than one 'globally identify ${gid.typeName.value}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                } else {
+                    decl.globalIdentifiable.add(gid)
+                }
+            }
             expandTypeGroups(decl)
             decl.also { setLocationFor(it,nodeInfo,sentence) }
         }
@@ -191,6 +201,17 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     // globalPrefix = 'global-prefix' STRING ;
     private fun globalPrefix(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): GlobalPrefix =
         GlobalPrefix(unquote(children[1] as String)).also { setLocationFor(it, nodeInfo, sentence) }
+
+    // globalIdentifiable = 'globally' 'identify' possiblyQualifiedTypeReference 'by' expression ;
+    private fun globalIdentifiable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): GlobalIdentifiableDefault {
+        val typeName = children[2] as PossiblyQualifiedName
+        val expression = children[4] as Expression
+        val gid = GlobalIdentifiableDefault(typeName, expression)
+        setLocationFor(gid, nodeInfo, sentence)
+        locationMap[typeName]?.let { locationMap.add(ParsePath(), PropertyValue(gid, "typeName"), it) }
+        locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(gid, "identifiedBy"), it) }
+        return gid
+    }
 
     private fun unquote(s: String): String = when {
         s.startsWith("'") -> s.substring(1, s.length - 1).replace("\\'", "'").replace("\\\\", "\\")

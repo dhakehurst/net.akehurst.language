@@ -449,6 +449,7 @@ class AsmStructureSimple(
     override var parsePath: String = "??"
     override var syntaxAnalyserPath: AsmPath? = null //TODO: not sure if still need this
     override var semanticQualifiedPath: List<String>? = null
+    override var semanticScopePath: List<String>? = null
 
     override val property: Map<PropertyValueName, AsmStructureProperty> = _properties
     // the order the properties were first set ('_properties' is a LinkedHashMap)
