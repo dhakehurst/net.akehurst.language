@@ -143,20 +143,17 @@ namespace net.akehurst.language.repository
     grammar CrossReferences : Expressions {
     
         override namespace = 'namespace' possiblyQualifiedName import* declarations ;
-        declarations = rootDeclarations scopes references? ;
-        rootDeclarations = rootDeclaration* ;
-        rootDeclaration = globalPrefix | typeGroup | identifiable | importIntoScope ;
+        declarations = rootDeclaration* scope* references? ;
+        rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | importIntoScope ;
         globalPrefix = 'global-prefix' STRING ;
+        globalIdentifiable = 'globally' 'identify' possiblyQualifiedTypeReference 'by' expression ;
         typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
-        scopes = scope* ;
-        scope = 'scope' possiblyQualifiedTypeReference '{' identifiables scopeImports '}' ;
-        identifiables = identifiable* ;
+        scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
         identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
         identifyingExpressions = [expression / '|']+ ;
         inScope = 'in-scope' expression ;
         visibility = 'visibility' expression ;
         aliasFor = 'alias-for' rootOrNavigation ;
-        scopeImports = scopeImport* ;
         scopeImport = importDefinition | inheritDefinition | inheritNamedDefinition | inheritByPositionDefinition ;
         importDefinition = 'import' scopeForall? importKind rootOrNavigation recursive? visibility? condition? ;
         scopeForall = 'forall' rootOrNavigation ofType? ;
@@ -169,10 +166,8 @@ namespace net.akehurst.language.repository
         namedPath = [namedSegment / '.']+ ;
         namedSegment = IDENTIFIER | STRING ;
     
-        references = 'references' '{' referenceDefinitions '}' ;
-        referenceDefinitions = referenceDefinition* ;
-        referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpressionList '}' ;
-        referenceExpressionList = referenceExpression* ;
+        references = 'references' '{' referenceDefinition* '}' ;
+        referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
         referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
         propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' typeReferences from? condition? ;
         propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
@@ -183,7 +178,7 @@ namespace net.akehurst.language.repository
         from = 'from' fromInherited? rootOrNavigation fromElse? ;
         fromInherited = 'inherited' ;
         fromElse = 'else' rootOrNavigation ;
-        collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpressionList '}' ;
+        collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpression* '}' ;
         ofType = 'of-type' typeReferences ;
         
         rootOrNavigation = rootExpression | navigationExpression ;
