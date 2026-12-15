@@ -50,21 +50,17 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             grammar $NAME : Expressions {
             
                 override namespace = 'namespace' possiblyQualifiedName import* declarations ;
-                declarations = rootDeclarations scopes references? ;
-                rootDeclarations = rootDeclaration* ;
+                declarations = rootDeclaration* scope* references? ;
                 rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | importIntoScope ;
                 globalPrefix = 'global-prefix' STRING ;
                 globalIdentifiable = 'globally' 'identify' possiblyQualifiedTypeReference 'by' expression ;
                 typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
-                scopes = scope* ;
-                scope = 'scope' possiblyQualifiedTypeReference '{' identifiables scopeImports '}' ;
-                identifiables = identifiable* ;
+                scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
                 identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
                 identifyingExpressions = [expression / '|']+ ;
                 inScope = 'in-scope' expression ;
                 visibility = 'visibility' expression ;
                 aliasFor = 'alias-for' rootOrNavigation ;
-                scopeImports = scopeImport* ;
                 scopeImport = importDefinition | inheritDefinition | inheritNamedDefinition | inheritByPositionDefinition ;
                 importDefinition = 'import' scopeForall? importKind rootOrNavigation recursive? visibility? condition? ;
                 scopeForall = 'forall' rootOrNavigation ofType? ;
@@ -77,10 +73,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 namedPath = [namedSegment / '.']+ ;
                 namedSegment = IDENTIFIER | STRING ;
             
-                references = 'references' '{' referenceDefinitions '}' ;
-                referenceDefinitions = referenceDefinition* ;
-                referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpressionList '}' ;
-                referenceExpressionList = referenceExpression* ;
+                references = 'references' '{' referenceDefinition* '}' ;
+                referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
                 referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
                 propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' typeReferences from? condition? ;
                 propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
@@ -91,7 +85,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 from = 'from' fromInherited? rootOrNavigation fromElse? ;
                 fromInherited = 'inherited' ;
                 fromElse = 'else' rootOrNavigation ;
-                collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpressionList '}' ;
+                collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpression* '}' ;
                 ofType = 'of-type' typeReferences ;
                 
                 rootOrNavigation = rootExpression | navigationExpression ;
@@ -381,9 +375,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("declarations")
                     }
                     concatenation("declarations") {
-                        ref("rootDeclarations"); ref("scopes"); opt { ref("references") }
+                        lst(0, -1) { ref("rootDeclaration") }; lst(0, -1) { ref("scope") }; opt { ref("references") }
                     }
-                    list("rootDeclarations", 0, -1) { ref("rootDeclaration") }
                     choice("rootDeclaration") {
                         ref("globalPrefix")
                         ref("typeGroup")
@@ -394,11 +387,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     concatenation("globalPrefix") { lit("global-prefix"); ref("STRING") }
                     concatenation("globalIdentifiable") { lit("globally"); lit("identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression") }
                     concatenation("typeGroup") { lit("type-group"); ref("IDENTIFIER"); lit("="); ref("typeReferences") }
-                    list("scopes", 0, -1) { ref("scope") }
                     concatenation("scope") {
-                        lit("scope"); ref("possiblyQualifiedTypeReference"); lit("{"); ref("identifiables"); ref("scopeImports"); lit("}")
+                        lit("scope"); ref("possiblyQualifiedTypeReference"); lit("{"); lst(0, -1) { ref("identifiable") }; lst(0, -1) { ref("scopeImport") }; lit("}")
                     }
-                    list("identifiables", 0, -1) { ref("identifiable") }
                     concatenation("identifiable") {
                         lit("identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("identifyingExpressions"); opt { ref("inScope") }; opt { ref("visibility") }; opt { ref("aliasFor") }
                     }
@@ -406,7 +397,6 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     concatenation("inScope") { lit("in-scope"); ref("expression") }
                     concatenation("visibility") { lit("visibility"); ref("expression") }
                     concatenation("aliasFor") { lit("alias-for"); ref("rootOrNavigation") }
-                    list("scopeImports", 0, -1) { ref("scopeImport") }
                     choice("scopeImport") {
                         ref("importDefinition")
                         ref("inheritDefinition")
@@ -441,13 +431,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("STRING")
                     }
                     concatenation("references") {
-                        lit("references"); lit("{"); ref("referenceDefinitions"); lit("}")
+                        lit("references"); lit("{"); lst(0, -1) { ref("referenceDefinition") }; lit("}")
                     }
-                    list("referenceDefinitions", 0, -1) { ref("referenceDefinition") }
                     concatenation("referenceDefinition") {
-                        lit("in"); ref("possiblyQualifiedTypeReference"); lit("{"); ref("referenceExpressionList"); lit("}")
+                        lit("in"); ref("possiblyQualifiedTypeReference"); lit("{"); lst(0, -1) { ref("referenceExpression") }; lit("}")
                     }
-                    list("referenceExpressionList", 0, -1) { ref("referenceExpression") }
                     choice("referenceExpression") {
                         ref("propertyReferenceExpression")
                         ref("propertyReferenceWhen")
@@ -475,7 +463,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     concatenation("fromInherited") { lit("inherited") }
                     concatenation("fromElse") { lit("else"); ref("rootOrNavigation") }
                     concatenation("collectionReferenceExpression") {
-                        lit("forall"); ref("rootOrNavigation"); opt { ref("ofType") }; opt { ref("condition") }; lit("{"); ref("referenceExpressionList"); lit("}")
+                        lit("forall"); ref("rootOrNavigation"); opt { ref("ofType") }; opt { ref("condition") }; lit("{"); lst(0, -1) { ref("referenceExpression") }; lit("}")
                     }
                     concatenation("ofType") { lit("of-type"); ref("typeReferences") }
                     choice("rootOrNavigation") {

@@ -46,22 +46,18 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         super.register(this::unit)
         super.register(this::namespace)
         super.register(this::declarations)
-        super.register(this::rootDeclarations)
         super.register(this::rootDeclaration)
         super.register(this::importIntoScope)
         super.register(this::scopeForall)
         super.register(this::typeGroup)
         super.register(this::globalPrefix)
         super.register(this::globalIdentifiable)
-        super.register(this::scopes)
         super.register(this::scope)
-        super.register(this::identifiables)
         super.register(this::identifiable)
         super.register(this::identifyingExpressions)
         super.register(this::inScope)
         super.register(this::visibility)
         super.register(this::aliasFor)
-        super.register(this::scopeImports)
         super.register(this::scopeImport)
         super.register(this::importDefinition)
         super.register(this::importKind)
@@ -74,9 +70,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         super.register(this::fromInherited)
         super.register(this::referencesOpt)
         super.register(this::references)
-        super.register(this::referenceDefinitions)
         super.register(this::referenceDefinition)
-        super.register(this::referenceExpressionList)
         super.register(this::referenceExpression)
         super.register(this::propertyReferenceExpression)
         super.register(this::propertyReferenceWhen)
@@ -135,9 +129,9 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         return ns
     }
 
-    // declarations = rootDeclarations scopes referencesOpt
+    // declarations = rootDeclaration* scope* references? ;
     private fun declarations(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (CrossReferenceNamespace) -> DeclarationsForNamespaceDefault {
-        val rootDeclarations = children[0] as List<Any>
+        val rootDeclarations = (children[0] as List<Any>?) ?: emptyList()
         val rootIdentifiables = rootDeclarations.filterIsInstance<IdentifiableDefault>()
         val importsIntoScope = rootDeclarations.filterIsInstance<ScopeImportDefault>()
         val typeGroups = rootDeclarations.filterIsInstance<TypeGroupDefault>()
@@ -263,22 +257,14 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         }
     }
 
-    // rootDeclarations = rootDeclaration* ;
-    private fun rootDeclarations(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<Any> =
-        children as List<Any>
-
     // rootDeclaration = identifiable | importIntoScope ;
     private fun rootDeclaration(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =
         children[0] as Any
 
-    // scopes = scope* ;
-    private fun scopes(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ScopeDefinitionDefault> =
-        children as List<ScopeDefinitionDefault>
-
-    // scope = 'scope' possiblyQualifiedTypeReference '{' identifiables scopeImports '}'
+    // scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
     private fun scope(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ScopeDefinitionDefault {
         val simpleTypeName = children[1] as PossiblyQualifiedName
-        val identifiables = children[3] as List<IdentifiableDefault>
+        val identifiables = (children[3] as List<IdentifiableDefault>?) ?: emptyList()
         val scopeImports = (children[4] as List<ScopeImportDefault>?) ?: emptyList()
         val scope = ScopeDefinitionDefault(simpleTypeName)
         scope.identifiables.addAll(identifiables)
@@ -290,10 +276,6 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     // identifyingExpressions = [expression / '|']+ ;
     private fun identifyingExpressions(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<Expression> =
         (children as List<Any?>).toSeparatedList<Any?, Expression, String>().items
-
-    // identifiables = identifiable*
-    private fun identifiables(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<IdentifiableDefault> =
-        (children as List<IdentifiableDefault>?) ?: emptyList()
 
     // identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
     private fun identifiable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
@@ -323,10 +305,6 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     // aliasFor = 'alias-for' rootOrNavigation ;
     private fun aliasFor(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): NavigationExpression =
         asNavigation(children[1] as Expression)
-
-    // scopeImports = scopeImport* ;
-    private fun scopeImports(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ScopeImportDefault> =
-        children as List<ScopeImportDefault>
 
     // scopeImport = importDefinition | inheritDefinition ;
     private fun scopeImport(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ScopeImportDefault =
@@ -421,18 +399,14 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     private fun referencesOpt(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReferenceDefinitionDefault>? =
         children[0] as List<ReferenceDefinitionDefault>?
 
-    // references = 'references' '{' referenceDefinitions '}' ;
+    // references = 'references' '{' referenceDefinition* '}' ;
     private fun references(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReferenceDefinitionDefault> =
-        children[2] as List<ReferenceDefinitionDefault>
+        (children[2] as List<ReferenceDefinitionDefault>?) ?: emptyList()
 
-    // referenceDefinitions = referenceDefinition*
-    private fun referenceDefinitions(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReferenceDefinitionDefault> =
-        children as List<ReferenceDefinitionDefault>
-
-    // referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpressionList '}'
+    // referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
     private fun referenceDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceDefinitionDefault {
         val inTypeName = children[1] as PossiblyQualifiedName
-        val referenceExpressionList = children[3] as List<ReferenceExpressionAbstract>
+        val referenceExpressionList = flatReferenceExpressions(children[3])
         val def = ReferenceDefinitionDefault(inTypeName, referenceExpressionList)
 //        locationMap[PropertyValue(def, "in")] = locationMap[inTypeName]!!
         locationMap.add(ParsePath(), PropertyValue(def, "in"), locationMap[inTypeName]!!)
@@ -443,10 +417,9 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         return def
     }
 
-    // referenceExpressionList = referenceExpression* ;
-    // a 'property p when { ... }' gives one reference expression per option
-    private fun referenceExpressionList(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReferenceExpressionAbstract> =
-        children.flatMap { if (it is List<*>) it as List<ReferenceExpressionAbstract> else listOf(it as ReferenceExpressionAbstract) }
+    // the value of 'referenceExpression*': a 'property p when { ... }' gives one reference expression per option
+    private fun flatReferenceExpressions(child: Any?): List<ReferenceExpressionAbstract> =
+        ((child as List<Any?>?) ?: emptyList()).flatMap { if (it is List<*>) it as List<ReferenceExpressionAbstract> else listOf(it as ReferenceExpressionAbstract) }
 
     //referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
     private fun referenceExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =
@@ -520,12 +493,12 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     private fun fromElse(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): NavigationExpression =
         asNavigation(children[1] as Expression)
 
-    // collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpressionList '}' ;
+    // collectionReferenceExpression = 'forall' rootOrNavigation ofType? condition? '{' referenceExpression* '}' ;
     private fun collectionReferenceExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceExpressionCollectionDefault {
         val rootOrNavigation = children[1] as Expression
         val ofType = (children[2] as List<PossiblyQualifiedName>?) ?: emptyList()
         val condition = children[3] as Expression?
-        val referenceExpression = children[5] as List<ReferenceExpressionAbstract>
+        val referenceExpression = flatReferenceExpressions(children[5])
         return ReferenceExpressionCollectionDefault(rootOrNavigation, ofType, referenceExpression, condition)
     }
 
