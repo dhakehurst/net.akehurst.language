@@ -52,6 +52,14 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
     fun identifyingExpressionFor(typesDomain: TypesDomain, scopeForTypeQualifiedName: QualifiedName, typeQualifiedName: QualifiedName): CrossReferenceMatch<Identifiable>
 
     /**
+     * Every 'identify' declaration that can identify an element of type 'typeQualifiedName' in some scope:
+     * those of every 'scope' block and the top-level ones, whose declared type the type conforms to.
+     * An element created outside semantic analysis (e.g. by a transform) evaluates each of them when it is constructed,
+     * because the scope it will be in is not known until it is given a container.
+     */
+    fun allIdentifiablesFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): List<Identifiable>
+
+    /**
      * The reference expressions that apply to the type, from every 'in' block whose type the given type conforms to.
      * When several blocks give a reference for the same property (or collection), the nearest type wins.
      * One item per property (or collection), with more than one candidate if ambiguous.

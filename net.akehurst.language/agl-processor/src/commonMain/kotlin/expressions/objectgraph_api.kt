@@ -220,6 +220,9 @@ interface ExternalGetter {
 
     suspend fun getLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any): Any? = getLinkEnd(association, end, obj)
     suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) = setLinkEnd(association, end, obj, value)
+
+    /** see [ObjectGraphAccessorMutator.objectGraphComplete]; by default nothing is done */
+    fun objectGraphComplete(roots: List<Any>) {}
 }
 
 interface FunctionLib {
@@ -264,6 +267,13 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun executeMethod(tobj: TypedObject, methodName: String, args: List<TypedObject>): TypedObject
 
     fun setProperty(tobj: TypedObject, propertyName: String, value: TypedObject)
+
+    /**
+     * the objects reached from [roots] (by their composite properties) are complete, e.g. at the end of an m2m transformation that created them,
+     * so that what depends on the whole graph can be finished (e.g. the identities of created AsmStructures, given by their scopes).
+     * By default nothing is done.
+     */
+    fun objectGraphComplete(roots: List<TypedObject>) {}
 
     suspend fun createLambdaValueSuspend(lambda: suspend (it: TypedObject) -> TypedObject): TypedObject
     suspend fun createStructureValueSuspend(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArgs: Map<String, TypedObject>): TypedObject

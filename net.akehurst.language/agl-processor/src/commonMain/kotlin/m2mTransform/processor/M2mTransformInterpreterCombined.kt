@@ -1570,6 +1570,8 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
+        // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
+        m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef).targets)
         val allIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         // first collect from every holder, then put back (a holder can be shared by the interpreter and accessor-mutators)
         allIssues.addAll(issues.all)

@@ -120,6 +120,9 @@ class CrossReferenceDomainDefault(
     override fun identifyingExpressionFor(typesDomain: TypesDomain, scopeForTypeQualifiedName: QualifiedName, typeQualifiedName: QualifiedName): CrossReferenceMatch<Identifiable> =
         lookupFor(typesDomain).identifyingExpressionFor(scopeForTypeQualifiedName, typeQualifiedName)
 
+    override fun allIdentifiablesFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): List<Identifiable> =
+        lookupFor(typesDomain).allIdentifiablesFor(typeQualifiedName)
+
     override fun referencesFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): List<CrossReferenceMatch<ReferenceExpression>> =
         lookupFor(typesDomain).referencesFor(typeQualifiedName)
 

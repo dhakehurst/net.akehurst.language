@@ -68,6 +68,7 @@ class DeclarationsForNamespaceBuilder(
     private val _rootIdentifiables = mutableListOf<Identifiable>()
     private val _references = mutableListOf<ReferenceDefinition>()
     private val _scopes = mutableListOf<ScopeDefinition>()
+    private val _globalIdentifiables = mutableListOf<GlobalIdentifiable>()
 
     fun import(namespaceQualifiedName: String) {
         _importedNamespaces.add(Import(namespaceQualifiedName))
@@ -79,6 +80,14 @@ class DeclarationsForNamespaceBuilder(
         val expression = exprResult.asm ?: error("No expression created from given expressionStr")
         val i = IdentifiableDefault(typeName.asPossiblyQualifiedName, expression)
         _rootIdentifiables.add(i)
+    }
+
+    /** 'globally identify T by e' */
+    fun globallyIdentify(typeName: String, expressionStr: String) {
+        val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
+        check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
+        val expression = exprResult.asm ?: error("No expression created from given expressionStr")
+        _globalIdentifiables.add(GlobalIdentifiableDefault(typeName.asPossiblyQualifiedName, expression))
     }
 
     fun scope(forTypeName: String, init: ScopeDefinitionBuilder.() -> Unit) {
@@ -98,6 +107,7 @@ class DeclarationsForNamespaceBuilder(
         (result.scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.identifiables as MutableList?)?.addAll(_rootIdentifiables)
         _scopes.forEach { result.scopeDefinition[it.scopeForTypeName] = it }
         result.references.addAll(_references)
+        result.globalIdentifiable.addAll(_globalIdentifiables)
         return Pair(result,_importedNamespaces)
     }
 }

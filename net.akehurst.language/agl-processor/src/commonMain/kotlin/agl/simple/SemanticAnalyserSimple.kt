@@ -40,6 +40,8 @@ import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.reference.api.GlobalIdentifiable
+import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.types.api.TypesDomain
@@ -137,6 +139,30 @@ class SemanticAnalyserSimple(
                 else -> exps.mapNotNull { identifyingValueOf(interpreter, it, self, specialValuesFor) }.distinct()
             }
         }
+
+        /**
+         * the value of the 'identify' declaration 'identifiable' for 'self': the value of its first alternative ('identify T by a | b') that has one,
+         * a String or a List of String; null if none has a value.
+         * Used for an element whose scope is not known yet (e.g. created by a transform), so there are no special values.
+         */
+        fun identifyingValueOfIdentifiable(interpreter: ExpressionsInterpreterOverTypedObjectCombined, identifiable: Identifiable, self: AsmStructure): Any? {
+            val exps = identifiable.identifiedByAlternatives
+            return when {
+                exps.size > 1 -> exps.firstNotNullOfOrNull { exp ->
+                    interpreter.objectGraph.issues.dropIssuesRaisedIf(LanguageIssueKind.WARNING, { identifyingValueOf(interpreter, exp, self, NO_SPECIAL_VALUES) }) { it == null }
+                }
+
+                else -> exps.firstNotNullOfOrNull { identifyingValueOf(interpreter, it, self, NO_SPECIAL_VALUES) }
+            }
+        }
+
+        /**
+         * 'globally identify T by e' (GI3, GI5): the global identity that [gid] gives for [self], a non-empty List<String>;
+         * null when it has no value (also when the evaluation fails, its message is the failure).
+         */
+        fun globalIdentityOf(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: AsmStructure): Result<List<String>?> =
+            runCatching { identifyingValueOf(interpreter, gid.identifiedBy, self, NO_SPECIAL_VALUES) }
+                .mapCatching { v -> (v as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String } }
 
         /**
          * 'identify T by e in-scope p': the name path that 'p' gives for 'self' (a String is a path of one name),

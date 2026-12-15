@@ -80,6 +80,32 @@ The transform text is parsed on every call. To run the same transform many times
 
 The first transform in the text is run. To run another one, pass its name: `transformName = "MyLabels".asPossiblyQualifiedName` (a simple or qualified name). If no transform has that name, the result has an error issue and no targets.
 
+### Identity of created objects
+
+If the accessor-mutator of the target domain is given the domain's references definition (e.g. `objectGraphSimpleAsm(drawing, drawingReferences, issues, LocationMapDefault())`),
+each AsmStructure the transform creates gets the identity (`semanticQualifiedPath`) that semantic analysis would give it,
+so references to it print the same path as references in a parsed sentence:
+
+* its local identity: when it is constructed (constructor arguments, before any `{ }` block) every `identify` that can apply to its type is evaluated,
+  because the scope it will be in is not known yet. If its type has `identify` lines and none gives a value, that is an error:
+  the identity must be available after construction, so `T(name := x) { }`, not `T() { name := x }`, when `name` identifies a `T`
+  (a constructor argument may also set a derived property that identifies it; AsmStructures have no derived properties yet, issue #84);
+* its global identity: the local identities of the containing objects that own scopes (outermost first), then its own local identity for the scope it is in
+  (the `identify` of the innermost `scope` block for it, else a top-level one). Containers whose type defines no scope are skipped,
+  and an object with no container is in the root scope. It is set when the object is constructed, and again when the object is put in a composite property
+  of another object (and passed down to the objects it contains), so it follows the object if it is moved.
+
+A type with a `globally identify T by e` line (see the references DSL) has the value of `e` (a non-empty `List<String>`) as its identity instead.
+The deduced path stays its scope path (`semanticScopePath`, where it is found by name). `e` is evaluated when the object is constructed
+and when it is contained, so it may use the containment; until it has a value the object keeps the deduced identity.
+
+At the end of the transform the identities are set again from the targets. Errors are then reported for two objects of conforming types with the
+same deduced identity, for a declared identity that is also the identity of another object, and for a `globally identify` that still gives no value
+(the object keeps its deduced identity).
+A reference to a created object always follows that object's current identity.
+No global `identify` lines are needed for nested objects: with `identify Schema by name` and `scope Schema { identify Table by name }`,
+a Table `Cls1` in Schema `pkg1` has the identity `[pkg1, Cls1]` (see `test_CreatedObjectIdentity` and the umlRdbms suite).
+
 ## Checking relations
 
 The `top` rules of a transform can also be used to check (as QVT `checkonly`) that existing objects of every domain are

@@ -61,6 +61,9 @@ import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.agl.simple.SemanticAnalyserSimple
+import net.akehurst.language.agl.simple.ScopeCreator
+import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.reference.api.Identifiable
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclaration
@@ -391,6 +394,8 @@ class ExternalGetterMapping(
     override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.Handled(externalGetter.setLinkEnd(association, end, obj, value))
     override suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> =
         Mapped.Handled(externalGetter.setLinkEndSuspend(association, end, obj, value))
+
+    override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = Mapped.Handled(externalGetter.objectGraphComplete(roots))
 }
 
 /**
@@ -423,7 +428,10 @@ const val REFERENCE_PROPERTY_VALUE = "value"
 
 class AsmSimpleMapping(
     val typesDomain: TypesDomain,
-    /** if given, a created AsmStructure is given the identity (semanticQualifiedPath) its identifying expression gives in the root scope */
+    /**
+     * if given, a created AsmStructure is given its identity (semanticQualifiedPath) as semantic analysis gives it (see [ScopedIdentities]):
+     * its local identities are evaluated when it is constructed, its global identity when it is given a container
+     */
     val crossReferenceDomain: CrossReferenceDomain? = null,
     val issues: IssueHolder = IssueHolder(LanguageProcessorPhase.INTERPRET),
     val locationMap: LocationMap = LocationMapDefault()
@@ -456,31 +464,38 @@ class AsmSimpleMapping(
         return td?.let { Mapped.Handled(it.type()) } ?: Mapped.NotMine
     }
 
+    /** the identities of the AsmStructures created by this mapping (only if a [crossReferenceDomain] is given) */
+    private val _identities by lazy { crossReferenceDomain?.let { ScopedIdentities(typesDomain, it, _interpreter, issues) } }
+
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val obj = AsmStructureSimple(typeDef.qualifiedName)
         val objType = typeDef.type()
+        val contained = mutableListOf<Any>()
         constructorArgs.forEach { (k, v) ->
-            // a constructor argument for a reference property is stored as a reference (as setProperty does),
-            // when the referred object has a semantic identity
+            // a constructor argument for a reference property is stored as a reference (as setProperty does)
             val declared = objType.allResolvedProperty[PropertyName(k)]
             val isReference = declared?.isReference ?: false
             val value = when {
-                // EP58: an object with no semantic path yet (e.g. a back reference made by a transform) gets one when semantic analysis gives it
-                isReference && v is AsmStructure -> v.semanticQualifiedPath?.let { AsmReferenceSimple(it, v) } ?: AsmReferenceSimple.toStructure(v)
+                // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
+                isReference && v is AsmStructure -> AsmReferenceSimple.toStructure(v)
                 isReference -> referenceValueFor(v, declared?.typeInstance) ?: v
-                else -> v
+                else -> v.also { contained.add(it) }
             }
             obj.setProperty(PropertyValueName(k), value)
         }
-        crossReferenceDomain?.let {
-            val id = SemanticAnalyserSimple.identifyingValueInFor(_interpreter, it, CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME, obj)
-            when (id) {
-                is String -> obj.semanticQualifiedPath = listOf(id) //TODO: list of string returned from identifyingValueInFor
-            }
+        _identities?.let { ids ->
+            ids.constructed(obj)
+            contained.forEach { ids.contained(obj, it) }
         }
         return Mapped.Handled(obj)
     }
 
+    override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> {
+        _identities?.complete(roots)
+        return Mapped.Handled(Unit)
+    }
+
+    // TODO #84 a derived property of an AsmStructure is not computed (only stored values are read)
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (obj) {
         is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName)), property?.typeInstance ?: declaredTypeOf(obj, propertyName)))
         // a reference itself ('a.&b'), the properties of std Reference: its name parts and the element it refers to (\$nothing until resolved)
@@ -584,15 +599,12 @@ class AsmSimpleMapping(
             else -> value
         }
         val v2 = when {
-            isRef && v is AsmStructure -> {
-                val path = v.semanticQualifiedPath
-                // EP58: an object with no semantic path yet (e.g. a back reference made by a transform) gets one when semantic analysis gives it
-                path?.let { AsmReferenceSimple(it, v) } ?: AsmReferenceSimple.toStructure(v)
-            }
-
+            // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
+            isRef && v is AsmStructure -> AsmReferenceSimple.toStructure(v)
             else -> v
         }
         target.setProperty(PropertyValueName(propertyName), v2)
+        if (isRef.not()) _identities?.contained(target, v2)
         return Mapped.Handled(Unit)
     }
 }
@@ -775,5 +787,213 @@ class ReflectionMapping(
     private fun memberFunctions(obj: Any, methodName: String): List<KFunction<*>>? {
         if (obj is AsmStructure || obj is AsmReference) return null
         return obj.reflect().kclass.reflect().allMemberFunctions.filter { it.name == methodName }.ifEmpty { null }
+    }
+}
+
+
+/**
+ * The identities (semanticQualifiedPath) of AsmStructures created outside semantic analysis, e.g. by an m2m transform (ID1, David 15 Dec 2026).
+ * There is one identity, the same as semantic analysis gives (ScopeCreator):
+ * - the local identity: when a structure is constructed, every 'identify' that can apply to its type is evaluated (the scope it will be in is not known yet);
+ *   if its type has 'identify' declarations and none gives a value, that is an error
+ * - the global identity: the local identities of the scope-owning structures that contain it (outermost first), then its own local identity
+ *   for the scope it is in (the 'identify' for the type of the innermost scope owner, or a top-level one);
+ *   containers whose type defines no scope are skipped; a structure with no container is in the root scope.
+ * The global identity is set when a structure is constructed (as if in the root scope) and again when it is given a container (a composite property),
+ * and passed down to the structures it contains. [complete] sets them all again from the roots and reports structures with the same identity.
+ */
+internal class ScopedIdentities(
+    val typesDomain: TypesDomain,
+    val crossReferenceDomain: CrossReferenceDomain,
+    val interpreter: ExpressionsInterpreterOverTypedObjectCombined,
+    val issues: IssueHolder
+) {
+    private class Local(val values: Map<String, Any>)
+
+    /** the local identities of each structure, by the text of the 'identify' declaration */
+    private val _local = mutableMapOf<AsmStructure, Local>()
+
+    /** the container of each structure given one */
+    private val _container = mutableMapOf<AsmStructure, AsmStructure>()
+
+    /** names of anonymous scopes (unnamed scope owners), as ScopeCreator: '\$anonymous' and a number counted in the enclosing scope */
+    private val _anonymousName = mutableMapOf<AsmStructure, String>()
+    private val _anonymousCount = mutableMapOf<List<String>, Int>()
+
+    /** structures whose identity is declared ('globally identify'), not deduced */
+    private val _declared = mutableSetOf<AsmStructure>()
+
+    private fun keyOf(identifiable: Identifiable): String = identifiable.identifiedByAlternatives.joinToString(separator = " | ") { it.asString() }
+
+    /** [obj] is constructed: its local identities, and its global identity as if in the root scope */
+    fun constructed(obj: AsmStructure) {
+        val identifiables = crossReferenceDomain.allIdentifiablesFor(typesDomain, obj.qualifiedTypeName)
+        val values = localIdentitiesOf(obj, identifiables)
+        _local[obj] = Local(values)
+        if (identifiables.isNotEmpty() && values.isEmpty()) {
+            issues.error(null, "'${obj.qualifiedTypeName.value}' has no identity after construction: none of its identifying expressions (${identifiables.joinToString { keyOf(it) }}) has a value.")
+        }
+        updateFrom(obj)
+    }
+
+    /**
+     * the value of each 'identify' that can apply to [obj] (by the text of its declaration).
+     * An 'identify' for another scope often has no value for the structure (e.g. a property it does not have): no issues for one without a value.
+     */
+    private fun localIdentitiesOf(obj: AsmStructure, identifiables: List<Identifiable> = crossReferenceDomain.allIdentifiablesFor(typesDomain, obj.qualifiedTypeName)): Map<String, Any> {
+        val evIssues = interpreter.objectGraph.issues
+        return identifiables.mapNotNull { id ->
+            val v = evIssues.dropIssuesRaisedIf(LanguageIssueKind.ERROR, {
+                evIssues.dropIssuesRaisedIf(LanguageIssueKind.WARNING, { SemanticAnalyserSimple.identifyingValueOfIdentifiable(interpreter, id, obj) }) { it == null }
+            }) { it == null }
+            v?.let { Pair(keyOf(id), it) }
+        }.toMap()
+    }
+
+    /** [value] (a structure, or a collection or map of them) is set in a composite property of [container] */
+    fun contained(container: AsmStructure, value: Any?) {
+        structuresIn(value).forEach { el ->
+            _container[el] = container
+            updateFrom(el)
+        }
+    }
+
+    /** the structures reached from [roots] are complete: their identities are set again from the roots, and duplicates are reported */
+    fun complete(roots: List<Any>) {
+        _anonymousName.clear()
+        _anonymousCount.clear()
+        val seen = mutableMapOf<List<String>, MutableList<AsmStructure>>()
+        roots.filterIsInstance<AsmStructure>().forEach { root ->
+            _container.remove(root)
+            walk(root) { el -> el.semanticQualifiedPath?.let { seen.getOrPut(it) { mutableListOf() }.add(el) } }
+        }
+        // 'globally identify' (GI5): reported once the graph is complete, a declared identity often needs the containment
+        visitedAll(roots).forEach { el ->
+            val match = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName)
+            when {
+                match.candidates.isEmpty() -> Unit
+                match.isAmbiguous -> issues.error(
+                    null,
+                    "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
+                )
+
+                el !in _declared -> {
+                    val gid = match.candidates.first()
+                    val evaluated = SemanticAnalyserSimple.globalIdentityOf(interpreter, gid, el)
+                    issues.error(
+                        null,
+                        "'${gid.asString().trim()}' gives no global identity (a non-empty List<String>) for a '${el.qualifiedTypeName.value}'" +
+                                (evaluated.exceptionOrNull()?.let { " (${it.message})" } ?: "") +
+                                ", it keeps the identity deduced from the scopes ${el.semanticQualifiedPath?.let { it.joinToString(prefix = "[", postfix = "]") } ?: "(none)"}."
+                    )
+                }
+
+                else -> Unit
+            }
+        }
+        // duplicates: deduced identities of conforming types (as duplicate definitions in a scope), and a declared identity that is any other identity (GI6)
+        seen.forEach { (path, els) ->
+            els.forEachIndexed { i, el ->
+                val earlier = els.subList(0, i).firstOrNull { other -> el in _declared || other in _declared || conforms(other, el) || conforms(el, other) }
+                if (null != earlier) issues.error(null, "'${el.qualifiedTypeName.value}' has the same identity ${path.joinToString(prefix = "[", postfix = "]")} as another '${earlier.qualifiedTypeName.value}'.")
+            }
+        }
+    }
+
+    private fun visitedAll(roots: List<Any>): List<AsmStructure> {
+        val visited = linkedSetOf<AsmStructure>()
+        fun visit(el: AsmStructure) {
+            if (visited.add(el)) el.children.filterIsInstance<AsmStructure>().forEach { visit(it) }
+        }
+        roots.filterIsInstance<AsmStructure>().forEach { visit(it) }
+        return visited.toList()
+    }
+
+    private fun walk(el: AsmStructure, visited: MutableSet<AsmStructure> = mutableSetOf(), visit: (AsmStructure) -> Unit) {
+        if (visited.add(el).not()) return
+        updateOne(el)
+        visit(el)
+        el.children.filterIsInstance<AsmStructure>().forEach { ch ->
+            _container[ch] = el
+            walk(ch, visited, visit)
+        }
+    }
+
+    private fun conforms(a: AsmStructure, b: AsmStructure): Boolean {
+        val ta = typesDomain.findByQualifiedNameOrNull(a.qualifiedTypeName) ?: return a.qualifiedTypeName == b.qualifiedTypeName
+        val tb = typesDomain.findByQualifiedNameOrNull(b.qualifiedTypeName) ?: return a.qualifiedTypeName == b.qualifiedTypeName
+        return ta.conformsTo(tb)
+    }
+
+    private fun structuresIn(value: Any?): List<AsmStructure> = when (value) {
+        is AsmStructure -> listOf(value)
+        is Collection<*> -> value.filterIsInstance<AsmStructure>()
+        is Map<*, *> -> value.values.filterIsInstance<AsmStructure>()
+        else -> emptyList()
+    }
+
+    /** sets the global identity of [el], then of the structures it contains */
+    private fun updateFrom(el: AsmStructure, visited: MutableSet<AsmStructure> = mutableSetOf()) {
+        if (visited.add(el).not()) return
+        updateOne(el)
+        el.children.filterIsInstance<AsmStructure>().forEach { ch ->
+            _container[ch] = el
+            updateFrom(ch, visited)
+        }
+    }
+
+    private fun updateOne(el: AsmStructure) {
+        // the innermost container whose type defines a scope owns the scope 'el' is in, none: the root scope
+        var owner = _container[el]
+        while (null != owner && crossReferenceDomain.isScopeDefinedFor(typesDomain, owner.qualifiedTypeName).not()) owner = _container[owner]
+        val scopePath: List<String> = when {
+            null == owner -> emptyList()
+            null != owner.semanticScopePath -> owner.semanticScopePath!!
+            // the outermost structure owns the root scope (as the root element of a sentence)
+            null == _container[owner] -> emptyList()
+            // an unnamed scope owner: an anonymous scope of its own
+            else -> {
+                val outer = scopePathOf(owner)
+                val anon = _anonymousName.getOrPut(owner) {
+                    val n = _anonymousCount.getOrElse(outer) { 0 }
+                    _anonymousCount[outer] = n + 1
+                    "${ScopeCreator.ANONYMOUS_SCOPE_PREFIX}$n"
+                }
+                outer + anon
+            }
+        }
+        val scopeType = owner?.qualifiedTypeName ?: CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME
+        val match = crossReferenceDomain.identifyingExpressionFor(typesDomain, scopeType, el.qualifiedTypeName).singleOrNull
+        // a structure not constructed here (e.g. from a parsed sentence, given to the transform) is complete: its local identities are evaluated when first needed
+        val local = match?.let { _local.getOrPut(el) { Local(localIdentitiesOf(el)) }.values[keyOf(it)] }
+        val inScope = match?.let { SemanticAnalyserSimple.inScopePathFor(interpreter, crossReferenceDomain, scopeType, el) } ?: emptyList()
+        val deduced = when (local) {
+            is String -> scopePath + inScope + local
+            is List<*> -> scopePath + inScope + local.map { it as String }
+            else -> null
+        }
+        // the deduced identity is where the structure is found by name (its scope path), as ScopeCreator
+        el.semanticScopePath = deduced
+        // 'globally identify' (GI1, GI7): a declared identity replaces the deduced one as the identity, it is evaluated as soon as the structure is
+        // constructed or contained (it often needs the containment), no value yet: the deduced identity, the error is given by 'complete'
+        val gid = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull
+        val declared = gid?.let { g ->
+            val evIssues = interpreter.objectGraph.issues
+            evIssues.dropIssuesRaisedIf(LanguageIssueKind.ERROR, {
+                evIssues.dropIssuesRaisedIf(LanguageIssueKind.WARNING, { SemanticAnalyserSimple.globalIdentityOf(interpreter, g, el).getOrNull() }) { it == null }
+            }) { it == null }
+        }
+        if (null != declared) _declared.add(el) else _declared.remove(el)
+        el.semanticQualifiedPath = declared ?: deduced
+    }
+
+    /** the path of the scope that [el] is in, as for its global identity, without its own name */
+    private fun scopePathOf(el: AsmStructure): List<String> {
+        var owner = _container[el]
+        while (null != owner && crossReferenceDomain.isScopeDefinedFor(typesDomain, owner.qualifiedTypeName).not()) owner = _container[owner]
+        return when {
+            null == owner -> emptyList()
+            else -> owner.semanticScopePath ?: if (null == _container[owner]) emptyList() else scopePathOf(owner) + (_anonymousName[owner] ?: "")
+        }
     }
 }

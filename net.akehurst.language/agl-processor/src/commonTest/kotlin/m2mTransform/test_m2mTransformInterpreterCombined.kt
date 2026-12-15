@@ -2070,8 +2070,6 @@ class test_m2mTransformInterpreterCombined {
                 crossReferenceDomain("rdbms", "SimpleRDBMS") {
                     declarationsFor("rdbms") {
                         identify("Schema", "name")
-                        identify("Table", "schema.name+'.'+name")
-                        identify("Column", "owner.schema.name+'.'+owner.name+'.'+name")
                         scope("Schema") {
                             identify("Table", "name")
                         }
@@ -2600,6 +2598,19 @@ class test_m2mTransformInterpreterCombined {
             }
         }
 
+        /** each structure in 'exp' that has an identity (semanticQualifiedPath) has the same identity as the structure at the same place in 'act' */
+        fun assertSameIdentities(exp: Any?, act: Any?, at: String = "root") {
+            when {
+                exp is net.akehurst.language.asm.api.AsmStructure && act is net.akehurst.language.asm.api.AsmStructure -> {
+                    exp.semanticQualifiedPath?.let { assertEquals(it, act.semanticQualifiedPath, "identity of '${exp.typeName.value}' at $at") }
+                    exp.propertyOrdered.filterNot { it.isReference }.forEach { p -> assertSameIdentities(p.value, act.getPropertyOrNull(p.name), "$at.${p.name.value}") }
+                }
+
+                exp is Collection<*> && act is Collection<*> -> exp.zip(act).forEachIndexed { i, (e, a) -> assertSameIdentities(e, a, "$at[$i]") }
+                else -> Unit
+            }
+        }
+
         suspend fun doTest2(suite: TransformTestSuit, case: TransformTestCase, suspending: Boolean) {
             println("****** Suit '${suite.description}' : Case '${case.description}' ******")
             println(suite.transform)
@@ -2660,6 +2671,8 @@ class test_m2mTransformInterpreterCombined {
                     val exp = expected.root[i]
                     val act = trRes.targets[i]
                     assertEquals(exp.asString(), act.untyped.asString())
+                    // ID1: a created object has the identity semantic analysis gives the expected one
+                    assertSameIdentities(exp, act.untyped)
                 }
             }
         }

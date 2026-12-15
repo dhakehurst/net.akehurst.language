@@ -202,6 +202,12 @@ open class ObjectGraphAccessorMutatorByReflection(
     /** association-owned ends not handled by a mapping (R7) */
     private val _links = AssociationLinkStore()
 
+    /** every mapping of the chain is told (see [ObjectMapping.objectGraphComplete]) */
+    override fun objectGraphComplete(roots: List<TypedObject>) {
+        val untypedRoots = roots.map { untyped(it) }
+        chain.mappings.forEach { it.objectGraphComplete(untypedRoots) }
+    }
+
     /** the whole chain: the mappings every accessor-mutator asks first, then those of the [mappingPolicy] */
     internal val chain: ObjectMappingPolicy by lazy {
         ObjectMappingPolicy(

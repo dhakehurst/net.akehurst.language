@@ -193,6 +193,20 @@ class CrossReferenceLookup(
         }
     }
 
+    private val _allIdentifiablesCache = mutableMapOf<QualifiedName, List<Identifiable>>()
+
+    /** every 'identify' (of any 'scope' block, and top-level) whose declared type the type conforms to */
+    fun allIdentifiablesFor(typeQualifiedName: QualifiedName): List<Identifiable> = _allIdentifiablesCache.getOrPut(typeQualifiedName) {
+        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        when (type) {
+            null -> emptyList()
+            else -> (_scopes.flatMap { it.identifiables } + _everywhere)
+                .filter { null != distance(type, it.type) }
+                .map { it.identifiable }
+                .distinct()
+        }
+    }
+
     /**
      * the 'import' and 'inherit' declarations of the scope definitions for the type and its supertypes, nearest first
      */
