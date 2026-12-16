@@ -49,7 +49,7 @@ namespace net.akehurst.language.repository
       $alternative == 0 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Boolean') { }  value := child[0].toBoolean() }
       $alternative == 1 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Integer') { }  value := child[0].toInteger() }
       $alternative == 2 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Real') { }  value := child[0].toReal() }
-      else -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.String') { }  value := child[0].removeSurrounding('\'').replace('\\\'', '\'').replace('\\\\', '\\') }
+      else -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.String') { }  value := child[0].removeSurrounding('\'').unescape() }
     }) as LiteralExpression
     navigationExpression: NavigationExpression() {
       start := child[0] as Expression
@@ -194,7 +194,7 @@ namespace net.akehurst.language.repository
       }
     }) as DeclarationsForNamespace
     rootDeclaration: child[0] as Any
-    globalPrefix: child[1].removeSurrounding('\'').replace('\\\'', '\'').replace('\\\\', '\\') as String
+    globalPrefix: child[1].removeSurrounding('\'').unescape() as String
     globalIdentifiable: GlobalIdentifiable() {
       typeName := child[1] as PossiblyQualifiedName
       identifiedBy := child[3] as Expression
@@ -278,7 +278,7 @@ namespace net.akehurst.language.repository
       byPosition := true
     }
     namedPath: ((children as ListSeparated<Any, String, String>).items) as List<String>
-    namedSegment: child[0].removeSurrounding('\'').replace('\\\'', '\'').replace('\\\\', '\\') as String
+    namedSegment: child[0].removeSurrounding('\'').unescape() as String
     references: with(child[2]) children as List<ReferenceDefinition>
     referenceDefinition: ReferenceDefinition() {
       inTypeName := child[1] as PossiblyQualifiedName
