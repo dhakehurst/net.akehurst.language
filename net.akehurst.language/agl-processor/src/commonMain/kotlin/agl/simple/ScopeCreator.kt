@@ -309,7 +309,7 @@ class ScopeCreator(
                 // can also set the semantic identity of the AsmStructure
                 if (isFurtherName.not()) {
                     el.semanticScopePath = scope.scopePath + referableName
-                    // the deduced identity; replaced after reference resolution if the type has a 'globally identify'
+                    // the deduced identity; replaced after reference resolution if the type has a 'globally-identify'
                     el.semanticQualifiedPath = el.semanticScopePath
                 }
             }

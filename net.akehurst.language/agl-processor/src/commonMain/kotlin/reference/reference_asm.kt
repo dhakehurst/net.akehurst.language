@@ -282,7 +282,7 @@ data class GlobalIdentifiableDefault(
     override val identifiedBy: Expression
 ) : GlobalIdentifiable {
     override fun asString(indent: Indent, imports: List<Import>): String =
-        "${indent}globally identify ${typeName.value} by ${identifiedBy.asString(indent, emptyList())}"
+        "${indent}globally-identify ${typeName.value} by ${identifiedBy.asString(indent, emptyList())}"
 }
 
 data class IdentifiableDefault(
@@ -387,7 +387,8 @@ data class ReferenceExpressionPropertyDefault(
     override val condition: Expression? = null,
     override val fromElseNavigation: NavigationExpression? = null,
     override val fromInherited: Boolean = false,
-    override val whenOptionIndex: Int = -1
+    override val whenOptionIndex: Int = -1,
+    override val byGlobalIdentifier: Boolean = false
 ) : ReferenceExpressionAbstract(), ReferenceExpressionProperty {
 
     /** set when the 'type-group' names are expanded (by the syntax analyser, once the namespace is complete) */
@@ -422,7 +423,8 @@ data class ReferenceExpressionPropertyDefault(
             null -> ""
             else -> " from " + (if (fromInherited) "inherited " else "") + fromNavigation.asString(indent, emptyList()) + (fromElseNavigation?.let { " else " + it.asString(indent, emptyList()) } ?: "")
         }
-        return "refers-to $rt$fr"
+        val bg = if (byGlobalIdentifier) " by global-identifier" else ""
+        return "refers-to $rt$bg$fr"
     }
 
     companion object {

@@ -196,8 +196,8 @@ namespace net.akehurst.language.repository
     rootDeclaration: child[0] as Any
     globalPrefix: child[1].removeSurrounding('\'') as String
     globalIdentifiable: GlobalIdentifiable() {
-      typeName := child[2] as PossiblyQualifiedName
-      identifiedBy := child[4] as Expression
+      typeName := child[1] as PossiblyQualifiedName
+      identifiedBy := child[3] as Expression
     }
     typeGroup: TypeGroup() {
       name := SimpleName(value := child[1]) { }
@@ -287,14 +287,15 @@ namespace net.akehurst.language.repository
     }
     referenceExpression: child[0] as Any
     propertyReferenceExpression: ({
-      f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
+      f := (with(child[5]) child[0]) as ReferenceExpressionProperty?
       in ReferenceExpressionProperty() {
         referringPropertyNavigation := child[1] as NavigationExpression
         refersToTypeName := child[3] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
         fromInherited := f.fromInherited == true
-        condition := (with(child[5]) child[0]) as Expression?
+        byGlobalIdentifier := (with(child[4]) child[0]) != $nothing
+        condition := (with(child[6]) child[0]) as Expression?
         whenOptionIndex := -1
       }
     }) as ReferenceExpressionProperty
@@ -307,28 +308,31 @@ namespace net.akehurst.language.repository
         fromNavigation := o.fromNavigation
         fromElseNavigation := o.fromElseNavigation
         fromInherited := o.fromInherited
+        byGlobalIdentifier := o.byGlobalIdentifier
         condition := o.condition
         whenOptionIndex := opts.size - (acc as List<Any>).size - 1
       }) + (acc as List<Any>) })
     }) as List<ReferenceExpressionProperty>
     propertyWhenItem: child[0] as ReferenceExpressionProperty
     propertyWhenOption: ({
-      f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
+      f := (with(child[5]) child[0]) as ReferenceExpressionProperty?
       in ReferenceExpressionProperty() {
         refersToTypeName := child[3] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
         fromInherited := f.fromInherited == true
+        byGlobalIdentifier := (with(child[4]) child[0]) != $nothing
         condition := child[0] as Expression
       }
     }) as ReferenceExpressionProperty
     propertyWhenElse: ({
-      f := (with(child[4]) child[0]) as ReferenceExpressionProperty?
+      f := (with(child[5]) child[0]) as ReferenceExpressionProperty?
       in ReferenceExpressionProperty() {
         refersToTypeName := child[3] as List<PossiblyQualifiedName>
         fromNavigation := f.fromNavigation
         fromElseNavigation := f.fromElseNavigation
         fromInherited := f.fromInherited == true
+        byGlobalIdentifier := (with(child[4]) child[0]) != $nothing
       }
     }) as ReferenceExpressionProperty
     condition: child[1] as Expression
@@ -339,6 +343,7 @@ namespace net.akehurst.language.repository
     }
     fromElse: child[1] as NavigationExpression
     fromInherited: child[0] as String
+    byGlobalIdentifier: child[0] as String
     collectionReferenceExpression: ReferenceExpressionCollection() {
       expression := ({ n := child[1] as NavigationExpression  in when { n.parts.isEmpty -> n.start else -> n } }) as Expression
       ofType := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<PossiblyQualifiedName>

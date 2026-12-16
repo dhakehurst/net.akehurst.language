@@ -820,7 +820,7 @@ internal class ScopedIdentities(
     private val _anonymousName = mutableMapOf<AsmStructure, String>()
     private val _anonymousCount = mutableMapOf<List<String>, Int>()
 
-    /** structures whose identity is declared ('globally identify'), not deduced */
+    /** structures whose identity is declared ('globally-identify'), not deduced */
     private val _declared = mutableSetOf<AsmStructure>()
 
     private fun keyOf(identifiable: Identifiable): String = identifiable.identifiedByAlternatives.joinToString(separator = " | ") { it.asString() }
@@ -867,13 +867,13 @@ internal class ScopedIdentities(
             _container.remove(root)
             walk(root) { el -> el.semanticQualifiedPath?.let { seen.getOrPut(it) { mutableListOf() }.add(el) } }
         }
-        // 'globally identify': an ambiguous declaration is reported once the graph is complete. No value is not an error (I11, David 15 Dec 2026,
+        // 'globally-identify': an ambiguous declaration is reported once the graph is complete. No value is not an error (I11, David 15 Dec 2026,
         // replaces GI5): the object keeps its deduced identity, or none; it is an error only where a global identity is needed
         visitedAll(roots).forEach { el ->
             val match = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName)
             if (match.isAmbiguous) issues.error(
                 null,
-                "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
+                "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally-identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
             )
         }
         // duplicates: deduced identities of conforming types (as duplicate definitions in a scope), and a declared identity that is any other identity (GI6)
@@ -959,7 +959,7 @@ internal class ScopedIdentities(
         }
         // the deduced identity is where the structure is found by name (its scope path), as ScopeCreator
         el.semanticScopePath = deduced
-        // 'globally identify' (GI1, GI7): a declared identity replaces the deduced one as the identity, it is evaluated as soon as the structure is
+        // 'globally-identify' (GI1, GI7): a declared identity replaces the deduced one as the identity, it is evaluated as soon as the structure is
         // constructed or contained (it often needs the containment), no value yet: the deduced identity, the error is given by 'complete'
         val gid = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull
         val declared = gid?.let { g ->

@@ -89,7 +89,7 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
     fun globalPrefixFor(typesDomain: TypesDomain, declaration: Any): String? = null
 
     /**
-     * the 'globally identify' declaration for an element of the type, found by type conformance: the exact type first, then the nearest supertype.
+     * the 'globally-identify' declaration for an element of the type, found by type conformance: the exact type first, then the nearest supertype.
      * Empty if there is none (the element's global identity is the one deduced from scopes), more than one candidate if ambiguous.
      */
     fun globalIdentifyingExpressionFor(typesDomain: TypesDomain, typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> = CrossReferenceMatch.none()
@@ -144,7 +144,7 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
     val globalPrefix: String? get() = null
 
     /**
-     * 'globally identify T by e': the declared global identities of this namespace block (top-level lines only)
+     * 'globally-identify T by e': the declared global identities of this namespace block (top-level lines only)
      */
     val globalIdentifiable: List<GlobalIdentifiable> get() = emptyList()
 
@@ -194,7 +194,7 @@ interface ScopeDefinition : Formatable {
 }
 
 /**
- * 'globally identify T by e': the global identity (semantic path) of an element of type T is the value of 'e', a List<String>,
+ * 'globally-identify T by e': the global identity (semantic path) of an element of type T is the value of 'e', a List<String>,
  * instead of the identity deduced from scopes (the names of the scope-owning elements it is in, then its own name).
  * It is the element's identity only: where the element is found by name (its scopes) does not change.
  * It is evaluated after the references are resolved, so 'e' may use them.
@@ -324,6 +324,12 @@ interface ReferenceExpressionProperty : ReferenceExpression {
      * (e.g. the base of an expression chain 'f.h'). When <navigation> does not reach a reference, the normal lookup is used.
      */
     val fromElseNavigation: NavigationExpression? get() = null
+
+    /**
+     * 'refers-to T by global-identifier' (I5, I10, David 16 Dec 2026): the reference is looked up by the declared global identity
+     * ('globally-identify') of the target, not by names in scopes; false: by names in scopes
+     */
+    val byGlobalIdentifier: Boolean get() = false
 
     /** 'from inherited <navigation>': the reference is looked up starting in each scope that the element E reached by <navigation> inherits, in sentence order, outwards from it (first result wins); else outwards from E (never in E's own members) */
     val fromInherited: Boolean get() = false

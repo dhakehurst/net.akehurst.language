@@ -29,7 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * ID2 (David 15 Dec 2026): a Kotlin object stores no identity, its declared global identity ('globally identify') is evaluated whenever it is needed.
+ * ID2 (David 15 Dec 2026): a Kotlin object stores no identity, its declared global identity ('globally-identify') is evaluated whenever it is needed.
  */
 class test_KotlinObjectGlobalIdentity {
 

@@ -82,7 +82,7 @@ class DeclarationsForNamespaceBuilder(
         _rootIdentifiables.add(i)
     }
 
-    /** 'globally identify T by e' */
+    /** 'globally-identify T by e' */
     fun globallyIdentify(typeName: String, expressionStr: String) {
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }

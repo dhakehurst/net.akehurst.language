@@ -139,7 +139,7 @@ interface AsmStructure : AsmValue {
     var syntaxAnalyserPath: AsmPath? //TODO: not sure we still need this, maybe it is useful?
     /**
      * The semantic identity (global id) of this structure: the scope path deduced by semantic analysis ([semanticScopePath]),
-     * or, if the type has a 'globally identify T by e' in the references definition, the value of 'e' (set after the references are resolved).
+     * or, if the type has a 'globally-identify T by e' in the references definition, the value of 'e' (set after the references are resolved).
      */
     var semanticQualifiedPath:List<String>?
 
