@@ -81,7 +81,7 @@ namespace net.akehurst.language.repository
     }
     constructorArguments: ((with(child[1]) children as ListSeparated<Any, VariableAssignmentStatement, String>).items) as List<VariableAssignmentStatement>
     referenceLiteral: ReferenceLiteralExpression() {
-      locator := child[2].removeSurrounding('\'').replace('\\\'', '\'').replace('\\\\', '\\')
+      locator := child[2].removeSurrounding('\'').unescape()
       targetType := child[4] as TypeReference
     }
     tuple: CreateTupleExpression() {

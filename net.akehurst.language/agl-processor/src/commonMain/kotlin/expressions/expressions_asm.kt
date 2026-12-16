@@ -17,6 +17,7 @@
 package net.akehurst.language.expressions.asm
 
 import net.akehurst.language.base.api.*
+import net.akehurst.language.base.processor.escapeAglText
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.agl.expressions.processor.CustomFunctionBuilder
 import net.akehurst.language.base.asm.DomainAbstract
@@ -309,8 +310,8 @@ data class LiteralExpressionDefault(
     }
 
     companion object {
-        /** a STRING as written: in single quotes, '\\' and '\'' escaped (as the syntax analyser reads it back) */
-        fun stringLiteral(value: String): String = "'${value.replace("\\", "\\\\").replace("'", "\\'")}'"
+        /** a STRING as written: in single quotes, with the agl escapes (EP65, EP66), as the syntax analyser reads it back */
+        fun stringLiteral(value: String): String = "'${escapeAglText(value, "'")}'"
     }
 
     override fun toString(): String = this.asString()
