@@ -17,6 +17,8 @@
 
 package net.akehurst.language.types.asm
 
+import net.akehurst.language.base.processor.escapeAglText
+import net.akehurst.language.base.processor.unescapeAglText
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
@@ -197,6 +199,16 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     parameter("new", "String")
                     description("This String with every occurrence of 'old' replaced by 'new'.")
                     execution { self, args -> (self as String).replace(args[0] as String, args[1] as String) }
+                }
+                // EP66 (David 2026-12-16): the escapes of agl text (EP65)
+                methodPrimitive("unescape", "String", false) {
+                    description("This String with the escapes of agl text replaced (\\t \\b \\n \\r \\uXXXX, any other \\x gives x), as the agl analysers do for a '...' literal.")
+                    execution { self, args -> unescapeAglText(self as String) }
+                }
+                methodPrimitive("escape", "String", false) {
+                    parameter("chars", "String", defaultValue = "''")
+                    description("This String written as agl text: backslash and control characters always escaped, and each of the given characters as backslash followed by it; 'unescape' gives this String back.")
+                    execution { self, args -> escapeAglText(self as String, (args.getOrNull(0) as String?) ?: "") }
                 }
                 methodPrimitive("split", "List", false) {
                     parameter("separator", "String")
@@ -499,7 +511,6 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 }
                 methodPrimitive("separate", ListSeparated_typeName.value, true) {
                     description("Returns a ListSeparated version of this List.")
-                    parameter("index", "Integer")
                     returnTypeArgument("E")
                     returnTypeArgument("E")
                     returnTypeArgument("E")

@@ -28,6 +28,6 @@ namespace net.akehurst.language.repository
       $alternative == 0 -> child[0].toBoolean()
       $alternative == 1 -> child[0].toInteger()
       $alternative == 2 -> child[0].toReal()
-      else -> child[0].removeSurrounding('\'')
+      else -> child[0].removeSurrounding('\'').unescape()
     }) as Any
   }
