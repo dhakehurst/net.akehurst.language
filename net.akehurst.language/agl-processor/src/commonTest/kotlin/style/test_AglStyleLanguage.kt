@@ -343,6 +343,23 @@ class test_AglStyleLanguage {
         assertEquals(rule.declaration, rule2.declaration)
     }
 
+    // EP65: a STRING value takes the escapes of all agl text
+    @Test
+    fun literal_value_escapes() {
+        val text = """
+            namespace test
+            styles Test {
+                ID {
+                    content: 'a\nb\u0041\t';
+                }
+            }
+        """.trimIndent()
+        val result = process(text)
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        val rule = result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
+        assertEquals(AglStyleValueLiteral("'a\\nb\\u0041\\t'", "a\nbA\t"), rule.declaration["content"]?.value)
+    }
+
     // a literal ('#102030') and a token (#102030) with the same text are different values with the same unescaped text
     @Test
     fun literal_and_token_values_differ() {

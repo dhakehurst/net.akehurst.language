@@ -16,6 +16,7 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.Import
@@ -241,30 +242,13 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
     }
 
     // styleValue = STYLE_VALUE | STRING ;
-    // a STRING value (e.g. 'it\'s here') is a literal: written form kept, the unescaped text is without the enclosing quotes, \' and \\ unescaped
+    // a STRING value (e.g. 'it\'s here') is a literal: written form kept, the text is without the enclosing quotes and with the agl escapes replaced (EP65)
     fun styleValue(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleValue {
         val str = children[0] as String
         return when (nodeInfo.alt.option.asIndex) {
             0 -> AglStyleValueToken(str)
-            else -> AglStyleValueLiteral(str, unescapeString(str))
+            else -> AglStyleValueLiteral(str, unquoteAglString(str))
         }
-    }
-
-    private fun unescapeString(written: String): String {
-        val body = written.substring(1, written.length - 1)
-        val sb = StringBuilder()
-        var i = 0
-        while (i < body.length) {
-            val c = body[i]
-            if (c == '\\' && i + 1 < body.length && (body[i + 1] == '\'' || body[i + 1] == '\\')) {
-                sb.append(body[i + 1])
-                i += 2
-            } else {
-                sb.append(c)
-                i++
-            }
-        }
-        return sb.toString()
     }
 
 }
