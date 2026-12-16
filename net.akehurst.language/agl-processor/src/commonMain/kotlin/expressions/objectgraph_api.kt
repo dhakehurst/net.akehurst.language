@@ -277,7 +277,7 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
 
     /**
      * the global identity of [obj], if it has one: the stored identity of an AsmStructure (semanticQualifiedPath),
-     * else the value of the 'globally identify' for its type, evaluated now (ID2, David 15 Dec 2026), if this accessor-mutator knows the references definition.
+     * else the value of the 'globally-identify' for its type, evaluated now (ID2, David 15 Dec 2026), if this accessor-mutator knows the references definition.
      * By default none.
      */
     fun globalIdentityOf(obj: TypedObject): List<String>? = null

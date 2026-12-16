@@ -69,6 +69,12 @@ class DeclarationsForNamespaceBuilder(
     private val _references = mutableListOf<ReferenceDefinition>()
     private val _scopes = mutableListOf<ScopeDefinition>()
     private val _globalIdentifiables = mutableListOf<GlobalIdentifiable>()
+    private var _globalPrefix: String? = null
+
+    /** 'global-prefix p' */
+    fun globalPrefix(prefix: String) {
+        _globalPrefix = prefix
+    }
 
     fun import(namespaceQualifiedName: String) {
         _importedNamespaces.add(Import(namespaceQualifiedName))
@@ -82,7 +88,7 @@ class DeclarationsForNamespaceBuilder(
         _rootIdentifiables.add(i)
     }
 
-    /** 'globally identify T by e' */
+    /** 'globally-identify T by e' */
     fun globallyIdentify(typeName: String, expressionStr: String) {
         val exprResult = Agl.registry.agl.expressions.processor!!.process(expressionStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
@@ -108,6 +114,7 @@ class DeclarationsForNamespaceBuilder(
         _scopes.forEach { result.scopeDefinition[it.scopeForTypeName] = it }
         result.references.addAll(_references)
         result.globalIdentifiable.addAll(_globalIdentifiables)
+        result.globalPrefix = _globalPrefix
         return Pair(result,_importedNamespaces)
     }
 }
@@ -139,7 +146,8 @@ class ReferenceDefinitionBuilder(
 ) {
     val _refExpressionList = mutableListOf<ReferenceExpression>()
 
-    fun property(referringPropertyStr: String, refersToTypes: List<String>, fromExpressionStr: String?) {
+    /** 'property p refers-to T from e', or 'property p refers-to T by global-identifier' when [byGlobalIdentifier] */
+    fun property(referringPropertyStr: String, refersToTypes: List<String>, fromExpressionStr: String?, byGlobalIdentifier: Boolean = false) {
         val exprResult = Agl.registry.agl.expressions.processor!!.process(referringPropertyStr)
         check(exprResult.allIssues.errors.isEmpty()) { exprResult.allIssues.toString() }
         val refPropNav = exprResult.asm?.let {
@@ -156,7 +164,7 @@ class ReferenceDefinitionBuilder(
             fromResult.asm?.let { if (it is NavigationExpression) it else null } ?: error("Navigation not created from given fromExpressionStr")
         }
 
-        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }, fromNav))
+        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }, fromNav, byGlobalIdentifier = byGlobalIdentifier))
     }
 
     fun collection() {

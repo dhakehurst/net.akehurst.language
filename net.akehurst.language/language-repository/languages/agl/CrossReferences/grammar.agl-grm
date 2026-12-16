@@ -146,7 +146,7 @@ namespace net.akehurst.language.repository
         declarations = rootDeclaration* scope* references? ;
         rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | importIntoScope ;
         globalPrefix = 'global-prefix' STRING ;
-        globalIdentifiable = 'globally' 'identify' possiblyQualifiedTypeReference 'by' expression ;
+        globalIdentifiable = 'globally-identify' possiblyQualifiedTypeReference 'by' expression ;
         typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
         scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
         identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
@@ -169,11 +169,12 @@ namespace net.akehurst.language.repository
         references = 'references' '{' referenceDefinition* '}' ;
         referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
         referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
-        propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' typeReferences from? condition? ;
+        propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' typeReferences byGlobalIdentifier? from? condition? ;
         propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
         propertyWhenItem = propertyWhenOption | propertyWhenElse ;
-        propertyWhenOption = expression '->' 'refers-to' typeReferences from? ;
-        propertyWhenElse = 'else' '->' 'refers-to' typeReferences from? ;
+        propertyWhenOption = expression '->' 'refers-to' typeReferences byGlobalIdentifier? from? ;
+        propertyWhenElse = 'else' '->' 'refers-to' typeReferences byGlobalIdentifier? from? ;
+        byGlobalIdentifier = 'by' 'global-identifier' ;
         condition = 'when' expression ;
         from = 'from' fromInherited? rootOrNavigation fromElse? ;
         fromInherited = 'inherited' ;

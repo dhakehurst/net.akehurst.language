@@ -34,7 +34,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * ID2 (David 15 Dec 2026): a Kotlin object stores no identity, its declared global identity ('globally identify') is evaluated when needed.
+ * ID2 (David 15 Dec 2026): a Kotlin object stores no identity, its declared global identity ('globally-identify') is evaluated when needed.
  * A table row matches a Kotlin object by that identity: the row's object is a different Kotlin object (and differs in another property),
  * so without the declared identity (Kotlin equality is reference equality for this class) no row matches.
  */

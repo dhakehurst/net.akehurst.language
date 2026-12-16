@@ -88,7 +88,12 @@ class ReferenceResolverSimple(
     val identifyingValueInFor: (inTypeName: QualifiedName, item: Any) -> Any?,
     val resolveFunction: ResolveScopedItem?,
     private val _locationMap: LocationMap,
-    private val _accessor: ObjectGraphAccessorMutator
+    private val _accessor: ObjectGraphAccessorMutator,
+    /**
+     * the declared global identity ('globally-identify') of an element, used to look up 'refers-to T by global-identifier' (I5, I10);
+     * null if it has none
+     */
+    private val globalIdentityForLookup: (AsmStructure) -> List<String>? = { null }
 ) : AsmTreeWalker, ElementWalker {
 
     private val _elements = SemanticElements(typesDomain, _accessor, sentenceContext.elementScopePaths)
@@ -564,6 +569,10 @@ class ReferenceResolverSimple(
         scope: Scope, contextScope: Scope, fromScopes: List<Scope>?, chain: ChainLookup?, self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>,
         index: Int? = null
     ) {
+        if (refExpr.byGlobalIdentifier) {
+            handleCreateReferenceByGlobalIdentity(self, type, refExpr, qName, index)
+            return
+        }
         if (null != chain && null == chain.previousTarget) {
             // the previous element's reference is not resolved (its error is already reported), so this one cannot be resolved either; no further error
             val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
@@ -667,6 +676,56 @@ class ReferenceResolverSimple(
                         val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                         createReference(self, referringProperty, null, qName)
                     }
+                }
+            }
+        }
+    }
+
+    // ---- lookup by global identity ----
+
+    /** declared global identity -> the elements (of every sentence in the context) that have it, built when first needed */
+    private val _byGlobalIdentity: Map<List<String>, List<Any>> by lazy {
+        val map = mutableMapOf<List<String>, MutableList<Any>>()
+        val visited = IdentitySet<Any>()
+        // only an AsmStructure stores a declared global identity; the elements of other objects (e.g. Kotlin objects) are walked for theirs
+        fun walk(el: Any) {
+            if (!visited.add(el)) return
+            if (el is AsmStructure) globalIdentityForLookup.invoke(el)?.let { map.getOrPut(it) { mutableListOf() }.add(el) }
+            _elements.containedElementsOf(el).forEach { walk(it) }
+        }
+        val roots = sentenceContext.scopeForSentence.values.mapNotNull { elementOf(it.ownerItem) } + _containersRecordedFor
+        roots.forEach { walk(it) }
+        map
+    }
+
+    /**
+     * 'refers-to T by global-identifier' (I5, I10): the referring value is the declared global identity of the target,
+     * found among the elements of the sentences in the context, not in the scopes
+     */
+    private fun handleCreateReferenceByGlobalIdentity(self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>, index: Int? = null) {
+        val referredToTypes = refExpr.refersToTypeName.mapNotNull { crossReferenceDomain.findTypeNamedIn(typesDomain, refExpr, it) }
+        val targets = (_byGlobalIdentity[qName] ?: emptyList()).filter { el ->
+            val itemType = _elements.typeOf(el).resolvedDefinitionOrNull ?: StdLibDefault.NothingType.resolvedDefinition
+            referredToTypes.any { td -> itemType.conformsTo(td) }
+        }
+        val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
+        when {
+            targets.isEmpty() -> {
+                raiseError(self, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeName} has that global identity")
+                createReference(self, referringProperty, null, qName)
+            }
+
+            1 < targets.size -> {
+                raiseError(self, "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeName} have that global identity")
+                createReference(self, referringProperty, null, qName)
+            }
+
+            else -> {
+                val target = targets.first()
+                if (null == index && _elements.isElement(self)) _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = target
+                when (resolveFunction) {
+                    null -> createReference(self, referringProperty, null, qName) // checked only, not resolved
+                    else -> createReference(self, referringProperty, target, qName)
                 }
             }
         }
@@ -1146,7 +1205,7 @@ class ReferenceResolverSimple(
         map
     }
 
-    /** the scope created by element 'el', found via its scope path (not its identity, which a 'globally identify' may give) */
+    /** the scope created by element 'el', found via its scope path (not its identity, which a 'globally-identify' may give) */
     private fun scopeOfElement(el: Any): Scope? {
         val path = _elements.scopePathOf(el) ?: return null
         if (path.isEmpty()) return null

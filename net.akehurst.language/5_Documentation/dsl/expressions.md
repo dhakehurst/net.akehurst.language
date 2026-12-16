@@ -89,6 +89,13 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `c.sortedBy({ e -> v })`, `c.sortedByDescending({ e -> v })` | a `List` of the elements sorted (stable) by the `Integer`, `Real`, `String` or `Timestamp` value of the lambda; elements with value `$nothing` first (`sortedBy`) or last (`sortedByDescending`), as Kotlin |
 | `m.keys`, `m.values` | the keys (`Set<K>`) and values (`Collection<V>`) of a `Map`; iterating a `Map` gives `Pair`s (`first`, `second`) |
 | `s.toInteger()`, `.toReal()`, `.toBoolean()` | the value of String `s` as an `Integer?`, `Real?`, `Boolean?` (`$nothing` if it is not one) |
+| `s.size` (also `s.length`), `s.isEmpty`, `s.lowercase`, `s.uppercase` | a String is a sequence of characters (EP64); `size` and `isEmpty` as for a List |
+| `s.hasPrefix(p)`, `s.hasSuffix(p)`, `s.hasInfix(p)` | `true` if `p` occurs at the start, at the end, anywhere in `s`. All String arguments are plain text, not regular expressions |
+| `s.indexOf(p)` | the position (from 0) of the first occurrence of `p`, an `Integer?` (`$nothing` if `p` does not occur) |
+| `s.sub(from, to)` | the characters from position `from` up to, not including, `to`, a `String?` (`$nothing` unless `0 <= from <= to <= s.size`) |
+| `s.removePrefix(p)`, `s.removeSuffix(p)`, `s.removeSurrounding(d)` | `s` without `p` at its start / end, or `d` at both, where present |
+| `s.replace(old, new)` | `s` with every occurrence of `old` replaced by `new` |
+| `s.split(sep)` | the parts of `s` between occurrences of `sep`, a `List<String>` |
 | `Kind.literal`, `a.b.Kind.literal` | the literal of enum type `Kind` (simple or qualified name), typed `Kind`; an unknown literal is a static ERROR. If a variable or a property of the current object has the name `Kind` (the first name of a qualified one), that wins, as in Kotlin. Literals that are words of the language (`Kind.in`, `Kind.when`) are fine after the `.` |
 | `s.toEnum<Kind>()` | the literal of enum type `Kind` named by String `s`, typed `Kind?`; `$nothing` with a WARNING if `Kind` has no such literal; an ERROR if `Kind` is not an enum type, and a static ERROR if `s` is already of an enum type (`toEnum` is a method of String). A method call may have type arguments: `.name<T>(...)` |
 | `list.foldRight(initial, { x, acc -> expr })` | accumulates a value from the last element to the first, as Kotlin `foldRight`; e.g. nested objects from a list: `l.front.foldRight(l.last, { x, acc -> N() { v := x  n := acc } })` |

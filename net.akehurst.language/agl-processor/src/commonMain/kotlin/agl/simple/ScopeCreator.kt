@@ -331,7 +331,7 @@ class ScopeCreator(
                 scope.addToScope(referableName, elTypeName, this.locationMap[el]?.sentenceIdentity, scopeItem, replaceIfItemAlreadyExistsInScope)
                 // can also set the semantic identity of the element
                 if (isFurtherName.not()) {
-                    // for an AsmStructure also the deduced identity; replaced after reference resolution if the type has a 'globally identify'
+                    // for an AsmStructure also the deduced identity; replaced after reference resolution if the type has a 'globally-identify'
                     _elements.setScopePath(sentenceIdentity, el, scope.scopePath + referableName)
                 }
             }

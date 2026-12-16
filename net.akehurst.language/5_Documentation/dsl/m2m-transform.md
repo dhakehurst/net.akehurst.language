@@ -101,14 +101,16 @@ so references to it print the same path as references in a parsed sentence:
   and an object with no container is in the root scope. It is set when the object is constructed, and again when the object is put in a composite property
   of another object (and passed down to the objects it contains), so it follows the object if it is moved.
 
-A type with a `globally identify T by e` line (see the references DSL) has the value of `e` (a non-empty `List<String>`) as its identity instead.
+A type with a `globally-identify T by e` line (see the references DSL) has the value of `e` (a non-empty `List<String>`) as its identity instead.
 The deduced path stays its scope path (`semanticScopePath`, where it is found by name). `e` is evaluated when the object is constructed
 and when it is contained, so it may use the containment; until it has a value the object keeps the deduced identity.
 
 At the end of the transform the identities are set again from the targets. Errors are then reported for two objects of conforming types with the
-same deduced identity, for a declared identity that is also the identity of another object, and for a `globally identify` that still gives no value
-(the object keeps its deduced identity).
-A reference to a created object always follows that object's current identity.
+same deduced identity, and for a declared identity that is also the identity of another object. A `globally-identify` that gives no value
+is not an error: the object keeps its deduced identity, or has none.
+A reference to a created object always follows that object's current identity: its text is the identifier its property is resolved by (I5),
+the declared global identity for a property that `refers-to T by global-identifier`, otherwise the object's absolute scope path (where it is found by name),
+with the `global-prefix` first when the references definition declares one.
 No global `identify` lines are needed for nested objects: with `identify Schema by name` and `scope Schema { identify Table by name }`,
 a Table `Cls1` in Schema `pkg1` has the identity `[pkg1, Cls1]` (see `test_CreatedObjectIdentity` and the umlRdbms suite).
 

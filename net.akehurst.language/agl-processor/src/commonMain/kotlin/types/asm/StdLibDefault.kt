@@ -145,6 +145,65 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
             primitive("String", kotlin.String::class) {
                 derivedPropertyOf("length", "Integer", false, accessor = { self -> (self as String).length.toLong() })
+                // EP64 (David 2026-12-16): a String is a sequence of characters, names as for List where the meaning is the same;
+                // all arguments are plain text (no regular expressions)
+                derivedPropertyOf("size", "Integer", false, accessor = { self -> (self as String).length.toLong() })
+                derivedPropertyOf("isEmpty", "Boolean", false, accessor = { self -> (self as String).isEmpty() })
+                derivedPropertyOf("lowercase", "String", false, accessor = { self -> (self as String).lowercase() })
+                derivedPropertyOf("uppercase", "String", false, accessor = { self -> (self as String).uppercase() })
+                methodPrimitive("hasPrefix", "Boolean", false) {
+                    parameter("prefix", "String")
+                    description("True if this String starts with the given String.")
+                    execution { self, args -> (self as String).startsWith(args[0] as String) }
+                }
+                methodPrimitive("hasSuffix", "Boolean", false) {
+                    parameter("suffix", "String")
+                    description("True if this String ends with the given String.")
+                    execution { self, args -> (self as String).endsWith(args[0] as String) }
+                }
+                methodPrimitive("hasInfix", "Boolean", false) {
+                    parameter("infix", "String")
+                    description("True if the given String occurs in this String.")
+                    execution { self, args -> (self as String).contains(args[0] as String) }
+                }
+                methodPrimitive("indexOf", "Integer", true) {
+                    parameter("text", "String")
+                    description("The position (from 0) of the first occurrence of the given String, \$nothing if it does not occur.")
+                    execution { self, args -> (self as String).indexOf(args[0] as String).takeIf { it >= 0 }?.toLong() }
+                }
+                methodPrimitive("sub", "String", true) {
+                    parameter("from", "Integer")
+                    parameter("to", "Integer")
+                    description("The characters from position 'from' up to, not including, position 'to'; \$nothing if the positions are not 0 <= from <= to <= size.")
+                    execution { self, args ->
+                        val str = self as String
+                        val from = (args[0] as Long)
+                        val to = (args[1] as Long)
+                        if (from in 0..to && to <= str.length) str.substring(from.toInt(), to.toInt()) else null
+                    }
+                }
+                methodPrimitive("removePrefix", "String", false) {
+                    parameter("prefix", "String")
+                    description("This String without the given String at its start, if present.")
+                    execution { self, args -> (self as String).removePrefix(args[0] as String) }
+                }
+                methodPrimitive("removeSuffix", "String", false) {
+                    parameter("suffix", "String")
+                    description("This String without the given String at its end, if present.")
+                    execution { self, args -> (self as String).removeSuffix(args[0] as String) }
+                }
+                methodPrimitive("replace", "String", false) {
+                    parameter("old", "String")
+                    parameter("new", "String")
+                    description("This String with every occurrence of 'old' replaced by 'new'.")
+                    execution { self, args -> (self as String).replace(args[0] as String, args[1] as String) }
+                }
+                methodPrimitive("split", "List", false) {
+                    parameter("separator", "String")
+                    returnTypeArgument("String")
+                    description("The parts of this String between occurrences of the separator.")
+                    execution { self, args -> (self as String).split(args[0] as String) }
+                }
                 methodPrimitive("toBoolean", "Boolean", true) {
                     execution { self, args -> (self as String).toBooleanStrictOrNull() }
                 }

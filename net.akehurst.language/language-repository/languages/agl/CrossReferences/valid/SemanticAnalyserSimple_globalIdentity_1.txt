@@ -1,5 +1,5 @@
 namespace test.Test
-    globally identify Def by qname
+    globally-identify Def by qname
     identify Package by id
     identify Def by id
     scope Package { }

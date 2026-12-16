@@ -353,15 +353,15 @@ class ReferencesSemanticAnalyser(
     /**
      * checks that the properties navigated to in 'expr' (evaluated on an element of type 'selfType') exist, an error for each that does not.
      */
-    /** 'globally identify T by e': T must exist, and 'e' must be typed (strong typing) and give a List<String> (GI3) */
+    /** 'globally-identify T by e': T must exist, and 'e' must be typed (strong typing) and give a List<String> (GI3) */
     private fun checkGlobalIdentifiable(gid: GlobalIdentifiable, importedNamespaces: List<TypesNamespace>) {
         val typeLoc = ReferencesSyntaxAnalyser.PropertyValue(gid, "typeName").takeIf { null != _locationMap?.get(it) } ?: gid
         val exprLoc = ReferencesSyntaxAnalyser.PropertyValue(gid, "identifiedBy").takeIf { null != _locationMap?.get(it) } ?: gid
         val identifiedType = findReferredToType(gid.typeName, importedNamespaces)
         when (identifiedType) {
-            null -> raiseError(typeLoc, "Type to globally identify '${gid.typeName}' not found")
+            null -> raiseError(typeLoc, "Type to globally-identify '${gid.typeName}' not found")
             else -> {
-                val what = "In 'globally identify ${gid.typeName.value}'"
+                val what = "In 'globally-identify ${gid.typeName.value}'"
                 val missing = missingProperties(gid.identifiedBy, identifiedType)
                 when {
                     missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, "$what, $it") }
@@ -614,6 +614,7 @@ class ReferencesSemanticAnalyser(
         // 'from' and 'else' are evaluated on the element of the 'in' block
         val inType = _inType ?: contextType
         checkNavigations(refExpr.fromNavigation, inType, "$what, from", refExpr)
+        if (refExpr.byGlobalIdentifier) checkByGlobalIdentifier(crossReferenceDomain, refExpr, what, importedNamespaces)
         refExpr.fromElseNavigation?.let { elseNav ->
             val fromStart = refExpr.fromNavigation?.start
             when {
@@ -655,6 +656,47 @@ class ReferencesSemanticAnalyser(
                 }
             }
         }
+    }
+
+    /**
+     * 'refers-to T by global-identifier' (I5, I10): the reference is looked up by global identity, not in scopes, so 'from' does not apply;
+     * each referred-to type must have a declared global identity ('globally-identify' for it or a supertype)
+     */
+    private fun checkByGlobalIdentifier(crossReferenceDomain: CrossReferenceDomain, refExpr: ReferenceExpressionPropertyDefault, what: String, importedNamespaces: List<TypesNamespace>) {
+        if (null != refExpr.fromNavigation) raiseError(refExpr, "$what: 'by global-identifier' is looked up by global identity, not in scopes, 'from' can't be used with it")
+        val declared = crossReferenceDomain.declarationsForNamespace.values.flatMap { it.globalIdentifiable }
+            .mapNotNull { gid -> findReferredToType(gid.typeName, importedNamespaces)?.let { Pair(gid, it) } }
+        val checked = mutableSetOf<GlobalIdentifiable>()
+        refExpr.refersToTypeName.forEach { tn ->
+            val t = findReferredToType(tn, importedNamespaces) ?: return@forEach
+            if (declared.none { (_, d) -> t.conformsTo(d) }) {
+                raiseError(refExpr, "$what: 'by global-identifier' needs a global identity for '${tn.value}', but there is no 'globally-identify' for it or a supertype")
+            }
+            // I10 (David 15 Dec 2026): a global identity used to look up a reference is evaluated before the references are resolved,
+            // so it may not read a reference; this applies to the identity of the referred type and of each of its subtypes
+            declared.filter { (gid, d) -> (t.conformsTo(d) || d.conformsTo(t)) && checked.add(gid) }.forEach { (gid, d) ->
+                referencesReadBy(gid.identifiedBy, d).forEach { p ->
+                    raiseError(
+                        refExpr,
+                        "$what: 'by global-identifier' looks up the global identity 'globally-identify ${gid.typeName.value} by ${gid.identifiedBy.asString()}', which reads the reference '$p'; an identity used to look up references is evaluated before they are resolved, so it may not read one (read its written name with '&$p.reference' instead)"
+                    )
+                }
+            }
+        }
+    }
+
+    /** the 'ref' properties whose value (the referred element, not '&p') 'expr', evaluated on an element of type 'selfType', reads */
+    private fun referencesReadBy(expr: Expression, selfType: TypeDefinition): List<String> {
+        val reads = mutableListOf<String>()
+        val resolver = ExpressionTypeResolver(
+            _typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true,
+            specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(selfType))
+        )
+        resolver.onPropertyRead = { owner, name, asReference ->
+            if (asReference.not() && true == owner.allResolvedProperty[PropertyName(name)]?.isReference) reads.add(name)
+        }
+        resolver.typeFor(expr, selfType.type())
+        return reads.distinct()
     }
 
     /** a type name of the cross-reference definition, see findCrossReferenceTypeOrNull */

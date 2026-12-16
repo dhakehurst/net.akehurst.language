@@ -53,7 +53,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 declarations = rootDeclaration* scope* references? ;
                 rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | importIntoScope ;
                 globalPrefix = 'global-prefix' STRING ;
-                globalIdentifiable = 'globally' 'identify' possiblyQualifiedTypeReference 'by' expression ;
+                globalIdentifiable = 'globally-identify' possiblyQualifiedTypeReference 'by' expression ;
                 typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
                 scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
                 identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
@@ -76,11 +76,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 references = 'references' '{' referenceDefinition* '}' ;
                 referenceDefinition = 'in' possiblyQualifiedTypeReference '{' referenceExpression* '}' ;
                 referenceExpression = propertyReferenceExpression | propertyReferenceWhen | collectionReferenceExpression ;
-                propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' typeReferences from? condition? ;
+                propertyReferenceExpression = 'property' rootOrNavigation 'refers-to' typeReferences byGlobalIdentifier? from? condition? ;
                 propertyReferenceWhen = 'property' rootOrNavigation 'when' '{' propertyWhenItem+ '}' ;
                 propertyWhenItem = propertyWhenOption | propertyWhenElse ;
-                propertyWhenOption = expression '->' 'refers-to' typeReferences from? ;
-                propertyWhenElse = 'else' '->' 'refers-to' typeReferences from? ;
+                propertyWhenOption = expression '->' 'refers-to' typeReferences byGlobalIdentifier? from? ;
+                propertyWhenElse = 'else' '->' 'refers-to' typeReferences byGlobalIdentifier? from? ;
+                byGlobalIdentifier = 'by' 'global-identifier' ;
                 condition = 'when' expression ;
                 from = 'from' fromInherited? rootOrNavigation fromElse? ;
                 fromInherited = 'inherited' ;
@@ -144,6 +145,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp val str fromNavigation:NavigationExpression?
             cmp val str fromElseNavigation:NavigationExpression?
             cmp val str fromInherited:Boolean
+            cmp val str byGlobalIdentifier:Boolean
             cmp val str referringPropertyNavigation:NavigationExpression
             ref val str refersToTypeName:List<PossiblyQualifiedName>
             cmp val str condition:Expression?
@@ -225,9 +227,10 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str referenceExpressionList: List<ReferenceExpressionAbstract>
           }
           data ReferenceExpressionPropertyDefault : ReferenceExpressionAbstract, ReferenceExpressionProperty {
-            constructor(referringPropertyNavigation: NavigationExpression, refersToTypeNameAsWritten: List, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer)
+            constructor(referringPropertyNavigation: NavigationExpression, refersToTypeNameAsWritten: List, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean)
             cmp val str whenOptionIndex: Integer
             cmp val str fromInherited: Boolean
+            cmp val str byGlobalIdentifier: Boolean
             cmp val str condition: Expression?
             cmp val str fromNavigation: NavigationExpression?
             cmp val str fromElseNavigation: NavigationExpression?
@@ -385,7 +388,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("importIntoScope")
                     }
                     concatenation("globalPrefix") { lit("global-prefix"); ref("STRING") }
-                    concatenation("globalIdentifiable") { lit("globally"); lit("identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression") }
+                    concatenation("globalIdentifiable") { lit("globally-identify"); ref("possiblyQualifiedTypeReference"); lit("by"); ref("expression") }
                     concatenation("typeGroup") { lit("type-group"); ref("IDENTIFIER"); lit("="); ref("typeReferences") }
                     concatenation("scope") {
                         lit("scope"); ref("possiblyQualifiedTypeReference"); lit("{"); lst(0, -1) { ref("identifiable") }; lst(0, -1) { ref("scopeImport") }; lit("}")
@@ -450,14 +453,15 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         ref("propertyWhenElse")
                     }
                     concatenation("propertyWhenOption") {
-                        ref("expression"); lit("->"); lit("refers-to"); ref("typeReferences"); opt { ref("from") }
+                        ref("expression"); lit("->"); lit("refers-to"); ref("typeReferences"); opt { ref("byGlobalIdentifier") }; opt { ref("from") }
                     }
                     concatenation("propertyWhenElse") {
-                        lit("else"); lit("->"); lit("refers-to"); ref("typeReferences"); opt { ref("from") }
+                        lit("else"); lit("->"); lit("refers-to"); ref("typeReferences"); opt { ref("byGlobalIdentifier") }; opt { ref("from") }
                     }
                     concatenation("propertyReferenceExpression") {
-                        lit("property"); ref("rootOrNavigation"); lit("refers-to"); ref("typeReferences"); opt { ref("from") }; opt { ref("condition") }
+                        lit("property"); ref("rootOrNavigation"); lit("refers-to"); ref("typeReferences"); opt { ref("byGlobalIdentifier") }; opt { ref("from") }; opt { ref("condition") }
                     }
+                    concatenation("byGlobalIdentifier") { lit("by"); lit("global-identifier") }
                     concatenation("condition") { lit("when"); ref("expression") }
                     concatenation("from") { lit("from"); opt { ref("fromInherited") }; ref("rootOrNavigation"); opt { ref("fromElse") } }
                     concatenation("fromInherited") { lit("inherited") }
@@ -515,6 +519,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromInherited", "Boolean", false)
+                    propertyOf(setOf(VAL, CMP, STR), "byGlobalIdentifier", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
                     propertyOf(setOf(VAL, REF, STR), "refersToTypeName", "List", false){
                         typeArgument("PossiblyQualifiedName")
@@ -644,9 +649,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "fromElseNavigation", "NavigationExpression")
                         parameter(setOf(), "fromInherited", "Boolean")
                         parameter(setOf(), "whenOptionIndex", "Integer")
+                        parameter(setOf(), "byGlobalIdentifier", "Boolean")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "whenOptionIndex", "Integer", false)
                     propertyOf(setOf(VAL, CMP, STR), "fromInherited", "Boolean", false)
+                    propertyOf(setOf(VAL, CMP, STR), "byGlobalIdentifier", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
@@ -792,7 +799,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     importTypes("net.akehurst.language.base.api", "net.akehurst.language.reference.asm")
                     createObject("scope", "ScopeDefinitionDefault") { /* custom SyntaxAnalyser */ assignment("scopeForTypeName", "child[1]") }
                     createObject("identifiable", "IdentifiableDefault") { /* custom SyntaxAnalyser */ assignment("typeName", "child[1]") }
-                    createObject("globalIdentifiable", "GlobalIdentifiableDefault") { /* custom SyntaxAnalyser */ assignment("typeName", "child[2]") }
+                    createObject("globalIdentifiable", "GlobalIdentifiableDefault") { /* custom SyntaxAnalyser */ assignment("typeName", "child[1]") }
                     // 'forall elements of-type T' of an import or inherit
                     createObject("scopeForall", "ScopeImportDefault") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
                     createObject("importIntoScope", "ScopeImportDefault") { /* custom SyntaxAnalyser */ assignment("ofType", "child[1]") }

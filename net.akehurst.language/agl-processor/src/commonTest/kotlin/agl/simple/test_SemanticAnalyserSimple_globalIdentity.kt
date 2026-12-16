@@ -29,7 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 'globally identify T by e' (GI1-GI6, David 15 Dec 2026): the identity (semanticQualifiedPath) of an element of type T is the value of 'e' (a List<String>),
+ * 'globally-identify T by e' (GI1-GI6, David 15 Dec 2026): the identity (semanticQualifiedPath) of an element of type T is the value of 'e' (a List<String>),
  * instead of the identity deduced from the scopes. Name lookup (the scopes) does not change.
  */
 class test_SemanticAnalyserSimple_globalIdentity {
@@ -66,7 +66,7 @@ class test_SemanticAnalyserSimple_globalIdentity {
             """.trimIndent()
         )
 
-        const val DEFAULT_LINE = "globally identify Def by qname"
+        const val DEFAULT_LINE = "globally-identify Def by qname"
 
         fun process(sentence: String, globalLine: String = DEFAULT_LINE): ProcessResult<Asm> {
             val processor = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = referenceStr(globalLine)).let {
@@ -110,7 +110,7 @@ class test_SemanticAnalyserSimple_globalIdentity {
         val result = process("package P { def d global x.y.z }")
         assertEquals(emptyList(), result.allIssues.errors.map { it.message })
         assertEquals(listOf("x/y/z"), identities(result, "Def"))
-        // a type without 'globally identify' keeps the deduced identity
+        // a type without 'globally-identify' keeps the deduced identity
         assertEquals(listOf("P"), identities(result, "Package"))
     }
 
@@ -146,12 +146,10 @@ class test_SemanticAnalyserSimple_globalIdentity {
     }
 
     @Test
-    fun no_value__error_and_deduced_identity_kept() {
-        // GI5
-        val result = process("package P { def d global x }", globalLine = "globally identify Def by qname.filter({ s -> s != 'x' })")
-        val e = result.allIssues.errors.map { it.message }
-        assertEquals(1, e.size, e.toString())
-        assertTrue(e[0].contains("gives no global identity"), e.toString())
+    fun no_value__no_error_and_deduced_identity_kept() {
+        // I11 (replaces GI5): no value is not an error by itself, the element keeps its deduced identity
+        val result = process("package P { def d global x }", globalLine = "globally-identify Def by qname.filter({ s -> s != 'x' })")
+        assertEquals(emptyList(), result.allIssues.errors.map { it.message })
         assertEquals(listOf("P/d"), identities(result, "Def"))
     }
 
@@ -177,7 +175,7 @@ class test_SemanticAnalyserSimple_globalIdentity {
         val e = definitionErrors(
             """
             namespace test.Test
-                globally identify Def by id
+                globally-identify Def by id
             """
         )
         assertEquals(1, e.size, e.toString())
@@ -185,7 +183,7 @@ class test_SemanticAnalyserSimple_globalIdentity {
         assertEquals(emptyList(), definitionErrors(
             """
             namespace test.Test
-                globally identify Def by List(id)
+                globally-identify Def by List(id)
             """
         ))
     }
@@ -195,11 +193,11 @@ class test_SemanticAnalyserSimple_globalIdentity {
         val e = definitionErrors(
             """
             namespace test.Test
-                globally identify Unknown by List('a')
+                globally-identify Unknown by List('a')
             """
         )
         assertEquals(1, e.size, e.toString())
-        assertTrue(e[0].contains("Type to globally identify 'Unknown' not found"), e.toString())
+        assertTrue(e[0].contains("Type to globally-identify 'Unknown' not found"), e.toString())
     }
 
     @Test
@@ -207,10 +205,10 @@ class test_SemanticAnalyserSimple_globalIdentity {
         val e = definitionErrors(
             """
             namespace test.Test
-                globally identify Def by nope
+                globally-identify Def by nope
             """
         )
-        assertTrue(e.isNotEmpty() && e.all { it.contains("globally identify Def") }, e.toString())
+        assertTrue(e.isNotEmpty() && e.all { it.contains("globally-identify Def") }, e.toString())
     }
 
     @Test
@@ -218,19 +216,19 @@ class test_SemanticAnalyserSimple_globalIdentity {
         val e = definitionErrors(
             """
             namespace test.Test
-                globally identify Def by qname
-                globally identify Def by List(id)
+                globally-identify Def by qname
+                globally-identify Def by List(id)
             """
         )
         assertEquals(1, e.size, e.toString())
-        assertTrue(e[0].contains("more than one 'globally identify Def'"), e.toString())
+        assertTrue(e[0].contains("more than one 'globally-identify Def'"), e.toString())
     }
 
     @Test
     fun asString_round_trip() {
         val processor = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = referenceStr(DEFAULT_LINE)).processor!!
         val str = processor.crossReferenceDomain.asString()
-        assertTrue(str.contains("globally identify Def by qname"), str)
+        assertTrue(str.contains("globally-identify Def by qname"), str)
         val again = Agl.processorFromStringSimple(grammarDefinitionStr = grammarStr, referenceStr = CrossReferenceString(str))
         assertTrue(again.issues.errors.isEmpty(), "$str\n${again.issues}")
         assertEquals(str, again.processor!!.crossReferenceDomain.asString())
