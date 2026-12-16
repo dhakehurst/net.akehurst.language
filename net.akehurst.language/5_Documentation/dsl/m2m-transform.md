@@ -106,8 +106,8 @@ The deduced path stays its scope path (`semanticScopePath`, where it is found by
 and when it is contained, so it may use the containment; until it has a value the object keeps the deduced identity.
 
 At the end of the transform the identities are set again from the targets. Errors are then reported for two objects of conforming types with the
-same deduced identity, for a declared identity that is also the identity of another object, and for a `globally identify` that still gives no value
-(the object keeps its deduced identity).
+same deduced identity, and for a declared identity that is also the identity of another object. A `globally identify` that gives no value
+is not an error: the object keeps its deduced identity, or has none.
 A reference to a created object always follows that object's current identity.
 No global `identify` lines are needed for nested objects: with `identify Schema by name` and `scope Schema { identify Table by name }`,
 a Table `Cls1` in Schema `pkg1` has the identity `[pkg1, Cls1]` (see `test_CreatedObjectIdentity` and the umlRdbms suite).

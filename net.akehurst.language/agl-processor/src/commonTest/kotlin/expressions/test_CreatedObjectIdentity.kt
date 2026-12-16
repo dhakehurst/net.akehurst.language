@@ -243,16 +243,16 @@ class test_CreatedObjectIdentity {
     }
 
     @Test
-    fun declared_global_identity_without_value_is_an_error_when_complete() {
+    fun declared_global_identity_without_value_keeps_the_deduced_identity() {
         val p = pkg("p1")
         val c = cls("a")
         og.setProperty(p, "cls", list(c))
         assertEquals(listOf("p1", "a"), path(c))
         assertTrue(issues.errors.isEmpty(), issues.toString())
         og.objectGraphComplete(listOf(p))
+        // I11 (replaces GI5): no value is not an error, the deduced identity is kept
         assertEquals(listOf("p1", "a"), path(c))
-        assertEquals(1, issues.errors.size, issues.toString())
-        assertTrue(issues.errors.first().message.contains("gives no global identity"), issues.toString())
+        assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
     @Test
