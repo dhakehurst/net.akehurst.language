@@ -16,6 +16,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.Import
@@ -178,9 +179,7 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         return when (nodeInfo.alt.option.value) {
             0 -> {
                 val value = children[0] as String
-                val value2 = value
-                    .removeSurrounding("'")
-                    .replace("\\\\n", "\n")
+                val value2 = unquoteAglString(value)
                 LiteralExpressionDefault(StdLibDefault.String.qualifiedTypeName,value2)
             }
             1 -> children[0] as Expression

@@ -98,7 +98,7 @@ class BaseSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Any>() {
         0 -> (children[0] as String).toBoolean()
         1 -> (children[0] as String).toLong()
         2 -> (children[0] as String).toDouble()
-        3 -> (children[0] as String).trim('\'')
+        3 -> unquoteAglString(children[0] as String)
         else -> error("Internal error: alternative ${nodeInfo.alt.option} not handled for 'literal'")
     }
 }

@@ -16,4 +16,5 @@ Mapping choices:
   `FeatureValue.value`, `ElementFilterMembership.condition`) adds the value to `ownedRelatedElement`; `ownedTypeFeaturing` to `ownedRelationship`;
 - an unassigned call to a rule whose type is a supertype of the caller's type sets properties of the caller's object.
 
-There are no references for these types yet.
+`references.agl-ref`: the references of the SysML v2.1_2026-09 `std-metamodel` variant, backported (RK3). The SysML references are used together with the KerML v1.0 references of the same variant.
+Tested in agl-processor `test_SysML_v2_0_2026_04_std_metamodel_references`.

@@ -31,6 +31,7 @@ import net.akehurst.language.base.api.Formatable
 import net.akehurst.language.base.api.Import
 import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
+import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
@@ -377,15 +378,21 @@ object AnyExt {
 class AsmReferenceSimple(
     private var _reference: List<String>,
     value: AsmStructure?,
-    private var _written: Any = _reference,
+    private var _written: Any = _reference
+) : AsmValueAbstract(), AsmReference {
+
     /**
      * EP58, I5: the reference text is computed from the referred structure (see [toStructure]), by this function; null if the text is the given one.
      * The function gives null when the structure has no such path (yet), the text is then empty.
+     * Not a constructor parameter (David 16 Dec 2026): it is behaviour, not data, so it is not serialised (AglAsm komposite);
+     * a deserialised reference keeps the text it had when serialised.
      */
-    val pathOfTarget: ((AsmStructure) -> List<String>?)? = null,
-    /** I12: for a reference whose text is computed from its target, its locator: the kind and the path of the target (always absolute) */
-    val locatorOfTarget: ((AsmStructure) -> ReferenceLocator?)? = null
-) : AsmValueAbstract(), AsmReference {
+    var pathOfTarget: ((AsmStructure) -> List<String>?)? = null
+        private set
+
+    /** I12: for a reference whose text is computed from its target, its locator: the kind and the path of the target (always absolute); see [pathOfTarget] */
+    var locatorOfTarget: ((AsmStructure) -> ReferenceLocator?)? = null
+        private set
 
     /** a locator given explicitly (read back from the value notation), null if it is the one of the written name or of the target */
     private var _locator: ReferenceLocator? = null
@@ -412,7 +419,10 @@ class AsmReferenceSimple(
             target: AsmStructure,
             pathOfTarget: (AsmStructure) -> List<String>? = SCOPE_PATH,
             locatorOfTarget: (AsmStructure) -> ReferenceLocator? = SCOPE_LOCATOR
-        ): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>(), pathOfTarget, locatorOfTarget)
+        ): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>()).also {
+            it.pathOfTarget = pathOfTarget
+            it.locatorOfTarget = locatorOfTarget
+        }
 
         /** I12: the locator of a generated reference by names, the absolute scope path of the target (without a 'global-prefix', the '/' says it) */
         val SCOPE_LOCATOR: (AsmStructure) -> ReferenceLocator? = { t -> SCOPE_PATH(t)?.let { ReferenceLocator(ReferenceLocator.Kind.SCOPE, true, it) } }
@@ -716,6 +726,40 @@ class AsmStructurePropertySimple(
             }
 
             else -> error("Cannot convert property '$this' a reference, it has value of type '${v::class.simpleName}'")
+        }
+    }
+
+    override fun convertElementToReferenceTo(index: Int, referredValue: AsmStructure?) {
+        val v = this.value
+        val elements: List<Any?> = when (v) {
+            is Collection<*> -> v.toList()
+            is AsmList -> v.elements
+            else -> error("Cannot convert an element of property '$this' to a reference, its value is not a collection")
+        }
+        if (index !in elements.indices) error("Cannot convert element $index of property '$this' to a reference, it has ${elements.size} elements")
+        val e = elements[index]
+        val ref: AsmReference = when {
+            e is AsmReference -> e.also { it.resolveAs(referredValue) }
+            e is String -> AsmReferenceSimple(e, referredValue)
+            e is List<*> && e.all { it is String } -> {
+                @Suppress("UNCHECKED_CAST")
+                AsmReferenceSimple(e as List<String>, referredValue, e)
+            }
+            e is AsmPrimitive && e.value is String -> AsmReferenceSimple(e.value as String, referredValue)
+            e is AsmList && e.elements.all { (it is AsmPrimitive) && it.isStdString } -> {
+                val parts = e.elements.map { (it as AsmPrimitive).value as String }
+                AsmReferenceSimple(parts, referredValue, parts)
+            }
+            else -> error("Cannot convert element $index of property '$this' to a reference, it has value of type '${e?.let { it::class.simpleName }}'")
+        }
+        if (e === ref) return
+        val newElements = elements.toMutableList().also { it[index] = ref }
+        // the collection keeps its kind
+        this.value = when (v) {
+            is OrderedSet<*> -> newElements.toOrderedSet()
+            is Set<*> -> newElements.toCollection(LinkedHashSet())
+            is AsmList -> AsmListSimple(newElements.map { it!! })
+            else -> newElements
         }
     }
 

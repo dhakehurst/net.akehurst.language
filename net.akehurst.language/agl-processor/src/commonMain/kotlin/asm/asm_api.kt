@@ -303,6 +303,12 @@ interface AsmStructureProperty {
 
     fun convertToReferenceTo(referredValue: AsmStructure?)
 
+    /**
+     * for a property whose value is a collection of names (RK2: a collection-valued reference property),
+     * the element at [index] (a name, or a reference) becomes a reference to [referredValue] (null: unresolved)
+     */
+    fun convertElementToReferenceTo(index: Int, referredValue: AsmStructure?)
+
     /** the same as equals (and consistent with hashCode). See [equalToDeep] to compare values. */
     fun equalTo(other: AsmStructureProperty): Boolean
 

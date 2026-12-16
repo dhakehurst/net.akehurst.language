@@ -16,6 +16,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.Import
@@ -175,11 +176,8 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         else -> error("Internal error: alternative ${nodeInfo.alt.option} not handled for 'literal'")
     }
 
-    /** the text of a STRING literal without its surrounding quotes, with the escapes \' and \\ replaced (trim('\'') also removed quotes that belong to the text, e.g. in '\'') */
-    private fun unquoteString(text: String): String = when {
-        text.length >= 2 && text.startsWith('\'') && text.endsWith('\'') -> text.substring(1, text.length - 1).replace("\\'", "'").replace("\\\\", "\\")
-        else -> text
-    }
+    /** the text of a STRING literal without its surrounding quotes, with the agl escapes replaced (EP65) */
+    private fun unquoteString(text: String): String = unquoteAglString(text)
 
     // navigation = navigationRoot navigationPartList ;
     private fun navigationExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): NavigationExpressionDefault {

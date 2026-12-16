@@ -27,13 +27,17 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.scope.api.Scope
 import net.akehurst.language.scope.api.SCOPE_FOR_TYPE_UNKNOWN
 import net.akehurst.language.types.api.TypesDomain
 
 /**
- * Creates scopes and sets semantic Path on AsmStructures, based on scopes and identifying expressions from CrossReference definitions
+ * Creates scopes and sets the semantic (scope) path of elements, based on scopes and identifying expressions from CrossReference definitions.
+ * An element is an AsmStructure or any object with a structured type, e.g. a Kotlin object (see [SemanticElements], RK1):
+ * walk the elements with [walk]; as an AsmTreeWalker (AsmSimple.traverseDepthFirst) only AsmStructures are walked.
  */
 class ScopeCreator(
     val typesDomain: TypesDomain,
@@ -42,16 +46,24 @@ class ScopeCreator(
     val sentenceIdentity: Any?,
     var replaceIfItemAlreadyExistsInScope: Boolean,
     var ifItemAlreadyExistsInScopeIssueKind: LanguageIssueKind?,
-    val identifyingValueInFor:  (inTypeName: QualifiedName, item: AsmStructure) -> Any?,
+    val identifyingValueInFor:  (inTypeName: QualifiedName, item: Any) -> Any?,
     val locationMap: LocationMap,
     val issues: IssueHolder,
     /** further names of an element ('identify T by a | b': the values of b ...), it is added to the scope under each of them too */
-    val otherIdentifyingValuesInFor: (inTypeName: QualifiedName, item: AsmStructure) -> List<Any> = { _, _ -> emptyList() },
+    val otherIdentifyingValuesInFor: (inTypeName: QualifiedName, item: Any) -> List<Any> = { _, _ -> emptyList() },
     /** called for each name an element is added to a scope under, i.e. the element is declared with that name */
-    val onDeclared: (item: AsmStructure, referableName: String) -> Unit = { _, _ -> },
+    val onDeclared: (item: Any, referableName: String) -> Unit = { _, _ -> },
     /** 'identify T by e in-scope p': the name path (the value of 'p') of the scope an element is added to, relative to the scope it would otherwise be added to; null if none */
-    val inScopePathFor: (inTypeName: QualifiedName, item: AsmStructure) -> List<String>? = { _, _ -> null }
-) : AsmTreeWalker {
+    val inScopePathFor: (inTypeName: QualifiedName, item: Any) -> List<String>? = { _, _ -> null },
+    /** gives the type and contents of elements that are not AsmStructures (e.g. Kotlin objects); by default only AsmStructures are elements */
+    elementAccessor: ObjectGraphAccessorMutator? = null
+) : AsmTreeWalker, ElementWalker {
+
+    private val _elements = SemanticElements(
+        typesDomain,
+        elementAccessor ?: objectGraphSimpleAsm(typesDomain, crossReferenceDomain, issues, locationMap),
+        context.elementScopePaths
+    )
 
     companion object {
         /** the name of the anonymous scope of an unnamed element is this prefix and a number; it cannot be written as a name in a reference */
@@ -66,36 +78,39 @@ class ScopeCreator(
      * Items of the same sentence from an earlier processing (reprocessing the sentence) are not in here, so they are replaced, not reported.
      */
     /** the root element of the sentence, it owns the root scope */
-    private var rootElement: AsmStructure? = null
+    private var rootElement: Any? = null
 
     /** number of anonymous scopes created in a scope (for unnamed elements) */
     private val anonymousScopeCount = mutableMapOf<Scope, Int>()
 
-    private val addedInThisRun = mutableMapOf<Scope, MutableMap<String, MutableList<Pair<AsmStructure, QualifiedName>>>>()
+    private val addedInThisRun = mutableMapOf<Scope, MutableMap<String, MutableList<Pair<Any, QualifiedName>>>>()
 
     /** the elements being walked (the top is the container of the next element) */
-    private val containerStack = mutableStackOf<AsmStructure>()
+    private val containerStack = mutableStackOf<Any>()
 
     /** the element that owns each scope created in this run (the root scope is owned by the root element) */
-    private val ownerOfScope = mutableMapOf<Scope, AsmStructure>()
+    private val ownerOfScope = mutableMapOf<Scope, Any>()
 
     /** for each element walked: its container and the owner of the scope it is in */
-    private val containerOf = mutableMapOf<AsmStructure, AsmStructure?>()
-    private val ownerOf = mutableMapOf<AsmStructure, AsmStructure?>()
+    private val containerOf = IdentityMap<Any, Any?>()
+    private val ownerOf = IdentityMap<Any, Any?>()
 
     /**
      * the elements for the special values in an identifying expression of 'el':
      * '\$container' the element that contains 'el' in the ASM, '\$owner' the element that owns the scope 'el' is added to, '\$root' the root element.
      */
-    fun specialValuesFor(el: AsmStructure): Map<String, AsmStructure?> = mapOf(
+    fun specialValuesFor(el: Any): Map<String, Any?> = mapOf(
         "\$container" to containerOf[el],
         "\$owner" to ownerOf[el],
         "\$root" to rootElement
     )
 
+    /** walks the elements reached from [roots] (the roots of a sentence): AsmStructures and other objects with a structured type (see [SemanticElements]) */
+    fun walk(roots: List<Any>) = _elements.traverseDepthFirst(roots, this)
+
     override  fun beforeRoot(root: Any) {
         // the root element owns the root scope of the sentence (it is not an item in any scope), so that a 'scope' block for its type applies (e.g. imports at file level)
-        if (root is AsmStructure) {
+        if (_elements.isElement(root)) {
             rootElement = root
             val rootScope = currentScope.peek()
             ownerOfScope[rootScope] = root
@@ -111,7 +126,10 @@ class ScopeCreator(
 
     override  fun onPrimitive(owningProperty: AsmStructureProperty?, value: Any) {}
 
-    override  fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
+    override  fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) = beforeElement(value)
+
+    override fun beforeElement(element: Any) {
+        val value = element
         val scope = currentScope.peek()
         containerOf[value] = if (containerStack.isEmpty) null else containerStack.peek()
         ownerOf[value] = if (value === rootElement) null else ownerOfScope[scope]
@@ -125,12 +143,14 @@ class ScopeCreator(
         currentScope.push(chScope)
         containerStack.push(value)
 
-        value.syntaxAnalyserPath = chScope.scopePath.fold(AsmPathSimple.ROOT) { acc, it -> acc.plus(it) }
+        if (value is AsmStructure) value.syntaxAnalyserPath = chScope.scopePath.fold(AsmPathSimple.ROOT) { acc, it -> acc.plus(it) }
     }
 
     override  fun onProperty(owner: AsmStructure, property: AsmStructureProperty) {}
 
-    override  fun afterStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
+    override  fun afterStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) = afterElement(value)
+
+    override fun afterElement(element: Any) {
         currentScope.pop()
         containerStack.pop()
     }
@@ -144,7 +164,7 @@ class ScopeCreator(
      * 'scope' if there is no 'in-scope' or it gives no path.
      * Scopes of the same path in different sentences are one namespace (see ReferenceResolverSimple), so the element that owns the scope may be in another sentence.
      */
-    private fun inScopeOf(scope: Scope, inTypeName: QualifiedName, el: AsmStructure): Scope {
+    private fun inScopeOf(scope: Scope, inTypeName: QualifiedName, el: Any): Scope {
         val path = inScopePathFor.invoke(inTypeName, el)
         return when {
             null == path || path.isEmpty() -> scope
@@ -152,8 +172,9 @@ class ScopeCreator(
         }
     }
 
-    private  fun createScope(parentScope: Scope, el: AsmStructure, inTypeName: QualifiedName = parentScope.forTypeName): Scope {
-        return if (crossReferenceDomain.isScopeDefinedFor(typesDomain, el.qualifiedTypeName)) {
+    private  fun createScope(parentScope: Scope, el: Any, inTypeName: QualifiedName = parentScope.forTypeName): Scope {
+        val elTypeName = _elements.typeNameOf(el)
+        return if (crossReferenceDomain.isScopeDefinedFor(typesDomain, elTypeName)) {
             val refInParent = identifyingValueInFor.invoke(inTypeName, el)
             when {
                 // Nothing
@@ -165,20 +186,20 @@ class ScopeCreator(
                     // The scope knows its element via ownerItem, as it is not an item of the parent scope.
                     val n = anonymousScopeCount.getOrElse(parentScope) { 0 }
                     anonymousScopeCount[parentScope] = n + 1
-                    val anon = parentScope.createOrGetChildScope("$ANONYMOUS_SCOPE_PREFIX$n", el.qualifiedTypeName)
+                    val anon = parentScope.createOrGetChildScope("$ANONYMOUS_SCOPE_PREFIX$n", elTypeName)
                     anon.ownerItem = context.createScopedItem.invoke(anon.scopePath, el, this.locationMap[el])
                     anon
                 }
                 // String
                 refInParent is String -> {
-                    parentScope.createOrGetChildScope(refInParent, el.qualifiedTypeName)
+                    parentScope.createOrGetChildScope(refInParent, elTypeName)
                 }
                 // List<String>
                 refInParent is List<*> && refInParent.isNotEmpty() && refInParent.all { it is String } -> {
                     //TODO("Think this needs fixing!")
-                    val exp = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, inTypeName, el.qualifiedTypeName)
-                    val scopeDefined = crossReferenceDomain.isScopeDefinedFor(typesDomain, el.qualifiedTypeName)
-                    val idExprDefinedInScope = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, el.qualifiedTypeName, el.qualifiedTypeName)
+                    val exp = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, inTypeName, elTypeName)
+                    val scopeDefined = crossReferenceDomain.isScopeDefinedFor(typesDomain, elTypeName)
+                    val idExprDefinedInScope = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, elTypeName, elTypeName)
                     when {
                         // and scope defined with the same expression
                         scopeDefined && exp == idExprDefinedInScope -> {
@@ -209,12 +230,13 @@ class ScopeCreator(
         }
     }
 
-    private  fun addToScope(scope: Scope, el: AsmStructure, inTypeName: QualifiedName = scope.forTypeName) {
+    private  fun addToScope(scope: Scope, el: Any, inTypeName: QualifiedName = scope.forTypeName) {
+        val elTypeName = _elements.typeNameOf(el)
         val scopeLocalReference = identifyingValueInFor.invoke(inTypeName, el)
         when {
             null == scopeLocalReference -> {
                 //TODO: do we actually need to do anything here ?
-                //val ref =el.qualifiedTypeName.value
+                //val ref =elTypeName.value
                 //addToScopeAs(scope, el, ref)
             }
 
@@ -227,28 +249,28 @@ class ScopeCreator(
             // List<String>
             scopeLocalReference is List<*> && scopeLocalReference.isNotEmpty() && scopeLocalReference.all { it is String } -> {
                 //TODO("Think this needs fixing!")
-                val exp = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, inTypeName, el.qualifiedTypeName)
-                val scopeDefined = crossReferenceDomain.isScopeDefinedFor(typesDomain, el.qualifiedTypeName)
-                val idExprDefinedInScope = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, el.qualifiedTypeName, el.qualifiedTypeName)
+                val exp = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, inTypeName, elTypeName)
+                val scopeDefined = crossReferenceDomain.isScopeDefinedFor(typesDomain, elTypeName)
+                val idExprDefinedInScope = SemanticAnalyserSimple.identifyingExpressionFor(typesDomain, crossReferenceDomain, elTypeName, elTypeName)
                 when {
                     scopeDefined.not() -> {
                         issues.error(
                             this.locationMap[el],
-                            "Cannot create a local reference in '$scope' for item with type '${el.qualifiedTypeName}' because there is no scope defined for the type, although its identifying expression evaluates to a List<String>"
+                            "Cannot create a local reference in '$scope' for item with type '${elTypeName}' because there is no scope defined for the type, although its identifying expression evaluates to a List<String>"
                         )
                     }
 
                     scopeDefined && null == idExprDefinedInScope -> {
                         issues.error(
                             this.locationMap[el],
-                            "Cannot create a local reference in '$scope' for item with type '${el.qualifiedTypeName}' because the type has no identifying expression in the scope (which should evaluate to a List<String>)"
+                            "Cannot create a local reference in '$scope' for item with type '${elTypeName}' because the type has no identifying expression in the scope (which should evaluate to a List<String>)"
                         )
                     }
 
                     scopeDefined && exp != idExprDefinedInScope -> {
                         issues.error(
                             this.locationMap[el],
-                            "Cannot create a local reference in '$scope' for item with type '${el.qualifiedTypeName}' because the identifying expression is different in the scope and the parent scope"
+                            "Cannot create a local reference in '$scope' for item with type '${elTypeName}' because the identifying expression is different in the scope and the parent scope"
                         )
                     }
                     //and scope defined
@@ -257,7 +279,7 @@ class ScopeCreator(
                         var nextScope = scope
                         for (ref in refList) {
                             addToScopeAs(nextScope, el, ref)
-                            nextScope = nextScope.createOrGetChildScope(ref, el.qualifiedTypeName)
+                            nextScope = nextScope.createOrGetChildScope(ref, elTypeName)
                         }
                     }
                 }
@@ -273,14 +295,15 @@ class ScopeCreator(
     }
 
     /** isFurtherName: 'referableName' is not the first name of 'el' ('identify T by a | b'), so it does not give the element's semantic path */
-    private fun addToScopeAs(scope: Scope, el: AsmStructure, referableName: String, isFurtherName: Boolean = false) {
+    private fun addToScopeAs(scope: Scope, el: Any, referableName: String, isFurtherName: Boolean = false) {
+        val elTypeName = _elements.typeNameOf(el)
         onDeclared.invoke(el, referableName)
         val scopeItem = context.createScopedItem.invoke(scope.scopePath + referableName, el, this.locationMap[el])
         // items of other sentences with the same name: the context holds the root scope of each sentence, so only items of a root scope can clash;
         // an item of a nested scope (e.g. 'a.x') is not a duplicate of a top-level item of another sentence ('x')
         val existingItems = if (scope.scopePath.isNotEmpty()) emptyList() else context.findItemsNamedConformingTo(referableName) { itemTypeName ->
             val itemType = typesDomain.findByQualifiedNameOrNull(itemTypeName) ?: error("Type not found '${itemTypeName.value}'")
-            val requireType = typesDomain.findByQualifiedNameOrNull(el.qualifiedTypeName) ?: error("Type not found '${el.qualifiedTypeName.value}'")
+            val requireType = typesDomain.findByQualifiedNameOrNull(elTypeName) ?: error("Type not found '${elTypeName.value}'")
             itemType.conformsTo(requireType)
         }
         val notSameLocation = existingItems.filter { it.location != this.locationMap[el]?.sentenceIdentity }
@@ -288,7 +311,7 @@ class ScopeCreator(
         val duplicateInThisRun = addedInScope.any { (other, otherTypeName) ->
             other !== el && run {
                 val itemType = typesDomain.findByQualifiedNameOrNull(otherTypeName) ?: error("Type not found '${otherTypeName.value}'")
-                val requireType = typesDomain.findByQualifiedNameOrNull(el.qualifiedTypeName) ?: error("Type not found '${el.qualifiedTypeName.value}'")
+                val requireType = typesDomain.findByQualifiedNameOrNull(elTypeName) ?: error("Type not found '${elTypeName.value}'")
                 itemType.conformsTo(requireType)
             }
         }
@@ -298,27 +321,26 @@ class ScopeCreator(
                 this.ifItemAlreadyExistsInScopeIssueKind?.let {
                     issues.raise(
                         it, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                        this.locationMap[el], "'$referableName' with type '${el.qualifiedTypeName}' already exists in scope $scope"
+                        this.locationMap[el], "'$referableName' with type '${elTypeName}' already exists in scope $scope"
                     )
                 }
             }
 
             notSameLocation.isEmpty() -> {
-                addedInScope.add(Pair(el, el.qualifiedTypeName))
-                scope.addToScope(referableName, el.qualifiedTypeName, this.locationMap[el]?.sentenceIdentity, scopeItem, replaceIfItemAlreadyExistsInScope)
-                // can also set the semantic identity of the AsmStructure
+                addedInScope.add(Pair(el, elTypeName))
+                scope.addToScope(referableName, elTypeName, this.locationMap[el]?.sentenceIdentity, scopeItem, replaceIfItemAlreadyExistsInScope)
+                // can also set the semantic identity of the element
                 if (isFurtherName.not()) {
-                    el.semanticScopePath = scope.scopePath + referableName
-                    // the deduced identity; replaced after reference resolution if the type has a 'globally-identify'
-                    el.semanticQualifiedPath = el.semanticScopePath
+                    // for an AsmStructure also the deduced identity; replaced after reference resolution if the type has a 'globally-identify'
+                    _elements.setScopePath(sentenceIdentity, el, scope.scopePath + referableName)
                 }
             }
-                //existingItems.all { it.item != scopeItem } -> scope.addToScope(referableName, el.qualifiedTypeName, scopeItem, replaceIfItemAlreadyExistsInScope)
+                //existingItems.all { it.item != scopeItem } -> scope.addToScope(referableName, elTypeName, scopeItem, replaceIfItemAlreadyExistsInScope)
             else -> {
                 this.ifItemAlreadyExistsInScopeIssueKind?.let {
                     issues.raise(
                         it, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                        this.locationMap[el], "'$referableName' with type '${el.qualifiedTypeName}' already exists in scope $scope"
+                        this.locationMap[el], "'$referableName' with type '${elTypeName}' already exists in scope $scope"
                     )
                 }
             }

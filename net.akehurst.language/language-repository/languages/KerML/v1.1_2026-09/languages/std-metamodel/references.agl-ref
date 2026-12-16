@@ -261,6 +261,9 @@ namespace KerML.Root.Namespaces
             }
         }
         in Annotation { property annotatedElement refers-to Element }
-        // OPEN: Dependency.client / supplier are lists of qualified names (List<List<String>>), which a 'property' line cannot refer from;
-        // needs either one Membership-like object per name in the transform, or a references DSL form for a list of names.
+        // Dependency.client / supplier hold a list of qualified names (List<List<String>>): each one is resolved (RK2)
+        in Dependency {
+            property client refers-to Element
+            property supplier refers-to Element
+        }
     }

@@ -1,0 +1,337 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+package net.akehurst.language.agl.simple.kobj
+
+import net.akehurst.kotlinx.reflect.KotlinxReflect
+import net.akehurst.kotlinx.utils.ResolutionState
+import net.akehurst.kotlinx.utils.ResolvableReference
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.ProcessResultDefault
+import net.akehurst.language.agl.simple.SemanticAnalyserSimple
+import net.akehurst.language.agl.simple.SyntaxAnalyserSimple
+import net.akehurst.language.agl.simple.contextAsmSimple
+import net.akehurst.language.api.processor.AsmTransformString
+import net.akehurst.language.api.processor.CrossReferenceString
+import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.asm.api.Asm
+import net.akehurst.language.asm.api.AsmReference
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.expressions.processor.reflection
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
+import net.akehurst.language.types.api.PropertyName
+import net.akehurst.language.types.api.StructuredType
+import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.asm.PropertyDeclarationAbstract
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+// top level classes: their qualified names are those of the types (namespace net.akehurst.language.agl.simple.kobj)
+class KUnit {
+    var decl: List<Any> = emptyList()
+}
+
+class KPkg {
+    var name: String = ""
+    var decl: List<Any> = emptyList()
+}
+
+class KUse {
+    var name: String = ""
+    var type: Any? = null
+}
+
+class KDep {
+    var name: String = ""
+    var client: List<Any> = emptyList()
+}
+
+/**
+ * RK1 (David 16 Dec 2026): scopes are built and references resolved over Kotlin objects made with ObjectMappingPolicy.reflection,
+ * as over AsmStructures. The containment of a Kotlin object is given by the composite ('cmp') properties of its type;
+ * a reference is the kotlinx ResolvableReference the referring property holds, the resolver sets its target.
+ */
+class test_ReferenceResolverSimple_kotlinObjects {
+
+    private companion object {
+        const val NS = "net.akehurst.language.agl.simple.kobj"
+
+        val grammarStr = GrammarString(
+            """
+            namespace $NS
+            grammar Test {
+              skip leaf WS = "\s+" ;
+              unit = decl* ;
+              decl = pkg | use | dep ;
+              pkg = 'pkg' ID '{' decl* '}' ;
+              use = 'use' ID ':' path ;
+              path = [ID / '.']+ ;
+              dep = 'dep' ID ':' paths ;
+              paths = [path / ',']* ;
+              leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+            }
+            """.trimIndent()
+        )
+        val typesStr = TypesString(
+            """
+            namespace $NS
+              import std
+              data KDecl {
+                cmp var name: String
+              }
+              data KUnit {
+                cmp var decl: List<KDecl>
+              }
+              data KPkg : KDecl {
+                cmp var name: String
+                cmp var decl: List<KDecl>
+              }
+              data KUse : KDecl {
+                cmp var name: String
+                ref var type: KPkg?
+              }
+              data KDep : KDecl {
+                cmp var name: String
+                ref var client: List<KPkg>
+              }
+            """.trimIndent()
+        )
+        val transformStr = AsmTransformString(
+            """
+            namespace $NS
+            asm-transform Test {
+              import-types $NS
+              ID: ${'$'}self as String
+              decl: child[0] as KDecl
+              path: children.items as List<String>
+              paths: children.items as List<List<String>>
+              dep: KDep() {
+                name := child[1] as String
+                client := child[3] as List<List<String>>
+              }
+              pkg: KPkg() {
+                name := child[1] as String
+                decl := (with(child[3]) children) as List<KDecl>
+              }
+              unit: KUnit() {
+                decl := children as List<KDecl>
+              }
+              use: KUse() {
+                name := child[1] as String
+                type := child[3] as List<String>
+              }
+            }
+            """.trimIndent()
+        )
+        val referenceStr = CrossReferenceString(
+            """
+            namespace $NS
+              identify KPkg by name
+              identify KUse by name
+              identify KDep by name
+              scope KPkg {
+                identify KPkg by name
+                identify KUse by name
+                identify KDep by name
+              }
+              references {
+                in KUse { property type refers-to KPkg }
+                in KDep { property client refers-to KPkg }
+              }
+            """.trimIndent()
+        )
+
+        init {
+            // the classes are found by the qualified names of their types
+            KotlinxReflect.registerClass("$NS.KUnit", KUnit::class)
+            KotlinxReflect.registerClass("$NS.KPkg", KPkg::class)
+            KotlinxReflect.registerClass("$NS.KUse", KUse::class)
+            KotlinxReflect.registerClass("$NS.KDep", KDep::class)
+        }
+
+        val processor = Agl.processorFromStringSimple(
+            grammarStr, typesStr, transformStr, referenceStr,
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                syntaxAnalyserResolver { p ->
+                    bindKUseType(p.typesDomain)
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                }
+                semanticAnalyserResolver { p ->
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                }
+            }
+        ).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+
+        /**
+         * The binding of KUse.type, as bound types have (e.g. built with the types builder):
+         * a name given to the reference property becomes an unresolved kotlinx ResolvableReference (BuilderBindingMapping).
+         */
+        fun bindKUseType(typesDomain: TypesDomain) {
+            val td = typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
+            val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
+            pd.accessor = { (it as KUse).type }
+            pd.mutator = { self, v -> (self as KUse).type = v }
+            val tdDep = typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KDep")) as StructuredType
+            val pdClient = tdDep.findOwnedPropertyOrNull(PropertyName("client")) as PropertyDeclarationAbstract
+            pdClient.accessor = { (it as KDep).client }
+            @Suppress("UNCHECKED_CAST")
+            pdClient.mutator = { self, v -> (self as KDep).client = v as List<Any> }
+        }
+
+        /** the same language, its sentences give AsmStructures */
+        val processorAsm = Agl.processorFromStringSimple(grammarStr, typesStr, transformStr, referenceStr).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+
+        fun process(sentence: String) = processor.process(sentence, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+
+        fun unitOf(asm: Asm?): KUnit = assertIs<KUnit>(asm!!.root.single())
+
+        @Suppress("UNCHECKED_CAST")
+        fun refOf(use: Any): ResolvableReference<List<String>, Any> = assertIs<ResolvableReference<*, *>>((use as KUse).type) as ResolvableReference<List<String>, Any>
+    }
+
+    @Test
+    fun objects_are_kotlin_objects() {
+        val r = process("pkg A { } use u : A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        assertIs<KPkg>(unit.decl[0])
+        assertIs<KUse>(unit.decl[1])
+        assertTrue(unit.decl.none { it is AsmStructure })
+    }
+
+    @Test
+    fun simple_name__resolved_to_the_kotlin_object() {
+        val r = process("pkg A { } use u : A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val ref = refOf(unit.decl[1])
+        assertEquals(listOf("A"), ref.reference)
+        assertSame(unit.decl[0], ref.resolved)
+        assertEquals(ResolutionState.RESOLVED, ref.resolution)
+    }
+
+    @Test
+    fun qualified_name__resolved_through_nested_scopes() {
+        val r = process("pkg A { pkg B { } } use u : A.B")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val b = (unit.decl[0] as KPkg).decl[0]
+        assertSame(b, refOf(unit.decl[1]).resolved)
+    }
+
+    @Test
+    fun name_in_enclosing_scope__resolved_from_inside_a_package() {
+        val r = process("pkg A { } pkg C { use u : A }")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val use = (unit.decl[1] as KPkg).decl[0]
+        assertSame(unit.decl[0], refOf(use).resolved)
+    }
+
+    @Test
+    fun unresolved__error_and_reference_failed() {
+        val r = process("pkg A { } use u : X")
+        assertEquals(1, r.allIssues.errors.size, r.allIssues.toString())
+        assertTrue(r.allIssues.errors.single().message.contains("Reference 'X' not resolved"), r.allIssues.toString())
+        val ref = refOf(unitOf(r.asm).decl[1])
+        assertEquals(null, ref.resolved)
+        assertEquals(ResolutionState.FAILED, ref.resolution)
+    }
+
+    @Test
+    fun duplicate_definition__reported_as_for_asm_structures() {
+        val r = process("pkg A { } pkg A { }")
+        assertEquals(1, r.allIssues.errors.size, r.allIssues.toString())
+        assertTrue(r.allIssues.errors.single().message.contains("already exists in scope"), r.allIssues.toString())
+    }
+
+    @Test
+    fun resolved_reference__in_resolved_references() {
+        val r = process("pkg A { } use u : A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val rr = r.semanticAnalysis!!.resolvedReferences.single()
+        assertSame(unit.decl[1], rr.source)
+        assertSame(unit.decl[0], rr.target)
+    }
+
+    // ---- RK2 (David 16 Dec 2026): the 'property' line of a collection-valued reference property resolves each name ----
+
+    @Test
+    fun collection_of_names__each_resolved_in_kotlin_object() {
+        val r = process("pkg A { pkg B { } } pkg C { } dep d : A.B, C")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val a = unit.decl[0] as KPkg
+        val dep = assertIs<KDep>(unit.decl[2])
+        assertEquals(2, dep.client.size)
+        val refs = dep.client.map { assertIs<ResolvableReference<*, *>>(it) }
+        assertEquals(listOf("A", "B"), refs[0].reference)
+        assertSame(a.decl[0], refs[0].resolved)
+        assertSame(unit.decl[1], refs[1].resolved)
+        assertTrue(refs.all { it.resolution == ResolutionState.RESOLVED })
+        assertEquals(2, r.semanticAnalysis!!.resolvedReferences.size)
+    }
+
+    @Test
+    fun collection_of_names__unresolved_one_is_error_others_resolved() {
+        val r = process("pkg A { } dep d : X, A")
+        assertEquals(1, r.allIssues.errors.size, r.allIssues.toString())
+        assertTrue(r.allIssues.errors.single().message.contains("Reference 'X' not resolved"), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val refs = (unit.decl[1] as KDep).client.map { assertIs<ResolvableReference<*, *>>(it) }
+        assertEquals(ResolutionState.FAILED, refs[0].resolution)
+        assertSame(unit.decl[0], refs[1].resolved)
+    }
+
+    @Test
+    fun collection_of_names__each_resolved_in_asm() {
+        val r = processorAsm.process("pkg A { pkg B { } } pkg C { } dep d : A.B, C", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = r.asm!!.root.single() as AsmStructure
+        @Suppress("UNCHECKED_CAST")
+        val decl = unit.getProperty(PropertyValueName("decl")) as List<AsmStructure>
+        val a = decl[0]
+        @Suppress("UNCHECKED_CAST")
+        val aDecl = a.getProperty(PropertyValueName("decl")) as List<AsmStructure>
+        val client = decl[2].getProperty(PropertyValueName("client")) as Collection<*>
+        val refs = client.map { assertIs<AsmReference>(it) }
+        assertEquals(listOf("A", "B"), refs[0].reference)
+        assertSame(aDecl[0], refs[0].resolved)
+        assertSame(decl[1], refs[1].resolved)
+    }
+
+    @Test
+    fun collection_of_names__empty_collection_is_not_an_error() {
+        val r = process("pkg A { } dep d :")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        assertEquals(0, (unitOf(r.asm).decl[1] as KDep).client.size)
+    }
+}

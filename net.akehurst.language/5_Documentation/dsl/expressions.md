@@ -75,7 +75,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 
 | Syntax | Meaning |
 |---|---|
-| `'text'`, `12`, `1.5`, `true` | literals; number literals are unsigned, `-3` is the prefix operator `-` applied to `3` (EP47) |
+| `'text'`, `12`, `1.5`, `true` | literals; number literals are unsigned, `-3` is the prefix operator `-` applied to `3` (EP47). A String literal takes the escapes of all agl text (EP65, as Format template text): `\t \b \n \r \' \" \\ \$` and `\uXXXX`; a backslash before any other character gives that character. The same holds for every `'...'` STRING in the agl DSLs (references, format separators, completion items, options) |
 | `name`, `$self` | a property of the current object, the current object |
 | `a.b`, `a.m(x)`, `a[i]` | property, method call, index; a `List` is indexed by position (`list[0]`), a `Map` by key (EP63): `m[k]` is the value for the key `k`, typed `V?`, `$nothing` when the key is absent, and `k` must conform to the key type `K` (static ERROR otherwise). A `Map` has no method `get`; calling a method the type of the value does not have is a static ERROR |
 | `a.&b`, `&b` | property `b` read as a reference, see [References](#references) |
