@@ -56,6 +56,8 @@ import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.types.api.AssociationEnd
 import net.akehurst.language.types.api.TypesAssociation
 import net.akehurst.language.reference.api.CrossReferenceDomain
+import net.akehurst.language.reference.api.ReferenceExpressionProperty
+import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -477,7 +479,7 @@ class AsmSimpleMapping(
             val isReference = declared?.isReference ?: false
             val value = when {
                 // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
-                isReference && v is AsmStructure -> AsmReferenceSimple.toStructure(v)
+                isReference && v is AsmStructure -> generatedReferenceTo(typeDef.qualifiedName, k, v)
                 isReference -> referenceValueFor(v, declared?.typeInstance) ?: v
                 else -> v.also { contained.add(it) }
             }
@@ -488,6 +490,36 @@ class AsmSimpleMapping(
             contained.forEach { ids.contained(obj, it) }
         }
         return Mapped.Handled(obj)
+    }
+
+    /** owner type and property name -> how the text of a reference generated for that property is computed from its target (I5) */
+    private val _generatedReferenceText = mutableMapOf<Pair<QualifiedName, String>, Pair<(AsmStructure) -> List<String>?, Boolean>>()
+
+    /**
+     * I5 (David 15 Dec 2026): a reference to [target] generated for property [propertyName] of an object of type [ownerType] has as its text
+     * the identifier its property is resolved by: the declared global identity of the target for a property that 'refers-to T by global-identifier'
+     * (no declared global identity: an error when the object graph is complete, I11), otherwise the absolute scope path of the target,
+     * with the 'global-prefix' first when the references definition declares one (so it is looked up from the root scope).
+     * A property with several 'refers-to' (a 'when') is by global identity only if all of them are.
+     */
+    private fun generatedReferenceTo(ownerType: QualifiedName, propertyName: String, target: AsmStructure): AsmReferenceSimple {
+        val (pathOf, byGlobalIdentity) = _generatedReferenceText.getOrPut(Pair(ownerType, propertyName)) {
+            val crd = crossReferenceDomain
+            val exprs = crd?.referencesFor(typesDomain, ownerType)?.flatMap { it.candidates }?.filterIsInstance<ReferenceExpressionProperty>()
+                ?.filter { re -> re.referringPropertyPath.parts.isEmpty() && (re.referringPropertyPath.start as? RootExpression)?.name == propertyName }
+                ?: emptyList()
+            when {
+                null == crd -> Pair(AsmReferenceSimple.SCOPE_PATH, false)
+                exprs.isNotEmpty() && exprs.all { it.byGlobalIdentifier } -> Pair({ t: AsmStructure -> _identities?.declaredGlobalIdentityOf(t) }, true)
+                else -> when (val prefix = exprs.firstNotNullOfOrNull { crd.globalPrefixFor(typesDomain, it) }) {
+                    null -> Pair(AsmReferenceSimple.SCOPE_PATH, false)
+                    else -> Pair({ t: AsmStructure -> AsmReferenceSimple.SCOPE_PATH(t)?.let { listOf(prefix) + it } }, false)
+                }
+            }
+        }
+        val ref = AsmReferenceSimple.toStructure(target, pathOf)
+        if (byGlobalIdentity) _identities?.generatedByGlobalIdentity(ref)
+        return ref
     }
 
     override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> {
@@ -516,7 +548,7 @@ class AsmSimpleMapping(
      */
     private fun referenceValueFor(value: Any?, declared: TypeInstance?): AsmReference? = when {
         declared?.resolvedDefinitionOrNull is CollectionType -> null
-        value is AsmReferenceSimple && value.pathFromValue && null != value.value -> AsmReferenceSimple.toStructure(value.value!!)
+        value is AsmReferenceSimple && value.pathFromValue && null != value.value -> AsmReferenceSimple.toStructure(value.value!!, value.pathOfTarget!!)
         value is AsmReference -> AsmReferenceSimple(value.reference, value.value, value.written)
         RefValueKind.TARGET != refValueKind(declared) -> null
         value is String -> AsmReferenceSimple(value, null)
@@ -600,7 +632,7 @@ class AsmSimpleMapping(
         }
         val v2 = when {
             // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
-            isRef && v is AsmStructure -> AsmReferenceSimple.toStructure(v)
+            isRef && v is AsmStructure -> generatedReferenceTo(target.qualifiedTypeName, propertyName, v)
             else -> v
         }
         target.setProperty(PropertyValueName(propertyName), v2)
@@ -825,6 +857,26 @@ internal class ScopedIdentities(
 
     private fun keyOf(identifiable: Identifiable): String = identifiable.identifiedByAlternatives.joinToString(separator = " | ") { it.asString() }
 
+    /** references generated by global identity (I5), checked when the graph is complete */
+    private val _generatedByGlobalIdentity = mutableListOf<AsmReferenceSimple>()
+
+    /** [ref] is a generated reference whose text is the declared global identity of its target */
+    fun generatedByGlobalIdentity(ref: AsmReferenceSimple) {
+        _generatedByGlobalIdentity.add(ref)
+    }
+
+    /**
+     * the declared global identity ('globally-identify') of [el], null if it has none: the one last evaluated if it had a value,
+     * else evaluated now (e.g. a structure of a parsed sentence)
+     */
+    fun declaredGlobalIdentityOf(el: AsmStructure): List<String>? {
+        val gid = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull ?: return null
+        return when {
+            el in _declared -> el.semanticQualifiedPath
+            else -> SemanticAnalyserSimple.globalIdentityOf(interpreter, gid, el).getOrNull()
+        }
+    }
+
     /** [obj] is constructed: its local identities, and its global identity as if in the root scope */
     fun constructed(obj: AsmStructure) {
         val identifiables = crossReferenceDomain.allIdentifiablesFor(typesDomain, obj.qualifiedTypeName)
@@ -874,6 +926,14 @@ internal class ScopedIdentities(
             if (match.isAmbiguous) issues.error(
                 null,
                 "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally-identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
+            )
+        }
+        // I11: a global identity is needed for the target of a reference generated by global identity (I5)
+        _generatedByGlobalIdentity.forEach { ref ->
+            val t = ref.resolved
+            if (null != t && null == declaredGlobalIdentityOf(t)) issues.error(
+                null,
+                "'${t.qualifiedTypeName.value}' has no global identity ('globally-identify'), but a reference to it is 'by global-identifier'."
             )
         }
         // duplicates: deduced identities of conforming types (as duplicate definitions in a scope), and a declared identity that is any other identity (GI6)

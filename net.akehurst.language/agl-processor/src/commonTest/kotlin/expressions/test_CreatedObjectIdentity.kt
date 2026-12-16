@@ -77,6 +77,12 @@ class test_CreatedObjectIdentity {
                     constructor_ { parameter(setOf(), "name", "String") }
                     propertyOf(setOf(CMP, VAR), "id", "List", true) { typeArgument("String") }
                 }
+                // I5: references generated for a property by names (scope path) and by global identity
+                data("Use") {
+                    constructor_ { parameter(setOf(), "name", "String") }
+                    propertyOf(setOf(REF, VAR), "byName", "Cls", true)
+                    propertyOf(setOf(REF, VAR), "byGid", "Cls", true)
+                }
                 data("Qual") {
                     constructor_ {
                         parameter(setOf(), "p", "String")
@@ -96,6 +102,12 @@ class test_CreatedObjectIdentity {
                 identify("Pkg", "name")
                 identify("Cls", "name")
                 globallyIdentify("Cls", "id")
+                identify("Use", "name")
+                globalPrefix("_g")
+                reference("Use") {
+                    property("byName", listOf("Cls"), null)
+                    property("byGid", listOf("Cls"), null, byGlobalIdentifier = true)
+                }
                 scope("Pkg") {
                     identify("Cls", "name")
                 }
@@ -265,5 +277,49 @@ class test_CreatedObjectIdentity {
         og.objectGraphComplete(listOf(p1, px))
         assertEquals(1, issues.errors.size, issues.toString())
         assertTrue(issues.errors.first().message.contains("has the same identity [x]"), issues.toString())
+    }
+
+    @Test
+    fun generated_reference_by_names_is_the_absolute_scope_path_with_the_global_prefix() {
+        // I5: the text of a generated reference is the identifier its property is resolved by, here names: where the target is found by name
+        val p = pkg("p1")
+        val c = cls("a")
+        og.setProperty(c, "id", list(str("x"), str("y")))
+        og.setProperty(p, "cls", list(c))
+        val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
+        og.setProperty(u, "byName", c)
+        val ref = (u.self as AsmStructure).getProperty(PropertyValueName("byName")) as AsmReference
+        assertEquals(listOf("_g", "p1", "a"), ref.reference)
+        og.objectGraphComplete(listOf(p, u))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun generated_reference_by_global_identifier_is_the_declared_global_identity() {
+        val p = pkg("p1")
+        val c = cls("a")
+        og.setProperty(c, "id", list(str("x"), str("y")))
+        og.setProperty(p, "cls", list(c))
+        val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
+        og.setProperty(u, "byGid", c)
+        val ref = (u.self as AsmStructure).getProperty(PropertyValueName("byGid")) as AsmReference
+        assertEquals(listOf("x", "y"), ref.reference)
+        og.objectGraphComplete(listOf(p, u))
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    @Test
+    fun generated_reference_by_global_identifier_to_a_target_without_one_is_an_error() {
+        // I11: a global identity is needed where a generated reference is by global identity
+        val p = pkg("p1")
+        val c = cls("a")
+        og.setProperty(p, "cls", list(c))
+        val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
+        og.setProperty(u, "byGid", c)
+        val ref = (u.self as AsmStructure).getProperty(PropertyValueName("byGid")) as AsmReference
+        assertEquals(emptyList(), ref.reference)
+        og.objectGraphComplete(listOf(p, u))
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().message.contains("'t.Cls' has no global identity ('globally-identify'), but a reference to it is 'by global-identifier'"), issues.toString())
     }
 }
