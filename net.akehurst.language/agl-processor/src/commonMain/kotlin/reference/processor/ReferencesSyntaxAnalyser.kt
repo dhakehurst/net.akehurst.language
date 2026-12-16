@@ -16,6 +16,7 @@
 
 package net.akehurst.language.reference.processor
 
+import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.Import
@@ -209,7 +210,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     }
 
     private fun unquote(s: String): String = when {
-        s.startsWith("'") -> s.substring(1, s.length - 1).replace("\\'", "'").replace("\\\\", "\\")
+        s.startsWith("'") -> unquoteAglString(s)
         else -> s
     }
 
@@ -375,11 +376,11 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     private fun namedPath(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<String> =
         (children as List<Any?>).toSeparatedList<Any?, String, String>().items
 
-    // namedSegment = IDENTIFIER | STRING ;  a STRING is written in single quotes, with \' and \\ escaped
+    // namedSegment = IDENTIFIER | STRING ;  a STRING is written in single quotes, with the agl escapes (EP65)
     private fun namedSegment(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         (children[0] as String).let { s ->
             when {
-                s.startsWith("'") -> s.substring(1, s.length - 1).replace("\\'", "'").replace("\\\\", "\\")
+                s.startsWith("'") -> unquoteAglString(s)
                 else -> s
             }
         }

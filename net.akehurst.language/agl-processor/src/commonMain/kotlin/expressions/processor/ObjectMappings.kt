@@ -37,6 +37,7 @@ import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.AsmValue
 import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.api.ReferenceLocator
 import net.akehurst.language.asm.simple.AsmReferenceSimple
 import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.asm.simple.raw
@@ -427,6 +428,7 @@ fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, issues: I
  */
 const val REFERENCE_PROPERTY_REFERENCE = "reference"
 const val REFERENCE_PROPERTY_VALUE = "value"
+const val REFERENCE_PROPERTY_LOCATOR = "locator"
 
 class AsmSimpleMapping(
     val typesDomain: TypesDomain,
@@ -517,7 +519,12 @@ class AsmSimpleMapping(
                 }
             }
         }
-        val ref = AsmReferenceSimple.toStructure(target, pathOf)
+        // I12: the locator says the kind; by names it is the absolute scope path (the '/' makes a 'global-prefix' unnecessary)
+        val locatorOf: (AsmStructure) -> ReferenceLocator? = when {
+            byGlobalIdentity -> { t -> pathOf(t)?.let { ReferenceLocator(ReferenceLocator.Kind.GLOBAL, true, it) } }
+            else -> AsmReferenceSimple.SCOPE_LOCATOR
+        }
+        val ref = AsmReferenceSimple.toStructure(target, pathOf, locatorOf)
         if (byGlobalIdentity) _identities?.generatedByGlobalIdentity(ref)
         return ref
     }
@@ -534,6 +541,7 @@ class AsmSimpleMapping(
         is AsmReference -> when (propertyName) {
             REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference)
             REFERENCE_PROPERTY_VALUE -> Mapped.Handled(obj.value ?: Unit)
+            REFERENCE_PROPERTY_LOCATOR -> Mapped.Handled(obj.locator.asString())
             else -> Mapped.NotMine
         }
 
@@ -548,7 +556,7 @@ class AsmSimpleMapping(
      */
     private fun referenceValueFor(value: Any?, declared: TypeInstance?): AsmReference? = when {
         declared?.resolvedDefinitionOrNull is CollectionType -> null
-        value is AsmReferenceSimple && value.pathFromValue && null != value.value -> AsmReferenceSimple.toStructure(value.value!!, value.pathOfTarget!!)
+        value is AsmReferenceSimple && value.pathFromValue && null != value.value -> AsmReferenceSimple.toStructure(value.value!!, value.pathOfTarget!!, value.locatorOfTarget ?: AsmReferenceSimple.SCOPE_LOCATOR)
         value is AsmReference -> AsmReferenceSimple(value.reference, value.value, value.written)
         RefValueKind.TARGET != refValueKind(declared) -> null
         value is String -> AsmReferenceSimple(value, null)
@@ -616,6 +624,15 @@ class AsmSimpleMapping(
     }
 
     override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> {
+        // N2: 'Reference<T>() { locator := 'scope:/a/b' }' (the value notation of a reference) sets the locator of the reference
+        if (obj is AsmReferenceSimple && REFERENCE_PROPERTY_LOCATOR == propertyName) {
+            val text = (value as? AsmPrimitive)?.value as? String ?: value as? String
+            ReferenceLocator.parse(text ?: "").fold(
+                onSuccess = { obj.setLocator(it) },
+                onFailure = { issues.error(null, it.message ?: "Invalid reference locator '$text'") }
+            )
+            return Mapped.Handled(Unit)
+        }
         val target = when (obj) {
             is AsmStructure -> obj
             is AsmReference -> obj.value ?: return Mapped.Handled(Unit)

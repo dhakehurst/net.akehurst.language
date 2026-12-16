@@ -16,6 +16,9 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.processor.unescapeAglText
+import net.akehurst.language.base.processor.unquoteAglString
+
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.QualifiedName
@@ -79,43 +82,8 @@ internal class AglTemplateSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationA
         return TemplateElementTextDefault(unescapeTemplateText(parsedText))
     }
 
-    /**
-     * Kotlin style escapes (David FD5): \t \b \n \r \' \" \\ \$ and \uXXXX;
-     * a backslash before any other character gives that character.
-     */
-    internal fun unescapeTemplateText(text: String): String {
-        val sb = StringBuilder()
-        var i = 0
-        while (i < text.length) {
-            val c = text[i]
-            if (c == '\\' && i + 1 < text.length) {
-                val n = text[i + 1]
-                when (n) {
-                    't' -> sb.append('\t')
-                    'b' -> sb.append('\b')
-                    'n' -> sb.append('\n')
-                    'r' -> sb.append('\r')
-                    'u' -> {
-                        val hex = text.substring(i + 2, minOf(i + 6, text.length))
-                        val code = if (hex.length == 4) hex.toIntOrNull(16) else null
-                        if (null != code) {
-                            sb.append(code.toChar())
-                            i += 4
-                        } else {
-                            sb.append('u')
-                        }
-                    }
-
-                    else -> sb.append(n)
-                }
-                i += 2
-            } else {
-                sb.append(c)
-                i++
-            }
-        }
-        return sb.toString()
-    }
+    /** Kotlin style escapes (David FD5), the same for every agl text (EP65): see [unescapeAglText] */
+    internal fun unescapeTemplateText(text: String): String = unescapeAglText(text)
 
     // templateExpression = templateExpressionSimple | templateExpressionEmbedded ;
     fun templateExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TemplateElement =
@@ -137,7 +105,7 @@ internal class AglTemplateSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationA
         return when (nodeInfo.alt.option.value) {
             0 -> TemplateElementExpressionListSeparatorDefault(value, true)
             1 -> TemplateElementExpressionListSeparatorDefault(
-                value.removeSurrounding("'").replace("\\\\n", "\n"),
+                unquoteAglString(value),
                 false
             )
             else -> error("Option not supported")

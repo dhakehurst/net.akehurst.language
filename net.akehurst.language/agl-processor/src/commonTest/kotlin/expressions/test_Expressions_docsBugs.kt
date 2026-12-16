@@ -134,6 +134,16 @@ class test_Expressions_docsBugs {
         "'abc'.removeSuffix('x')" to "abc",
         "'a.*b.*'.replace('.*', '+')" to "a+b+",
         "'a,b,,c'.split(',')" to listOf("a", "b", "", "c"),
+        // EP65: one escape set for all agl text (as Format template text)
+        "'a\\tb\\nc'" to "a\tb\nc",
+        "'\\r\\b'" to "\r\b",
+        "'it\\'s'" to "it's",
+        "'say \\\"x\\\"'" to "say \"x\"",
+        "'back\\\\slash'" to "back\\slash",
+        "'\\$'" to "$",
+        "'\\u0041\\u00e9'" to "A\u00e9",
+        "'\\q'" to "q",
+        "'a\\nb'.split('\\n')" to listOf("a", "b"),
     )
 
     @Test

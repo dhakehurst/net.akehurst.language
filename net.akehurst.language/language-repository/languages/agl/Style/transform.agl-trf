@@ -71,6 +71,6 @@ namespace net.akehurst.language.repository
     style: AglStyleDeclaration(name := child[0], value := child[2]) { }
     styleValue: (when {
       $alternative == 0 -> AglStyleValueToken() { asWritten := child[0]  unescaped := child[0] }
-      else -> AglStyleValueLiteral() { asWritten := child[0]  unescaped := child[0].removeSurrounding('\'') }
+      else -> AglStyleValueLiteral() { asWritten := child[0]  unescaped := child[0].removeSurrounding('\'').replace('\\\'', '\'').replace('\\\\', '\\') }
     }) as AglStyleValue
   }

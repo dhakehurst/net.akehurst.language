@@ -36,7 +36,11 @@ namespace net.akehurst.language.repository
         i is OptionalItem -> List((i as OptionalItem).item)
         i is Group -> List((i as Group).groupedContent)
         else -> List()
-      }) as List<RuleItem> }).filter({ i -> i is Embedded }).map({ e -> (e as Embedded).embeddedGrammarReference })) { r: GrammarReference -> localNamespace := $result }
+      }) as List<RuleItem> }).flatMap({ i -> (when {
+        i is Embedded -> List((i as Embedded).embeddedGrammarReference)
+        (i as? NonTerminal).targetGrammar != $nothing -> List((i as NonTerminal).targetGrammar)
+        else -> List()
+      }) as List<GrammarReference> })) { r: GrammarReference -> localNamespace := $result }
     grammar: Grammar() {
       name := SimpleName(value := child[1]) { }
       options := OptionHolder() { ownOptions := (with(child[4]) children as List<Pair<String, Any>>).asMap }
@@ -130,7 +134,17 @@ namespace net.akehurst.language.repository
       }
     }) as RuleItem
     groupedContent: child[0] as RuleItem
-    nonTerminal: NonTerminal() { ruleReference := GrammarRuleName(value := (child[0] as PossiblyQualifiedName).value) { } }
+    // a qualified name is grammar reference + rule name, as the Kotlin analyser splits it
+    nonTerminal: (when {
+      child[0] is QualifiedName -> NonTerminal() {
+        ruleReference := GrammarRuleName(value := (child[0] as QualifiedName).value.split('.').last) { }
+        targetGrammar := GrammarReference() { nameOrQName := ((when {
+          (child[0] as QualifiedName).value.split('.').size > 2 -> QualifiedName(value := ((child[0] as QualifiedName).value.sub(0, (child[0] as QualifiedName).value.size - (child[0] as QualifiedName).value.split('.').last.size - 1) as String)) { }
+          else -> SimpleName(value := (child[0] as QualifiedName).value.split('.').first) { }
+        }) as PossiblyQualifiedName) }
+      }
+      else -> NonTerminal() { ruleReference := GrammarRuleName(value := (child[0] as SimpleName).value) { } }
+    }) as NonTerminal
     embedded: Embedded() {
       embeddedGoalName := (child[2] as NonTerminal).ruleReference
       embeddedGrammarReference := GrammarReference() { nameOrQName := child[0] as PossiblyQualifiedName }

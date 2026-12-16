@@ -71,11 +71,20 @@ interface AsmValue {
     /**
      * true if the values are equal, deeply: structures of the same type with the same property names and deeply equal property values,
      * lists element by element in order, sets element by element in any order, primitives by type and value,
-     * references by their reference text only (the referred structure is not followed), nothing only to nothing.
+     * references by the identity of their targets, or their locators (the referred structure is not followed, see AsmReferenceSimple.equalToDeep), nothing only to nothing.
      * The semantic identity (semanticQualifiedPath) is not used.
      */
-    fun equalToDeep(other: AsmValue): Boolean
+    fun equalToDeep(other: AsmValue): Boolean = equalToDeep(other, null)
+
+    /**
+     * as [equalToDeep], [onDemand] resolves an unresolved reference that is compared with a resolved one
+     * (point 6, mixed case), null if there is no resolver: such a relative reference is then not equal
+     */
+    fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean
 }
+
+/** point 6: resolves [AsmReference] on demand, the structure it refers to, or null if it can't be resolved */
+typealias ResolveOnDemand = (reference: AsmReference) -> AsmStructure?
 
 interface AsmNothing : AsmValue
 interface AsmAny : AsmValue {
@@ -116,7 +125,75 @@ interface AsmReference : ResolvableReference<List<String>, AsmStructure> {
     /** the reference as a single string, the parts joined with '.' */
     val referenceString: String get() = reference.joinToString(separator = ".")
 
+    /**
+     * I12 (David 15 Dec 2026), N2 (David 16 Dec 2026): how the referred element is found, its kind and path, e.g. 'scope:a/b' for a name
+     * as written (relative), 'scope:/p/a' (absolute) or 'global:/x/y' for a generated reference. It is what the value notation prints.
+     */
+    val locator: ReferenceLocator get() = ReferenceLocator(ReferenceLocator.Kind.SCOPE, false, reference)
+
     fun resolveAs(value: AsmStructure?)
+}
+
+/**
+ * I12 (David 15 Dec 2026), N2 (David 16 Dec 2026): how a reference finds the element it refers to.
+ * [kind] SCOPE: by the names in [path], looked up in the scopes: from the root scope if [isAbsolute], otherwise outwards from where the reference is.
+ * [kind] GLOBAL: by the declared global identity [path] ('globally-identify'), always absolute.
+ * As text (see [asString] and [parse]): 'scope:/a/b', 'scope:a/b', 'global:/x/y'; in a part, '/' is written '\/' and '\' is written '\\'.
+ * It is not a URI: the escapes are backslashes, not percent-encoding, and a part may contain any character.
+ */
+data class ReferenceLocator(
+    val kind: Kind,
+    val isAbsolute: Boolean,
+    val path: List<String>
+) {
+    enum class Kind(val scheme: String) { SCOPE("scope"), GLOBAL("global") }
+
+    companion object {
+        /** the locator written as [text], or a failure whose message says what is wrong with it */
+        fun parse(text: String): Result<ReferenceLocator> = runCatching {
+            val colon = text.indexOf(':')
+            require(colon > 0) { "Reference locator '$text' has no kind, it must start with 'scope:' or 'global:'" }
+            val scheme = text.substring(0, colon)
+            val kind = Kind.entries.firstOrNull { it.scheme == scheme }
+                ?: throw IllegalArgumentException("Reference locator '$text' has an unknown kind '$scheme', it must be 'scope' or 'global'")
+            var rest = text.substring(colon + 1)
+            val absolute = rest.startsWith("/")
+            if (absolute) rest = rest.substring(1)
+            require(Kind.GLOBAL != kind || absolute) { "Reference locator '$text': a 'global:' locator is always absolute, it must start with 'global:/'" }
+            val parts = mutableListOf<String>()
+            val sb = StringBuilder()
+            var i = 0
+            while (i < rest.length) {
+                val c = rest[i]
+                when (c) {
+                    '\\' -> {
+                        require(i + 1 < rest.length && (rest[i + 1] == '/' || rest[i + 1] == '\\')) { "Reference locator '$text' has a '\\' that is not followed by '/' or '\\'" }
+                        sb.append(rest[i + 1])
+                        i += 2
+                    }
+
+                    '/' -> {
+                        parts.add(sb.toString())
+                        sb.clear()
+                        i++
+                    }
+
+                    else -> {
+                        sb.append(c)
+                        i++
+                    }
+                }
+            }
+            parts.add(sb.toString())
+            require(parts.none { it.isEmpty() }) { "Reference locator '$text' has an empty part" }
+            ReferenceLocator(kind, absolute, parts)
+        }
+    }
+
+    /** e.g. 'scope:/a/b', 'scope:a/b', 'global:/x/y' (see [parse]) */
+    fun asString(): String = "${kind.scheme}:${if (isAbsolute) "/" else ""}${path.joinToString("/") { it.replace("\\", "\\\\").replace("/", "\\/") }}"
+
+    override fun toString(): String = asString()
 }
 
 // @JvmInline
@@ -236,7 +313,10 @@ interface AsmStructureProperty {
     fun equalTo(other: AsmStructureProperty): Boolean
 
     /** true if both have the same name and their values are deeply equal (see [AsmValue.equalToDeep]) */
-    fun equalToDeep(other: AsmStructureProperty): Boolean
+    fun equalToDeep(other: AsmStructureProperty): Boolean = equalToDeep(other, null)
+
+    /** as [equalToDeep], see [AsmValue.equalToDeep] for [onDemand] */
+    fun equalToDeep(other: AsmStructureProperty, onDemand: ResolveOnDemand?): Boolean
 }
 
 interface AsmCollection : AsmValue {

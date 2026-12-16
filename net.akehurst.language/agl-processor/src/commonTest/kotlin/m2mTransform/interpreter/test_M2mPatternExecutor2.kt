@@ -576,7 +576,7 @@ class test_M2mPatternExecutor2 {
             element("A2") {
                 propertyString("id", "A2-1")
                 propertyElementExplicitType("b", "B2") {
-                    reference("owner", "A2-1")
+                    referenceByLocator("owner", "scope:/A2-1")
                     propertyString("prop", "strValue")
                 }
             }
@@ -691,11 +691,11 @@ class test_M2mPatternExecutor2 {
                 propertyString("name", "part-1")
                 propertyElementExplicitType("observableStateMachine", "StateMachine") {
                     propertyString("name", "part-1")
-                    reference("owner", "part-1")
+                    referenceByLocator("owner", "scope:/part-1")
                     propertyListOfElement("state") {
                         stateObject = element("State") {
                             propertyString("name", "state-1")
-                            reference("machine", "part-1")
+                            referenceByLocator("machine", "scope:/part-1")
                         }
                     }
                 }
@@ -835,7 +835,7 @@ class test_M2mPatternExecutor2 {
                 propertyString("name", "part-1")
                 propertyElementExplicitType("observableStateMachine", "StateMachine") {
                     propertyString("name", "part-1")
-                    reference("owner", "part-1")
+                    referenceByLocator("owner", "scope:/part-1")
                     propertyListOfElement("state") {
                         element("State") {
                             propertyString("name", "state-0")
@@ -843,7 +843,7 @@ class test_M2mPatternExecutor2 {
                         }
                         stateObject = element("State") {
                             propertyString("name", "state-1")
-                            reference("machine", "part-1")
+                            referenceByLocator("machine", "scope:/part-1")
                         }
                     }
                 }
@@ -1039,7 +1039,7 @@ class test_M2mPatternExecutor2 {
                 propertyString("name", "part-1")
                 propertyElementExplicitType("observableStateMachine", "StateMachine") {
                     propertyString("name", "part-1")
-                    reference("owner", "part-1")
+                    referenceByLocator("owner", "scope:/part-1")
                     propertyListOfElement("state") {
                         element("State") {
                             propertyString("name", "state-0")
@@ -1052,9 +1052,9 @@ class test_M2mPatternExecutor2 {
                     }
                     propertyListOfElement("transition") {
                         transObject = element("Transition") {
-                            reference("machine", "part-1")
-                            reference("source", "state-0")
-                            reference("target", "state-1")
+                            referenceByLocator("machine", "scope:/part-1")
+                            referenceByLocator("source", "scope:/state-0")
+                            referenceByLocator("target", "scope:/state-1")
                             propertyString("label","event <expression>")
                         }
                     }

@@ -49,7 +49,7 @@ namespace net.akehurst.language.repository
       $alternative == 0 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Boolean') { }  value := child[0].toBoolean() }
       $alternative == 1 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Integer') { }  value := child[0].toInteger() }
       $alternative == 2 -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.Real') { }  value := child[0].toReal() }
-      else -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.String') { }  value := child[0].removeSurrounding('\'') }
+      else -> LiteralExpression() { qualifiedTypeName := QualifiedName(value := 'std.String') { }  value := child[0].removeSurrounding('\'').replace('\\\'', '\'').replace('\\\\', '\\') }
     }) as LiteralExpression
     navigationExpression: NavigationExpression() {
       start := child[0] as Expression
@@ -169,7 +169,7 @@ namespace net.akehurst.language.repository
     templateContent: child[0] as TemplateElement
     text: TemplateElementText() { text := child[0] as String }
     templateExpression: child[0] as TemplateElement
-    templateExpressionProperty: TemplateElementExpressionProperty() { propertyName := child[0] as String }
+    templateExpressionProperty: TemplateElementExpressionProperty() { propertyName := child[0].removePrefix('$') }
     templateExpressionList: TemplateElementExpressionList() { formatSeparatedList := child[1] as FormatSeparatedList }
     templateExpressionEmbedded: TemplateElementExpressionEmbedded() { expression := child[1] as FormatExpression }
   }
