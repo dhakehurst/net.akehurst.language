@@ -378,22 +378,36 @@ class AsmReferenceSimple(
     private val _reference: List<String>,
     value: AsmStructure?,
     private val _written: Any = _reference,
-    /** EP58: the reference text is the semantic path of the referred structure (see [toStructure]) */
-    val pathFromValue: Boolean = false
+    /**
+     * EP58, I5: the reference text is computed from the referred structure (see [toStructure]), by this function; null if the text is the given one.
+     * The function gives null when the structure has no such path (yet), the text is then empty.
+     */
+    val pathOfTarget: ((AsmStructure) -> List<String>?)? = null
 ) : AsmValueAbstract(), AsmReference {
 
     companion object {
         /**
-         * EP58: a reference to [target] made where [target] is known but has no semantic path yet (e.g. a back reference set by a transform):
-         * resolved from the start; its text is the semanticQualifiedPath of [target] once semantic analysis has given it one, empty until then
+         * I5 (David 15 Dec 2026): the text of a generated reference to an element found by its names, its absolute scope path
+         * (where it is found by name), or its identity if it has no scope path
          */
-        fun toStructure(target: AsmStructure): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>(), true)
+        val SCOPE_PATH: (AsmStructure) -> List<String>? = { it.semanticScopePath ?: it.semanticQualifiedPath }
+
+        /**
+         * EP58: a reference to [target] made where [target] is known but has no semantic path yet (e.g. a back reference set by a transform):
+         * resolved from the start; its text is computed from [target] by [pathOfTarget] (I5: the identifier of the reference property's kind,
+         * by default the scope path), empty until [target] has one
+         */
+        fun toStructure(target: AsmStructure, pathOfTarget: (AsmStructure) -> List<String>? = SCOPE_PATH): AsmReferenceSimple =
+            AsmReferenceSimple(emptyList(), target, emptyList<String>(), pathOfTarget)
     }
 
+    /** EP58: the reference text is computed from the referred structure (see [toStructure]) */
+    val pathFromValue: Boolean get() = null != pathOfTarget
+
     override val reference: List<String>
-        get() = when {
-            pathFromValue -> resolved?.semanticQualifiedPath ?: emptyList()
-            else -> _reference
+        get() = when (val f = pathOfTarget) {
+            null -> _reference
+            else -> resolved?.let(f) ?: emptyList()
         }
 
     override val written: Any get() = if (pathFromValue) reference else _written
