@@ -7,7 +7,7 @@ namespace net.akehurst.language.repository
   import net.akehurst.language.m2mTransform.asm
   format Expressions {
     RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
-    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' + (value as String).replace('\\', '\\\\').replace('\'', '\\\'') + '\'' else -> value }}"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' + (value as String).escape('\'') + '\'' else -> value }}"
     CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
     FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
     CreateTupleExpression -> "
