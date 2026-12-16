@@ -471,7 +471,19 @@ class ExpressionTypeResolver(
             if (null == meth && null != selfDef && StdLibDefault.NothingType.resolvedDefinitionOrNull != selfDef && StdLibDefault.AnyType.resolvedDefinitionOrNull != selfDef) {
                 issues.error(_location, "Type '${self?.typeName?.value}' has no method '${this.methodName}'", UNKNOWN_METHOD_OR_KEY)
             }
+            meth?.let { checkArgumentCount(it) }
             meth?.returnType ?: StdLibDefault.NothingType
+        }
+    }
+
+    /** EP66 (David 2026-12-16): strong typing, the number of arguments must fit the method's parameters (a parameter with a default value may be left out) */
+    private fun MethodCall.checkArgumentCount(meth: MethodDefinition) {
+        val max = meth.parameters.size
+        val required = meth.parameters.count { null == it.defaultValue }
+        val given = this.arguments.size
+        if (given < required || given > max) {
+            val expected = if (required == max) "$max" else "$required to $max"
+            issues.error(_location, "Method '${this.methodName}' takes $expected argument(s), $given given", UNKNOWN_METHOD_OR_KEY)
         }
     }
 
@@ -487,6 +499,7 @@ class ExpressionTypeResolver(
             return StdLibDefault.NothingType
         }
         if (METHOD_TO_ENUM == this.methodName) return typeOfToEnum()
+        checkArgumentCount(meth)
         if (this.typeArguments.isNotEmpty()) {
             issues.error(_location, "Method '${this.methodName}' takes no type arguments")
         }

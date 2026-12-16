@@ -1018,4 +1018,15 @@ class test_Expressions_systematic {
         assertEquals("a as? B", asm.asString(Indent(), emptyList()))
         assertEquals("ns.B", typeOf("aList[1] as? B").qualifiedTypeName.value)
     }
+
+    @Test
+    fun method_argument_count() {
+        // EP66: the number of arguments must fit the method's parameters; a parameter with a default value may be left out
+        assertEquals(emptyList(), typeErrorsOf("str.escape()"))
+        assertEquals(emptyList(), typeErrorsOf("str.escape('x')"))
+        assertEquals(emptyList(), typeErrorsOf("str.unescape()"))
+        assertEquals(listOf("Method 'replace' takes 2 argument(s), 1 given"), typeErrorsOf("str.replace('a')"))
+        assertEquals(listOf("Method 'escape' takes 0 to 1 argument(s), 2 given"), typeErrorsOf("str.escape('a', 'b')"))
+        assertEquals(listOf("Method 'unescape' takes 0 argument(s), 1 given"), typeErrorsOf("str.unescape('a')"))
+    }
 }

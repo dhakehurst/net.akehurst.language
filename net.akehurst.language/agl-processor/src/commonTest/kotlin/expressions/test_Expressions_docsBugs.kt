@@ -144,6 +144,13 @@ class test_Expressions_docsBugs {
         "'\\u0041\\u00e9'" to "A\u00e9",
         "'\\q'" to "q",
         "'a\\nb'.split('\\n')" to listOf("a", "b"),
+        // EP66: s.unescape() does the EP65 unescape on a String's characters; s.escape(chars) is its inverse
+        "'a\\\\tb\\\\\\\\c\\\\u0041\\\\q'.unescape()" to "a\tb\\cAq",
+        "'a\\tb\\\\c'.escape()" to "a\\tb\\\\c",
+        "'it\\'s'.escape('\\'')" to "it\\'s",
+        "'x\\u0001y'.escape()" to "x\\u0001y",
+        "'ten'.escape('tn')" to "\\u0074e\\u006e",
+        "'a\\tb\\\\c\\'d\\nu0041'.escape('\\'tu').unescape()" to "a\tb\\c'd\nu0041",
     )
 
     @Test

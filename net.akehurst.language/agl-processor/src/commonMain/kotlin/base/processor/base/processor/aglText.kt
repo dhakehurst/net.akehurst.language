@@ -60,3 +60,25 @@ internal fun unquoteAglString(literal: String): String = when {
     literal.length >= 2 && literal.startsWith('\'') && literal.endsWith('\'') -> unescapeAglText(literal.substring(1, literal.length - 1))
     else -> literal
 }
+
+/**
+ * [text] written as agl text (EP66): '\' as '\\', tab, backspace, newline, return as '\t \b \n \r', other control characters (below U+0020)
+ * as '\uXXXX', and each character of [chars] as '\' followed by it; so that [unescapeAglText] of the result is [text], for any [chars].
+ */
+internal fun escapeAglText(text: String, chars: String): String {
+    val sb = StringBuilder()
+    for (c in text) {
+        when {
+            '\\' == c -> sb.append("\\\\")
+            '\t' == c -> sb.append("\\t")
+            '\b' == c -> sb.append("\\b")
+            '\n' == c -> sb.append("\\n")
+            '\r' == c -> sb.append("\\r")
+            // a letter that names an escape (\t \b \n \r \u) is written as \uXXXX so that it reads back as itself
+            c < ' ' || (chars.contains(c) && c in "tbnru") -> sb.append("\\u").append(c.code.toString(16).padStart(4, '0'))
+            chars.contains(c) -> sb.append('\\').append(c)
+            else -> sb.append(c)
+        }
+    }
+    return sb.toString()
+}
