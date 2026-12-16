@@ -32,10 +32,35 @@ fun interface ResolveScopedItem {
     fun invoke(itemInScope: Any): Any?
 }
 
+/**
+ * the scope paths of elements that are not AsmStructures (e.g. Kotlin objects, which have no property for it), by identity.
+ * An AsmStructure holds its own (AsmStructure.semanticScopePath).
+ * The scope path of an element is the path of the scope it is an item of, plus its name; it gives the scope the element creates.
+ */
+interface ElementScopePaths {
+    /** the scope path of [element], null if it has none (it is not an item of a scope) */
+    fun scopePathOf(element: Any): List<String>?
+
+    /** [element], of the sentence [sentenceIdentity], has scope path [path] */
+    fun setScopePath(sentenceIdentity: Any?, element: Any, path: List<String>)
+
+    /** forgets the scope paths of the elements of sentence [sentenceIdentity] (e.g. when the sentence gets a new scope) */
+    fun clearSentence(sentenceIdentity: Any?)
+
+    /** adds the scope paths held by [other] */
+    fun addAll(other: ElementScopePaths)
+
+    /** each sentence identity with its elements and their scope paths */
+    val bySentence: Map<Any, List<Pair<Any, List<String>>>>
+}
+
 interface SentenceContext{
     val resolveScopedItem: ResolveScopedItem
     val createScopedItem: CreateScopedItem
     val scopeForSentence: Map<Any, ScopeSimple>
+
+    /** the scope paths of the elements that are not AsmStructures (see [ElementScopePaths]); not part of the context's value (equality, asString) */
+    val elementScopePaths: ElementScopePaths
 
     fun newScopeForSentence(sentenceIdentity: Any?): Scope
     fun getScopeForSentenceOrNull(sentenceIdentity: Any?): Scope?

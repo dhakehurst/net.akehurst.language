@@ -18,6 +18,8 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.kotlinx.collections.mutableStackOf
+import net.akehurst.kotlinx.utils.Reference
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.api.processor.ResolvedReference
 import net.akehurst.language.api.semanticAnalyser.ResolveScopedItem
@@ -54,6 +56,8 @@ import net.akehurst.language.reference.asm.isReferableType
 import net.akehurst.language.scope.api.ItemInScope
 import net.akehurst.language.scope.api.Scope
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.types.api.CollectionType
+import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
@@ -61,29 +65,39 @@ import net.akehurst.language.types.asm.StdLibDefault
 
 
 data class ReferenceExpressionContext(
-    val element: AsmValue,
+    /** the element of the 'in' (an AsmStructure or any object with a structured type, see SemanticElements) */
+    val element: Any,
     val scope: Scope,
     /** inside a 'forall', the element before 'element' in the collection ('\$previous'), null for the first element or outside a 'forall' */
-    val previous: AsmStructure? = null
+    val previous: Any? = null
 )
 
 /**
  * will check and resolve (if resolveFunction is not null) references.
- * Properties in the asm that are references
+ * Properties in the asm that are references.
+ * The elements are AsmStructures or any objects with a structured type, e.g. Kotlin objects (see [SemanticElements], RK1):
+ * walk them with [walk]; as an AsmTreeWalker (AsmSimple.traverseDepthFirst) only AsmStructures are walked.
+ * The reference in a referring property of an AsmStructure is an AsmReference (a name is converted to one);
+ * in a referring property of any other object it is the kotlinx ResolvableReference the property holds, its target is set.
  */
 class ReferenceResolverSimple(
     val typesDomain: TypesDomain,
     val crossReferenceDomain: CrossReferenceDomain,
     val sentenceContext: SentenceContext,
     val sentenceIdentity: Any?,
-    val identifyingValueInFor: (inTypeName: QualifiedName, item: AsmStructure) -> Any?,
+    val identifyingValueInFor: (inTypeName: QualifiedName, item: Any) -> Any?,
     val resolveFunction: ResolveScopedItem?,
     private val _locationMap: LocationMap,
     private val _accessor: ObjectGraphAccessorMutator
-) : AsmTreeWalker {
+) : AsmTreeWalker, ElementWalker {
+
+    private val _elements = SemanticElements(typesDomain, _accessor, sentenceContext.elementScopePaths)
+
+    /** walks the elements reached from [roots] (the roots of a sentence): AsmStructures and other objects with a structured type (see [SemanticElements]) */
+    fun walk(roots: List<Any>) = _elements.traverseDepthFirst(roots, this)
 
     private val scopeStack = mutableStackOf(sentenceContext.getScopeForSentenceOrNull(sentenceIdentity) ?: sentenceContext.newScopeForSentence(sentenceIdentity))
-    private val scopeForElement = mutableMapOf<AsmStructure, Scope>()
+    private val scopeForElement = IdentityMap<Any, Scope>()
     private val _issues = _accessor.issues
     /** the interpreter for expressions in references, with the special properties '.\$container' and '.\$owner' of every element */
     private val _interpreter: ExpressionsInterpreterOverTypedObjectCombined = object : ExpressionsInterpreterOverTypedObjectCombined(_accessor) {
@@ -115,8 +129,8 @@ class ReferenceResolverSimple(
     }
 
     override fun beforeRoot(root: Any) {
-        when (root) {
-            is AsmStructure -> {
+        when {
+            _elements.isElement(root) -> {
                 recordContainersOfSentence(root)
                 //val ref = createReferableFunction.invoke()
                 //val elScope = rootScope//.rootScope.scopeMap[ref] ?: rootScope
@@ -136,7 +150,10 @@ class ReferenceResolverSimple(
 
     override fun onPrimitive(owningProperty: AsmStructureProperty?, value: Any) {}
 
-    override fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
+    override fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) = beforeElement(value)
+
+    override fun beforeElement(element: Any) {
+        val value = element
         val elScope = scopeOfChildElement(scopeStack.peek(), value)
         scopeStack.push(elScope)
         scopeForElement[value] = elScope
@@ -145,16 +162,17 @@ class ReferenceResolverSimple(
     }
 
     /** the scope of element 'value', whose parent element (in the ASM) has scope 'parentScope' (as the tree walk gives it) */
-    private fun scopeOfChildElement(parentScope: Scope, value: AsmStructure): Scope {
+    private fun scopeOfChildElement(parentScope: Scope, value: Any): Scope {
         val inTypeName = parentScope.forTypeName
         // an element identified when the scope was built has a scope path; its identifying value is not evaluated again,
         // because by now a referring property it uses may have become a reference (e.g. resolved on demand)
+        val scopePath = _elements.scopePathOf(value)
         val refInParent = when {
-            null != value.semanticScopePath -> null
+            null != scopePath -> null
             else -> identifyingValueInFor.invoke(inTypeName, value)
         }
         val elScope = when {
-            null != value.semanticScopePath -> scopeOfElement(value) ?: parentScope
+            null != scopePath -> scopeOfElement(value) ?: parentScope
             else -> when (refInParent) {
                 // an unnamed element: its anonymous scope, if it has one (see ScopeCreator)
                 null -> anonymousScopeOf[value] ?: parentScope
@@ -181,9 +199,9 @@ class ReferenceResolverSimple(
      * the scope of 'el' as the tree walk gives it, also for an element the walk has not reached yet:
      * from the nearest containing element whose scope is known, down the containment to 'el'. 'fallback' if there is no such containing element
      */
-    private fun scopeOfElementOrUnwalked(el: AsmStructure, fallback: Scope): Scope {
+    private fun scopeOfElementOrUnwalked(el: Any, fallback: Scope): Scope {
         scopeForElement[el]?.let { return it }
-        val path = mutableListOf(el)
+        val path = mutableListOf<Any>(el)
         var c = containerOf(el)
         while (null != c && null == scopeForElement[c]) {
             path.add(c)
@@ -195,7 +213,7 @@ class ReferenceResolverSimple(
     }
 
     // elements whose references have been handled, or are being handled (to stop cycles)
-    private val _referencesHandled = mutableSetOf<AsmStructure>()
+    private val _referencesHandled = IdentitySet<Any>()
 
     /**
      * handle the reference expressions for 'value'.
@@ -207,7 +225,7 @@ class ReferenceResolverSimple(
      * Such a failure is not final: its errors are dropped and the element is handled again when next needed, or when the tree walk reaches it.
      * A reference that was resolved is kept (it is not resolved again, see _referenceDone); only a failure in the tree walk itself is reported.
      */
-    private fun resolveReferencesOf(value: AsmStructure, elScope: Scope) {
+    private fun resolveReferencesOf(value: Any, elScope: Scope) {
         if (_referencesHandled.contains(value)) return
         _referencesHandled.add(value)
         // an element of another sentence (resolved on demand): its containers are needed for '\$container' and '\$owner'
@@ -229,23 +247,23 @@ class ReferenceResolverSimple(
     /** a property reference expression of an element ('self') that has been handled for it: resolved, or its failure reported by the tree walk */
     private class ReferenceDone(val self: Any, val refExpr: ReferenceExpression) {
         override fun equals(other: Any?): Boolean = other is ReferenceDone && other.self === self && other.refExpr === refExpr
-        override fun hashCode(): Int = self.hashCode() * 31 + refExpr.hashCode()
+        override fun hashCode(): Int = identityHashCodeOf(self) * 31 + refExpr.hashCode()
     }
 
     // the property reference expressions handled per element, they are not handled again when the element is (see resolveReferencesOf)
     private val _referenceDone = mutableSetOf<ReferenceDone>()
 
     // elements whose references are being handled, innermost last
-    private val _resolving = ArrayDeque<AsmStructure>()
+    private val _resolving = ArrayDeque<Any>()
 
     /**
      * per element, the referring properties set by a rule of a containing element: by a 'forall', or by a navigation to a property of the element
      * (e.g. 'in C { property end.last.to refers-to I }' sets 'to' of the element 'end.last').
      * The element's own reference definitions for them (e.g. 'in Ref { property to refers-to Referable }') are not used: the more specific rule wins.
      */
-    private val _setByContainingRule = mutableMapOf<AsmStructure, MutableSet<String>>()
+    private val _setByContainingRule = IdentityMap<Any, MutableSet<String>>()
 
-    private fun isSetByContainingRule(value: AsmStructure, refExpr: ReferenceExpression): Boolean =
+    private fun isSetByContainingRule(value: Any, refExpr: ReferenceExpression): Boolean =
         refExpr is ReferenceExpressionPropertyDefault && _setByContainingRule[value]?.contains(refExpr.referringPropertyPath.asString()) == true
 
     /** a rule of 'self' whose referring navigation ends at a property of another element (e.g. 'end.last.to'): that property of that element is set by this rule */
@@ -253,14 +271,15 @@ class ReferenceResolverSimple(
         val path = refExpr.referringPropertyPath
         if (path.parts.isEmpty()) return
         val last = path.parts.last() as? PropertyCall ?: return
-        val selfStr = (self as? TypedObject)?.self as? AsmStructure ?: self as? AsmStructure ?: return
+        val selfStr = _elements.elementOrNull(self) ?: return
         val owner = structuresIn(evaluate(NavigationExpressionDefault(path.start, path.parts.dropLast(1)), selfStr)).singleOrNull() ?: return
         if (owner !== selfStr) _setByContainingRule.getOrPut(owner) { mutableSetOf() }.add(last.propertyName)
     }
 
-    private fun handleReferencesOf(value: AsmStructure, elScope: Scope) {
-        val references = crossReferenceDomain.referencesFor(typesDomain, value.qualifiedTypeName)
-        val type = typesDomain.findByQualifiedNameOrNull(value.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+    private fun handleReferencesOf(value: Any, elScope: Scope) {
+        val valueTypeName = _elements.typeNameOf(value)
+        val references = crossReferenceDomain.referencesFor(typesDomain, valueTypeName)
+        val type = _elements.typeOf(value)
         for (match in references) {
             when {
                 match.isAmbiguous && isConditionalChoice(match.candidates) -> {
@@ -271,7 +290,7 @@ class ReferenceResolverSimple(
 
                 match.isAmbiguous -> raiseError(
                     value,
-                    "Ambiguous references for type '${value.qualifiedTypeName.value}', candidates: ${match.candidates.joinToString(separator = ", ") { "'${it.asString().trim()}'" }}"
+                    "Ambiguous references for type '${valueTypeName.value}', candidates: ${match.candidates.joinToString(separator = ", ") { "'${it.asString().trim()}'" }}"
                 )
 
                 else -> match.singleOrNull?.takeIf { conditionHolds(it, value) && !isSetByContainingRule(value, it) }?.let { refExpr ->
@@ -283,7 +302,9 @@ class ReferenceResolverSimple(
 
     override fun onProperty(owner: AsmStructure, property: AsmStructureProperty) {}
 
-    override fun afterStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
+    override fun afterStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) = afterElement(value)
+
+    override fun afterElement(element: Any) {
         scopeStack.pop()
     }
 
@@ -320,7 +341,7 @@ class ReferenceResolverSimple(
     }
 
     // references created unresolved while a property reference expression is handled, and whether that is because a reference they depend on is not resolved
-    private val _createdUnresolved = mutableListOf<Pair<AsmReference, Boolean>>()
+    private val _createdUnresolved = mutableListOf<Pair<ResolvableReference<*, *>, Boolean>>()
 
     private fun handlePropertyReferenceExpressionOnce(refExpr: ReferenceExpressionPropertyDefault, exprContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
         // 'in' typeReference '{' referenceExpression* '}'
@@ -335,6 +356,18 @@ class ReferenceResolverSimple(
                 val valueOfReferringProperty = referringValueOf(self, _accessor.typeFor(self, StdLibDefault.AnyType), refExpr)
                 if (null == valueOfReferringProperty || Unit == valueOfReferringProperty || valueOfReferringProperty is AsmNothing) return
             }
+        }
+        // a collection-valued reference property without names has nothing to resolve (RK2)
+        val elTypeForCollection = _accessor.typeFor(self, StdLibDefault.AnyType)
+        val isReferenceCollection = isReferenceCollectionProperty(elTypeForCollection, refExpr)
+        if (isReferenceCollection) {
+            val v = referringValueOf(self, elTypeForCollection, refExpr)
+            val size = when (v) {
+                is Collection<*> -> v.size
+                is AsmCollection -> v.elements.size
+                else -> -1
+            }
+            if (0 == size) return
         }
         markSetByContainingRule(self, refExpr)
         val fromNav = refExpr.fromNavigation
@@ -365,7 +398,19 @@ class ReferenceResolverSimple(
         if (null != scope) {
             val elType = _accessor.typeFor(self, StdLibDefault.AnyType)
             var referringValue = referringValueOf(self, elType, refExpr)
-            if (referringValue is AsmReference) {
+            // RK2: the 'property' line of a collection-valued reference property resolves each name in the collection
+            val names = namesInCollection(referringValue)
+            if (null != names) {
+                names.forEachIndexed { index, qname ->
+                    when (qname) {
+                        null -> raiseError(self, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
+                        else -> handleCreateReference(scope, exprContext.scope, fromScopes, chain, self, elType, refExpr, qname, index)
+                    }
+                }
+                return
+            }
+            if (referringValue is Reference<*, *>) {
+                // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
             }
             if (referringValue is List<*>) {
@@ -401,6 +446,61 @@ class ReferenceResolverSimple(
     }
 
     /**
+     * true if the referring navigation ends in a property whose declared type is a collection of structured (referable) elements
+     * (e.g. 'ref var client: OrderedSet<Element>'): it holds a collection of names, each one is a reference (RK2)
+     */
+    private fun isReferenceCollectionProperty(elType: TypeInstance, refExpr: ReferenceExpressionPropertyDefault): Boolean {
+        val path = refExpr.referringPropertyPath
+        if (refExpr.referringPropertyNavigation.parts.size != path.parts.size) return false // method calls after the property
+        if (path.parts.isNotEmpty()) return false // only a property of the element itself
+        val start = path.start as? RootExpression ?: return false
+        if (start.name.startsWith("$")) return false
+        val declared = elType.resolvedDefinitionOrNull?.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(start.name)) ?: return false
+        val ti = declared.typeInstance
+        if (ti.resolvedDefinitionOrNull !is CollectionType) return false
+        val et = ti.typeArguments.firstOrNull()?.type?.resolvedDefinitionOrNull
+        return et is StructuredType && et !is CollectionType
+    }
+
+    /**
+     * the names in [value] when it is a collection of names of a collection-valued reference property (RK2), each name as its parts
+     * (null for an element that is not a name), else null. A name is a String, a List<String> or a reference (it holds its name).
+     * A collection of Strings only is one qualified name (as before RK2), so at least one element must be a reference or a List<String>.
+     */
+    private fun namesInCollection(value: Any?): List<List<String>?>? {
+        val unwrapped = { e: Any? ->
+            // elements (and the parts of a List<String>) may arrive wrapped as TypedObject, or as (deprecated) AsmList of AsmPrimitive
+            when (e) {
+                is List<*> -> e.map { (it as? TypedObject)?.self ?: it }
+                is AsmList -> e.elements.map { (it as? AsmPrimitive)?.value ?: it }
+                else -> e
+            }
+        }
+        val elements: List<Any?> = when (value) {
+            is AsmCollection -> value.elements.toList()
+            is Collection<*> -> value.toList()
+            else -> return null
+        }.map { unwrapped((it as? TypedObject)?.self ?: it) }
+        if (elements.isEmpty()) return null
+        val nameOf = { e: Any? ->
+            when {
+                e is Reference<*, *> -> (e.reference as? List<*>)?.takeIf { l -> l.all { it is String } }?.map { it as String }
+                    ?: (e.reference as? String)?.let { listOf(it) }
+                e is String -> listOf(e)
+                e is AsmPrimitive && e.value is String -> listOf(e.value as String)
+                e is List<*> && e.isNotEmpty() && e.all { it is String } -> e.map { it as String }
+                else -> null
+            }
+        }
+        val isQualifiedNamePart = { e: Any? -> e is Reference<*, *> || (e is List<*> && e.isNotEmpty() && e.all { it is String }) }
+        val names = elements.map(nameOf)
+        return when {
+            elements.any(isQualifiedNamePart) && names.all { null != it } -> names
+            else -> null
+        }
+    }
+
+    /**
      * true if the referring navigation is a single property of 'self' that has no value, false if it has one,
      * null if that is not known without evaluating the navigation.
      * The property is read directly, so a property that is not set does not give an issue
@@ -432,7 +532,7 @@ class ReferenceResolverSimple(
         val pathValue = evaluateReferring(EvaluationContext.ofSelf(selfTyped), path)
         val pv = pathValue.self
         return when (pv) {
-            is AsmReference -> {
+            is Reference<*, *> -> {
                 // the declared type of the property says if the original value was a List<String> (pathValue.type is the referred type)
                 val (owner, propName) = when {
                     path.parts.isEmpty() -> Pair(selfTyped, (path.start as RootExpression).name)
@@ -446,12 +546,13 @@ class ReferenceResolverSimple(
                 val declaredType = ((declared as? PropertyDeclarationResolved)?.original as? PropertyDeclarationStored ?: declared as? PropertyDeclarationStored)?.writtenNameType
                     ?: declared?.typeInstance
                 val isList = declaredType?.resolvedDefinition?.conformsTo(StdLibDefault.List) ?: false
+                val parts = referenceParts(pv)
                 val raw: TypedObject = when {
                     isList -> _interpreter.objectGraph.createCollection(
                         StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)),
-                        pv.reference.map { _interpreter.objectGraph.typedAs(it, StdLibDefault.String) }
+                        parts.map { _interpreter.objectGraph.typedAs(it, StdLibDefault.String) }
                     )
-                    else -> _interpreter.objectGraph.typedAs(pv.referenceString, StdLibDefault.String)
+                    else -> _interpreter.objectGraph.typedAs(referenceText(pv), StdLibDefault.String)
                 }
                 evaluateReferring(EvaluationContext.ofSelf(raw), NavigationExpressionDefault(RootExpressionDefault.SELF, trailing)).self
             }
@@ -459,10 +560,13 @@ class ReferenceResolverSimple(
         }
     }
 
-    private fun handleCreateReference(scope: Scope, contextScope: Scope, fromScopes: List<Scope>?, chain: ChainLookup?, self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>) {
+    private fun handleCreateReference(
+        scope: Scope, contextScope: Scope, fromScopes: List<Scope>?, chain: ChainLookup?, self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>,
+        index: Int? = null
+    ) {
         if (null != chain && null == chain.previousTarget) {
             // the previous element's reference is not resolved (its error is already reported), so this one cannot be resolved either; no further error
-            val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type)
+            val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
             createReference(self, referringProperty, null, qName, dependsOnFailed = true)
             return
         }
@@ -474,7 +578,7 @@ class ReferenceResolverSimple(
         }
         // an element whose name is computed from this reference (e.g. 'perform a;' is named 'a') is not a target of it, that would be circular:
         // while looking up, such an element is not an item of its scope (so the lookup goes on as if it was not there)
-        val selfStr = (self as? TypedObject)?.self as? AsmStructure ?: self as? AsmStructure
+        val selfStr = _elements.elementOrNull(self)
         val outerExcluding = _excluding
         _excluding = selfStr?.let { r -> { f: Found -> isNamedByReference(f, r, refExpr) } }
         // 'global-prefix': a name whose first part is the prefix is looked up from the root scopes only, without that part
@@ -514,20 +618,21 @@ class ReferenceResolverSimple(
                  */
                 raiseError(self, "Reference '${qName.joinToString(".")}' not resolved, to type(s) ${refExpr.refersToTypeName} in scope '${(chainScope ?: contextScope).scopeIdentity}'")//of element '$selfId'")
                 //raiseError(self, "No target of type(s) ${refExpr.refersToTypeName} found for referring value '${list}' in scope of element '$self'")
-                val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type)
+                val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
             }
 
             1 < targets.size -> {
                 val msg = "Multiple target of type(s) ${refExpr.refersToTypeName} found for referring value '${qName.joinToString(".")}' in scope of element '$self': $targets"
                 raiseError(self, msg)
-                val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type)
+                val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
             }
 
             else -> {
                 val referred = targets.first().item // already checked for empty and > 1, so must be only one
-                if (self is AsmStructure) {
+                // the target of a single-valued referring property (used by 'from' navigations through it)
+                if (null == index && _elements.isElement(self)) {
                     elementOf(referred)?.let { _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = it }
                 }
                 when {
@@ -545,19 +650,21 @@ class ReferenceResolverSimple(
                                 "Asm does not contain element '$referred' as reference for '${type.typeName.value}.${refExpr.referringPropertyPath}'"
                             )
 
-                            is AsmStructure -> {
-                                val referringProperty = refExpr.referringPropertyPath.propertyFor(self,type)
-                                createReference(self, referringProperty, ref, qName)
-                            }
+                            else -> when {
+                                _elements.isElement(ref) -> {
+                                    val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
+                                    createReference(self, referringProperty, ref, qName)
+                                }
 
-                            else -> this.raiseError(self, "Asm element '$referred' is not a reference to a structured element of the asm")
+                                else -> this.raiseError(self, "Asm element '$referred' is not a reference to a structured element of the asm")
+                            }
                         }
                     }
 
                     else -> {
                         // no resolve function so do not resolve, maybe intentional so do not warn or error
                         // create reference but do not resolve it
-                        val referringProperty = refExpr.referringPropertyPath.propertyFor(self,type)
+                        val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                         createReference(self, referringProperty, null, qName)
                     }
                 }
@@ -692,7 +799,7 @@ class ReferenceResolverSimple(
         val owned = sameScopes(s).flatMap { ownedItems(it, name, access) }
         if (owned.isNotEmpty()) return owned
         val ownerEl = ownerElementOf(s) ?: return emptyList()
-        val scopeImports = crossReferenceDomain.scopeImportsFor(typesDomain, ownerEl.qualifiedTypeName)
+        val scopeImports = crossReferenceDomain.scopeImportsFor(typesDomain, _elements.typeNameOf(ownerEl))
         val importsIntoScope = importsIntoScopeOf(ownerEl)
         if (scopeImports.isEmpty() && importsIntoScope.isEmpty()) return emptyList()
         val inheritAccess = if (access == Access.OUTSIDE) Access.OUTSIDE else Access.SUBTYPE
@@ -770,25 +877,25 @@ class ReferenceResolverSimple(
     }
 
     /** the last part of the name an element import refers to its element by, null if it is not a reference */
-    private fun importedNameOf(si: ScopeImport, impEl: AsmStructure): String? =
-        (evaluate(si.target, impEl) as? AsmReference)?.let { ref -> _lookedUpNameOf[ref]?.lastOrNull() ?: ref.reference.last() }
+    private fun importedNameOf(si: ScopeImport, impEl: Any): String? =
+        (evaluate(si.target, impEl) as? Reference<*, *>)?.let { ref -> _lookedUpNameOf[ref]?.lastOrNull() ?: referenceParts(ref).lastOrNull() }
 
     private fun descendantScopes(s: Scope): List<Scope> = s.childScopes.values.flatMap { listOf(it) + descendantScopes(it) }
 
     /** lookup for 'from \$previous...': 'previousTarget' is what the previous element's reference resolved to, null if it is not resolved */
-    private class ChainLookup(val previousTarget: AsmStructure?)
+    private class ChainLookup(val previousTarget: Any?)
 
     /** the element each resolved reference refers to, per referring element and referring property (as written in the reference definition) */
-    private val _targetOf = mutableMapOf<AsmStructure, MutableMap<String, AsmStructure>>()
+    private val _targetOf = IdentityMap<Any, MutableMap<String, Any>>()
 
     /**
      * the target of the reference reached by 'nav' ('\$previous.a.b') from 'previous':
      * all but the last property are navigated from 'previous', the last must be a reference property resolved by this resolver
      */
-    private fun previousTargetOf(previous: AsmStructure, nav: NavigationExpression): AsmStructure? {
+    private fun previousTargetOf(previous: Any, nav: NavigationExpression): Any? {
         val props = nav.parts.map { (it as? PropertyCall)?.propertyName ?: return null }
         if (props.isEmpty()) return null
-        var el: AsmStructure = previous
+        var el: Any = previous
         for (pn in props.dropLast(1)) {
             el = structuresIn(evaluate(RootExpressionDefault(pn), el)).singleOrNull() ?: return null
         }
@@ -801,7 +908,7 @@ class ReferenceResolverSimple(
      * The reference is resolved on demand. null (the normal lookup is used) when 'nav' does not reach a reference
      */
     private fun elseChainOf(exprContext: ReferenceExpressionContext, nav: NavigationExpression): ChainLookup? {
-        var el: AsmStructure = structuresIn(exprContext.element).singleOrNull() ?: return null
+        var el: Any = structuresIn(exprContext.element).singleOrNull() ?: return null
         val st = nav.start
         val props = when {
             st is RootExpression -> listOf(st.name) + nav.parts.map { (it as? PropertyCall)?.propertyName ?: return null }
@@ -829,7 +936,7 @@ class ReferenceResolverSimple(
     }
 
     private fun isReference(v: Any?): Boolean = when (v) {
-        is AsmReference -> true
+        is Reference<*, *> -> true
         is TypedObject -> isReference(v.self)
         else -> false
     }
@@ -858,15 +965,15 @@ class ReferenceResolverSimple(
     private fun fromScopeOf(exprContext: ReferenceExpressionContext, nav: NavigationExpression, self: Any): Scope? {
         val inEl = structuresIn(exprContext.element).singleOrNull()
         var v = inEl?.let { evaluate(nav, it) }
-        if (null != inEl && v is AsmReference && null == v.value) {
+        if (null != inEl && v is Reference<*, *> && null == v.resolved) {
             // E may end at a reference of an element the tree walk has not reached yet (e.g. a child of the element of the 'in'):
             // handle the references along E, each in the scope of its own element, then evaluate E again
             resolveReferencesAlongInOwnScopes(nav, inEl, exprContext.scope)
             v = evaluate(nav, inEl)
         }
         val el = when (v) {
-            is AsmReference -> v.value ?: run {
-                raiseError(self, "Cannot resolve reference to ${v.referenceString}")
+            is Reference<*, *> -> v.resolved ?: run {
+                raiseError(self, "Cannot resolve reference to ${referenceText(v)}")
                 return null
             }
 
@@ -890,7 +997,7 @@ class ReferenceResolverSimple(
     /** the scopes that scope 's' inherits: from 'inherit forall ...', then from 'inherit named ...' */
     private fun inheritedScopesOf(s: Scope): List<Scope> {
         val ownerEl = ownerElementOf(s) ?: return emptyList()
-        val inherits = crossReferenceDomain.scopeImportsFor(typesDomain, ownerEl.qualifiedTypeName).filter { it.kind == ScopeImportKind.INHERIT }
+        val inherits = crossReferenceDomain.scopeImportsFor(typesDomain, _elements.typeNameOf(ownerEl)).filter { it.kind == ScopeImportKind.INHERIT }
         return inheritForallSources(inherits, ownerEl).flatMap { (si, srcs, resolveNow) -> srcs.flatMap { src -> targetsOf(si, src, s, resolveNow) }.mapNotNull { scopeOfAnyElement(it) } } +
                 inherits.filter { it.byPosition }.flatMap { si -> byPositionScopesOf(si, s) } +
                 inherits.filter { null != it.named }.flatMap { si -> namedTargetsOf(si, ownerEl).mapNotNull { scopeOfAnyElement(it) } }
@@ -902,7 +1009,7 @@ class ReferenceResolverSimple(
      */
     private fun inheritedScopesInSentenceOrderOf(s: Scope): List<Scope> {
         val ownerEl = ownerElementOf(s) ?: return emptyList()
-        val inherits = crossReferenceDomain.scopeImportsFor(typesDomain, ownerEl.qualifiedTypeName).filter { it.kind == ScopeImportKind.INHERIT }
+        val inherits = crossReferenceDomain.scopeImportsFor(typesDomain, _elements.typeNameOf(ownerEl)).filter { it.kind == ScopeImportKind.INHERIT }
         val fromForall = inheritForallSources(inherits, ownerEl)
             .flatMap { (si, srcs, resolveNow) -> srcs.map { src -> Pair(src, targetsOf(si, src, s, resolveNow).mapNotNull { scopeOfAnyElement(it) }) } }
             .sortedBy { (src, _) -> _locationMap[src]?.position ?: Int.MAX_VALUE } // stable, so without a position the rule order is kept
@@ -918,18 +1025,18 @@ class ReferenceResolverSimple(
      * the inheritance would depend on itself. While that is so, the references of the other elements are not resolved now either,
      * as they could need what is not resolved yet (e.g. 'ref p : T :> p.q', 'q' needs the typing 'T'); the tree walk resolves them later.
      */
-    private fun inheritForallSources(inherits: List<ScopeImport>, ownerEl: AsmStructure): List<Triple<ScopeImport, List<AsmStructure>, Boolean>> {
+    private fun inheritForallSources(inherits: List<ScopeImport>, ownerEl: Any): List<Triple<ScopeImport, List<Any>, Boolean>> {
         val sources = inherits.filter { null == it.named && !it.byPosition }.map { si -> Pair(si, importElementsOf(si, ownerEl)) }
         // a source whose own reference is being resolved can not be used yet (cycle).
         // When the source is the scope owner itself ('forall $self', or no 'forall'), every reference in its body is within it, so only its own references count
-        val beingResolved = { src: AsmStructure -> _resolving.any { r -> if (src === ownerEl) r === ownerEl else isWithin(r, src) } }
+        val beingResolved = { src: Any -> _resolving.any { r -> if (src === ownerEl) r === ownerEl else isWithin(r, src) } }
         val anyBeingResolved = sources.any { (_, srcs) -> srcs.any(beingResolved) }
         return sources.map { (si, srcs) -> Triple(si, srcs.filterNot(beingResolved), !anyBeingResolved) }
     }
 
     /** true if 'el' is 'ancestor' or contained in it (in the ASM) */
-    private fun isWithin(el: AsmStructure, ancestor: AsmStructure): Boolean {
-        var c: AsmStructure? = el
+    private fun isWithin(el: Any, ancestor: Any): Boolean {
+        var c: Any? = el
         while (null != c) {
             if (c === ancestor) return true
             c = _containerOf[c]
@@ -953,22 +1060,22 @@ class ReferenceResolverSimple(
             .distinct()
     }
 
-    private fun isCountedBy(si: ScopeImport, el: AsmStructure): Boolean = null == si.condition || evaluate(si.condition, el) == true
+    private fun isCountedBy(si: ScopeImport, el: Any): Boolean = null == si.condition || evaluate(si.condition, el) == true
 
     /** the elements owned by scope 'sc' that 'inherit by-position' counts, in sentence order */
-    private fun countedItemsOf(si: ScopeImport, sc: Scope): List<AsmStructure> =
+    private fun countedItemsOf(si: ScopeImport, sc: Scope): List<Any> =
         sc.items.values.flatMap { byType -> byType.values.mapNotNull { elementOf(it.second) } }
             .distinct()
             .filter { isCountedBy(si, it) }
             .sortedBy { _locationMap[it]?.position ?: Int.MAX_VALUE }
 
     /** the elements found by the qualified name of an 'inherit named', if its condition holds for 'ownerEl', per rule */
-    private val _namedTargets = mutableMapOf<ScopeImport, List<AsmStructure>>()
+    private val _namedTargets = mutableMapOf<ScopeImport, List<Any>>()
 
     /** 'inherit named' rules already warned about (their element is not found), one warning per rule */
     private val _namedNotFound = mutableSetOf<ScopeImport>()
 
-    private fun namedTargetsOf(si: ScopeImport, ownerEl: AsmStructure): List<AsmStructure> {
+    private fun namedTargetsOf(si: ScopeImport, ownerEl: Any): List<Any> {
         val named = si.named ?: return emptyList()
         if (null != si.condition && evaluate(si.condition, ownerEl) != true) return emptyList()
         return _namedTargets.getOrPut(si) {
@@ -976,16 +1083,16 @@ class ReferenceResolverSimple(
             val start = sentenceContext.scopeForSentence.values.flatMap { root -> ownedItems(root, named.first(), Access.INSIDE) }
             val found = resolveRest(start, named.drop(1)).mapNotNull { elementOf(it.item) }.distinct()
             if (found.isEmpty() && _namedNotFound.add(si)) {
-                _issues.warn(_locationMap[ownerEl], "Element '${named.joinToString(".")}' of 'inherit named' for type '${ownerEl.qualifiedTypeName.value}' not found in the context, nothing is inherited from it")
+                _issues.warn(_locationMap[ownerEl], "Element '${named.joinToString(".")}' of 'inherit named' for type '${_elements.typeNameOf(ownerEl).value}' not found in the context, nothing is inherited from it")
             }
             found
         }
     }
 
-    private fun elementOf(item: Any?): AsmStructure? = item?.let { sentenceContext.resolveScopedItem.invoke(it) as? AsmStructure }
+    private fun elementOf(item: Any?): Any? = item?.let { _elements.elementOrNull(sentenceContext.resolveScopedItem.invoke(it)) }
 
     /** the element that created scope 's', i.e. the item in the owning scope with the scope's name and type */
-    private fun ownerElementOf(s: Scope): AsmStructure? {
+    private fun ownerElementOf(s: Scope): Any? {
         // the root scope of a sentence (its root element) or the anonymous scope of an unnamed element
         if (s.scopePath.isEmpty() || null != s.ownerItem) return elementOf(s.ownerItem)
         val owner = ownerScopeOf(s) ?: return null
@@ -995,7 +1102,7 @@ class ReferenceResolverSimple(
     }
 
     /** the scope of element 'el': the scope it created, or the root scope of a sentence for its root element */
-    private fun scopeOfAnyElement(el: AsmStructure): Scope? =
+    private fun scopeOfAnyElement(el: Any): Scope? =
         scopeOfElement(el) ?: sentenceContext.scopeForSentence.values.firstOrNull { elementOf(it.ownerItem) === el } ?: anonymousScopeOf[el]
 
     /**
@@ -1027,8 +1134,8 @@ class ReferenceResolverSimple(
         sameScopes(s).firstNotNullOfOrNull { o -> o.getChildScopeOrNull(name)?.let { Pair(o, it) } }
 
     /** the anonymous scopes of unnamed elements (they have an ownerItem, and the element has no scope path) */
-    private val anonymousScopeOf: Map<AsmStructure, Scope> by lazy {
-        val map = mutableMapOf<AsmStructure, Scope>()
+    private val anonymousScopeOf: IdentityMap<Any, Scope> by lazy {
+        val map = IdentityMap<Any, Scope>()
         fun walk(sc: Scope) {
             sc.childScopes.values.forEach { ch ->
                 ch.ownerItem?.let { elementOf(it) }?.let { map[it] = ch }
@@ -1040,8 +1147,8 @@ class ReferenceResolverSimple(
     }
 
     /** the scope created by element 'el', found via its scope path (not its identity, which a 'globally identify' may give) */
-    private fun scopeOfElement(el: AsmStructure): Scope? {
-        val path = el.semanticScopePath ?: return null
+    private fun scopeOfElement(el: Any): Scope? {
+        val path = _elements.scopePathOf(el) ?: return null
         if (path.isEmpty()) return null
         return sentenceContext.scopeForSentence.values.firstNotNullOfOrNull { root ->
             val ch = chainFrom(root, path)
@@ -1054,8 +1161,8 @@ class ReferenceResolverSimple(
     }
 
     /** where element 'el' is an item in a scope */
-    private fun foundForElement(el: AsmStructure): List<Found> {
-        val path = el.semanticScopePath ?: return emptyList()
+    private fun foundForElement(el: Any): List<Found> {
+        val path = _elements.scopePathOf(el) ?: return emptyList()
         if (path.isEmpty()) return emptyList()
         val name = path.last()
         return sentenceContext.scopeForSentence.values.flatMap { root ->
@@ -1069,7 +1176,7 @@ class ReferenceResolverSimple(
 
     private fun visibilityOf(f: Found): String {
         val el = elementOf(f.item) ?: return PUBLIC
-        val id = crossReferenceDomain.identifyingExpressionFor(typesDomain, f.owner.forTypeName, el.qualifiedTypeName).singleOrNull ?: return PUBLIC
+        val id = crossReferenceDomain.identifyingExpressionFor(typesDomain, f.owner.forTypeName, _elements.typeNameOf(el)).singleOrNull ?: return PUBLIC
         return normaliseVisibility(evaluate(id.visibility, el))
     }
 
@@ -1086,18 +1193,18 @@ class ReferenceResolverSimple(
      * The property reads are those of the evaluation itself (the interpreter), so list access ('first', 'last', 'get(i)', '[i]'),
      * lambdas ('map', 'filter', ...) etc. are followed exactly as they are evaluated.
      */
-    private fun isNamedByReference(f: Found, referring: AsmStructure, refExpr: ReferenceExpressionPropertyDefault): Boolean {
+    private fun isNamedByReference(f: Found, referring: Any, refExpr: ReferenceExpressionPropertyDefault): Boolean {
         val el = elementOf(f.item) ?: return false
         // only an element that is or contains 'referring' can be named by its reference
         recordContainersFor(referring)
-        var c: AsmStructure? = referring
+        var c: Any? = referring
         while (null != c && c !== el) c = containerOf(c)
         if (null == c) return false
         val referringProps = refExpr.referringPropertyPath.let { nav ->
             val start = (nav.start as? RootExpression)?.name ?: return false
             listOf(start) + nav.parts.map { (it as? PropertyCall)?.propertyName ?: return false }
         }
-        val id = crossReferenceDomain.identifyingExpressionFor(typesDomain, f.owner.forTypeName, el.qualifiedTypeName).singleOrNull ?: return false
+        val id = crossReferenceDomain.identifyingExpressionFor(typesDomain, f.owner.forTypeName, _elements.typeNameOf(el)).singleOrNull ?: return false
         return id.identifiedByAlternatives.any { alt ->
             val (value, reads) = evaluateRecordingReads(alt, el)
             nameValue(value) == f.name && readsReferringProperty(reads, referring, referringProps)
@@ -1105,7 +1212,7 @@ class ReferenceResolverSimple(
     }
 
     /** the value of 'expr' for 'self', and the property reads made while evaluating it */
-    private fun evaluateRecordingReads(expr: Expression, self: AsmStructure): Pair<Any?, List<PropertyRead>> {
+    private fun evaluateRecordingReads(expr: Expression, self: Any): Pair<Any?, List<PropertyRead>> {
         val outer = _propertyReads
         val reads = mutableListOf<PropertyRead>()
         _propertyReads = reads
@@ -1117,7 +1224,7 @@ class ReferenceResolverSimple(
     }
 
     /** true if 'reads' read 'referringProps' from 'referring': its first property of 'referring', each next one of the value of the one before */
-    private fun readsReferringProperty(reads: List<PropertyRead>, referring: AsmStructure, referringProps: List<String>): Boolean {
+    private fun readsReferringProperty(reads: List<PropertyRead>, referring: Any, referringProps: List<String>): Boolean {
         var from: List<Any?> = listOf(referring)
         for (p in referringProps) {
             from = reads.filter { r -> r.name == p && from.any { it === r.obj } }.map { it.value }
@@ -1136,9 +1243,9 @@ class ReferenceResolverSimple(
     }
 
     /** if the found item is an alias, the items for what it is an alias for (transitively), else the item itself */
-    private fun aliasTargets(f: Found, seen: MutableList<AsmStructure>): List<Found> {
+    private fun aliasTargets(f: Found, seen: MutableList<Any>): List<Found> {
         val el = elementOf(f.item) ?: return listOf(f)
-        val aliasFor = crossReferenceDomain.identifyingExpressionFor(typesDomain, f.owner.forTypeName, el.qualifiedTypeName).singleOrNull?.aliasFor ?: return listOf(f)
+        val aliasFor = crossReferenceDomain.identifyingExpressionFor(typesDomain, f.owner.forTypeName, _elements.typeNameOf(el)).singleOrNull?.aliasFor ?: return listOf(f)
         if (seen.any { it === el } || seen.size > MAX_ALIAS_DEPTH) return emptyList()
         seen.add(el)
         resolveReferencesOf(el, f.owner)
@@ -1146,42 +1253,39 @@ class ReferenceResolverSimple(
     }
 
     /** the elements of the scope owner, selected by an import/inherit declaration */
-    private fun importElementsOf(si: ScopeImport, ownerEl: AsmStructure): List<AsmStructure> =
+    private fun importElementsOf(si: ScopeImport, ownerEl: Any): List<Any> =
         structuresIn(evaluate(si.elements, ownerEl)).filter { el -> isSelectedBy(si, el) }
 
     /** 'el' conforms to one of the 'of-type' types of the import/inherit declaration (if it has any), and its condition (if any) holds for 'el' */
-    private fun isSelectedBy(si: ScopeImport, el: AsmStructure): Boolean {
+    private fun isSelectedBy(si: ScopeImport, el: Any): Boolean {
         val conforms = when {
             si.ofType.isEmpty() -> true
             else -> {
-                val elType = typesDomain.findByQualifiedNameOrNull(el.qualifiedTypeName)
+                val elType = typesDomain.findByQualifiedNameOrNull(_elements.typeNameOf(el))
                 null != elType && si.ofType.any { tn -> crossReferenceDomain.findTypeNamedIn(typesDomain, si, tn)?.let { elType.conformsTo(it) } ?: false }
             }
         }
         return conforms && (null == si.condition || evaluate(si.condition, el) == true)
     }
 
-    private val _importsIntoScopeOf = mutableMapOf<AsmStructure, List<Pair<ScopeImport, AsmStructure>>>()
+    private val _importsIntoScopeOf = IdentityMap<Any, List<Pair<ScopeImport, Any>>>()
 
     /**
      * the elements in the scope of 'ownerEl' that import into it ('import-into-scope'), with the declaration that selects each:
      * the elements contained (in the ASM) in 'ownerEl', not looking inside elements that have a scope of their own (what they contain is in their scope)
      */
-    private fun importsIntoScopeOf(ownerEl: AsmStructure): List<Pair<ScopeImport, AsmStructure>> {
+    private fun importsIntoScopeOf(ownerEl: Any): List<Pair<ScopeImport, Any>> {
         // (a declaration whose type is not found selects nothing; the semantic analysis of the references reports it)
         val intos = crossReferenceDomain.importsIntoScope(typesDomain).filter { si -> si.ofType.any { crossReferenceDomain.findTypeNamedIn(typesDomain, si, it) != null } }
         if (intos.isEmpty()) return emptyList()
         return _importsIntoScopeOf.getOrPut(ownerEl) {
-            val result = mutableListOf<Pair<ScopeImport, AsmStructure>>()
-            val visited = mutableSetOf<AsmStructure>()
-            fun walk(el: AsmStructure) {
-                for (p in el.property.values) {
-                    if (p.isReference) continue
-                    for (child in structuresIn(p.value)) {
-                        if (child === ownerEl || !visited.add(child)) continue
-                        intos.filter { isSelectedBy(it, child) }.forEach { result.add(Pair(it, child)) }
-                        if (null == scopeOfAnyElement(child)) walk(child)
-                    }
+            val result = mutableListOf<Pair<ScopeImport, Any>>()
+            val visited = IdentitySet<Any>()
+            fun walk(el: Any) {
+                for (child in _elements.containedElementsOf(el)) {
+                    if (child === ownerEl || !visited.add(child)) continue
+                    intos.filter { isSelectedBy(it, child) }.forEach { result.add(Pair(it, child)) }
+                    if (null == scopeOfAnyElement(child)) walk(child)
                 }
             }
             walk(ownerEl)
@@ -1190,7 +1294,7 @@ class ReferenceResolverSimple(
     }
 
     /** the elements referred to by the 'target' (a reference property) of an import/inherit declaration, evaluated on 'sourceEl', which is in scope 's'; with 'resolveNow' the references needed are first resolved, if not yet done */
-    private fun targetsOf(si: ScopeImport, sourceEl: AsmStructure, s: Scope, resolveNow: Boolean = true): List<AsmStructure> {
+    private fun targetsOf(si: ScopeImport, sourceEl: Any, s: Scope, resolveNow: Boolean = true): List<Any> {
         if (resolveNow) {
             resolveReferencesOf(sourceEl, s)
             resolveReferencesAlong(si.target, sourceEl, s)
@@ -1202,7 +1306,7 @@ class ReferenceResolverSimple(
      * the reference may be defined on any element along navigation 'nav' from 'el' (e.g. 'members-of typedBy.featureTyping.name' with the reference on the element of 'featureTyping'),
      * so handle the references of each element along it, as the walk may not have reached them yet
      */
-    private fun resolveReferencesAlong(nav: NavigationExpression, el: AsmStructure, s: Scope) {
+    private fun resolveReferencesAlong(nav: NavigationExpression, el: Any, s: Scope) {
         // handle the references along the navigation inside the start, if it is a group or cast (e.g. '(typing.typeRef as QualifiedName).name', EP20 strong typing),
         // then evaluate each prefix of the navigation and handle the references of the elements it gives.
         // Each prefix is evaluated as a whole (not property by property), so 'first', 'last' and method calls are those of the value they are on
@@ -1215,7 +1319,7 @@ class ReferenceResolverSimple(
     }
 
     /** as [resolveReferencesAlong], but the references of each element are handled in the scope of that element ([scopeOfElementOrUnwalked]) */
-    private fun resolveReferencesAlongInOwnScopes(nav: NavigationExpression, el: AsmStructure, s: Scope) {
+    private fun resolveReferencesAlongInOwnScopes(nav: NavigationExpression, el: Any, s: Scope) {
         innerNavigationOf(nav.start)?.let { resolveReferencesAlongInOwnScopes(it, el, s) }
         for (n in 0 until nav.parts.size) {
             val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
@@ -1231,70 +1335,71 @@ class ReferenceResolverSimple(
         else -> null
     }
 
-    private fun referredElements(v: Any?): List<AsmStructure> = when (v) {
+    /** the elements referred to by the references in 'v' (an AsmReference or a kotlinx reference), and the elements in it */
+    private fun referredElements(v: Any?): List<Any> = when (v) {
         null -> emptyList()
-        is AsmReference -> listOfNotNull(v.value)
-        is AsmStructure -> listOf(v)
+        is Reference<*, *> -> listOfNotNull(v.resolved).filter { _elements.isElement(it) }
         is TypedObject -> referredElements(v.self)
         is Collection<*> -> v.flatMap { referredElements(it) }
         is Map<*, *> -> v.values.flatMap { referredElements(it) }
         is AsmCollection -> v.elements.flatMap { referredElements(it) }
-        else -> emptyList()
+        else -> if (_elements.isElement(v)) listOf(v) else emptyList()
     }
 
-    private fun structuresIn(v: Any?): List<AsmStructure> = when (v) {
-        is AsmNothing -> emptyList()
+    /** the elements in 'v' (any collection, e.g. from 'toOrderedSet()', and the values of a Map, are contained) */
+    private fun structuresIn(v: Any?): List<Any> = _elements.elementsIn(v)
+
+    /** the name a reference holds (List<String>, or a String as a name of one part) */
+    private fun referenceParts(ref: Reference<*, *>): List<String> = when (val r = ref.reference) {
+        is String -> listOf(r)
+        is List<*> -> r.map { it.toString() }
         null -> emptyList()
-        is AsmStructure -> listOf(v)
-        is TypedObject -> structuresIn(v.self)
-        // any collection (List, Set, OrderedSet, e.g. from 'toOrderedSet()'), its elements are contained
-        is Collection<*> -> v.flatMap { structuresIn(it) }
-        // a Map's values are contained
-        is Map<*, *> -> v.values.flatMap { structuresIn(it) }
-        is AsmCollection -> v.elements.flatMap { structuresIn(it) }
-        else -> emptyList()
+        else -> listOf(r.toString())
+    }
+
+    /** the name a reference holds, as text (an AsmReference as its referenceString) */
+    private fun referenceText(ref: Reference<*, *>): String = when (ref) {
+        is AsmReference -> ref.referenceString
+        else -> referenceParts(ref).joinToString(".")
     }
 
     // ---- containing elements, for '\$container' ----
 
     /** the element that contains each element of the sentence (in the ASM, not the scope owner) */
-    private val _containerOf = mutableMapOf<AsmStructure, AsmStructure>()
+    private val _containerOf = IdentityMap<Any, Any>()
 
     // root elements of the sentences whose containers have been recorded
-    private val _containersRecordedFor = mutableSetOf<AsmStructure>()
+    private val _containersRecordedFor = IdentitySet<Any>()
 
-    private fun recordContainersOfSentence(root: AsmStructure) {
+    private fun recordContainersOfSentence(root: Any) {
         if (_containersRecordedFor.add(root)) recordContainers(root)
     }
 
     /** records the containers of the sentence of 'el' (an element of another sentence, found in a scope), if not yet done */
-    private fun recordContainersFor(el: AsmStructure) {
+    private fun recordContainersFor(el: Any) {
         if (_containerOf.containsKey(el) || _containersRecordedFor.contains(el)) return
         foundForElement(el).firstOrNull()?.let { f -> elementOf(f.owner.rootScope.ownerItem) }?.let { recordContainersOfSentence(it) }
     }
 
-    private fun recordContainers(owner: AsmStructure) {
-        for (p in owner.property.values) {
-            if (p.isReference) continue
-            for (child in structuresIn(p.value)) {
-                if (child !== owner && !_containerOf.containsKey(child)) {
-                    _containerOf[child] = owner
-                    recordContainers(child)
-                }
+    private fun recordContainers(owner: Any) {
+        for (child in _elements.containedElementsOf(owner)) {
+            if (child !== owner && !_containerOf.containsKey(child)) {
+                _containerOf[child] = owner
+                recordContainers(child)
             }
         }
     }
 
     /** the element that contains 'el' in the ASM, null for a root element */
-    private fun containerOf(el: AsmStructure): AsmStructure? = _containerOf[el]
+    private fun containerOf(el: Any): Any? = _containerOf[el]
 
-    private val _ownerOf = mutableMapOf<AsmStructure, AsmStructure?>()
+    private val _ownerOf = IdentityMap<Any, Any?>()
 
     /**
      * the element that owns the scope 'el' is in (the namespace owner): for an element that is an item of a scope, the element that created that scope;
      * otherwise the nearest containing element (in the ASM) that has a scope. null if there is none.
      */
-    private fun ownerOf(el: AsmStructure): AsmStructure? = when {
+    private fun ownerOf(el: Any): Any? = when {
         _ownerOf.containsKey(el) -> _ownerOf[el]
         else -> {
             val owner = foundForElement(el).firstOrNull()?.let { ownerElementOf(it.owner) }
@@ -1309,13 +1414,13 @@ class ReferenceResolverSimple(
     }
 
     /** the elements for the special values ('\$container', '\$owner', '\$root') of 'el', e.g. in an identifying expression */
-    fun specialValuesFor(el: AsmStructure): Map<String, AsmStructure?> {
+    fun specialValuesFor(el: Any): Map<String, Any?> {
         recordContainersFor(el)
         return mapOf(CONTAINER to containerOf(el), OWNER to ownerOf(el), ROOT to rootOf(el))
     }
 
     /** the root element of the sentence of 'el' */
-    private fun rootOf(el: AsmStructure): AsmStructure? {
+    private fun rootOf(el: Any): Any? {
         var c = el
         while (true) c = _containerOf[c] ?: break
         return when {
@@ -1324,9 +1429,9 @@ class ReferenceResolverSimple(
         }
     }
 
-    private fun typedOf(el: AsmStructure?): TypedObject = when (el) {
+    private fun typedOf(el: Any?): TypedObject = when (el) {
         null -> _interpreter.objectGraph.nothing()
-        else -> _interpreter.objectGraph.typedAs(el, typesDomain.findByQualifiedNameOrNull(el.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType)
+        else -> _interpreter.objectGraph.typedAs(el, _elements.typeOf(el))
     }
 
     /**
@@ -1343,7 +1448,7 @@ class ReferenceResolverSimple(
         _interpreter.evaluateExpression(evc, expr.withLastStepAsReference())
 
     /** inside a 'forall' ('forall' = true), '\$previous' is the element before 'self' ('\$nothing' for the first element), EP34 */
-    private fun evaluate(expr: Expression?, self: AsmStructure, forall: Boolean = false, previous: AsmStructure? = null): Any? = when (expr) {
+    private fun evaluate(expr: Expression?, self: Any, forall: Boolean = false, previous: Any? = null): Any? = when (expr) {
         null -> null
         else -> {
             recordContainersFor(self)
@@ -1369,16 +1474,16 @@ class ReferenceResolverSimple(
                 && candidates.map { (it as ReferenceExpressionProperty).referringPropertyPath.asString() }.distinct().size == 1
                 && candidates.dropLast(1).all { null != (it as ReferenceExpressionProperty).condition }
 
-    private fun conditionHolds(refExpr: ReferenceExpression, self: Any, forall: Boolean = false, previous: AsmStructure? = null): Boolean {
+    private fun conditionHolds(refExpr: ReferenceExpression, self: Any, forall: Boolean = false, previous: Any? = null): Boolean {
         val cond = (refExpr as? ReferenceExpressionProperty)?.condition ?: return true
-        return when (self) {
-            is AsmStructure -> evaluate(cond, self, forall, previous) == true
+        return when {
+            _elements.isElement(self) -> evaluate(cond, self, forall, previous) == true
             else -> false
         }
     }
 
     /** for each property, the first of its 'property' lines whose condition holds; other reference expressions unchanged */
-    private fun applicable(list: List<ReferenceExpression>, self: Any, forall: Boolean = false, previous: AsmStructure? = null): List<ReferenceExpression> {
+    private fun applicable(list: List<ReferenceExpression>, self: Any, forall: Boolean = false, previous: Any? = null): List<ReferenceExpression> {
         val done = mutableSetOf<String>()
         return list.filter { re ->
             when (re) {
@@ -1418,7 +1523,7 @@ class ReferenceResolverSimple(
         }
         // when 'from \$previous' is used, the elements are resolved only here, their own reference definitions are not used
         val usesPrevious = refExpr.referenceExpressionList.any { usesPrevious(it) }
-        var previous: AsmStructure? = null
+        var previous: Any? = null
         for (el in elements) {
             el!!
             // the type of the element itself, the collection's element type may be a supertype or union of it
@@ -1428,7 +1533,7 @@ class ReferenceResolverSimple(
                 else -> refExpr.ofType.any { elActualType.conformsToType(refExpr, it) } // else el is filtered out by the 'of-type'
             }
             if (selected && forallConditionHolds(refExpr, el, elActualType)) {
-                val elStr = (el as? TypedObject)?.self as? AsmStructure ?: el as? AsmStructure
+                val elStr = _elements.elementOrNull(el)
                 if (usesPrevious && null != elStr) _referencesHandled.add(elStr)
                 val elContext = ReferenceExpressionContext(sentenceContext.element, sentenceContext.scope, previous)
                 val applicableHere = applicable(refExpr.referenceExpressionList, el, true, previous)
@@ -1448,7 +1553,7 @@ class ReferenceResolverSimple(
     /** 'forall ... when c { ... }': true if there is no condition or 'c' is true for the element 'el' */
     private fun forallConditionHolds(refExpr: ReferenceExpressionCollectionDefault, el: Any, elType: TypeInstance): Boolean {
         val cond = refExpr.condition ?: return true
-        val elStr = (el as? TypedObject)?.self as? AsmStructure ?: el as? AsmStructure
+        val elStr = _elements.elementOrNull(el)
         return when (elStr) {
             null -> {
                 val v = evaluateReferring(EvaluationContext.ofSelf(_interpreter.objectGraph.typedAs(el, elType)), cond).self
@@ -1464,11 +1569,30 @@ class ReferenceResolverSimple(
     }
 
     /** the name each reference was looked up by (the referring value, after any method calls on the property, e.g. 'removeSurrounding') */
-    private val _lookedUpNameOf = mutableMapOf<AsmReference, List<String>>()
+    private val _lookedUpNameOf = mutableMapOf<Any, List<String>>()
 
-    private fun createReference(source: Any, referringProperty: AsmStructureProperty, refersTo: AsmStructure?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
-        referringProperty.convertToReferenceTo(refersTo)
-        (referringProperty.value as? AsmReference)?.let {
+    /**
+     * the referring property of an element, which keeps the reference: a property of an AsmStructure ([asmProperty]),
+     * or property [propertyName] of any other object (e.g. a Kotlin object, it holds a kotlinx reference);
+     * [index] is the position of the reference in the collection the property holds (RK2), null for a single-valued property
+     */
+    private class ReferringProperty(val owner: Any, val propertyName: String, val asmProperty: AsmStructureProperty?, val index: Int? = null)
+
+    private fun createReference(source: Any, referringProperty: ReferringProperty, refersTo: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
+        val ap = referringProperty.asmProperty
+        val index = referringProperty.index
+        val ref: ResolvableReference<*, *>? = when {
+            null == ap -> referenceInObject(referringProperty, refersTo)
+            null == index -> {
+                ap.convertToReferenceTo(refersTo as? AsmStructure)
+                ap.value as? AsmReference
+            }
+            else -> {
+                ap.convertElementToReferenceTo(index, refersTo as? AsmStructure)
+                elementAt(ap.value, index) as? AsmReference
+            }
+        }
+        ref?.let {
             _lookedUpNameOf[it] = lookedUpName
             if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))
         }
@@ -1481,7 +1605,7 @@ class ReferenceResolverSimple(
                     sourceLocation = srcLocation,
                     target = refersTo,
                     targetLocation = tgtLocation,
-                    referringLocation = _locationMap.getPropertyLocation(source, referringProperty.name.value)
+                    referringLocation = _locationMap.getPropertyLocation(source, referringProperty.propertyName)
                 )
             )
         }
@@ -1493,11 +1617,36 @@ class ReferenceResolverSimple(
         return this.conformsTo(type)
     }
 
-    /** the type of this element (an AsmStructure has its own type), or [declaredType] when it can't be found */
+    /**
+     * the reference held by the referring property of an object that is not an AsmStructure (e.g. a Kotlin object): a kotlinx ResolvableReference,
+     * its target is set to [refersTo] (if not null). null if the property holds no such reference (e.g. a property declared String holds the name itself)
+     */
+    private fun referenceInObject(rp: ReferringProperty, refersTo: Any?): ResolvableReference<*, *>? {
+        val typed = _accessor.typedAs(rp.owner, _elements.typeOf(rp.owner))
+        val ref = when (val index = rp.index) {
+            null -> _accessor.getPropertyAsReference(typed, rp.propertyName).self
+            else -> elementAt(_accessor.getProperty(typed, rp.propertyName).self, index)
+        } as? ResolvableReference<*, *> ?: return null
+        if (null != refersTo) {
+            @Suppress("UNCHECKED_CAST")
+            (ref as ResolvableReference<Any, Any>).resolved = refersTo
+        }
+        return ref
+    }
+
+    /** the element at [index] of a collection value (in iteration order), null if there is none */
+    private fun elementAt(collection: Any?, index: Int): Any? = when (collection) {
+        is AsmCollection -> collection.elements.elementAtOrNull(index)
+        is Collection<*> -> collection.elementAtOrNull(index)
+        else -> null
+    }.let { (it as? TypedObject)?.self ?: it }
+
+    /** the type of this element (an element has its own type), or [declaredType] when it can't be found */
     private fun Any.actualType(declaredType: TypeInstance): TypeInstance {
         val value = (this as? TypedObject)?.self ?: this
-        return when (value) {
-            is AsmStructure -> typesDomain.findByQualifiedNameOrNull(value.qualifiedTypeName)?.type() ?: declaredType
+        return when {
+            value is AsmStructure -> typesDomain.findByQualifiedNameOrNull(value.qualifiedTypeName)?.type() ?: declaredType
+            _elements.isElement(value) -> _elements.typeOf(value).takeIf { it.resolvedDefinitionOrNull != StdLibDefault.AnyType.resolvedDefinition } ?: declaredType
             else -> declaredType
         }
     }
@@ -1506,21 +1655,20 @@ class ReferenceResolverSimple(
         typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)
             ?: error("Type '${self.qualifiedTypeName}' not found in types domain '${this.name}'")
 
-    private fun NavigationExpression.propertyFor(root: Any, type: TypeInstance): AsmStructureProperty {
+    private fun NavigationExpression.propertyFor(root: Any, type: TypeInstance, index: Int? = null): ReferringProperty {
+        val rootEl = (root as? TypedObject)?.self ?: root
         return when {
-            root is AsmNothing -> error("Cannot navigate '$this' from '$root' value")
+            rootEl is AsmNothing -> error("Cannot navigate '$this' from '$root' value")
             this.parts.isEmpty() -> {
-                when (root) {
-                    is AsmStructure -> {
-                        val exp = this.start
-                        val pn = when (exp) {
-                            is RootExpression -> PropertyValueName(exp.name)
-                            is PropertyCall -> PropertyValueName(exp.propertyName)
-                            else -> error("Unsupoorted")
-                        }
-                        root.property[pn] ?: error("Cannot navigate '$this' from null value")
-                    }
-
+                val exp = this.start
+                val pn = when (exp) {
+                    is RootExpression -> exp.name
+                    is PropertyCall -> exp.propertyName
+                    else -> error("Unsupoorted")
+                }
+                when {
+                    rootEl is AsmStructure -> ReferringProperty(rootEl, pn, rootEl.property[PropertyValueName(pn)] ?: error("Cannot navigate '$this' from null value"), index)
+                    _elements.isElement(rootEl) -> ReferringProperty(rootEl, pn, null, index)
                     else -> error("Cannot navigate '$this' from null value")
                 }
             }
@@ -1532,11 +1680,9 @@ class ReferenceResolverSimple(
                 val evc = EvaluationContext(null, mapOf(RootExpressionDefault.SELF.name to _interpreter.objectGraph.typedAs(root, selfType)))
                 val v = evaluateReferring(evc, front).self
                 val lastProp = (this.parts.last() as PropertyCall).propertyName
-                when (v) {
-                    is AsmStructure -> {
-                        v.property[PropertyValueName(lastProp)] ?: error("Cannot navigate '$this' from null value")
-                    }
-
+                when {
+                    v is AsmStructure -> ReferringProperty(v, lastProp, v.property[PropertyValueName(lastProp)] ?: error("Cannot navigate '$this' from null value"), index)
+                    _elements.isElement(v) -> ReferringProperty(v!!, lastProp, null, index)
                     else -> error("Cannot navigate '$this' from null value")
                 }
             }

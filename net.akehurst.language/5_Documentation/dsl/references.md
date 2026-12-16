@@ -47,6 +47,7 @@ In the ASM, a resolved reference prints as `source := Reference<example.Shapes.C
 | `references { in T { ... } }` | the reference properties of type `T` |
 | `property p refers-to A\|B` | property `p` is a reference to an `A` or a `B` |
 | `property p refers-to I` (an interface) | property `p` is a reference to an object of any type that implements `I` (e.g. a metamodel's abstract class `Element`); a target type is a data type, an interface, or a union of those (see `test_ReferenceResolverSimple_refersToInterface`) |
+| `property p refers-to A` (`p` holds a collection of names) | each name in the collection is a reference to an `A`, resolved on its own (e.g. `Dependency.client`, declared `ref var client: OrderedSet<Element>`, given `List<List<String>>`). A collection of Strings only is one qualified name; at least one element must be a qualified name (`List<String>`) or a reference. An unresolved name is an error for that element only; an empty collection has nothing to resolve (see `test_ReferenceResolverSimple_kotlinObjects`) |
 | `type-group N = A\|B` | a name for a list of type names, used as `refers-to N` (also with other names: `refers-to N\|C`) and as `of-type N`; a group may use other groups. It is not a type: where it is used it stands for its list. Declared with the top-level `identify` lines (before the `scope` blocks), visible in that namespace only |
 | `global-prefix '$'` | (top level, at most one per namespace block) a referring name whose first part is `$` is looked up from the root scopes only, without that part (e.g. KerML/SysML `$::A::B` given as the parts `$`, `A`, `B`; C# `global::System`). It applies to every reference of the namespace block; a name of one part is never global. The prefix must not be a real name part (see `test_ReferenceResolverSimple_globalPrefix`) |
 | `globally identify T by e` | (top level, at most one per type in a namespace block, optional) the global identity (`semanticQualifiedPath`) of an object of type `T` (or a subtype: the nearest declared type wins, equally near is an error) is the value of `e`, which must have the type `List<String>` (e.g. `List(qualifiedName)`, `List(schema.name, name)`). It is the identity only: where the object is found by name (its scopes) does not change. Without it the identity is deduced from the scopes: the names of the scope-owning objects it is in, outermost first, then its own name. `e` is evaluated after the references are resolved, so it may use them. No value is an error, and the object keeps the deduced identity; a declared identity that is also the identity of another object of the sentence is an error (see `test_SemanticAnalyserSimple_globalIdentity`) |
@@ -111,6 +112,13 @@ Expressions are written in the [expressions](expressions.md) language. Their spe
 | `$previous` | in a `forall`, the element before this one (`from $previous.p`: the members of what `p` of the previous element refers to). In the `when` conditions inside a `forall` it is `$nothing` for the first element, so the first element can be treated differently, e.g. `property id when { $previous == $nothing -> refers-to F from $owner.$owner  else -> refers-to F from $previous.id }` (see `test_ReferenceResolverSimple_previousInWhen`). Note: inside a `forall` a `when` condition is evaluated on the element of the `forall`, but `from` (and `else`) on the element of the `in` block, so their `$container` / `$owner` chains can differ by a step |
 
 `.$container` and `.$owner` are also properties of every object, e.g. `$owner.$owner`.
+
+### Kotlin objects
+
+Scopes are built and references resolved in the same way over Kotlin objects (made with `ObjectMappingPolicy.reflection`, or bound types) as over ASM structures.
+The containment of a Kotlin object is given by the composite (`cmp`) properties of its type, so every type needs a types definition.
+A reference is the kotlinx `ResolvableReference` that the referring property holds (a name given to a bound reference property becomes one); the resolver sets its target and its resolution state.
+The semantic analyser must be given the same `ObjectMappingPolicy` as the syntax analyser. The scope paths of Kotlin objects are kept in the sentence context (`SentenceContext.elementScopePaths`), not in the objects.
 
 ## Imports, inheritance, visibility, aliases
 
