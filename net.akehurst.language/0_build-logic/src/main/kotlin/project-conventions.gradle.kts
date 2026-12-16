@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import org.gradle.api.publish.PublishingExtension
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -24,7 +23,6 @@ plugins {
     alias(libs.plugins.dokka)
     alias(libs.plugins.buildconfig)
     alias(libs.plugins.exportPublic)
-    signing
     alias(libs.plugins.vanniktech.maven.publish)
 }
 val kotlin_languageVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4
@@ -160,31 +158,10 @@ tasks.named<Test>("jvmTest") {
     }
 }
 
-// the Sonatype password is only needed when signing (i.e. publishing), not for normal builds and tests
-val sonatype_pwd = getProjectProperty("SONATYPE_PASSWORD")
-if (null != sonatype_pwd) project.ext.set("signing.password", sonatype_pwd)
-gradle.taskGraph.whenReady {
-    val signing = allTasks.any { it.project == project && it.name.matches(Regex("sign(.)+")) }
-    if (signing && null == sonatype_pwd) {
-        error("Must set project property with Sonatype Password (-P SONATYPE_PASSWORD=<...> or set in ~/.gradle/gradle.properties)")
-    }
-}
-
-signing {
-    setRequired({ gradle.taskGraph.hasTask("uploadArchives") })
-    useGpgCmd()
-    val publishing = project.properties["publishing"] as PublishingExtension
-    sign(publishing.publications)
-}
-val signTasks = tasks.matching { it.name.matches(Regex("sign(.)+")) }.toTypedArray()
-tasks.forEach {
-    when {
-        it.name.matches(Regex("publish(.)+")) -> {
-            it.mustRunAfter(*signTasks)
-        }
-    }
-}
-
+// vanniktech signs every publication (signAllPublications below). Signing is only required for
+// non-SNAPSHOT versions; the key is given as the Gradle properties signingInMemoryKey /
+// signingInMemoryKeyPassword (or env ORG_GRADLE_PROJECT_signingInMemoryKey...). With a SNAPSHOT
+// version and no key, the sign tasks are skipped, so publishToMavenLocal needs no key.
 mavenPublishing {
     signAllPublications()
     publishToMavenCentral(automaticRelease = false)
