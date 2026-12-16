@@ -19,6 +19,7 @@ package net.akehurst.language.agl.simple
 
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.scope.api.SCOPE_FOR_TYPE_UNKNOWN
+import net.akehurst.language.api.semanticAnalyser.ElementScopePaths
 import net.akehurst.language.api.semanticAnalyser.CreateScopedItem
 import net.akehurst.language.api.semanticAnalyser.ResolveScopedItem
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -46,6 +47,27 @@ object NULL_SENTENCE_IDENTIFIER {
     override fun toString() = "NULL_SENTENCE_IDENTIFIER"
 }
 
+/** [ElementScopePaths] by identity of the elements, per sentence */
+class ElementScopePathsDefault : ElementScopePaths {
+    private val _bySentence = mutableMapOf<Any, IdentityMap<Any, List<String>>>()
+
+    override fun scopePathOf(element: Any): List<String>? = _bySentence.values.firstNotNullOfOrNull { it[element] }
+
+    override fun setScopePath(sentenceIdentity: Any?, element: Any, path: List<String>) {
+        _bySentence.getOrPut(sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER) { IdentityMap() }[element] = path
+    }
+
+    override fun clearSentence(sentenceIdentity: Any?) {
+        _bySentence.remove(sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER)
+    }
+
+    override fun addAll(other: ElementScopePaths) {
+        other.bySentence.forEach { (sid, l) -> l.forEach { (el, path) -> setScopePath(sid, el, path) } }
+    }
+
+    override val bySentence: Map<Any, List<Pair<Any, List<String>>>> get() = _bySentence.mapValues { (_, m) -> m.entries }
+}
+
 class SentenceContextAny(
     override val createScopedItem: CreateScopedItem = CreateScopedItemDefault(),
     override val resolveScopedItem: ResolveScopedItem = ResolveScopedItemDefault(),
@@ -55,6 +77,8 @@ class SentenceContextAny(
      */
     override val scopeForSentence: MutableMap<Any, ScopeSimple> = mutableMapOf()
 ) : SentenceContext {
+
+    override val elementScopePaths: ElementScopePaths = ElementScopePathsDefault()
 
     /**
      * The items in the scope contain a ScopePath to an element in an AsmSimple model
@@ -70,6 +94,8 @@ class SentenceContextAny(
     override fun newScopeForSentence(sentenceIdentity: Any?): Scope {
         val newScope = ScopeSimple(null, ScopeSimple.ROOT_ID, CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME)
         scopeForSentence[sentenceIdentity ?: NULL_SENTENCE_IDENTIFIER] = newScope
+        // the elements of the sentence's previous scope are not in the new one
+        elementScopePaths.clearSentence(sentenceIdentity)
         return newScope
     }
 
@@ -122,6 +148,8 @@ class SentenceContextAny(
         return SentenceContextAny().also { result ->
             this.scopeForSentence.forEach { (k, v) -> result.merge(k,v) }
             other.scopeForSentence.forEach { (k, v) -> result.merge(k,v) }
+            result.elementScopePaths.addAll(this.elementScopePaths)
+            result.elementScopePaths.addAll(other.elementScopePaths)
         }
     }
 

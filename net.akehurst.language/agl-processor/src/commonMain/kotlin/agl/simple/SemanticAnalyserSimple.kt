@@ -36,6 +36,8 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.processor.*
 import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutatorCommon
+import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -88,15 +90,27 @@ class SemanticAnalyserSimple(
             interpreter: ExpressionsInterpreterOverTypedObjectCombined,
             crossReferenceDomain: CrossReferenceDomain,
             inScopeForTypeQualifiedName: QualifiedName,
-            self: AsmStructure,
-            specialValuesFor: (AsmStructure) -> Map<String, AsmStructure?> = NO_SPECIAL_VALUES,
+            self: Any,
+            specialValuesFor: (Any) -> Map<String, Any?> = NO_SPECIAL_VALUES,
             onAmbiguous: ((message: String) -> Unit)? = null
         ): Any? {
             return identifyingValuesInFor(interpreter, crossReferenceDomain, inScopeForTypeQualifiedName, self, specialValuesFor, onAmbiguous).firstOrNull()
         }
 
         /** no special values ('\$owner', '\$container', '\$root') for an identifying expression */
-        val NO_SPECIAL_VALUES: (AsmStructure) -> Map<String, AsmStructure?> = { emptyMap() }
+        val NO_SPECIAL_VALUES: (Any) -> Map<String, Any?> = { emptyMap() }
+
+        /** the type of element [self]: an AsmStructure's type is the one its qualifiedTypeName names, any other object's the one [objectGraph] gives (Any if none) */
+        internal fun typeOfElement(typesDomain: TypesDomain, objectGraph: ObjectGraphAccessorMutatorCommon, self: Any): TypeInstance = when (self) {
+            is AsmStructure -> typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+            else -> objectGraph.typeFor(self, StdLibDefault.AnyType)
+        }
+
+        /** the qualified name of the type of element [self] (see [typeOfElement]) */
+        internal fun typeNameOfElement(typesDomain: TypesDomain, objectGraph: ObjectGraphAccessorMutatorCommon, self: Any): QualifiedName = when (self) {
+            is AsmStructure -> self.qualifiedTypeName
+            else -> typeOfElement(typesDomain, objectGraph, self).resolvedDefinition.qualifiedName
+        }
 
         /**
          * the identifying expressions ('identify T by a | b') for an element of type 'typeQualifiedName' in the scope created by an element of type 'scopeForTypeQualifiedName',
@@ -125,11 +139,11 @@ class SemanticAnalyserSimple(
             interpreter: ExpressionsInterpreterOverTypedObjectCombined,
             crossReferenceDomain: CrossReferenceDomain,
             inScopeForTypeQualifiedName: QualifiedName,
-            self: AsmStructure,
-            specialValuesFor: (AsmStructure) -> Map<String, AsmStructure?> = NO_SPECIAL_VALUES,
+            self: Any,
+            specialValuesFor: (Any) -> Map<String, Any?> = NO_SPECIAL_VALUES,
             onAmbiguous: ((message: String) -> Unit)? = null
         ): List<Any> {
-            val exps = identifyingAlternativesFor(interpreter.typesDomain, crossReferenceDomain, inScopeForTypeQualifiedName, self.qualifiedTypeName, onAmbiguous)
+            val exps = identifyingAlternativesFor(interpreter.typesDomain, crossReferenceDomain, inScopeForTypeQualifiedName, typeNameOfElement(interpreter.typesDomain, interpreter.objectGraph, self), onAmbiguous)
             return when {
                 exps.size > 1 -> exps.mapNotNull { exp ->
                     // an alternative is often absent (e.g. no short name): no warnings (e.g. navigating $nothing) for an alternative that has no value
@@ -145,7 +159,7 @@ class SemanticAnalyserSimple(
          * a String or a List of String; null if none has a value.
          * Used for an element whose scope is not known yet (e.g. created by a transform), so there are no special values.
          */
-        fun identifyingValueOfIdentifiable(interpreter: ExpressionsInterpreterOverTypedObjectCombined, identifiable: Identifiable, self: AsmStructure): Any? {
+        fun identifyingValueOfIdentifiable(interpreter: ExpressionsInterpreterOverTypedObjectCombined, identifiable: Identifiable, self: Any): Any? {
             val exps = identifiable.identifiedByAlternatives
             return when {
                 exps.size > 1 -> exps.firstNotNullOfOrNull { exp ->
@@ -177,10 +191,10 @@ class SemanticAnalyserSimple(
             interpreter: ExpressionsInterpreterOverTypedObjectCombined,
             crossReferenceDomain: CrossReferenceDomain,
             inScopeForTypeQualifiedName: QualifiedName,
-            self: AsmStructure,
-            specialValuesFor: (AsmStructure) -> Map<String, AsmStructure?> = NO_SPECIAL_VALUES
+            self: Any,
+            specialValuesFor: (Any) -> Map<String, Any?> = NO_SPECIAL_VALUES
         ): List<String>? {
-            val exp = crossReferenceDomain.identifyingExpressionFor(interpreter.typesDomain, inScopeForTypeQualifiedName, self.qualifiedTypeName).singleOrNull?.inScope ?: return null
+            val exp = crossReferenceDomain.identifyingExpressionFor(interpreter.typesDomain, inScopeForTypeQualifiedName, typeNameOfElement(interpreter.typesDomain, interpreter.objectGraph, self)).singleOrNull?.inScope ?: return null
             return when (val v = identifyingValueOf(interpreter, exp, self, specialValuesFor)) {
                 is String -> listOf(v)
                 is List<*> -> v.map { it as String }
@@ -191,16 +205,16 @@ class SemanticAnalyserSimple(
         private fun identifyingValueOf(
             interpreter: ExpressionsInterpreterOverTypedObjectCombined,
             exp: Expression?,
-            self: AsmStructure,
-            specialValuesFor: (AsmStructure) -> Map<String, AsmStructure?>
+            self: Any,
+            specialValuesFor: (Any) -> Map<String, Any?>
         ): Any? = when (exp) {
             null -> null
             else -> {
-                val elType = interpreter.typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+                val elType = typeOfElement(interpreter.typesDomain, interpreter.objectGraph, self)
                 val specials = specialValuesFor(self).mapValues { (_, el) ->
                     when (el) {
                         null -> interpreter.objectGraph.nothing()
-                        else -> interpreter.objectGraph.typedAs(el, interpreter.typesDomain.findByQualifiedNameOrNull(el.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType)
+                        else -> interpreter.objectGraph.typedAs(el, typeOfElement(interpreter.typesDomain, interpreter.objectGraph, el))
                     }
                 }
                 val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType), specials), exp).self
@@ -228,15 +242,15 @@ class SemanticAnalyserSimple(
             }
         }
 
-         fun identifyingValueInFor(interpreter: ExpressionsInterpreterOverTypedObjectCombined, crossReferenceDomain: CrossReferenceDomain, inScopeForTypeName: SimpleName, self: AsmStructure): Any? {
+         fun identifyingValueInFor(interpreter: ExpressionsInterpreterOverTypedObjectCombined, crossReferenceDomain: CrossReferenceDomain, inScopeForTypeName: SimpleName, self: Any): Any? {
             return when {
                 //crossReferenceModel.isScopeDefinedForName(self.qualifiedTypeName).not() -> null
                 else -> {
-                    val exp = crossReferenceDomain.identifyingExpressionForName(inScopeForTypeName, self.qualifiedTypeName)
+                    val exp = crossReferenceDomain.identifyingExpressionForName(inScopeForTypeName, typeNameOfElement(interpreter.typesDomain, interpreter.objectGraph, self))
                     when (exp) {
                         null -> null
                         else -> {
-                            val elType = interpreter.typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+                            val elType = typeOfElement(interpreter.typesDomain, interpreter.objectGraph, self)
                             val value = interpreter.evaluateExpression(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, elType)), exp).self
                             identifyingValueFrom(value)
                         }
@@ -250,7 +264,7 @@ class SemanticAnalyserSimple(
     private var _resolvedReferences = mutableListOf<ResolvedReference>()
     private lateinit var _locationMap: LocationMap
     /** element -> names it is declared with (added to a scope under) */
-    private val _declared = mutableListOf<Pair<AsmStructure, String>>()
+    private val _declared = mutableListOf<Pair<Any, String>>()
     /** type qualified name -> qualified names of the types it conforms to (itself first) */
     private val _conformingTypeNames = mutableMapOf<QualifiedName, List<String>>()
 
@@ -262,7 +276,7 @@ class SemanticAnalyserSimple(
     }
 
     /** the elements for the special values ('\$owner', '\$container', '\$root') in identifying expressions, set by the phase that is running (scope creation or reference resolution) */
-    private var _specialValuesFor: (AsmStructure) -> Map<String, AsmStructure?> = NO_SPECIAL_VALUES
+    private var _specialValuesFor: (Any) -> Map<String, Any?> = NO_SPECIAL_VALUES
 
     override fun clear() {
         _resolvedReferences.clear()
@@ -313,22 +327,22 @@ class SemanticAnalyserSimple(
         asm.root.forEach { walk(it) }
         _declared.distinct().forEach { (el, name) ->
             identifierLocation(el, name)?.let { loc ->
-                result.add(SemanticTag(loc, conformingTypeNames(el.qualifiedTypeName).map { SemanticTag.tag(SemanticTag.KIND_IDENTIFY, it) }))
+                result.add(SemanticTag(loc, conformingTypeNames(typeNameOfElement(typesDomain, _accessor, el)).map { SemanticTag.tag(SemanticTag.KIND_IDENTIFY, it) }))
             }
         }
         _resolvedReferences.forEach { ref ->
             val loc = ref.referringLocation
-            val target = ref.target as? AsmStructure
-            if (null != loc && null != target) {
-                result.add(SemanticTag(loc, conformingTypeNames(target.qualifiedTypeName).map { SemanticTag.tag(SemanticTag.KIND_REFERS_TO, it) }))
+            val target = ref.target
+            if (null != loc && null != target && (target is AsmStructure || target !is AsmValue)) {
+                result.add(SemanticTag(loc, conformingTypeNames(typeNameOfElement(typesDomain, _accessor, target)).map { SemanticTag.tag(SemanticTag.KIND_REFERS_TO, it) }))
             }
         }
         return result
     }
 
     /** location of the property of 'el' whose value is 'name' (or a list whose last part is 'name') */
-    private fun identifierLocation(el: AsmStructure, name: String): InputLocation? =
-        el.propertyOrdered.firstNotNullOfOrNull { prop ->
+    private fun identifierLocation(el: Any, name: String): InputLocation? =
+        (el as? AsmStructure)?.propertyOrdered?.firstNotNullOfOrNull { prop ->
             val pv = prop.value
             val holdsName = pv == name || (pv is List<*> && pv.lastOrNull() == name)
             if (holdsName) _locationMap.getPropertyLocation(el, prop.name.value) else null
@@ -361,8 +375,8 @@ class SemanticAnalyserSimple(
     }
 
     private  fun walkReferences(sentenceId: Any?, asm: Asm, locationMap: LocationMap, context: SentenceContext, resolve: Boolean) {
-        val resFunc: ((ref: Any) -> AsmStructure?)? = if (resolve) {
-            { ref -> context.resolveScopedItem.invoke(ref) as? AsmStructure }
+        val resFunc: ((ref: Any) -> Any?)? = if (resolve) {
+            { ref -> context.resolveScopedItem.invoke(ref) }
         } else {
             null
         }
@@ -373,14 +387,14 @@ class SemanticAnalyserSimple(
                 crossReferenceDomain,
                 context,
                 sentenceId,
-                { scopeType: QualifiedName, el: AsmStructure -> identifyingValueInFor(scopeType, el) },
+                { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
                 resFunc,
                 locationMap, _accessor,
                 { el -> globalIdentityForLookup(el) }
             )
             _specialValuesFor = resolver::specialValuesFor
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
-            _accessor.withTypeCache { asm.traverseDepthFirst(resolver) }
+            _accessor.withTypeCache { resolver.walk(asm.root) }
             // GI4: the declared global identities are evaluated after the references are resolved, so they may use them
             _accessor.withTypeCache { setGlobalIdentities(asm) }
             _specialValuesFor = NO_SPECIAL_VALUES
@@ -473,25 +487,26 @@ class SemanticAnalyserSimple(
                     sentenceIdentity,
                     options.replaceIfItemAlreadyExistsInScope,
                     options.ifItemAlreadyExistsInScopeIssueKind,
-                    { scopeType: QualifiedName, el: AsmStructure -> identifyingValueInFor(scopeType, el) },
+                    { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
                     _locationMap, _issues,
-                    { scopeType: QualifiedName, el: AsmStructure -> identifyingValuesInFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor).drop(1) },
-                    { el: AsmStructure, name: String -> _declared.add(Pair(el, name)) },
-                    { scopeType: QualifiedName, el: AsmStructure -> inScopePathFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor) }
+                    { scopeType: QualifiedName, el: Any -> identifyingValuesInFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor).drop(1) },
+                    { el: Any, name: String -> _declared.add(Pair(el, name)) },
+                    { scopeType: QualifiedName, el: Any -> inScopePathFor(_interpreter, crossReferenceDomain, scopeType, el, _specialValuesFor) },
+                    _accessor
                 )
                 _specialValuesFor = scopeCreator::specialValuesFor
-                asm.traverseDepthFirst(scopeCreator)
+                scopeCreator.walk(asm.root)
                 _specialValuesFor = NO_SPECIAL_VALUES
             }
         }
     }
 
-    private  fun identifyingValueInFor(inScopeNamed: SimpleName, self: AsmStructure): Any? {
+    private  fun identifyingValueInFor(inScopeNamed: SimpleName, self: Any): Any? {
         val id = identifyingValueInFor(_interpreter, crossReferenceDomain, inScopeNamed, self)
         return id
     }
 
-    private fun identifyingValueInFor(inScopeForTypeQualifiedName: QualifiedName, self: AsmStructure): Any? =
+    private fun identifyingValueInFor(inScopeForTypeQualifiedName: QualifiedName, self: Any): Any? =
         identifyingValueInFor(_interpreter, crossReferenceDomain, inScopeForTypeQualifiedName, self, _specialValuesFor) { msg ->
             _issues.error(_locationMap[self], msg)
         }

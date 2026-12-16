@@ -1,0 +1,270 @@
+/**
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Backported from KerML v1.1_2026-09 std-metamodel (RK3). KerML references written against the metamodel types (types.agl-typ, converted from the Pilot Implementation's SysML_xmi.uml),
+// for the 'agl-metamodel' variant: tested in agl-processor test_KerML_v1_0_2026_04_agl_metamodel_references.
+// OPEN marks what is not (yet) as the spec says.
+//
+// Assumptions about the ASM made by the asm-transform:
+//  - every name the BNF resolves ('p = [QualifiedName]') is put, as a List<String> of its segments (unquoted),
+//    into the metamodel property p itself (e.g. FeatureTyping.type); the references below resolve it to the element.
+//  - declaredName / declaredShortName hold the unquoted names.
+//  - an owned member is in Namespace.ownedRelationship as an OwningMembership whose ownedRelatedElement is the member.
+//  - a scope block of a type also applies to its subtypes (RV7), so 'scope Namespace' covers every Namespace.
+//
+// Spec references: KerML 1.0 (2026-04), 8.2.3.5 Name Resolution (local Namespace of each kind of context Relationship),
+// 7.2.5.4 Imports, 8.3.3.3.4 Feature (effective name).
+
+namespace KerML.Root.Namespaces
+    import KerML.Root.Elements
+    import KerML.Root.Namespaces
+    import KerML.Root.Annotations
+    import KerML.Root.Dependencies
+    import KerML.Core.Types
+    import KerML.Core.Classifiers
+    import KerML.Core.Features
+    import KerML.Kernel.DataTypes
+    import KerML.Kernel.Classes
+    import KerML.Kernel.Structures
+    import KerML.Kernel.Associations
+    import KerML.Kernel.Behaviors
+    import KerML.Kernel.Functions
+    import KerML.Kernel.Metadata
+    import KerML.Kernel.Connectors
+    import KerML.Kernel.Interactions
+    import KerML.Kernel.Expressions
+    import SysML.Systems.Ports
+    import SysML.Systems.Actions
+
+    // KerML: a qualified name starting with '$::' is resolved in the global Namespace (the root scopes);
+    // the transform puts '$::' as the first name part (not '$': a quoted name '$' is stored as $, e.g. package '$' in Scoping.kerml)
+    global-prefix '$::'
+
+    // An element is a member of the Namespace that owns its OwningMembership ($container), with the visibility of that membership.
+    // Its names are its declaredName and declaredShortName; a Feature without names has the effective name of the
+    // feature its first owned Redefinition redefines (KerML 8.3.3.3.4, Feature::namingFeature), i.e. the last segment of that name
+    // (the transform puts the redefined feature's name in 'general', which redefinedFeature redefines in the metamodel).
+    // A redefined feature given as a feature chain ('redefines b.a') is an owned Feature of the Redefinition ('general' is not set);
+    // its effective name is that of its last chaining feature.
+    identify Element by declaredName | declaredShortName
+        | when { $self is Feature -> when {
+                ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
+                // before resolution the name is the written name of the reference (its last part); after it, the resolved Feature (its declared name)
+                (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.size > 0 -> when { (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature is Feature) -> (((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).chainingFeature as Feature).declaredName else -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).ownedRelatedElement.first.ownedRelationship.last as FeatureChaining).&chainingFeature.reference.last }
+                else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).&general.reference.last }
+            } else -> $nothing }
+        visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
+    // An alias: a Membership that is not an OwningMembership gives another name to its memberElement (KerML 7.2.5.3).
+    // (An OwningMembership has no memberName of its own, it is derived from the owned member, so it gives no alias.)
+    identify Membership by memberName | memberShortName visibility visibility alias-for memberElement
+
+    scope Namespace {
+        // KerML 7.2.5.4: an import makes the visible memberships of another namespace (or one membership) visible here.
+        // 'recursive' (::**) also imports the nested namespaces. The local Namespace of an Import is the importOwningNamespace (8.2.3.5.2).
+        // a filtered import (below) has no importedNamespace (the agl-metamodel transform does not set it, RK3)
+        import forall ownedRelationship of-type NamespaceImport members-of importedNamespace recursive isRecursive == true visibility visibility when ownedRelatedElement.size == 0
+        import forall ownedRelationship of-type MembershipImport element importedMembership recursive isRecursive == true visibility visibility
+        // KerML 7.2.5.4: a filtered import ('import P::**[@M];') imports the members of its owned filter Package, which imports P itself
+        // OPEN: the filter conditions are not evaluated (they need metadata evaluation), so all the members of P are imported
+        import forall ownedRelationship of-type NamespaceImport members-of ownedRelatedElement.first visibility visibility when ownedRelatedElement.size > 0
+    }
+
+    scope Type {
+        // KerML 7.3.2: a Type inherits the memberships of its general types: those of its owned Specializations
+        // and the original type of its Conjugation.
+        // The transform puts the name of the general type of FeatureTyping, Subsetting, ReferenceSubsetting, CrossSubsetting and
+        // Redefinition into 'general' (the BNF assigns it through GeneralType); a Subclassification has it in 'superclassifier'.
+        // A general type given as a feature chain ('subsets f.a') is an owned Feature in ownedRelatedElement, 'general' is not set
+        // (KerML 8.2.3.5.2 chains are owned features); it is inherited from there.
+        // (a SysML ConjugatedPortTyping has its general type in conjugatedPortDefinition, a PortConjugation has no written original type:
+        //  both are in the SysML references)
+        inherit forall ownedRelationship of-type Specialization members-of general when when { ($self is Subclassification) -> false ($self is ConjugatedPortTyping) -> false else -> true }
+        inherit forall ownedRelationship of-type Specialization members-of ownedRelatedElement.first
+            when when { ($self is Subclassification) -> false ($self is ConjugatedPortTyping) -> false general != $nothing -> false else -> ownedRelatedElement.size > 0 }
+        inherit forall ownedRelationship of-type Subclassification members-of superclassifier
+        inherit forall ownedRelationship of-type Conjugation members-of originalType when ($self is PortConjugation) == false
+        // KerML 9.2: implicitly, every Type specializes Base::Anything (see the implicit specializations below)
+        inherit named Base.Anything
+    }
+
+    // KerML 9.2 (Semantic Library), implicit specializations: a Type of each kind (also) specializes the default library type
+    // of its kind (e.g. a Class specializes Occurrences::Occurrence), so it has the members of that type too.
+    // A scope block of a type also applies to its subtypes, the nearest first.
+    // OPEN: the spec adds the implicit specialization only when the type has no owned specialization of that kind.
+    scope Classifier { inherit named Base.Anything }
+    scope DataType { inherit named Base.DataValue }
+    scope Class { inherit named Occurrences.Occurrence }
+    scope Structure { inherit named Objects.Object }
+    scope Association { inherit named Links.Link }
+    scope AssociationStructure { inherit named Objects.LinkObject }
+    scope Behavior { inherit named Performances.Performance }
+    scope Function { inherit named Performances.Evaluation }
+    scope Predicate { inherit named Performances.BooleanEvaluation }
+    scope Metaclass { inherit named Metaobjects.Metaobject }
+    scope Feature {
+        // the members of a chained Feature ('f.a') are those of its last chaining feature
+        inherit members-of (ownedRelationship.filter({ r -> r is FeatureChaining }).last as FeatureChaining).chainingFeature
+            when ownedRelationship.filter({ r -> r is FeatureChaining }).size > 0
+        // KerML 8.3.3.3 checkFeatureParameterRedefinition: a parameter (a directed Feature, not the result) of a Behavior or Step
+        // redefines the parameter at the same position of each of its owner's general Behaviors / Steps (an explicit redefinition is found first)
+        // KerML 8.3.3.3 checkFeatureEndRedefinition: an end Feature redefines the end Feature at the same position of each general of its owningType.
+        // KerML 8.3.3.3 checkFeatureOwnedCrossFeatureRedefinitionSpecialization: the cross feature owned by an end Feature (here: the member Feature
+        // named by the last name of the end's CrossSubsetting, 'crosses e::c.x') subsets the cross feature of each end Feature that its end redefines.
+        inherit by-position when when {
+            ($container is ReturnParameterMembership) -> false
+            ($owner is Behavior) -> (direction != $nothing)
+            ($owner is Step) -> (direction != $nothing)
+            isEnd == true -> true
+            (($owner as? Feature).isEnd == true) -> when {
+                // (an end Feature without a CrossSubsetting, e.g. its owned MetadataUsage '#cause' in an end '#cause ::> a.b')
+                (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).size == 0) -> false
+                ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).general != $nothing) -> (declaredName == (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).&general.reference.last)
+                else -> (declaredName == ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).ownedRelatedElement.first.ownedRelationship.last as? FeatureChaining).&chainingFeature.reference.last)
+            }
+            else -> false
+        }
+        // KerML 8.3.4.8.3 checkConstructorExpressionResultSpecialization: the result of a ConstructorExpression ('new A(x = 1)') specializes the
+        // instantiatedType (the memberElement of the first ownedRelationship of the ConstructorExpression), so the features of the result
+        // (the named arguments) redefine the features of that type
+        inherit members-of (($owner as? ConstructorExpression).ownedRelationship.first as? Membership).memberElement
+            when when { ($container is ReturnParameterMembership) -> ($owner is ConstructorExpression) else -> false }
+        inherit named Base.things
+    }
+    scope Step { inherit named Performances.performances }
+    scope Expression { inherit named Performances.evaluations }
+    // KerML 8.3.4.8.8 checkInvocationExpressionSpecialization: an InvocationExpression ('F(p = a)') specializes its instantiatedType (the
+    // memberElement of its first ownedRelationship), so its features (the named arguments) redefine the features (parameters) of that type
+    // (an OperatorExpression, also an InvocationExpression, names no instantiatedType: its first ownedRelationship is a parameter)
+    scope InvocationExpression { inherit members-of (ownedRelationship.first as? Membership).memberElement
+        when when { (ownedRelationship.size == 0) -> false (ownedRelationship.first is OwningMembership) -> false else -> (ownedRelationship.first is Membership) } }
+    scope BooleanExpression { inherit named Performances.booleanEvaluations }
+    scope Invariant { inherit named Performances.trueEvaluations }
+    scope Connector { inherit named Links.links }
+    scope Flow { inherit named Transfers.transfers }
+    scope SuccessionFlow { inherit named Transfers.flowTransfersBefore }
+
+    references {
+        // KerML 8.2.3.5.2: the local Namespace of a Specialization (and of a Conjugation) owned by a Type is the
+        // owningNamespace of that Type: so the lookup starts in the scope the owning Type is in, never in the Type itself.
+        // $owner is the owning Type (the scope the relationship is in), $owner.$owner the Namespace that owns it.
+        // KerML 8.2.3.5.1: the redefinedFeature (here 'general' of a Redefinition) is resolved with each general Type of the owningType
+        // of the owning Feature in turn as the local Namespace ('from inherited' = each inherited scope in order, then outwards).
+        // KerML 8.2.3.5.2: a ReferenceSubsetting of an end Feature of a Connector is resolved from the owningNamespace of the Connector ($owner.$owner.$owner).
+        // The same holds for the first chaining feature of a feature chain owned by that ReferenceSubsetting ('connector a ::> a.x to b'), see 'in Feature' below.
+        in Specialization {
+            // a Specialization declared as a member (in an OwningMembership) has as local Namespace its owningNamespace,
+            // i.e. the scope it is in, so it uses the normal lookup
+            property general when {
+                ($container is OwningMembership) and ($self is Subsetting) -> refers-to Feature
+                $container is OwningMembership -> refers-to Type
+                $self is Redefinition -> refers-to Feature from inherited $owner.$owner
+                when { ($self is ReferenceSubsetting) -> when { (($owner as Feature).isEnd == true) -> ($owner.$owner is Connector) else -> false } else -> false }
+                    -> refers-to Feature from $owner.$owner.$owner
+                $self is FeatureTyping -> refers-to Type from $owner.$owner
+                $self is Subsetting -> refers-to Feature from $owner.$owner
+                else -> refers-to Type from $owner.$owner
+            }
+            // a Specialization declared as a member ('specialization S subtype A specializes B', 'subclassifier ...', 'subset ...')
+            // has its specific type given by name too; it is in an OwningMembership, not in the ownedRelationship of a Type,
+            // so its local Namespace is the owningNamespace of the Specialization (the scope it is in)
+            property specific refers-to Type when $container is OwningMembership
+        }
+        in FeatureTyping { property typedFeature refers-to Feature when $container is OwningMembership }
+        in Subclassification {
+            property superclassifier when {
+                $container is OwningMembership -> refers-to Classifier
+                else -> refers-to Classifier from $owner.$owner
+            }
+            property subclassifier refers-to Classifier when $container is OwningMembership
+        }
+        in Conjugation {
+            property originalType when {
+                $container is OwningMembership -> refers-to Type
+                else -> refers-to Type from $owner.$owner
+            }
+            property conjugatedType refers-to Type when $container is OwningMembership
+        }
+        in Disjoining {
+            property typeDisjoined refers-to Type
+            property disjoiningType refers-to Type
+        }
+        in Unioning { property unioningType refers-to Type }
+        in Intersecting { property intersectingType refers-to Type }
+        in Differencing { property differencingType refers-to Type }
+        in FeatureInverting {
+            property featureInverted refers-to Feature
+            property invertingFeature refers-to Feature
+        }
+        in TypeFeaturing {
+            property featureOfType refers-to Feature
+            property featuringType refers-to Type
+        }
+        // KerML 8.2.3.5.2: the first chaining feature is resolved as if the owning relationship of the chained feature were the
+        // context relationship (normal lookup); each later one in the previous chaining feature.
+        // So when the chained feature is owned by the ReferenceSubsetting of an end Feature of a Connector, the first chaining feature
+        // is resolved from the owningNamespace of the Connector. The condition is evaluated on the FeatureChaining: its containers are the
+        // chained Feature, the ReferenceSubsetting, the end Feature, the EndFeatureMembership, the Connector. The 'from' is evaluated on the
+        // chained Feature, so the Connector is its 4th container and the owningNamespace of the Connector the 6th (after its OwningMembership).
+        in Feature { forall ownedRelationship of-type FeatureChaining {
+            property chainingFeature when {
+                when { ($previous == $nothing) and ($container.$container is ReferenceSubsetting) -> when { (($container.$container.$container as? Feature).isEnd == true) -> ($container.$container.$container.$container.$container is Connector) else -> false } else -> false }
+                    -> refers-to Feature from $container.$container.$container.$container.$container.$container
+                // SysML 7.17.9: the referent chain of an assignment with a target ('assign t.f.g := v', the chained Feature is in an
+                // OwningMembership of the AssignmentActionUsage): its first chaining feature is a feature of the target t, a feature reference
+                // (the condition is evaluated on the FeatureChaining, the 'from' on the chained Feature)
+                when { ($previous == $nothing) and ($container.$container.$container is AssignmentActionUsage) -> when {
+                        ((($container.$container.$container as? AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as? ParameterMembership).ownedRelatedElement.first.ownedRelationship.size == 0) -> false
+                        else -> (((($container.$container.$container as? AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as? ParameterMembership).ownedRelatedElement.first.ownedRelationship.first as? FeatureValue).ownedRelatedElement.first is FeatureReferenceExpression)
+                    } else -> false }
+                    -> refers-to Feature from ((((($container.$container as AssignmentActionUsage).ownedRelationship.filter({ r -> r is ParameterMembership }).first as ParameterMembership).ownedRelatedElement.first.ownedRelationship.first as FeatureValue).ownedRelatedElement.first as FeatureReferenceExpression).ownedRelationship.first as Membership).memberElement
+                else -> refers-to Feature from $previous.chainingFeature
+            }
+        } }
+        // KerML 8.2.3.5.2: the local Namespace of an Import is the importOwningNamespace (the scope it is in)
+        in NamespaceImport { property importedNamespace refers-to Namespace }
+        // KerML 8.2.3.5.1: the importedMembership is the Membership itself, not its memberElement.
+        // OPEN: agl scopes hold elements, not memberships, so this refers to the member Element.
+        in MembershipImport { property importedMembership refers-to Element }
+        // KerML 8.2.3.5.2: the local Namespace of a Membership is its membershipOwningNamespace (the scope it is in).
+        // OPEN: for a FeatureReferenceExpression / InstantiationExpression the spec skips those namespaces outwards
+        // (the non-invocation Namespace); a FeatureChainExpression whose argument is another kind of expression (not a feature reference,
+        // feature chain or instantiation) is resolved by the normal lookup, the spec resolves it in the result parameter of the argument expression.
+        // KerML 8.2.3.5.2: the target feature of a FeatureChainExpression ('a.b') is resolved in the feature its argument refers to
+        // (the 'a' of a FeatureReferenceExpression, or the target feature of an argument that is itself a FeatureChainExpression);
+        // its argument is in the first ownedRelationship (a ParameterMembership), the target in a Membership after it.
+        // ('and' evaluates both sides, so the conditions are nested 'when's)
+        // (an OwningMembership or ParameterMembership has no memberElement of its own, so there is nothing to resolve)
+        in Membership {
+            property memberElement when {
+                when { $container is FeatureChainExpression -> (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is FeatureReferenceExpression) else -> false }
+                    -> refers-to Feature from (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first as Membership).memberElement
+                when { $container is FeatureChainExpression -> (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is FeatureChainExpression) else -> false }
+                    -> refers-to Feature from (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.last as Membership).memberElement
+                // an InvocationExpression / ConstructorExpression argument ('A().y', 'new A().y'): its first ownedRelationship is the
+                // Membership of the instantiated type, the result parameter is of that type (an OperatorExpression is not one)
+                // OPEN: for an invoked Function the result parameter is typed by the Function's result, not by the Function
+                when { $container is FeatureChainExpression -> when { (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is OperatorExpression) -> false (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is TriggerInvocationExpression) -> false else -> (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first is InstantiationExpression) } else -> false }
+                    -> refers-to Feature from (($container as FeatureChainExpression).ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first.ownedRelatedElement.first.ownedRelationship.first as Membership).memberElement
+                else -> refers-to Element
+            }
+        }
+        in Annotation { property annotatedElement refers-to Element }
+        // Dependency.client / supplier hold a list of qualified names (List<List<String>>): each one is resolved (RK2)
+        in Dependency {
+            property client refers-to Element
+            property supplier refers-to Element
+        }
+    }

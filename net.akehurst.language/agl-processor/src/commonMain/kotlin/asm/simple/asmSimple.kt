@@ -31,6 +31,7 @@ import net.akehurst.language.base.api.Formatable
 import net.akehurst.language.base.api.Import
 import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
+import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
@@ -719,6 +720,40 @@ class AsmStructurePropertySimple(
             }
 
             else -> error("Cannot convert property '$this' a reference, it has value of type '${v::class.simpleName}'")
+        }
+    }
+
+    override fun convertElementToReferenceTo(index: Int, referredValue: AsmStructure?) {
+        val v = this.value
+        val elements: List<Any?> = when (v) {
+            is Collection<*> -> v.toList()
+            is AsmList -> v.elements
+            else -> error("Cannot convert an element of property '$this' to a reference, its value is not a collection")
+        }
+        if (index !in elements.indices) error("Cannot convert element $index of property '$this' to a reference, it has ${elements.size} elements")
+        val e = elements[index]
+        val ref: AsmReference = when {
+            e is AsmReference -> e.also { it.resolveAs(referredValue) }
+            e is String -> AsmReferenceSimple(e, referredValue)
+            e is List<*> && e.all { it is String } -> {
+                @Suppress("UNCHECKED_CAST")
+                AsmReferenceSimple(e as List<String>, referredValue, e)
+            }
+            e is AsmPrimitive && e.value is String -> AsmReferenceSimple(e.value as String, referredValue)
+            e is AsmList && e.elements.all { (it is AsmPrimitive) && it.isStdString } -> {
+                val parts = e.elements.map { (it as AsmPrimitive).value as String }
+                AsmReferenceSimple(parts, referredValue, parts)
+            }
+            else -> error("Cannot convert element $index of property '$this' to a reference, it has value of type '${e?.let { it::class.simpleName }}'")
+        }
+        if (e === ref) return
+        val newElements = elements.toMutableList().also { it[index] = ref }
+        // the collection keeps its kind
+        this.value = when (v) {
+            is OrderedSet<*> -> newElements.toOrderedSet()
+            is Set<*> -> newElements.toCollection(LinkedHashSet())
+            is AsmList -> AsmListSimple(newElements.map { it!! })
+            else -> newElements
         }
     }
 

@@ -130,7 +130,7 @@ class AsmSimpleBuilder(
                 _context,
                 _sentenceId,
                 false, LanguageIssueKind.ERROR,
-                _identifyingValueInFor,
+                { t: QualifiedName, el: Any -> _identifyingValueInFor(t, el as AsmStructure) },
                 LocationMapDefault(),
                 _issues
             )
@@ -142,7 +142,7 @@ class AsmSimpleBuilder(
                 _crossReferenceDomain,
                 _context,
                 _sentenceId,
-                _identifyingValueInFor,
+                { t: QualifiedName, el: Any -> _identifyingValueInFor(t, el as AsmStructure) },
                 _context.resolveScopedItem,
                 LocationMapDefault(),
                 _objectGraph
