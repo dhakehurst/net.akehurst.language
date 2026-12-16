@@ -392,7 +392,7 @@ class SemanticAnalyserSimple(
 
     /**
      * 'globally identify T by e' (GI1-GI6): the identity (semanticQualifiedPath) of each element whose type has one is the value of 'e' (a List<String>),
-     * instead of the identity deduced from the scopes. No value: an error, and the element keeps the deduced identity (GI5).
+     * instead of the identity deduced from the scopes. No value: not an error by itself, the element keeps the deduced identity (I11, replaces GI5).
      * An element whose declared identity is the same as the identity of another element of the sentence is an error (GI6);
      * two deduced identities that are the same are duplicate definitions in a scope, already reported when the scope is built.
      */
@@ -424,16 +424,12 @@ class SemanticAnalyserSimple(
                 )
                 else -> {
                     val gid = match.candidates.first()
-                    // GI5: an evaluation that fails is reported like one that gives no value
+                    // I11 (David 15 Dec 2026): no value (no non-empty List<String>, or a failed evaluation) is not an error by itself,
+                    // the element keeps the identity deduced from the scopes (or none); it is an error only where a global identity is needed
                     val evaluated = runCatching { identifyingValueOf(_interpreter, gid.identifiedBy, el, _specialValuesFor) }
                     val path = (evaluated.getOrNull() as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String }
                     when (path) {
-                        null -> _issues.error(
-                            _locationMap[el],
-                            "'${gid.asString().trim()}' gives no global identity (a non-empty List<String>) for this '${el.qualifiedTypeName.value}'" +
-                                    (evaluated.exceptionOrNull()?.let { " (${it.message})" } ?: "") +
-                                    ", it keeps the identity deduced from the scopes ${el.semanticQualifiedPath?.let { "'${it.joinToString("/")}'" } ?: "(none)"}"
-                        )
+                        null -> Unit
                         else -> {
                             el.semanticQualifiedPath = path
                             declared.add(el)
