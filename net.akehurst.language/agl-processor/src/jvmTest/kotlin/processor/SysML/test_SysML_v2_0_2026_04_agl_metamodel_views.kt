@@ -192,7 +192,7 @@ class test_SysML_v2_0_2026_04_agl_metamodel_views {
 
     /**
      * a view creates the same metamodel types as the full language: its ASM of a sentence is the full language's ASM
-     * (semantic analysis off: there are no references for the metamodel types yet)
+     * (semantic analysis off: the references need the model libraries in the context, see test_SysML_v2_0_2026_04_agl_metamodel_references)
      */
     @Test
     fun views_same_asm() {

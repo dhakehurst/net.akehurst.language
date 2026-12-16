@@ -1,0 +1,141 @@
+/**
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package net.akehurst.language.agl.processor.SysML
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.agl.processor.KerML.KerML_v1_0_2026_04_metamodel
+import net.akehurst.language.agl.processor.KerML.KerML_v1_1_2026_09
+import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
+import net.akehurst.language.agl.simple.contextAsmSimple
+import net.akehurst.language.api.processor.AsmTransformString
+import net.akehurst.language.api.processor.CrossReferenceString
+import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.api.processor.LanguageProcessor
+import net.akehurst.language.api.processor.StyleString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.api.semanticAnalyser.SentenceContext
+import net.akehurst.language.asm.api.Asm
+import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Tests the references of a SysML 2026-04 metamodel variant ('std-metamodel', 'agl-metamodel'), backported from SysML v2.1_2026-09 (RK3).
+ *
+ * The SysML references are merged with the KerML v1.0 references of the same variant, which hold the rules of the KerML part of SysML.
+ * The KerML model libraries (.kerml) are processed by the KerML processor of the variant, then the SysML model libraries.
+ */
+abstract class test_SysML_v2_0_2026_04_metamodel_references(
+    private val variant: String,
+    /** relative paths (from 'valid') of example files that are known to have reference errors */
+    private val knownFailing: Set<String>
+) {
+
+    private companion object {
+        val languageDir = File("../language-repository/languages/SysML/v2.0_2026-04")
+    }
+
+    private val dir = File(languageDir, "languages/$variant")
+
+    private val kermlProcessor = KerML_v1_0_2026_04_metamodel.processorWithReferences(variant)
+
+    private val processor: LanguageProcessor<Asm, SentenceContext> by lazy {
+        val referenceStr = CrossReferenceString(File(dir, "references.agl-ref").readText())
+        val kermlCrossReferenceDomain = kermlProcessor.crossReferenceDomain
+        val res = Agl.processorFromStringSimple(
+            GrammarString(File(dir, "grammar.agl-grm").readText()),
+            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
+            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
+            styleStr = StyleString(File(dir, "style.agl-sty").readText()),
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                crossReferenceResolver { p ->
+                    val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(p.typesDomain), referenceStr)
+                    res.asm?.merge(kermlCrossReferenceDomain)
+                    res
+                }
+            }
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        res.processor!!
+    }
+
+    /** the KerML model libraries processed by the KerML processor, then the SysML model libraries ('valid/library') */
+    private fun libraryContext(): SentenceContext {
+        val ctx = contextAsmSimple()
+        assertEquals(emptyList(), KerML_v1_0_2026_04_metamodel.processLibrary(kermlProcessor, ctx))
+        val sysmlLib = KerML_v1_1_2026_09.sentenceFiles(File(languageDir, "valid/library"), "sysml")
+        assertTrue(sysmlLib.isNotEmpty(), "library files not found in '${languageDir.absolutePath}'")
+        assertEquals(emptyList(), KerML_v1_1_2026_09.processFiles(processor, sysmlLib, ctx, false))
+        return ctx
+    }
+
+    /** the references definition is checked when the processor first uses it; it must have no errors (they are also in every process result) */
+    @Test
+    fun references_definition_has_no_errors() {
+        processor.crossReferenceDomain
+        assertEquals(emptyList(), processor.allIssues.errors.map { it.message })
+    }
+
+    @Test
+    fun process_library() {
+        libraryContext()
+    }
+
+    @Test
+    fun references_examples() {
+        val libCtx = libraryContext()
+        val validDir = File(languageDir, "valid")
+        val files = listOf("examples", "training", "validation").flatMap { KerML_v1_1_2026_09.sentenceFiles(File(validDir, it), "sysml") }
+        assertTrue(files.size > 200, "example files not found in '${validDir.absolutePath}'")
+        val failed = KerML_v1_1_2026_09.filesWithReferenceErrors(processor, files, libCtx, validDir)
+        val unexpectedFailures = failed - knownFailing
+        val unexpectedPasses = knownFailing - failed
+        assertTrue(unexpectedFailures.isEmpty(), "${unexpectedFailures.size} examples have reference errors:\n${unexpectedFailures.joinToString("\n") { "\"$it\"," }}")
+        assertTrue(unexpectedPasses.isEmpty(), "examples now have no reference errors, remove them from 'knownFailing':\n${unexpectedPasses.joinToString("\n")}")
+    }
+}
+
+/** the same as for SysML v2.1_2026-09 std-metamodel (see the OPEN notes in the references) */
+private val sysml_v2_0_knownFailing = setOf(
+    "examples/Arrowhead Framework Example/AHFCoreLib.sysml",
+    "examples/Arrowhead Framework Example/AHFNorwayTopics.sysml",
+    "examples/Geometry Examples/VehicleGeometryAndCoordinateFrames.sysml",
+    "examples/Import Tests/PrivateImportTest.sysml",
+    "examples/Interaction Sequencing Examples/ServerSequenceOutsideRealization-2.sysml",
+    "examples/Interaction Sequencing Examples/ServerSequenceRealization-2.sysml",
+    "examples/Simple Tests/AssignmentTest.sysml",
+    "examples/Simple Tests/CalculationTest.sysml",
+    "examples/Simple Tests/StateTest.sysml",
+    "examples/Simple Tests/ViewTest.sysml",
+    "examples/Vehicle Example/SysML v2 Spec Annex A SimpleVehicleModel.sysml",
+    "training/40. Filtering/Filtering Example-1.sysml",
+    "training/40. Filtering/Filtering Example-2.sysml",
+    "training/41. Language Extension/User Keyword Example.sysml",
+    "validation/09-Verification/9-Verification-simplified.sysml",
+    "validation/10-Analysis and Trades/10a-Analysis.sysml",
+    "validation/11-View and Viewpoint/11b-Safety and Security Feature Views.sysml",
+    "validation/13-Model Containment/13a-Model Containment.sysml",
+    "validation/13-Model Containment/13b-Safety and Security Features Element Group-1.sysml",
+    "validation/13-Model Containment/13b-Safety and Security Features Element Group-2.sysml",
+    "validation/14-Language Extensions/14c-Language Extensions.sysml",
+)
+
+class test_SysML_v2_0_2026_04_std_metamodel_references : test_SysML_v2_0_2026_04_metamodel_references("std-metamodel", sysml_v2_0_knownFailing)
+
+class test_SysML_v2_0_2026_04_agl_metamodel_references : test_SysML_v2_0_2026_04_metamodel_references("agl-metamodel", sysml_v2_0_knownFailing)

@@ -24,4 +24,5 @@ The mapping choices are those of `../std-metamodel` (see its README). Difference
 The agl grammar reads `a.b.c` as one `FeatureChainExpression` with the chain `b.c`; the transform nests it as the standard grammar does:
 `FeatureChainExpression(FeatureChainExpression(a, b), c)`.
 
-There are no references for these types yet.
+`references.agl-ref`: the references of the SysML v2.1_2026-09 `std-metamodel` variant, backported (RK3). The SysML references are used together with the KerML v1.0 references of the same variant.
+Tested in agl-processor `test_SysML_v2_0_2026_04_agl_metamodel_references`.
