@@ -2288,19 +2288,19 @@ class test_m2mTransformInterpreter {
                             propertyString("name", "pkg1")
                             propertyListOfElement("table") {
                                 element("Table") {
-                                    reference("schema", "pkg1")
+                                    referenceByLocator("schema", "scope:/pkg1")
                                     propertyString("name", "Cls1")
                                     propertyListOfElement("column") {
                                         element("Column") {
-                                            reference("owner", listOf("pkg1", "Cls1"))
+                                            referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {
-                                        reference("owner", listOf("pkg1", "Cls1"))
+                                        referenceByLocator("owner", "scope:/pkg1/Cls1")
                                         propertyString("name", "_pk")
-                                        reference("column", listOf("pkg1", "Cls1", "_id"))
+                                        referenceByLocator("column", "scope:/pkg1/Cls1/_id")
                                         propertyString("kind", "primary")
                                     }
                                 }
@@ -2327,19 +2327,19 @@ class test_m2mTransformInterpreter {
                             propertyString("name", "pkg1")
                             propertyListOfElement("table") {
                                 element("Table") {
-                                    reference("schema", "pkg1")
+                                    referenceByLocator("schema", "scope:/pkg1")
                                     propertyString("name", "Cls1")
                                     propertyListOfElement("column") {
                                         element("Column") {
-                                            reference("owner", listOf("pkg1", "Cls1"))
+                                            referenceByLocator("owner", "scope:/pkg1/Cls1")
                                             propertyString("name", "_id")
                                             propertyString("type", "NUMBER")
                                         }
                                     }
                                     propertyElementExplicitType("key", "Key") {
-                                        reference("owner", listOf("pkg1", "Cls1"))
+                                        referenceByLocator("owner", "scope:/pkg1/Cls1")
                                         propertyString("name", "_pk")
-                                        reference("column", listOf("pkg1", "Cls1", "_id"))
+                                        referenceByLocator("column", "scope:/pkg1/Cls1/_id")
                                         propertyString("kind", "primary")
                                     }
                                 }

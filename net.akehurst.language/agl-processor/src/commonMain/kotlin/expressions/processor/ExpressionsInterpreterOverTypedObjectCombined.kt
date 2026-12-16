@@ -32,6 +32,7 @@ import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.simple.AsmReferenceSimple
 
 /**
  * One interpreter with both a non-suspending and a suspending API.
@@ -1294,6 +1295,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
         return when (typeDef) {
             null -> issueErrorReturnNothing(expression, "Type not found ${expression.possiblyQualifiedTypeName}")
+            // VN5, N2: the value notation of a reference, 'Reference<T>() { locator := 'scope:/a/b' }': an unresolved reference, its block sets the locator
+            StdLibDefault.Reference -> {
+                val tArgs = expression.typeArguments.map { evaluateTypeReferenceOrNull(it, null)?.asTypeArgument ?: StdLibDefault.AnyType.asTypeArgument }
+                    .ifEmpty { listOf(StdLibDefault.AnyType.asTypeArgument) }
+                objectGraph.typedAs(AsmReferenceSimple(emptyList(), null), StdLibDefault.Reference.type(tArgs))
+            }
             is DataType, is ValueType -> {
                 val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
                 val constructorArgs = constructorArgumentsFor(typeDef, expression.constructorArguments.map { it.variable.name }, args)
