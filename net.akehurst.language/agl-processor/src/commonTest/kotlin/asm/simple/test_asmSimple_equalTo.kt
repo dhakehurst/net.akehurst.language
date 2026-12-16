@@ -104,4 +104,38 @@ class test_asmSimple_equalTo {
     fun asmSet_equals_asmSet() {
         assertTrue(AsmSetSimple(setOf(AsmPrimitiveSimple.stdString("a"))) == AsmSetSimple(setOf(AsmPrimitiveSimple.stdString("a"))))
     }
+
+    private fun located(text: String) = AsmReferenceSimple.fromLocator(net.akehurst.language.asm.api.ReferenceLocator.parse(text).getOrThrow())
+
+    @Test
+    fun equalToDeep_unresolved_references_by_locator() {
+        // point 6: neither resolved yet: kind and text
+        assertTrue(located("scope:/a/b").equalToDeep(located("scope:/a/b")))
+        assertFalse(located("scope:/a/b").equalToDeep(located("scope:a/b")))
+        assertFalse(located("scope:/a/b").equalToDeep(located("global:/a/b")))
+    }
+
+    @Test
+    fun equalToDeep_mixed_absolute_locator_against_the_target() {
+        // point 6, mixed case: an absolute locator is resolved against the other side's target
+        val t = point(1, 2).also { it.semanticScopePath = listOf("p", "t"); it.semanticQualifiedPath = listOf("x", "y") }
+        val resolved = AsmReferenceSimple("t", t)
+        assertTrue(located("scope:/p/t").equalToDeep(resolved))
+        assertTrue(resolved.equalToDeep(located("scope:/p/t")))
+        assertTrue(located("global:/x/y").equalToDeep(resolved))
+        assertFalse(located("scope:/x/y").equalToDeep(resolved))
+        assertFalse(located("global:/p/t").equalToDeep(resolved))
+    }
+
+    @Test
+    fun equalToDeep_mixed_relative_locator_needs_an_on_demand_resolver() {
+        val t = point(1, 2).also { it.semanticScopePath = listOf("p", "t"); it.semanticQualifiedPath = listOf("p", "t") }
+        val resolved = AsmReferenceSimple("t", t)
+        // no resolver: not equal
+        assertFalse(located("scope:t").equalToDeep(resolved))
+        // a resolver that finds the target: equal; one that finds another or nothing: not equal
+        assertTrue(located("scope:t").equalToDeep(resolved) { t })
+        assertFalse(located("scope:t").equalToDeep(resolved) { point(5, 5) })
+        assertFalse(located("scope:t").equalToDeep(resolved) { null })
+    }
 }

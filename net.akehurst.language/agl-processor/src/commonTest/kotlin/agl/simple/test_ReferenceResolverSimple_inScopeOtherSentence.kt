@@ -133,31 +133,31 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
 
     @Test
     fun previous_chain__member_from_other_sentence() = assertEquals(
-        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference<test.Test.Port>() { reference := List('p') }")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { locator := 'scope:A' }", "Reference<test.Test.Port>() { locator := 'scope:p' }")),
         test(chainRule, "def A", "port p of A", "use q A.p").last()
     )
 
     @Test
     fun previous_chain__unknown_member__error() = assertEquals(
-        Pair(listOf("Reference 'x' not resolved, to type(s) [Referable] in scope '/A'"), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference() { reference := List('x') }")),
+        Pair(listOf("Reference 'x' not resolved, to type(s) [Referable] in scope '/A'"), listOf("Reference<test.Test.Def>() { locator := 'scope:A' }", "Reference() { locator := 'scope:x' }")),
         test(chainRule, "def A", "port p of A", "use q A.x").last()
     )
 
     @Test
     fun from__member_from_other_sentence() = assertEquals(
-        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference<test.Test.Port>() { reference := List('p') }")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { locator := 'scope:A' }", "Reference<test.Test.Port>() { locator := 'scope:p' }")),
         test(fromRule, "def A", "port p of A", "use q A.p").last()
     )
 
     @Test
     fun scope_import__member_from_other_sentence() = assertEquals(
-        Pair(emptyList<String>(), listOf("Reference<test.Test.View>() { reference := List('V') }", "Reference<test.Test.Port>() { reference := List('p') }")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.View>() { locator := 'scope:V' }", "Reference<test.Test.Port>() { locator := 'scope:p' }")),
         test(chainRule, "def A", "port p of A", "view V of A", "use q V.p").last()
     )
 
     @Test
     fun owner_after_member__previous_chain() = assertEquals(
-        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { reference := List('A') }", "Reference<test.Test.Port>() { reference := List('p') }")),
+        Pair(emptyList<String>(), listOf("Reference<test.Test.Def>() { locator := 'scope:A' }", "Reference<test.Test.Port>() { locator := 'scope:p' }")),
         test(chainRule, "port p of A", "def A", "use q A.p").last()
     )
 }

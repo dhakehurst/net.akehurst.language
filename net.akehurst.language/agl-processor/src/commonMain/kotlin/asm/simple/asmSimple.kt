@@ -170,7 +170,7 @@ abstract class AsmValueAbstract() : AsmValue {
 object AsmNothingSimple : AsmValueAbstract(), AsmNothing {
     override val qualifiedTypeName: QualifiedName get() = StdLibDefault.NothingType.qualifiedTypeName
     override fun asString(indent: Indent, imports: List<Import>): String = $$"$nothing"
-    override fun equalToDeep(other: AsmValue): Boolean = other is AsmNothing
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = other is AsmNothing
 
     override fun hashCode(): Int = 0
     override fun equals(other: Any?): Boolean = when (other) {
@@ -192,9 +192,9 @@ class AsmAnySimple(
 
     override fun asString(indent: Indent, imports: List<Import>): String = value.asString(indent, imports)
 
-    override fun equalToDeep(other: AsmValue): Boolean = when {
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = when {
         other !is AsmAny -> false
-        else -> this.value.equalToDeep(other.value)
+        else -> this.value.equalToDeep(other.value, onDemand)
     }
 
     override fun hashCode(): Int = listOf(qualifiedTypeName, value).hashCode()
@@ -221,7 +221,7 @@ class AsmPrimitiveSimple(
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String = value.asString(indent, imports)
-    override fun equalToDeep(other: AsmValue): Boolean = when {
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = when {
         other !is AsmPrimitive -> false
         this.qualifiedTypeName != other.qualifiedTypeName -> false
         else -> this.value == other.value
@@ -245,7 +245,7 @@ class AsmEnumLiteralSimple(
 ) : AsmValueAbstract(), AsmEnumLiteral {
     // value notation (VN1, VN10): written as in an expression, the enum type then the literal, e.g. test.model.Kind.ELEMENT
     override fun asString(indent: Indent, imports: List<Import>): String = "${qualifiedTypeName.asStringIn(imports)}.$literal"
-    override fun equalToDeep(other: AsmValue): Boolean = this == other
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = this == other
     override fun hashCode(): Int = listOf(qualifiedTypeName, literal).hashCode()
     override fun equals(other: Any?): Boolean = other is AsmEnumLiteral && other.qualifiedTypeName == this.qualifiedTypeName && other.literal == this.literal
     override fun toString(): String = "$qualifiedTypeName.$literal"
@@ -348,17 +348,17 @@ object AnyExt {
      * an AsmPrimitive (deprecated) equals the same unwrapped value, Unit and AsmNothing are both nothing,
      * an AsmList/AsmListSeparated/AsmSet compares as its elements.
      */
-    fun Any?.equalToDeep(other: Any?): Boolean {
+    fun Any?.equalToDeep(other: Any?, onDemand: ResolveOnDemand? = null): Boolean {
         val t = this.unwrappedForDeep()
         val o = other.unwrappedForDeep()
         return when {
-            t is AsmValue && o is AsmValue -> t.equalToDeep(o)
+            t is AsmValue && o is AsmValue -> t.equalToDeep(o, onDemand)
             t is AsmValue || o is AsmValue -> false
-            t is ListSeparated<*, *, *> && o is ListSeparated<*, *, *> -> t.elements.size == o.elements.size && t.elements.indices.all { t.elements[it].equalToDeep(o.elements[it]) }
+            t is ListSeparated<*, *, *> && o is ListSeparated<*, *, *> -> t.elements.size == o.elements.size && t.elements.indices.all { t.elements[it].equalToDeep(o.elements[it], onDemand) }
             t is ListSeparated<*, *, *> || o is ListSeparated<*, *, *> -> false
-            t is List<*> && o is List<*> -> t.size == o.size && t.indices.all { t[it].equalToDeep(o[it]) }
-            t is Set<*> && o is Set<*> -> t.size == o.size && t.all { tEl -> o.any { oEl -> tEl.equalToDeep(oEl) } }
-            t is Map<*, *> && o is Map<*, *> -> t.keys == o.keys && t.all { (k, v) -> v.equalToDeep(o[k]) }
+            t is List<*> && o is List<*> -> t.size == o.size && t.indices.all { t[it].equalToDeep(o[it], onDemand) }
+            t is Set<*> && o is Set<*> -> t.size == o.size && t.all { tEl -> o.any { oEl -> tEl.equalToDeep(oEl, onDemand) } }
+            t is Map<*, *> && o is Map<*, *> -> t.keys == o.keys && t.all { (k, v) -> v.equalToDeep(o[k], onDemand) }
             t is Collection<*> || o is Collection<*> || t is Map<*, *> || o is Map<*, *> -> false
             else -> t == o
         }
@@ -375,15 +375,20 @@ object AnyExt {
 }
 
 class AsmReferenceSimple(
-    private val _reference: List<String>,
+    private var _reference: List<String>,
     value: AsmStructure?,
-    private val _written: Any = _reference,
+    private var _written: Any = _reference,
     /**
      * EP58, I5: the reference text is computed from the referred structure (see [toStructure]), by this function; null if the text is the given one.
      * The function gives null when the structure has no such path (yet), the text is then empty.
      */
-    val pathOfTarget: ((AsmStructure) -> List<String>?)? = null
+    val pathOfTarget: ((AsmStructure) -> List<String>?)? = null,
+    /** I12: for a reference whose text is computed from its target, its locator: the kind and the path of the target (always absolute) */
+    val locatorOfTarget: ((AsmStructure) -> ReferenceLocator?)? = null
 ) : AsmValueAbstract(), AsmReference {
+
+    /** a locator given explicitly (read back from the value notation), null if it is the one of the written name or of the target */
+    private var _locator: ReferenceLocator? = null
 
     companion object {
         /**
@@ -397,9 +402,31 @@ class AsmReferenceSimple(
          * resolved from the start; its text is computed from [target] by [pathOfTarget] (I5: the identifier of the reference property's kind,
          * by default the scope path), empty until [target] has one
          */
-        fun toStructure(target: AsmStructure, pathOfTarget: (AsmStructure) -> List<String>? = SCOPE_PATH): AsmReferenceSimple =
-            AsmReferenceSimple(emptyList(), target, emptyList<String>(), pathOfTarget)
+        fun toStructure(
+            target: AsmStructure,
+            pathOfTarget: (AsmStructure) -> List<String>? = SCOPE_PATH,
+            locatorOfTarget: (AsmStructure) -> ReferenceLocator? = SCOPE_LOCATOR
+        ): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>(), pathOfTarget, locatorOfTarget)
+
+        /** I12: the locator of a generated reference by names, the absolute scope path of the target (without a 'global-prefix', the '/' says it) */
+        val SCOPE_LOCATOR: (AsmStructure) -> ReferenceLocator? = { t -> SCOPE_PATH(t)?.let { ReferenceLocator(ReferenceLocator.Kind.SCOPE, true, it) } }
+
+        /** I12, N2: a reference read back from the value notation ('Reference<T>() { locator := 'scope:/a/b' }'), not resolved */
+        fun fromLocator(locator: ReferenceLocator): AsmReferenceSimple = AsmReferenceSimple(locator.path, null, locator.path).also { it._locator = locator }
     }
+
+    /** I12, N2: sets the locator (and the reference parts, its path), e.g. from 'Reference<T>() { locator := 'scope:/a/b' }' */
+    fun setLocator(locator: ReferenceLocator) {
+        check(null == pathOfTarget) { "The locator of a reference computed from its target cannot be set" }
+        _locator = locator
+        _reference = locator.path
+        _written = locator.path
+    }
+
+    override val locator: ReferenceLocator
+        get() = _locator
+            ?: locatorOfTarget?.let { f -> resolved?.let(f) }
+            ?: ReferenceLocator(ReferenceLocator.Kind.SCOPE, null != pathOfTarget, reference)
 
     /** EP58: the reference text is computed from the referred structure (see [toStructure]) */
     val pathFromValue: Boolean get() = null != pathOfTarget
@@ -450,35 +477,52 @@ class AsmReferenceSimple(
         this.resolved = value
     }
 
-    /** VN5: as the std Reference it is, e.g. Reference<T>() { reference := List('A', 'b') }; T is the type of the referred structure, not written if unresolved */
+    /**
+     * VN5, N2 (David 16 Dec 2026): as the std Reference it is, with its locator, e.g. Reference<T>() { locator := 'scope:a/b' };
+     * T is the type of the referred structure, not written if unresolved
+     */
     override fun asString(indent: Indent, imports: List<Import>): String {
         val tArg = resolved?.let { "<${it.qualifiedTypeName.asStringIn(imports)}>" } ?: ""
-        return "Reference$tArg() { reference := ${callAsString("List", reference, indent, imports)} }"
+        return "Reference$tArg() { locator := ${AnyExt.stringLiteral(locator.asString())} }"
     }
 
     /**
-     * Two references are deeply equal (as two models are compared, e.g. expected and actual):
+     * Two references are deeply equal (as two models are compared, e.g. expected and actual; point 6, David 15 Dec 2026):
      * never if either failed to resolve; if both are resolved, when their targets have the same semantic identity
-     * (the same target, or equal [AsmStructure.semanticQualifiedPath]; by reference text if neither target has one);
-     * if neither has been resolved yet, by reference text; one resolved and one not: not equal.
+     * (the same target, or equal [AsmStructure.semanticQualifiedPath]; by locator if neither target has one);
+     * if neither has been resolved yet, by locator (kind and text).
+     * One resolved and one not (mixed): the unresolved one is resolved on demand: an absolute locator against the other's target
+     * ('scope:/..' its scope path, 'global:/..' its identity), a relative one by [onDemand] if given; otherwise not equal.
      * The referred structures are not compared deeply.
      */
-    override fun equalToDeep(other: AsmValue): Boolean = when {
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = when {
         other !is AsmReference -> false
         ResolutionState.FAILED == this.resolution || ResolutionState.FAILED == other.resolution -> false
-        ResolutionState.RESOLVED == this.resolution && ResolutionState.RESOLVED == other.resolution -> {
-            val t1 = this.resolved!!
-            val t2 = other.resolved!!
-            val p1 = t1.semanticQualifiedPath
-            val p2 = t2.semanticQualifiedPath
-            when {
-                t1 === t2 -> true
-                null == p1 && null == p2 -> other.reference == this.reference
-                else -> p1 == p2
-            }
+        ResolutionState.RESOLVED == this.resolution && ResolutionState.RESOLVED == other.resolution -> sameTarget(this.resolved!!, other.resolved!!, other)
+        ResolutionState.NOT_ATTEMPTED == this.resolution && ResolutionState.NOT_ATTEMPTED == other.resolution -> other.locator == this.locator
+        ResolutionState.RESOLVED == this.resolution -> resolvesTo(other, this.resolved!!, onDemand)
+        else -> resolvesTo(this, other.resolved!!, onDemand)
+    }
+
+    private fun sameTarget(t1: AsmStructure, t2: AsmStructure, other: AsmReference): Boolean {
+        val p1 = t1.semanticQualifiedPath
+        val p2 = t2.semanticQualifiedPath
+        return when {
+            t1 === t2 -> true
+            null == p1 && null == p2 -> other.locator == this.locator
+            else -> p1 == p2
         }
-        ResolutionState.NOT_ATTEMPTED == this.resolution && ResolutionState.NOT_ATTEMPTED == other.resolution -> other.reference == this.reference
-        else -> false
+    }
+
+    /** true if the unresolved [ref] refers to [target] (point 6, mixed case) */
+    private fun resolvesTo(ref: AsmReference, target: AsmStructure, onDemand: ResolveOnDemand?): Boolean {
+        val loc = ref.locator
+        return when {
+            loc.isAbsolute && ReferenceLocator.Kind.GLOBAL == loc.kind -> loc.path == target.semanticQualifiedPath
+            loc.isAbsolute -> loc.path == (target.semanticScopePath ?: target.semanticQualifiedPath)
+            null == onDemand -> false
+            else -> onDemand.invoke(ref)?.let { t -> t === target || (null != t.semanticQualifiedPath && t.semanticQualifiedPath == target.semanticQualifiedPath) } ?: false
+        }
     }
 
     /** by key, as kotlinx requires: equal to any kotlinx Reference with the same key */
@@ -605,12 +649,12 @@ class AsmStructureSimple(
         }
     }
 
-    override fun equalToDeep(other: AsmValue): Boolean = when {
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = when {
         this === other -> true
         other !is AsmStructure -> false
         this.qualifiedTypeName != other.qualifiedTypeName -> false
         this.property.keys != other.property.keys -> false
-        else -> this.property.all { (k, v) -> v.equalToDeep(other.property[k]!!) }
+        else -> this.property.all { (k, v) -> v.equalToDeep(other.property[k]!!, onDemand) }
     }
 
     override fun hashCode(): Int = identity.hashCode()
@@ -671,9 +715,9 @@ class AsmStructurePropertySimple(
 
     override fun equalTo(other: AsmStructureProperty): Boolean = this == other
 
-    override fun equalToDeep(other: AsmStructureProperty): Boolean = when {
+    override fun equalToDeep(other: AsmStructureProperty, onDemand: ResolveOnDemand?): Boolean = when {
         this.name != other.name -> false
-        else -> this.value.equalToDeep(other.value) // a reference is compared by its reference text (AsmReferenceSimple.equalToDeep)
+        else -> this.value.equalToDeep(other.value, onDemand) // a reference is compared by its reference text (AsmReferenceSimple.equalToDeep)
     }
 
     override fun toString(): String {
@@ -706,9 +750,9 @@ class AsmSetSimple(
 
     override fun asString(indent: Indent, imports: List<Import>): String = callAsString("Set", elements.toList(), indent, imports)
 
-    override fun equalToDeep(other: AsmValue): Boolean = when {
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = when {
         other !is AsmSet -> false
-        else -> this.elements.equalToDeep(other.elements)
+        else -> this.elements.equalToDeep(other.elements, onDemand)
     }
 
     override fun hashCode(): Int = elements.hashCode()
@@ -731,9 +775,9 @@ class AsmListSimple(
 
     override fun asString(indent: Indent, imports: List<Import>): String = callAsString("List", elements, indent, imports)
 
-    override fun equalToDeep(other: AsmValue): Boolean = when {
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = when {
         other !is AsmList -> false
-        else -> this.elements.equalToDeep(other.elements)
+        else -> this.elements.equalToDeep(other.elements, onDemand)
     }
 
     override fun hashCode(): Int = elements.hashCode()
@@ -756,9 +800,9 @@ class AsmListSeparatedSimple(
 
     override fun asString(indent: Indent, imports: List<Import>): String = listSeparatedAsString(elements, indent, imports)
 
-    override fun equalToDeep(other: AsmValue): Boolean = when {
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = when {
         other !is AsmListSeparated -> false
-        else -> this.elements.equalToDeep(other.elements)
+        else -> this.elements.equalToDeep(other.elements, onDemand)
     }
 
     override fun hashCode(): Int = elements.hashCode()
@@ -782,7 +826,7 @@ class AsmLambdaSimple(
         return this.lambda.invoke(it)
     }
 
-    override fun equalToDeep(other: AsmValue): Boolean = this === other
+    override fun equalToDeep(other: AsmValue, onDemand: ResolveOnDemand?): Boolean = this === other
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         return "{ <lambda expression> }" //TODO

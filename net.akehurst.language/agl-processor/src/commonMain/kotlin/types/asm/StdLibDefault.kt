@@ -664,6 +664,10 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 ) {
                     typeArgument("String")
                 }
+                propertyPrimitive<net.akehurst.language.asm.api.AsmReference, String>(
+                    "locator", "String", false, "How the referred element is found, e.g. 'scope:a/b', 'scope:/p/a' or 'global:/x/y' (I12).",
+                    accessor = { self -> self.locator.asString() }
+                )
                 propertyPrimitive<net.akehurst.language.asm.api.AsmReference, Any?>(
                     "value", "T", true, "The element the reference refers to, \$nothing until it is resolved.",
                     accessor = { self -> self.value }
