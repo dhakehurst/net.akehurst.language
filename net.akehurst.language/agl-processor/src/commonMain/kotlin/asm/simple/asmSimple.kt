@@ -377,15 +377,21 @@ object AnyExt {
 class AsmReferenceSimple(
     private var _reference: List<String>,
     value: AsmStructure?,
-    private var _written: Any = _reference,
+    private var _written: Any = _reference
+) : AsmValueAbstract(), AsmReference {
+
     /**
      * EP58, I5: the reference text is computed from the referred structure (see [toStructure]), by this function; null if the text is the given one.
      * The function gives null when the structure has no such path (yet), the text is then empty.
+     * Not a constructor parameter (David 16 Dec 2026): it is behaviour, not data, so it is not serialised (AglAsm komposite);
+     * a deserialised reference keeps the text it had when serialised.
      */
-    val pathOfTarget: ((AsmStructure) -> List<String>?)? = null,
-    /** I12: for a reference whose text is computed from its target, its locator: the kind and the path of the target (always absolute) */
-    val locatorOfTarget: ((AsmStructure) -> ReferenceLocator?)? = null
-) : AsmValueAbstract(), AsmReference {
+    var pathOfTarget: ((AsmStructure) -> List<String>?)? = null
+        private set
+
+    /** I12: for a reference whose text is computed from its target, its locator: the kind and the path of the target (always absolute); see [pathOfTarget] */
+    var locatorOfTarget: ((AsmStructure) -> ReferenceLocator?)? = null
+        private set
 
     /** a locator given explicitly (read back from the value notation), null if it is the one of the written name or of the target */
     private var _locator: ReferenceLocator? = null
@@ -406,7 +412,10 @@ class AsmReferenceSimple(
             target: AsmStructure,
             pathOfTarget: (AsmStructure) -> List<String>? = SCOPE_PATH,
             locatorOfTarget: (AsmStructure) -> ReferenceLocator? = SCOPE_LOCATOR
-        ): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>(), pathOfTarget, locatorOfTarget)
+        ): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>()).also {
+            it.pathOfTarget = pathOfTarget
+            it.locatorOfTarget = locatorOfTarget
+        }
 
         /** I12: the locator of a generated reference by names, the absolute scope path of the target (without a 'global-prefix', the '/' says it) */
         val SCOPE_LOCATOR: (AsmStructure) -> ReferenceLocator? = { t -> SCOPE_PATH(t)?.let { ReferenceLocator(ReferenceLocator.Kind.SCOPE, true, it) } }
