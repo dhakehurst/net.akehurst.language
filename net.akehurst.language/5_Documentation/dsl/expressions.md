@@ -115,7 +115,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
 | `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
-| `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { reference := List('a', 'b') }` |
+| `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { locator := 'scope:a/b' }` |
 | `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
 | `Map(Pair(k1, v1), Pair(k2, v2))`, `Pair(a, b)` | create a `Map` from its entries (VN3), a `Pair` |
 | `ListSeparated(a, '+', b, '-', c)`, `List(a, b).separatedBy(',')` | create a `ListSeparated`: items and separators alternating (an odd number of arguments, so separators may differ), or a `List` of items with one separator between each (VN7) |
@@ -148,7 +148,7 @@ test.model.Unit() {
     test.model.Item() { name := 'a' },
     test.model.Item() { name := 'b' }
   )
-  owner := Reference<test.model.Owner>() { reference := List('o') }
+  owner := Reference<test.model.Owner>() { locator := 'scope:o' }
   size := $nothing
 }
 ```
@@ -156,7 +156,7 @@ test.model.Unit() {
 * an object is `T() { p := v ... }` with all its properties (VN4); a property with no value is `p := $nothing`; a tuple is `tuple { a := v ... }`;
 * an enum literal is `Kind.LITERAL`, e.g. `test.model.Kind.ELEMENT`;
 * collections are `List(..)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)`, `Map(Pair(k, v), ..)`, `ListSeparated(..)` or `List(..).separatedBy(s)` when all separators are the same;
-* a reference is `Reference<T>() { reference := List('A', 'b') }` (VN5), `T` being the type of the element referred to, left out if it is not resolved; read back, a reference is unresolved until the resolver resolves it;
+* a reference is `Reference<T>() { locator := 'scope:A/b' }` (VN5, N2), `T` being the type of the element referred to, left out if it is not resolved, the locator as described for `Reference<T>` below; read back, a reference is unresolved until it is resolved. Two references are equal when their targets have the same identity; when neither is resolved, when their locators are the same; when one is resolved, an absolute locator is compared with the other's target (its scope path for `scope:/`, its identity for `global:/`), a relative one only when the comparison is given a resolver;
 * an empty or one-element value is on one line, otherwise each element or property is on its own line, indented, with commas between collection elements (VN8);
 * a type name is simple if its namespace is `std` or one of the imports given to `asString(indent, imports)`, otherwise qualified (VN10).
 
@@ -222,9 +222,11 @@ The [references](references.md) definition changes each of them that a `property
 as written is `l.&target.reference`. Types given in advance (a types definition) are taken as they are: a referring property must be declared `ref` there.
 
 Put `&` in front of the property name to get the reference itself: `l.&target` (or `&target` for a property of the current object).
-The reference is a value of the std type `Reference<T>`, with two properties:
+The reference is a value of the std type `Reference<T>`, with three properties:
 - `reference`: the parts of the name the reference was written with, a `List<String>`; a name written as one string is one part, it is not split on `.` (e.g. `'P.A'` gives `['P.A']`), a qualified name is written as a list of strings (see [references](references.md));
-- `value`: the element it refers to, `$nothing` until the reference is resolved.
+- `value`: the element it refers to, `$nothing` until the reference is resolved;
+- `locator`: how the element is found, a `String` (I12): `'scope:a/b'` for a name as written (looked up outwards from where the reference is),
+  `'scope:/p/a'` from the root scope (a generated reference), `'global:/x/y'` by declared global identity (`globally-identify`); in a part, `/` is written `\/` and `\` is written `\\`.
 
 In a chain, `&` applies to the one property it is written in front of, and what follows reads the properties of the reference:
 `a.&b.reference.last` is the last part of the name of `b`, resolved or not; `a.&b.value.c` is `c` of the element `b` refers to.

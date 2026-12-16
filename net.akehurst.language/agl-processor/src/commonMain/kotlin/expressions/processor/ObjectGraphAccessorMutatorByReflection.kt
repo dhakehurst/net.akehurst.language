@@ -32,6 +32,7 @@ import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.AsmValue
 import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.api.ReferenceLocator
 import net.akehurst.language.asm.simple.AsmReferenceSimple
 import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.asm.simple.raw
@@ -521,6 +522,9 @@ open class ObjectGraphAccessorMutatorByReflection(
                             return when (propertyName) {
                                 REFERENCE_PROPERTY_REFERENCE -> obj.reference?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
                                 REFERENCE_PROPERTY_VALUE -> obj.resolved?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
+                                // the key of a kotlinx reference is the name as written: a relative 'scope:' locator
+                                REFERENCE_PROPERTY_LOCATOR -> (obj.reference as? List<*>)?.takeIf { l -> l.isNotEmpty() && l.all { it is String } }
+                                    ?.let { l -> toTypedObject(ReferenceLocator(ReferenceLocator.Kind.SCOPE, false, l.map { it as String }).asString(), StdLibDefault.String) } ?: nothing()
                                 else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on a Reference, using value \$nothing.")
                             }
                         }
