@@ -149,7 +149,7 @@ open class ObjectGraphAccessorMutatorByReflection(
     locationMap: LocationMap,
     val mappingPolicy: ObjectMappingPolicy,
     override val functionLib: FunctionLib = StdFunctionLib,
-    /** the references definition of the objects, for their declared global identities ('globally identify') */
+    /** the references definition of the objects, for their declared global identities ('globally-identify') */
     val crossReferenceDomain: CrossReferenceDomain? = null
 ) : ObjectGraphAccessorMutatorCommonByReflectionAbstract<Any>(typesDomain, issues, locationMap), ObjectGraphAccessorMutator {
 

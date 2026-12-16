@@ -255,6 +255,7 @@ namespace net.akehurst.language.reference.api
     cmp var fromNavigation: NavigationExpression?
     cmp var fromElseNavigation: NavigationExpression?
     cmp var fromInherited: Boolean
+    cmp var byGlobalIdentifier: Boolean
     cmp var condition: Expression?
     cmp var whenOptionIndex: Integer
   }

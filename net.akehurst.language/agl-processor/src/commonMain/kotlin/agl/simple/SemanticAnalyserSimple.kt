@@ -157,7 +157,7 @@ class SemanticAnalyserSimple(
         }
 
         /**
-         * 'globally identify T by e' (GI3, GI5): the global identity that [gid] gives for [self], a non-empty List<String>;
+         * 'globally-identify T by e' (GI3, GI5): the global identity that [gid] gives for [self], a non-empty List<String>;
          * null when it has no value (also when the evaluation fails, its message is the failure).
          */
         fun globalIdentityOf(interpreter: ExpressionsInterpreterOverTypedObjectCombined, gid: GlobalIdentifiable, self: AsmStructure): Result<List<String>?> =
@@ -375,7 +375,8 @@ class SemanticAnalyserSimple(
                 sentenceId,
                 { scopeType: QualifiedName, el: AsmStructure -> identifyingValueInFor(scopeType, el) },
                 resFunc,
-                locationMap, _accessor
+                locationMap, _accessor,
+                { el -> globalIdentityForLookup(el) }
             )
             _specialValuesFor = resolver::specialValuesFor
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)
@@ -391,7 +392,17 @@ class SemanticAnalyserSimple(
     }
 
     /**
-     * 'globally identify T by e' (GI1-GI6): the identity (semanticQualifiedPath) of each element whose type has one is the value of 'e' (a List<String>),
+     * the declared global identity of 'el', for a lookup 'refers-to T by global-identifier' (I10: evaluated before the references are resolved,
+     * its expression reads no reference, checked statically); null if it has none (no or an ambiguous 'globally-identify', or no value)
+     */
+    private fun globalIdentityForLookup(el: AsmStructure): List<String>? {
+        val gid = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull ?: return null
+        val evaluated = runCatching { identifyingValueOf(_interpreter, gid.identifiedBy, el, _specialValuesFor) }
+        return (evaluated.getOrNull() as? List<*>)?.takeIf { it.isNotEmpty() }?.map { it as String }
+    }
+
+    /**
+     * 'globally-identify T by e' (GI1-GI6): the identity (semanticQualifiedPath) of each element whose type has one is the value of 'e' (a List<String>),
      * instead of the identity deduced from the scopes. No value: not an error by itself, the element keeps the deduced identity (I11, replaces GI5).
      * An element whose declared identity is the same as the identity of another element of the sentence is an error (GI6);
      * two deduced identities that are the same are duplicate definitions in a scope, already reported when the scope is built.
@@ -420,7 +431,7 @@ class SemanticAnalyserSimple(
                 match.candidates.isEmpty() -> Unit
                 match.isAmbiguous -> _issues.error(
                     _locationMap[el],
-                    "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
+                    "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally-identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
                 )
                 else -> {
                     val gid = match.candidates.first()

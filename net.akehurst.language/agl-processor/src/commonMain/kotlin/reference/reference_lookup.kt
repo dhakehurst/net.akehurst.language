@@ -181,7 +181,7 @@ class CrossReferenceLookup(
             }
         }
 
-    /** the 'globally identify' for the type: the nearest declared type that it conforms to wins, equally near different declarations are ambiguous */
+    /** the 'globally-identify' for the type: the nearest declared type that it conforms to wins, equally near different declarations are ambiguous */
     fun globalIdentifyingExpressionFor(typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> = _globalCache.getOrPut(typeQualifiedName) {
         val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
         when (type) {

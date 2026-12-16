@@ -68,7 +68,7 @@ class test_CreatedObjectIdentity {
                     }
                     propertyOf(setOf(REF, VAR), "group", "Group", true)
                 }
-                // 'globally identify' (GI7): a Cls has a declared global identity, its 'id' (set after construction)
+                // 'globally-identify' (GI7): a Cls has a declared global identity, its 'id' (set after construction)
                 data("Pkg") {
                     constructor_ { parameter(setOf(), "name", "String") }
                     propertyOf(setOf(CMP, VAR), "cls", "List") { typeArgument("Cls") }

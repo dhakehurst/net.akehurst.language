@@ -70,6 +70,13 @@ class ExpressionTypeResolver(
     var rootTypes: Map<String, TypeInstance> = emptyMap()
 
     /**
+     * called for each property of a value that the expression reads, with the static type of the value, the property name,
+     * and true if it is read as a reference ('&p'); null for none
+     * (I10: a 'globally-identify' expression used to look up references may not read a 'ref' property)
+     */
+    var onPropertyRead: ((owner: TypeInstance, name: String, asReference: Boolean) -> Unit)? = null
+
+    /**
      * the static type of 'name[i]' for an integer literal 'i', by root name, null if not known
      * (EP45: in an asm-transform rule, 'child[i]' has the type of item i of the grammar rule)
      */
@@ -154,7 +161,14 @@ class ExpressionTypeResolver(
     fun LiteralExpression.typeOfLiteralExpressionFor(self: TypeInstance): TypeInstance =
         typesDomain.findByQualifiedNameOrNull(this.qualifiedTypeName)?.type() ?: StdLibDefault.NothingType
 
-    fun RootExpression.typeOfRootExpressionFor(self: TypeInstance): TypeInstance = when {
+    fun RootExpression.typeOfRootExpressionFor(self: TypeInstance): TypeInstance {
+        val isPropertyOfSelf = this.isNothing.not() && this.isSelf.not() && this.name.startsWith("$").not()
+                && null == variableTypeOrNull(this.name) && rootTypes.containsKey(this.name).not() && specialValueTypes.containsKey(this.name).not()
+        if (isPropertyOfSelf) onPropertyRead?.invoke(self, this.name, this.asReference)
+        return typeOfRootExpressionInnerFor(self)
+    }
+
+    private fun RootExpression.typeOfRootExpressionInnerFor(self: TypeInstance): TypeInstance = when {
         this.asReference -> asReferenceType(self, this.name, this.typeOfRootExpressionValueFor(self))
         else -> this.typeOfRootExpressionValueFor(self)
     }
@@ -389,7 +403,14 @@ class ExpressionTypeResolver(
         else -> ti
     }
 
-    fun PropertyCall.typeOfPropertyCallFor(self: TypeInstance?): TypeInstance = when {
+    fun PropertyCall.typeOfPropertyCallFor(self: TypeInstance?): TypeInstance {
+        if (null != self && this.propertyName.startsWith("$").not() && specialValueTypes.containsKey(this.propertyName).not()) {
+            onPropertyRead?.invoke(self, this.propertyName, this.asReference)
+        }
+        return typeOfPropertyCallInnerFor(self)
+    }
+
+    private fun PropertyCall.typeOfPropertyCallInnerFor(self: TypeInstance?): TypeInstance = when {
         this.asReference && null != self -> asReferenceType(self, this.propertyName, this.typeOfPropertyCallValueFor(self))
         else -> this.typeOfPropertyCallValueFor(self)
     }
