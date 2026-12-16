@@ -146,12 +146,10 @@ class test_SemanticAnalyserSimple_globalIdentity {
     }
 
     @Test
-    fun no_value__error_and_deduced_identity_kept() {
-        // GI5
+    fun no_value__no_error_and_deduced_identity_kept() {
+        // I11 (replaces GI5): no value is not an error by itself, the element keeps its deduced identity
         val result = process("package P { def d global x }", globalLine = "globally identify Def by qname.filter({ s -> s != 'x' })")
-        val e = result.allIssues.errors.map { it.message }
-        assertEquals(1, e.size, e.toString())
-        assertTrue(e[0].contains("gives no global identity"), e.toString())
+        assertEquals(emptyList(), result.allIssues.errors.map { it.message })
         assertEquals(listOf("P/d"), identities(result, "Def"))
     }
 
