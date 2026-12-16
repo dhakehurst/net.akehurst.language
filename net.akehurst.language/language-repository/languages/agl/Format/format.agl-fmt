@@ -6,7 +6,7 @@ namespace net.akehurst.language.repository
   import net.akehurst.language.formatter.api
   format Expressions {
     RootExpression -> "${when { asReference -> '&' else -> '' }}$name"
-    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}$value${when { qualifiedTypeName.value == 'std.String' -> '\'' else -> '' }}"
+    LiteralExpression -> "${when { qualifiedTypeName.value == 'std.String' -> '\'' + (value as String).replace('\\', '\\\\').replace('\'', '\\\'') + '\'' else -> value }}"
     CreateObjectExpression -> "${when { propertyAssignments.isEmpty -> "${$self via ObjectOneLine}" else -> "${$self via ObjectMultiLine}" }}"
     FunctionCall -> "${possiblyQualifiedName.value}($[arguments sep ', '])"
     CreateTupleExpression -> "
@@ -93,7 +93,7 @@ namespace net.akehurst.language.repository
     FormatEmbeddedExpression -> "$expression${when { via == $nothing -> '' else -> ' via ' + via.value }}"
     FormatSeparatedList -> "$listExpression sep $separator${when { via == $nothing -> '' else -> ' via ' + via.value }}"
     TemplateElementText -> "$text"
-    TemplateElementExpressionProperty -> "$propertyName"
+    TemplateElementExpressionProperty -> "\$$propertyName"
     TemplateElementExpressionList -> "\$[$formatSeparatedList]"
     TemplateElementExpressionEmbedded -> "\${$expression}"
   }
