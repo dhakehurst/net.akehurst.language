@@ -625,6 +625,18 @@ class test_Expressions_systematic {
     }
 
     @Test
+    fun parse_referenceLiteral() {
+        // David 16 Dec 2026: '&{ <locator> : T }' is a reference value; '&p' stays a property read as a reference
+        val e = parse("&{ 'scope:/a\\\\/b' : x.Part<A> }")
+        assertTrue(e is ReferenceLiteralExpression, e.toString())
+        assertEquals("scope:/a\\/b", e.locator)
+        assertEquals("x.Part<A>", e.targetType.asString(Indent(), emptyList()))
+        assertEquals("&{ 'scope:/a\\\\/b' : x.Part<A> }", e.asString())
+        assertTrue(parse("&p") is RootExpression)
+        assertTrue(parse("List(&{ 'scope:a' : T }, &{ 'global:/b' : T })") is FunctionCall)
+    }
+
+    @Test
     fun eval_tuple() = runTest {
         assertValue(1L, "(tuple { a := 1 b := 'x' }).a")
         assertValue("x", "(tuple { a := 1 b := 'x' }).b")

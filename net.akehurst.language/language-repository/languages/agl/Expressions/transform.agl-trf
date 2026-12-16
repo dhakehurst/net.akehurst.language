@@ -80,6 +80,10 @@ namespace net.akehurst.language.repository
       propertyAssignments := child[3] as List<VariableAssignmentStatement>
     }
     constructorArguments: ((with(child[1]) children as ListSeparated<Any, VariableAssignmentStatement, String>).items) as List<VariableAssignmentStatement>
+    referenceLiteral: ReferenceLiteralExpression() {
+      locator := child[2].removeSurrounding('\'').replace('\\\'', '\'').replace('\\\\', '\\')
+      targetType := child[4] as TypeReference
+    }
     tuple: CreateTupleExpression() {
       propertyAssignments := child[1] as List<VariableAssignmentStatement>
     }

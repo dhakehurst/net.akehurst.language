@@ -74,6 +74,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
               | prefixExpression
               | tuple
               | object
+              | referenceLiteral
               | with
               | when
               | cast
@@ -115,6 +116,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             // VN9 (David 2026-12-14): an object of a generic type is constructed with its type arguments, e.g. Reference<T>() { ... }
             object = possiblyQualifiedName typeArgumentList? constructorArguments propertyAssignmentBlock ;
             constructorArguments = '(' [propertyAssignment / ',']* ')' ;
+            // David 16 Dec 2026: a reference value, &{ 'scope:/a/b' : T } = Reference<T>() { locator := 'scope:/a/b' }
+            referenceLiteral = '&' '{' STRING ':' typeReference '}' ;
             tuple = 'tuple' propertyAssignmentBlock ;
             propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
             propertyAssignment = propertyName ASSIGN_OP expression ;
@@ -188,6 +191,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
           interface CreateTupleExpression : Expression {
             cmp var str propertyAssignments:List<AssignmentStatement>
+          }
+          interface ReferenceLiteralExpression : CreateObjectExpression {
+            ref val str locator: String
+            ref val str targetType: TypeReference
           }
           interface Expression {
             
@@ -274,6 +281,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             ref val str possiblyQualifiedTypeName: PossiblyQualifiedName
             ref var str propertyAssignments: List<AssignmentStatement>
             ref val str typeArguments: List<TypeReference>
+          }
+          data ReferenceLiteralExpressionDefault : ReferenceLiteralExpression, ExpressionAbstract {
+            constructor(locator: String, targetType: TypeReference)
+            ref val str locator: String
+            ref val str targetType: TypeReference
           }
           data CreateTupleExpressionDefault : CreateTupleExpression, ExpressionAbstract {
             constructor(propertyAssignments: List)
@@ -481,6 +493,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         ref("prefixExpression")
                         ref("tuple")
                         ref("object")
+                        ref("referenceLiteral")
                         ref("with")
                         ref("when")
                         ref("cast")
@@ -534,6 +547,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     }
                     concatenation("constructorArguments") {
                         lit("("); spLst(0, -1) { ref("propertyAssignment"); lit(",") }; lit(")");
+                    }
+                    concatenation("referenceLiteral") {
+                        lit("&"); lit("{"); ref("STRING"); lit(":"); ref("typeReference"); lit("}")
                     }
                     concatenation("tuple") {
                         lit("tuple"); ref("propertyAssignmentBlock")
@@ -731,6 +747,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                 }
                 interface_("CastExpression") {
                     supertype("Expression")
+                }
+                interface_("ReferenceLiteralExpression") {
+                    supertype("CreateObjectExpression")
+                    propertyOf(setOf(VAL, REF, STR), "locator", "String", false)
+                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
                 }
                 interface_("AssignmentStatement") {
 
@@ -949,6 +970,16 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAL, REF, STR), "typeArguments", "List", false) {
                         typeArgument("TypeReference")
                     }
+                }
+                data("ReferenceLiteralExpressionDefault") {
+                    supertype("ExpressionAbstract")
+                    supertype("ReferenceLiteralExpression")
+                    constructor_ {
+                        parameter(setOf(), "locator", "String")
+                        parameter(setOf(), "targetType", "TypeReference")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "locator", "String", false)
+                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
                 }
                 data("CastExpressionDefault") {
                     supertype("CastExpression")

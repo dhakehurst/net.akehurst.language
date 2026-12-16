@@ -116,6 +116,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
 | `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { locator := 'scope:a/b' }` |
+| `&{ 'scope:a/b' : T }` | a reference to a `T`, unresolved, with the given locator (see `Reference<T>` below); the same value as `Reference<T>() { locator := 'scope:a/b' }` |
 | `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
 | `Map(Pair(k1, v1), Pair(k2, v2))`, `Pair(a, b)` | create a `Map` from its entries (VN3), a `Pair` |
 | `ListSeparated(a, '+', b, '-', c)`, `List(a, b).separatedBy(',')` | create a `ListSeparated`: items and separators alternating (an odd number of arguments, so separators may differ), or a `List` of items with one separator between each (VN7) |
@@ -148,7 +149,7 @@ test.model.Unit() {
     test.model.Item() { name := 'a' },
     test.model.Item() { name := 'b' }
   )
-  owner := Reference<test.model.Owner>() { locator := 'scope:o' }
+  owner := &{ 'scope:o' : test.model.Owner }
   size := $nothing
 }
 ```
@@ -156,7 +157,7 @@ test.model.Unit() {
 * an object is `T() { p := v ... }` with all its properties (VN4); a property with no value is `p := $nothing`; a tuple is `tuple { a := v ... }`;
 * an enum literal is `Kind.LITERAL`, e.g. `test.model.Kind.ELEMENT`;
 * collections are `List(..)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)`, `Map(Pair(k, v), ..)`, `ListSeparated(..)` or `List(..).separatedBy(s)` when all separators are the same;
-* a reference is `Reference<T>() { locator := 'scope:A/b' }` (VN5, N2), `T` being the type of the element referred to, left out if it is not resolved, the locator as described for `Reference<T>` below; read back, a reference is unresolved until it is resolved. Two references are equal when their targets have the same identity; when neither is resolved, when their locators are the same; when one is resolved, an absolute locator is compared with the other's target (its scope path for `scope:/`, its identity for `global:/`), a relative one only when the comparison is given a resolver;
+* a reference is `&{ 'scope:A/b' : T }`, `T` being the type of the element referred to (the type written when it was read back, `Any` if not known, while it is not resolved), the locator as described for `Reference<T>` below; read back, a reference is unresolved until it is resolved. Two references are equal when their targets have the same identity; when neither is resolved, when their locators are the same; when one is resolved, an absolute locator is compared with the other's target (its scope path for `scope:/`, its identity for `global:/`), a relative one only when the comparison is given a resolver;
 * an empty or one-element value is on one line, otherwise each element or property is on its own line, indented, with commas between collection elements (VN8);
 * a type name is simple if its namespace is `std` or one of the imports given to `asString(indent, imports)`, otherwise qualified (VN10).
 

@@ -275,7 +275,7 @@ object AnyExt {
     /**
      * The value written in the agl value notation (VN1-VN10, David 2026-12-13/14): the text is an expression that gives an equal value, e.g.
      * 'a', 1, true, $nothing, List(..), Set(..), OrderedSet(..), Bag(..), ListSeparated(a, s, b), List(a, b).separatedBy(s),
-     * Map(Pair(k, v), ..), Pair(a, b), tuple { a := 1 }, T() { p := v }, Reference<T>() { reference := List('A', 'b') }.
+     * Map(Pair(k, v), ..), Pair(a, b), tuple { a := 1 }, T() { p := v }, &{ 'scope:A/b' : T }.
      * A value with no or one element is written on one line, otherwise one element per line (VN8).
      * A type name is written simple if its namespace is std or one of [imports], otherwise qualified (VN10).
      */
@@ -390,6 +390,12 @@ class AsmReferenceSimple(
     /** a locator given explicitly (read back from the value notation), null if it is the one of the written name or of the target */
     private var _locator: ReferenceLocator? = null
 
+    /**
+     * the type T of the referred element as written in the value notation '&{ 'scope:a/b' : T }', printed while the reference is unresolved;
+     * null if not known
+     */
+    var targetTypeName: QualifiedName? = null
+
     companion object {
         /**
          * I5 (David 15 Dec 2026): the text of a generated reference to an element found by its names, its absolute scope path
@@ -478,12 +484,12 @@ class AsmReferenceSimple(
     }
 
     /**
-     * VN5, N2 (David 16 Dec 2026): as the std Reference it is, with its locator, e.g. Reference<T>() { locator := 'scope:a/b' };
-     * T is the type of the referred structure, not written if unresolved
+     * David 16 Dec 2026: the reference value notation '&{ 'scope:a/b' : T }' (replaces VN5/N2 'Reference<T>() { locator := 'scope:a/b' }'),
+     * T is the type of the referred structure; std Any if unresolved
      */
     override fun asString(indent: Indent, imports: List<Import>): String {
-        val tArg = resolved?.let { "<${it.qualifiedTypeName.asStringIn(imports)}>" } ?: ""
-        return "Reference$tArg() { locator := ${AnyExt.stringLiteral(locator.asString())} }"
+        val t = (resolved?.qualifiedTypeName ?: targetTypeName ?: StdLibDefault.AnyType.qualifiedTypeName).asStringIn(imports)
+        return "&{ ${AnyExt.stringLiteral(locator.asString())} : $t }"
     }
 
     /**
