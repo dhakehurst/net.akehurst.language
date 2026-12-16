@@ -17,6 +17,7 @@
 
 package net.akehurst.language.completion.asm
 
+import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.base.asm.optionsAsString
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.agl.Agl
@@ -103,18 +104,7 @@ class CompletionRuleDefault(
         fun quoteLiteral(text: String): String = "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
         /** the text of a [quoted] literal, as written in the completion language */
-        fun unquoteLiteral(quoted: String): String {
-            val sb = StringBuilder()
-            var i = 1
-            while (i < quoted.length - 1) {
-                val c = quoted[i]
-                when {
-                    '\\' == c && i + 1 < quoted.length - 1 -> { sb.append(quoted[i + 1]); i += 2 }
-                    else -> { sb.append(c); i++ }
-                }
-            }
-            return sb.toString()
-        }
+        fun unquoteLiteral(quoted: String): String = unquoteAglString(quoted)
     }
 
     fun asString(indent: Indent): String {
