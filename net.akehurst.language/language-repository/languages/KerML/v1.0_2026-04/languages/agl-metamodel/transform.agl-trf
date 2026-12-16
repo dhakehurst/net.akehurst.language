@@ -471,7 +471,7 @@ namespace net.akehurst.language.kerML
         }
         SequenceExpression: child[1] as Any
         SequenceExpressionList: child[0].children.items.front.foldRight(child[0].children.items.last, { x, acc -> OperatorExpression() { operator := ','  ownedRelationship := (List(FeatureMembership() { ownedRelatedElement := (List(x)).filter({ y -> y != $nothing }).toOrderedSet() }, FeatureMembership() { ownedRelatedElement := (List(acc)).filter({ y -> y != $nothing }).toOrderedSet() })).filter({ y -> y != $nothing }).toOrderedSet() } }) as Any
-        FeatureChainExpression: (when { child[2].&general != $nothing -> List(child[2].&general) else -> child[2].ownedRelatedElement.first.ownedRelationship.map({ c -> (c as FeatureChaining).&chainingFeature }) }).foldRight(List(), { x, acc -> acc + List(x) }).foldRight(child[0], { x, acc -> FeatureChainExpression() { ownedRelationship := (List(ParameterMembership() { ownedRelatedElement := (List(Feature() { ownedRelationship := (List(FeatureValue() { ownedRelatedElement := (List(acc)).filter({ y -> y != $nothing }).toOrderedSet() })).filter({ y -> y != $nothing }).toOrderedSet() })).filter({ y -> y != $nothing }).toOrderedSet() }, Membership() { memberElement := x })).filter({ y -> y != $nothing }).toOrderedSet() } }) as Any
+        FeatureChainExpression: (when { child[2].ownedRelatedElement.size == 0 -> List(child[2].&general) else -> child[2].ownedRelatedElement.first.ownedRelationship.map({ c -> (c as FeatureChaining).&chainingFeature }) }).foldRight(List(), { x, acc -> acc + List(x) }).foldRight(child[0], { x, acc -> FeatureChainExpression() { ownedRelationship := (List(ParameterMembership() { ownedRelatedElement := (List(Feature() { ownedRelationship := (List(FeatureValue() { ownedRelatedElement := (List(acc)).filter({ y -> y != $nothing }).toOrderedSet() })).filter({ y -> y != $nothing }).toOrderedSet() })).filter({ y -> y != $nothing }).toOrderedSet() }, Membership() { memberElement := x })).filter({ y -> y != $nothing }).toOrderedSet() } }) as Any
         CollectExpression: CollectExpression() {
             ownedRelationship := ((List(ParameterMembership() {
             ownedRelatedElement := (List(Feature() {
@@ -509,7 +509,7 @@ namespace net.akehurst.language.kerML
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
-        }).filter({ y -> y != $nothing }) + List((when { child[2].&general != $nothing -> Membership() { memberElement := child[2].&general } else -> OwningMembership() { ownedRelatedElement := (child[2].ownedRelatedElement).filter({ y -> y != $nothing }).toOrderedSet() } })).filter({ y -> y != $nothing }) + when { child[3].$alternative == 0 -> List(ParameterMembership() {
+        }).filter({ y -> y != $nothing }) + List((when { child[2] == $nothing -> $nothing  child[2].ownedRelatedElement.size == 0 -> Membership() { memberElement := child[2].&general } else -> OwningMembership() { ownedRelatedElement := (child[2].ownedRelatedElement).filter({ y -> y != $nothing }).toOrderedSet() } })).filter({ y -> y != $nothing }) + when { child[3].$alternative == 0 -> List(ParameterMembership() {
             ownedRelatedElement := (List(Feature() {
             ownedRelationship := (List(FeatureValue() {
             ownedRelatedElement := (List(child[3].child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -549,12 +549,12 @@ namespace net.akehurst.language.kerML
         }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         InvocationExpression: InvocationExpression() {
-            ownedRelationship := ((List((when { child[0].&general != $nothing -> Membership() { memberElement := child[0].&general } else -> OwningMembership() { ownedRelatedElement := (child[0].ownedRelatedElement).filter({ y -> y != $nothing }).toOrderedSet() } })).filter({ y -> y != $nothing }) + child[1].ownedRelationship + List(ReturnParameterMembership() {
+            ownedRelationship := ((List((when { child[0] == $nothing -> $nothing  child[0].ownedRelatedElement.size == 0 -> Membership() { memberElement := child[0].&general } else -> OwningMembership() { ownedRelatedElement := (child[0].ownedRelatedElement).filter({ y -> y != $nothing }).toOrderedSet() } })).filter({ y -> y != $nothing }) + child[1].ownedRelationship + List(ReturnParameterMembership() {
             ownedRelatedElement := (List(Feature() { }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ConstructorExpression: ConstructorExpression() {
-            ownedRelationship := ((List((when { child[1].&general != $nothing -> Membership() { memberElement := child[1].&general } else -> OwningMembership() { ownedRelatedElement := (child[1].ownedRelatedElement).filter({ y -> y != $nothing }).toOrderedSet() } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
+            ownedRelationship := ((List((when { child[1] == $nothing -> $nothing  child[1].ownedRelatedElement.size == 0 -> Membership() { memberElement := child[1].&general } else -> OwningMembership() { ownedRelatedElement := (child[1].ownedRelatedElement).filter({ y -> y != $nothing }).toOrderedSet() } })).filter({ y -> y != $nothing }) + List(ReturnParameterMembership() {
             ownedRelatedElement := (List(child[2] as Any).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
