@@ -867,29 +867,14 @@ internal class ScopedIdentities(
             _container.remove(root)
             walk(root) { el -> el.semanticQualifiedPath?.let { seen.getOrPut(it) { mutableListOf() }.add(el) } }
         }
-        // 'globally identify' (GI5): reported once the graph is complete, a declared identity often needs the containment
+        // 'globally identify': an ambiguous declaration is reported once the graph is complete. No value is not an error (I11, David 15 Dec 2026,
+        // replaces GI5): the object keeps its deduced identity, or none; it is an error only where a global identity is needed
         visitedAll(roots).forEach { el ->
             val match = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName)
-            when {
-                match.candidates.isEmpty() -> Unit
-                match.isAmbiguous -> issues.error(
-                    null,
-                    "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
-                )
-
-                el !in _declared -> {
-                    val gid = match.candidates.first()
-                    val evaluated = SemanticAnalyserSimple.globalIdentityOf(interpreter, gid, el)
-                    issues.error(
-                        null,
-                        "'${gid.asString().trim()}' gives no global identity (a non-empty List<String>) for a '${el.qualifiedTypeName.value}'" +
-                                (evaluated.exceptionOrNull()?.let { " (${it.message})" } ?: "") +
-                                ", it keeps the identity deduced from the scopes ${el.semanticQualifiedPath?.let { it.joinToString(prefix = "[", postfix = "]") } ?: "(none)"}."
-                    )
-                }
-
-                else -> Unit
-            }
+            if (match.isAmbiguous) issues.error(
+                null,
+                "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
+            )
         }
         // duplicates: deduced identities of conforming types (as duplicate definitions in a scope), and a declared identity that is any other identity (GI6)
         seen.forEach { (path, els) ->
