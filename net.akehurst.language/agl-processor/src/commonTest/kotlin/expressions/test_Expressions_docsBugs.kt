@@ -112,6 +112,28 @@ class test_Expressions_docsBugs {
         // String.length
         "'abc'.length" to 3L,
         "aList[0].prop1.length" to 2L,
+        // EP64 String operations (a String is a sequence of characters; arguments are plain text)
+        "'abc'.size" to 3L,
+        "''.isEmpty" to true,
+        "'abc'.isEmpty" to false,
+        "'aBc'.lowercase" to "abc",
+        "'aBc'.uppercase" to "ABC",
+        "'abc'.hasPrefix('ab')" to true,
+        "'abc'.hasPrefix('bc')" to false,
+        "'abc'.hasSuffix('bc')" to true,
+        "'abc'.hasInfix('b')" to true,
+        "'abc'.hasInfix('x')" to false,
+        "'abcb'.indexOf('b')" to 1L,
+        "'abc'.indexOf('x')" to Unit,
+        "'abcd'.sub(1, 3)" to "bc",
+        "'abcd'.sub(0, 4)" to "abcd",
+        "'abcd'.sub(3, 1)" to Unit,
+        "'abcd'.sub(0, 5)" to Unit,
+        "'abc'.removePrefix('a')" to "bc",
+        "'abc'.removeSuffix('c')" to "ab",
+        "'abc'.removeSuffix('x')" to "abc",
+        "'a.*b.*'.replace('.*', '+')" to "a+b+",
+        "'a,b,,c'.split(',')" to listOf("a", "b", "", "c"),
     )
 
     @Test
