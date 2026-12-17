@@ -24,6 +24,7 @@ import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
 import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.expressions.processor.ReferenceToObject
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.TypedObject
@@ -189,7 +190,11 @@ class test_ObjectGraphBindings_characterisation {
         val person = Person("bob")
         val friend = Person("cat")
         og.setProperty(og.toTypedObject(person, type("Person")), "friend", og.toTypedObject(friend, type("Person")))
-        assertSame(friend, person.friend)
+        // CN4 (David 17 Dec 2026): an object given to a 'ref' property is stored as a reference resolved to it
+        val ref = assertIs<ReferenceToObject>(person.friend)
+        assertSame(friend, ref.resolved)
+        assertSame(friend, og.getProperty(og.toTypedObject(person, type("Person")), "friend").self)
+        assertSame(ref, og.getPropertyAsReference(og.toTypedObject(person, type("Person")), "friend").self)
         assertNoIssues()
     }
 

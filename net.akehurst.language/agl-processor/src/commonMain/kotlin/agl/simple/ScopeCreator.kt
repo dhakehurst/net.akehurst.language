@@ -144,6 +144,7 @@ class ScopeCreator(
         containerStack.push(value)
 
         if (value is AsmStructure) value.syntaxAnalyserPath = chScope.scopePath.fold(AsmPathSimple.ROOT) { acc, it -> acc.plus(it) }
+        else _elements.keyReferencesToObjectsIn(value)
     }
 
     override  fun onProperty(owner: AsmStructure, property: AsmStructureProperty) {}

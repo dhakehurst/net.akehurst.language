@@ -16,6 +16,8 @@
  */
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.expressions.processor.ReferenceToObject
+
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.language.api.semanticAnalyser.ElementScopePaths
 import net.akehurst.language.asm.api.AsmCollection
@@ -133,6 +135,38 @@ internal class SemanticElements(
         is AsmCollection -> value.elements.flatMap { elementsIn(it) }
         else -> if (isElement(value)) listOf(value) else emptyList()
     }
+
+    /** the stored 'ref' properties of each type */
+    private val _referenceProperties = mutableMapOf<TypeDefinition, List<String>>()
+
+    /**
+     * CN4 (David 17 Dec 2026): each reference that [element] (not an AsmStructure) holds to an object given to it (a [ReferenceToObject])
+     * gets its key worked out from its target when read: the declared global identity of the target, else its absolute scope path
+     */
+    fun keyReferencesToObjectsIn(element: Any) {
+        if (element is AsmStructure) return
+        val type = typeOf(element)
+        val td = type.resolvedDefinitionOrNull ?: return
+        val props = _referenceProperties.getOrPut(td) {
+            accessor.allResolvedPropertyOf(type).values.filter { it.isReference && it.isDerived.not() }.map { it.name.value }
+        }
+        if (props.isEmpty()) return
+        val typed = accessor.typedAs(element, type)
+        fun key(v: Any?) {
+            when (v) {
+                is ReferenceToObject -> if (null == v.keyOf) v.keyOf = ::keyOfTarget
+                is TypedObject -> key(v.self)
+                is Collection<*> -> v.forEach { key(it) }
+                else -> Unit
+            }
+        }
+        props.forEach { pn -> key(accessor.getPropertyAsReference(typed, pn).self) }
+    }
+
+    /** the key of a reference to [target]: its declared global identity, else its absolute scope path; null if it has neither */
+    private fun keyOfTarget(target: Any): List<String>? =
+        accessor.globalIdentityOf(accessor.typedAs(target, typeOf(target)))
+            ?: scopePathOf(target)
 
     private fun compositeValuesOf(element: Any): List<Any?> {
         val type = typeOf(element)

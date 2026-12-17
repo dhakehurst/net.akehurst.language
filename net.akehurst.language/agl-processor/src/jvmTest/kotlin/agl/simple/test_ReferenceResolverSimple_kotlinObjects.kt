@@ -314,6 +314,28 @@ class test_ReferenceResolverSimple_kotlinObjects {
         )
     }
 
+    @Test
+    fun object_given_to_ref_property__reference_to_it_keyed_by_scope_path() {
+        // CN4 (David 17 Dec 2026): an object (not a name) given to a 'ref' property is a reference resolved to it,
+        // its key is the target's absolute scope path, worked out once the scopes are built
+        val r = process("pkg A { pkg B { } } use u : A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val b = (unit.decl[0] as KPkg).decl[0]
+        val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
+            processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))
+        )
+        val use = unit.decl[1] as KUse
+        og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(b, og.typeFor(b, net.akehurst.language.types.asm.StdLibDefault.AnyType)))
+        val ref = assertIs<net.akehurst.language.expressions.processor.ReferenceToObject>(use.type)
+        assertSame(b, ref.resolved)
+        assertEquals(null, ref.reference)
+        val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(b, ref.resolved)
+        assertEquals(listOf("A", "B"), ref.reference)
+    }
+
     // ---- RK2 (David 16 Dec 2026): the 'property' line of a collection-valued reference property resolves each name ----
 
     @Test

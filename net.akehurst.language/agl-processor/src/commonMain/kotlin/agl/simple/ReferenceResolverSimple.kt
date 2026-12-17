@@ -17,6 +17,8 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.expressions.processor.ReferenceToObject
+
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolvableReference
@@ -406,14 +408,21 @@ class ReferenceResolverSimple(
             // RK2: the 'property' line of a collection-valued reference property resolves each name in the collection
             val names = namesInCollection(referringValue)
             if (null != names) {
+                val elementsOfValue = (referringValue as? Collection<*>)?.toList()
                 names.forEachIndexed { index, qname ->
-                    when (qname) {
+                    when {
+                        // CN4: already resolved to the object given to the property
+                        elementsOfValue?.getOrNull(index).let { (it as? TypedObject)?.self ?: it } is ReferenceToObject -> Unit
+                        else -> when (qname) {
                         null -> raiseError(self, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
                         else -> handleCreateReference(scope, exprContext.scope, fromScopes, chain, self, elType, refExpr, qname, index)
+                        }
                     }
                 }
                 return
             }
+            // CN4: a reference made from an object given to the property is resolved to that object, there is nothing to look up
+            if (referringValue is ReferenceToObject) return
             if (referringValue is Reference<*, *>) {
                 // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
