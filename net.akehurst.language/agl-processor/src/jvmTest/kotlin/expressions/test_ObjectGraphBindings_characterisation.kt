@@ -18,6 +18,7 @@
 package net.akehurst.language.expressions.processor
 
 import kotlinx.coroutines.test.runTest
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
@@ -287,7 +288,8 @@ class test_ObjectGraphBindings_characterisation {
         val person = Person("bob")
         val n = og.createStructureValue(qn("Note"), emptyMap())
         og.setProperty(n, "text", str("hi"))
-        person.friend = n.self
+        // a 'ref' property of a Kotlin object holds a kotlinx Reference; reading it gives the referred object (David 17 Dec 2026)
+        person.friend = ResolvableReferenceDefault<List<String>, Any>(listOf("n")).also { it.resolved = n.self }
         val friend = og.getProperty(og.toTypedObject(person, type("Person")), "friend")
         assertSame(n.self, friend.self)
         assertEquals("hi", og.getProperty(og.toTypedObject(friend.self, StdLibDefault.AnyType), "text").self)
