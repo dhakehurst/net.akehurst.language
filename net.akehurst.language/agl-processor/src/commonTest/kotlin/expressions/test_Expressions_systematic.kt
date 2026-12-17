@@ -176,6 +176,7 @@ class test_Expressions_systematic {
         listOf(
             "\$self", "a.b.c", "a.m(1, 'x')", "a[1].b", "f(a, b)", "a ? b : c", "a + b * c", "(a + b) * c",
             "with(a) b", "a as B", "a is B", "a.&b", "a.\$type.name",
+            "a as B?", "a as? B?", "a is B?", "a as List<B?>?", "&{ 'x' : B? }",
         ).forEach { s ->
             assertEquals(s, parse(s).asString(Indent(), emptyList()), s)
         }
@@ -1040,5 +1041,23 @@ class test_Expressions_systematic {
         assertEquals(listOf("Method 'replace' takes 2 argument(s), 1 given"), typeErrorsOf("str.replace('a')"))
         assertEquals(listOf("Method 'escape' takes 0 to 1 argument(s), 2 given"), typeErrorsOf("str.escape('a', 'b')"))
         assertEquals(listOf("Method 'unescape' takes 0 argument(s), 1 given"), typeErrorsOf("str.unescape('a')"))
+    }
+
+    @Test
+    fun t16_cast_to_generic_type_followed_by_next_line() = runTest {
+        // T16: a cast to a type with type arguments ends at '>', what follows on the next line is not read as '<' '>' comparisons
+        assertValue(2L, "{ x: List<A> := aList as List<A>\n in x.size }")
+        assertValue(2L, "{ x: List<A> := aList as List<A>\n y: List<A> := x as List<A>\n in y.size }")
+        assertValue("a1", "({ x := aList as List<A>\n in A() { prop1 := x.first.prop1 } }).prop1")
+        assertValue(2L, "(tuple { a := aList as List<A>\n b := 1 }).a.size")
+        assertValue(2L, "(when { flag -> aList as List<A>\n else -> empty }).size")
+        assertEquals("ns.A", typeOf("{ x: List<A> := aList as List<A>\n in x.first }").qualifiedTypeName.value)
+    }
+
+    @Test
+    fun cast_to_nullable_type() {
+        // a nullable target type is kept in asString and in the type
+        assertTrue(typeOf("aList[1] as B?").isNullable)
+        assertTrue(typeOf("aList[1] as B").isNullable.not())
     }
 }
