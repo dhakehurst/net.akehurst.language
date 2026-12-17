@@ -19,6 +19,7 @@ package net.akehurst.language.agl.processor
 
 import net.akehurst.language.api.processor.CompletionProviderOptions
 import net.akehurst.language.api.processor.ProcessOptions
+import net.akehurst.language.api.processor.ResolvedReferenceHandling
 import net.akehurst.language.api.processor.SemanticAnalysisOptions
 import net.akehurst.language.api.processor.SyntaxAnalysisOptions
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -255,6 +256,7 @@ class SemanticAnalysisOptionsBuilder<AsmType : Any, ContextType : Any>(
     private var _ifItemAlreadyExistsInScopeIssueKind: LanguageIssueKind? = base.ifItemAlreadyExistsInScopeIssueKind
     private var _checkReferences = base.checkReferences
     private var _resolveReferences = base.resolveReferences
+    private var _resolvedReferenceHandling = base.resolvedReferenceHandling
     private val _options = base.other.toMutableMap()
 
     fun enabled(value: Boolean) {
@@ -289,6 +291,11 @@ class SemanticAnalysisOptionsBuilder<AsmType : Any, ContextType : Any>(
         _resolveReferences = value
     }
 
+    /** see [ResolvedReferenceHandling] */
+    fun resolvedReferenceHandling(value: ResolvedReferenceHandling) {
+        _resolvedReferenceHandling = value
+    }
+
     fun option(key: String, value: Any) {
         _options[key] = value
     }
@@ -303,7 +310,8 @@ class SemanticAnalysisOptionsBuilder<AsmType : Any, ContextType : Any>(
             _ifItemAlreadyExistsInScopeIssueKind,
             _checkReferences,
             _resolveReferences,
-            _options
+            _options,
+            _resolvedReferenceHandling
         )
     }
 }

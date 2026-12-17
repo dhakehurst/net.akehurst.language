@@ -22,9 +22,11 @@ import net.akehurst.language.expressions.processor.isEmptyReference
 
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.kotlinx.utils.Reference
+import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.api.processor.ResolvedReference
+import net.akehurst.language.api.processor.ResolvedReferenceHandling
 import net.akehurst.language.api.semanticAnalyser.ResolveScopedItem
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -96,7 +98,9 @@ class ReferenceResolverSimple(
      * the declared global identity ('globally-identify') of an element, used to look up 'refers-to T by global-identifier' (I5, I10);
      * null if it has none
      */
-    private val globalIdentityForLookup: (AsmStructure) -> List<String>? = { null }
+    private val globalIdentityForLookup: (AsmStructure) -> List<String>? = { null },
+    /** what is done with a reference that is already resolved (CN8) */
+    private val resolvedReferenceHandling: ResolvedReferenceHandling = ResolvedReferenceHandling.RESOLVE_AGAIN
 ) : AsmTreeWalker, ElementWalker {
 
     private val _elements = SemanticElements(typesDomain, _accessor, sentenceContext.elementScopePaths)
@@ -411,9 +415,12 @@ class ReferenceResolverSimple(
             if (null != names) {
                 val elementsOfValue = (referringValue as? Collection<*>)?.toList()
                 names.forEachIndexed { index, qname ->
+                    val element = elementsOfValue?.getOrNull(index).let { (it as? TypedObject)?.self ?: it }
                     when {
                         // CN4: already resolved to the object given to the property
-                        elementsOfValue?.getOrNull(index).let { (it as? TypedObject)?.self ?: it } is ReferenceToObject -> Unit
+                        element is ReferenceToObject -> Unit
+                        // CN8: already resolved, not looked up again
+                        skipsResolved(self, element) -> keepResolved(self, elType, refExpr, element as Reference<*, *>, index)
                         true == qname?.isEmpty() -> Unit
                         else -> when (qname) {
                         null -> raiseError(self, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
@@ -427,6 +434,8 @@ class ReferenceResolverSimple(
             if (referringValue is ReferenceToObject) return
             // CN5: an empty reference object (no key, no target) is an unset property
             if (referringValue is Reference<*, *> && referringValue.isEmptyReference()) return
+            // CN8: already resolved, not looked up again
+            if (skipsResolved(self, referringValue)) return keepResolved(self, elType, refExpr, referringValue as Reference<*, *>, null)
             if (referringValue is Reference<*, *>) {
                 // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
@@ -1706,6 +1715,45 @@ class ReferenceResolverSimple(
             (ref as ResolvableReference<Any, Any>).resolved = refersTo
         }
         return ref
+    }
+
+    /**
+     * CN8: true if [ref] (the reference held by a referring property of [self]) is resolved and, by [resolvedReferenceHandling], is not looked up again
+     */
+    private fun skipsResolved(self: Any, ref: Any?): Boolean {
+        if (ref !is Reference<*, *> || ResolutionState.RESOLVED != ref.resolution) return false
+        val target = ref.resolved ?: return false
+        return when (resolvedReferenceHandling) {
+            ResolvedReferenceHandling.RESOLVE_AGAIN -> false
+            ResolvedReferenceHandling.SKIP_RESOLVED -> true
+            ResolvedReferenceHandling.SKIP_RESOLVED_IN_OBJECTS -> self !is AsmStructure
+            ResolvedReferenceHandling.SKIP_IF_TARGET_IN_CONTEXT -> isInContextUnderItsScopePath(target)
+        }
+    }
+
+    /** the context holds [target] under its scope path */
+    private fun isInContextUnderItsScopePath(target: Any): Boolean {
+        val path = _elements.scopePathOf(target) ?: return false
+        if (path.isEmpty()) return false
+        return sentenceContext.findItemsByQualifiedNameConformingTo(path) { true }.any { item ->
+            item.item === target || (null != resolveFunction && resolveFunction.invoke(item.item) === target)
+        }
+    }
+
+    /** CN8: a resolved reference that is not looked up again keeps its target, and is listed in [resolvedReferences] */
+    private fun keepResolved(self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, ref: Reference<*, *>, index: Int?) {
+        val target = ref.resolved ?: return
+        if (null == index && _elements.isElement(self)) _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = target
+        val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
+        resolvedReferences.add(
+            ResolvedReference(
+                source = self,
+                sourceLocation = _locationMap[self],
+                target = target,
+                targetLocation = _locationMap[target],
+                referringLocation = _locationMap.getPropertyLocation(self, referringProperty.propertyName)
+            )
+        )
     }
 
     /** the element at [index] of a collection value (in iteration order), null if there is none */

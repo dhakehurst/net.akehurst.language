@@ -27,6 +27,7 @@ import net.akehurst.language.agl.simple.contextAsmSimple
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.api.processor.ResolvedReferenceHandling
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.asm.api.Asm
 import net.akehurst.language.asm.api.AsmReference
@@ -346,6 +347,83 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
         assertEquals(null, (use.type as ResolvableReference<*, *>).resolved)
+    }
+
+    // ---- CN8 (David 17 Dec 2026): option for references that are already resolved ----
+
+    /** 'pkg A { } use u : A', then u.type re-keyed (as a model may do) to a key that the lookup cannot find, still resolved to A */
+    private fun rekeyedAndAnalysedAgain(handling: ResolvedReferenceHandling, target: (KUnit) -> Any = { it.decl[0] }): Triple<KUnit, ResolvableReference<List<String>, Any>, net.akehurst.language.api.processor.SemanticAnalysisResult> {
+        val r = process("pkg A { } use u : A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val ref = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<List<String>, Any>(listOf("_gen1"), target(unit))
+        (unit.decl[1] as KUse).type = ref
+        val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()); resolvedReferenceHandling(handling) } })
+        return Triple(unit, ref, sr)
+    }
+
+    @Test
+    fun resolved_reference__RESOLVE_AGAIN__is_looked_up_again() {
+        val (_, ref, sr) = rekeyedAndAnalysedAgain(ResolvedReferenceHandling.RESOLVE_AGAIN)
+        assertTrue(sr.issues.errors.any { it.message.contains("Reference '_gen1' not resolved") }, sr.issues.toString())
+        assertEquals(ResolutionState.FAILED, ref.resolution)
+    }
+
+    @Test
+    fun resolved_reference__SKIP_RESOLVED__keeps_target_and_is_listed() {
+        val (unit, ref, sr) = rekeyedAndAnalysedAgain(ResolvedReferenceHandling.SKIP_RESOLVED)
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(unit.decl[0], ref.resolved)
+        assertEquals(ResolutionState.RESOLVED, ref.resolution)
+        assertEquals(1, sr.resolvedReferences.size)
+        assertSame(unit.decl[0], sr.resolvedReferences.single().target)
+    }
+
+    @Test
+    fun resolved_reference__SKIP_RESOLVED_IN_OBJECTS__kotlin_object_keeps_target() {
+        val (unit, ref, sr) = rekeyedAndAnalysedAgain(ResolvedReferenceHandling.SKIP_RESOLVED_IN_OBJECTS)
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(unit.decl[0], ref.resolved)
+        assertEquals(1, sr.resolvedReferences.size)
+    }
+
+    @Test
+    fun resolved_reference__SKIP_IF_TARGET_IN_CONTEXT__target_in_context_keeps_target() {
+        val (unit, ref, sr) = rekeyedAndAnalysedAgain(ResolvedReferenceHandling.SKIP_IF_TARGET_IN_CONTEXT)
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(unit.decl[0], ref.resolved)
+        assertEquals(1, sr.resolvedReferences.size)
+    }
+
+    @Test
+    fun resolved_reference__SKIP_IF_TARGET_IN_CONTEXT__target_not_in_context_is_looked_up_again() {
+        val (_, ref, sr) = rekeyedAndAnalysedAgain(ResolvedReferenceHandling.SKIP_IF_TARGET_IN_CONTEXT) { KPkg().also { it.name = "Elsewhere" } }
+        assertTrue(sr.issues.errors.any { it.message.contains("Reference '_gen1' not resolved") }, sr.issues.toString())
+        assertEquals(ResolutionState.FAILED, ref.resolution)
+    }
+
+    @Test
+    fun resolved_reference_in_collection__SKIP_RESOLVED__keeps_target_others_resolved() {
+        val r = process("pkg A { } pkg C { } dep d : A, C")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val dep = unit.decl[2] as KDep
+        val rekeyed = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<List<String>, Any>(listOf("_gen1"), unit.decl[0])
+        dep.client = listOf(rekeyed, net.akehurst.kotlinx.utils.ResolvableReferenceDefault<List<String>, Any>(listOf("C")))
+        val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()); resolvedReferenceHandling(ResolvedReferenceHandling.SKIP_RESOLVED) } })
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(unit.decl[0], rekeyed.resolved)
+        assertSame(unit.decl[1], (dep.client[1] as ResolvableReference<*, *>).resolved)
+        assertEquals(2, sr.resolvedReferences.size)
+    }
+
+    @Test
+    fun resolved_reference_in_asm__SKIP_RESOLVED_IN_OBJECTS__is_looked_up_again() {
+        val r = processorAsm.process("pkg A { } use u : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val sr = processorAsm.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()); resolvedReferenceHandling(ResolvedReferenceHandling.SKIP_RESOLVED_IN_OBJECTS) } })
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertEquals(1, sr.resolvedReferences.size)
     }
 
     @Test
