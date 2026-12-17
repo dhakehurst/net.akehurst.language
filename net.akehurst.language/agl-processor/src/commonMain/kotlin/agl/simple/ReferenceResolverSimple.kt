@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.expressions.processor.ReferenceToObject
+import net.akehurst.language.expressions.processor.isEmptyReference
 
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.kotlinx.utils.Reference
@@ -413,6 +414,7 @@ class ReferenceResolverSimple(
                     when {
                         // CN4: already resolved to the object given to the property
                         elementsOfValue?.getOrNull(index).let { (it as? TypedObject)?.self ?: it } is ReferenceToObject -> Unit
+                        true == qname?.isEmpty() -> Unit
                         else -> when (qname) {
                         null -> raiseError(self, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
                         else -> handleCreateReference(scope, exprContext.scope, fromScopes, chain, self, elType, refExpr, qname, index)
@@ -423,6 +425,8 @@ class ReferenceResolverSimple(
             }
             // CN4: a reference made from an object given to the property is resolved to that object, there is nothing to look up
             if (referringValue is ReferenceToObject) return
+            // CN5: an empty reference object (no key, no target) is an unset property
+            if (referringValue is Reference<*, *> && referringValue.isEmptyReference()) return
             if (referringValue is Reference<*, *>) {
                 // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
@@ -498,6 +502,8 @@ class ReferenceResolverSimple(
         if (elements.isEmpty()) return null
         val nameOf = { e: Any? ->
             when {
+                // CN5: an empty reference object is not set, nothing to resolve (an empty name, skipped)
+                e is Reference<*, *> && e.isEmptyReference() -> emptyList()
                 e is Reference<*, *> -> (e.reference as? List<*>)?.takeIf { l -> l.all { it is String } }?.map { it as String }
                     ?: (e.reference as? String)?.let { listOf(it) }
                 e is String -> listOf(e)

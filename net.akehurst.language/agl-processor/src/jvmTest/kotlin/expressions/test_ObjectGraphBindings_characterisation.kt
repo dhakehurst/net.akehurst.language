@@ -199,6 +199,17 @@ class test_ObjectGraphBindings_characterisation {
     }
 
     @Test
+    fun refProperty_emptyReference_isUnset() {
+        // CN5 (David 17 Dec 2026): a reference object with no key and no target is an unset property
+        val person = Person("bob")
+        person.friend = ResolvableReferenceDefault<List<String>, Any>(null)
+        val p = og.toTypedObject(person, type("Person"))
+        assertEquals(StdLibDefault.NothingType.qualifiedTypeName, og.getPropertyAsReference(p, "friend").type.qualifiedTypeName)
+        assertEquals(StdLibDefault.NothingType.qualifiedTypeName, og.getProperty(p, "friend").type.qualifiedTypeName)
+        assertNoIssues()
+    }
+
+    @Test
     fun suspendBindings_usedBySuspendCalls() = runTest {
         val counter = Counter(1L)
         val c = og.toTypedObject(counter, type("Counter"))

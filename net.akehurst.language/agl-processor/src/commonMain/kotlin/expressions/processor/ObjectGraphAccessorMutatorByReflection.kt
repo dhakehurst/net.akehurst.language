@@ -321,7 +321,10 @@ open class ObjectGraphAccessorMutatorByReflection(
             } catch (e: Exception) {
                 return accessorFailed(obj, propertyName, e) // BT2
             }
-            if (raw is Reference<*, *>) return toTypedObject(raw, referenceTypeFor(declared.typeInstance))
+            if (raw is Reference<*, *>) return when {
+                raw.isEmptyReference() -> nothing() // CN5: unset
+                else -> toTypedObject(raw, referenceTypeFor(declared.typeInstance))
+            }
             notAReference(obj, declared, propertyName, raw)?.let { return it }
         }
         // a reference itself ('a.&b.&c'): its own properties, as without '&'

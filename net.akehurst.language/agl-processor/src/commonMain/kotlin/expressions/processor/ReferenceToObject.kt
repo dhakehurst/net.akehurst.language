@@ -62,3 +62,10 @@ class ReferenceToObject(target: Any) : ResolvableReference<List<String>, Any> {
 
     override fun toString(): String = "ReferenceToObject(${reference ?: "<key not known>"})"
 }
+
+/**
+ * CN5 (David 17 Dec 2026): a reference object with no key, no target and not failed (e.g. a Kotlin model's always-present reference
+ * of an unset property) is read as an unset property: '&p' is \$nothing and the resolver has nothing to resolve
+ */
+internal fun Reference<*, *>.isEmptyReference(): Boolean =
+    null == reference && null == resolved && ResolutionState.FAILED != resolution

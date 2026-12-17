@@ -336,6 +336,18 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertEquals(listOf("A", "B"), ref.reference)
     }
 
+    @Test
+    fun empty_reference_object__is_unset_nothing_to_resolve() {
+        // CN5 (David 17 Dec 2026): a reference object with no key and no target (e.g. a model's always-present reference) is an unset property
+        val r = process("pkg A { } use u : A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val use = unitOf(r.asm).decl[1] as KUse
+        use.type = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<List<String>, Any>(null)
+        val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertEquals(null, (use.type as ResolvableReference<*, *>).resolved)
+    }
+
     // ---- RK2 (David 16 Dec 2026): the 'property' line of a collection-valued reference property resolves each name ----
 
     @Test
