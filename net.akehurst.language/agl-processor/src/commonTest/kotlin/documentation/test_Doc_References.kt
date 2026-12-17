@@ -65,8 +65,8 @@ class test_Doc_References {
         val result = processor.process(SHAPES_SENTENCE, options)
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val asm = result.asm!!.asString()
-        assertTrue(asm.contains("source := Reference<example.Shapes.Circle>() { locator := 'scope:c' }"), asm)
-        assertTrue(asm.contains("target := Reference<example.Shapes.Square>() { locator := 'scope:s' }"), asm)
+        assertTrue(asm.contains("source := &{ 'scope:c' : example.Shapes.Circle }"), asm)
+        assertTrue(asm.contains("target := &{ 'scope:s' : example.Shapes.Square }"), asm)
     }
 
     @Test

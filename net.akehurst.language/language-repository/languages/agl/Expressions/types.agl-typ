@@ -65,6 +65,10 @@ namespace net.akehurst.language.expressions.api
     cmp var constructorArguments: List<VariableAssignmentStatement>
     cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
+  data ReferenceLiteralExpression : Expression {
+    cmp var locator: String
+    cmp var targetType: TypeReference
+  }
   data FunctionCall : Expression {
     cmp var possiblyQualifiedName: PossiblyQualifiedName
     cmp var arguments: List<Expression>
@@ -169,6 +173,7 @@ namespace net.akehurst.language.expressions.asm
   data RootExpressionDefault : RootExpression { }
   data LiteralExpressionDefault : LiteralExpression { }
   data CreateObjectExpressionDefault : CreateObjectExpression { }
+  data ReferenceLiteralExpressionDefault : ReferenceLiteralExpression { }
   data FunctionCallDefault : FunctionCall { }
   data CreateTupleExpressionDefault : CreateTupleExpression { }
   data OnExpressionDefault : OnExpression { }

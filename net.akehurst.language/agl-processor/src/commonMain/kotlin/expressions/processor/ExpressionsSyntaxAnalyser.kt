@@ -59,6 +59,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::functionCall)
         super.register(this::constructorArguments)
         super.register(this::tuple)
+        super.register(this::referenceLiteral)
         super.register(this::propertyAssignmentBlock)
         super.register(this::propertyAssignment)
         super.register(this::propertyName)
@@ -310,6 +311,13 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     // constructorArguments = '(' [ assignment / ',' ]* ')' ;
     private fun constructorArguments(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<VariableAssignmentStatement> =
         (children[1] as List<Any>).toSeparatedList<Any, VariableAssignmentStatement, String>().items
+
+    // referenceLiteral = '&' '{' STRING ':' typeReference '}' ;
+    private fun referenceLiteral(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReferenceLiteralExpression {
+        val locator = unquoteString(children[2] as String)
+        val targetType = children[4] as TypeReference
+        return ReferenceLiteralExpressionDefault(locator, targetType)
+    }
 
     // tuple = 'tuple' assignmentBlock ;
     private fun tuple(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CreateTupleExpression {

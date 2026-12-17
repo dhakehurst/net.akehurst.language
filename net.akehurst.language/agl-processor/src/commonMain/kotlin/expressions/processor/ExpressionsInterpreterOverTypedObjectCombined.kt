@@ -1295,11 +1295,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
         return when (typeDef) {
             null -> issueErrorReturnNothing(expression, "Type not found ${expression.possiblyQualifiedTypeName}")
-            // VN5, N2: the value notation of a reference, 'Reference<T>() { locator := 'scope:/a/b' }': an unresolved reference, its block sets the locator
+            // VN5, N2: the value notation of a reference, '&{ 'scope:/a/b' : T }' (a ReferenceLiteralExpression) or 'Reference<T>() { locator := 'scope:/a/b' }':
+            // an unresolved reference, its block sets the locator
             StdLibDefault.Reference -> {
                 val tArgs = expression.typeArguments.map { evaluateTypeReferenceOrNull(it, null)?.asTypeArgument ?: StdLibDefault.AnyType.asTypeArgument }
                     .ifEmpty { listOf(StdLibDefault.AnyType.asTypeArgument) }
-                objectGraph.typedAs(AsmReferenceSimple(emptyList(), null), StdLibDefault.Reference.type(tArgs))
+                // the T written is kept, so an unresolved reference prints it again ('&{ 'scope:a/b' : T }')
+                val ref = AsmReferenceSimple(emptyList(), null).also { r ->
+                    r.targetTypeName = tArgs[0].type.takeIf { it != StdLibDefault.AnyType }?.qualifiedTypeName
+                }
+                objectGraph.typedAs(ref, StdLibDefault.Reference.type(tArgs))
             }
             is DataType, is ValueType -> {
                 val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
