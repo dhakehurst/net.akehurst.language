@@ -629,7 +629,7 @@ data class TypeReferenceDefault(
             val msg = "Type '${this.possiblyQualifiedName.value}' not found in TypesDomain '${tm.name.value}'."
             issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, msg, null))
         } else {
-            _resolvedType = td.type(targs)
+            _resolvedType = td.type(targs, isNullable)
         }
         return issues
     }
@@ -643,7 +643,8 @@ data class TypeReferenceDefault(
             typeArguments.isEmpty() -> ""
             else -> "<${typeArguments.joinToString { it.asString(indent, imports) }}>"
         }
-        return "$tn$targs"
+        val nullable = if (isNullable) "?" else ""
+        return "$tn$targs$nullable"
     }
 
     override fun toString(): String = "${possiblyQualifiedName.value}: $typeArguments ${if (isNullable) "?" else ""}"
