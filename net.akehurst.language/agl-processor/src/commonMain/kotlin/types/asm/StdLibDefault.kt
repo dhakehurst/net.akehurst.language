@@ -146,9 +146,8 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
             special(LambdaType_typeName.value)
 
             primitive("String", kotlin.String::class) {
-                derivedPropertyOf("length", "Integer", false, accessor = { self -> (self as String).length.toLong() })
                 // EP64 (David 2026-12-16): a String is a sequence of characters, names as for List where the meaning is the same;
-                // all arguments are plain text (no regular expressions)
+                // all arguments are plain text (no regular expressions); EP67 (David 2026-12-17): no 'length', 'size' only
                 derivedPropertyOf("size", "Integer", false, accessor = { self -> (self as String).length.toLong() })
                 derivedPropertyOf("isEmpty", "Boolean", false, accessor = { self -> (self as String).isEmpty() })
                 derivedPropertyOf("lowercase", "String", false, accessor = { self -> (self as String).lowercase() })

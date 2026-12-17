@@ -1,1 +1,1 @@
-aList[0].prop1.length
+aList[0].prop1.size
