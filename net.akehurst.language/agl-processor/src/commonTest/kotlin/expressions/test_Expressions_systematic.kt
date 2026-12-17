@@ -215,7 +215,6 @@ class test_Expressions_systematic {
             "\$self.str" to StdLibDefault.String,
             "one.prop1" to StdLibDefault.String,
             "aList.size" to StdLibDefault.Integer,
-            "str.length" to StdLibDefault.Integer,
             "str.size" to StdLibDefault.Integer,
             "str.isEmpty" to StdLibDefault.Boolean,
             "str.lowercase" to StdLibDefault.String,
@@ -476,7 +475,7 @@ class test_Expressions_systematic {
         assertValue("b1", "aList.get(1).prop1")
         assertValue("a1", "aList.first.prop1")
         assertValue("b1", "aList.last.prop1")
-        assertValue(3L, "str.length")
+        assertValue(3L, "str.size")
     }
 
     @Test
@@ -1059,5 +1058,13 @@ class test_Expressions_systematic {
         // a nullable target type is kept in asString and in the type
         assertTrue(typeOf("aList[1] as B?").isNullable)
         assertTrue(typeOf("aList[1] as B").isNullable.not())
+    }
+
+    @Test
+    fun ep67_string_has_size_not_length() {
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        fun strictErrorsOf(e: String) = IssueHolder(LanguageProcessorPhase.ALL).also { ExpressionTypeResolver(tm, ns, it, strict = true).typeOfExpressionStr(e, selfType) }.errors.map { it.message }
+        assertEquals(emptyList(), strictErrorsOf("str.size"))
+        assertEquals(listOf("Type 'String' has no property 'length'"), strictErrorsOf("str.length"))
     }
 }

@@ -66,7 +66,7 @@ class test_FormatSetParameters {
             $$"""
             namespace test
             format F(PKG: String) {
-              Item -> "package ${PKG} $PKG ${PKG.length} $name"
+              Item -> "package ${PKG} $PKG ${PKG.size} $name"
             }
             """
         )

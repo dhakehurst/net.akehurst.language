@@ -25,7 +25,7 @@ On the ASM of the [Shapes sentence](../GETTING_STARTED.md#the-example-language),
 | `item.filter({ i -> i is Shape }).size` | `2` |
 | `item.size > 2 ? 'many' : 'few'` | `'many'` |
 | `item.size > 2 and true` | `true` |
-| `'abc'.length` | `3` |
+| `'abc'.size` | `3` |
 
 An expression can be evaluated directly from Kotlin:
 
@@ -89,7 +89,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `c.sortedBy({ e -> v })`, `c.sortedByDescending({ e -> v })` | a `List` of the elements sorted (stable) by the `Integer`, `Real`, `String` or `Timestamp` value of the lambda; elements with value `$nothing` first (`sortedBy`) or last (`sortedByDescending`), as Kotlin |
 | `m.keys`, `m.values` | the keys (`Set<K>`) and values (`Collection<V>`) of a `Map`; iterating a `Map` gives `Pair`s (`first`, `second`) |
 | `s.toInteger()`, `.toReal()`, `.toBoolean()` | the value of String `s` as an `Integer?`, `Real?`, `Boolean?` (`$nothing` if it is not one) |
-| `s.size` (also `s.length`), `s.isEmpty`, `s.lowercase`, `s.uppercase` | a String is a sequence of characters (EP64); `size` and `isEmpty` as for a List |
+| `s.size`, `s.isEmpty`, `s.lowercase`, `s.uppercase` | a String is a sequence of characters (EP64); `size` and `isEmpty` as for a List |
 | `s.hasPrefix(p)`, `s.hasSuffix(p)`, `s.hasInfix(p)` | `true` if `p` occurs at the start, at the end, anywhere in `s`. All String arguments are plain text, not regular expressions |
 | `s.indexOf(p)` | the position (from 0) of the first occurrence of `p`, an `Integer?` (`$nothing` if `p` does not occur) |
 | `s.sub(from, to)` | the characters from position `from` up to, not including, `to`, a `String?` (`$nothing` unless `0 <= from <= to <= s.size`) |

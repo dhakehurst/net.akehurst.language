@@ -48,7 +48,7 @@ class test_FormatExpressionTypes {
 
     @Test
     fun known_properties_no_warning() {
-        assertEquals(emptyList(), warnings($$"""Base -> "$name $[items sep ', '] ${name.length}$EOL" """))
+        assertEquals(emptyList(), warnings($$"""Base -> "$name $[items sep ', '] ${name.size}$EOL" """))
     }
 
     @Test

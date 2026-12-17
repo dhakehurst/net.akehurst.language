@@ -849,7 +849,7 @@ Expressions/valid/Expressions_docsBugs_18.txt	Expressions	25	hand-written	agl ne
 Expressions/valid/Expressions_docsBugs_19.txt	Expressions	27	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_docsBugs.kt@0e9cf54f (test input)
 Expressions/valid/Expressions_docsBugs_20.txt	Expressions	40	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_docsBugs.kt@0e9cf54f (test input)
 Expressions/valid/Expressions_docsBugs_21.txt	Expressions	57	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_docsBugs.kt@0e9cf54f (test input)
-Expressions/valid/Expressions_docsBugs_23.txt	Expressions	22	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_docsBugs.kt@0e9cf54f (test input)
+Expressions/valid/Expressions_docsBugs_23.txt	Expressions	20	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_docsBugs.kt@0e9cf54f (test input)
 Expressions/valid/Expressions_infixPrecedence_1.txt	Expressions	14	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_infixPrecedence.kt@0e9cf54f (test input)
 Expressions/valid/Expressions_infixPrecedence_2.txt	Expressions	18	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_infixPrecedence.kt@0e9cf54f (test input)
 Expressions/valid/Expressions_infixPrecedence_3.txt	Expressions	19	hand-written	agl net.akehurst.language/agl-processor/src/commonTest/kotlin/expressions/test_Expressions_infixPrecedence.kt@0e9cf54f (test input)
