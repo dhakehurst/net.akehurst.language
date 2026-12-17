@@ -202,6 +202,29 @@ class test_ReferenceResolverSimple_kotlinObjects {
             pdClient.mutator = { self, v -> (self as KDep).client = v as List<Any> }
         }
 
+        /**
+         * A processor whose KUse.type accessor does not give the reference object it holds (it gives the name as written):
+         * a property declared 'ref' must give a kotlinx Reference (David 17 Dec 2026).
+         */
+        val processorBadAccessor = Agl.processorFromStringSimple(
+            grammarStr, typesStr, transformStr, referenceStr,
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                syntaxAnalyserResolver { p ->
+                    bindKUseType(p.typesDomain)
+                    val td = p.typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
+                    val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
+                    pd.accessor = { ((it as KUse).type as? ResolvableReference<*, *>)?.reference }
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                }
+                semanticAnalyserResolver { p ->
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                }
+            }
+        ).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+
         /** the same language, its sentences give AsmStructures */
         val processorAsm = Agl.processorFromStringSimple(grammarStr, typesStr, transformStr, referenceStr).let {
             assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
@@ -280,6 +303,15 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val rr = r.semanticAnalysis!!.resolvedReferences.single()
         assertSame(unit.decl[1], rr.source)
         assertSame(unit.decl[0], rr.target)
+    }
+
+    @Test
+    fun ref_property_accessor_not_giving_a_reference__error() {
+        val r = processorBadAccessor.process("pkg A { } use u : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(
+            r.allIssues.errors.any { it.message.contains("Property 'type' of 'KUse' is declared 'ref', its value must be a kotlinx Reference") },
+            r.allIssues.toString()
+        )
     }
 
     // ---- RK2 (David 16 Dec 2026): the 'property' line of a collection-valued reference property resolves each name ----

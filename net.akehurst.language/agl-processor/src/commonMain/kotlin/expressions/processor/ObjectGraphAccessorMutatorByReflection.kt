@@ -322,6 +322,7 @@ open class ObjectGraphAccessorMutatorByReflection(
                 return accessorFailed(obj, propertyName, e) // BT2
             }
             if (raw is Reference<*, *>) return toTypedObject(raw, referenceTypeFor(declared.typeInstance))
+            notAReference(obj, declared, propertyName, raw)?.let { return it }
         }
         // a reference itself ('a.&b.&c'): its own properties, as without '&'
         if (obj !is AsmStructure) return getProperty(tobj, propertyName)
@@ -538,7 +539,9 @@ open class ObjectGraphAccessorMutatorByReflection(
                         } catch (e: Exception) {
                             return accessorFailed(obj, propertyName, e)
                         }
-                        val value = (read as? Mapped.Handled)?.value.let { v ->
+                        val rawValue = (read as? Mapped.Handled)?.value
+                        if (null != propRes) notAReference(obj, propRes, propertyName, rawValue)?.let { return it }
+                        val value = rawValue.let { v ->
                             // a Kotlin object's property that holds a kotlinx reference reads as the declared type gives it (EP26)
                             when {
                                 v is Reference<*, *> && v !is AsmReference && obj !is AsmStructure -> when (refValueKind(propRes?.typeInstance)) {
@@ -594,6 +597,26 @@ open class ObjectGraphAccessorMutatorByReflection(
             obj !is AsmStructure -> nothing()
             else -> issueErrorReturnNothing(null, "Executing property '$propertyName' on '${(obj as AsmStructure).typeName.value}' results in null, using value \$nothing.")
         }
+    }
+
+    /**
+     * A property declared 'ref' of a Kotlin object holds a kotlinx Reference (a collection of them for a collection property),
+     * read as the resolved value by 'x.p' and as the reference itself by 'x.&p' (David 17 Dec 2026).
+     * If its accessor gives any other non-null value: an ERROR, the value is \$nothing; otherwise null.
+     * null (an unset reference) is not an error.
+     */
+    private fun notAReference(obj: Any, declared: PropertyDeclaration, propertyName: String, raw: Any?): TypedObject? {
+        if (null == raw || declared.isReference.not()) return null
+        if (obj is AsmStructure || obj is AsmReference || obj is Reference<*, *> || obj is Map<*, *>) return null
+        val bad = when {
+            raw is Reference<*, *> -> null
+            declared.typeInstance.resolvedDefinitionOrNull is CollectionType && raw is Iterable<*> -> raw.firstOrNull { null != it && it !is Reference<*, *> }
+            else -> raw
+        } ?: return null
+        return issueErrorReturnNothing(
+            null,
+            "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref', its value must be a kotlinx Reference, got '${bad::class.simpleName}', using value \$nothing."
+        )
     }
 
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
