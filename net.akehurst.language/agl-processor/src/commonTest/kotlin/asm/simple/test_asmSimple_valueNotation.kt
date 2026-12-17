@@ -107,20 +107,29 @@ class test_asmSimple_valueNotation {
 
     @Test
     fun reference_round_trips() {
-        // VN5, N2: a reference prints its locator and reads back as an unresolved reference with that locator
+        // David 16 Dec 2026: a reference prints as '&{ <locator> : T }' and reads back as an unresolved reference with that locator and T
         val proc = Agl.processorFromStringSimple(GrammarString(SHAPES_GRAMMAR)).processor!!
         val root = proc.process(SHAPES_SENTENCE).asm!!.root[0] as AsmValue
         for (e in listOf(
-            "Reference<example.Shapes.Circle>() { locator := 'scope:a/b' }",
-            "Reference<example.Shapes.Circle>() { locator := 'scope:/p/a\\\\/b' }",
-            "Reference<example.Shapes.Circle>() { locator := 'global:/x/y' }",
+            "&{ 'scope:a/b' : example.Shapes.Circle }",
+            "&{ 'scope:/p/a\\\\/b' : example.Shapes.Circle }",
+            "&{ 'global:/x/y' : example.Shapes.Circle }",
         )) {
             val v = readBack(proc.typesDomain, root, e)
-            assertEquals("Reference() { locator := " + e.substringAfter("locator := "), v, e)
+            assertEquals(e, v, e)
             assertEquals(v, readBack(proc.typesDomain, root, v), e)
         }
         val ref = AsmReferenceSimple.fromLocator(ReferenceLocator.parse("scope:/p/a").getOrThrow())
-        assertEquals("Reference() { locator := 'scope:/p/a' }", ref.asString())
+        assertEquals("&{ 'scope:/p/a' : Any }", ref.asString())
+    }
+
+    @Test
+    fun reference_constructed_as_an_object_reads_back() {
+        // RF1: 'Reference<T>() { locator := .. }' is an ordinary construction of the std Reference, the same value as '&{ .. : T }'
+        val proc = Agl.processorFromStringSimple(GrammarString(SHAPES_GRAMMAR)).processor!!
+        val root = proc.process(SHAPES_SENTENCE).asm!!.root[0] as AsmValue
+        val v = readBack(proc.typesDomain, root, "Reference<example.Shapes.Circle>() { locator := 'scope:a/b' }")
+        assertEquals("&{ 'scope:a/b' : example.Shapes.Circle }", v)
     }
 
     @Test
@@ -130,7 +139,7 @@ class test_asmSimple_valueNotation {
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val interpreter = ExpressionsInterpreterOverTypedObjectCombined(objectGraphSimpleAsm(proc.typesDomain, null, issues, LocationMapDefault()))
         val selfType = proc.typesDomain.findByQualifiedNameOrNull(root.qualifiedTypeName)!!
-        interpreter.evaluateStr(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(root, selfType.type())), "Reference<example.Shapes.Circle>() { locator := 'global:a' }")
+        interpreter.evaluateStr(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(root, selfType.type())), "&{ 'global:a' : example.Shapes.Circle }")
         assertTrue(issues.errors.any { it.message.contains("a 'global:' locator is always absolute") }, issues.toString())
     }
 }

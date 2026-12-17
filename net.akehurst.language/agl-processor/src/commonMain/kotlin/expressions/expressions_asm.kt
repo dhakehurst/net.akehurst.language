@@ -17,6 +17,7 @@
 package net.akehurst.language.expressions.asm
 
 import net.akehurst.language.base.api.*
+import net.akehurst.language.base.processor.escapeAglText
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.agl.expressions.processor.CustomFunctionBuilder
 import net.akehurst.language.base.asm.DomainAbstract
@@ -170,6 +171,35 @@ data class CreateObjectExpressionDefault(
     override fun toString(): String = "$possiblyQualifiedTypeName { ... }"
 }
 
+/**
+ * '&{ 'scope:/a/b' : T }' (David 16 Dec 2026): a reference value, it constructs an unresolved std Reference<T> with the given locator,
+ * so it is the object construction 'Reference<T>() { locator := 'scope:/a/b' }' written in its own (shorter) notation
+ */
+class ReferenceLiteralExpressionDefault(
+    override val locator: String,
+    override val targetType: TypeReference
+) : ExpressionAbstract(), ReferenceLiteralExpression {
+
+    override val possiblyQualifiedTypeName: PossiblyQualifiedName get() = StdLibDefault.Reference.qualifiedName
+    override val typeArguments: List<TypeReference> get() = listOf(targetType)
+    override val constructorArguments: List<VariableAssignmentStatement> get() = emptyList()
+    override val propertyAssignments: List<VariableAssignmentStatement> by lazy {
+        listOf(
+            VariableAssignmentStatementDefault(
+                VariableDefinitionDefault("locator", null),
+                LiteralExpressionDefault(StdLibDefault.String.qualifiedTypeName, locator)
+            )
+        )
+    }
+
+    override fun asString(indent: Indent, imports: List<Import>): String =
+        "&{ ${LiteralExpressionDefault.stringLiteral(locator)} : ${targetType.asString(indent, imports)} }"
+
+    override fun equals(other: Any?): Boolean = other is ReferenceLiteralExpression && other.locator == this.locator && other.targetType == this.targetType
+    override fun hashCode(): Int = arrayOf(locator, targetType).contentHashCode()
+    override fun toString(): String = this.asString()
+}
+
 data class FunctionCallDefault(
     override val possiblyQualifiedName: PossiblyQualifiedName,
     override val arguments: List<Expression>
@@ -274,9 +304,14 @@ data class LiteralExpressionDefault(
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         return when {
-            qualifiedTypeName == StdLibDefault.String.qualifiedTypeName -> return "'${value}'"
+            qualifiedTypeName == StdLibDefault.String.qualifiedTypeName -> return stringLiteral(value.toString())
             else -> value.toString()
         }
+    }
+
+    companion object {
+        /** a STRING as written: in single quotes, with the agl escapes (EP65, EP66), as the syntax analyser reads it back */
+        fun stringLiteral(value: String): String = "'${escapeAglText(value, "'")}'"
     }
 
     override fun toString(): String = this.asString()

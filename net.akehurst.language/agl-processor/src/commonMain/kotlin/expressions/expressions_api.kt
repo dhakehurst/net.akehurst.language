@@ -85,6 +85,18 @@ interface CreateObjectExpression : Expression {
     val propertyAssignments: List<VariableAssignmentStatement>
 }
 
+/**
+ * a reference value (David 16 Dec 2026), e.g. '&{ 'scope:/a/b' : T }': constructs an unresolved std Reference<T> with the given locator,
+ * the same as 'Reference<T>() { locator := 'scope:/a/b' }'
+ */
+interface ReferenceLiteralExpression : CreateObjectExpression {
+    /** the locator text, e.g. 'scope:/a/b', 'scope:a/b', 'global:/x/y' (see ReferenceLocator) */
+    val locator: String
+
+    /** T, the type of the referred element */
+    val targetType: TypeReference
+}
+
 interface FunctionCall : Expression {
     val possiblyQualifiedName: PossiblyQualifiedName
     val arguments: List<Expression>
