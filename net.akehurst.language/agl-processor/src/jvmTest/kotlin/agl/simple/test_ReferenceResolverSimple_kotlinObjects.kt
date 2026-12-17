@@ -348,6 +348,27 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertEquals(null, (use.type as ResolvableReference<*, *>).resolved)
     }
 
+    @Test
+    fun collection_of_references__p_gives_targets_and_nothing__ref_p_gives_references() {
+        // CN6/CN7 (David 17 Dec 2026): 'x.p' on a collection of references = their targets (\$nothing if unresolved), declared kind; 'x.&p' = the references
+        val r = process("pkg A { } dep d : A, X")
+        val unit = unitOf(r.asm)
+        val a = unit.decl[0]
+        val dep = unit.decl[1] as KDep
+        val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
+            processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(),
+            ObjectMappingPolicy.reflection(processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))
+        )
+        val typed = og.toTypedObject(dep, og.typeFor(dep, net.akehurst.language.types.asm.StdLibDefault.AnyType))
+        val targets = assertIs<List<*>>(og.getProperty(typed, "client").self).map { (it as? net.akehurst.language.objectgraph.api.TypedObject)?.self ?: it }
+        assertEquals(2, targets.size)
+        assertSame(a, targets[0])
+        assertEquals(Unit, targets[1])
+        val refs = assertIs<List<*>>(og.getPropertyAsReference(typed, "client").self).map { (it as? net.akehurst.language.objectgraph.api.TypedObject)?.self ?: it }
+        assertEquals(dep.client, refs)
+        assertTrue(refs.all { it is ResolvableReference<*, *> })
+    }
+
     // ---- RK2 (David 16 Dec 2026): the 'property' line of a collection-valued reference property resolves each name ----
 
     @Test

@@ -20,6 +20,7 @@ package net.akehurst.language.expressions.processor
 import net.akehurst.kotlinx.utils.Reference
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.collections.OrderedSet
+import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -326,6 +327,12 @@ open class ObjectGraphAccessorMutatorByReflection(
                 else -> toTypedObject(raw, referenceTypeFor(declared.typeInstance))
             }
             notAReference(obj, declared, propertyName, raw)?.let { return it }
+            // CN6: a collection of references: the references themselves, in a collection of the declared kind
+            val collType = declared.typeInstance.resolvedDefinitionOrNull
+            if (raw is Collection<*> && collType is CollectionType) {
+                val elRefType = referenceTypeFor(declared.typeInstance.typeArguments.firstOrNull()?.type)
+                return toTypedObject(raw, collType.type(listOf(elRefType.asTypeArgument)))
+            }
         }
         // a reference itself ('a.&b.&c'): its own properties, as without '&'
         if (obj !is AsmStructure) return getProperty(tobj, propertyName)
@@ -551,6 +558,10 @@ open class ObjectGraphAccessorMutatorByReflection(
                                     RefValueKind.NAME -> v.reference.let { r -> if (r is List<*> && r.size == 1 && propRes?.typeInstance?.resolvedDefinitionOrNull !is CollectionType) r.first() else r }
                                     else -> v.resolved
                                 }
+                                // CN6/CN7 (David 17 Dec 2026): a collection of kotlinx references reads as the collection of their targets,
+                                // of the declared kind; an unresolved (or empty) one is \$nothing; '&p' gives the references themselves
+                                v is Collection<*> && obj !is AsmStructure && true == propRes?.isReference && v.any { it is Reference<*, *> && it !is AsmReference } ->
+                                    targetsOf(v, refValueKind(propRes.typeInstance))
                                 else -> v
                             }
                         }
@@ -599,6 +610,24 @@ open class ObjectGraphAccessorMutatorByReflection(
             // BT2 (David 11 Dec 2026): a Kotlin object's property that is not set (its accessor gives null) is \$nothing, as for an AsmStructure
             obj !is AsmStructure -> nothing()
             else -> issueErrorReturnNothing(null, "Executing property '$propertyName' on '${(obj as AsmStructure).typeName.value}' results in null, using value \$nothing.")
+        }
+    }
+
+    /** CN6/CN7: the targets of the kotlinx references in [refs] (\$nothing for one that is not resolved), in a collection of the same kind */
+    private fun targetsOf(refs: Collection<*>, kind: RefValueKind): Collection<Any?> {
+        val targets = refs.map { e ->
+            when {
+                e is Reference<*, *> && e !is AsmReference -> when (kind) {
+                    RefValueKind.NAME -> e.reference.let { r -> if (r is List<*> && r.size == 1) r.first() else r } ?: Unit
+                    else -> e.resolved ?: Unit
+                }
+                else -> e
+            }
+        }
+        return when (refs) {
+            is OrderedSet<*> -> targets.toOrderedSet()
+            is Set<*> -> targets.toCollection(LinkedHashSet())
+            else -> targets
         }
     }
 

@@ -1699,7 +1699,7 @@ class ReferenceResolverSimple(
         val typed = _accessor.typedAs(rp.owner, _elements.typeOf(rp.owner))
         val ref = when (val index = rp.index) {
             null -> _accessor.getPropertyAsReference(typed, rp.propertyName).self
-            else -> elementAt(_accessor.getProperty(typed, rp.propertyName).self, index)
+            else -> elementAt(_accessor.getPropertyAsReference(typed, rp.propertyName).self, index)
         } as? ResolvableReference<*, *> ?: return null
         if (null != refersTo) {
             @Suppress("UNCHECKED_CAST")
