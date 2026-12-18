@@ -477,22 +477,27 @@ namespace net.akehurst.language.sysML
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := ((when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify (when { $alternative == 1 -> $result else -> $nothing }) { r: FeatureTyping -> general := r.ownedRelatedElement.first as KerML.Core.Features.Feature }
         OwnedSubsetting: Subsetting() {
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := ((when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify (when { $alternative == 1 -> $result else -> $nothing }) { r: Subsetting -> general := r.ownedRelatedElement.first as KerML.Core.Features.Feature }
         OwnedReferenceSubsetting: ReferenceSubsetting() {
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := ((when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify (when { $alternative == 1 -> $result else -> $nothing }) { r: ReferenceSubsetting -> general := r.ownedRelatedElement.first as KerML.Core.Features.Feature }
         OwnedCrossSubsetting: CrossSubsetting() {
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := ((when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify (when { $alternative == 1 -> $result else -> $nothing }) { r: CrossSubsetting -> general := r.ownedRelatedElement.first as KerML.Core.Features.Feature }
         OwnedRedefinition: Redefinition() {
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := ((when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify (when { $alternative == 1 -> $result else -> $nothing }) { r: Redefinition -> general := r.ownedRelatedElement.first as KerML.Core.Features.Feature }
         OwnedFeatureChain: Feature() {
             ownedRelationship := ((children.filter({ y -> y == child[0] and y != $nothing }) + child[1].children.map({ x1 -> x1.child[1] }).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -1414,6 +1419,7 @@ namespace net.akehurst.language.sysML
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := ((when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify (when { $alternative == 1 -> $result else -> $nothing }) { r: ReferenceSubsetting -> general := r.ownedRelatedElement.first as KerML.Core.Features.Feature }
         FeatureChainPrefix: Feature() {
             ownedRelationship := ((child[0].children.map({ x1 -> x1.child[0] }).filter({ y -> y != $nothing }) + children.filter({ y -> y == child[1] and y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }

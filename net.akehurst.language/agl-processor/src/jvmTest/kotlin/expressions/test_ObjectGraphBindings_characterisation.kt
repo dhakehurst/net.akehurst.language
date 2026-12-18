@@ -18,11 +18,13 @@
 package net.akehurst.language.expressions.processor
 
 import kotlinx.coroutines.test.runTest
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.PropertyValueName
 import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.expressions.processor.ReferenceToObject
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.TypedObject
@@ -188,7 +190,22 @@ class test_ObjectGraphBindings_characterisation {
         val person = Person("bob")
         val friend = Person("cat")
         og.setProperty(og.toTypedObject(person, type("Person")), "friend", og.toTypedObject(friend, type("Person")))
-        assertSame(friend, person.friend)
+        // CN4 (David 17 Dec 2026): an object given to a 'ref' property is stored as a reference resolved to it
+        val ref = assertIs<ReferenceToObject>(person.friend)
+        assertSame(friend, ref.resolved)
+        assertSame(friend, og.getProperty(og.toTypedObject(person, type("Person")), "friend").self)
+        assertSame(ref, og.getPropertyAsReference(og.toTypedObject(person, type("Person")), "friend").self)
+        assertNoIssues()
+    }
+
+    @Test
+    fun refProperty_emptyReference_isUnset() {
+        // CN5 (David 17 Dec 2026): a reference object with no key and no target is an unset property
+        val person = Person("bob")
+        person.friend = ResolvableReferenceDefault<List<String>, Any>(null)
+        val p = og.toTypedObject(person, type("Person"))
+        assertEquals(StdLibDefault.NothingType.qualifiedTypeName, og.getPropertyAsReference(p, "friend").type.qualifiedTypeName)
+        assertEquals(StdLibDefault.NothingType.qualifiedTypeName, og.getProperty(p, "friend").type.qualifiedTypeName)
         assertNoIssues()
     }
 
@@ -287,7 +304,8 @@ class test_ObjectGraphBindings_characterisation {
         val person = Person("bob")
         val n = og.createStructureValue(qn("Note"), emptyMap())
         og.setProperty(n, "text", str("hi"))
-        person.friend = n.self
+        // a 'ref' property of a Kotlin object holds a kotlinx Reference; reading it gives the referred object (David 17 Dec 2026)
+        person.friend = ResolvableReferenceDefault<List<String>, Any>(listOf("n")).also { it.resolved = n.self }
         val friend = og.getProperty(og.toTypedObject(person, type("Person")), "friend")
         assertSame(n.self, friend.self)
         assertEquals("hi", og.getProperty(og.toTypedObject(friend.self, StdLibDefault.AnyType), "text").self)

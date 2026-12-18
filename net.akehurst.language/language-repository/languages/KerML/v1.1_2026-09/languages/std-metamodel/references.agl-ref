@@ -57,8 +57,8 @@ namespace KerML.Root.Namespaces
     // Its names are its declaredName and declaredShortName; a Feature without names has the effective name of the
     // feature its first owned Redefinition redefines (KerML 8.3.3.3.4, Feature::namingFeature), i.e. the last segment of that name
     // (the transform puts the redefined feature's name in 'general', which redefinedFeature redefines in the metamodel).
-    // A redefined feature given as a feature chain ('redefines b.a') is an owned Feature of the Redefinition ('general' is not set);
-    // its effective name is that of its last chaining feature.
+    // A redefined feature given as a feature chain ('redefines b.a') is an owned Feature of the Redefinition, and also its 'general'
+    // (the same object, CN9, as the SysML BNF); its effective name is that of its last chaining feature.
     identify Element by declaredName | declaredShortName
         | when { $self is Feature -> when {
                 ownedRelationship.filter({ r -> r is Redefinition }).size == 0 -> $nothing
@@ -86,8 +86,9 @@ namespace KerML.Root.Namespaces
         // and the original type of its Conjugation.
         // The transform puts the name of the general type of FeatureTyping, Subsetting, ReferenceSubsetting, CrossSubsetting and
         // Redefinition into 'general' (the BNF assigns it through GeneralType); a Subclassification has it in 'superclassifier'.
-        // A general type given as a feature chain ('subsets f.a') is an owned Feature in ownedRelatedElement, 'general' is not set
-        // (KerML 8.2.3.5.2 chains are owned features); it is inherited from there.
+        // A general type given as a feature chain ('subsets f.a') is an owned Feature in ownedRelatedElement and is also 'general'
+        // (the same object, CN9, as the SysML BNF; KerML 8.2.3.5.2 chains are owned features); the first line inherits from it,
+        // the second line only applies to a chain without a 'general' (e.g. a model made without the transform).
         // (a SysML ConjugatedPortTyping has its general type in conjugatedPortDefinition, a PortConjugation has no written original type:
         //  both are in the SysML references)
         inherit forall ownedRelationship of-type Specialization members-of general when when { ($self is Subclassification) -> false ($self is ConjugatedPortTyping) -> false else -> true }
@@ -130,7 +131,7 @@ namespace KerML.Root.Namespaces
             (($owner as? Feature).isEnd == true) -> when {
                 // (an end Feature without a CrossSubsetting, e.g. its owned MetadataUsage '#cause' in an end '#cause ::> a.b')
                 (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).size == 0) -> false
-                ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).general != $nothing) -> (declaredName == (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).&general.reference.last)
+                ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).ownedRelatedElement.size == 0) -> (declaredName == (($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).&general.reference.last)
                 else -> (declaredName == ((($owner as? Feature).ownedRelationship.filter({ r -> r is CrossSubsetting }).first as? CrossSubsetting).ownedRelatedElement.first.ownedRelationship.last as? FeatureChaining).&chainingFeature.reference.last)
             }
             else -> false

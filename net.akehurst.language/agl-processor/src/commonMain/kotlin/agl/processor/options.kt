@@ -64,7 +64,8 @@ class SemanticAnalysisOptionsDefault<ContextType : Any>(
     override var ifItemAlreadyExistsInScopeIssueKind: LanguageIssueKind? = LanguageIssueKind.ERROR,
     override var checkReferences: Boolean = true,
     override var resolveReferences: Boolean = true,
-    override val other: Map<String, Any> = mutableMapOf()
+    override val other: Map<String, Any> = mutableMapOf(),
+    override var resolvedReferenceHandling: ResolvedReferenceHandling = ResolvedReferenceHandling.RESOLVE_AGAIN
 ) : SemanticAnalysisOptions<ContextType> {
     override fun clone() = SemanticAnalysisOptionsDefault<ContextType>(
         enabled = this.enabled,
@@ -75,7 +76,8 @@ class SemanticAnalysisOptionsDefault<ContextType : Any>(
         ifItemAlreadyExistsInScopeIssueKind = this.ifItemAlreadyExistsInScopeIssueKind,
         checkReferences = this.checkReferences,
         resolveReferences = this.resolveReferences,
-        other = this.other
+        other = this.other,
+        resolvedReferenceHandling = this.resolvedReferenceHandling
     )
 }
 

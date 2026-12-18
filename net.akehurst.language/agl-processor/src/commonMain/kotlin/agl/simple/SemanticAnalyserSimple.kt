@@ -20,6 +20,7 @@ package net.akehurst.language.agl.simple
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.objectgraph.api.EvaluationContext
+import net.akehurst.language.api.processor.ResolvedReferenceHandling
 import net.akehurst.language.api.processor.ResolvedReference
 import net.akehurst.language.api.processor.SemanticAnalysisOptions
 import net.akehurst.language.api.processor.SemanticAnalysisResult
@@ -369,12 +370,15 @@ class SemanticAnalyserSimple(
                     _issues.info(null, "Semantic Analysis option 'resolveReferences' is off, references checked but not resolved.")
                     false
                 }
-                this.walkReferences(sentenceIdentity, asm, _locationMap, context, resolve)
+                this.walkReferences(sentenceIdentity, asm, _locationMap, context, resolve, options.resolvedReferenceHandling)
             }
         }
     }
 
-    private  fun walkReferences(sentenceId: Any?, asm: Asm, locationMap: LocationMap, context: SentenceContext, resolve: Boolean) {
+    private  fun walkReferences(
+        sentenceId: Any?, asm: Asm, locationMap: LocationMap, context: SentenceContext, resolve: Boolean,
+        resolvedReferenceHandling: ResolvedReferenceHandling = ResolvedReferenceHandling.RESOLVE_AGAIN
+    ) {
         val resFunc: ((ref: Any) -> Any?)? = if (resolve) {
             { ref -> context.resolveScopedItem.invoke(ref) }
         } else {
@@ -390,7 +394,8 @@ class SemanticAnalyserSimple(
                 { scopeType: QualifiedName, el: Any -> identifyingValueInFor(scopeType, el) },
                 resFunc,
                 locationMap, _accessor,
-                { el -> globalIdentityForLookup(el) }
+                { el -> globalIdentityForLookup(el) },
+                resolvedReferenceHandling
             )
             _specialValuesFor = resolver::specialValuesFor
             // the types do not change while the references are resolved, so lookups on types are cached (the identifying and import expressions are evaluated very often)

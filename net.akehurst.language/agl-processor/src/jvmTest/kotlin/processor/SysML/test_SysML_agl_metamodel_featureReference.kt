@@ -20,6 +20,7 @@ import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.asm.api.AsmCollection
+import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
 import java.io.File
 import kotlin.test.Test
@@ -94,4 +95,70 @@ class test_SysML_agl_metamodel_featureReference {
 
     @Test
     fun v2_1() = check("v2.1_2026-09")
+
+    // ---- CN9 (David 18 Dec 2026): a specialization written as a feature chain has the chain Feature as its general ----
+
+    /** each Specialization (of the given type names) that owns a chain Feature: whether its general refers to that same Feature */
+    private fun chainGenerals(version: String, text: String, typeNames: Set<String>): List<Boolean> {
+        val dir = File("../language-repository/languages/SysML/$version/languages/agl-metamodel")
+        val res = Agl.processorFromStringSimple(
+            GrammarString(File(dir, "grammar.agl-grm").readText()),
+            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
+            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val r = res.processor!!.process(text, Agl.options { semanticAnalysis { enabled(false) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val found = mutableListOf<Boolean>()
+        val seen = mutableSetOf<Any>()
+        fun walk(v: Any?) {
+            when (v) {
+                is AsmStructure -> {
+                    if (!seen.add(v)) return
+                    if (v.typeName.value in typeNames) {
+                        val ore = v.property.entries.firstOrNull { it.key.value == "ownedRelatedElement" }?.value?.value
+                        val owned = when (ore) {
+                            is AsmCollection -> ore.elements.toList()
+                            is Iterable<*> -> ore.toList()
+                            else -> emptyList()
+                        }
+                        if (owned.isNotEmpty()) {
+                            val g = v.property.entries.firstOrNull { it.key.value == "general" }?.value?.value
+                            found.add(g is AsmReference && g.value === owned.first())
+                        }
+                    }
+                    v.property.values.filter { it.isReference.not() }.forEach { walk(it.value) }
+                }
+
+                is AsmCollection -> v.elements.forEach { walk(it) }
+                is Iterable<*> -> v.forEach { walk(it) }
+                else -> Unit
+            }
+        }
+        r.asm!!.root.forEach { walk(it) }
+        return found
+    }
+
+    private val chainTexts = mapOf(
+        // connection ends (ReferenceSubsetting, OwnedReferenceSubsetting)
+        "package T { part def W { part a { part b; } part c { part d; } connect a.b to c.d; } }" to setOf("ReferenceSubsetting"),
+        // flow ends (FlowEndSubsetting via the flow end rule, chain prefix 'a.b' of 'a.b.x')
+        "package T { part def W { part a { part b { out x; } } part c { part d { in y; } } flow a.b.x to c.d.y; } }" to setOf("ReferenceSubsetting"),
+        // subsetting, redefinition, typing by a chain
+        "package T { part def W { part a { part b; } part c :> a.b; part e :>> a.b; } }" to setOf("Subsetting", "Redefinition"),
+    )
+
+    private fun checkChains(version: String) {
+        chainTexts.forEach { (text, types) ->
+            val found = chainGenerals(version, text, types)
+            assertTrue(found.isNotEmpty(), "no chain found in: $text")
+            assertTrue(found.all { it }, "general is not the owned chain Feature in: $text ($found)")
+        }
+    }
+
+    @Test
+    fun chain_general_v2_0() = checkChains("v2.0_2026-04")
+
+    @Test
+    fun chain_general_v2_1() = checkChains("v2.1_2026-09")
 }

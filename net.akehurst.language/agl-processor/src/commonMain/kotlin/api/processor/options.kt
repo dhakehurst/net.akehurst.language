@@ -49,6 +49,21 @@ interface SyntaxAnalysisOptions<AsmType : Any> {
 }
 
 /**
+ * What the reference resolver does with a reference that is already resolved (CN8, David 17 Dec 2026).
+ * A reference that is skipped keeps its target, and is still listed in the result's resolved references.
+ */
+enum class ResolvedReferenceHandling {
+    /** every reference is looked up again (default) */
+    RESOLVE_AGAIN,
+    /** a resolved reference is not looked up again */
+    SKIP_RESOLVED,
+    /** a resolved reference held by an object that is not an AsmStructure (e.g. a Kotlin object) is not looked up again */
+    SKIP_RESOLVED_IN_OBJECTS,
+    /** a resolved reference is not looked up again while its target is in the context under its scope path */
+    SKIP_IF_TARGET_IN_CONTEXT
+}
+
+/**
  * Options to configure the semantic analysis of an Abstract Syntax Model (ASM)
  */
 interface SemanticAnalysisOptions<ContextType : Any> {
@@ -78,6 +93,8 @@ interface SemanticAnalysisOptions<ContextType : Any> {
     var checkReferences: Boolean
     /** set resolved references in the ASM */
     var resolveReferences: Boolean
+    /** what the resolver does with a reference that is already resolved (e.g. when an analysed model is analysed again), see [ResolvedReferenceHandling] */
+    var resolvedReferenceHandling: ResolvedReferenceHandling
     /** options for a specific semantic analyser */
     val other: Map<String, Any>
 

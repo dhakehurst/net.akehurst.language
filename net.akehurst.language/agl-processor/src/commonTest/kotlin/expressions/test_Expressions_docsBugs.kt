@@ -109,9 +109,8 @@ class test_Expressions_docsBugs {
         // the result of a when-option is a whole expression
         "when { true -> num != 2 else -> false }" to true,
         "when { true -> num > 2 ? 'many' : 'few' else -> 'none' }" to "many",
-        // String.length
-        "'abc'.length" to 3L,
-        "aList[0].prop1.length" to 2L,
+        // String.size (EP67: no 'length')
+        "aList[0].prop1.size" to 2L,
         // EP64 String operations (a String is a sequence of characters; arguments are plain text)
         "'abc'.size" to 3L,
         "''.isEmpty" to true,

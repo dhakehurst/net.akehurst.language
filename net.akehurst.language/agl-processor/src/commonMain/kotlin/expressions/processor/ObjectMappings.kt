@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.asm.api.AsmCollection
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.Bag
@@ -302,28 +303,48 @@ class BuilderBindingMapping(
      */
     private fun boundValue(property: PropertyDeclarationResolved, isReference: Boolean, value: Any?): Any? {
         if (!isReference && !property.isReference) return value
-        if (RefValueKind.TARGET != refValueKind(property.typeInstance)) return value
+        val kind = refValueKind(property.typeInstance)
+        // a 'ref' property declared String holds the name itself
+        if (RefValueKind.NAME == kind) return value
+        // names are turned into references only for a property declared with the referred type; an object always is (CN4)
+        val namesToo = RefValueKind.TARGET == kind
         // a collection reference property: each name, or '&' copy, is an unresolved kotlinx reference
         if (property.typeInstance.resolvedDefinitionOrNull is CollectionType) {
             return when (value) {
-                is OrderedSet<*> -> value.map { boundReference(it) }.toOrderedSet()
-                is Set<*> -> value.mapTo(LinkedHashSet()) { boundReference(it) }
-                is Collection<*> -> value.map { boundReference(it) }
+                is OrderedSet<*> -> value.map { boundReference(it, namesToo) }.toOrderedSet()
+                is Set<*> -> value.mapTo(LinkedHashSet()) { boundReference(it, namesToo) }
+                is Collection<*> -> value.map { boundReference(it, namesToo) }
                 else -> value
             }
         }
-        return boundReference(value)
+        return boundReference(value, namesToo)
     }
 
-    /** a name (String or List<String>) or an AsmReference as an unresolved kotlinx reference, anything else unchanged */
-    private fun boundReference(value: Any?): Any? {
+    /**
+     * a name (String or List<String>) or an AsmReference as an unresolved kotlinx reference (if [namesToo]),
+     * an object (not a name, not a reference) as a reference resolved to it (CN4, David 17 Dec 2026: a 'ref' property holds a reference),
+     * anything else unchanged
+     */
+    private fun boundReference(value: Any?, namesToo: Boolean): Any? {
         return when {
-            value is AsmReference -> ResolvableReferenceDefault<List<String>, Any>(value.reference)
-            value is String -> ResolvableReferenceDefault<List<String>, Any>(listOf(value))
-            value is AsmPrimitive && value.isStdString -> ResolvableReferenceDefault<List<String>, Any>(listOf(value.value as String))
-            value is List<*> && value.isNotEmpty() && value.all { it is String } -> @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<List<String>, Any>(value as List<String>)
+            null == value || Unit == value -> value
+            value is Reference<*, *> && value !is AsmReference -> value
+            value is AsmReference -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(value.reference) else value
+            value is String -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value)) else value
+            value is AsmPrimitive && value.isStdString -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value.value as String)) else value
+            value is List<*> && value.isNotEmpty() && value.all { it is String } ->
+                if (namesToo) @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<List<String>, Any>(value as List<String>) else value
+            isObject(value) -> ReferenceToObject(value)
             else -> value
         }
+    }
+
+    /** an object that can be referred to: not a primitive value, a collection or a map */
+    private fun isObject(value: Any): Boolean = when (value) {
+        is String, is Number, is Boolean, is Char, is Enum<*> -> false
+        is Collection<*>, is Map<*, *>, is AsmCollection -> false
+        is AsmPrimitive, is AsmEnumLiteral -> false
+        else -> true
     }
 
     /** \$nothing (Unit, or null) is not given to a mutator: a property given \$nothing is not set, so it keeps its default value */
