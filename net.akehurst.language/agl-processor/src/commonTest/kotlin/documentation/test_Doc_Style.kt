@@ -69,7 +69,7 @@ class test_Doc_Style {
         val styleDomain = definition.styleDomain!!
         assertTrue(definition.issues.errors.isEmpty(), definition.issues.toString())
         val rules = styleDomain.allDefinitions.single().tagRules
-        assertEquals(listOf(listOf("\$nostyle"), listOf("'circle'", "'square'", "'connect'"), listOf("NAME", "NUMBER"), listOf("COMMENT")), rules.map { r -> r.selector.map { it.value } })
+        assertEquals(listOf(listOf("\$nostyle"), listOf("'circle'", "'square'", "'connect'"), listOf("NAME", "NUMBER"), listOf("COMMENT")), rules.map { r -> r.selector.map { it.asString() } })
         assertEquals("bold", rules[1].declaration["font-weight"]?.value?.unescaped)
     }
 
@@ -94,7 +94,7 @@ class test_Doc_Style {
         )
         val styleSet = definition.styleDomain!!.allDefinitions.single()
         assertTrue(definition.issues.errors.isEmpty(), definition.issues.toString())
-        assertEquals(listOf("\$keyword"), styleSet.tagRules.single().selector.map { it.value })
+        assertEquals(listOf("\$keyword"), styleSet.tagRules.single().selector.map { it.asString() })
         assertEquals(1, styleSet.metaRules.size)
     }
 

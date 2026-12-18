@@ -130,7 +130,7 @@ class test_SemanticTags {
             selectors.map { it.matchTag }
         )
         // as written
-        assertEquals(listOf("identify Shape", "refers-to Circle", "refers-to example.Shapes.Square", "type Connection"), selectors.map { it.value })
+        assertEquals(listOf("identify Shape", "refers-to Circle", "refers-to example.Shapes.Square", "type Connection"), selectors.map { it.asString() })
     }
 
     @Test

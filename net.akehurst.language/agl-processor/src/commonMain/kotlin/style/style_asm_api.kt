@@ -20,6 +20,12 @@ package net.akehurst.language.style.api
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.regex.api.EscapedPattern
+import net.akehurst.kotlinx.utils.ResolvableReference
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.language.grammar.api.GrammarRuleName
+import net.akehurst.language.grammar.api.TerminalSymbol
+import net.akehurst.language.types.api.TypeDefinition
 
 interface AglStyleDomain : Domain<StyleNamespace, StyleSet> {
 
@@ -64,28 +70,73 @@ interface AglStyleTagRule : AglStyleRule {
 }
 
 /**
- * TYPE, IDENTIFY and REFERS_TO are semantic selectors ('type T', 'identify T', 'refers-to T'),
- * their value is the semantic tag they match (see SemanticTag)
+ * a selector of a style tag rule, one class per kind:
+ * a grammar rule, a terminal, a semantic selector ('type T', 'identify T', 'refers-to T') or a special selector ('$keyword', '$nostyle').
+ * Except for a special selector, a selector refers to something: its reference holds the name as written (the key) and,
+ * after semantic analysis, the object it refers to.
  */
-enum class AglStyleSelectorKind { SPECIAL, LITERAL, PATTERN, RULE_NAME, TYPE, IDENTIFY, REFERS_TO }
-data class AglStyleSelector(
-    val value: String,
-    val kind: AglStyleSelectorKind
-) {
-    /** for a semantic selector: the qualified name of its type, set by semantic analysis (the value keeps the name as written) */
-    var resolvedTypeName: QualifiedName? = null
-        private set
-
-    fun resolveTypeAs(qualifiedName: QualifiedName) {
-        resolvedTypeName = qualifiedName
-    }
-
+sealed interface AglStyleSelector {
     /**
      * what a token's tag must equal for this selector to match it:
-     * for a resolved semantic selector '<kind> <qualified type name>' (see SemanticTag), otherwise the value
+     * for a resolved semantic selector '<kind> <qualified type name>' (see SemanticTag), otherwise the selector as written
      */
     val matchTag: String
-        get() = resolvedTypeName?.let { "${value.substringBefore(' ')} ${it.value}" } ?: value
+
+    /** the selector as written in the style definition */
+    fun asString(): String
+}
+
+/** a selector naming a grammar rule, e.g. 'IDENTIFIER' */
+class AglStyleRuleSelector(
+    val grammarRule: ResolvableReference<GrammarRuleName, GrammarRule>
+) : AglStyleSelector {
+    constructor(ruleName: String) : this(ResolvableReferenceDefault(GrammarRuleName(ruleName)))
+
+    override val matchTag: String get() = grammarRule.key.value
+    override fun asString(): String = grammarRule.key.value
+    override fun toString(): String = asString()
+}
+
+/**
+ * a selector naming a terminal of the grammar, as written with its quotes and escapes: a literal ('if', '\'') or a pattern ("[a-z]+");
+ * that is how it is matched
+ */
+class AglStyleTerminalSelector(
+    val terminalSymbol: ResolvableReference<String, TerminalSymbol>
+) : AglStyleSelector {
+    constructor(asWritten: String) : this(ResolvableReferenceDefault(asWritten))
+
+    /** a pattern ("...") rather than a literal ('...'), as written */
+    val isPattern: Boolean get() = terminalSymbol.key.startsWith("\"")
+
+    override val matchTag: String get() = terminalSymbol.key
+    override fun asString(): String = terminalSymbol.key
+    override fun toString(): String = asString()
+}
+
+enum class AglStyleSemanticKind(val keyword: String) { TYPE("type"), IDENTIFY("identify"), REFERS_TO("refers-to") }
+
+/** a semantic selector ('type T', 'identify T', 'refers-to T'), matched against the tags from semantic analysis of a sentence (see SemanticTag) */
+class AglStyleSemanticSelector(
+    val kind: AglStyleSemanticKind,
+    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+) : AglStyleSelector {
+    constructor(kind: AglStyleSemanticKind, typeName: PossiblyQualifiedName) : this(kind, ResolvableReferenceDefault(typeName))
+
+    override val matchTag: String
+        get() = typeDefinition.resolved?.let { "${kind.keyword} ${it.qualifiedName.value}" } ?: asString()
+
+    override fun asString(): String = "${kind.keyword} ${typeDefinition.key.value}"
+    override fun toString(): String = asString()
+}
+
+/** a special selector, e.g. '$keyword', '$nostyle'; it refers to nothing */
+class AglStyleSpecialSelector(
+    val value: String
+) : AglStyleSelector {
+    override val matchTag: String get() = value
+    override fun asString(): String = value
+    override fun toString(): String = asString()
 }
 
 data class AglStyleDeclaration(

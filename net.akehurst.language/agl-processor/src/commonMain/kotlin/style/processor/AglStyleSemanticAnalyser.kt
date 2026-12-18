@@ -18,6 +18,8 @@
 package net.akehurst.language.style.processor
 
 import net.akehurst.language.grammar.api.TerminalSymbol
+import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.language.base.api.key
 import net.akehurst.language.grammar.processor.TERMINAL_SYMBOL_TYPE_NAME
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -181,10 +183,10 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
      * (e.g. 'example.Shapes' for 'namespace example styles Shapes', where the types of 'namespace example grammar Shapes' are),
      * then in the 'import-types' namespaces, in order.
      */
-    private fun resolveSemanticSelector(styleSet: StyleSet, sel: AglStyleSelector, loc: InputLocation?, sentenceContext: SentenceContext) {
+    private fun resolveSemanticSelector(styleSet: StyleSet, sel: AglStyleSemanticSelector, loc: InputLocation?, sentenceContext: SentenceContext) {
         val typesDomain = sentenceContext.findItemsConformingTo { it.value == TypesDomain::class.simpleName }.firstOrNull()?.item as TypesDomain?
         if (null != typesDomain) {
-            val name = sel.value.substringAfter(' ').asPossiblyQualifiedName
+            val name = sel.typeDefinition.key
             val type = when (name) {
                 is QualifiedName -> typesDomain.findByQualifiedNameOrNull(name)
                 is SimpleName -> {
@@ -195,8 +197,12 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
                 else -> null
             }
             when (type) {
-                null -> _issues.error(loc, "Type '${name.value}' not found for style rule")
-                else -> sel.resolveTypeAs(type.qualifiedName)
+                null -> {
+                    sel.typeDefinition.resolutionFailed()
+                    _issues.error(loc, "Type '${name.value}' not found for style rule")
+                }
+
+                else -> sel.typeDefinition.resolved = type
             }
         }
     }
@@ -205,28 +211,39 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
         rule.selector.forEach { sel ->
             val loc = locMap[sel]
             // TODO: user types
-            when (sel.kind) {
-                AglStyleSelectorKind.LITERAL -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it == TERMINAL_SYMBOL_TYPE_NAME }.none { (it.item as? TerminalSymbol)?.isPattern == false }) {
-                        _issues.error(loc, "Terminal Literal ${sel.value} not found for style rule")
+            when (sel) {
+                is AglStyleTerminalSelector -> {
+                    val key = sel.terminalSymbol.key
+                    val ts = sentenceContext.findItemsNamedConformingTo(key) { it == TERMINAL_SYMBOL_TYPE_NAME }
+                        .firstNotNullOfOrNull { (it.item as? TerminalSymbol)?.takeIf { t -> t.isPattern == sel.isPattern } }
+                    when (ts) {
+                        null -> {
+                            sel.terminalSymbol.resolutionFailed()
+                            val what = if (sel.isPattern) "Pattern" else "Literal"
+                            _issues.error(loc, "Terminal $what $key not found for style rule")
+                        }
+
+                        else -> sel.terminalSymbol.resolved = ts
                     }
                 }
 
-                AglStyleSelectorKind.PATTERN -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it == TERMINAL_SYMBOL_TYPE_NAME }.none { (it.item as? TerminalSymbol)?.isPattern == true }) {
-                        _issues.error(loc, "Terminal Pattern ${sel.value} not found for style rule")
+                is AglStyleRuleSelector -> {
+                    val key = sel.grammarRule.key
+                    val gr = sentenceContext.findItemsNamedConformingTo(key.value) { it == grammarRuleQualifiedName }
+                        .firstNotNullOfOrNull { it.item as? GrammarRule }
+                    when (gr) {
+                        null -> {
+                            sel.grammarRule.resolutionFailed()
+                            _issues.error(loc, "Grammar Rule '${key.value}' not found for style rule")
+                        }
+
+                        else -> sel.grammarRule.resolved = gr
                     }
                 }
 
-                AglStyleSelectorKind.RULE_NAME -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it == grammarRuleQualifiedName }.isEmpty()) {
-                        _issues.error(loc, "Grammar Rule '${sel.value}' not found for style rule")
-                    }
-                }
-
-                AglStyleSelectorKind.SPECIAL -> Unit
+                is AglStyleSpecialSelector -> Unit
                 // semantic selectors, matched against the tags from semantic analysis of a sentence
-                AglStyleSelectorKind.TYPE, AglStyleSelectorKind.IDENTIFY, AglStyleSelectorKind.REFERS_TO -> resolveSemanticSelector(styleSet, sel, loc, sentenceContext)
+                is AglStyleSemanticSelector -> resolveSemanticSelector(styleSet, sel, loc, sentenceContext)
             }
         }
     }

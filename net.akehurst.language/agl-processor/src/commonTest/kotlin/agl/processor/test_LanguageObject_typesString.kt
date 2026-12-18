@@ -75,7 +75,7 @@ class test_LanguageObject_typesString {
     fun AglTypes_typesString_EQ_typesDomain() = check(AglTypes, AglBase, AglGrammar)
 
     @Test
-    fun AglStyle_typesString_EQ_typesDomain() = check(AglStyle, AglBase, AglGrammar)
+    fun AglStyle_typesString_EQ_typesDomain() = check(AglStyle, AglBase, AglGrammar, AglTypes)
 
     @Test
     fun AglCrossReference_typesString_EQ_typesDomain() = check(AglCrossReference, AglBase, AglGrammar, AglTypes, AglExpressions)

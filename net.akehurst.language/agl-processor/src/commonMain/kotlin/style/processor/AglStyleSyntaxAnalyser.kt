@@ -55,6 +55,9 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
         super.register(this::selectorExpression)
         super.register(this::selectorAndComposition)
         super.register(this::selectorSingle)
+        super.register(this::terminalSelector)
+        super.register(this::ruleSelector)
+        super.register(this::specialSelector)
         super.register(this::semanticSelector)
         super.register(this::semanticKind)
         super.register(this::style)
@@ -185,33 +188,30 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
     fun selectorAndComposition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<AglStyleSelector> =
         (children as List<Any>).toSeparatedList<Any, AglStyleSelector, String>().items
 
-    // selectorSingle = LITERAL | PATTERN | IDENTIFIER | SPECIAL_IDENTIFIER | semanticSelector ;
-    fun selectorSingle(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleSelector {
-        if (4 == nodeInfo.alt.option.asIndex) return children[0] as AglStyleSelector
-        // the value is the selector as written, with its enclosing quotes and escapes (e.g. '\''), which is how it is matched
-        val mt = children[0] as String
-        val kind = when (nodeInfo.alt.option.asIndex) {
-            0 -> AglStyleSelectorKind.LITERAL
-            1 -> AglStyleSelectorKind.PATTERN
-            2 -> AglStyleSelectorKind.RULE_NAME
-            3 -> AglStyleSelectorKind.SPECIAL
-            else -> error("Internal error: AglStyleSelectorKind not handled")
-        }
-        return AglStyleSelector(mt, kind)
-    }
+    // selectorSingle = terminalSelector | ruleSelector | specialSelector | semanticSelector ;
+    fun selectorSingle(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleSelector =
+        children[0] as AglStyleSelector
+
+    // terminalSelector = LITERAL | PATTERN ;
+    // the terminal as written, with its enclosing quotes and escapes (e.g. '\''), which is how it is matched
+    fun terminalSelector(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleTerminalSelector =
+        AglStyleTerminalSelector(children[0] as String)
+
+    // ruleSelector = IDENTIFIER ;
+    fun ruleSelector(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleRuleSelector =
+        AglStyleRuleSelector(children[0] as String)
+
+    // specialSelector = SPECIAL_IDENTIFIER ;
+    fun specialSelector(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleSpecialSelector =
+        AglStyleSpecialSelector(children[0] as String)
 
     // semanticSelector = semanticKind possiblyQualifiedName ;
-    // the value is the tag a token gets from semantic analysis, e.g. 'refers-to Circle'
-    fun semanticSelector(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleSelector {
+    // matched against the tag a token gets from semantic analysis, e.g. 'refers-to Circle'
+    fun semanticSelector(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglStyleSemanticSelector {
         val kindText = children[0] as String
         val typeName = children[1] as PossiblyQualifiedName
-        val kind = when (kindText) {
-            "type" -> AglStyleSelectorKind.TYPE
-            "identify" -> AglStyleSelectorKind.IDENTIFY
-            "refers-to" -> AglStyleSelectorKind.REFERS_TO
-            else -> error("Internal error: semanticKind '$kindText' not handled")
-        }
-        return AglStyleSelector("$kindText ${typeName.value}", kind)
+        val kind = AglStyleSemanticKind.entries.firstOrNull { it.keyword == kindText } ?: error("Internal error: semanticKind '$kindText' not handled")
+        return AglStyleSemanticSelector(kind, typeName)
     }
 
     // semanticKind = 'type' | 'identify' | 'refers-to' ;

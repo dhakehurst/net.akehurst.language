@@ -18,7 +18,7 @@
 package net.akehurst.language.agl.grammar.style
 
 import net.akehurst.language.base.api.QualifiedName
-import net.akehurst.language.style.api.AglStyleSelectorKind
+import net.akehurst.language.style.api.AglStyleSemanticKind
 import net.akehurst.language.style.processor.AglStyle
 import net.akehurst.language.types.api.EnumType
 import kotlin.test.Test
@@ -38,9 +38,9 @@ class test_AglStyle_typesDomain {
     }
 
     @Test
-    fun selectorKind_literals_match_kotlin_enum() {
-        val td = AglStyle.typesDomain.findByQualifiedNameOrNull(QualifiedName("net.akehurst.language.style.api.AglStyleSelectorKind")) as EnumType
-        assertEquals(AglStyleSelectorKind.entries.map { it.name }, td.literals)
+    fun semanticKind_literals_match_kotlin_enum() {
+        val td = AglStyle.typesDomain.findByQualifiedNameOrNull(QualifiedName("net.akehurst.language.style.api.AglStyleSemanticKind")) as EnumType
+        assertEquals(AglStyleSemanticKind.entries.map { it.name }, td.literals)
     }
 
     @Test
@@ -52,7 +52,11 @@ class test_AglStyle_typesDomain {
         assertEquals(listOf("declaration"), ownProperties("$api.AglStyleRule"))
         assertEquals(listOf("pattern"), ownProperties("$api.AglStyleMetaRule"))
         assertEquals(listOf("selector"), ownProperties("$api.AglStyleTagRule"))
-        assertEquals(listOf("value", "kind", "resolvedTypeName", "matchTag"), ownProperties("$api.AglStyleSelector"))
+        assertEquals(listOf("matchTag"), ownProperties("$api.AglStyleSelector"))
+        assertEquals(listOf("grammarRule"), ownProperties("$api.AglStyleRuleSelector"))
+        assertEquals(listOf("terminalSymbol", "isPattern"), ownProperties("$api.AglStyleTerminalSelector"))
+        assertEquals(listOf("kind", "typeDefinition"), ownProperties("$api.AglStyleSemanticSelector"))
+        assertEquals(listOf("value"), ownProperties("$api.AglStyleSpecialSelector"))
         assertEquals(listOf("name", "value"), ownProperties("$api.AglStyleDeclaration"))
         assertEquals(listOf("asWritten", "unescaped"), ownProperties("$api.AglStyleValue"))
         assertEquals(listOf("asWritten", "unescaped"), ownProperties("$api.AglStyleValueLiteral"))

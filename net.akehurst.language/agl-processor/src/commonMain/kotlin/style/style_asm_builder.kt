@@ -104,16 +104,17 @@ class StylesBuilder internal constructor(
 
     fun tagRule(vararg tag: String, init: StyleTagRuleBuilder.() -> Unit) {
         val b = StyleTagRuleBuilder(tag.map {
-            val kind = when{
-                it.startsWith("'") -> AglStyleSelectorKind.LITERAL
-                it.startsWith("\"") -> AglStyleSelectorKind.PATTERN
-                it.startsWith("$") -> AglStyleSelectorKind.SPECIAL
-                it.startsWith("type ") -> AglStyleSelectorKind.TYPE
-                it.startsWith("identify ") -> AglStyleSelectorKind.IDENTIFY
-                it.startsWith("refers-to ") -> AglStyleSelectorKind.REFERS_TO
-                else -> AglStyleSelectorKind.RULE_NAME
+            when {
+                it.startsWith("'") || it.startsWith("\"") -> AglStyleTerminalSelector(it)
+                it.startsWith("$") -> AglStyleSpecialSelector(it)
+                else -> {
+                    val kind = AglStyleSemanticKind.entries.firstOrNull { k -> it.startsWith("${k.keyword} ") }
+                    when (kind) {
+                        null -> AglStyleRuleSelector(it)
+                        else -> AglStyleSemanticSelector(kind, it.substringAfter(' ').asPossiblyQualifiedName)
+                    }
+                }
             }
-            AglStyleSelector(it, kind)
         })
         b.init()
         _rules.add(b.build())
