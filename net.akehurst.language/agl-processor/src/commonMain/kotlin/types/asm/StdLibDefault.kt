@@ -255,9 +255,9 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
             //TODO: future enhancement (agreed 2026-11-13): a lazy std type, Flow (suspend) / Sequence (sync), so that
             // map/filter chains run in one pass without making intermediate Lists, with 'toList' to materialise.
             collection(Collection_typeName.value, listOf("E"), kotlin.collections.Collection::class) {
-                propertyPrimitive<Collection<*>, Int>("size", "Integer", false, "Number of elements in the Collection.", accessor = { self -> self.size })
-                propertyPrimitive<Collection<*>, Boolean>("isEmpty", "Boolean", false, "True if the Collection has no elements.", accessor = { self -> self.isEmpty() })
-                propertyPrimitive<Collection<*>, Boolean>("isNotEmpty", "Boolean", false, "True if the Collection has some elements.", accessor = { self -> self.isNotEmpty() })
+                propertyPrimitive<Any, Int>("size", "Integer", false, "Number of elements in the Collection.", accessor = { self -> Collection_elements(self).size })
+                propertyPrimitive<Any, Boolean>("isEmpty", "Boolean", false, "True if the Collection has no elements.", accessor = { self -> Collection_elements(self).isEmpty() })
+                propertyPrimitive<Any, Boolean>("isNotEmpty", "Boolean", false, "True if the Collection has some elements.", accessor = { self -> Collection_elements(self).isNotEmpty() })
                 propertyPrimitive<Collection<*>, List<*>>(
                     "flatten", "List", false,
                     "A List of the elements of the Collections that are the elements of this Collection.",
@@ -287,7 +287,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     execution { self, args ->
                         check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
                         val element = args[0]
-                        (self as Collection<*>).contains(element)
+                        Collection_elements(self).contains(element)
                     }
                     // no need for separate suspend version
                 }
@@ -298,7 +298,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
                         check(args[0] is Collection<*>) { "Method '${methodName}' takes an '${StdLibDefault.Collection.qualifiedName.value}' as its argument, received '${args[0]?.let { it::class.simpleName }}'." }
                         val other = (args[0] as Collection<*>)
-                        (self as Collection<*>).intersect(other.toSet())
+                        Collection_elements(self).intersect(Collection_elements(other).toSet())
                     }
                     // no need for separate suspend version
                 }
@@ -990,7 +990,17 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {
         check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
-        return convert(self as Collection<*>)
+        return convert(Collection_elements(self))
+    }
+
+    /**
+     * the elements of a Collection value; a Map is a Collection of Pairs (its entries as 'Pair(key, value)'),
+     * so the members a Map inherits from Collection work on a Kotlin Map too (T14 follow-up, 2026-12-18)
+     */
+    private fun Collection_elements(self: Any?): Collection<*> = when (self) {
+        is Map<*, *> -> self.entries.map { kotlin.Pair(it.key, it.value) }
+        is Collection<*> -> self
+        else -> error("Expected a Collection, got '${self?.let { it::class.simpleName }}'")
     }
 
     /** the elements of the value a 'flatMap' lambda gave for one element; the value must be a Collection (or $nothing, giving no elements) */

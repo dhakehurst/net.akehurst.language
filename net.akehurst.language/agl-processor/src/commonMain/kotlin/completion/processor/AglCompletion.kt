@@ -137,9 +137,7 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
 
     override val styleString: String = """
         namespace $NAMESPACE_NAME
-          styles $NAME : ${AglBase.NAME} {
-
-          }
+          styles $NAME : ${AglBase.NAME} { }
       """
 
     override val formatString: String = """

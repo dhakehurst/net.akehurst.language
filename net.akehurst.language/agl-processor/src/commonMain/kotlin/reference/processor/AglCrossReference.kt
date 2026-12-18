@@ -358,9 +358,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
 
     override val styleString = """
         namespace ${NAMESPACE_NAME}
-          styles ${NAME} : ${AglExpressions.NAME} {
-
-          }
+          styles ${NAME} : ${AglExpressions.NAME} { }
         """.trimIndent()
 
     // TODO: a formatter for the references language is still to be written (separate work, David 2026-11-18):

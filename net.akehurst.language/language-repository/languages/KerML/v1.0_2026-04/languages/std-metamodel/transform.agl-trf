@@ -229,6 +229,7 @@ namespace net.akehurst.language.kerML
             general := (when { $alternative == 0 -> child[0] else -> $nothing }) as List<String>
             ownedRelatedElement := ((when { $alternative == 1 -> children.filter({ y -> y == child[0] and y != $nothing }) else -> children.filter({ y -> false }) }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify (when { $alternative == 1 -> $result else -> $nothing }) { r: Specialization -> general := r.ownedRelatedElement.first as KerML.Core.Features.Feature }
         Conjugation: Conjugation() {
             declaredShortName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
             declaredName := (when { when { child[0] != $nothing -> (child[0].child[0] != $nothing) else -> false } -> child[0].child[0].child[1].declaredName else -> $nothing }) as String

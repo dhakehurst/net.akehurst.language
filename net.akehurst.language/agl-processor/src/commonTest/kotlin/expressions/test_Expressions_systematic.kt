@@ -1068,4 +1068,14 @@ class test_Expressions_systematic {
         assertEquals(emptyList(), strictErrorsOf("str.size"))
         assertEquals(listOf("Type 'String' has no property 'length'"), strictErrorsOf("str.length"))
     }
+
+    @Test
+    fun map_has_the_members_of_collection() = runTest {
+        // a Map is a Collection of Pairs, so the members it inherits from Collection work on a Map value too
+        assertValue(2L, "Map(Pair('a', 1), Pair('b', 2)).size")
+        assertValue(false, "Map(Pair('a', 1)).isEmpty")
+        assertValue(true, "Map(Pair('a', 1)).isNotEmpty")
+        assertValue(true, "Map().isEmpty")
+        assertValue(true, "Map(Pair('a', 1)).contains(Pair('a', 1))")
+    }
 }

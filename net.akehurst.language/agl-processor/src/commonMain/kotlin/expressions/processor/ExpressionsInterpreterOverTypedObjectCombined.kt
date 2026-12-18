@@ -992,7 +992,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** true if 'obj' (the '\$self' of an evaluation) has a property 'name': declared by its type, or held by it (a tuple, an AsmStructure) */
     private fun hasPropertyNamed(obj: TypedObject, name: String): Boolean = when {
         objectGraph.isNothing(obj) -> false
-        (obj.type.resolvedDefinitionOrNull as? StructuredType)?.let { obj.type.allResolvedProperty.containsKey(PropertyName(name)) } == true -> true
+        (obj.type.resolvedDefinitionOrNull as? StructuredType)?.let { objectGraph.allResolvedPropertyOf(obj.type).containsKey(PropertyName(name)) } == true -> true
         else -> when (val o = obj.self) {
             is Map<*, *> -> o.containsKey(name)
             is AsmStructure -> o.property.containsKey(PropertyValueName(name))

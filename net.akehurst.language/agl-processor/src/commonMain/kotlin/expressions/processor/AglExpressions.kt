@@ -448,9 +448,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
 
     override val styleString: String = """
         namespace ${NAMESPACE_NAME}
-          styles ${NAME} : ${AglBase.NAME} {
-
-          }
+          styles ${NAME} : ${AglBase.NAME} { }
       """.trimIndent()
 
     override val formatString: String = """

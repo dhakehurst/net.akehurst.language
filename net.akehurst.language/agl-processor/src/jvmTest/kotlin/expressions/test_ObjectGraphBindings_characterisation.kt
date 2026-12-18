@@ -199,10 +199,10 @@ class test_ObjectGraphBindings_characterisation {
     }
 
     @Test
-    fun refProperty_emptyReference_isUnset() {
-        // CN5 (David 17 Dec 2026): a reference object with no key and no target is an unset property
+    fun refProperty_unset_isNothing() {
+        // CN5 (David 17 Dec 2026), with kotlinx keys never null (18 Dec 2026): an unset reference property holds no reference (null)
         val person = Person("bob")
-        person.friend = ResolvableReferenceDefault<List<String>, Any>(null)
+        person.friend = null
         val p = og.toTypedObject(person, type("Person"))
         assertEquals(StdLibDefault.NothingType.qualifiedTypeName, og.getPropertyAsReference(p, "friend").type.qualifiedTypeName)
         assertEquals(StdLibDefault.NothingType.qualifiedTypeName, og.getProperty(p, "friend").type.qualifiedTypeName)

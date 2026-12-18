@@ -330,7 +330,8 @@ class test_ReferenceResolverSimple_kotlinObjects {
         og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(b, og.typeFor(b, net.akehurst.language.types.asm.StdLibDefault.AnyType)))
         val ref = assertIs<net.akehurst.language.expressions.processor.ReferenceToObject>(use.type)
         assertSame(b, ref.resolved)
-        assertEquals(null, ref.reference)
+        // the key is not known until semantic analysis: empty (kotlinx keys are never null, David 18 Dec 2026)
+        assertEquals(emptyList(), ref.reference)
         val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
         assertSame(b, ref.resolved)
@@ -338,15 +339,15 @@ class test_ReferenceResolverSimple_kotlinObjects {
     }
 
     @Test
-    fun empty_reference_object__is_unset_nothing_to_resolve() {
-        // CN5 (David 17 Dec 2026): a reference object with no key and no target (e.g. a model's always-present reference) is an unset property
+    fun unset_reference__nothing_to_resolve() {
+        // CN5 (David 17 Dec 2026), with kotlinx keys never null (18 Dec 2026): an unset reference property holds no reference (null)
         val r = process("pkg A { } use u : A")
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         val use = unitOf(r.asm).decl[1] as KUse
-        use.type = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<List<String>, Any>(null)
+        use.type = null
         val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
-        assertEquals(null, (use.type as ResolvableReference<*, *>).resolved)
+        assertEquals(null, use.type)
     }
 
     // ---- CN8 (David 17 Dec 2026): option for references that are already resolved ----

@@ -148,9 +148,9 @@ class test_m2mTransformInterpreter_sourceObjectsInTarget {
         assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
-    private suspend fun assertRunError(mode: Mode, nodeExpression: String) {
+    private suspend fun assertRunError(mode: Mode, nodeExpression: String, sourceObjectMsg: String = SOURCE_OBJECT_MSG) {
         val r = run(mode, nodeExpression)
-        val errs = r.allIssues.filter { it.kind == LanguageIssueKind.ERROR && it.message.contains(SOURCE_OBJECT_MSG) }
+        val errs = r.allIssues.filter { it.kind == LanguageIssueKind.ERROR && it.message.contains(sourceObjectMsg) }
         assertEquals(1, errs.size, r.allIssues.joinToString("\n"))
         assertTrue(errs[0].message.contains("for property 'relationships' of 'Node'"), errs[0].message)
     }
@@ -185,12 +185,8 @@ class test_m2mTransformInterpreter_sourceObjectsInTarget {
     private suspend fun sourceList(mode: Mode) = assertRunError(mode, "Node(label := p.name, relationships := p.links) {}")
     private suspend fun filteredSourceList(mode: Mode) = assertRunError(mode, "Node(label := p.name, relationships := p.links.filter({ l -> l.role == 'child' })) {}")
     private suspend fun identityMap(mode: Mode) = assertRunError(mode, "Node(label := p.name, relationships := p.links.map({ l -> l })) {}")
-    private suspend fun listOfSourceObject(mode: Mode) {
-        val r = run(mode, "Node(label := p.name, relationships := List(p)) {}")
-        // TODO(D13): 'List(p)' is made by the target accessor-mutator, which cannot type the source object 'p' (it becomes 'Any'),
-        //  so it is not found to be a source object; only the warning below is given
-        assertTrue(r.allIssues.any { it.kind == LanguageIssueKind.WARNING && it.message.contains("cannot get type for Page") }, r.allIssues.joinToString("\n"))
-    }
+    // 'List(p)' keeps 'p' as the typed source object (David 18 Dec 2026), so it is found to be a source object
+    private suspend fun listOfSourceObject(mode: Mode) = assertRunError(mode, "Node(label := p.name, relationships := List(p)) {}", "of type 'mock.src.Page' of source domain 'Source'")
     private suspend fun mappedToTargetObjects(mode: Mode) = assertRunNoIssues(mode, "Node(label := p.name, relationships := p.links.map({ l -> Relation(type := l.role, targetKey := l.targetId) {} })) {}")
     private suspend fun sourceStrings(mode: Mode) = assertRunNoIssues(mode, "Node(label := p.name, relationships := p.labels) {}")
 

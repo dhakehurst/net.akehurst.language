@@ -33,6 +33,7 @@ import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.asm.api.*
 import net.akehurst.language.asm.simple.AsmNothingSimple
 import net.akehurst.language.asm.simple.AsmPrimitiveSimple
+import net.akehurst.language.asm.simple.AsmReferenceSimple
 import net.akehurst.language.asm.simple.isStdString
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
@@ -169,6 +170,7 @@ class ReferenceResolverSimple(
         val elScope = scopeOfChildElement(scopeStack.peek(), value)
         scopeStack.push(elScope)
         scopeForElement[value] = elScope
+        _stateChanges++ // the walk has moved on: a scope is now known that a lookup may use
 
         resolveReferencesOf(value, elScope)
     }
@@ -239,10 +241,12 @@ class ReferenceResolverSimple(
      */
     private fun resolveReferencesOf(value: Any, elScope: Scope) {
         if (_referencesHandled.contains(value)) return
+        val onDemand = _resolving.isNotEmpty()
+        // its on-demand resolution failed, and nothing has changed since: it fails again (see _failedOnDemandAt)
+        if (onDemand && _failedOnDemandAt[value] == _stateChanges) return
         _referencesHandled.add(value)
         // an element of another sentence (resolved on demand): its containers are needed for '\$container' and '\$owner'
         if (!_containerOf.containsKey(value)) elementOf(elScope.rootScope.ownerItem)?.let { recordContainersOfSentence(it) }
-        val onDemand = _resolving.isNotEmpty()
         val issuesBefore = _issues.size
         _resolving.addLast(value)
         try {
@@ -250,11 +254,41 @@ class ReferenceResolverSimple(
         } finally {
             _resolving.removeLast()
         }
-        if (onDemand && _issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)) {
-            _issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)
-            _referencesHandled.remove(value)
+        if (onDemand) {
+            when {
+                _issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore) -> {
+                    _issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, issuesBefore)
+                    _referencesHandled.remove(value)
+                    _failedOnDemandAt[value] = _stateChanges
+                }
+
+                else -> _stateChanges++ // handled: it is not handled again
+            }
         }
     }
+
+    /**
+     * counts the changes of the resolver's state that a lookup can depend on:
+     * a reference resolved (a target set), an element handled, a referring property set by a containing rule, a step of the tree walk.
+     */
+    private var _stateChanges = 0
+
+    /**
+     * per element whose on-demand resolution failed, the value of '_stateChanges' then.
+     *
+     * Without this an element whose resolution fails on demand (e.g. 'import ISQ::*' when the library is not loaded) is resolved again
+     * every time a lookup passes through it (e.g. each lookup of each name in the scope it imports into),
+     * and each of those attempts passes through the other failing elements in the same way, so the work grows exponentially with the nesting.
+     *
+     * Why the attempt can be skipped while '_stateChanges' is unchanged:
+     * a lookup finds an item that is owned by a scope (the scopes are built before resolution), or one reached through references that are resolved,
+     * resolving on demand those it needs (skipping those pending, see resolveReferencesOf).
+     * With no reference resolved since the failure, the attempt sees the same resolved references; an element that was pending then
+     * was on the stack, so its own attempt finished after this one, and failed (else '_stateChanges' would have changed); skipping an element
+     * and an element that fails without resolving anything both add nothing to a lookup. So the attempt would fail again, with no change of state.
+     * Its errors would be dropped (it is on demand), so nothing is lost. The tree walk (not on demand) always handles the element.
+     */
+    private val _failedOnDemandAt = IdentityMap<Any, Int>()
 
     /** a property reference expression of an element ('self') that has been handled for it: resolved, or its failure reported by the tree walk */
     private class ReferenceDone(val self: Any, val refExpr: ReferenceExpression) {
@@ -285,7 +319,7 @@ class ReferenceResolverSimple(
         val last = path.parts.last() as? PropertyCall ?: return
         val selfStr = _elements.elementOrNull(self) ?: return
         val owner = structuresIn(evaluate(NavigationExpressionDefault(path.start, path.parts.dropLast(1)), selfStr)).singleOrNull() ?: return
-        if (owner !== selfStr) _setByContainingRule.getOrPut(owner) { mutableSetOf() }.add(last.propertyName)
+        if (owner !== selfStr && _setByContainingRule.getOrPut(owner) { mutableSetOf() }.add(last.propertyName)) _stateChanges++
     }
 
     private fun handleReferencesOf(value: Any, elScope: Scope) {
@@ -418,7 +452,7 @@ class ReferenceResolverSimple(
                     val element = elementsOfValue?.getOrNull(index).let { (it as? TypedObject)?.self ?: it }
                     when {
                         // CN4: already resolved to the object given to the property
-                        element is ReferenceToObject -> Unit
+                        isReferenceToObject(element) -> Unit
                         // CN8: already resolved, not looked up again
                         skipsResolved(self, element) -> keepResolved(self, elType, refExpr, element as Reference<*, *>, index)
                         true == qname?.isEmpty() -> Unit
@@ -431,7 +465,8 @@ class ReferenceResolverSimple(
                 return
             }
             // CN4: a reference made from an object given to the property is resolved to that object, there is nothing to look up
-            if (referringValue is ReferenceToObject) return
+            // (also a reference an asm-transform made from an object assigned to a 'ref' property, EP58, CN9)
+            if (isReferenceToObject(referringValue)) return
             // CN5: an empty reference object (no key, no target) is an unset property
             if (referringValue is Reference<*, *> && referringValue.isEmptyReference()) return
             // CN8: already resolved, not looked up again
@@ -1335,17 +1370,44 @@ class ReferenceResolverSimple(
         return referredElements(evaluate(aliasFor, el)).flatMap { t -> foundForElement(t).flatMap { aliasTargets(it, seen) } }
     }
 
+    /**
+     * counts the changes of property values of the elements made by the resolver (a referring property set to a reference, resolved or not).
+     * With '_stateChanges' it says when a value computed from the elements may have changed (see _importElements)
+     */
+    private var _propertiesChanged = 0
+
+    /**
+     * per scope owner and import/inherit declaration, the elements it selects ([importElementsOf]), with the values of '_stateChanges' and '_propertiesChanged' then.
+     * A lookup passes through the same scopes many times; the selection evaluates expressions on the elements (navigation, 'of-type', condition),
+     * whose values change only when the resolver changes the elements or its state, so it is kept while both counts are unchanged
+     */
+    private val _importElements = IdentityMap<Any, IdentityMap<ScopeImport, Triple<Int, Int, List<Any>>>>()
+
     /** the elements of the scope owner, selected by an import/inherit declaration */
-    private fun importElementsOf(si: ScopeImport, ownerEl: Any): List<Any> =
-        structuresIn(evaluate(si.elements, ownerEl)).filter { el -> isSelectedBy(si, el) }
+    private fun importElementsOf(si: ScopeImport, ownerEl: Any): List<Any> {
+        val bySi = _importElements.getOrPut(ownerEl) { IdentityMap() }
+        val cached = bySi[si]
+        if (null != cached && cached.first == _stateChanges && cached.second == _propertiesChanged) return cached.third
+        val result = structuresIn(evaluate(si.elements, ownerEl)).filter { el -> isSelectedBy(si, el) }
+        // evaluating may itself resolve on demand (not here, but keep it exact): store with the counts after
+        bySi[si] = Triple(_stateChanges, _propertiesChanged, result)
+        return result
+    }
+
+    /** per import/inherit declaration, per type name of an element, whether that type conforms to one of the declaration's 'of-type' types */
+    private val _ofTypeConforms = IdentityMap<ScopeImport, MutableMap<QualifiedName, Boolean>>()
 
     /** 'el' conforms to one of the 'of-type' types of the import/inherit declaration (if it has any), and its condition (if any) holds for 'el' */
     private fun isSelectedBy(si: ScopeImport, el: Any): Boolean {
         val conforms = when {
             si.ofTypeName.isEmpty() -> true
             else -> {
-                val elType = typesDomain.findByQualifiedNameOrNull(_elements.typeNameOf(el))
-                null != elType && si.ofTypeName.any { tn -> crossReferenceDomain.findTypeNamedIn(typesDomain, si, tn)?.let { elType.conformsTo(it) } ?: false }
+                val elTypeName = _elements.typeNameOf(el)
+                // the types do not change while references are resolved, so whether a type conforms to the 'of-type' types is kept (see _ofTypeConforms)
+                _ofTypeConforms.getOrPut(si) { mutableMapOf() }.getOrPut(elTypeName) {
+                    val elType = typesDomain.findByQualifiedNameOrNull(elTypeName)
+                    null != elType && si.ofTypeName.any { tn -> crossReferenceDomain.findTypeNamedIn(typesDomain, si, tn)?.let { elType.conformsTo(it) } ?: false }
+                }
             }
         }
         return conforms && (null == si.condition || evaluate(si.condition, el) == true)
@@ -1617,12 +1679,12 @@ class ReferenceResolverSimple(
             }
             if (selected && forallConditionHolds(refExpr, el, elActualType)) {
                 val elStr = _elements.elementOrNull(el)
-                if (usesPrevious && null != elStr) _referencesHandled.add(elStr)
+                if (usesPrevious && null != elStr && _referencesHandled.add(elStr)) _stateChanges++
                 val elContext = ReferenceExpressionContext(sentenceContext.element, sentenceContext.scope, previous)
                 val applicableHere = applicable(refExpr.referenceExpressionList, el, true, previous)
                 if (null != elStr) {
                     applicableHere.filterIsInstance<ReferenceExpressionPropertyDefault>().forEach { re ->
-                        _setByContainingRule.getOrPut(elStr) { mutableSetOf() }.add(re.referringPropertyPath.asString())
+                        if (_setByContainingRule.getOrPut(elStr) { mutableSetOf() }.add(re.referringPropertyPath.asString())) _stateChanges++
                     }
                 }
                 for (re in applicableHere) {
@@ -1662,6 +1724,7 @@ class ReferenceResolverSimple(
     private class ReferringProperty(val owner: Any, val propertyName: String, val asmProperty: AsmStructureProperty?, val index: Int? = null)
 
     private fun createReference(source: Any, referringProperty: ReferringProperty, refersTo: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
+        _propertiesChanged++ // a referring property now holds a reference
         val ap = referringProperty.asmProperty
         val index = referringProperty.index
         val ref: ResolvableReference<*, *>? = when {
@@ -1680,6 +1743,7 @@ class ReferenceResolverSimple(
             if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))
         }
         if (null != refersTo) {
+            _stateChanges++
             val srcLocation = _locationMap[source]
             val tgtLocation = _locationMap[refersTo]
             resolvedReferences.add(
@@ -1718,6 +1782,16 @@ class ReferenceResolverSimple(
     }
 
     /**
+     * CN4, EP58, CN9: [value] is a reference made from the object it refers to (a [ReferenceToObject] of a Kotlin object,
+     * or an AsmReference that a transform made from a structure assigned to a 'ref' property): resolved from the start, nothing to look up
+     */
+    private fun isReferenceToObject(value: Any?): Boolean = when (value) {
+        is ReferenceToObject -> true
+        is AsmReferenceSimple -> value.pathFromValue && null != value.resolved
+        else -> false
+    }
+
+    /**
      * CN8: true if [ref] (the reference held by a referring property of [self]) is resolved and, by [resolvedReferenceHandling], is not looked up again
      */
     private fun skipsResolved(self: Any, ref: Any?): Boolean {
@@ -1744,6 +1818,7 @@ class ReferenceResolverSimple(
     private fun keepResolved(self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, ref: Reference<*, *>, index: Int?) {
         val target = ref.resolved ?: return
         if (null == index && _elements.isElement(self)) _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = target
+        _stateChanges++ // as for a resolved createReference: a 'from' navigation through this property may now find the target
         val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
         resolvedReferences.add(
             ResolvedReference(
