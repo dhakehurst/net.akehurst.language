@@ -185,7 +185,7 @@ class test_OptionsAsString {
               styles S {
               }
         """.trimIndent(),
-        "namespace test.s\n  #n1: abc\n  styles S {\n\n  }"
+        "namespace test.s\n  #n1: abc\n  styles S { }"
     )
 
     @Test

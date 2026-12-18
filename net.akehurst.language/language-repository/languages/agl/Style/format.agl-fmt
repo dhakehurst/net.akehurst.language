@@ -10,22 +10,31 @@ namespace net.akehurst.language.repository
         $[options.ownOptions sep '' via StyleOption]$[import sep '']$[styleSet.sortedBy({ s -> s.name.value }) sep $EOL]
     "
     Import -> "import $value$EOL"
-    StyleSet -> "
-      styles ${name.value}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends sep ', '] {
-        $[importTypes.sortedBy({ i -> i.value }) sep '' via StyleImportTypes]$[rules sep $EOL]
-      }
-    "
+    StyleSet -> when {
+      importTypes.isEmpty and rules.isEmpty -> "styles ${name.value}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends sep ', '] { }"
+      else -> "
+        styles ${name.value}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends sep ', '] {
+          $[importTypes.sortedBy({ i -> i.value }) sep '' via StyleImportTypes]$[rules sep $EOL]
+        }
+      "
+    }
     StyleSetReference -> "${nameOrQName.value}"
-    AglStyleMetaRule -> "
-      \$\$ \"${pattern.value}\" {
-        $[declaration sep $EOL via StyleDeclaration]
-      }
-    "
-    AglStyleTagRule -> "
-      $[selector sep ', '] {
-        $[declaration sep $EOL via StyleDeclaration]
-      }
-    "
+    AglStyleMetaRule -> when {
+      declaration.isEmpty -> "\$\$ \"${pattern.value}\" { }"
+      else -> "
+        \$\$ \"${pattern.value}\" {
+          $[declaration sep $EOL via StyleDeclaration]
+        }
+      "
+    }
+    AglStyleTagRule -> when {
+      declaration.isEmpty -> "$[selector sep ', '] { }"
+      else -> "
+        $[selector sep ', '] {
+          $[declaration sep $EOL via StyleDeclaration]
+        }
+      "
+    }
     AglStyleSelector -> "$value"
   }
   format StyleDeclaration {

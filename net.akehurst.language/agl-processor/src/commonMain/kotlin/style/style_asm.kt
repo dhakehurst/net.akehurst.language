@@ -111,6 +111,8 @@ class AglStyleSetDefault(
             extends.isEmpty() -> ""
             else -> extends.joinToString(prefix = " : ", separator = ", ") { it.nameOrQName.value }
         }
+        // T14 (David 2026-12-18): an empty block is written on one line, 'x { }'
+        if (importTypes.isEmpty() && rules.isEmpty()) return "styles ${name.value}$extends { }"
         sb.append("styles ${name.value}$extends {\n")
         val newIndent = indent.inc
         if (importTypes.isNotEmpty()) {
@@ -146,6 +148,7 @@ data class AglStyleMetaRuleDefault(
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         val sel = this.pattern.value
+        if (declaration.isEmpty()) return "$$ \"$sel\" { }" // T14: an empty block on one line
         sb.append("$$ \"$sel\" {\n")
         val newIndent = indent.inc
         val decls = declaration.values // do not sort, order matters
@@ -166,6 +169,7 @@ data class AglStyleTagRuleDefault(
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         val sel = this.selector.joinToString { it.value }
+        if (declaration.isEmpty()) return "$sel { }" // T14: an empty block on one line
         sb.append("$sel {\n")
         val newIndent = indent.inc
         val decls = declaration.values // do not sort, order matters
