@@ -354,6 +354,9 @@ class test_SysML_v2_1_2026_09_std_metamodel_references {
     }
 
     @Test
+    fun conjugated_port_typing__refers_to_the_conjugated_port_definition() = SysML_conjugatedPortTyping.check(processor, libraryContext())
+
+    @Test
     fun references_examples() {
         val libCtx = libraryContext()
         val validDir = File(languageDir, "valid")
