@@ -1128,7 +1128,7 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { u: Usage -> isComposite := when { u is PortUsage -> u.isComposite else -> false } }
         ConjugatedPortTyping: ConjugatedPortTyping() {
-            conjugatedPortDefinition := (child[1]) as List<String>
+            conjugatedPortDefinition := ((child[1] as List<String>) + List('~' + (child[1] as List<String>).last)) as List<String>
             general := $nothing
         }
         ConnectionDefinition: ConnectionDefinition() {

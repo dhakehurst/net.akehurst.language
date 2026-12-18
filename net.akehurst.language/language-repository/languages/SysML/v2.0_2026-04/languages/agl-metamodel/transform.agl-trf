@@ -1150,7 +1150,7 @@ namespace net.akehurst.language.sysML
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ConjugatedPortTyping: ConjugatedPortTyping() {
-            conjugatedPortDefinition := (child[1]) as List<String>
+            conjugatedPortDefinition := ((child[1] as List<String>) + List('~' + (child[1] as List<String>).last)) as List<String>
             general := $nothing
         }
     }
