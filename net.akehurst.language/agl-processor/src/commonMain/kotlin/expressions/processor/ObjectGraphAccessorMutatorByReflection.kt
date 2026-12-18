@@ -316,7 +316,8 @@ open class ObjectGraphAccessorMutatorByReflection(
         if (obj !is AsmStructure && obj !is AsmReference && obj !is Reference<*, *> && true == declared?.isReference) {
             val typeDef = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull
             val raw = try {
-                (chain.first { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value
+                // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
+                holderAsReference((chain.first { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -557,7 +558,8 @@ open class ObjectGraphAccessorMutatorByReflection(
                         } catch (e: Exception) {
                             return accessorFailed(obj, propertyName, e)
                         }
-                        val rawValue = (read as? Mapped.Handled)?.value
+                        // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
+                        val rawValue = holderAsReference((read as? Mapped.Handled)?.value)
                         if (null != propRes) notAReference(obj, propRes, propertyName, rawValue)?.let { return it }
                         val value = rawValue.let { v ->
                             // a Kotlin object's property that holds a kotlinx reference reads as the declared type gives it (EP26)
