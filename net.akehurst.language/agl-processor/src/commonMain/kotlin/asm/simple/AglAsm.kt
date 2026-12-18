@@ -27,13 +27,9 @@ interface AsmListSeparated {
     val typesDomain: TypesDomain by lazy {
         typesDomain("Asm", true, AglBase.typesDomain.namespace) {
             namespace("net.akehurst.language.asm.api", listOf("net.akehurst.language.base.api", "std", "net.akehurst.kotlinx.collections")) {
-                // TODO: value classes don't work (fully) in js and wasm
-                data("PropertyValueName") {
+                value("PropertyValueName") {
                     supertype("PublicValueType")
-                    constructor_ {
-                        parameter(setOf(VAL, REF), "value", "String")
-                    }
-                    //propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
                 interface_("AsmValue") {
 
