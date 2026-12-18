@@ -17,6 +17,9 @@
 
 package net.akehurst.language.asmTransform.api
 
+import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.Expression
@@ -71,7 +74,7 @@ interface AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
     fun addImportType(value:Import)
 
     /**
-     * set the rule for its GrammarRuleName (rules[rule.grammarRuleName] = rule)
+     * set the rule for its GrammarRuleName (rules[rule.grammarRule.key] = rule)
      */
     fun setRule(rule: AsmTransformationRule)
 
@@ -79,7 +82,8 @@ interface AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
 }
 
 interface AsmTransformationRule {
-    var grammarRuleName: GrammarRuleName
+    /** the grammar rule this transformation rule is for, by its name as written (TP6 a, TP7: named after its target) */
+    var grammarRule: ResolvableReference<GrammarRuleName, GrammarRule>
     val expression: Expression
 
     /**
@@ -116,7 +120,8 @@ interface SelfStatement {
 interface ModifyObjectRule : AsmTransformationRule {
     /** the name, if given, for the object being modified, `{ u: T -> ... }` */
     val variableName: String?
-    val possiblyQualifiedTypeName: PossiblyQualifiedName
+    /** the type 'T' of the object modified, by its name as written (TP6 a) */
+    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val modifyStatements: List<VariableAssignmentStatement>
 }
 
@@ -130,7 +135,8 @@ interface ModifyObjectRule : AsmTransformationRule {
 interface ModifyClause {
     val target: Expression
     val variableName: String?
-    val possiblyQualifiedTypeName: PossiblyQualifiedName
+    /** the type 'T' of the object modified, by its name as written (TP6 a) */
+    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val modifyStatements: List<VariableAssignmentStatement>
 
     fun asString(indent: Indent = Indent(), imports: List<Import> = emptyList()): String

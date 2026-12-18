@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.test
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.api.AsmTransformNamespace
 import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
@@ -72,7 +73,7 @@ object AsmTransformDomainTest {
     }
 
     private fun trAssertEquals(expected: AsmTransformationRule, actual: AsmTransformationRule, message: String) {
-        assertEquals(expected.grammarRuleName, actual.grammarRuleName)
+        assertEquals(expected.grammarRule.key, actual.grammarRule.key)
         TypesDomainTest.tmAssertEquals(expected.resolvedType, actual.resolvedType, "TransformationRule")
         ExpressionsTest.exAssertEquals(expected.expression, actual.expression)
     }

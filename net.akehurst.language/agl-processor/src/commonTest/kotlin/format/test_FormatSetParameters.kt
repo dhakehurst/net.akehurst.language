@@ -59,6 +59,9 @@ class test_FormatSetParameters {
         val fs = res.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.F")) as FormatSet
         assertEquals(listOf("PKG", "EXCLUDE"), fs.parameters.map { it.name })
         assertEquals("List", fs.parameters[1].typeRef.typeDefinition.key.value)
+        // TP6 (a): the type reference refers to the type definition, resolved by semantic analysis
+        assertEquals("List", fs.parameters[1].typeRef.typeDefinition.resolved?.name?.value)
+        assertEquals("Item", fs.rules.single().forTypeName.typeDefinition.resolved?.name?.value)
     }
 
     @Test

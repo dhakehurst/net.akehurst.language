@@ -17,6 +17,11 @@
 
 package net.akehurst.language.asmTransform.asm
 
+import net.akehurst.language.base.api.key
+import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.asm.optionsAsString
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.ProcessResultDefault
@@ -161,7 +166,7 @@ class AsmTransformRuleSetDefault(
 
     override val importTypes: List<Import> = mutableListOf()
 
-    override val rules: Map<GrammarRuleName, AsmTransformationRule> = _rules.associateBy(AsmTransformationRule::grammarRuleName).toMutableMap()
+    override val rules: Map<GrammarRuleName, AsmTransformationRule> = _rules.associateBy { it.grammarRule.key }.toMutableMap()
 
     override val modifyObjectRules: List<ModifyObjectRule> get() = rules.values.filterIsInstance<ModifyObjectRule>()
 
@@ -203,7 +208,7 @@ class AsmTransformRuleSetDefault(
     }
 
     override fun setRule(rule: AsmTransformationRule) {
-        (rules as MutableMap)[rule.grammarRuleName] = rule
+        (rules as MutableMap)[rule.grammarRule.key] = rule
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -248,13 +253,13 @@ class AsmTransformationRuleDefault(
     override val expression: Expression
 ) : AsmTransformationRule {
 
-    override var grammarRuleName: GrammarRuleName = GrammarRuleName("<unset>")
+    override var grammarRule: ResolvableReference<GrammarRuleName, GrammarRule> = ResolvableReferenceDefault(GrammarRuleName("<unset>"))
     override val modifyClauses: List<ModifyClause> = mutableListOf()
     fun addModifyClause(clause: ModifyClause) {
         (modifyClauses as MutableList).add(clause)
     }
     override val isResolved: Boolean get() = null!=this._resolvedType
-    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRuleName.value}' has not been resolved")
+    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRule.key.value}' has not been resolved")
 
     private var _resolvedType: TypeInstance? = null
 
@@ -269,19 +274,23 @@ class AsmTransformationRuleDefault(
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
-        return "$indent${grammarRuleName}: ${expression.asString(indent, imports)}" + modifyClausesAsString(modifyClauses, indent, imports)
+        return "$indent${grammarRule.key}: ${expression.asString(indent, imports)}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
 
-    override fun toString(): String  = "${grammarRuleName.value}: ${expression}"
+    override fun toString(): String  = "${grammarRule.key.value}: ${expression}"
 }
 
 class ModifyObjectRuleDefault(
-    override val possiblyQualifiedTypeName: PossiblyQualifiedName,
+    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
     override val modifyStatements: List<VariableAssignmentStatement>,
     override val variableName: String? = null
 ) : ModifyObjectRule {
 
-    override var grammarRuleName: GrammarRuleName = GrammarRuleName("<unset>")
+    /** a rule modifying an object of the type named [possiblyQualifiedTypeName] (a reference, not yet resolved) */
+    constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, modifyStatements: List<VariableAssignmentStatement>, variableName: String? = null)
+            : this(ResolvableReferenceDefault(possiblyQualifiedTypeName), modifyStatements, variableName)
+
+    override var grammarRule: ResolvableReference<GrammarRuleName, GrammarRule> = ResolvableReferenceDefault(GrammarRuleName("<unset>"))
     override val modifyClauses: List<ModifyClause> = mutableListOf()
     fun addModifyClause(clause: ModifyClause) {
         (modifyClauses as MutableList).add(clause)
@@ -296,7 +305,7 @@ class ModifyObjectRuleDefault(
     ).also { it.propertyAssignments = modifyStatements }
 
     override val isResolved: Boolean get() = null != this._resolvedType
-    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRuleName.value}' has not been resolved")
+    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRule.key.value}' has not been resolved")
 
     private var _resolvedType: TypeInstance? = null
 
@@ -314,27 +323,31 @@ class ModifyObjectRuleDefault(
         val ni = indent.inc
         val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
         val v = variableName?.let { "$it: " } ?: ""
-        return "$indent${grammarRuleName}: { $v${possiblyQualifiedTypeName.value} ->\n$stmts\n$indent}" + modifyClausesAsString(modifyClauses, indent, imports)
+        return "$indent${grammarRule.key}: { $v${typeDefinition.key.value} ->\n$stmts\n$indent}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
 
-    override fun toString(): String = "${grammarRuleName.value}: { ${variableName?.let { "$it: " } ?: ""}${possiblyQualifiedTypeName.value} -> ${modifyStatements.joinToString(separator = " ")} }"
+    override fun toString(): String = "${grammarRule.key.value}: { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.value} -> ${modifyStatements.joinToString(separator = " ")} }"
 }
 
 class ModifyClauseDefault(
     override val target: Expression,
     override val variableName: String?,
-    override val possiblyQualifiedTypeName: PossiblyQualifiedName,
+    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
     override val modifyStatements: List<VariableAssignmentStatement>
 ) : ModifyClause {
+
+    /** a clause modifying the objects of the type named [possiblyQualifiedTypeName] (a reference, not yet resolved) */
+    constructor(target: Expression, variableName: String?, possiblyQualifiedTypeName: PossiblyQualifiedName, modifyStatements: List<VariableAssignmentStatement>)
+            : this(target, variableName, ResolvableReferenceDefault(possiblyQualifiedTypeName), modifyStatements)
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val ni = indent.inc
         val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
         val v = variableName?.let { "$it: " } ?: ""
-        return "${indent}modify (${target.asString(indent, imports)}) { $v${possiblyQualifiedTypeName.value} ->\n$stmts\n$indent}"
+        return "${indent}modify (${target.asString(indent, imports)}) { $v${typeDefinition.key.value} ->\n$stmts\n$indent}"
     }
 
-    override fun toString(): String = "modify ($target) { ${variableName?.let { "$it: " } ?: ""}${possiblyQualifiedTypeName.value} -> ${modifyStatements.joinToString(separator = " ")} }"
+    override fun toString(): String = "modify ($target) { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.value} -> ${modifyStatements.joinToString(separator = " ")} }"
 }
 
 /** the modify clauses of a rule, each on its own line after the rule, indented one more than the rule */

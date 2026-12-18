@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.types.processor.AglTypes
 import net.akehurst.language.completion.builder.completionDomain
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.agl.format.builder.formatDomain
@@ -89,11 +90,13 @@ grammar $NAME : Base {
           import std
           import net.akehurst.language.base.asm
           import net.akehurst.language.asmTransform.api
+          import net.akehurst.language.grammar.api
+          import net.akehurst.language.types.api
           data AsmTransformationRuleDefault {
-            var str grammarRuleName: String
+            ref var str grammarRule: GrammarRule
           }
           data ModifyObjectRuleDefault {
-            val str possiblyQualifiedTypeName: String
+            ref val str typeDefinition: TypeDefinition
           }
     """.trimIndent()
 
@@ -111,10 +114,10 @@ grammar $NAME : Base {
         namespace net.akehurst.language.asmTransform.asm
           references {
             in AsmTransformationRuleDefault {
-              property grammarRuleName refers-to GrammarRule
+              property grammarRule refers-to GrammarRule
             }
             in ModifyObjectRuleDefault {
-              property possiblyQualifiedTypeName refers-to TypeDefinition
+              property typeDefinition refers-to TypeDefinition
             }
           }
     """.trimIndent()
@@ -192,19 +195,19 @@ grammar $NAME : Base {
     }
 
     override val typesDomain by lazy {
-        typesDomain(NAME, true, AglBase.typesDomain.namespace) {
+        typesDomain(NAME, true, AglTypes.typesDomain.namespace) {
             namespace("net.akehurst.language.asmTransform.api", listOf("std", "net.akehurst.language.base.api")) {
                 interface_("AsmTransformDomain") {}
             }
-            namespace("net.akehurst.language.asmTransform.asm", listOf("std", "net.akehurst.language.base.asm","net.akehurst.language.asmTransform.api")) {
+            namespace("net.akehurst.language.asmTransform.asm", listOf("std", "net.akehurst.language.base.asm", "net.akehurst.language.asmTransform.api", "net.akehurst.language.grammar.api", "net.akehurst.language.types.api")) {
                 //TODO: the other types, currently only what completion (of asm-transform definitions) needs
                 data("AsmTransformationRuleDefault") {
-                    // a GrammarRuleName (value class holding a String)
-                    propertyOf(setOf(VAR, STR), "grammarRuleName", "String", false)
+                    // a reference to the GrammarRule, by its name as written (TP6 a)
+                    propertyOf(setOf(VAR, REF, STR), "grammarRule", "GrammarRule", false)
                 }
                 data("ModifyObjectRuleDefault") {
-                    // a PossiblyQualifiedName (value class holding a String)
-                    propertyOf(setOf(VAL, STR), "possiblyQualifiedTypeName", "String", false)
+                    // a reference to the TypeDefinition, by its name as written (TP6 a)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
                 }
             }
         }
@@ -226,10 +229,10 @@ grammar $NAME : Base {
 
                     }
                     // custom SyntaxAnalyser, the assignment says which property the grammar rule name gives a value to (used for completion)
-                    createObject("transformRule", "AsmTransformationRuleDefault") { assignment("grammarRuleName", "child[0]") }
+                    createObject("transformRule", "AsmTransformationRuleDefault") { assignment("grammarRule", "child[0]") }
                     transRule("grammarRuleName", "String", "child[0]")
                     // a modify rule and a modify clause share the block, its type name is completed as for a modify rule
-                    createObject("modifyBlock", "ModifyObjectRuleDefault") { assignment("possiblyQualifiedTypeName", "child[2]") }
+                    createObject("modifyBlock", "ModifyObjectRuleDefault") { assignment("typeDefinition", "child[2]") }
                     transRule("possiblyQualifiedTypeName", "String", "child[0]")
                     transRule("possiblyQualifiedName", "String", "\$matchedText")
                     //TODO: currently the types are not found in the typemodel
@@ -278,9 +281,9 @@ grammar $NAME : Base {
         crossReferenceDomain(NAME) {
             // GrammarRule is the type of the rules in a context from a grammar (contextFromGrammar, used by contextFromGrammarAndTypesDomain)
             declarationsFor("net.akehurst.language.asmTransform.asm") {
-                reference("AsmTransformationRuleDefault") { property("grammarRuleName", listOf("GrammarRule"), null) }
+                reference("AsmTransformationRuleDefault") { property("grammarRule", listOf("GrammarRule"), null) }
                 // TypeDefinition is the type of the types in a context from a types domain (contextFromTypesDomain)
-                reference("ModifyObjectRuleDefault") { property("possiblyQualifiedTypeName", listOf("TypeDefinition"), null) }
+                reference("ModifyObjectRuleDefault") { property("typeDefinition", listOf("TypeDefinition"), null) }
             }
         }
     }
