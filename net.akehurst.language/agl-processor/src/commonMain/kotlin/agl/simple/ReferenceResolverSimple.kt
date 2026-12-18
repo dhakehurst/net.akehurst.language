@@ -33,6 +33,7 @@ import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.asm.api.*
 import net.akehurst.language.asm.simple.AsmNothingSimple
 import net.akehurst.language.asm.simple.AsmPrimitiveSimple
+import net.akehurst.language.asm.simple.AsmReferenceSimple
 import net.akehurst.language.asm.simple.isStdString
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
@@ -418,7 +419,7 @@ class ReferenceResolverSimple(
                     val element = elementsOfValue?.getOrNull(index).let { (it as? TypedObject)?.self ?: it }
                     when {
                         // CN4: already resolved to the object given to the property
-                        element is ReferenceToObject -> Unit
+                        isReferenceToObject(element) -> Unit
                         // CN8: already resolved, not looked up again
                         skipsResolved(self, element) -> keepResolved(self, elType, refExpr, element as Reference<*, *>, index)
                         true == qname?.isEmpty() -> Unit
@@ -431,7 +432,8 @@ class ReferenceResolverSimple(
                 return
             }
             // CN4: a reference made from an object given to the property is resolved to that object, there is nothing to look up
-            if (referringValue is ReferenceToObject) return
+            // (also a reference an asm-transform made from an object assigned to a 'ref' property, EP58, CN9)
+            if (isReferenceToObject(referringValue)) return
             // CN5: an empty reference object (no key, no target) is an unset property
             if (referringValue is Reference<*, *> && referringValue.isEmptyReference()) return
             // CN8: already resolved, not looked up again
@@ -1715,6 +1717,16 @@ class ReferenceResolverSimple(
             (ref as ResolvableReference<Any, Any>).resolved = refersTo
         }
         return ref
+    }
+
+    /**
+     * CN4, EP58, CN9: [value] is a reference made from the object it refers to (a [ReferenceToObject] of a Kotlin object,
+     * or an AsmReference that a transform made from a structure assigned to a 'ref' property): resolved from the start, nothing to look up
+     */
+    private fun isReferenceToObject(value: Any?): Boolean = when (value) {
+        is ReferenceToObject -> true
+        is AsmReferenceSimple -> value.pathFromValue && null != value.resolved
+        else -> false
     }
 
     /**
