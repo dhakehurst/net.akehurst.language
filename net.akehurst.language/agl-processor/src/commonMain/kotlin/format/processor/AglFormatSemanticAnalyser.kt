@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -143,9 +144,13 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
-        val pqn = typeRef.possiblyQualifiedName
+        val pqn = typeRef.typeDefinition.key
         val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
             ?: StdLibDefault.findTypeNamed(pqn)
+        if (report) when (td) {
+            null -> typeRef.typeDefinition.resolutionFailed()
+            else -> typeRef.typeDefinition.resolved = td
+        }
         return when (td) {
             null -> {
                 if (report && typesDomains.isNotEmpty()) {
@@ -203,8 +208,12 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val typesDomains = typesDomainsOf(context)
         if (typesDomains.isEmpty()) return // nothing to check against
         for (rule in def.rules) {
-            val typeName = rule.forTypeName.possiblyQualifiedName
+            val typeName = rule.forTypeName.typeDefinition.key
             val domain = typesDomains.firstOrNull { null != it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) }
+            when (domain) {
+                null -> rule.forTypeName.typeDefinition.resolutionFailed()
+                else -> rule.forTypeName.typeDefinition.resolved = domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)
+            }
             when (domain) {
                 null -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
                 else -> {
@@ -230,7 +239,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         )
         resolver.typeFor(rule.formatExpression, td.type(), location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.warn(i.location ?: location, "Format rule for '${rule.forTypeName.possiblyQualifiedName.value}': ${i.message}, so formatting gives no text for it", i.data)
+            _issues.warn(i.location ?: location, "Format rule for '${rule.forTypeName.typeDefinition.key.value}': ${i.message}, so formatting gives no text for it", i.data)
         }
     }
 
@@ -285,7 +294,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {
             if (visited.add(set)) {
                 set.rules.forEach { rl ->
-                    val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(rl.forTypeName.possiblyQualifiedName) }
+                    val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(rl.forTypeName.typeDefinition.key) }
                     if (null != td && ruleTypes.none { it.first == td }) ruleTypes.add(Pair(td, rl))
                 }
                 set.extends.forEach { ref -> ref.resolved?.let { addRules(it, visited) } }

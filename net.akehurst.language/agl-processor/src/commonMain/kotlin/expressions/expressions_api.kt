@@ -17,6 +17,8 @@
 
 package net.akehurst.language.expressions.api
 
+import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.Definition
 import net.akehurst.language.base.api.Domain
 import net.akehurst.language.base.api.Formatable
@@ -231,7 +233,8 @@ interface TypeReferenceExpression : Expression {
 }
 
 interface TypeReference {
-    val possiblyQualifiedName: PossiblyQualifiedName
+    /** the type definition referred to, by its name as written (TP6 a, TP7: named after its target) */
+    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val typeArguments: List<TypeReference>
     val isNullable: Boolean
     val type: TypeInstance?

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
@@ -383,9 +384,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance {
         //TODO: issues rather than exceptions!
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
-            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
-            ?: error("Type not found ${typeReference.possiblyQualifiedName}")
+        val decl = typeLookup?.invoke(typeReference.typeDefinition.key)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeDefinition.key) }
+            ?: error("Type not found ${typeReference.typeDefinition.key}")
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
         return decl.type(targs, typeReference.isNullable)
     }
@@ -393,8 +394,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
     protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
-            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
+        val decl = typeLookup?.invoke(typeReference.typeDefinition.key)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeDefinition.key) }
             ?: return null
         val targs = typeReference.typeArguments.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain)?.asTypeArgument ?: return null }
         return decl.type(targs, typeReference.isNullable)
@@ -1006,7 +1007,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val name = objectGraph.valueOf(obj)
         return when {
             null == enumType -> {
-                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.possiblyQualifiedName.value}' is not, using value \$nothing")
+                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeDefinition.key.value}' is not, using value \$nothing")
                 objectGraph.nothing()
             }
 
@@ -1224,7 +1225,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.possiblyQualifiedName.value}")
+            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeDefinition.key.value}")
         // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning.
         // 'e as? T' gives $nothing with no warning, for a cast that is expected to fail for some values (e.g. a choice of alternatives)
         return when {
@@ -1249,7 +1250,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.possiblyQualifiedName.value}")
+            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeDefinition.key.value}")
         // EP56: the same check as 'as' (looking into collections, Maps, Pairs whose run-time type arguments are not precise)
         val res = exprResult.type.conformsTo(tgtType) || (objectGraph.isNothing(exprResult).not() && valueConformsTo(exprResult, tgtType))
         return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, res)

@@ -1,5 +1,6 @@
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.asm.PropertyCallDefault
@@ -934,17 +935,17 @@ class ExpressionTypeResolver(
     }
 
     fun TypeReference.typeOfTypeReference(): TypeInstance {
-        val td = typeLookup?.invoke(this.possiblyQualifiedName)
+        val td = typeLookup?.invoke(this.typeDefinition.key)
         if (null != td) {
             return td.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }, this.isNullable)
         }
         // not found by typeLookup: an unresolved type instance (not checked further), the user of the resolver reports the name
         val targs = this.typeArguments.map {
             val argTArgs = it.typeArguments.map { it.typeOfTypeReference().asTypeArgument }
-            contextNamespace.createTypeInstance(null, it.possiblyQualifiedName, argTArgs, it.isNullable)
+            contextNamespace.createTypeInstance(null, it.typeDefinition.key, argTArgs, it.isNullable)
                 .asTypeArgument
         }
-        return contextNamespace.createTypeInstance(null, this.possiblyQualifiedName, targs, this.isNullable)
+        return contextNamespace.createTypeInstance(null, this.typeDefinition.key, targs, this.isNullable)
 
     }
 

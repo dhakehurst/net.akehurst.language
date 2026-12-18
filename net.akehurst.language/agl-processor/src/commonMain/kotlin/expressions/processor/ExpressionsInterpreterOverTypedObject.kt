@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.expressions.api.*
@@ -623,7 +624,7 @@ open class ExpressionsInterpreterOverTypedObject(
 
     fun evaluateTypeReference(typeReference: TypeReference): TypeInstance {
         //TODO: issues rather than exceptions!
-        val decl = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) ?: error("Type not found ${typeReference.possiblyQualifiedName}")
+        val decl = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeDefinition.key) ?: error("Type not found ${typeReference.typeDefinition.key}")
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it).asTypeArgument }
         return decl.type(targs, typeReference.isNullable)
     }

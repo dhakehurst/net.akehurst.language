@@ -105,7 +105,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
         namespace net.akehurst.language.expressions.asm
           references {
             in TypeReferenceDefault {
-              property possiblyQualifiedName refers-to TypeDefinition
+              property typeDefinition refers-to TypeDefinition
             }
           }
     """.trimIndent()
@@ -222,7 +222,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
                     //TODO: the other rules, currently only what completion (of format definitions) needs:
                     // the assignment says which property a type name gives a value to
                     importTypes("net.akehurst.language.base.api", "net.akehurst.language.expressions.asm")
-                    createObject("typeReference", "TypeReferenceDefault") { /* custom SyntaxAnalyser */ assignment("possiblyQualifiedName", "child[0]") }
+                    createObject("typeReference", "TypeReferenceDefault") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[0]") }
                     transRule("possiblyQualifiedName", "PossiblyQualifiedName", "children")
                 }
             }
@@ -233,7 +233,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
         crossReferenceDomain(NAME) {
             // TypeDefinition is the type of the types in a context from a types domain (contextFromTypesDomain)
             declarationsFor("net.akehurst.language.expressions.asm") {
-                reference("TypeReferenceDefault") { property("possiblyQualifiedName", listOf("TypeDefinition"), null) }
+                reference("TypeReferenceDefault") { property("typeDefinition", listOf("TypeDefinition"), null) }
             }
         }
     }

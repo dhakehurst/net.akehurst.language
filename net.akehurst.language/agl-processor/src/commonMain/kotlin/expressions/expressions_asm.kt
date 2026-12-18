@@ -16,6 +16,10 @@
 
 package net.akehurst.language.expressions.asm
 
+import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.base.api.key
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.*
 import net.akehurst.language.base.processor.escapeAglText
 import net.akehurst.kotlinx.utils.Indent
@@ -609,26 +613,32 @@ class TypeTestExpressionDefault(
 }
 
 data class TypeReferenceDefault(
-    override val possiblyQualifiedName: PossiblyQualifiedName,
+    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
     override val typeArguments: List<TypeReference>,
     override val isNullable: Boolean
 ) : TypeReference {
+
+    /** a reference, not yet resolved, to the type definition named [possiblyQualifiedName] */
+    constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List<TypeReference>, isNullable: Boolean)
+            : this(ResolvableReferenceDefault(possiblyQualifiedName), typeArguments, isNullable)
 
     private var _resolvedType: TypeInstance? = null
     override val type: TypeInstance? get() = _resolvedType
 
     override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
         val issues = mutableListOf<LanguageIssue>()
-        val td = tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedName)
+        val td = tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeDefinition.key)
         val targs = typeArguments.mapNotNull {
             issues .addAll(it.resolveTypes(tm))
             it.type?.asTypeArgument
         }
 
         if (null == td) {
-            val msg = "Type '${this.possiblyQualifiedName.value}' not found in TypesDomain '${tm.name.value}'."
+            typeDefinition.resolutionFailed()
+            val msg = "Type '${this.typeDefinition.key.value}' not found in TypesDomain '${tm.name.value}'."
             issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, msg, null))
         } else {
+            typeDefinition.resolved = td
             _resolvedType = td.type(targs, isNullable)
         }
         return issues
@@ -636,8 +646,8 @@ data class TypeReferenceDefault(
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val tn = when {
-            imports.any { it.asQualifiedName.value == possiblyQualifiedName.value } -> possiblyQualifiedName.simpleName.value
-            else -> possiblyQualifiedName.value
+            imports.any { it.asQualifiedName.value == typeDefinition.key.value } -> typeDefinition.key.simpleName.value
+            else -> typeDefinition.key.value
         }
         val targs = when {
             typeArguments.isEmpty() -> ""
@@ -647,7 +657,7 @@ data class TypeReferenceDefault(
         return "$tn$targs$nullable"
     }
 
-    override fun toString(): String = "${possiblyQualifiedName.value}: $typeArguments ${if (isNullable) "?" else ""}"
+    override fun toString(): String = "${typeDefinition.key.value}: $typeArguments ${if (isNullable) "?" else ""}"
 }
 
 class GroupExpressionDefault(

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.ResolvedReference
@@ -738,7 +739,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
             fun typeRef(tr: TypeReference?) {
                 if (null == tr) return
-                report(tr.possiblyQualifiedName)
+                report(tr.typeDefinition.key)
                 tr.typeArguments.forEach { typeRef(it) }
             }
 
@@ -1280,7 +1281,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         }
 
                         expr is CreateTupleExpression -> StdLibDefault.TupleType.qualifiedName
-                        expr is CastExpression -> expr.targetType.possiblyQualifiedName
+                        expr is CastExpression -> expr.targetType.typeDefinition.key
                         else -> null // error issue given in typeFor
                     }
                     exprPqn?.let { findOrCloneFromDefaultTypeForTransformRule(exprPqn, trs, trr) }

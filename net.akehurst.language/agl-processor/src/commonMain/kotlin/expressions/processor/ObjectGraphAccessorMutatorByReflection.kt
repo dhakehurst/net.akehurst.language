@@ -328,11 +328,19 @@ open class ObjectGraphAccessorMutatorByReflection(
             }
             notAReference(obj, declared, propertyName, raw)?.let { return it }
             // CN6: a collection of references: the references themselves, in a collection of the declared kind
+            // (a target held directly, TP12, as a reference resolved to it)
             val collType = declared.typeInstance.resolvedDefinitionOrNull
             if (raw is Collection<*> && collType is CollectionType) {
                 val elRefType = referenceTypeFor(declared.typeInstance.typeArguments.firstOrNull()?.type)
-                return toTypedObject(raw, collType.type(listOf(elRefType.asTypeArgument)))
+                val refs = when (raw) {
+                    is OrderedSet<*> -> raw.map { referenceToHeld(it) }.toOrderedSet()
+                    is Set<*> -> raw.mapTo(LinkedHashSet()) { referenceToHeld(it) }
+                    else -> raw.map { referenceToHeld(it) }
+                }
+                return toTypedObject(refs, collType.type(listOf(elRefType.asTypeArgument)))
             }
+            // TP12: a target held directly, as a reference resolved to it
+            if (null != raw) return toTypedObject(referenceToHeld(raw)!!, referenceTypeFor(declared.typeInstance))
         }
         // a reference itself ('a.&b.&c'): its own properties, as without '&'
         if (obj !is AsmStructure) return getProperty(tobj, propertyName)
@@ -632,23 +640,39 @@ open class ObjectGraphAccessorMutatorByReflection(
     }
 
     /**
-     * A property declared 'ref' of a Kotlin object holds a kotlinx Reference (a collection of them for a collection property),
-     * read as the resolved value by 'x.p' and as the reference itself by 'x.&p' (David 17 Dec 2026).
-     * If its accessor gives any other non-null value: an ERROR, the value is \$nothing; otherwise null.
-     * null (an unset reference) is not an error.
+     * TP12 (David 18 Dec 2026): a property declared 'ref' of a Kotlin object is not owned by it. It holds the target object itself,
+     * or a kotlinx Reference to it where the target is written by name and resolved later (a collection of these for a collection property).
+     * A Reference reads as its resolved value by 'x.p' and as itself by 'x.&p' (David 17 Dec 2026).
+     * If its accessor gives any other non-null value (one that is neither a Reference nor of the declared type): an ERROR,
+     * the value is \$nothing; otherwise null. null (an unset reference) is not an error.
      */
     private fun notAReference(obj: Any, declared: PropertyDeclaration, propertyName: String, raw: Any?): TypedObject? {
         if (null == raw || declared.isReference.not()) return null
         if (obj is AsmStructure || obj is AsmReference || obj is Reference<*, *> || obj is Map<*, *>) return null
+        val isCollection = declared.typeInstance.resolvedDefinitionOrNull is CollectionType
+        val targetType = if (isCollection) declared.typeInstance.typeArguments.firstOrNull()?.type else declared.typeInstance
         val bad = when {
             raw is Reference<*, *> -> null
-            declared.typeInstance.resolvedDefinitionOrNull is CollectionType && raw is Iterable<*> -> raw.firstOrNull { null != it && it !is Reference<*, *> }
-            else -> raw
+            isCollection && raw is Iterable<*> -> raw.firstOrNull { null != it && it !is Reference<*, *> && isTargetOf(it, targetType).not() }
+            else -> raw.takeUnless { isTargetOf(it, targetType) }
         } ?: return null
+        val tn = targetType?.signature(null, 0) ?: "Any"
         return issueErrorReturnNothing(
             null,
-            "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref', its value must be a kotlinx Reference, got '${bad::class.simpleName}', using value \$nothing."
+            "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref' to '$tn', its value must be a '$tn' or a kotlinx Reference to one, got '${bad::class.simpleName}', using value \$nothing."
         )
+    }
+
+    /** true if [value] (not a Reference) can be the target of a 'ref' property declared with [targetType] (no declared type: anything can) */
+    private fun isTargetOf(value: Any, targetType: TypeInstance?): Boolean = when {
+        null == targetType -> true
+        else -> typeFor(value, StdLibDefault.NothingType).conformsTo(targetType)
+    }
+
+    /** the reference for 'x.&p' of a 'ref' property that holds its target directly: a reference resolved to it (TP12) */
+    private fun referenceToHeld(value: Any?): Any? = when (value) {
+        null, is Reference<*, *> -> value
+        else -> ReferenceToObject(value)
     }
 
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */

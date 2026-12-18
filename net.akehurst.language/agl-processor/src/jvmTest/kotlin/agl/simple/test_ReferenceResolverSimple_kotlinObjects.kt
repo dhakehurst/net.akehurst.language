@@ -310,7 +310,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
     fun ref_property_accessor_not_giving_a_reference__error() {
         val r = processorBadAccessor.process("pkg A { } use u : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(
-            r.allIssues.errors.any { it.message.contains("Property 'type' of 'KUse' is declared 'ref', its value must be a kotlinx Reference") },
+            r.allIssues.errors.any { it.message.contains("Property 'type' of 'KUse' is declared 'ref' to") && it.message.contains("or a kotlinx Reference to one") },
             r.allIssues.toString()
         )
     }
