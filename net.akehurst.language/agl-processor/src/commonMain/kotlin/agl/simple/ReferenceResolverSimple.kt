@@ -19,6 +19,7 @@ package net.akehurst.language.agl.simple
 
 import net.akehurst.language.expressions.processor.ReferenceToObject
 import net.akehurst.language.expressions.processor.isEmptyReference
+import net.akehurst.language.expressions.processor.ReferenceHolderAsReference
 
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.kotlinx.utils.Reference
