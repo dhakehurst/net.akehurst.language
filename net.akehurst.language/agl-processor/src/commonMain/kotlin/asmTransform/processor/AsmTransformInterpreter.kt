@@ -63,6 +63,8 @@ class AsmTransformInterpreter(
         val LIST_OF_ANY = StdLibDefault.List.type(listOf(StdLibDefault.AnyType.nullable().asTypeArgument))
         val SLIST_OF_ANY = StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument))
         val CMP_STR_MEM = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED)
+        // a value (path, alternative, leaf text): neither 'cmp' nor 'ref'
+        val STR_MEM = setOf(PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED)
 
         val parseNodeTypesDomain = typesDomain("ParseNodes", true) {
             namespace("parse") {
@@ -111,9 +113,9 @@ class AsmTransformInterpreter(
             it.typeTuple(args)
         }*/
         /*.also {
-            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, CMP_STR_MEM)
-            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, CMP_STR_MEM)
-            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, CMP_STR_MEM)
+            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, STR_MEM)
+            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, STR_MEM)
+            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, STR_MEM)
             it.appendPropertyStored(CHILDREN, LIST_OF_ANY, CMP_STR_MEM)
             it.appendPropertyStored(CHILD, LIST_OF_ANY, CMP_STR_MEM)
         }*/
@@ -130,9 +132,9 @@ class AsmTransformInterpreter(
         it.typeTuple(args)
     }*/
         /*.also {
-            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, CMP_STR_MEM)
-            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, CMP_STR_MEM)
-            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, CMP_STR_MEM)
+            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, STR_MEM)
+            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, STR_MEM)
+            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, STR_MEM)
             it.appendPropertyStored(CHILDREN, SLIST_OF_ANY, CMP_STR_MEM)
             it.appendPropertyStored(CHILD, SLIST_OF_ANY, CMP_STR_MEM)
         }*/

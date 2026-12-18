@@ -14,17 +14,17 @@ namespace net.akehurst.language.base.api
     cmp var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
   data Namespace : Formatable {
-    cmp var qualifiedName: QualifiedName
+    var qualifiedName: QualifiedName
     cmp var options: OptionHolder
-    cmp var import: List<Import>
+    var import: List<Import>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm
@@ -47,25 +47,25 @@ namespace net.akehurst.language.expressions.api
     cmp var body: Expression?
   }
   data FunctionParameter {
-    cmp var name: String
+    var name: String
     cmp var typeRef: TypeReference
     cmp var defaultValueExpression: Expression?
   }
   data RootExpression : Expression {
-    cmp var name: String
-    cmp var asReference: Boolean
+    var name: String
+    var asReference: Boolean
   }
   data LiteralExpression : Expression {
-    cmp var qualifiedTypeName: QualifiedName
+    var qualifiedTypeName: QualifiedName
     cmp var value: Any
   }
   data CreateObjectExpression : Expression {
-    cmp var possiblyQualifiedTypeName: PossiblyQualifiedName
+    var possiblyQualifiedTypeName: PossiblyQualifiedName
     cmp var constructorArguments: List<VariableAssignmentStatement>
     cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
   data FunctionCall : Expression {
-    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    var possiblyQualifiedName: PossiblyQualifiedName
     cmp var arguments: List<Expression>
   }
   data CreateTupleExpression : Expression {
@@ -81,11 +81,11 @@ namespace net.akehurst.language.expressions.api
   }
   data NavigationPart : Formatable { }
   data PropertyCall : NavigationPart {
-    cmp var propertyName: String
-    cmp var asReference: Boolean
+    var propertyName: String
+    var asReference: Boolean
   }
   data MethodCall : NavigationPart {
-    cmp var methodName: String
+    var methodName: String
     cmp var arguments: List<Expression>
     cmp var typeArguments: List<TypeReference>
   }
@@ -93,7 +93,7 @@ namespace net.akehurst.language.expressions.api
     cmp var indices: List<Expression>
   }
   data LambdaExpression : Expression {
-    cmp var variables: List<String>
+    var variables: List<String>
     cmp var expression: Expression
   }
   data StatementBlockExpression : Expression {
@@ -105,7 +105,7 @@ namespace net.akehurst.language.expressions.api
     cmp var rhs: Expression
   }
   data VariableDefinition {
-    cmp var name: String
+    var name: String
     cmp var typeRef: TypeReference?
   }
   data WithExpression : Expression {
@@ -131,15 +131,15 @@ namespace net.akehurst.language.expressions.api
   }
   data InfixExpression : Expression {
     cmp var expressions: List<Expression>
-    cmp var operators: List<String>
+    var operators: List<String>
   }
   data CastExpression : Expression {
     cmp var expression: Expression
     cmp var targetType: TypeReference
-    cmp var isSafe: Boolean
+    var isSafe: Boolean
   }
   data PrefixExpression : Expression {
-    cmp var operator: String
+    var operator: String
     cmp var expression: Expression
   }
   data TypeTestExpression : Expression {
@@ -150,9 +150,9 @@ namespace net.akehurst.language.expressions.api
     cmp var targetType: TypeReference
   }
   data TypeReference {
-    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    var possiblyQualifiedName: PossiblyQualifiedName
     cmp var typeArguments: List<TypeReference>
-    cmp var isNullable: Boolean
+    var isNullable: Boolean
   }
   data GroupExpression : Expression {
     cmp var expression: Expression
@@ -208,31 +208,31 @@ namespace net.akehurst.language.m2mTransform.api
   data M2MTransformDefinition : Definition { }
   data M2mTransformRuleSetReference {
     ref var localNamespace: M2mTransformNamespace
-    cmp var nameOrQName: PossiblyQualifiedName
+    var nameOrQName: PossiblyQualifiedName
   }
   data M2mTransformRuleSet : M2MTransformDefinition {
-    cmp var domainParameters: Map<DomainReference, SimpleName>
+    var domainParameters: Map<DomainReference, SimpleName>
     cmp var extends: List<M2mTransformRuleSetReference>
-    cmp var importTypes: List<Import>
+    var importTypes: List<Import>
     cmp var rule: Map<SimpleName, M2mTransformRule>
   }
   data M2mTransformRuleReference {
-    cmp var nameOrQName: PossiblyQualifiedName
+    var nameOrQName: PossiblyQualifiedName
   }
   data M2mTransformRule {
-    cmp var isTop: Boolean
-    cmp var isOverride: Boolean
-    cmp var name: SimpleName
+    var isTop: Boolean
+    var isOverride: Boolean
+    var name: SimpleName
     cmp var parameters: List<VariableDefinition>
     cmp var extends: List<M2mTransformRuleReference>
     cmp var domainSignature: Map<DomainReference, DomainSignature>
   }
   data DomainSignature {
-    cmp var domainRef: DomainReference
+    var domainRef: DomainReference
     cmp var variable: VariableDefinition
   }
   data VariableDefinition {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var typeRef: TypeReference
   }
   data M2mTransformAbstractRule : M2mTransformRule { }
@@ -243,7 +243,7 @@ namespace net.akehurst.language.m2mTransform.api
     cmp var where: List<RuleWhere>
   }
   data RuleCall {
-    cmp var ruleName: SimpleName
+    var ruleName: SimpleName
     cmp var ruleArguments: Map<SimpleName, Expression>
     cmp var domainArguments: Map<DomainReference, Expression>
   }
@@ -265,7 +265,7 @@ namespace net.akehurst.language.m2mTransform.api
     cmp var values: List<Map<DomainReference, Expression>>
   }
   data PropertyTemplateRhs {
-    cmp var identifier: SimpleName?
+    var identifier: SimpleName?
   }
   data ObjectTemplate : PropertyTemplateRhs {
     cmp var propertyTemplate: Map<SimpleName, PropertyTemplate>
@@ -275,10 +275,10 @@ namespace net.akehurst.language.m2mTransform.api
     cmp var gaps: List<CollectionTemplateGap?>
   }
   data CollectionTemplateGap {
-    cmp var name: SimpleName?
+    var name: SimpleName?
   }
   data PropertyTemplate {
-    cmp var propertyName: SimpleName
+    var propertyName: SimpleName
     cmp var rhs: PropertyTemplateRhs
   }
   data PropertyTemplateExpression : PropertyTemplateRhs {
@@ -286,24 +286,24 @@ namespace net.akehurst.language.m2mTransform.api
   }
   data M2mTransformTest {
     ref var namespace: M2mTransformNamespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
-    cmp var domainParameters: Map<DomainReference, SimpleName>
+    var domainParameters: Map<DomainReference, SimpleName>
     cmp var testCase: Map<SimpleName, M2mTransformTestCase>
   }
   data M2mTransformTestCase {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var domain: Map<DomainReference, Expression>
     cmp var expectation: List<M2mTransformTestExpectation>
   }
   data M2mTransformTestExpectation { }
   data M2mTransformTestExpectHolds : M2mTransformTestExpectation {
-    cmp var holds: Boolean
-    cmp var relation: SimpleName?
-    cmp var direction: DomainReference?
+    var holds: Boolean
+    var relation: SimpleName?
+    var direction: DomainReference?
   }
   data M2mTransformTestExpectTarget : M2mTransformTestExpectation {
-    cmp var domain: DomainReference
+    var domain: DomainReference
     cmp var expression: Expression
   }
 namespace net.akehurst.language.m2mTransform.asm

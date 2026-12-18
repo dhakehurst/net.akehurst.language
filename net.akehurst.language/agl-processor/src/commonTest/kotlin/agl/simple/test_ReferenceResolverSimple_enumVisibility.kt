@@ -54,11 +54,11 @@ class test_ReferenceResolverSimple_enumVisibility {
               import std
               enum VisibilityKind { private, public }
               data Unit { cmp var package: List<Package> }
-              data Package { cmp var id: String  cmp var member: List<Member> }
+              data Package { var id: String  cmp var member: List<Member> }
               data Member { }
-              data Def : Member { cmp var visibility: VisibilityKind  cmp var id: String }
-              data Use : Member { cmp var id: String  ref var type: Def }
-              data AllImport : Member { cmp var visibility: VisibilityKind  ref var package: Package }
+              data Def : Member { var visibility: VisibilityKind  var id: String }
+              data Use : Member { var id: String  ref var type: Def }
+              data AllImport : Member { var visibility: VisibilityKind  ref var package: Package }
             """.trimIndent()
         )
         val transformStr = AsmTransformString(

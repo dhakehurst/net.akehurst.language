@@ -53,13 +53,13 @@ class test_AsmTransform_mapValues {
             namespace test.model
               import std
               data Rule {
-                cmp var name: String
+                var name: String
                 cmp var declaration: Map<String, Decl>
                 ref var used: Decl?
               }
               data Decl {
-                cmp var name: String
-                cmp var value: String
+                var name: String
+                var value: String
               }
         """.trimIndent()
         val TRANSFORM = """

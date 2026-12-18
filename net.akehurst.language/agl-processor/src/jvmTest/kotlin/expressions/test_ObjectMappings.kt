@@ -67,21 +67,21 @@ class test_ObjectMappings {
         val types: TypesDomain = typesDomain("Test", true) {
             namespace("test.a") {
                 data("Item") {
-                    propertyOf(setOf(VAL, CMP, STR), "id", "String")
+                    propertyOf(setOf(VAL, STR), "id", "String")
                 }
                 data("Person", Person::class) {
                     constructor_ {
                         parameter(setOf(), "name", "String")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "String")
-                    propertyOfWithBinding<Person, String>(setOf(VAL, CMP, DER), "shout", "String", accessor = { p -> p.name.uppercase() })
-                    propertyOfWithBinding<Person, String>(setOf(VAR, CMP, STR), "nick", "String",
+                    propertyOf(setOf(VAL, STR), "name", "String")
+                    propertyOfWithBinding<Person, String>(setOf(VAL, DER), "shout", "String", accessor = { p -> p.name.uppercase() })
+                    propertyOfWithBinding<Person, String>(setOf(VAR, STR), "nick", "String",
                         accessor = { p -> p.nick }, mutator = { p, v -> p.nick = v!! })
                     // a reference property bound to a Kotlin property that holds a kotlinx reference (EP27 for Kotlin objects)
                     propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Person", isNullable = true,
                         accessor = { p -> p.friend }, mutator = { p, v -> p.friend = v })
                     // BT2: non-nullable properties that are not set yet: the accessor gives null, or throws
-                    propertyOfWithBinding<Person, String?>(setOf(VAR, CMP, STR), "title", "String", accessor = { p -> p.title })
+                    propertyOfWithBinding<Person, String?>(setOf(VAR, STR), "title", "String", accessor = { p -> p.title })
                     propertyOfWithBinding<Person, Any>(setOf(VAR, REF, STR), "boss", "Person", accessor = { p -> p.boss ?: error("Property boss is not optional, therefore it must be set") })
                     // a collection reference property: each name becomes a kotlinx reference
                     propertyOfWithBinding<Person, List<Any?>>(setOf(VAR, REF, STR), "colleague", "List",
@@ -101,8 +101,8 @@ class test_ObjectMappings {
                         parameter(setOf(), "low", "Integer")
                         parameter(setOf(), "high", "Integer")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "low", "Integer")
-                    propertyOf(setOf(VAL, CMP, STR), "high", "Integer")
+                    propertyOf(setOf(VAL, STR), "low", "Integer")
+                    propertyOf(setOf(VAL, STR), "high", "Integer")
                 }
                 // only suspend bindings
                 data("Box") {
@@ -110,8 +110,8 @@ class test_ObjectMappings {
                         parameter(setOf(), "content", "String")
                         executionSuspend { args -> Box(args[0] as String) }
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "content", "String")
-                    propertyOfWithBinding<Box, String>(setOf(VAR, CMP, STR), "label", "String",
+                    propertyOf(setOf(VAL, STR), "content", "String")
+                    propertyOfWithBinding<Box, String>(setOf(VAR, STR), "label", "String",
                         accessorSuspend = { b -> b.label }, mutatorSuspend = { b, v -> b.label = v!! })
                     methodPrimitive("describe", "String") {
                         executionSuspend { self, _ -> "box of " + (self as Box).content }
@@ -120,7 +120,7 @@ class test_ObjectMappings {
             }
             namespace("test.b") {
                 data("Item") {
-                    propertyOf(setOf(VAL, CMP, STR), "id", "String")
+                    propertyOf(setOf(VAL, STR), "id", "String")
                 }
             }
         }

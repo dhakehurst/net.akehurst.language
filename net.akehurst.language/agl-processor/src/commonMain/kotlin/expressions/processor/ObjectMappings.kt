@@ -572,7 +572,7 @@ class AsmSimpleMapping(
     /**
      * EP27 (David 2026-12-01): the value stored in a single-valued reference property (declared type 'declared') when 'value' is assigned to it:
      * a copy of an assigned reference ('a.&b': the same name parts, and the referred element if resolved),
-     * or, when declared with the referred type (not a name type, e.g. 'ref id: String'), an unresolved reference with the parts of an assigned name
+     * or, when declared with the referred type (not a name type such as String or List<String>), an unresolved reference with the parts of an assigned name
      * (String or List<String>); otherwise null (stored as it is)
      */
     private fun referenceValueFor(value: Any?, declared: TypeInstance?): AsmReference? = when {

@@ -40,6 +40,9 @@ import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.StructuredTypeSimpleAbstract
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
+import net.akehurst.language.types.asm.compositeIfCanHoldObject
+import net.akehurst.language.types.builder.META_INFO_BUILDER_COMPOSITE
+import net.akehurst.language.types.builder.finaliseBuilderComposite
 import net.akehurst.kotlinx.utils.capitalise
 import kotlin.reflect.KClass
 
@@ -150,6 +153,8 @@ internal class GrammarDomain2TransformDomain(
         val g2ts = g2ns.map { it.build() }
         g2ts.forEach { it.buildTypesForRules() }
         g2ts.forEach { it.build() }
+        // all types now exist: a generated property whose type cannot hold an object with identity is not 'cmp' (TP4)
+        finaliseBuilderComposite(typesDomain)
         pullUpCommonProperties(g2ts.flatMap { it.choiceSupertypes })
         return transDomain
     }
@@ -625,7 +630,7 @@ internal class Grammar2TransformRuleSet(
             }
         }
         val props = items.mapIndexedNotNull { idx, it -> createPropertyDeclaration(ttSub, it, idx) }
-        typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance) })
+        typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance, compositeIfCanHoldObject(it.typeInstance)) })
 
         return when {
             props.isEmpty() ->  StdLibDefault.NothingType
@@ -764,7 +769,7 @@ internal class Grammar2TransformRuleSet(
         } else {
             val typeArgs = ttSub.property.map {
                 //Optional items are nullable, this is why need this special function
-                TypeArgumentNamedSimple(it.name, it.typeInstance.nullable())
+                TypeArgumentNamedSimple(it.name, it.typeInstance.nullable(), compositeIfCanHoldObject(it.typeInstance))
             }
             val ti = grammarTypeNamespace.createTupleTypeInstance(typeArgs, false)
             ti
@@ -837,6 +842,10 @@ internal class Grammar2TransformRuleSet(
         }
     }
 
+    private fun markBuilderComposite(pd: PropertyDeclaration) {
+        (pd as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_BUILDER_COMPOSITE, "true")
+    }
+
     /** a property derived from the grammar, the references definition may change it into a 'ref' property (EP36) */
     private fun markDerived(pd: PropertyDeclaration) {
         (pd as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")
@@ -844,10 +853,11 @@ internal class Grammar2TransformRuleSet(
 
     private fun createUniquePropertyDeclaration(et: StructuredType, name: PropertyName, type: TypeInstance, childIndex: Int): PropertyDeclaration {
         val uniqueName = createUniquePropertyNameFor(et, name)
+        // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         val pd = et.findOwnedPropertyOrNull(uniqueName)
-            ?: et.appendPropertyStored(uniqueName, type, characteristics).also { markDerived(it) }
+            ?: et.appendPropertyStored(uniqueName, type, characteristics).also { markDerived(it); markBuilderComposite(it) }
         return pd
     }
 
@@ -1322,7 +1332,7 @@ internal class Grammar2TransformRuleSet(
         //grammarTypeNamespace.removeDefinition(ttSub)
 
         assignments.addAll(asses)
-        typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance) })
+        typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance, compositeIfCanHoldObject(it.typeInstance)) })
 
         return when {
             props.isEmpty() -> {
@@ -1492,7 +1502,7 @@ internal class Grammar2TransformRuleSet(
         } else {
             val typeArgs = ttSub.property.map {
                 //Optional items are nullable, this is why need this special function
-                TypeArgumentNamedSimple(it.name, it.typeInstance.nullable())
+                TypeArgumentNamedSimple(it.name, it.typeInstance.nullable(), compositeIfCanHoldObject(it.typeInstance))
             }
             val ti = grammarTypeNamespace.createTupleTypeInstance(typeArgs, false)
             val tr = asmTransformationRule(ti, CreateTupleExpressionDefault(listOf(assignment)))
@@ -1801,10 +1811,11 @@ internal class Grammar2TransformRuleSet(
         rhsExpression: Expression
     ): VariableAssignmentStatement {
         val uniqueName = createUniquePropertyNameFor(et, name)
+        // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         if (null == et.findOwnedPropertyOrNull(uniqueName)) {
-            markDerived(et.appendPropertyStored(uniqueName, type, characteristics))
+            et.appendPropertyStored(uniqueName, type, characteristics).also { markDerived(it); markBuilderComposite(it) }
         }
         //(trRule as TransformationRuleAbstract).appendAssignment(lhsPropertyName = uniqueName, rhs = rhsExpression)
         val variable = VariableDefinitionDefault(uniqueName.value, null)

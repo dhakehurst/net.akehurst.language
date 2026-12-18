@@ -54,7 +54,7 @@ class test_Expressions_toEnum {
               import std
               enum Kind { alpha, beta }
               data Thing {
-                cmp var k: Kind?
+                var k: Kind?
               }
         """.trimIndent()
 

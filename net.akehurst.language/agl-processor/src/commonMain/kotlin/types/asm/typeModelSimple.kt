@@ -323,7 +323,39 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
     }
 }
 
+/**
+ * the characteristics of a generated property (or tuple field) of type [typeInstance]:
+ * composite if it can hold an object with identity, otherwise none (a value, TP4/TP5, David 18 Dec 2026)
+ */
+fun compositeIfCanHoldObject(typeInstance: TypeInstance): Set<PropertyCharacteristic> = when {
+    typeInstance.canHoldObject -> setOf(PropertyCharacteristic.COMPOSITE)
+    else -> emptySet()
+}
+
+/** only the 'cmp'/'ref' characteristics of [characteristics], for a tuple field made from a property */
+fun compositeReferenceOf(characteristics: Set<PropertyCharacteristic>): Set<PropertyCharacteristic> =
+    characteristics.filter { it == PropertyCharacteristic.COMPOSITE || it == PropertyCharacteristic.REFERENCE }.toSet()
+
 abstract class TypeInstanceAbstract() : TypeInstance {
+
+    override val canHoldObject: Boolean get() = canHoldObject(mutableSetOf())
+
+    // 'visited' stops recursion through (possibly recursive) union types
+    private fun canHoldObject(visited: MutableSet<TypeDefinition>): Boolean {
+        val def = resolvedDefinitionOrNull ?: return true // a type parameter, or unresolved (reported elsewhere)
+        return when (def) {
+            is PrimitiveType, is EnumType, is ValueType, is SingletonType, is TupleType -> false
+            is SpecialType -> isNothing.not()
+            is CollectionType -> typeArguments.any { ta -> (ta.type as? TypeInstanceAbstract)?.canHoldObject(visited) ?: ta.type.canHoldObject }
+            is UnionType -> when {
+                visited.add(def).not() -> false
+                // alternatives not added yet (e.g. while types are generated from a grammar): not known, so it may
+                def.alternatives.isEmpty() -> true
+                else -> def.alternatives.any { alt -> (alt as? TypeInstanceAbstract)?.canHoldObject(visited) ?: alt.canHoldObject }
+            }
+            else -> true // data and interface types
+        }
+    }
 
     override val allResolvedProperty: Map<PropertyName, PropertyDeclarationResolved>
         get() {
@@ -663,7 +695,7 @@ class TupleTypeInstanceSimple(
         val thisTypeArgMap = createTypeArgMap()
         val resolvedTypeArgs = this.typeArguments.map {
             val ti = it.resolved(thisTypeArgMap + resolvingTypeArguments)
-            TypeArgumentNamedSimple(it.name, ti)
+            TypeArgumentNamedSimple(it.name, ti, it.characteristics)
         }
         return TupleTypeInstanceSimple(this.namespace, resolvedTypeArgs, this.isNullable)
     }
@@ -684,7 +716,7 @@ class TupleTypeInstanceSimple(
     }
 
     // a tuple type equals another if they have the same (name, type) type arguments, in any order
-    private val typeArgumentSet get() = typeArguments.map { Pair(it.name, it.type) }.toSet()
+    private val typeArgumentSet get() = typeArguments.map { Triple(it.name, it.type, it.characteristics) }.toSet()
     override fun hashCode(): Int = listOf(resolvedDefinition, typeArgumentSet, isNullable).hashCode()
     override fun equals(other: Any?): Boolean = when {
         other !is TupleTypeInstanceSimple -> false
@@ -1515,6 +1547,7 @@ abstract class StructuredTypeSimpleAbstract : TypeDefinitionSimpleAbstract(), St
 class TypeArgumentNamedSimple(
     override val name: PropertyName,
     override val type: TypeInstance,
+    override val characteristics: Set<PropertyCharacteristic> = emptySet()
 ) : TypeArgumentNamed {
     override fun conformsTo(other: TypeArgument): Boolean = when {
         other is TypeArgumentNamed -> this.name == other.name && this.type.conformsTo(other.type)
@@ -1526,13 +1559,15 @@ class TypeArgumentNamedSimple(
     }
 
     override fun signature(context: TypesNamespace?, currentDepth: Int): String {
-        return "${name.value.asTypesName()}:${type.signature(context, currentDepth)}"
+        val chrs = characteristics.joinToString(separator = "") { "${it.asString()} " }
+        return "$chrs${name.value.asTypesName()}:${type.signature(context, currentDepth)}"
     }
 
     override fun findInOrCloneTo(other: TypesDomain): TypeArgumentNamed {
         return TypeArgumentNamedSimple(
             this.name,
-            this.type.findInOrCloneTo(other)
+            this.type.findInOrCloneTo(other),
+            this.characteristics
         )
     }
 
@@ -1940,6 +1975,11 @@ class PropertyDeclarationStored(
         private set
     override var characteristics: Set<PropertyCharacteristic> = characteristics
         private set
+
+    /** removes 'cmp' and 'ref', for a property whose type cannot hold an object with identity (TP4) */
+    fun removeCompositeReference() {
+        this.characteristics = this.characteristics - PropertyCharacteristic.COMPOSITE - PropertyCharacteristic.REFERENCE
+    }
 
     /** for a property changed into a 'ref' property by [changeToReference], its type before (the type of the name as written, String or List<String>), else null */
     var writtenNameType: TypeInstance? = null

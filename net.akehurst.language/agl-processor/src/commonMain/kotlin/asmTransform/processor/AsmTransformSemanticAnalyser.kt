@@ -62,6 +62,7 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
+import net.akehurst.language.types.asm.compositeIfCanHoldObject
 import net.akehurst.language.types.asm.ParameterDefinitionSimple
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.types.asm.StdLibDefault
@@ -394,7 +395,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 if (propType == StdLibDefault.NothingType) {
                                     propType = StdLibDefault.AnyType
                                 }
-                                typeDecl.appendPropertyStored(propName, propType, setOf(PropertyCharacteristic.COMPOSITE))
+                                typeDecl.appendPropertyStored(propName, propType, compositeIfCanHoldObject(propType))
                             }
 
                             else -> _issues.error(
@@ -1244,7 +1245,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 val existingProp = t.findOwnedPropertyOrNull(propName)
                                 when {
                                     null == existingProp -> {
-                                        val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
+                                        val characteristics = compositeIfCanHoldObject(propType)
                                         val pd = t.appendPropertyStored(propName, propType, characteristics)
                                         // EP43 (David 2026-12-06): a created property is inferred, like one derived from the grammar,
                                         // so a 'property p refers-to T' line changes it to a 'ref' property (EP36)

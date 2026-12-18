@@ -108,8 +108,8 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
           import std
           import net.akehurst.language.base.api
           interface CompletionRule {
-            ref val str context:String?
-            ref val str forItem:String
+            val str context:String?
+            val str forItem:String
           }
     """.trimIndent()
 
@@ -197,8 +197,8 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
             //TODO: the other types of the completion domain, currently only what completion (of completion definitions) needs
             namespace("net.akehurst.language.completion.api", listOf("std", "net.akehurst.language.base.api")) {
                 interface_("CompletionRule") {
-                    propertyOf(setOf(VAL, REF, STR), "context", "String", true)
-                    propertyOf(setOf(VAL, REF, STR), "forItem", "String", false)
+                    propertyOf(setOf(VAL, STR), "context", "String", true)
+                    propertyOf(setOf(VAL, STR), "forItem", "String", false)
                 }
             }
         }

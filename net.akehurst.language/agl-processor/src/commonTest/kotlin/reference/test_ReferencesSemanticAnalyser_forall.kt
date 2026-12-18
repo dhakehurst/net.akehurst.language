@@ -57,11 +57,13 @@ class test_ReferencesSemanticAnalyser_forall {
                 cmp things: List<Thing>
               }
               data Item {
-                ref str id: String
+                str id: String
+                ref str link: Item?
               }
               interface Thing
               data Named : Thing {
-                ref str id: String
+                str id: String
+                ref str link: Item?
               }
             """.trimIndent()
         )
@@ -89,21 +91,21 @@ class test_ReferencesSemanticAnalyser_forall {
 
     @Test
     fun forall_list() {
-        val (errors, warnings) = check(refs("forall item { property id refers-to Item }"))
+        val (errors, warnings) = check(refs("forall item { property link refers-to Item }"))
         assertEquals(emptyList(), errors)
         assertEquals(emptyList(), warnings)
     }
 
     @Test
     fun forall_expression_with_property_not_found__error() {
-        val (errors, _) = check(refs("forall nope { property id refers-to Item }"))
+        val (errors, _) = check(refs("forall nope { property link refers-to Item }"))
         assertEquals(1, errors.size, errors.toString())
         assertTrue(errors[0].contains("has no property 'nope'"), errors.toString())
     }
 
     @Test
     fun forall_expression_of_type_Any__warning() {
-        val (errors, warnings) = check(refs("forall anything { property id refers-to Item }"))
+        val (errors, warnings) = check(refs("forall anything { property link refers-to Item }"))
         assertEquals(emptyList(), errors)
         assertEquals(
             listOf("For references in 'Unit', the type of forall expression 'anything' cannot be determined, its references are not type checked"),
@@ -113,26 +115,26 @@ class test_ReferencesSemanticAnalyser_forall {
 
     @Test
     fun forall_expression_of_type_Any__refers_to_type_still_checked() {
-        val (errors, _) = check(refs("forall anything { property id refers-to Nope }"))
+        val (errors, _) = check(refs("forall anything { property link refers-to Nope }"))
         assertEquals(listOf("For references in 'Unit', referred to type 'Nope' not found"), errors)
     }
 
     @Test
     fun forall_of_type_not_found__error() {
-        val (errors, _) = check(refs("forall item of-type Nope { property id refers-to Item }"))
+        val (errors, _) = check(refs("forall item of-type Nope { property link refers-to Item }"))
         assertEquals(listOf("For references in 'Unit', forall 'item', the of-type 'Nope' is not found"), errors)
     }
 
     @Test
     fun forall_of_type_subtype_of_interface_element_type() {
-        val (errors, _) = check(refs("forall things of-type Named { property id refers-to Item }"))
+        val (errors, _) = check(refs("forall things of-type Named { property link refers-to Item }"))
         assertEquals(emptyList(), errors)
     }
 
     @Test
     fun forall_of_type_not_subtype_of_interface_element_type__error() {
-        val (errors, _) = check(refs("forall things of-type Item { property id refers-to Item }"))
-        // (followed by the error that 'id' is not a property of 'Thing', the loop variable type then)
+        val (errors, _) = check(refs("forall things of-type Item { property link refers-to Item }"))
+        // (followed by the error that 'link' is not a property of 'Thing', the loop variable type then)
         assertEquals("The of-type 'Item' is not a subtype of the loop variable type 'Thing'", errors.firstOrNull(), errors.toString())
     }
 }

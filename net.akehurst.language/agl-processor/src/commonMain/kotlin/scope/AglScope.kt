@@ -65,7 +65,7 @@ interface Scope {
                     propertyOf(setOf(VAL, REF, STR), "item", "ItemInScopeType", false)
                     propertyOf(setOf(VAL, REF, STR), "location", "Any", false)
                     propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
-                    propertyOf(setOf(VAL, REF, STR), "referableName", "String", false)
+                    propertyOf(setOf(VAL, STR), "referableName", "String", false)
                 }
             }
             namespace("net.akehurst.language.scope.asm", listOf("net.akehurst.language.scope.api", "std", "net.akehurst.language.base.api")) {
@@ -95,7 +95,7 @@ interface Scope {
                     propertyOf(setOf(VAL, REF, STR), "parent", "ScopeSimple", false){
                         typeArgument("ItemInScopeType")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "scopeIdentityInParent", "String", false)
+                    propertyOf(setOf(VAL, STR), "scopeIdentityInParent", "String", false)
                 }
             }
         }

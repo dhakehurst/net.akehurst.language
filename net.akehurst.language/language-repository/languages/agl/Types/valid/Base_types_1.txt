@@ -1,16 +1,16 @@
 namespace net.akehurst.language.base.api
   import std
   data Import : PublicValueType {
-    constructor(ref val str value: String)
+    constructor(val str value: String)
   }
   data Indent {
-    constructor(ref val str value: String, ref val str increment: String)
+    constructor(val str value: String, val str increment: String)
   }
   data QualifiedName : PossiblyQualifiedName, PublicValueType {
-    constructor(ref val str value: String)
+    constructor(val str value: String)
   }
   data SimpleName : PossiblyQualifiedName, PublicValueType {
-    constructor(ref val str value: String)
+    constructor(val str value: String)
   }
   interface Definition<DT> : Formatable {
     cmp val str options:OptionHolder
@@ -44,22 +44,22 @@ namespace net.akehurst.language.base.asm
     constructor()
   }
   data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
-    constructor(cmp val str namespace: Namespace, ref val str name: SimpleName, cmp val str options: OptionHolder)
+    constructor(cmp val str namespace: Namespace, val str name: SimpleName, cmp val str options: OptionHolder)
   }
   data DomainAbstract<NT,DT> : Domain<NT, DT> {
     constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
   }
   data DomainDefault : DomainAbstract<NamespaceDefault, DefinitionDefault> {
-    constructor(cmp val str name: SimpleName, options: OptionHolder, namespace: List)
+    constructor(val str name: SimpleName, options: OptionHolder, namespace: List)
   }
   data NamespaceAbstract<DT> : Namespace<DT> {
     constructor(cmp val str options: OptionHolder, argImport: List)
     cmp var str _definition: Map<SimpleName, DT>
-    cmp var str import: List<Import>
+    var str import: List<Import>
   }
   data NamespaceDefault : NamespaceAbstract<DefinitionDefault> {
-    constructor(cmp val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
+    constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
   }
   data OptionHolderDefault : OptionHolder {
-    constructor(ref val str parent: OptionHolder, ref val str options: Map<String, String>)
+    constructor(ref val str parent: OptionHolder, val str options: Map<String, String>)
   }

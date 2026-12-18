@@ -714,12 +714,12 @@ class test_AllDefault {
             grammarTypeNamespace("test.Test") {
                 unionFor("S","S") {
                     tupleType {
-                        typeRef("a", "A", false)
-                        typeRef("b", "B", false)
+                        typeRef("a", "A", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("b", "B", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
                     }
                     tupleType {
-                        typeRef("c", "C", false)
-                        typeRef("d", "D", false)
+                        typeRef("c", "C", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
+                        typeRef("d", "D", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
                     }
                 }
                 dataFor("A", "A") {

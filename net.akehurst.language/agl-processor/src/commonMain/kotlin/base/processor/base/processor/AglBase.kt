@@ -86,16 +86,16 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         namespace net.akehurst.language.base.api
           import std
           data Import : PublicValueType {
-            constructor(ref val str value: String)
+            constructor(val str value: String)
           }
           data Indent {
-            constructor(ref val str value: String, ref val str increment: String)
+            constructor(val str value: String, val str increment: String)
           }
           data QualifiedName : PossiblyQualifiedName, PublicValueType {
-            constructor(ref val str value: String)
+            constructor(val str value: String)
           }
           data SimpleName : PossiblyQualifiedName, PublicValueType {
-            constructor(ref val str value: String)
+            constructor(val str value: String)
           }
           interface Definition<DT> : Formatable {
             cmp val str options:OptionHolder
@@ -146,7 +146,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(cmp val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
           }
           data OptionHolderDefault : OptionHolder {
-            constructor(ref val str parent: OptionHolder, ref val str options: Map<String, String>)
+            constructor(ref val str parent: OptionHolder, val str options: Map<String, String>)
           }
     """.trimIndent()
 
@@ -270,26 +270,26 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     supertype("PossiblyQualifiedName")
                     supertype("PublicValueType")
                     constructor_ {
-                        parameter(setOf(VAL, REF), "value", "String",false, SimpleName::value)
+                        parameter(setOf(VAL), "value", "String",false, SimpleName::value)
                     }
-                   // propertyOf(setOf(VAL, REF, STR), "value", "String", false, SimpleName::value)
+                   // propertyOf(setOf(VAL, STR), "value", "String", false, SimpleName::value)
                 }
                 // TODO: value classes don't work (fully) in js and wasm
                 data("QualifiedName") {
                     supertype("PossiblyQualifiedName")
                     supertype("PublicValueType")
                     constructor_ {
-                        parameter(setOf(VAL, REF), "value", "String", false, QualifiedName::value)
+                        parameter(setOf(VAL), "value", "String", false, QualifiedName::value)
                     }
-                    //propertyOf(setOf(VAL, REF, STR), "value", "String", false, QualifiedName::value)
+                    //propertyOf(setOf(VAL, STR), "value", "String", false, QualifiedName::value)
                 }
                 // TODO: value classes don't work (fully) in js and wasm
                 data("Import") {
                     supertype("PublicValueType")
                     constructor_ {
-                        parameter(setOf(VAL, REF), "value", "String", false, Import::value)
+                        parameter(setOf(VAL), "value", "String", false, Import::value)
                     }
-                    //propertyOf(setOf(VAL, REF, STR), "value", "String", false, Import::value)
+                    //propertyOf(setOf(VAL, STR), "value", "String", false, Import::value)
                 }
                 interface_("PublicValueType") {
                 }
@@ -323,11 +323,11 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
                 data("Indent") {
                     constructor_ {
-                        parameter(setOf(VAL, REF), "value", "String")
-                        parameter(setOf(VAL, REF), "increment", "String")
+                        parameter(setOf(VAL), "value", "String")
+                        parameter(setOf(VAL), "increment", "String")
                     }
-                    //propertyOf(setOf(VAL, REF, STR), "increment", "String", false)
-                    //propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    //propertyOf(setOf(VAL, STR), "increment", "String", false)
+                    //propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
             }
             namespace("net.akehurst.language.base.asm", listOf("net.akehurst.language.base.api", "std")) {
@@ -335,12 +335,12 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     supertype("OptionHolder")
                     constructor_ {
                         parameter(setOf(VAL, REF), "parent", "OptionHolder")
-                        parameter(setOf(VAL, REF), "options", "Map"){
+                        parameter(setOf(VAL), "options", "Map"){
                             typeArgument("String")
                             typeArgument("String")
                         }
                     }
-//                    propertyOf(setOf(VAR, REF, STR), "options", "Map", false) {
+//                    propertyOf(setOf(VAR, STR), "options", "Map", false) {
 //                        typeArgument("String")
 //                        typeArgument("String")
 //                    }

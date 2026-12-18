@@ -355,9 +355,12 @@ class KompositeWalker<P : Any?, A : Any?>(
 
         //must do composites before refs, so refs refer to composites,
         //TODO...do we need to walk the tree twice to really do this correctly?
+        // a stored property of a type that cannot hold an object with identity holds a value, it is neither 'cmp' nor 'ref' (TP4, David 18 Dec 2026)
+        val valueProps = dtRes.allResolvedProperty.values.filter { it.holdsValue }
         val compProps = dtRes.allResolvedProperty.values.filter { it.isComposite }
         val refProps = dtRes.allResolvedProperty.values.filter { it.isReference }
 
+        valueProps.forEach { prop -> acc = walkProperty(prop, path, infoob, acc, data) }
         compProps.forEach { prop -> acc = walkProperty(prop, path, infoob, acc, data) }
         refProps.forEach { prop -> acc = walkProperty(prop, path, infoob, acc, data) }
         return this.objectEnd(path, WalkInfo(info.up, acc), data, dt)

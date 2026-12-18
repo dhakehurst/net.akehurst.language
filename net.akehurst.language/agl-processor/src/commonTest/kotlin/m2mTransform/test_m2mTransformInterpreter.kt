@@ -1359,7 +1359,7 @@ class test_m2mTransformInterpreter {
                 typesDomain("uml", "SimpleUML", true) {
                     namespace("uml") {
                         data("UmlModelElement") {
-                            propertyOf(setOf(CMP, VAR), "name", "String")
+                            propertyOf(setOf(VAR), "name", "String")
                         }
                         data("Package") {
                             supertypes("UmlModelElement")
@@ -1375,7 +1375,7 @@ class test_m2mTransformInterpreter {
                         }
                         data("Class") {
                             supertypes("Classifier")
-                            propertyOf(setOf(CMP, VAR), "kind", "String")
+                            propertyOf(setOf(VAR), "kind", "String")
                         }
                         data("PrimitiveDataType") {
                             supertypes("Classifier")
@@ -1487,7 +1487,7 @@ class test_m2mTransformInterpreter {
                 typesDomain("uml", "SimpleUML", true) {
                     namespace("uml") {
                         data("UmlModelElement") {
-                            propertyOf(setOf(REF, VAR), "name", "String")
+                            propertyOf(setOf(VAR), "name", "String")
                         }
                         data("Package") {
                             supertypes("UmlModelElement")
@@ -1503,12 +1503,12 @@ class test_m2mTransformInterpreter {
                         }
                         data("Class") {
                             supertypes("Classifier")
-                            propertyOf(setOf(CMP, VAR), "kind", "String")
+                            propertyOf(setOf(VAR), "kind", "String")
                         }
                         data("PrimitiveDataType") {
                             supertypes("Classifier")
                             constructor_ {
-                                parameter(setOf(REF, VAL), "name", "String")
+                                parameter(setOf(VAL), "name", "String")
                             }
                         }
                         data("Association") {
@@ -1641,7 +1641,7 @@ class test_m2mTransformInterpreter {
                 typesDomain("uml", "SimpleUML", true) {
                     namespace("uml") {
                         data("UmlModelElement") {
-                            propertyOf(setOf(REF, VAR), "name", "String")
+                            propertyOf(setOf(VAR), "name", "String")
                         }
                         data("Package") {
                             supertypes("UmlModelElement")
@@ -1657,12 +1657,12 @@ class test_m2mTransformInterpreter {
                         }
                         data("Class") {
                             supertypes("Classifier")
-                            propertyOf(setOf(CMP, VAR), "kind", "String")
+                            propertyOf(setOf(VAR), "kind", "String")
                         }
                         data("PrimitiveDataType") {
                             supertypes("Classifier")
                             constructor_ {
-                                parameter(setOf(REF, VAL), "name", "String")
+                                parameter(setOf(VAL), "name", "String")
                             }
                         }
                         data("Association") {
@@ -1780,7 +1780,7 @@ class test_m2mTransformInterpreter {
                 typesDomain("uml", "SimpleUML", true) {
                     namespace("uml") {
                         data("UmlModelElement") {
-                            propertyOf(setOf(CMP, VAR), "name", "String")
+                            propertyOf(setOf(VAR), "name", "String")
                         }
                         data("Package") {
                             supertypes("UmlModelElement")
@@ -1796,7 +1796,7 @@ class test_m2mTransformInterpreter {
                         }
                         data("Class") {
                             supertypes("Classifier")
-                            propertyOf(setOf(CMP, VAR), "kind", "String")
+                            propertyOf(setOf(VAR), "kind", "String")
                         }
                         data("PrimitiveDataType") {
                             supertypes("Classifier")
@@ -1936,7 +1936,7 @@ class test_m2mTransformInterpreter {
                 typesDomain("uml", "SimpleUML", true) {
                     namespace("uml") {
                         data("UmlModelElement") {
-                            propertyOf(setOf(CMP, VAR), "name", "String")
+                            propertyOf(setOf(VAR), "name", "String")
                         }
                         data("Package") {
                             supertypes("UmlModelElement")
@@ -1952,7 +1952,7 @@ class test_m2mTransformInterpreter {
                         }
                         data("Class") {
                             supertypes("Classifier")
-                            propertyOf(setOf(CMP, VAR), "kind", "String")
+                            propertyOf(setOf(VAR), "kind", "String")
                         }
                         data("PrimitiveDataType") {
                             supertypes("Classifier")
@@ -2011,7 +2011,7 @@ class test_m2mTransformInterpreter {
                                 parameter(setOf(), "owner", "Table")
                                 parameter(setOf(), "name", "String")
                             }
-                            propertyOf(setOf(CMP,VAR), "type", "String")
+                            propertyOf(setOf(VAR), "type", "String")
                         }
                         data("Key") {
                             supertypes("RModelElement")
@@ -2019,7 +2019,7 @@ class test_m2mTransformInterpreter {
                                 parameter(setOf(), "owner", "Table")
                                 parameter(setOf(), "name", "String")
                             }
-                            propertyOf(setOf(CMP,VAR), "kind", "String")
+                            propertyOf(setOf(VAR), "kind", "String")
                         }
                         data("ForeignKey") {
                             supertypes("RModelElement")
@@ -2482,13 +2482,13 @@ class test_m2mTransformInterpreter {
                     namespace("n2") {
                         data("A2") {
                             constructor_ {
-                                parameter(setOf(REF, VAL),"id", "String")
+                                parameter(setOf(VAL),"id", "String")
                             }
                             propertyOf(setOf(CMP, VAR), "b", "B2")
                         }
                         data("B2") {
                             propertyOf(setOf(REF, VAR), "owner", "A2")
-                            propertyOf(setOf(REF, VAR), "prop", "String")
+                            propertyOf(setOf(VAR), "prop", "String")
                         }
                     }
                 }

@@ -9,8 +9,8 @@ namespace net.akehurst.language.asmTransform.asm
   import net.akehurst.language.base.asm
   import net.akehurst.language.asmTransform.api
   data AsmTransformationRuleDefault {
-    ref var str grammarRuleName: String
+    var str grammarRuleName: String
   }
   data ModifyObjectRuleDefault {
-    ref val str possiblyQualifiedTypeName: String
+    val str possiblyQualifiedTypeName: String
   }

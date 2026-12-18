@@ -14,17 +14,17 @@ namespace net.akehurst.language.base.api
     cmp var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
   data Namespace : Formatable {
-    cmp var qualifiedName: QualifiedName
+    var qualifiedName: QualifiedName
     cmp var options: OptionHolder
-    cmp var import: List<Import>
+    var import: List<Import>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm
@@ -33,7 +33,7 @@ namespace net.akehurst.language.base.asm
   data OptionHolderDefault : OptionHolder { }
 namespace net.akehurst.language.regex.api
   import std
-  data EscapedValue { cmp var value: String }
+  data EscapedValue { var value: String }
   data EscapedPattern : EscapedValue { }
   data EscapedLiteral : EscapedValue { }
 namespace net.akehurst.language.grammar.api
@@ -52,7 +52,7 @@ namespace net.akehurst.language.grammar.api
   }
   data GrammarReference {
     ref var localNamespace: Namespace
-    cmp var nameOrQName: PossiblyQualifiedName
+    var nameOrQName: PossiblyQualifiedName
   }
   data Grammar : Definition {
     cmp var extends: List<GrammarReference>
@@ -63,14 +63,14 @@ namespace net.akehurst.language.grammar.api
     ref var grammar: Grammar
   }
   data GrammarRule : GrammarItem {
-    cmp var name: GrammarRuleName
-    cmp var isSkip: Boolean
-    cmp var isLeaf: Boolean
+    var name: GrammarRuleName
+    var isSkip: Boolean
+    var isLeaf: Boolean
     cmp var rhs: RuleItem
   }
   data NormalRule : GrammarRule { }
   data OverrideRule : GrammarRule {
-    cmp var overrideKind: OverrideKind
+    var overrideKind: OverrideKind
     cmp var overriddenRhs: RuleItem
   }
   data PreferenceRule : GrammarItem {
@@ -79,10 +79,10 @@ namespace net.akehurst.language.grammar.api
   }
   data PreferenceOption : Formatable {
     cmp var spine: Spine
-    cmp var choiceIndicator: ChoiceIndicator
-    cmp var choiceNumber: Integer
+    var choiceIndicator: ChoiceIndicator
+    var choiceNumber: Integer
     cmp var onTerminals: List<SimpleItem>
-    cmp var associativity: Associativity
+    var associativity: Associativity
   }
   data Spine {
     cmp var parts: List<NonTerminal>
@@ -104,8 +104,8 @@ namespace net.akehurst.language.grammar.api
   }
   data SimpleItem : ConcatenationItem { }
   data ListOfItems : ConcatenationItem {
-    cmp var min: Integer
-    cmp var max: Integer
+    var min: Integer
+    var max: Integer
     cmp var item: RuleItem
   }
   data SimpleList : ListOfItems { }
@@ -118,15 +118,15 @@ namespace net.akehurst.language.grammar.api
   data TangibleItem : SimpleItem { }
   data EmptyRule : TangibleItem { }
   data Terminal : TangibleItem {
-    cmp var isPattern: Boolean
+    var isPattern: Boolean
     cmp var escapedValue: EscapedValue
   }
   data NonTerminal : TangibleItem {
-    cmp var ruleReference: GrammarRuleName
+    var ruleReference: GrammarRuleName
     cmp var targetGrammar: GrammarReference?
   }
   data Embedded : TangibleItem {
-    cmp var embeddedGoalName: GrammarRuleName
+    var embeddedGoalName: GrammarRuleName
     cmp var embeddedGrammarReference: GrammarReference
   }
 namespace net.akehurst.language.grammar.asm

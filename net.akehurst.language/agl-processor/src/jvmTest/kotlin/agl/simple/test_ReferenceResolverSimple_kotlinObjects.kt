@@ -99,21 +99,21 @@ class test_ReferenceResolverSimple_kotlinObjects {
             namespace $NS
               import std
               data KDecl {
-                cmp var name: String
+                var name: String
               }
               data KUnit {
                 cmp var decl: List<KDecl>
               }
               data KPkg : KDecl {
-                cmp var name: String
+                var name: String
                 cmp var decl: List<KDecl>
               }
               data KUse : KDecl {
-                cmp var name: String
+                var name: String
                 ref var type: KPkg?
               }
               data KDep : KDecl {
-                cmp var name: String
+                var name: String
                 ref var client: List<KPkg>
               }
             """.trimIndent()

@@ -53,12 +53,12 @@ class test_AsmTransform_whenAlternative {
                 cmp var item: List<Item>
               }
               data Item {
-                cmp var name: String
-                cmp var label: String?
-                cmp var flag: Boolean?
+                var name: String
+                var label: String?
+                var flag: Boolean?
               }
               data Named {
-                cmp var name: String
+                var name: String
               }
               data Unnamed {
               }

@@ -54,8 +54,8 @@ class test_AsmTransform_modifyClause {
                 cmp var member: List<Element>
               }
               data Element {
-                cmp var name: String
-                cmp var isComposite: Boolean?
+                var name: String
+                var isComposite: Boolean?
                 cmp var member: List<Element>
                 drv isReference: Boolean?
               }

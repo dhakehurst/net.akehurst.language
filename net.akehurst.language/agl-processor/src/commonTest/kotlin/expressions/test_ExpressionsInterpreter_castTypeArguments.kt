@@ -53,7 +53,7 @@ class test_ExpressionsInterpreter_castTypeArguments {
         val domain = typesDomain("test", true) {
             namespace("ns") {
                 data("Item", Item::class) {
-                    propertyOfWithBinding<Item, String>(setOf(VAL, CMP, STR), "name", "String", false, accessor = Item::name)
+                    propertyOfWithBinding<Item, String>(setOf(VAL, STR), "name", "String", false, accessor = Item::name)
                 }
                 data("Holder", Holder::class) {
                     propertyOfWithBinding<Holder, Any>(setOf(VAL, CMP, STR), "m", "Any", false, accessor = Holder::m)

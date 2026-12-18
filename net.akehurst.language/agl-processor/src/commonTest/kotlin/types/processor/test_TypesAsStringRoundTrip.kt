@@ -80,7 +80,7 @@ class test_TypesAsStringRoundTrip {
             namespace("test") {
                 data("A") {
                     propertyOf(setOf(VAL, DER), "d", "String")
-                    propertyOf(setOf(VAR, CMP, STR), "s", "String")
+                    propertyOf(setOf(VAR, STR), "s", "String")
                 }
             }
         }
@@ -96,9 +96,9 @@ class test_TypesAsStringRoundTrip {
                     constructor_ {
                         parameter(setOf(VAL), "\$value", "String")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "\$group", "String")
-                    propertyOf(setOf(VAR, CMP, STR), "str", "String")
-                    propertyOf(setOf(VAR, CMP, STR), "end", "String")
+                    propertyOf(setOf(VAR, STR), "\$group", "String")
+                    propertyOf(setOf(VAR, STR), "str", "String")
+                    propertyOf(setOf(VAR, STR), "end", "String")
                 }
                 data("B")
                 association {
@@ -109,9 +109,9 @@ class test_TypesAsStringRoundTrip {
         }
         val actual = assertRoundTrip(types)
         assertTrue(actual.contains("constructor(val str \$value: String)"), actual)
-        assertTrue(actual.contains("cmp var str \$group: String"), actual)
-        assertTrue(actual.contains("cmp var str str: String"), actual)
-        assertTrue(actual.contains("cmp var str end: String"), actual)
+        assertTrue(actual.contains("var str \$group: String"), actual)
+        assertTrue(actual.contains("var str str: String"), actual)
+        assertTrue(actual.contains("var str end: String"), actual)
         assertTrue(actual.contains("end owned ref var owned: A"), actual)
     }
 
@@ -185,7 +185,7 @@ class test_TypesAsStringRoundTrip {
                 }
                 data("A") {
                     supertype("I")
-                    propertyOf(setOf(VAR, CMP, STR), "s", "String")
+                    propertyOf(setOf(VAR, STR), "s", "String")
                     methodPrimitive("startsWith", "Boolean") { parameter("prefix", "String") }
                     methodPrimitive("sub", "List") {
                         parameter("from", "Integer")
@@ -407,14 +407,14 @@ class test_TypesAsStringRoundTrip {
             namespace("test") {
                 data("Node") {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "label", "String")
+                        parameter(setOf(VAL), "label", "String")
                     }
                     constructor_ {
                         parameter(setOf(), "label", "String")
                         parameter(setOf(VAL), "size", "Integer")
                     }
                     constructor_ {
-                        parameter(setOf(REF, VAL), "label", "String")
+                        parameter(setOf(VAL), "label", "String")
                         parameter(setOf(VAL), "size", "Integer")
                     }
                 }
@@ -423,7 +423,7 @@ class test_TypesAsStringRoundTrip {
         val node = types.findFirstDefinitionByPossiblyQualifiedNameOrNull("test.Node".asPossiblyQualifiedName) as StructuredType
         assertEquals(listOf("label", "size"), node.property.map { it.name.value })
         val actual = assertRoundTrip(types)
-        assertTrue(actual.contains("constructor(ref val str label: String)\n    constructor(label: String, val str size: Integer)\n    constructor(ref val str label: String, val str size: Integer)"), actual)
+        assertTrue(actual.contains("constructor(val str label: String)\n    constructor(label: String, val str size: Integer)\n    constructor(val str label: String, val str size: Integer)"), actual)
     }
 
     @Test

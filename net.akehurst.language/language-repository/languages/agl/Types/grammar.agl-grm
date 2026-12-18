@@ -68,7 +68,8 @@ namespace net.akehurst.language.repository
     typeReference = possiblyQualifiedName typeArgumentList? '?'?;
     typeArgumentList = '<' [ typeArgument / ',']* '>' ;
     typeArgument = typeArgumentName? typeReference ;
-    typeArgumentName = name ':' ;
+    // a named type argument is a tuple field, which says whether it owns or refers to the objects it holds
+    typeArgumentName = cmp_ref? name ':' ;
     characteristics = cmp_ref? val_var? str_drv? 'idn'? ;
     cmp_ref = 'cmp' | 'ref' ;
     val_var = 'val' | 'var' ;

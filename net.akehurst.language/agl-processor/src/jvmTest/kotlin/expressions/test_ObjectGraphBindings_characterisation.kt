@@ -70,9 +70,9 @@ class test_ObjectGraphBindings_characterisation {
                     constructor_ {
                         parameter(setOf(), "name", "String")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "String")
-                    propertyOf(setOf(VAR, CMP, STR), "age", "Integer")
-                    propertyOfWithBinding<Person, String>(setOf(VAL, CMP, DER), "shout", "String", accessor = { p -> p.name.uppercase() })
+                    propertyOf(setOf(VAL, STR), "name", "String")
+                    propertyOf(setOf(VAR, STR), "age", "Integer")
+                    propertyOfWithBinding<Person, String>(setOf(VAL, DER), "shout", "String", accessor = { p -> p.name.uppercase() })
                     propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Any", isNullable = true,
                         accessor = { p -> p.friend }, mutator = { p, v -> p.friend = v })
                     methodPrimitive("greet", "String") {
@@ -89,22 +89,22 @@ class test_ObjectGraphBindings_characterisation {
                         parameter(setOf(), "start", "Integer")
                         execution { args -> Counter((args[0] as Number).toLong()) }
                     }
-                    propertyOfWithBinding<Counter, Long>(setOf(VAR, CMP, STR), "count", "Integer",
+                    propertyOfWithBinding<Counter, Long>(setOf(VAR, STR), "count", "Integer",
                         accessorSuspend = { c -> c.count }, mutatorSuspend = { c, v -> c.count = v!! })
                 }
                 data("Animal", Animal::class) {
-                    propertyOf(setOf(VAL, CMP, STR), "name", "String")
+                    propertyOf(setOf(VAL, STR), "name", "String")
                 }
                 data("Dog", Dog::class) {
                     supertype("Animal")
                 }
                 // no implementation class and no constructor execution
                 data("Note") {
-                    propertyOf(setOf(VAR, CMP, STR), "text", "String")
+                    propertyOf(setOf(VAR, STR), "text", "String")
                     propertyOf(setOf(VAR, REF, STR), "about", "Person", isNullable = true)
                 }
                 data("Thing") {
-                    propertyOf(setOf(VAL, CMP, STR), "id", "String")
+                    propertyOf(setOf(VAL, STR), "id", "String")
                 }
                 data("Owner")
                 data("Owned")
@@ -115,7 +115,7 @@ class test_ObjectGraphBindings_characterisation {
             }
             namespace("test.other") {
                 data("Thing") {
-                    propertyOf(setOf(VAL, CMP, STR), "id", "String")
+                    propertyOf(setOf(VAL, STR), "id", "String")
                 }
             }
         }

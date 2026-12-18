@@ -13,17 +13,17 @@ namespace net.akehurst.language.base.api
     cmp var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
   data Namespace : Formatable {
-    cmp var qualifiedName: QualifiedName
+    var qualifiedName: QualifiedName
     cmp var options: OptionHolder
-    cmp var import: List<Import>
+    var import: List<Import>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm
@@ -45,19 +45,19 @@ namespace net.akehurst.language.style.api
   }
   data StyleSetReference {
     ref var localNamespace: StyleNamespace
-    cmp var nameOrQName: PossiblyQualifiedName
+    var nameOrQName: PossiblyQualifiedName
     ref var resolved: StyleSet?
   }
   data StyleSet : Definition {
     cmp var extends: List<StyleSetReference>
-    cmp var importTypes: List<Import>
+    var importTypes: List<Import>
     cmp var rules: List<AglStyleRule>
   }
   data AglStyleRule : Formatable {
     cmp var declaration: Map<String, AglStyleDeclaration>
   }
   data AglStyleMetaRule : AglStyleRule {
-    cmp var pattern: EscapedPattern
+    var pattern: EscapedPattern
   }
   data AglStyleTagRule : AglStyleRule {
     cmp var selector: List<AglStyleSelector>
@@ -65,14 +65,14 @@ namespace net.akehurst.language.style.api
   enum AglStyleSelectorKind { SPECIAL, LITERAL, PATTERN, RULE_NAME, TYPE, IDENTIFY, REFERS_TO }
   data AglStyleSelector {
     constructor(val value: String, val kind: AglStyleSelectorKind)
-    ref var resolvedTypeName: QualifiedName?
+    var resolvedTypeName: QualifiedName?
   }
   data AglStyleDeclaration {
     constructor(val name: String, val value: AglStyleValue)
   }
   data AglStyleValue {
-    cmp var asWritten: String
-    cmp var unescaped: String
+    var asWritten: String
+    var unescaped: String
   }
   data AglStyleValueToken : AglStyleValue { }
   data AglStyleValueLiteral : AglStyleValue { }

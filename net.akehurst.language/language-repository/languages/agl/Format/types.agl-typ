@@ -14,17 +14,17 @@ namespace net.akehurst.language.base.api
     cmp var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
   data Namespace : Formatable {
-    cmp var qualifiedName: QualifiedName
+    var qualifiedName: QualifiedName
     cmp var options: OptionHolder
-    cmp var import: List<Import>
+    var import: List<Import>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm
@@ -47,25 +47,25 @@ namespace net.akehurst.language.expressions.api
     cmp var body: Expression?
   }
   data FunctionParameter {
-    cmp var name: String
+    var name: String
     cmp var typeRef: TypeReference
     cmp var defaultValueExpression: Expression?
   }
   data RootExpression : Expression {
-    cmp var name: String
-    cmp var asReference: Boolean
+    var name: String
+    var asReference: Boolean
   }
   data LiteralExpression : Expression {
-    cmp var qualifiedTypeName: QualifiedName
+    var qualifiedTypeName: QualifiedName
     cmp var value: Any
   }
   data CreateObjectExpression : Expression {
-    cmp var possiblyQualifiedTypeName: PossiblyQualifiedName
+    var possiblyQualifiedTypeName: PossiblyQualifiedName
     cmp var constructorArguments: List<VariableAssignmentStatement>
     cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
   data FunctionCall : Expression {
-    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    var possiblyQualifiedName: PossiblyQualifiedName
     cmp var arguments: List<Expression>
   }
   data CreateTupleExpression : Expression {
@@ -81,11 +81,11 @@ namespace net.akehurst.language.expressions.api
   }
   data NavigationPart : Formatable { }
   data PropertyCall : NavigationPart {
-    cmp var propertyName: String
-    cmp var asReference: Boolean
+    var propertyName: String
+    var asReference: Boolean
   }
   data MethodCall : NavigationPart {
-    cmp var methodName: String
+    var methodName: String
     cmp var arguments: List<Expression>
     cmp var typeArguments: List<TypeReference>
   }
@@ -93,7 +93,7 @@ namespace net.akehurst.language.expressions.api
     cmp var indices: List<Expression>
   }
   data LambdaExpression : Expression {
-    cmp var variables: List<String>
+    var variables: List<String>
     cmp var expression: Expression
   }
   data StatementBlockExpression : Expression {
@@ -105,7 +105,7 @@ namespace net.akehurst.language.expressions.api
     cmp var rhs: Expression
   }
   data VariableDefinition {
-    cmp var name: String
+    var name: String
     cmp var typeRef: TypeReference?
   }
   data WithExpression : Expression {
@@ -131,15 +131,15 @@ namespace net.akehurst.language.expressions.api
   }
   data InfixExpression : Expression {
     cmp var expressions: List<Expression>
-    cmp var operators: List<String>
+    var operators: List<String>
   }
   data CastExpression : Expression {
     cmp var expression: Expression
     cmp var targetType: TypeReference
-    cmp var isSafe: Boolean
+    var isSafe: Boolean
   }
   data PrefixExpression : Expression {
-    cmp var operator: String
+    var operator: String
     cmp var expression: Expression
   }
   data TypeTestExpression : Expression {
@@ -150,9 +150,9 @@ namespace net.akehurst.language.expressions.api
     cmp var targetType: TypeReference
   }
   data TypeReference {
-    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    var possiblyQualifiedName: PossiblyQualifiedName
     cmp var typeArguments: List<TypeReference>
-    cmp var isNullable: Boolean
+    var isNullable: Boolean
   }
   data GroupExpression : Expression {
     cmp var expression: Expression
@@ -205,7 +205,7 @@ namespace net.akehurst.language.formatter.api
   }
   data FormatSetReference {
     ref var localNamespace: FormatNamespace
-    cmp var nameOrQName: PossiblyQualifiedName
+    var nameOrQName: PossiblyQualifiedName
   }
   data FormatDefinition : Definition { }
   data FormatFunctionDefinition : FormatDefinition {
@@ -225,7 +225,7 @@ namespace net.akehurst.language.formatter.api
   data FormatExpression : Expression { }
   data FormatEmbeddedExpression : FormatExpression {
     cmp var expression: Expression
-    cmp var via: PossiblyQualifiedName?
+    var via: PossiblyQualifiedName?
   }
   data FormatExpressionTemplate : FormatExpression {
     cmp var content: List<TemplateElement>
@@ -233,14 +233,14 @@ namespace net.akehurst.language.formatter.api
   data FormatSeparatedList {
     cmp var listExpression: Expression
     cmp var separator: Expression
-    cmp var via: PossiblyQualifiedName?
+    var via: PossiblyQualifiedName?
   }
   data TemplateElement { }
   data TemplateElementText : TemplateElement {
-    cmp var text: String
+    var text: String
   }
   data TemplateElementExpressionProperty : TemplateElement {
-    cmp var propertyName: String
+    var propertyName: String
   }
   data TemplateElementExpressionList : TemplateElement {
     cmp var formatSeparatedList: FormatSeparatedList

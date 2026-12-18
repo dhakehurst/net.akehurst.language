@@ -114,19 +114,19 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           import std
           data EscapedLiteral : EscapedValue {
             constructor(value: String)
-            ref val str value: String
+            val str value: String
           }
           data EscapedPattern : EscapedValue {
             constructor(value: String)
-            ref val str value: String
+            val str value: String
           }
           data UnescapedLiteral : UnescapedValue {
             constructor(value: String)
-            ref val str value: String
+            val str value: String
           }
           data UnescapedPattern : UnescapedValue {
             constructor(value: String)
-            ref val str value: String
+            val str value: String
           }
           interface EscapedValue {
             
@@ -139,7 +139,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           import net.akehurst.language.base.api
           data GrammarRuleName : PublicValueType {
             constructor(value: String)
-            ref val str value: String
+            val str value: String
           }
           enum Associativity { LEFT, RIGHT }
           enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
@@ -314,9 +314,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           data NormalRuleDefault : GrammarRuleAbstract, NormalRule {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
             ref val str grammar: Grammar
-            ref val str isLeaf: Boolean
-            ref val str isOverride: Boolean
-            ref val str isSkip: Boolean
+            val str isLeaf: Boolean
+            val str isOverride: Boolean
+            val str isSkip: Boolean
             cmp val str name: GrammarRuleName
             cmp var str rhs: RuleItem
           }
@@ -327,19 +327,19 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           data OverrideRuleDefault : GrammarRuleAbstract, OverrideRule {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean, overrideKind: OverrideKind)
             ref val str grammar: Grammar
-            ref val str isLeaf: Boolean
-            ref val str isOverride: Boolean
-            ref val str isSkip: Boolean
+            val str isLeaf: Boolean
+            val str isOverride: Boolean
+            val str isSkip: Boolean
             cmp val str name: GrammarRuleName
             cmp var str overriddenRhs: RuleItem
-            ref val str overrideKind: OverrideKind
+            val str overrideKind: OverrideKind
             cmp val str rhs: RuleItem
           }
           data PreferenceOptionDefault : PreferenceOption {
             constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List, associativity: Associativity)
-            ref val str associativity: Associativity
-            ref val str choiceIndicator: ChoiceIndicator
-            ref val str choiceNumber: Integer
+            val str associativity: Associativity
+            val str choiceIndicator: ChoiceIndicator
+            val str choiceNumber: Integer
             ref var str onTerminals: List<SimpleItem>
             ref val str spine: Spine
           }
@@ -351,13 +351,13 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           }
           data RuleItemAbstract : RuleItem {
             constructor()
-            ref var str index: List<Integer>
+            var str index: List<Integer>
           }
           data SeparatedListDefault : ListOfItemsAbstract, SeparatedList {
             constructor(min: Integer, max: Integer, item: RuleItem, separator: RuleItem)
             cmp val str item: RuleItem
-            ref val str max: Integer
-            ref val str min: Integer
+            val str max: Integer
+            val str min: Integer
             cmp val str separator: RuleItem
           }
           data SimpleItemAbstract : ConcatenationItemAbstract, SimpleItem {
@@ -366,8 +366,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           data SimpleListDefault : ListOfItemsAbstract, SimpleList {
             constructor(min: Integer, max: Integer, item: RuleItem)
             cmp val str item: RuleItem
-            ref val str max: Integer
-            ref val str min: Integer
+            val str max: Integer
+            val str min: Integer
           }
           data SpineDefault : Spine {
             constructor(parts: List)
@@ -379,8 +379,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           data TerminalDefault : TangibleItemAbstract, Terminal {
             constructor(escapedValue: EscapedValue, isPattern: Boolean)
             cmp val str escapedValue: EscapedValue
-            ref val str id: String
-            ref val str isPattern: Boolean
+            val str id: String
+            val str isPattern: Boolean
           }
     """.trimIndent()
 
@@ -618,22 +618,22 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 data("EscapedPattern") {
                     supertype("EscapedValue")
                     constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
                 data("UnescapedPattern") {
                     supertype("UnescapedValue")
                     constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
                 data("EscapedLiteral") {
                     supertype("EscapedValue")
                     constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
                 data("UnescapedLiteral") {
                     supertype("UnescapedValue")
                     constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
             }
             grammarTypeNamespace(TYPES_API_NS_QN, listOf("std", "net.akehurst.language.base.api")) {
@@ -647,7 +647,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "value", "String")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
                 interface_("Terminal") {
                     supertype("TangibleItem")
@@ -768,8 +768,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "isPattern", "Boolean")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "escapedValue", "EscapedValue", false)
-                    propertyOf(setOf(VAL, REF, STR), "id", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "isPattern", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "id", "String", false)
+                    propertyOf(setOf(VAL, STR), "isPattern", "Boolean", false)
                 }
                 data("TangibleItemAbstract") {
                     supertype("SimpleItemAbstract")
@@ -794,8 +794,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "item", "RuleItem")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
-                    propertyOf(setOf(VAL, REF, STR), "max", "Integer", false)
-                    propertyOf(setOf(VAL, REF, STR), "min", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "max", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "min", "Integer", false)
                 }
                 data("SimpleItemAbstract") {
                     supertype("ConcatenationItemAbstract")
@@ -812,14 +812,14 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "separator", "RuleItem")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
-                    propertyOf(setOf(VAL, REF, STR), "max", "Integer", false)
-                    propertyOf(setOf(VAL, REF, STR), "min", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "max", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "min", "Integer", false)
                     propertyOf(setOf(VAL, CMP, STR), "separator", "RuleItem", false)
                 }
                 data("RuleItemAbstract") {
                     supertype("RuleItem")
                     constructor_ {}
-                    propertyOf(setOf(VAR, REF, STR), "index", "List", false) {
+                    propertyOf(setOf(VAR, STR), "index", "List", false) {
                         typeArgument("Integer")
                     }
                 }
@@ -846,9 +846,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "onTerminals", "List")
                         parameter(setOf(), "associativity", "Associativity")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "associativity", "Associativity", false)
-                    propertyOf(setOf(VAL, REF, STR), "choiceIndicator", "ChoiceIndicator", false)
-                    propertyOf(setOf(VAL, REF, STR), "choiceNumber", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "associativity", "Associativity", false)
+                    propertyOf(setOf(VAL, STR), "choiceIndicator", "ChoiceIndicator", false)
+                    propertyOf(setOf(VAL, STR), "choiceNumber", "Integer", false)
                     propertyOf(setOf(VAR, REF, STR), "onTerminals", "List", false) {
                         typeArgument("SimpleItem")
                     }
@@ -865,12 +865,12 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "overrideKind", "OverrideKind")
                     }
                     propertyOf(setOf(VAL, REF, STR), "grammar", "Grammar", false)
-                    propertyOf(setOf(VAL, REF, STR), "isLeaf", "Boolean", false)
-                    propertyOf(setOf(VAL, REF, STR), "isOverride", "Boolean", false)
-                    propertyOf(setOf(VAL, REF, STR), "isSkip", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "isLeaf", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "isSkip", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "overriddenRhs", "RuleItem", false)
-                    propertyOf(setOf(VAL, REF, STR), "overrideKind", "OverrideKind", false)
+                    propertyOf(setOf(VAL, STR), "overrideKind", "OverrideKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
                 }
                 data("OptionalItemDefault") {
@@ -891,9 +891,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "isLeaf", "Boolean")
                     }
                     propertyOf(setOf(VAL, REF, STR), "grammar", "Grammar", false)
-                    propertyOf(setOf(VAL, REF, STR), "isLeaf", "Boolean", false)
-                    propertyOf(setOf(VAL, REF, STR), "isOverride", "Boolean", false)
-                    propertyOf(setOf(VAL, REF, STR), "isSkip", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "isLeaf", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "isSkip", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "rhs", "RuleItem", false)
                 }

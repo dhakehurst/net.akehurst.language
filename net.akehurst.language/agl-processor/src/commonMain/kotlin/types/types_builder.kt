@@ -84,7 +84,27 @@ class TypeDomainBuilder(
         _assocBuilders.forEach {
             it.build()
         }
+        finaliseBuilderComposite(_domain)
         return _domain
+    }
+}
+
+internal const val META_INFO_BUILDER_COMPOSITE = "agl.builder.composite"
+
+/**
+ * a property made by the builder's [StructuredTypeBuilder.property] is 'cmp' unless its type cannot hold an object with identity (TP4, David 18 Dec 2026);
+ * decided once the domain is built, when the types resolve
+ */
+fun finaliseBuilderComposite(domain: TypesDomain) {
+    domain.namespace.filter { it !== StdLibDefault }.forEach { ns ->
+        ns.ownedTypes.filterIsInstance<StructuredType>().forEach { st ->
+            st.property.forEach { p ->
+                val pd = p as? PropertyDeclarationStored
+                if (null != pd && null != pd.metaInfo.remove(META_INFO_BUILDER_COMPOSITE)) {
+                    if (pd.typeInstance.canHoldObject.not()) pd.removeCompositeReference()
+                }
+            }
+        }
     }
 }
 
@@ -485,9 +505,16 @@ abstract class StructuredTypeBuilder(
         return _structuredType.appendPropertyPrimitive(PropertyName(propertyName), ti, description)
     }
 
+    /**
+     * a stored property that owns the objects it holds ('cmp'); 'cmp' is removed when the domain is built
+     * if the type cannot hold an object with identity (a value, TP4), see [finaliseBuilderComposite]
+     * (the type may not resolve yet, e.g. std is imported when the domain is built)
+     */
     fun property(propertyName: String, typeUse: TypeInstance): PropertyDeclaration {
         val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
-        return _structuredType.appendPropertyStored(PropertyName(propertyName), typeUse, characteristics)
+        return _structuredType.appendPropertyStored(PropertyName(propertyName), typeUse, characteristics).also {
+            (it as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_BUILDER_COMPOSITE, "true")
+        }
     }
 
     fun methodPrimitive(
@@ -963,10 +990,11 @@ class TypeInstanceArgNamedBuilder(
 ) {
     private val _args = mutableListOf<TypeArgumentNamed>()
 
-    fun typeRef(name: String, typeName: String, isNullable: Boolean) {
+    /** a tuple field [name] of type [typeName], [characteristics] 'cmp' or 'ref' if it holds objects with identity (TP5 b) */
+    fun typeRef(name: String, typeName: String, isNullable: Boolean, characteristics: Set<PropertyCharacteristic> = emptySet()) {
         val t = _namespace.findTypeNamed(typeName.asPossiblyQualifiedName)?.type(emptyList(), isNullable)
             ?: _namespace.createTypeInstance(context?.qualifiedName, typeName.asPossiblyQualifiedName, emptyList(), isNullable)
-        val ta = TypeArgumentNamedSimple(PropertyName(name), t)
+        val ta = TypeArgumentNamedSimple(PropertyName(name), t, characteristics)
         _args.add(ta)
     }
 

@@ -390,7 +390,7 @@ class FormatterOverTypedObject(
 
             is StructuredType -> {
                 val containedProps = self.type.resolvedDefinition.allProperty
-                    .filter { (pname, pdecl) -> pdecl.isComposite || pdecl.isPrimitive }
+                    .filter { (pname, pdecl) -> pdecl.isComposite || pdecl.isPrimitive || pdecl.holdsValue }
                 when {
                     containedProps.isNotEmpty() -> containedProps.map { (pname, pdecl) ->
                         val propValue = self.getProperty(pname.value)

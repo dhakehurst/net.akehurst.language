@@ -111,7 +111,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           }
           interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
             cmp val str typeGroups:Map<SimpleName, TypeGroup>
-            cmp val str globalPrefix:String?
+            val str globalPrefix:String?
             cmp val str globalIdentifiable:List<GlobalIdentifiable>
             cmp var str references:List<ReferenceDefinition>
             cmp var str scopeDefinition:Map<PossiblyQualifiedName, ScopeDefinition>
@@ -144,12 +144,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           interface ReferenceExpressionProperty : ReferenceExpression {
             cmp val str fromNavigation:NavigationExpression?
             cmp val str fromElseNavigation:NavigationExpression?
-            cmp val str fromInherited:Boolean
-            cmp val str byGlobalIdentifier:Boolean
+            val str fromInherited:Boolean
+            val str byGlobalIdentifier:Boolean
             cmp val str referringPropertyNavigation:NavigationExpression
             ref val str refersToTypeName:List<PossiblyQualifiedName>
             cmp val str condition:Expression?
-            cmp val str whenOptionIndex:Integer
+            val str whenOptionIndex:Integer
           }
           interface ScopeDefinition : Formatable {
             cmp val str scopeForTypeName:PossiblyQualifiedName
@@ -157,16 +157,16 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str scopeImports:List<ScopeImport>
           }
           interface ScopeImport : Formatable {
-            cmp val str kind:ScopeImportKind
+            val str kind:ScopeImportKind
             cmp val str elements:Expression
             ref val str ofType:List<PossiblyQualifiedName>
             cmp val str target:NavigationExpression
             cmp val str recursive:Expression?
             cmp val str visibility:Expression?
             cmp val str condition:Expression?
-            cmp val str named:List<String>?
-            cmp val str intoScope:Boolean
-            cmp val str byPosition:Boolean
+            val str named:List<String>?
+            val str intoScope:Boolean
+            val str byPosition:Boolean
           }
           interface TypeGroup {
             cmp val str name:SimpleName
@@ -194,7 +194,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str references: List<ReferenceDefinition>
             cmp var str scopeDefinition: Map<PossiblyQualifiedName, ScopeDefinition>
             cmp val str typeGroups: Map<SimpleName, TypeGroup>
-            cmp var str globalPrefix: String?
+            var str globalPrefix: String?
             cmp val str globalIdentifiable: List<GlobalIdentifiable>
           }
           data GlobalIdentifiableDefault : GlobalIdentifiable {
@@ -228,9 +228,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           }
           data ReferenceExpressionPropertyDefault : ReferenceExpressionAbstract, ReferenceExpressionProperty {
             constructor(referringPropertyNavigation: NavigationExpression, refersToTypeNameAsWritten: List, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean)
-            cmp val str whenOptionIndex: Integer
-            cmp val str fromInherited: Boolean
-            cmp val str byGlobalIdentifier: Boolean
+            val str whenOptionIndex: Integer
+            val str fromInherited: Boolean
+            val str byGlobalIdentifier: Boolean
             cmp val str condition: Expression?
             cmp val str fromNavigation: NavigationExpression?
             cmp val str fromElseNavigation: NavigationExpression?
@@ -247,16 +247,16 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           }
           data ScopeImportDefault : ScopeImport {
             constructor(kind: ScopeImportKind, elements: Expression, ofTypeAsWritten: List, target: NavigationExpression, recursive: Expression, visibility: Expression, condition: Expression, named: List, intoScope: Boolean, byPosition: Boolean)
-            cmp val str kind: ScopeImportKind
+            val str kind: ScopeImportKind
             cmp val str elements: Expression
             ref val str ofType: List<PossiblyQualifiedName>
             cmp val str target: NavigationExpression
             cmp val str recursive: Expression?
             cmp val str visibility: Expression?
             cmp val str condition: Expression?
-            cmp val str named: List<String>?
-            cmp val str intoScope: Boolean
-            cmp val str byPosition: Boolean
+            val str named: List<String>?
+            val str intoScope: Boolean
+            val str byPosition: Boolean
           }
           data TypeGroupDefault : TypeGroup {
             constructor(name: SimpleName, typeNames: List)
@@ -499,7 +499,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 enum("ScopeImportKind", listOf("IMPORT_MEMBERS", "IMPORT_ELEMENT", "INHERIT"))
                 interface_("ScopeImport") {
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, CMP, STR), "kind", "ScopeImportKind", false)
+                    propertyOf(setOf(VAL, STR), "kind", "ScopeImportKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "elements", "Expression", false)
                     propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
                         typeArgument("PossiblyQualifiedName")
@@ -508,24 +508,24 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "recursive", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "visibility", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "named", "List", true){
+                    propertyOf(setOf(VAL, STR), "named", "List", true){
                         typeArgument("String")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "intoScope", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "byPosition", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "intoScope", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "byPosition", "Boolean", false)
                 }
                 interface_("ReferenceExpressionProperty") {
                     supertype("ReferenceExpression")
                     propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "fromInherited", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "byGlobalIdentifier", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "byGlobalIdentifier", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
                     propertyOf(setOf(VAL, REF, STR), "refersToTypeName", "List", false){
                         typeArgument("PossiblyQualifiedName")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "whenOptionIndex", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "whenOptionIndex", "Integer", false)
                 }
                 interface_("ReferenceExpressionCollection") {
                     supertype("ReferenceExpression")
@@ -576,7 +576,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         typeArgument("SimpleName")
                         typeArgument("TypeGroup")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "globalPrefix", "String", true)
+                    propertyOf(setOf(VAL, STR), "globalPrefix", "String", true)
                     propertyOf(setOf(VAL, CMP, STR), "globalIdentifiable", "List", false){
                         typeArgument("GlobalIdentifiable")
                     }
@@ -623,7 +623,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "intoScope", "Boolean")
                         parameter(setOf(), "byPosition", "Boolean")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "kind", "ScopeImportKind", false)
+                    propertyOf(setOf(VAL, STR), "kind", "ScopeImportKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "elements", "Expression", false)
                     propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
                         typeArgument("PossiblyQualifiedName")
@@ -632,11 +632,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "recursive", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "visibility", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "named", "List", true){
+                    propertyOf(setOf(VAL, STR), "named", "List", true){
                         typeArgument("String")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "intoScope", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "byPosition", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "intoScope", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "byPosition", "Boolean", false)
                 }
                 data("ReferenceExpressionPropertyDefault") {
                     supertype("ReferenceExpressionAbstract")
@@ -651,9 +651,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "whenOptionIndex", "Integer")
                         parameter(setOf(), "byGlobalIdentifier", "Boolean")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "whenOptionIndex", "Integer", false)
-                    propertyOf(setOf(VAL, CMP, STR), "fromInherited", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "byGlobalIdentifier", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "whenOptionIndex", "Integer", false)
+                    propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "byGlobalIdentifier", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
                     propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
@@ -752,7 +752,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         typeArgument("SimpleName")
                         typeArgument("TypeGroup")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "globalPrefix", "String", true)
+                    propertyOf(setOf(VAR, STR), "globalPrefix", "String", true)
                     propertyOf(setOf(VAL, CMP, STR), "globalIdentifiable", "List", false){
                         typeArgument("GlobalIdentifiable")
                     }

@@ -127,28 +127,28 @@ class test_Doc_GettingStarted {
             namespace example.Shapes
               import std
               data Circle : Shape {
-                cmp str name: String
+                str name: String
                 cmp str radius: Radius?
               }
               data Connection : Item {
-                cmp str source: String
-                cmp str target: String
+                str source: String
+                str target: String
               }
               data Item {
                 
               }
               data Point {
-                cmp str number: String
-                cmp str number2: String
+                str number: String
+                str number2: String
               }
               data Radius {
-                cmp str number: String
+                str number: String
               }
               data Shape : Item {
-                cmp str name: String
+                str name: String
               }
               data Square : Shape {
-                cmp str name: String
+                str name: String
                 cmp str point: List<Point>
               }
               data Unit {

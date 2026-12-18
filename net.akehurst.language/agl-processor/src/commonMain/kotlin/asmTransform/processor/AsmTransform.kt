@@ -90,10 +90,10 @@ grammar $NAME : Base {
           import net.akehurst.language.base.asm
           import net.akehurst.language.asmTransform.api
           data AsmTransformationRuleDefault {
-            ref var str grammarRuleName: String
+            var str grammarRuleName: String
           }
           data ModifyObjectRuleDefault {
-            ref val str possiblyQualifiedTypeName: String
+            val str possiblyQualifiedTypeName: String
           }
     """.trimIndent()
 
@@ -200,11 +200,11 @@ grammar $NAME : Base {
                 //TODO: the other types, currently only what completion (of asm-transform definitions) needs
                 data("AsmTransformationRuleDefault") {
                     // a GrammarRuleName (value class holding a String)
-                    propertyOf(setOf(VAR, REF, STR), "grammarRuleName", "String", false)
+                    propertyOf(setOf(VAR, STR), "grammarRuleName", "String", false)
                 }
                 data("ModifyObjectRuleDefault") {
                     // a PossiblyQualifiedName (value class holding a String)
-                    propertyOf(setOf(VAL, REF, STR), "possiblyQualifiedTypeName", "String", false)
+                    propertyOf(setOf(VAL, STR), "possiblyQualifiedTypeName", "String", false)
                 }
             }
         }

@@ -101,29 +101,29 @@ namespace KerML.Core.Features
   }
   data Feature : Type {
     drv owningType: Type?
-    cmp var str isUnique: Boolean?
-    cmp var str isOrdered: Boolean?
+    var str isUnique: Boolean?
+    var str isOrdered: Boolean?
     drv type: OrderedSet<Type>
     drv ownedRedefinition: Set<Redefinition>
     drv ownedSubsetting: Set<Subsetting>
     drv owningFeatureMembership: FeatureMembership?
-    cmp var str isComposite: Boolean?
-    cmp var str isEnd: Boolean?
+    var str isComposite: Boolean?
+    var str isEnd: Boolean?
     drv endOwningType: Type?
     drv ownedTyping: OrderedSet<FeatureTyping>
     drv featuringType: OrderedSet<Type>
     drv ownedTypeFeaturing: OrderedSet<TypeFeaturing>
-    cmp var str isDerived: Boolean?
+    var str isDerived: Boolean?
     drv chainingFeature: List<Feature>
     drv ownedFeatureInverting: Set<FeatureInverting>
     drv ownedFeatureChaining: OrderedSet<FeatureChaining>
-    cmp var str isPortion: Boolean?
-    cmp var str isVariable: Boolean?
-    cmp var str isConstant: Boolean?
+    var str isPortion: Boolean?
+    var str isVariable: Boolean?
+    var str isConstant: Boolean?
     drv ownedReferenceSubsetting: ReferenceSubsetting?
     drv featureTarget: Feature
     drv crossFeature: Feature?
-    cmp var str direction: FeatureDirectionKind?
+    var str direction: FeatureDirectionKind?
     drv ownedCrossSubsetting: CrossSubsetting?
   }
   data FeatureChaining : Relationship {
@@ -238,11 +238,11 @@ namespace KerML.Core.Types
     drv ownedFeature: OrderedSet<Feature>
     drv input: OrderedSet<Feature>
     drv output: OrderedSet<Feature>
-    cmp var str isAbstract: Boolean?
+    var str isAbstract: Boolean?
     drv inheritedMembership: OrderedSet<Membership>
     drv endFeature: OrderedSet<Feature>
     drv ownedEndFeature: OrderedSet<Feature>
-    cmp var str isSufficient: Boolean?
+    var str isSufficient: Boolean?
     drv ownedConjugator: Conjugation?
     drv isConjugated: Boolean?
     drv inheritedFeature: OrderedSet<Feature>
@@ -555,19 +555,19 @@ namespace KerML.Kernel.Expressions
   import SysML.Systems.Metadata
   import SysML.Systems.Flows
   data CollectExpression : OperatorExpression {
-    cmp var str operator: String?
+    var str operator: String?
   }
   data ConstructorExpression : InstantiationExpression {
   }
   data FeatureChainExpression : OperatorExpression {
-    cmp var str operator: String?
+    var str operator: String?
     drv targetFeature: Feature
   }
   data FeatureReferenceExpression : Expression {
     drv referent: Feature
   }
   data IndexExpression : OperatorExpression {
-    cmp var str operator: String?
+    var str operator: String?
   }
   interface InstantiationExpression : Expression {
     drv argument: OrderedSet<Expression>
@@ -576,20 +576,20 @@ namespace KerML.Kernel.Expressions
   data InvocationExpression : InstantiationExpression {
   }
   data LiteralBoolean : LiteralExpression {
-    cmp var str value: Boolean?
+    var str value: Boolean?
   }
   data LiteralExpression : Expression {
   }
   data LiteralInfinity : LiteralExpression {
   }
   data LiteralInteger : LiteralExpression {
-    cmp var str value: Integer?
+    var str value: Integer?
   }
   data LiteralRational : LiteralExpression {
-    cmp var str value: Real?
+    var str value: Real?
   }
   data LiteralString : LiteralExpression {
-    cmp var str value: String?
+    var str value: String?
   }
   data MetadataAccessExpression : Expression {
     drv referencedElement: Element
@@ -597,10 +597,10 @@ namespace KerML.Kernel.Expressions
   data NullExpression : Expression {
   }
   data OperatorExpression : InvocationExpression {
-    cmp var str operator: String?
+    var str operator: String?
   }
   data SelectExpression : OperatorExpression {
-    cmp var str operator: String?
+    var str operator: String?
   }
 namespace KerML.Kernel.FeatureValues
   import std
@@ -648,8 +648,8 @@ namespace KerML.Kernel.FeatureValues
   data FeatureValue : OwningMembership {
     drv featureWithValue: Feature
     drv value: Expression
-    cmp var str isInitial: Boolean?
-    cmp var str isDefault: Boolean?
+    var str isInitial: Boolean?
+    var str isDefault: Boolean?
   }
 namespace KerML.Kernel.Functions
   import std
@@ -708,7 +708,7 @@ namespace KerML.Kernel.Functions
     drv isModelLevelEvaluable: Boolean?
   }
   data Invariant : BooleanExpression {
-    cmp var str isNegated: Boolean?
+    var str isNegated: Boolean?
   }
   data Predicate : Function {
   }
@@ -919,7 +919,7 @@ namespace KerML.Kernel.Packages
     drv condition: Expression
   }
   data LibraryPackage : Package {
-    cmp var str isStandard: Boolean?
+    var str isStandard: Boolean?
   }
   data Package : Namespace {
     drv filterCondition: OrderedSet<Expression>
@@ -1026,16 +1026,16 @@ namespace KerML.Root.Annotations
     drv ownedAnnotatingElement: AnnotatingElement?
   }
   data Comment : AnnotatingElement {
-    cmp var str locale: String?
-    cmp var str body: String?
+    var str locale: String?
+    var str body: String?
   }
   data Documentation : Comment {
     drv documentedElement: Element
   }
   data TextualRepresentation : AnnotatingElement {
-    cmp var str language: String?
+    var str language: String?
     drv representedElement: Element
-    cmp var str body: String?
+    var str body: String?
   }
 namespace KerML.Root.Dependencies
   import std
@@ -1131,20 +1131,20 @@ namespace KerML.Root.Elements
     drv owningMembership: OwningMembership?
     ref var str owningRelationship: Relationship?
     drv owningNamespace: Namespace?
-    cmp var str elementId: String?
+    var str elementId: String?
     cmp var str ownedRelationship: OrderedSet<Relationship>
     drv owner: Element?
     drv ownedElement: OrderedSet<Element>
     drv documentation: OrderedSet<Documentation>
     drv ownedAnnotation: OrderedSet<Annotation>
     drv textualRepresentation: OrderedSet<TextualRepresentation>
-    cmp var str aliasIds: OrderedSet<String>
-    cmp var str declaredShortName: String?
-    cmp var str declaredName: String?
+    var str aliasIds: OrderedSet<String>
+    var str declaredShortName: String?
+    var str declaredName: String?
     drv shortName: String?
     drv name: String?
     drv qualifiedName: String?
-    cmp var str isImpliedIncluded: Boolean?
+    var str isImpliedIncluded: Boolean?
     drv isLibraryElement: Boolean?
   }
   interface Relationship : Element {
@@ -1153,7 +1153,7 @@ namespace KerML.Root.Elements
     ref var str source: OrderedSet<Element>
     ref var str owningRelatedElement: Element?
     cmp var str ownedRelatedElement: OrderedSet<Element>
-    cmp var str isImplied: Boolean?
+    var str isImplied: Boolean?
   }
 namespace KerML.Root.Namespaces
   import std
@@ -1200,18 +1200,18 @@ namespace KerML.Root.Namespaces
   import SysML.Systems.Flows
   interface Import : Relationship {
     drv importOwningNamespace: Namespace
-    cmp var str visibility: VisibilityKind?
-    cmp var str isRecursive: Boolean?
-    cmp var str isImportAll: Boolean?
+    var str visibility: VisibilityKind?
+    var str isRecursive: Boolean?
+    var str isImportAll: Boolean?
     drv importedElement: Element
   }
   data Membership : Relationship {
     drv memberElementId: String?
     drv membershipOwningNamespace: Namespace
-    cmp var str memberShortName: String?
+    var str memberShortName: String?
     ref var str memberElement: Element
-    cmp var str memberName: String?
-    cmp var str visibility: VisibilityKind?
+    var str memberName: String?
+    var str visibility: VisibilityKind?
   }
   data MembershipImport : Import {
     ref var str importedMembership: Membership
@@ -1327,7 +1327,7 @@ namespace SysML.Systems.Actions
     drv terminatedOccurrenceArgument: Expression?
   }
   data TriggerInvocationExpression : InvocationExpression {
-    cmp var str kind: TriggerKind?
+    var str kind: TriggerKind?
   }
   enum TriggerKind { when, at, after }
   data WhileLoopActionUsage : LoopActionUsage {
@@ -1635,7 +1635,7 @@ namespace SysML.Systems.Connections
   }
   data ConnectionDefinition : AssociationStructure, PartDefinition {
     drv connectionEnd: OrderedSet<Usage>
-    cmp var str isSufficient: Boolean?
+    var str isSufficient: Boolean?
   }
   data ConnectionUsage : ConnectorAsUsage, PartUsage {
     drv connectionDefinition: OrderedSet<AssociationStructure>
@@ -1739,7 +1739,7 @@ namespace SysML.Systems.DefinitionAndUsage
   import SysML.Systems.Metadata
   import SysML.Systems.Flows
   data Definition : Classifier {
-    cmp var str isVariation: Boolean?
+    var str isVariation: Boolean?
     drv variant: Set<Usage>
     drv variantMembership: Set<VariantMembership>
     drv usage: OrderedSet<Usage>
@@ -1812,7 +1812,7 @@ namespace SysML.Systems.DefinitionAndUsage
     drv nestedViewpoint: OrderedSet<ViewpointUsage>
     drv nestedRendering: OrderedSet<RenderingUsage>
     drv nestedMetadata: OrderedSet<MetadataUsage>
-    cmp var str isVariation: Boolean?
+    var str isVariation: Boolean?
   }
   data VariantMembership : OwningMembership {
     drv ownedVariantUsage: Usage
@@ -1862,7 +1862,7 @@ namespace SysML.Systems.Enumerations
   import SysML.Systems.Flows
   data EnumerationDefinition : AttributeDefinition {
     drv enumeratedValue: OrderedSet<EnumerationUsage>
-    cmp var str isVariation: Boolean?
+    var str isVariation: Boolean?
   }
   data EnumerationUsage : AttributeUsage {
     drv enumerationDefinition: EnumerationDefinition
@@ -2111,13 +2111,13 @@ namespace SysML.Systems.Occurrences
     drv isReference: Boolean?
   }
   data OccurrenceDefinition : Definition, Class {
-    cmp var str isIndividual: Boolean?
+    var str isIndividual: Boolean?
   }
   data OccurrenceUsage : Usage {
     drv occurrenceDefinition: OrderedSet<Class>
     drv individualDefinition: OccurrenceDefinition?
-    cmp var str isIndividual: Boolean?
-    cmp var str portionKind: PortionKind?
+    var str isIndividual: Boolean?
+    var str portionKind: PortionKind?
   }
   enum PortionKind { timeslice, snapshot }
 namespace SysML.Systems.Parts
@@ -2281,18 +2281,18 @@ namespace SysML.Systems.Requirements
     drv concernDefinition: ConcernDefinition?
   }
   data FramedConcernMembership : RequirementConstraintMembership {
-    cmp var str kind: RequirementConstraintKind?
+    var str kind: RequirementConstraintKind?
     drv ownedConcern: ConcernUsage
     drv referencedConcern: ConcernUsage
   }
   enum RequirementConstraintKind { assumption, requirement }
   data RequirementConstraintMembership : FeatureMembership {
-    cmp var str kind: RequirementConstraintKind?
+    var str kind: RequirementConstraintKind?
     drv ownedConstraint: ConstraintUsage
     drv referencedConstraint: ConstraintUsage
   }
   data RequirementDefinition : ConstraintDefinition {
-    cmp var str reqId: String?
+    var str reqId: String?
     drv text: Set<String>
     drv subjectParameter: Usage
     drv actorParameter: OrderedSet<PartUsage>
@@ -2303,7 +2303,7 @@ namespace SysML.Systems.Requirements
   }
   data RequirementUsage : ConstraintUsage {
     drv requirementDefinition: RequirementDefinition?
-    cmp var str reqId: String?
+    var str reqId: String?
     drv text: Set<String>
     drv requiredConstraint: OrderedSet<ConstraintUsage>
     drv assumedConstraint: OrderedSet<ConstraintUsage>
@@ -2373,11 +2373,11 @@ namespace SysML.Systems.States
     drv entryAction: ActionUsage?
     drv doAction: ActionUsage?
     drv exitAction: ActionUsage?
-    cmp var str isParallel: Boolean?
+    var str isParallel: Boolean?
   }
   enum StateSubactionKind { entry, do, exit }
   data StateSubactionMembership : FeatureMembership {
-    cmp var str kind: StateSubactionKind?
+    var str kind: StateSubactionKind?
     drv action: ActionUsage
   }
   data StateUsage : ActionUsage {
@@ -2385,11 +2385,11 @@ namespace SysML.Systems.States
     drv entryAction: ActionUsage?
     drv doAction: ActionUsage?
     drv exitAction: ActionUsage?
-    cmp var str isParallel: Boolean?
+    var str isParallel: Boolean?
   }
   enum TransitionFeatureKind { trigger, guard, effect }
   data TransitionFeatureMembership : FeatureMembership {
-    cmp var str kind: TransitionFeatureKind?
+    var str kind: TransitionFeatureKind?
     drv transitionFeature: Step
   }
   data TransitionUsage : ActionUsage {
@@ -2498,7 +2498,7 @@ namespace SysML.Systems.VerificationCases
   import SysML.Systems.Flows
   data RequirementVerificationMembership : RequirementConstraintMembership {
     drv ownedRequirement: RequirementUsage
-    cmp var str kind: RequirementConstraintKind?
+    var str kind: RequirementConstraintKind?
     drv verifiedRequirement: RequirementUsage
   }
   data VerificationCaseDefinition : CaseDefinition {
@@ -2552,8 +2552,8 @@ namespace SysML.Systems.Views
   import SysML.Systems.Metadata
   import SysML.Systems.Flows
   interface Expose : Import {
-    cmp var str visibility: VisibilityKind?
-    cmp var str isImportAll: Boolean?
+    var str visibility: VisibilityKind?
+    var str isImportAll: Boolean?
   }
   data MembershipExpose : MembershipImport, Expose {
   }

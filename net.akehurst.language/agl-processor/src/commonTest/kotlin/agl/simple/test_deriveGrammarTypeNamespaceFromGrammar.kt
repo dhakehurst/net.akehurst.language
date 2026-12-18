@@ -266,7 +266,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 dataFor("exprList", "ExprList") {
                     propertyDataTypeOf("expr", "Expr", false)
                     propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
-                        typeRef("expr", "Expr", false)
+                        typeRef("expr", "Expr", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
                     }
                 }
                 dataFor("expr", "Expr") {
@@ -334,7 +334,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 dataFor("exprList", "ExprList") {
                     propertyDataTypeOf("expr", "Expr", false)
                     propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
-                        typeRef("expr", "Expr", false)
+                        typeRef("expr", "Expr", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
                     }
                 }
                 dataFor("expr", "Expr") {

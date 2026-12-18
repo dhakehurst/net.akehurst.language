@@ -14,17 +14,17 @@ namespace net.akehurst.language.base.api
     cmp var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
   data Namespace : Formatable {
-    cmp var qualifiedName: QualifiedName
+    var qualifiedName: QualifiedName
     cmp var options: OptionHolder
-    cmp var import: List<Import>
+    var import: List<Import>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm
@@ -47,25 +47,25 @@ namespace net.akehurst.language.expressions.api
     cmp var body: Expression?
   }
   data FunctionParameter {
-    cmp var name: String
+    var name: String
     cmp var typeRef: TypeReference
     cmp var defaultValueExpression: Expression?
   }
   data RootExpression : Expression {
-    cmp var name: String
-    cmp var asReference: Boolean
+    var name: String
+    var asReference: Boolean
   }
   data LiteralExpression : Expression {
-    cmp var qualifiedTypeName: QualifiedName
+    var qualifiedTypeName: QualifiedName
     cmp var value: Any
   }
   data CreateObjectExpression : Expression {
-    cmp var possiblyQualifiedTypeName: PossiblyQualifiedName
+    var possiblyQualifiedTypeName: PossiblyQualifiedName
     cmp var constructorArguments: List<VariableAssignmentStatement>
     cmp var propertyAssignments: List<VariableAssignmentStatement>
   }
   data FunctionCall : Expression {
-    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    var possiblyQualifiedName: PossiblyQualifiedName
     cmp var arguments: List<Expression>
   }
   data CreateTupleExpression : Expression {
@@ -81,11 +81,11 @@ namespace net.akehurst.language.expressions.api
   }
   data NavigationPart : Formatable { }
   data PropertyCall : NavigationPart {
-    cmp var propertyName: String
-    cmp var asReference: Boolean
+    var propertyName: String
+    var asReference: Boolean
   }
   data MethodCall : NavigationPart {
-    cmp var methodName: String
+    var methodName: String
     cmp var arguments: List<Expression>
     cmp var typeArguments: List<TypeReference>
   }
@@ -93,7 +93,7 @@ namespace net.akehurst.language.expressions.api
     cmp var indices: List<Expression>
   }
   data LambdaExpression : Expression {
-    cmp var variables: List<String>
+    var variables: List<String>
     cmp var expression: Expression
   }
   data StatementBlockExpression : Expression {
@@ -105,7 +105,7 @@ namespace net.akehurst.language.expressions.api
     cmp var rhs: Expression
   }
   data VariableDefinition {
-    cmp var name: String
+    var name: String
     cmp var typeRef: TypeReference?
   }
   data WithExpression : Expression {
@@ -131,15 +131,15 @@ namespace net.akehurst.language.expressions.api
   }
   data InfixExpression : Expression {
     cmp var expressions: List<Expression>
-    cmp var operators: List<String>
+    var operators: List<String>
   }
   data CastExpression : Expression {
     cmp var expression: Expression
     cmp var targetType: TypeReference
-    cmp var isSafe: Boolean
+    var isSafe: Boolean
   }
   data PrefixExpression : Expression {
-    cmp var operator: String
+    var operator: String
     cmp var expression: Expression
   }
   data TypeTestExpression : Expression {
@@ -150,9 +150,9 @@ namespace net.akehurst.language.expressions.api
     cmp var targetType: TypeReference
   }
   data TypeReference {
-    cmp var possiblyQualifiedName: PossiblyQualifiedName
+    var possiblyQualifiedName: PossiblyQualifiedName
     cmp var typeArguments: List<TypeReference>
-    cmp var isNullable: Boolean
+    var isNullable: Boolean
   }
   data GroupExpression : Expression {
     cmp var expression: Expression
@@ -204,31 +204,31 @@ namespace net.akehurst.language.reference.api
     cmp var definition: List<DeclarationsForNamespace>
   }
   data TypeGroup {
-    cmp var name: SimpleName
-    cmp var typeNames: List<PossiblyQualifiedName>
+    var name: SimpleName
+    var typeNames: List<PossiblyQualifiedName>
   }
   data DeclarationsForNamespace : Definition {
     cmp var scopeDefinition: Map<PossiblyQualifiedName, ScopeDefinition>
     cmp var references: List<ReferenceDefinition>
     cmp var typeGroups: Map<SimpleName, TypeGroup>
-    cmp var globalPrefix: String?
+    var globalPrefix: String?
     cmp var globalIdentifiable: List<GlobalIdentifiable>
   }
   data ReferenceDefinition : Formatable {
-    cmp var inTypeName: PossiblyQualifiedName
+    var inTypeName: PossiblyQualifiedName
     cmp var referenceExpressionList: List<ReferenceExpression>
   }
   data ScopeDefinition : Formatable {
-    cmp var scopeForTypeName: PossiblyQualifiedName
+    var scopeForTypeName: PossiblyQualifiedName
     cmp var identifiables: List<Identifiable>
     cmp var scopeImports: List<ScopeImport>
   }
   data GlobalIdentifiable : Formatable {
-    cmp var typeName: PossiblyQualifiedName
+    var typeName: PossiblyQualifiedName
     cmp var identifiedBy: Expression
   }
   data Identifiable : Formatable {
-    cmp var typeName: PossiblyQualifiedName
+    var typeName: PossiblyQualifiedName
     cmp var identifiedBy: Expression
     cmp var identifiedByAlternatives: List<Expression>
     cmp var visibility: Expression?
@@ -237,31 +237,31 @@ namespace net.akehurst.language.reference.api
   }
   enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, INHERIT }
   data ScopeImport : Formatable {
-    cmp var kind: ScopeImportKind
+    var kind: ScopeImportKind
     cmp var elements: Expression
-    cmp var ofType: List<PossiblyQualifiedName>
+    var ofType: List<PossiblyQualifiedName>
     cmp var target: NavigationExpression
     cmp var recursive: Expression?
     cmp var visibility: Expression?
     cmp var condition: Expression?
-    cmp var named: List<String>?
-    cmp var intoScope: Boolean
-    cmp var byPosition: Boolean
+    var named: List<String>?
+    var intoScope: Boolean
+    var byPosition: Boolean
   }
   data ReferenceExpression : Formatable { }
   data ReferenceExpressionProperty : ReferenceExpression {
     cmp var referringPropertyNavigation: NavigationExpression
-    cmp var refersToTypeName: List<PossiblyQualifiedName>
+    var refersToTypeName: List<PossiblyQualifiedName>
     cmp var fromNavigation: NavigationExpression?
     cmp var fromElseNavigation: NavigationExpression?
-    cmp var fromInherited: Boolean
-    cmp var byGlobalIdentifier: Boolean
+    var fromInherited: Boolean
+    var byGlobalIdentifier: Boolean
     cmp var condition: Expression?
-    cmp var whenOptionIndex: Integer
+    var whenOptionIndex: Integer
   }
   data ReferenceExpressionCollection : ReferenceExpression {
     cmp var expression: Expression
-    cmp var ofType: List<PossiblyQualifiedName>
+    var ofType: List<PossiblyQualifiedName>
     cmp var referenceExpressionList: List<ReferenceExpression>
     cmp var condition: Expression?
   }

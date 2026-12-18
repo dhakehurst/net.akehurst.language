@@ -57,7 +57,7 @@ class test_AsmTransform_referenceAssignment {
                 cmp var def: List<Def>
               }
               data Def {
-                cmp var name: String
+                var name: String
                 ref var general: Def?
               }
               data Spec {
