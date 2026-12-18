@@ -708,21 +708,61 @@ class ExpressionTypeResolver(
                     alternativeSubject.second.alternativeOrNull(k)
                 }
             }
-            when (narrowed) {
-                null -> opt.expression.typeOfExpressionFor(self)
-                else -> {
-                    _narrowings.add(Pair(alternativeSubject!!.first, narrowed))
-                    try {
-                        opt.expression.typeOfExpressionFor(self)
-                    } finally {
-                        _narrowings.removeAt(_narrowings.lastIndex)
-                    }
-                }
+            when {
+                null != narrowed -> withNarrowings(listOf(Pair(alternativeSubject!!.first, narrowed))) { opt.expression.typeOfExpressionFor(self) }
+                // EP69 (David 2026-12-18): in 'when { X.\$alternative == k -> e }' (also as an operand of 'and'), X is narrowed to alternative k inside e
+                null == subj -> withNarrowings(conditionNarrowings(opt.condition, self, true)) { opt.expression.typeOfExpressionFor(self) }
+                else -> opt.expression.typeOfExpressionFor(self)
             }
         } + this.elseOption.expression.typeOfExpressionFor(self)
         // a '\$nothing' option does not contribute to the type, unless all options are '\$nothing'
         val notNothing = opts.filter { it != StdLibDefault.NothingType }
         return commonSuperTypeOf(notNothing.ifEmpty { opts })
+    }
+
+    /** the type given by [typing] with [narrowings] added to the enclosing narrowings (EP52, EP69) */
+    private fun <T> withNarrowings(narrowings: List<Pair<String, TypeInstanceWithIndexedProperties>>, typing: () -> T): T {
+        _narrowings.addAll(narrowings)
+        try {
+            return typing()
+        } finally {
+            repeat(narrowings.size) { _narrowings.removeAt(_narrowings.lastIndex) }
+        }
+    }
+
+    /**
+     * EP69: the narrowings that [condition] being true gives: 'X.\$alternative == k' (or 'k == X.\$alternative')
+     * narrows X to alternative k of its choice; 'a and b' gives those of a and of b (b typed with those of a).
+     * An out of range k is an ERROR when [report] is true.
+     */
+    private fun conditionNarrowings(condition: Expression, self: TypeInstance, report: Boolean): List<Pair<String, TypeInstanceWithIndexedProperties>> {
+        val c = (condition as? InfixExpression)?.groupedByPrecedence as? InfixExpression ?: return emptyList()
+        if (1 != c.operators.size) return emptyList()
+        val lhs = c.expressions[0]
+        val rhs = c.expressions[1]
+        return when (c.operators[0]) {
+            "and" -> {
+                val l = conditionNarrowings(lhs, self, report)
+                l + withNarrowings(l) { conditionNarrowings(rhs, self, report) }
+            }
+
+            "==" -> {
+                fun literalInt(e: Expression) = ((e as? LiteralExpression)?.value as? Long)?.toInt()
+                val (subjectExpr, k) = when {
+                    null != literalInt(rhs) -> Pair(lhs, literalInt(rhs)!!)
+                    null != literalInt(lhs) -> Pair(rhs, literalInt(lhs)!!)
+                    else -> return emptyList()
+                }
+                val alternativeSubject = alternativeSubjectOrNull(subjectExpr, self) ?: return emptyList()
+                val count = alternativeSubject.second.alternativeCount!!
+                if (report && (k < 0 || k >= count)) {
+                    issues.error(_location, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})", NOT_AN_ALTERNATIVE)
+                }
+                alternativeSubject.second.alternativeOrNull(k)?.let { listOf(Pair(alternativeSubject.first, it)) } ?: emptyList()
+            }
+
+            else -> emptyList()
+        }
     }
 
     fun TernaryConditionExpression.typeOfTernaryConditionFor(self: TypeInstance): TypeInstance {
@@ -743,7 +783,11 @@ class ExpressionTypeResolver(
         for (i in this.operators.indices) {
             val op = this.operators[i]
             val rhsExpr = this.expressions[i + 1]
-            val rhs = rhsExpr.typeOfExpressionFor(self)
+            // EP69: in 'X.\$alternative == k and e', X is narrowed to alternative k inside e (one operator here, see groupedByPrecedence)
+            val rhs = when (op) {
+                "and" -> withNarrowings(conditionNarrowings(this.expressions[i], self, false)) { rhsExpr.typeOfExpressionFor(self) }
+                else -> rhsExpr.typeOfExpressionFor(self)
+            }
             result = typeOfInfixOperator(result, op, rhs)
         }
         return result
