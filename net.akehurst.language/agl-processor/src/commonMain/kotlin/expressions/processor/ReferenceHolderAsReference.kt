@@ -50,7 +50,10 @@ class ReferenceHolderAsReference(val holder: ReferenceHolder<*, *>) : Resolvable
 
     override val resolution: ResolutionState get() = holder.resolution
 
-    override fun resolutionFailed() = mutable.resolutionFailed()
+    /** a holder that can't be changed can't record the failure (setting its target has already been reported as an error) */
+    override fun resolutionFailed() {
+        (holder as? MutableReference<*, *>)?.resolutionFailed()
+    }
 
     override fun resetResolution() {
         (holder as? MutableReference<*, *>)?.resetResolution()

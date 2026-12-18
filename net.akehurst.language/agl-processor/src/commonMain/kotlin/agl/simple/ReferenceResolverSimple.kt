@@ -1724,12 +1724,15 @@ class ReferenceResolverSimple(
      */
     private class ReferringProperty(val owner: Any, val propertyName: String, val asmProperty: AsmStructureProperty?, val index: Int? = null)
 
-    private fun createReference(source: Any, referringProperty: ReferringProperty, refersTo: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
+    private fun createReference(source: Any, referringProperty: ReferringProperty, found: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
         _propertiesChanged++ // a referring property now holds a reference
         val ap = referringProperty.asmProperty
         val index = referringProperty.index
+        // the target found, unless the object's reference does not accept it (CN10: an ERROR, the reference is left unresolved)
+        val inObject = if (null == ap) referenceInObject(referringProperty, found) else null
+        val refersTo = if (inObject?.second == false) null else found
         val ref: ResolvableReference<*, *>? = when {
-            null == ap -> referenceInObject(referringProperty, refersTo)
+            null == ap -> inObject?.first
             null == index -> {
                 ap.convertToReferenceTo(refersTo as? AsmStructure)
                 ap.value as? AsmReference
@@ -1769,27 +1772,27 @@ class ReferenceResolverSimple(
      * the reference held by the referring property of an object that is not an AsmStructure (e.g. a Kotlin object): a kotlinx ResolvableReference,
      * its target is set to [refersTo] (if not null). null if the property holds no such reference (e.g. a property declared String holds the name itself)
      */
-    private fun referenceInObject(rp: ReferringProperty, refersTo: Any?): ResolvableReference<*, *>? {
+    private fun referenceInObject(rp: ReferringProperty, refersTo: Any?): Pair<ResolvableReference<*, *>, Boolean>? {
         val typed = _accessor.typedAs(rp.owner, _elements.typeOf(rp.owner))
         val ref = when (val index = rp.index) {
             null -> _accessor.getPropertyAsReference(typed, rp.propertyName).self
             else -> elementAt(_accessor.getPropertyAsReference(typed, rp.propertyName).self, index)
         } as? ResolvableReference<*, *> ?: return null
         if (null != refersTo) {
-            if (ref is ReferenceHolderAsReference && ref.isMutable.not()) {
-                raiseError(rp.owner, "The reference '${ref.reference}' of property '${rp.propertyName}' is held by a ${ref.holder::class.simpleName}, which can't be changed, so it is not resolved")
-                return ref
-            }
             try {
                 @Suppress("UNCHECKED_CAST")
                 (ref as ResolvableReference<Any, Any>).resolved = refersTo
-            } catch (e: IllegalArgumentException) {
-                // e.g. a kotlinx ManagedReference whose declared Kotlin type the target does not have
-                ref.resolutionFailed()
-                raiseError(rp.owner, "The reference '${ref.reference}' of property '${rp.propertyName}' can't refer to '${refersTo::class.simpleName}': ${e.message}")
+            } catch (e: Exception) {
+                // CN10 (as BT2): the object's reference does not accept the target (e.g. its type is checked): an ERROR on this reference,
+                // it is left unresolved and resolution goes on
+                _issues.error(
+                    _locationMap.getPropertyLocation(rp.owner, rp.propertyName) ?: _locationMap[rp.owner],
+                    "Cannot set the target of the reference in property '${rp.propertyName}' of '${rp.owner::class.simpleName}' to '${refersTo::class.simpleName}': ${e::class.simpleName}: ${e.message}"
+                )
+                return Pair(ref, false)
             }
         }
-        return ref
+        return Pair(ref, true)
     }
 
     /**
