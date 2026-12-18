@@ -68,6 +68,16 @@ class KDep {
     var client: List<Any> = emptyList()
 }
 
+/** a reference that rejects every target (as a reference that checks the type of its target, CN10) */
+class RejectingReference(private val inner: ResolvableReference<List<String>, Any>) : ResolvableReference<List<String>, Any> by inner {
+    override var resolved: Any?
+        get() = inner.resolved
+        set(value) {
+            if (null != value) throw IllegalArgumentException("Expected reference to 'KUse', but got '${value::class.simpleName}'")
+            inner.resolved = null
+        }
+}
+
 /**
  * RK1 (David 16 Dec 2026): scopes are built and references resolved over Kotlin objects made with ObjectMappingPolicy.reflection,
  * as over AsmStructures. The containment of a Kotlin object is given by the composite ('cmp') properties of its type;
@@ -226,6 +236,30 @@ class test_ReferenceResolverSimple_kotlinObjects {
             it.processor!!
         }
 
+        /**
+         * CN10: a processor whose KUse.type holds a reference that checks the type of its target and rejects every one
+         * (as a binding whose reference is typed, e.g. expects a sub-type of what the references definition gives)
+         */
+        val processorRejectingReference = Agl.processorFromStringSimple(
+            grammarStr, typesStr, transformStr, referenceStr,
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                syntaxAnalyserResolver { p ->
+                    bindKUseType(p.typesDomain)
+                    val td = p.typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
+                    val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
+                    @Suppress("UNCHECKED_CAST")
+                    pd.mutator = { self, v -> (self as KUse).type = (v as? ResolvableReference<List<String>, Any>)?.let { RejectingReference(it) } ?: v }
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                }
+                semanticAnalyserResolver { p ->
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                }
+            }
+        ).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+
         /** the same language, its sentences give AsmStructures */
         val processorAsm = Agl.processorFromStringSimple(grammarStr, typesStr, transformStr, referenceStr).let {
             assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
@@ -316,6 +350,23 @@ class test_ReferenceResolverSimple_kotlinObjects {
     }
 
     @Test
+    fun reference_rejecting_its_target__error_on_that_reference_and_resolution_goes_on() {
+        // CN10 (David 18 Dec 2026): an exception from setting the target of a Kotlin object's reference is an ERROR on that reference,
+        // the reference is left unresolved (FAILED), and the other references are still resolved
+        val r = processorRejectingReference.process("pkg A { } use u : A use v : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        val errors = r.allIssues.errors.filter { it.message.contains("Cannot set the target of the reference in property 'type' of 'KUse' to 'KPkg'") }
+        assertEquals(2, errors.size, r.allIssues.toString())
+        assertTrue(errors.all { it.message.contains("IllegalArgumentException: Expected reference to 'KUse', but got 'KPkg'") }, r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        for (use in unit.decl.drop(1)) {
+            val ref = refOf(use)
+            assertEquals(null, ref.resolved)
+            assertEquals(ResolutionState.FAILED, ref.resolution)
+        }
+        assertTrue(r.semanticAnalysis!!.resolvedReferences.isEmpty())
+    }
+
+    @Test
     fun object_given_to_ref_property__reference_to_it_keyed_by_scope_path() {
         // CN4 (David 17 Dec 2026): an object (not a name) given to a 'ref' property is a reference resolved to it,
         // its key is the target's absolute scope path, worked out once the scopes are built
@@ -396,12 +447,12 @@ class test_ReferenceResolverSimple_kotlinObjects {
     }
 
     @Test
-    fun holder__managed_wrong_kotlin_type__error_and_failed() {
-        // a ManagedReference that only accepts a KUse: the target found (a KPkg) is refused
+    fun holder__managed_wrong_kotlin_type__error_not_resolved() {
+        // a ManagedReference that only accepts a KUse: the target found (a KPkg) is refused (CN10: an ERROR, left unresolved)
         val holder = net.akehurst.kotlinx.utils.ManagedReference<List<String>, Any>(listOf("A"), "type", KUse::class)
         val (_, sr) = withHolder(holder)
-        assertTrue(sr.issues.errors.any { it.message.contains("can't refer to 'KPkg'") }, sr.issues.toString())
-        assertEquals(net.akehurst.kotlinx.utils.ResolutionState.FAILED, holder.resolution)
+        assertTrue(sr.issues.errors.any { it.message.contains("to 'KPkg'") }, sr.issues.toString())
+        assertEquals(null, holder.resolved)
     }
 
     @Test
