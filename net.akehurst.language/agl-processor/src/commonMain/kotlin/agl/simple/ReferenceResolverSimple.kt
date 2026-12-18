@@ -19,6 +19,7 @@ package net.akehurst.language.agl.simple
 
 import net.akehurst.language.expressions.processor.ReferenceToObject
 import net.akehurst.language.expressions.processor.isEmptyReference
+import net.akehurst.language.expressions.processor.ReferenceHolderAsReference
 
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.kotlinx.utils.Reference
@@ -1775,8 +1776,18 @@ class ReferenceResolverSimple(
             else -> elementAt(_accessor.getPropertyAsReference(typed, rp.propertyName).self, index)
         } as? ResolvableReference<*, *> ?: return null
         if (null != refersTo) {
-            @Suppress("UNCHECKED_CAST")
-            (ref as ResolvableReference<Any, Any>).resolved = refersTo
+            if (ref is ReferenceHolderAsReference && ref.isMutable.not()) {
+                raiseError(rp.owner, "The reference '${ref.reference}' of property '${rp.propertyName}' is held by a ${ref.holder::class.simpleName}, which can't be changed, so it is not resolved")
+                return ref
+            }
+            try {
+                @Suppress("UNCHECKED_CAST")
+                (ref as ResolvableReference<Any, Any>).resolved = refersTo
+            } catch (e: IllegalArgumentException) {
+                // e.g. a kotlinx ManagedReference whose declared Kotlin type the target does not have
+                ref.resolutionFailed()
+                raiseError(rp.owner, "The reference '${ref.reference}' of property '${rp.propertyName}' can't refer to '${refersTo::class.simpleName}': ${e.message}")
+            }
         }
         return ref
     }
