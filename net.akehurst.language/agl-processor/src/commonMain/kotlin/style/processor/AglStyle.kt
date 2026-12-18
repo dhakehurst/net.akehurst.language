@@ -203,7 +203,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
         namespace ${NAMESPACE_NAME}.style.api
           references {
             in AglStyleSelector {
-              property value refers-to GrammarRule | LITERAL | PATTERN
+              property value refers-to GrammarRule | TerminalSymbol
             }
           }
     """.trimIndent()
@@ -571,7 +571,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             // GrammarRule, LITERAL and PATTERN are the types of the items in a context from a grammar (contextFromGrammar)
             declarationsFor("${NAMESPACE_NAME}.style.api") {
                 reference("AglStyleSelector") {
-                    property("value", listOf("GrammarRule", "LITERAL", "PATTERN"), null)
+                    property("value", listOf("GrammarRule", "TerminalSymbol"), null)
                 }
             }
         }

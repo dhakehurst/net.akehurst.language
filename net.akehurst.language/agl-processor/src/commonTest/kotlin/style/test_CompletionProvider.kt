@@ -79,7 +79,7 @@ class test_CompletionProvider {
         val sentence = "namespace test styles StyleSet { "
         val expected = listOf(
             CompletionItem(kind=CompletionItemKind.REFERRED, label="GrammarRule", text="S"),
-            CompletionItem(kind=CompletionItemKind.REFERRED, label="LITERAL", text="'a'"),
+            CompletionItem(kind=CompletionItemKind.REFERRED, label="TerminalSymbol", text="'a'"),
             CompletionItem(kind=CompletionItemKind.SEGMENT, label="rule", text="<rule>"),
             CompletionItem(kind=CompletionItemKind.SEGMENT, label="typeImport", text="<typeImport>"),
             CompletionItem(kind=CompletionItemKind.LITERAL, label="'$$'", text="$$"),
@@ -124,7 +124,7 @@ class test_CompletionProvider {
         val sentence = "namespace test styles StyleSet { S, "
         val expected = listOf(
             CompletionItem(CompletionItemKind.REFERRED, "GrammarRule", "S"),
-            CompletionItem(CompletionItemKind.REFERRED, "LITERAL", "'a'"),
+            CompletionItem(CompletionItemKind.REFERRED, "TerminalSymbol", "'a'"),
             CompletionItem(CompletionItemKind.SEGMENT, "selectorSingle", "<selectorSingle>"),
             CompletionItem(CompletionItemKind.LITERAL, "'identify'", "identify"),
             CompletionItem(CompletionItemKind.LITERAL, "'refers-to'", "refers-to"),
@@ -250,7 +250,7 @@ class test_CompletionProvider {
         val sentence = "namespace test styles StyleSet { S { foreground: blue; }"
         val expected = listOf(
             CompletionItem(CompletionItemKind.REFERRED, "GrammarRule", "S"),
-            CompletionItem(CompletionItemKind.REFERRED, "LITERAL", "'a'"),
+            CompletionItem(CompletionItemKind.REFERRED, "TerminalSymbol", "'a'"),
             CompletionItem(CompletionItemKind.SEGMENT, "rule", "<rule>"),
             CompletionItem(CompletionItemKind.LITERAL, "'$$'", "$$"),
             CompletionItem(CompletionItemKind.LITERAL, "'identify'", "identify"),

@@ -35,6 +35,9 @@ fun TypesDomain.findTypeForRule(ruleName: GrammarRuleName): TypeInstance? {
     }
 }
 
+/** the qualified name of the type of the items for terminals in a context from a grammar */
+val TERMINAL_SYMBOL_TYPE_NAME = QualifiedName("net.akehurst.language.grammar.api.TerminalSymbol")
+
 fun contextFromGrammar(vararg grammarDomains: GrammarDomain): SentenceContext {
     val proc = Agl.registry.agl.grammar.processor!!
     val aglGrammarTypeModel = proc.typesDomain
@@ -44,14 +47,11 @@ fun contextFromGrammar(vararg grammarDomains: GrammarDomain): SentenceContext {
             val scope = sentenceContext.newScopeForSentence(g.qualifiedName.toString())
             g.allResolvedGrammarRule.forEach {
                 val rType = aglGrammarTypeModel.findTypeForRule(GrammarRuleName("grammarRule")) ?: error("Type not found for rule '${it.name}'")
-                scope.addToScope(it.name.value, rType.resolvedDefinition.qualifiedName, null, it.name.value, false)
+                scope.addToScope(it.name.value, rType.resolvedDefinition.qualifiedName, null, it, false) // the GrammarRule itself (TP6 a)
             }
-            g.allResolvedTerminal.forEach {
-                val rTypeName = when {
-                    it.isPattern -> "PATTERN" //namespace.findTypeUsageForRule("PATTERN") ?: error("Type not found for rule 'PATTERN'")
-                    else -> "LITERAL" //namespace.findTypeUsageForRule("LITERAL") ?: error("Type not found for rule 'LITERAL'")
-                }
-                scope.addToScope(it.id, QualifiedName(rTypeName), null, it.escapedValue, false)
+            // one item per distinct terminal, a TerminalSymbol (TP6 a, David 18 Dec 2026), named by its id ('x' or "x")
+            g.allResolvedTerminalSymbol.forEach { ts ->
+                scope.addToScope(ts.id, TERMINAL_SYMBOL_TYPE_NAME, null, ts, false)
             }
         }
     }

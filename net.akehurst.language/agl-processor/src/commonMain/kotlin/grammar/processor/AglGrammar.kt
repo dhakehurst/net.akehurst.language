@@ -231,6 +231,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           interface Terminal : TangibleItem {
             
           }
+          interface TerminalSymbol {
+            
+          }
         namespace net.akehurst.language.grammar.asm
           import net.akehurst.language.grammar.api
           import std
@@ -651,6 +654,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 }
                 interface_("Terminal") {
                     supertype("TangibleItem")
+                }
+                interface_("TerminalSymbol") {
                 }
                 interface_("TangibleItem") {
                     supertype("SimpleItem")

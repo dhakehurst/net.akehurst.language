@@ -16,6 +16,12 @@
  */
 package net.akehurst.language.completion.processor
 
+import net.akehurst.language.completion.asm.CompletionRuleDefault
+import net.akehurst.language.base.api.key
+import net.akehurst.language.grammar.processor.TERMINAL_SYMBOL_TYPE_NAME
+import net.akehurst.language.grammar.api.TerminalSymbol
+import net.akehurst.language.grammar.api.GrammarRuleName
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.SemanticAnalysisOptions
@@ -71,18 +77,48 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         val sentenceContext = options.sentenceContext
         if (null != sentenceContext) {
             asm.allCompletionRules.forEach { rule ->
-                // a literal is not checked (it can be in any rule)
-                if (!rule.forLiteral) checkRuleName(sentenceContext, rule, rule.forItem)
-                rule.context?.let { checkRuleName(sentenceContext, rule, it) }
+                when {
+                    rule.forLiteral -> resolveLiteral(sentenceContext, rule, rule.forItem)
+                    else -> resolveRule(sentenceContext, rule, rule.forItem)
+                }
+                rule.context?.let { resolveRule(sentenceContext, rule, it) }
             }
         }
         asm.allCompletionRules.forEach { rule -> checkExpressionTypes(rule) }
         return SemanticAnalysisResultDefault(emptyList(), _issues)
     }
 
-    private fun checkRuleName(sentenceContext: SentenceContext, rule: CompletionRule, name: String) {
-        if (sentenceContext.findItemsNamedConformingTo(name) { it == grammarRuleQualifiedName }.isEmpty()) {
-            _issues.error(_locationMap?.get(rule), "Grammar Rule '$name' not found for completion rule")
+    /** resolves [ref] to the GrammarRule named by its key, an ERROR if there is none (TP6 a) */
+    private fun resolveRule(sentenceContext: SentenceContext, rule: CompletionRule, ref: ResolvableReference<*, *>) {
+        val name = when (val k = ref.reference) {
+            is GrammarRuleName -> k.value
+            else -> k.toString()
+        }
+        val target = sentenceContext.findItemsNamedConformingTo(name) { it == grammarRuleQualifiedName }.firstOrNull()?.item
+        when (target) {
+            null -> {
+                ref.resolutionFailed()
+                _issues.error(_locationMap?.get(rule), "Grammar Rule '$name' not found for completion rule")
+            }
+            else -> @Suppress("UNCHECKED_CAST") (ref as ResolvableReference<*, Any>).resolved = target
+        }
+    }
+
+    /**
+     * resolves [ref] to the literal (a TerminalSymbol, not a pattern) whose text is its key;
+     * a literal that is in no rule of the grammar is an ERROR (TP6 a: a literal is a reference to a terminal of the grammar)
+     */
+    private fun resolveLiteral(sentenceContext: SentenceContext, rule: CompletionRule, ref: ResolvableReference<String, Any>) {
+        val text = ref.key
+        val target = sentenceContext.findItemsConformingTo { it == TERMINAL_SYMBOL_TYPE_NAME }
+            .mapNotNull { it.item as? TerminalSymbol }
+            .firstOrNull { it.isPattern.not() && it.escapedValue.unescapedFromAgl.value == text }
+        when (target) {
+            null -> {
+                ref.resolutionFailed()
+                _issues.error(_locationMap?.get(rule), "Literal ${CompletionRuleDefault.quoteLiteral(text)} not found in the grammar for completion rule")
+            }
+            else -> ref.resolved = target
         }
     }
 
@@ -100,7 +136,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
             else -> return
         }
         val location = _locationMap?.get(rule)
-        val forRule = if (rule.forLiteral) "'${rule.forItem}'" else rule.forItem
+        val forRule = if (rule.forLiteral) CompletionRuleDefault.quoteLiteral(rule.forItem.key) else rule.forItem.key
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val resolver = ExpressionTypeResolver(VALUES_TYPES_DOMAIN, StdLibDefault, exprIssues, strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$self" to selfType))
         values.forEach { e ->

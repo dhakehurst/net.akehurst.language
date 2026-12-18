@@ -17,6 +17,8 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.grammar.api.TerminalSymbol
+import net.akehurst.language.grammar.processor.TERMINAL_SYMBOL_TYPE_NAME
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -166,7 +168,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             null
         }
         if (null != regex) {
-            val terminals = sentenceContext.findItemsConformingTo { it.value == "LITERAL" || it.value == "PATTERN" }
+            val terminals = sentenceContext.findItemsConformingTo { it == TERMINAL_SYMBOL_TYPE_NAME }
             if (terminals.none { regex.matches(it.referableName) }) {
                 _issues.warn(loc, "Meta rule pattern \"${rule.pattern.value}\" matches no terminal")
             }
@@ -205,13 +207,13 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             // TODO: user types
             when (sel.kind) {
                 AglStyleSelectorKind.LITERAL -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it.value == "LITERAL" }.isEmpty()) {
+                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it == TERMINAL_SYMBOL_TYPE_NAME }.none { (it.item as? TerminalSymbol)?.isPattern == false }) {
                         _issues.error(loc, "Terminal Literal ${sel.value} not found for style rule")
                     }
                 }
 
                 AglStyleSelectorKind.PATTERN -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it.value == "PATTERN" }.isEmpty()) {
+                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it == TERMINAL_SYMBOL_TYPE_NAME }.none { (it.item as? TerminalSymbol)?.isPattern == true }) {
                         _issues.error(loc, "Terminal Pattern ${sel.value} not found for style rule")
                     }
                 }

@@ -35,6 +35,7 @@ import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.expressions.processor.AglExpressions
 import net.akehurst.language.grammar.api.OverrideKind
 import net.akehurst.language.grammar.builder.grammarDomain
+import net.akehurst.language.grammar.processor.AglGrammar
 import net.akehurst.language.grammar.processor.contextFromGrammar
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.builder.crossReferenceDomain
@@ -107,9 +108,10 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
         namespace net.akehurst.language.completion.api
           import std
           import net.akehurst.language.base.api
+          import net.akehurst.language.grammar.api
           interface CompletionRule {
-            val str context:String?
-            val str forItem:String
+            ref val str context:GrammarRule?
+            ref val str forItem:Any
           }
     """.trimIndent()
 
@@ -127,7 +129,7 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
         namespace $NAMESPACE_NAME.completion.api
           references {
             in CompletionRule {
-              property forItem refers-to GrammarRule
+              property forItem refers-to GrammarRule | TerminalSymbol
               property context refers-to GrammarRule
             }
           }
@@ -193,12 +195,13 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
     }
 
     override val typesDomain: TypesDomain by lazy {
-        typesDomain(NAME, true, AglBase.typesDomain.namespace) {
+        typesDomain(NAME, true, AglGrammar.typesDomain.namespace) {
             //TODO: the other types of the completion domain, currently only what completion (of completion definitions) needs
-            namespace("net.akehurst.language.completion.api", listOf("std", "net.akehurst.language.base.api")) {
+            namespace("net.akehurst.language.completion.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.grammar.api")) {
                 interface_("CompletionRule") {
-                    propertyOf(setOf(VAL, STR), "context", "String", true)
-                    propertyOf(setOf(VAL, STR), "forItem", "String", false)
+                    // forItem refers to a GrammarRule or a TerminalSymbol, there is no named type for both
+                    propertyOf(setOf(VAL, REF, STR), "context", "GrammarRule", true)
+                    propertyOf(setOf(VAL, REF, STR), "forItem", "Any", false)
                 }
             }
         }
@@ -228,10 +231,10 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
 
     override val crossReferenceDomain: CrossReferenceDomain by lazy {
         crossReferenceDomain(NAME) {
-            // GrammarRule is the type of the rules in a context from a grammar (contextFromGrammar)
+            // GrammarRule and TerminalSymbol are the types of the items in a context from a grammar (contextFromGrammar)
             declarationsFor("net.akehurst.language.completion.api") {
                 reference("CompletionRule") {
-                    property("forItem", listOf("GrammarRule"), null)
+                    property("forItem", listOf("GrammarRule", "TerminalSymbol"), null)
                     property("context", listOf("GrammarRule"), null)
                 }
             }
