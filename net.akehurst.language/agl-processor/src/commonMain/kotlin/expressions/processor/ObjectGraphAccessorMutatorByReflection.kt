@@ -782,13 +782,37 @@ open class ObjectGraphAccessorMutatorByReflection(
         }
     }
 
+    /**
+     * List(..), Set(..), OrderedSet(..) and Bag(..) of the std function library keep their arguments as they are
+     * (each keeps its own type and accessor-mutator, as the elements of other created collections, see createCollection),
+     * the element type is the common supertype of the argument types, as the type resolver gives it ('\$nothing' arguments do not contribute).
+     * Null for any other function.
+     */
+    private fun stdCollectionConstructionOrNull(function: FunctionDefinitionFloating, args: List<TypedObject>): TypedObject? {
+        if (function !== StdFunctionLib.findFirstFunctionNamed(function.name.value)) return null
+        val collectionType = when (function.name.value) {
+            "List" -> StdLibDefault.List
+            "Set" -> StdLibDefault.Set
+            "OrderedSet" -> StdLibDefault.OrderedSet
+            "Bag" -> StdLibDefault.Bag
+            else -> return null
+        }
+        val argTypes = args.map { it.type }
+        val notNothing = argTypes.filter { it != StdLibDefault.NothingType }.ifEmpty { argTypes }
+        val elementType = when {
+            notNothing.isEmpty() -> StdLibDefault.AnyType
+            else -> notNothing.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+        }
+        return createCollection(collectionType.type(listOf(elementType.asTypeArgument)), args)
+    }
+
     private inline fun callFunctionInternal(
         function: FunctionDefinitionFloating,
         args: List<TypedObject>,
         typeReferenceResolver: (TypeReference) -> TypeInstance,
         functionExecution: (decl: FunctionDefinitionFloating, args: List<*>) -> Any?
     ): TypedObject {
-
+        stdCollectionConstructionOrNull(function, args)?.let { return it }
         val arguments = args.map { untyped(it) }
         val returnType = function.returnTypeReference?.let { typeReferenceResolver.invoke(it) } ?: StdLibDefault.AnyType
         return when {
