@@ -308,9 +308,30 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         return analysisLock.withLock {
             sa.clear<AsmType>()
             (sa as? SyntaxAnalyserFromTreeDataAbstract<*>)?.addToAsm = opts.syntaxAnalysis.addToAsm
-            sa.transform(sppt) as SyntaxAnalysisResult<AsmType>
+            ownedResult(sa.transform(sppt) as SyntaxAnalysisResult<AsmType>)
         }
     }
+
+    /*
+     * The analysers are shared by all calls of this processor and keep their issues, location map and resolved references
+     * in their own (mutable) fields, which they return in their result and clear at the start of the next call.
+     * So a result that is returned to the caller must be a copy, made while the analysis lock is held,
+     * else the next call (in this or another thread) changes the result the caller holds.
+     */
+    private fun ownedResult(r: SyntaxAnalysisResult<AsmType>): SyntaxAnalysisResult<AsmType> = SyntaxAnalysisResultDefault(
+        r.asm,
+        IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS, r.issues.all),
+        when (val lm = r.locationMap) {
+            is LocationMapDefault -> LocationMapDefault().also { it.addAll(lm) }
+            else -> lm // other kinds of map cannot be copied here
+        }
+    )
+
+    private fun ownedResult(r: SemanticAnalysisResult): SemanticAnalysisResult = SemanticAnalysisResultDefault(
+        r.resolvedReferences.toList(),
+        IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS, r.issues.all),
+        r.semanticTags.toList()
+    )
 
     override  fun semanticAnalysis(asm: AsmType, options: ProcessOptions<AsmType, ContextType>?): SemanticAnalysisResult {
         val opts = defaultOptions(options)
@@ -320,7 +341,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             semAnalyser.clear()
             val sentenceId = opts.parse.sentenceIdentity.invoke()
             val lm = opts.semanticAnalysis.locationMap
-            semAnalyser.analyse(sentenceId, asm, lm, opts.semanticAnalysis)
+            ownedResult(semAnalyser.analyse(sentenceId, asm, lm, opts.semanticAnalysis))
         }
     }
 
@@ -390,7 +411,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         val other = parseOpts.streamListener
         parseOpts.streamListener = if (null == other) stream else ParseStreamListenerBoth(other, stream)
         val parseResult = this.parse(sentence, parseOpts)
-        val synxResult = stream.result
+        val synxResult = stream.result?.let { ownedResult(it) }
         if (null == synxResult) {
             issues.info(null, "There was no result from the streaming SyntaxAnalyser")
             ProcessResultDefault(null, parseResult, processIssues = issues)
