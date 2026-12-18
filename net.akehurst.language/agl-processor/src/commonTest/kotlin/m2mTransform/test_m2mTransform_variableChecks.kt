@@ -50,7 +50,9 @@ class test_m2mTransform_variableChecks {
                     propertyOf(emptySet(), "label", "String")
                     propertyOf(emptySet(), "labels", "List", false) { typeArgument("String") }
                     propertyOf(emptySet(), "count", "Integer")
+                    propertyOf(emptySet(), "kind", "Kind")
                 }
+                enum("Kind", listOf("ALPHA", "BETA"))
             }
         }
 
@@ -183,4 +185,60 @@ class test_m2mTransform_variableChecks {
         assertEquals(emptyList(), errs)
     }
 
+
+    // downstream bug 18 Dec 2026: 'E.LITERAL' of an enum type of a domain is an enum value, not the variable 'E'
+
+    @Test
+    fun enum_literal_in_target_object__no_error() {
+        val errs = errors(
+            """
+            top mapping AX {
+              domain d1 a:A { name == n }
+              domain d2 x:X := X(label := n, kind := Kind.ALPHA) {}
+            }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun enum_literal_in_target_template__no_error() {
+        val errs = errors(
+            """
+            top relation AX {
+              domain d1 a:A { name == n }
+              domain d2 x:X { label == n  kind == Kind.BETA }
+            }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun enum_literal_in_expression__no_error() {
+        val errs = errors(
+            """
+            top mapping AX {
+              domain d1 a:A { name == n }
+              domain d2 l:String := when { Kind.ALPHA == Kind.BETA -> n else -> 'x' }
+            }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun unbound_variable_navigated__error() {
+        // 'nn' is not a type, so 'nn.x' still uses the unbound variable 'nn'
+        val errs = errors(
+            """
+            top mapping AX {
+              domain d1 a:A { name == n }
+              domain d2 l:String := nn.name
+            }
+            """
+        )
+        assertEquals(1, errs.size, errs.joinToString("\n"))
+        assertTrue(errs[0].contains("the variable 'nn' is used but never bound"), errs[0])
+    }
 }
