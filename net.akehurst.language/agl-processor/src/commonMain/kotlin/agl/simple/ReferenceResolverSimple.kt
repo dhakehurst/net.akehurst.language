@@ -1818,6 +1818,7 @@ class ReferenceResolverSimple(
     private fun keepResolved(self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, ref: Reference<*, *>, index: Int?) {
         val target = ref.resolved ?: return
         if (null == index && _elements.isElement(self)) _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = target
+        _stateChanges++ // as for a resolved createReference: a 'from' navigation through this property may now find the target
         val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
         resolvedReferences.add(
             ResolvedReference(
