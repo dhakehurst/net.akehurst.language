@@ -16,6 +16,7 @@
 
 package net.akehurst.language.reference.builder
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.PossiblyQualifiedName
@@ -111,7 +112,7 @@ class DeclarationsForNamespaceBuilder(
     fun build(): Pair<DeclarationsForNamespace, List<Import>> {
         val result = DeclarationsForNamespaceDefault(namespace)
         (result.scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.identifiables as MutableList?)?.addAll(_rootIdentifiables)
-        _scopes.forEach { result.scopeDefinition[it.scopeForTypeName] = it }
+        _scopes.forEach { result.scopeDefinition[it.scopeForType.key] = it }
         result.references.addAll(_references)
         result.globalIdentifiable.addAll(_globalIdentifiables)
         result.globalPrefix = _globalPrefix
@@ -164,7 +165,7 @@ class ReferenceDefinitionBuilder(
             fromResult.asm?.let { if (it is NavigationExpression) it else null } ?: error("Navigation not created from given fromExpressionStr")
         }
 
-        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }, fromNav, byGlobalIdentifier = byGlobalIdentifier))
+        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }.asTypeOrGroupReferences(), fromNav, byGlobalIdentifier = byGlobalIdentifier))
     }
 
     fun collection() {

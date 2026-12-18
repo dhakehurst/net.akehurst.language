@@ -16,6 +16,8 @@
 
 package net.akehurst.language.reference.processor
 
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.language.base.api.key
 import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
@@ -148,17 +150,17 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             (decl.scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.scopeImports as MutableList?)?.addAll(importsIntoScope)
             scopes.forEach {
                 // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
-                if (decl.scopeDefinition.containsKey(it.scopeForTypeName)) {
-                    issues.error(locationMap[it.scopeForTypeName], "There is more than one 'scope ${it.scopeForTypeName.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                if (decl.scopeDefinition.containsKey(it.scopeForType.key)) {
+                    issues.error(locationMap[it.scopeForType.key], "There is more than one 'scope ${it.scopeForType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                 }
-                decl.scopeDefinition[it.scopeForTypeName] = it
+                decl.scopeDefinition[it.scopeForType.key] = it
             }
             referencesOpt?.let {
                 // one 'in' block per type: a second block for the same type is an error
                 val seen = mutableSetOf<PossiblyQualifiedName>()
                 referencesOpt.forEach {
-                    if (!seen.add(it.inTypeName)) {
-                        issues.error(locationMap[it.inTypeName], "There is more than one 'in ${it.inTypeName.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                    if (!seen.add(it.inType.key)) {
+                        issues.error(locationMap[it.inType.key], "There is more than one 'in ${it.inType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                     }
                 }
                 decl.references.addAll(referencesOpt)
@@ -180,8 +182,8 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             }
             globalIdentifiables.forEach { gid ->
                 // one 'globally-identify' per type
-                if (decl.globalIdentifiable.any { it.typeName == gid.typeName }) {
-                    issues.error(locationMap[gid], "There is more than one 'globally-identify ${gid.typeName.value}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                if (decl.globalIdentifiable.any { it.typeDefinition.key == gid.typeDefinition.key }) {
+                    issues.error(locationMap[gid], "There is more than one 'globally-identify ${gid.typeDefinition.key.value}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                 } else {
                     decl.globalIdentifiable.add(gid)
                 }
@@ -204,7 +206,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val expression = children[3] as Expression
         val gid = GlobalIdentifiableDefault(typeName, expression)
         setLocationFor(gid, nodeInfo, sentence)
-        locationMap[typeName]?.let { locationMap.add(ParsePath(), PropertyValue(gid, "typeName"), it) }
+        locationMap[typeName]?.let { locationMap.add(ParsePath(), PropertyValue(gid, "typeDefinition"), it) }
         locationMap[expression]?.let { locationMap.add(ParsePath(), PropertyValue(gid, "identifiedBy"), it) }
         return gid
     }
@@ -216,7 +218,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     // typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
     private fun typeGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeGroupDefault =
-        TypeGroupDefault(SimpleName(children[1] as String), children[3] as List<PossiblyQualifiedName>).also { setLocationFor(it, nodeInfo, sentence) }
+        TypeGroupDefault(SimpleName(children[1] as String), (children[3] as List<PossiblyQualifiedName>).map { ResolvableReferenceDefault(it) }).also { setLocationFor(it, nodeInfo, sentence) }
 
     /** replace the 'type-group' names in each 'refers-to' and 'of-type' by the group's list (a group may use other groups) */
     private fun expandTypeGroups(decl: DeclarationsForNamespaceDefault) {
@@ -230,7 +232,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                     issues.error(locationMap[grp], "'type-group ${grp.name.value}' uses itself: ${(visiting + grp.name).joinToString(" -> ") { it.value }}", null)
                     emptyList()
                 }
-                else -> expanded.getOrPut(grp.name) { expand(grp.typeNames, visiting + grp.name) }
+                else -> expanded.getOrPut(grp.name) { expand(grp.typeDefinition.map { it.key }, visiting + grp.name) }
             }
         }.distinct()
         decl.typeGroups.values.forEach { expand(listOf(it.name.value.asPossiblyQualifiedName), emptyList()) }
@@ -238,12 +240,14 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             list.forEach { re ->
                 when (re) {
                     is ReferenceExpressionPropertyDefault -> {
-                        val e = expand(re.refersToTypeNameAsWritten, emptyList())
-                        if (e != re.refersToTypeNameAsWritten) re.refersToTypeNameExpanded = e
+                        val asWritten = re.refersTo.map { it.key }
+                        val e = expand(asWritten, emptyList())
+                        if (e != asWritten) re.refersToTypeNameExpanded = e
                     }
                     is ReferenceExpressionCollectionDefault -> {
-                        val e = expand(re.ofTypeAsWritten, emptyList())
-                        if (e != re.ofTypeAsWritten) re.ofTypeExpanded = e
+                        val asWritten = re.ofType.map { it.key }
+                        val e = expand(asWritten, emptyList())
+                        if (e != asWritten) re.ofTypeExpanded = e
                         visit(re.referenceExpressionList)
                     }
                     else -> Unit
@@ -253,8 +257,9 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         decl.references.forEach { visit(it.referenceExpressionList) }
         decl.scopeDefinition.values.forEach { sd ->
             sd.scopeImports.filterIsInstance<ScopeImportDefault>().forEach { si ->
-                val e = expand(si.ofTypeAsWritten, emptyList())
-                if (e != si.ofTypeAsWritten) si.ofTypeExpanded = e
+                val asWritten = si.ofType.map { it.key }
+                val e = expand(asWritten, emptyList())
+                if (e != asWritten) si.ofTypeExpanded = e
             }
         }
     }
@@ -320,7 +325,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val recursive = children[4] as Expression?
         val visibility = children[5] as Expression?
         val condition = children[6] as Expression?
-        return ScopeImportDefault(kind, forall?.first ?: RootExpressionDefault.SELF, forall?.second ?: emptyList(), target, recursive, visibility, condition)
+        return ScopeImportDefault(kind, forall?.first ?: RootExpressionDefault.SELF, (forall?.second ?: emptyList()).asTypeOrGroupReferences(), target, recursive, visibility, condition)
     }
 
     // scopeForall = 'forall' rootOrNavigation ofType? ;
@@ -335,7 +340,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val recursive = children[4] as Expression?
         val visibility = children[5] as Expression?
         val condition = children[6] as Expression?
-        return ScopeImportDefault(kind, RootExpressionDefault.SELF, listOf(ofType), target, recursive, visibility, condition, intoScope = true)
+        return ScopeImportDefault(kind, RootExpressionDefault.SELF, listOf(ofType).asTypeOrGroupReferences(), target, recursive, visibility, condition, intoScope = true)
     }
 
     // importKind = 'members-of' | 'element' ;
@@ -354,7 +359,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val forall = children[1] as Pair<Expression, List<PossiblyQualifiedName>>?
         val target = asNavigation(children[3] as Expression)
         val condition = children[4] as Expression?
-        return ScopeImportDefault(ScopeImportKind.INHERIT, forall?.first ?: RootExpressionDefault.SELF, forall?.second ?: emptyList(), target, null, null, condition)
+        return ScopeImportDefault(ScopeImportKind.INHERIT, forall?.first ?: RootExpressionDefault.SELF, (forall?.second ?: emptyList()).asTypeOrGroupReferences(), target, null, null, condition)
     }
 
     // inheritNamedDefinition = 'inherit' 'named' namedPath condition? ;
@@ -436,7 +441,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             issues.error(locationMap[navigation], "In 'property ${navigation.asString()} when { }', 'else' must be the last option", null)
         }
         return options.mapIndexed { i, opt ->
-            ReferenceExpressionPropertyDefault(navigation, opt.typeReferences, opt.from?.first, opt.condition, opt.from?.second, opt.from?.third ?: false, i, opt.byGlobalIdentifier).also {
+            ReferenceExpressionPropertyDefault(navigation, opt.typeReferences.asTypeOrGroupReferences(), opt.from?.first, opt.condition, opt.from?.second, opt.from?.third ?: false, i, opt.byGlobalIdentifier).also {
                 locationMap[children[1]]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
                 opt.typeReferences.forEachIndexed { j, n ->
                     locationMap.add(ParsePath(), PropertyValue(it, "typeReferences[$j]"), locationMap[n]!!)
@@ -478,7 +483,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 NavigationExpressionDefault(RootExpressionDefault.ERROR, emptyList())
             }
         }
-        return ReferenceExpressionPropertyDefault(navigation, typeReferences, from?.first, condition, from?.second, from?.third ?: false, byGlobalIdentifier = byGlobalIdentifier).also {
+        return ReferenceExpressionPropertyDefault(navigation, typeReferences.asTypeOrGroupReferences(), from?.first, condition, from?.second, from?.third ?: false, byGlobalIdentifier = byGlobalIdentifier).also {
             locationMap[expr]?.let { loc -> locationMap.add(ParsePath(), PropertyValue(it, "propertyReference"), loc) }
             typeReferences.forEachIndexed { i, n ->
 //                locationMap[PropertyValue(it, "typeReferences[$i]")] = locationMap[n]!!
@@ -505,7 +510,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val ofType = (children[2] as List<PossiblyQualifiedName>?) ?: emptyList()
         val condition = children[3] as Expression?
         val referenceExpression = flatReferenceExpressions(children[5])
-        return ReferenceExpressionCollectionDefault(rootOrNavigation, ofType, referenceExpression, condition)
+        return ReferenceExpressionCollectionDefault(rootOrNavigation, ofType.asTypeOrGroupReferences(), referenceExpression, condition)
     }
 
     // ofType = 'of-type' typeReferences ;

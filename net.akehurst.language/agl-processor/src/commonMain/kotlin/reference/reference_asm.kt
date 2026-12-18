@@ -35,6 +35,8 @@ import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.reference.api.*
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.kotlinx.utils.ResolvableReference
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 
 class CrossReferenceDomainDefault(
     override val name: SimpleName,
@@ -206,7 +208,7 @@ data class DeclarationsForNamespaceDefault(
 
     override fun referencesFor(typeName: SimpleName): List<ReferenceExpression> {
         return references.filter {
-            it.inTypeName.simpleName == typeName
+            it.inType.key.simpleName == typeName
         }.flatMap {
             it.referenceExpressionList
         }
@@ -219,7 +221,7 @@ data class DeclarationsForNamespaceDefault(
 
     override fun identifyingExpressionFor(scopeForTypeName: SimpleName, typeName: SimpleName): Expression? {
         val scope = scopeDefinition.entries.firstOrNull { it.key.simpleName == scopeForTypeName }?.value
-        val identifiable = scope?.identifiables?.firstOrNull { it.typeName.simpleName == typeName }
+        val identifiable = scope?.identifiables?.firstOrNull { it.typeDefinition.key.simpleName == typeName }
         return identifiable?.identifiedBy
     }
 
@@ -239,7 +241,7 @@ data class DeclarationsForNamespaceDefault(
             root.scopeImports.forEach { lines.add(it.asString(indent)) }
         }
         scopeDefinition.values
-            .filter { it.scopeForTypeName != CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last }
+            .filter { it.scopeForType.key != CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last }
             .forEach { lines.add(it.asString(indent)) }
         if (references.isNotEmpty()) {
             val refs = references.joinToString(separator = "\n") { it.asString(indent.inc) }
@@ -251,20 +253,22 @@ data class DeclarationsForNamespaceDefault(
 
 data class TypeGroupDefault(
     override val name: SimpleName,
-    override val typeNames: List<PossiblyQualifiedName>
+    override val typeDefinition: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 ) : TypeGroup {
-    fun asString(indent: Indent): String = "${indent}type-group ${name.value} = " + typeNames.joinToString(separator = " | ") { it.value }
+    fun asString(indent: Indent): String = "${indent}type-group ${name.value} = " + typeDefinition.joinToString(separator = " | ") { it.key.value }
 }
 
 data class ScopeDefinitionDefault(
-    override val scopeForTypeName: PossiblyQualifiedName
+    override val scopeForType: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
 ) : ScopeDefinition {
+    constructor(scopeForTypeName: PossiblyQualifiedName) : this(ResolvableReferenceDefault(scopeForTypeName))
+
     override val identifiables = mutableListOf<Identifiable>()
     override val scopeImports = mutableListOf<ScopeImport>()
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
-        sb.append("${indent}scope ${scopeForTypeName.value} {")
+        sb.append("${indent}scope ${scopeForType.key.value} {")
         if (this.identifiables.isEmpty() && this.scopeImports.isEmpty()) {
             sb.append(" }")
         } else {
@@ -278,27 +282,38 @@ data class ScopeDefinitionDefault(
 }
 
 data class GlobalIdentifiableDefault(
-    override val typeName: PossiblyQualifiedName,
+    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
     override val identifiedBy: Expression
 ) : GlobalIdentifiable {
+    constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression) : this(ResolvableReferenceDefault(typeName), identifiedBy)
+
     override fun asString(indent: Indent, imports: List<Import>): String =
-        "${indent}globally-identify ${typeName.value} by ${identifiedBy.asString(indent, emptyList())}"
+        "${indent}globally-identify ${typeDefinition.key.value} by ${identifiedBy.asString(indent, emptyList())}"
 }
 
 data class IdentifiableDefault(
-    override val typeName: PossiblyQualifiedName,
+    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
     override val identifiedBy: Expression,
     override val visibility: Expression? = null,
     override val aliasFor: NavigationExpression? = null,
     override val identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
     override val inScope: Expression? = null
 ) : Identifiable {
+    constructor(
+        typeName: PossiblyQualifiedName,
+        identifiedBy: Expression,
+        visibility: Expression? = null,
+        aliasFor: NavigationExpression? = null,
+        identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
+        inScope: Expression? = null
+    ) : this(ResolvableReferenceDefault(typeName), identifiedBy, visibility, aliasFor, identifiedByAlternatives, inScope)
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         val inSc = inScope?.let { " in-scope ${it.asString(indent, emptyList())}" } ?: ""
         val vis = visibility?.let { " visibility ${it.asString(indent, emptyList())}" } ?: ""
         val alias = aliasFor?.let { " alias-for ${it.asString(indent, emptyList())}" } ?: ""
         val by = identifiedByAlternatives.joinToString(separator = " | ") { it.asString(indent, emptyList()) }
-        return "${indent}identify ${typeName.value} by $by$inSc$vis$alias"
+        return "${indent}identify ${typeDefinition.key.value} by $by$inSc$vis$alias"
     }
 }
 
@@ -306,7 +321,7 @@ data class ScopeImportDefault(
     override val kind: ScopeImportKind,
     override val elements: Expression,
     /** the 'of-type' names as written (may contain type-group names) */
-    val ofTypeAsWritten: List<PossiblyQualifiedName>,
+    override val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>,
     override val target: NavigationExpression,
     override val recursive: Expression? = null,
     override val visibility: Expression? = null,
@@ -315,9 +330,9 @@ data class ScopeImportDefault(
     override val intoScope: Boolean = false,
     override val byPosition: Boolean = false
 ) : ScopeImport {
-    /** 'ofTypeAsWritten' with the type-group names replaced by their types, null if it has none */
+    /** 'ofType' with the type-group names replaced by their types, null if it has none */
     var ofTypeExpanded: List<PossiblyQualifiedName>? = null
-    override val ofType: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofTypeAsWritten
+    override val ofTypeName: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofType.map { it.key }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val kw = when (kind) {
@@ -329,17 +344,17 @@ data class ScopeImportDefault(
             ScopeImportKind.IMPORT_ELEMENT -> "element"
             else -> "members-of"
         }
-        val ot = if (ofTypeAsWritten.isEmpty()) "" else " of-type " + ofTypeAsWritten.joinToString(" | ") { it.value }
+        val ot = if (ofType.isEmpty()) "" else " of-type " + ofType.joinToString(" | ") { it.key.value }
         val rec = recursive?.let { " recursive ${it.asString(indent, emptyList())}" } ?: ""
         val vis = visibility?.let { " visibility ${it.asString(indent, emptyList())}" } ?: ""
         val cn = condition?.let { " when ${it.asString(indent, emptyList())}" } ?: ""
         return when {
             byPosition -> "${indent}inherit by-position$cn"
-            intoScope -> "${indent}import-into-scope ${ofTypeAsWritten.joinToString(" | ") { it.value }} $what ${target.asString(indent, emptyList())}$rec$vis$cn"
+            intoScope -> "${indent}import-into-scope ${ofType.joinToString(" | ") { it.key.value }} $what ${target.asString(indent, emptyList())}$rec$vis$cn"
             null == named -> {
                 // 'forall $self' (with no of-type) is written without 'forall'
                 val fa = when {
-                    ofTypeAsWritten.isEmpty() && elements is RootExpression && (elements as RootExpression).name == RootExpressionDefault.SELF.name -> ""
+                    ofType.isEmpty() && elements is RootExpression && (elements as RootExpression).name == RootExpressionDefault.SELF.name -> ""
                     else -> " forall ${elements.asString(indent, emptyList())}$ot"
                 }
                 "${indent}$kw$fa $what ${target.asString(indent, emptyList())}$rec$vis$cn"
@@ -357,14 +372,15 @@ data class ReferenceDefinitionDefault(
     /**
      * name of the asm type in which the property is a reference
      */
-    override val inTypeName: PossiblyQualifiedName,
+    override val inType: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
 
     override val referenceExpressionList: List<ReferenceExpression>
 ) : ReferenceDefinition {
+    constructor(inTypeName: PossiblyQualifiedName, referenceExpressionList: List<ReferenceExpression>) : this(ResolvableReferenceDefault(inTypeName), referenceExpressionList)
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
-        sb.append("${indent}in ${inTypeName.value} {")
+        sb.append("${indent}in ${inType.key.value} {")
         when {
             referenceExpressionList.isEmpty() -> sb.append(" }")
             else -> {
@@ -382,7 +398,7 @@ abstract class ReferenceExpressionAbstract : ReferenceExpression
 data class ReferenceExpressionPropertyDefault(
     override val referringPropertyNavigation: NavigationExpression,
     /** the type names as written, may include 'type-group' names */
-    val refersToTypeNameAsWritten: List<PossiblyQualifiedName>,
+    override val refersTo: List<ResolvableReference<PossiblyQualifiedName, Any>>,
     override val fromNavigation: NavigationExpression?,
     override val condition: Expression? = null,
     override val fromElseNavigation: NavigationExpression? = null,
@@ -395,7 +411,7 @@ data class ReferenceExpressionPropertyDefault(
     var refersToTypeNameExpanded: List<PossiblyQualifiedName>? = null
 
     /** the type names, 'type-group' names replaced by their lists */
-    override val refersToTypeName: List<PossiblyQualifiedName> get() = refersToTypeNameExpanded ?: refersToTypeNameAsWritten
+    override val refersToTypeName: List<PossiblyQualifiedName> get() = refersToTypeNameExpanded ?: refersTo.map { it.key }
 
     override val referringPropertyPath: NavigationExpression by lazy {
         val keep = referringPropertyNavigation.parts.dropLastWhile { it is MethodCall }
@@ -418,7 +434,7 @@ data class ReferenceExpressionPropertyDefault(
 
     /** 'refers-to T from ...' */
     fun targetAsString(indent: Indent): String {
-        val rt = refersToTypeNameAsWritten.joinToString(separator = " | ") { it.value }
+        val rt = refersTo.joinToString(separator = " | ") { it.key.value }
         val fr = when (fromNavigation) {
             null -> ""
             else -> " from " + (if (fromInherited) "inherited " else "") + fromNavigation.asString(indent, emptyList()) + (fromElseNavigation?.let { " else " + it.asString(indent, emptyList()) } ?: "")
@@ -470,21 +486,21 @@ data class ReferenceExpressionPropertyDefault(
 data class ReferenceExpressionCollectionDefault(
     override val expression: Expression,
     /** the 'of-type' names as written (may contain type-group names) */
-    val ofTypeAsWritten: List<PossiblyQualifiedName>,
+    override val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>,
     override val referenceExpressionList: List<ReferenceExpressionAbstract>,
     override val condition: Expression? = null
 ) : ReferenceExpressionAbstract(), ReferenceExpressionCollection {
 
-    /** 'ofTypeAsWritten' with the type-group names replaced by their types, null if it has none */
+    /** 'ofType' with the type-group names replaced by their types, null if it has none */
     var ofTypeExpanded: List<PossiblyQualifiedName>? = null
-    override val ofType: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofTypeAsWritten
+    override val ofTypeName: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofType.map { it.key }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
         val ex = expression.asString(indent, emptyList())
         val ot = when {
-            ofTypeAsWritten.isEmpty() -> ""
-            else -> " of-type " + ofTypeAsWritten.joinToString(" | ") { it.value }
+            ofType.isEmpty() -> ""
+            else -> " of-type " + ofType.joinToString(" | ") { it.key.value }
         }
         val cond = when (condition) {
             null -> ""
@@ -509,3 +525,6 @@ data class ReferenceExpressionCollectionDefault(
         override fun referredToTypeNameFor(propertyName: String): List<String> = emptyList()*/
 
 }
+
+/** unresolved references for type names as written in 'refers-to' or 'of-type' (each a type or a type-group) */
+fun List<PossiblyQualifiedName>.asTypeOrGroupReferences(): List<ResolvableReference<PossiblyQualifiedName, Any>> = map { ResolvableReferenceDefault(it) }

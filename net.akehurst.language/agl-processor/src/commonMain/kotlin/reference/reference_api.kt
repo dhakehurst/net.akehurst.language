@@ -23,6 +23,7 @@ import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.NavigationExpression
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.kotlinx.utils.ResolvableReference
 
 
 interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsForNamespace> {
@@ -117,7 +118,7 @@ interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
 /** 'type-group name = A | B | ...' */
 interface TypeGroup {
     val name: SimpleName
-    val typeNames: List<PossiblyQualifiedName>
+    val typeDefinition: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 }
 
 interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
@@ -179,12 +180,14 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
 }
 
 interface ReferenceDefinition  : Formatable {
-    val inTypeName: PossiblyQualifiedName
+    /** 'in T': the type in which the properties are references */
+    val inType: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val referenceExpressionList: List<ReferenceExpression>
 }
 
 interface ScopeDefinition : Formatable {
-    val scopeForTypeName: PossiblyQualifiedName
+    /** 'scope T': the type whose elements own the scope; the root scope has the key CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last, which refers to no type */
+    val scopeForType: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val identifiables: List<Identifiable>
 
     /**
@@ -200,12 +203,12 @@ interface ScopeDefinition : Formatable {
  * It is evaluated after the references are resolved, so 'e' may use them.
  */
 interface GlobalIdentifiable : Formatable {
-    val typeName: PossiblyQualifiedName
+    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val identifiedBy: Expression
 }
 
 interface Identifiable  : Formatable {
-    val typeName: PossiblyQualifiedName
+    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val identifiedBy: Expression
 
     /**
@@ -261,8 +264,11 @@ interface ScopeImport : Formatable {
     val kind: ScopeImportKind
     val elements: Expression
 
-    /** 'of-type A | B': only the elements that conform to one of these types (type-group names are expanded); empty: all elements */
-    val ofType: List<PossiblyQualifiedName>
+    /** 'of-type A | B' as written: each refers to a TypeDefinition or a TypeGroup */
+    val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>
+
+    /** the names of 'ofType', type-group names replaced by their types: only the elements that conform to one of these types; empty: all elements */
+    val ofTypeName: List<PossiblyQualifiedName>
     val target: NavigationExpression
 
     /** if it evaluates to true, the items of nested scopes are also visible */
@@ -311,8 +317,11 @@ interface ReferenceExpressionProperty : ReferenceExpression {
      */
     val referringPropertyPath: NavigationExpression
 
+    /** 'refers-to A | B' as written: each refers to a TypeDefinition or a TypeGroup */
+    val refersTo: List<ResolvableReference<PossiblyQualifiedName, Any>>
+
     /**
-     * type of the asm element referred to
+     * the names of the types of the asm element referred to: those of 'refersTo', type-group names replaced by their types
      */
     val refersToTypeName: List<PossiblyQualifiedName>
 
@@ -347,8 +356,11 @@ interface ReferenceExpressionProperty : ReferenceExpression {
 interface ReferenceExpressionCollection : ReferenceExpression {
     val expression: Expression
 
-    /** 'of-type A | B': only the elements that conform to one of these types (type-group names are expanded); empty: all elements */
-    val ofType: List<PossiblyQualifiedName>
+    /** 'of-type A | B' as written: each refers to a TypeDefinition or a TypeGroup */
+    val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>
+
+    /** the names of 'ofType', type-group names replaced by their types: only the elements that conform to one of these types; empty: all elements */
+    val ofTypeName: List<PossiblyQualifiedName>
     val referenceExpressionList: List<ReferenceExpression>
 
     /**

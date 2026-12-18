@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.objectgraph.api.EvaluationContext
@@ -74,7 +75,7 @@ class SemanticAnalyserSimple(
             val match = crossReferenceDomain.identifyingExpressionFor(typesDomain, scopeForTypeQualifiedName, typeQualifiedName)
             return when {
                 match.isAmbiguous -> {
-                    val alts = match.candidates.joinToString(separator = ", ") { "'identify ${it.typeName.value} by ${it.identifiedBy.asString()}'" }
+                    val alts = match.candidates.joinToString(separator = ", ") { "'identify ${it.typeDefinition.key.value} by ${it.identifiedBy.asString()}'" }
                     onAmbiguous?.invoke("Ambiguous identification of type '${typeQualifiedName.value}' in scope for '${scopeForTypeQualifiedName.value}', candidates: $alts")
                     null
                 }
