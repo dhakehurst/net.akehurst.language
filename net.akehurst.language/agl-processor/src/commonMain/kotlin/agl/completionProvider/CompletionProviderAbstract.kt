@@ -382,7 +382,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
 
             fun matchesType(itemTypeName: QualifiedName, refersTo: PossiblyQualifiedName): Boolean {
                 val refType = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(refersTo)
-                val itemType = typesDomain.findByQualifiedNameOrNull(itemTypeName)
+                val itemType = typesDomain.findTypeByQualifiedNameOrNull(itemTypeName)
                 return when {
                     null != refType && null != itemType -> itemType.conformsTo(refType)
                     refersTo is QualifiedName -> refersTo == itemTypeName
@@ -400,7 +400,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                 var found: Triple<CreateObjectExpression, GrammarRule, Int>? = null
                 var ownerTypeName: QualifiedName? = null
                 for ((rule, childNumber) in path) {
-                    val tr = transformRuleSet.findAllTrRuleForGrammarRuleNamedOrNull(rule.name) ?: return
+                    val tr = transformRuleSet.findAllRuleForGrammarRuleOrNull(rule.name) ?: return
                     val expr = tr.expression
                     if (expr is CreateObjectExpression) {
                         found = Triple(expr, rule, childNumber)
@@ -530,7 +530,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
             // the paths (innermost first) of rules and child numbers from the innermost spine node outwards
             var paths: List<List<Pair<GrammarRule, Int>>> = listOfNotNull(spineNodes.firstOrNull()?.let { listOf(it) })
             // lookup uses a path only up to the first rule that creates an object or has no transform rule, so the paths stop there
-            fun stops(rule: GrammarRule): Boolean = transformRuleSet.findAllTrRuleForGrammarRuleNamedOrNull(rule.name)
+            fun stops(rule: GrammarRule): Boolean = transformRuleSet.findAllRuleForGrammarRuleOrNull(rule.name)
                 .let { null == it || it.expression is CreateObjectExpression }
             for (i in 1 until spineNodes.size) {
                 if (paths.all { p -> p.any { stops(it.first) } }) break
@@ -716,7 +716,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                             0 -> listOf(textFor(item, options))
                             else -> {
                                 val embeddedGrammar = item.embeddedGrammarReference.resolved
-                                val embeddedRule = embeddedGrammar?.findAllResolvedGrammarRule(item.embeddedGoalName)
+                                val embeddedRule = embeddedGrammar?.findAllGrammarRuleOrNull(item.embeddedGoalName)
                                 when {
                                     null == embeddedGrammar || null == embeddedRule || embeddedRule.isLeaf -> listOf(textFor(item, options))
                                     else -> expandItem(ruleDepth - 1, embeddedRule.rhs, options, embeddedGrammar).map { Expansion(it.ruleItem, it.name ?: item.embeddedGoalName.value, it.list) }

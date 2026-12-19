@@ -169,11 +169,12 @@ private fun pullUpCommonProperties(choiceSupertypes: List<DataType>) {
             val subs = dt.subtypes.mapNotNull { it.resolvedDefinitionOrNull as? StructuredType }
             if (subs.isEmpty() || subs.size != dt.subtypes.size) continue
             val first = subs.first()
-            for ((pn, pd) in first.allProperty) {
-                if (dt.allProperty.containsKey(pn)) continue
+            for (pd in first.allProperty) {
+                val pn = pd.name
+                if (null != dt.findAllPropertyOrNull(pn)) continue
                 // the same type, except that it may be nullable in some alternatives (then it is nullable in the supertype)
                 val sig = pd.typeInstance.signature(null, 0).removeSuffix("?")
-                val others = subs.map { it.allProperty[pn] }
+                val others = subs.map { it.findAllPropertyOrNull(pn) }
                 val all = others.all { o -> null != o && o.typeInstance.signature(null, 0).removeSuffix("?") == sig && o.characteristics == pd.characteristics }
                 if (all) {
                     val nullable = others.any { it!!.typeInstance.isNullable }
@@ -221,7 +222,7 @@ internal class Grammar2Namespaces(
 
     fun buildTransformNamespace(grammar: Grammar): AsmTransformNamespace {
         val nsImports = grammar.extendsResolved.filterNot { it.namespace == grammar.namespace }.map { it.namespace.qualifiedName.asImport }
-        return transDomain.findOrCreateNamespace(grammar.namespace.qualifiedName, nsImports)
+        return transDomain.findNamespaceOrCreate(grammar.namespace.qualifiedName, nsImports)
     }
 
     fun build(): Grammar2TransformRuleSet {
@@ -441,13 +442,13 @@ internal class Grammar2TransformRuleSet(
             val tn = this.configuration?.typeNameFor(gr) ?: SimpleName(gr.name.value)
             when {
                 gr.isLeaf -> StdLibDefault.String
-                gr is NormalRule -> grammarTypeNamespace.findOwnedOrCreateDataTypeNamed(tn).type()
+                gr is NormalRule -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
                 gr is OverrideRule -> when (gr.overrideKind) {
-                    OverrideKind.APPEND_ALTERNATIVE -> grammarTypeNamespace.findTypeNamed(tn)?.type()
+                    OverrideKind.APPEND_ALTERNATIVE -> grammarTypeNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull(tn)?.type()
                         ?: error("Type for override (append) rule '${gr.qualifiedName}' not found")
 
-                    OverrideKind.REPLACE -> grammarTypeNamespace.findOwnedOrCreateDataTypeNamed(tn).type()
-                    OverrideKind.SUBSTITUTION -> grammarTypeNamespace.findTypeNamed(tn)?.type()
+                    OverrideKind.REPLACE -> grammarTypeNamespace.findOwnedDataTypeOrCreate(tn).type()
+                    OverrideKind.SUBSTITUTION -> grammarTypeNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull(tn)?.type()
                         ?: error("Type for override (substitution) rule '${gr.qualifiedName}' not found")
                 }
 
@@ -477,7 +478,7 @@ internal class Grammar2TransformRuleSet(
      */
     private fun overriddenDataTypeOrNull(rule: GrammarRule): DataType? {
         if (rule !is OverrideRule || rule.overrideKind != OverrideKind.REPLACE) return null
-        val superRule = grammar.extendsResolved.firstNotNullOfOrNull { it.findAllResolvedGrammarRule(rule.name) } ?: return null
+        val superRule = grammar.extendsResolved.firstNotNullOfOrNull { it.findAllGrammarRuleOrNull(rule.name) } ?: return null
         val owner = grm2Ns[superRule.grammar.qualifiedName]?.g2rs ?: return null
         return owner.findTypeForRuleName(superRule.name)?.resolvedDefinition as? DataType
     }
@@ -503,7 +504,7 @@ internal class Grammar2TransformRuleSet(
                             val existing = findTypeForRuleName(choiceRule.name)
                             existing ?: run {
                                 val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value)
-                                val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                                val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                     subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                                 }
                                 unionType.type()
@@ -529,7 +530,7 @@ internal class Grammar2TransformRuleSet(
 
                         else -> {
                             val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
-                            val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                            val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                 subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                             }
                             unionType.type()
@@ -538,7 +539,7 @@ internal class Grammar2TransformRuleSet(
 
                     else -> {
                         val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
-                        val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                        val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                             subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                         }
                         unionType.type()
@@ -599,7 +600,7 @@ internal class Grammar2TransformRuleSet(
     private fun typeForRuleItemEmbedded(ruleItem: Embedded, forProperty: Boolean): TypeInstance {
         val g2ns = transformForEmbedded(ruleItem)
         //val t = g2ns.g2rs!!.findTypeForRuleName(ruleItem.embeddedGoalName) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
-        val embeddedGrammarRule = g2ns.grammar.findAllResolvedGrammarRule(ruleItem.embeddedGoalName) ?: error("Grammar rule named '${ruleItem.embeddedGoalName.value}' not found")
+        val embeddedGrammarRule = g2ns.grammar.findAllGrammarRuleOrNull(ruleItem.embeddedGoalName) ?: error("Grammar rule named '${ruleItem.embeddedGoalName.value}' not found")
         val t = g2ns.g2rs!!.typeForRhs(embeddedGrammarRule, embeddedGrammarRule.rhs) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
         return t
     }
@@ -644,7 +645,7 @@ internal class Grammar2TransformRuleSet(
 
             subtypeTypes.all{ it is DataType} -> {
                 val name = typeNameForChoiceItem(choice)
-                val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                     subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                 }
                 unionType.type()
@@ -667,7 +668,7 @@ internal class Grammar2TransformRuleSet(
 
             else -> {
                 val name = typeNameForChoiceItem(choice)
-                val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                     subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                 }
                 unionType.type()
@@ -1032,7 +1033,7 @@ internal class Grammar2TransformRuleSet(
 
                         else -> {
                             val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
-                            val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                            val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                 subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                             }
                             val options = subtypeTransforms.mapIndexed { idx, it ->
@@ -1053,7 +1054,7 @@ internal class Grammar2TransformRuleSet(
 
                     else -> {
                         val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
-                        val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                        val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                             subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                         }
                         val options = subtypeTransforms.mapIndexed { idx, it ->
@@ -1223,7 +1224,7 @@ internal class Grammar2TransformRuleSet(
     private fun trRuleForRuleItemEmbedded(ruleItem: Embedded, forProperty: Boolean): AsmTransformationRule {
         val g2ns = transformForEmbedded(ruleItem)
         val t = g2ns.g2rs!!.findTypeForRuleName(ruleItem.embeddedGoalName) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
-//        val t = g2ns.tpNs!!.findTypeForRule(ruleItem.embeddedGoalName) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
+//        val t = g2ns.tpNs!!.findVisibleTypeForGrammarRuleOrNull(ruleItem.embeddedGoalName) ?: error("Internal error: type for '${ruleItem.embeddedGoalName}' not found")
         return asmTransformationRule(t, RootExpressionDefault.SELF)
     }
 
@@ -1251,7 +1252,7 @@ internal class Grammar2TransformRuleSet(
 
             subtypeTransforms.allOfTypeIs(DataType::class) -> {
                 val name = typeNameForChoiceItem(choice)
-                val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                     subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                 }
                 unionType.type().toSubtypeTrRule()
@@ -1274,7 +1275,7 @@ internal class Grammar2TransformRuleSet(
 
             else -> {
                 val name = typeNameForChoiceItem(choice)
-                val unionType = grammarTypeNamespace.findOwnedOrCreateUnionTypeNamed(name) { ut ->
+                val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                     subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                 }
                 val options = subtypeTransforms.mapIndexed { idx, it ->

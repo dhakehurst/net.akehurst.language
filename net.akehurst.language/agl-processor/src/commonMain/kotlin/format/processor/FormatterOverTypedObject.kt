@@ -85,7 +85,7 @@ class FormatterOverTypedObject(
     }
 
     private val _formatSet: Map<PossiblyQualifiedName, FormatSet> = lazyMap { formatSetName: PossiblyQualifiedName ->
-        formatDomain.findFirstFormatSetDefinitionByNameOrNull(formatSetName) ?: error("FormatSet named '${formatSetName.value}' cannot be found")
+        formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(formatSetName) ?: error("FormatSet named '${formatSetName.value}' cannot be found")
     }
     /**
      * the rules of a format set with their evaluated types, in priority order: the own rules (as written),
@@ -179,7 +179,7 @@ class FormatterOverTypedObject(
      * the run-time element types of collections are not known) is a warning
      */
     private fun checkParameterValues(formatSetName: PossiblyQualifiedName, evc: EvaluationContext) {
-        val formatSet = formatDomain.findFirstFormatSetDefinitionByNameOrNull(formatSetName) ?: return
+        val formatSet = formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(formatSetName) ?: return
         formatSet.parameters.forEach { p ->
             val value = evc.getOrInParent(p.name)
             when {
@@ -275,7 +275,7 @@ class FormatterOverTypedObject(
                 else -> {
                     val outputOption = (outputOptionAny.value as String)
                     val applicableTypeName = outputOption.substringBefore("->").trim()
-                    val applicableType = typesDomain.findFirstDefinitionByNameOrNull(SimpleName(applicableTypeName))
+                    val applicableType = typesDomain.findFirstDefinitionOrNull(SimpleName(applicableTypeName))
                     when {
                         null == applicableType -> {
                             issueError(null, "The applicable type '$applicableTypeName' of the option '#output' is not found.")
@@ -390,10 +390,10 @@ class FormatterOverTypedObject(
 
             is StructuredType -> {
                 val containedProps = self.type.resolvedDefinition.allProperty
-                    .filter { (pname, pdecl) -> pdecl.isComposite || pdecl.isPrimitive }
+                    .filter { pdecl -> pdecl.isComposite || pdecl.isPrimitive }
                 when {
-                    containedProps.isNotEmpty() -> containedProps.map { (pname, pdecl) ->
-                        val propValue = self.getProperty(pname.value)
+                    containedProps.isNotEmpty() -> containedProps.map { pdecl ->
+                        val propValue = self.getProperty(pdecl.name.value)
                         formatEvc(formatSetName, evc.childSelf(propValue))
                     }.joinToString(separator = "") { it }
 
@@ -745,13 +745,13 @@ class FormatterOverTypedObject(
 
     override fun evaluateFunctionCall(evc: EvaluationContext, expression: FunctionCall): TypedObject {
         val funcName = expression.possiblyQualifiedName.value
-        val func = this.formatDomain.findFirstFunctionDefinitionByNameOrNull(SimpleName(funcName))
+        val func = this.formatDomain.findFirstFunctionOrNull(SimpleName(funcName))
         val argValues = expression.arguments.map {
             evaluateExpression(evc, it)
         }
         return when (func) {
             null -> {
-                val decl = objectGraph.functionLib.findFirstFunctionNamed(expression.possiblyQualifiedName.value)
+                val decl = objectGraph.functionLib.findOwnedDeclarationOrNull(expression.possiblyQualifiedName.value)
                     ?: error("Function named '${expression.possiblyQualifiedName.value}' not found.")
                 objectGraph.callFunction(decl, argValues) { tr -> evaluateTypeReference(tr) }
             }

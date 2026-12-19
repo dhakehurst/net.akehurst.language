@@ -205,9 +205,9 @@ class test_M2mPatternExecutor {
                 data("C") {}
             }
         }
-        val objTypeA = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
-        val objTypeB = types.findByQualifiedNameOrNull(QualifiedName("test.B"))!!.type()
-        val objTypeC = types.findByQualifiedNameOrNull(QualifiedName("test.C"))!!.type()
+        val objTypeA = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val objTypeB = types.findTypeByQualifiedNameOrNull(QualifiedName("test.B"))!!.type()
+        val objTypeC = types.findTypeByQualifiedNameOrNull(QualifiedName("test.C"))!!.type()
         val elms = listOf(
             ObjectTemplateDefault(objTypeA, emptyMap()),
             ObjectTemplateDefault(objTypeB, emptyMap()),
@@ -292,7 +292,7 @@ class test_M2mPatternExecutor {
                 }
             }
         }
-        val objType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val objType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val template = ObjectTemplateDefault(objType, emptyMap())
         val lhsType = objType
         val input = mapOf<String, Any>(
@@ -324,7 +324,7 @@ class test_M2mPatternExecutor {
                 }
             }
         }
-        val objType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val objType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val template = ObjectTemplateDefault(objType, emptyMap()).also { it.setIdentifierValue(SimpleName("a")) }
         val lhsType = objType
         val input = mapOf<String, Any>(
@@ -362,7 +362,7 @@ class test_M2mPatternExecutor {
                 }
             }
         }
-        val objType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val objType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val props = listOf(
             PropertyTemplateDefault(SimpleName("p1"), PropertyTemplateExpressionDefault(RootExpressionDefault("p"))),
             PropertyTemplateDefault(SimpleName("p2"), PropertyTemplateExpressionDefault(RootExpressionDefault("q"))),
@@ -414,7 +414,7 @@ class test_M2mPatternExecutor {
                 }
             }
         }
-        val objType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val objType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val props = listOf(
             PropertyTemplateDefault(SimpleName("p1"), PropertyTemplateExpressionDefault(RootExpressionDefault("p"))),
             PropertyTemplateDefault(SimpleName("p2"), PropertyTemplateExpressionDefault(RootExpressionDefault("q"))),
@@ -465,7 +465,7 @@ class test_M2mPatternExecutor {
                 }
             }
         }
-        val objType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val objType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
 
         val props = listOf(
             PropertyTemplateDefault(SimpleName("p1"), PropertyTemplateExpressionDefault(RootExpressionDefault("b")).also { it.setIdentifierValue(SimpleName("r")) }),
@@ -519,7 +519,7 @@ class test_M2mPatternExecutor {
                 }
             }
         }
-        val objType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val objType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val props = listOf(
             PropertyTemplateDefault(SimpleName("p1"), PropertyTemplateExpressionDefault(RootExpressionDefault("p"))),
             PropertyTemplateDefault(SimpleName("p2"), PropertyTemplateExpressionDefault(RootExpressionDefault("q"))),

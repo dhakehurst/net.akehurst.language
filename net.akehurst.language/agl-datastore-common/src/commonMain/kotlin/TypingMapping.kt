@@ -15,7 +15,7 @@ class TypingMapping(
     private val typing: DatastoreObjectTyping
 ) : ObjectMapping {
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> =
-        typing.qualifiedTypeNameOf(obj)?.let { types.findByQualifiedNameOrNull(it)?.type() }
+        typing.qualifiedTypeNameOf(obj)?.let { types.findTypeByQualifiedNameOrNull(it)?.type() }
             ?.let { Mapped.Handled(it) }
             ?: Mapped.NotMine
 }

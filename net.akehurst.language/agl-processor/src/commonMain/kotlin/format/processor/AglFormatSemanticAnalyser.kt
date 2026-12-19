@@ -145,7 +145,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
         val pqn = typeRef.possiblyQualifiedName
         val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
-            ?: StdLibDefault.findTypeNamed(pqn)
+            ?: StdLibDefault.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)
         return when (td) {
             null -> {
                 if (report && typesDomains.isNotEmpty()) {
@@ -211,7 +211,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                     val vias = mutableListOf<PossiblyQualifiedName>()
                     checkRuleExpressionTypes(rule, domain, domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)!!, paramTypes, vias)
                     vias.distinct().forEach { via ->
-                        val target = formatDomain.findFirstFormatSetDefinitionByNameOrNull(via)
+                        val target = formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(via)
                             ?: findFormatSetOrNull(context!!, def.namespace.qualifiedName, via)
                         target?.let { checkNeededParameters(typesDomains, def, paramTypes, it, "uses (via)", rule) }
                     }

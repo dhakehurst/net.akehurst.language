@@ -35,8 +35,8 @@ object TargetValueTypes {
     /** the source domain declaring [td], or null if [td] is a std type, is in [target], or is in no source domain */
     fun sourceDomainDeclaring(td: TypeDefinition, target: TypesDomain, sources: List<TypesDomain>): TypesDomain? = when {
         td.namespace.qualifiedName == StdLibDefault.qualifiedName -> null
-        null != target.findByQualifiedNameOrNull(td.qualifiedName) -> null
-        else -> sources.firstOrNull { it !== target && null != it.findByQualifiedNameOrNull(td.qualifiedName) }
+        null != target.findTypeByQualifiedNameOrNull(td.qualifiedName) -> null
+        else -> sources.firstOrNull { it !== target && null != it.findTypeByQualifiedNameOrNull(td.qualifiedName) }
     }
 
     /** the first type in [type], or in its type arguments (e.g. the element type of a collection), that is a source type */

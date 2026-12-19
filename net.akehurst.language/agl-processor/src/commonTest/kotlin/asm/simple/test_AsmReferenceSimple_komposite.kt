@@ -33,7 +33,7 @@ class test_AsmReferenceSimple_komposite {
 
     @Test
     fun komposite_constructor_is_reference_value_written() {
-        val dt = AglAsm.typesDomain.findByQualifiedNameOrNull("net.akehurst.language.asm.simple.AsmReferenceSimple".asQualifiedName) as DataType
+        val dt = AglAsm.typesDomain.findTypeByQualifiedNameOrNull("net.akehurst.language.asm.simple.AsmReferenceSimple".asQualifiedName) as DataType
         assertEquals(1, dt.constructors.size)
         assertEquals(listOf("reference", "value", "written"), dt.constructors[0].parameters.map { it.name.value })
     }

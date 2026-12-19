@@ -50,7 +50,7 @@ class test_ExpressionsInterpreter_ByReflection {
 
 
         fun test(typesDomain: TypesDomain, self: Any, selfTypeName: String, expression: String, expected: Any) {
-            val st = typesDomain.findByQualifiedNameOrNull(selfTypeName.asQualifiedName)?.type() ?: StdLibDefault.AnyType
+            val st = typesDomain.findTypeByQualifiedNameOrNull(selfTypeName.asQualifiedName)?.type() ?: StdLibDefault.AnyType
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault())
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
@@ -60,7 +60,7 @@ class test_ExpressionsInterpreter_ByReflection {
         }
 
         fun test_fail(typesDomain: TypesDomain, self: Any, selfTypeName: String, expression: String, expected: Any, expectedIssues: List<LanguageIssue>) {
-            val st = typesDomain.findByQualifiedNameOrNull(selfTypeName.asQualifiedName)?.type() ?: StdLibDefault.AnyType
+            val st = typesDomain.findTypeByQualifiedNameOrNull(selfTypeName.asQualifiedName)?.type() ?: StdLibDefault.AnyType
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault())
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)

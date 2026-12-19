@@ -79,7 +79,7 @@ class AsmTransformDomainDefault(
 
     override var typesDomain: TypesDomain? = null
 
-    override fun findOrCreateNamespace(qualifiedName: QualifiedName, imports: List<Import>): AsmTransformNamespace {
+    override fun findNamespaceOrCreate(qualifiedName: QualifiedName, imports: List<Import>): AsmTransformNamespace {
         val existing = findNamespaceOrNull(qualifiedName)
         return when(existing) {
             null -> {
@@ -91,9 +91,9 @@ class AsmTransformDomainDefault(
         }
     }
 
-    override fun findTypeForGrammarRule(grammarQualifiedName: QualifiedName, ruleName: GrammarRuleName): TypeInstance? {
+    override fun findTypeForGrammarRuleOrNull(grammarQualifiedName: QualifiedName, ruleName: GrammarRuleName): TypeInstance? {
         val ruleSet = this.findDefinitionByQualifiedNameOrNull(grammarQualifiedName)
-        return ruleSet?.findAllTrRuleForGrammarRuleNamedOrNull(ruleName)?.resolvedType
+        return ruleSet?.findAllRuleForGrammarRuleOrNull(ruleName)?.resolvedType
     }
 
 }
@@ -161,9 +161,9 @@ class AsmTransformRuleSetDefault(
 
     override val importTypes: List<Import> = mutableListOf()
 
-    override val rules: Map<GrammarRuleName, AsmTransformationRule> = _rules.associateBy(AsmTransformationRule::grammarRuleName).toMutableMap()
+    override val rule: List<AsmTransformationRule> = _rules.toMutableList()
 
-    override val modifyObjectRules: List<ModifyObjectRule> get() = rules.values.filterIsInstance<ModifyObjectRule>()
+    override val modifyObjectRules: List<ModifyObjectRule> get() = rule.filterIsInstance<ModifyObjectRule>()
 
     init {
         namespace.addDefinition(this)
@@ -175,14 +175,14 @@ class AsmTransformRuleSetDefault(
         }
     }
 
-    override fun findOwnedTrRuleForGrammarRuleNamedOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule? =
-        rules[grmRuleName]
+    override fun findOwnedRuleForGrammarRuleOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule? =
+        rule.firstOrNull { it.grammarRuleName == grmRuleName }
 
-    override fun findAllTrRuleForGrammarRuleNamedOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule? {
-        return findOwnedTrRuleForGrammarRuleNamedOrNull(grmRuleName)
+    override fun findAllRuleForGrammarRuleOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule? {
+        return findOwnedRuleForGrammarRuleOrNull(grmRuleName)
             ?: this.extends.firstNotNullOfOrNull {
                 // an extended rule set that cannot be resolved is reported as an ERROR by the semantic analyser (EH5); it has no rules
-                it.resolved?.findAllTrRuleForGrammarRuleNamedOrNull(grmRuleName)
+                it.resolved?.findAllRuleForGrammarRuleOrNull(grmRuleName)
             }
     }
 
@@ -192,7 +192,7 @@ class AsmTransformRuleSetDefault(
             name = this.name,
             argExtends = this.extends.map { it.cloneTo(ns) },
             options = this.options,
-            _rules = this.rules.values.toMutableList()//should clone content, rules should be ok to share, they do not ref the RuleSet and are immutable
+            _rules = this.rule.toMutableList()//should clone content, rules should be ok to share, they do not ref the RuleSet and are immutable
         )
         this.importTypes.forEach { rrs.addImportType(it) }
         return rrs
@@ -203,7 +203,11 @@ class AsmTransformRuleSetDefault(
     }
 
     override fun setRule(rule: AsmTransformationRule) {
-        (rules as MutableMap)[rule.grammarRuleName] = rule
+        val list = this.rule as MutableList
+        when (val i = list.indexOfFirst { it.grammarRuleName == rule.grammarRuleName }) {
+            -1 -> list.add(rule)
+            else -> list[i] = rule // replaces the rule for the same grammar rule
+        }
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -230,11 +234,11 @@ class AsmTransformRuleSetDefault(
             sb.append(importStr)
             sb.append("\n")
         }
-        val rulesStr = rules
-            .entries.sortedBy {
-                it.key.value
+        val rulesStr = rule
+            .sortedBy {
+                it.grammarRuleName.value
             }.map {
-                it.value.asString(newIndent, importTypes)
+                it.asString(newIndent, importTypes)
             }.joinToString(separator = "\n")
         sb.append(rulesStr)
         sb.append("\n${indent}}")

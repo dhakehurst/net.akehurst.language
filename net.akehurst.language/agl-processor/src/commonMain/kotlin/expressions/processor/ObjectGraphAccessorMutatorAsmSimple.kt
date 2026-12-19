@@ -61,7 +61,7 @@ class ExternalGetterAsmSimple(
             is Mapped.Handled -> r.value
             Mapped.NotMine -> when {
                 obj is AsmStructure || obj is AsmReference -> null
-                else -> typesDomain.findFirstDefinitionByNameOrNull(SimpleName(obj::class.simpleName!!))?.type() //TODO: use qualified name when kotlin-common supports it
+                else -> typesDomain.findFirstDefinitionOrNull(SimpleName(obj::class.simpleName!!))?.type() //TODO: use qualified name when kotlin-common supports it
             } ?: run {
                 issues.warn(null, "ExternalGetterAsmSimple cannot get type for ${obj::class.simpleName}, using '${ifNotFound.typeName.value}'")
                 ifNotFound
@@ -69,7 +69,7 @@ class ExternalGetterAsmSimple(
         }
 
     override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
-        val typeDef = typesDomain.findByQualifiedNameOrNull(qualifiedName)
+        val typeDef = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName)
         return when (typeDef) {
             // no type: a structure with the arguments as they are
             null -> AsmStructureSimple(qualifiedName).also { obj -> constructorArgs.forEach { (k, v) -> obj.setProperty(PropertyValueName(k), v) } }

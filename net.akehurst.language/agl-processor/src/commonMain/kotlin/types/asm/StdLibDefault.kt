@@ -50,10 +50,13 @@ class FunctionDefinitionPrimitive(
 }
 
 object StdFunctionLib : FunctionLib {
-    override val declaration: Map<String, FunctionDefinitionFloating> = mutableMapOf()
+    /** hidden index by name (2_architecture/keyed-collections.md KL3) */
+    private val _declaration = linkedMapOf<String, FunctionDefinitionFloating>()
+
+    override val declaration: List<FunctionDefinitionFloating> get() = _declaration.values.toList()
 
     init {
-        (declaration as MutableMap)["Pair"] = FunctionDefinitionPrimitive(
+        _declaration["Pair"] = FunctionDefinitionPrimitive(
             SimpleName("Pair"),
             listOf(), //TODO
             TypeReferenceDefault(StdLibDefault.Pair.qualifiedName, emptyList(), false),
@@ -61,7 +64,7 @@ object StdFunctionLib : FunctionLib {
         ).also {
             it.execution = { args -> Pair(args[0], args[1]) }
         }
-        (declaration as MutableMap)["Set"] = FunctionDefinitionPrimitive(
+        _declaration["Set"] = FunctionDefinitionPrimitive(
             SimpleName("Set"),
             listOf(), //TODO
             TypeReferenceDefault(StdLibDefault.Set.qualifiedName, emptyList(), false),
@@ -69,7 +72,7 @@ object StdFunctionLib : FunctionLib {
         ).also {
             it.execution = { args -> args.toSet() }
         }
-        (declaration as MutableMap)["List"] = FunctionDefinitionPrimitive(
+        _declaration["List"] = FunctionDefinitionPrimitive(
             SimpleName("List"),
             listOf(), //TODO
             TypeReferenceDefault(StdLibDefault.List.qualifiedName, emptyList(), false),
@@ -78,7 +81,7 @@ object StdFunctionLib : FunctionLib {
             it.execution = { args -> args }
         }
         // VN7 (David 2026-12-14): a construction function for each std collection type
-        (declaration as MutableMap)["OrderedSet"] = FunctionDefinitionPrimitive(
+        _declaration["OrderedSet"] = FunctionDefinitionPrimitive(
             SimpleName("OrderedSet"),
             listOf(), //TODO
             TypeReferenceDefault(StdLibDefault.OrderedSet.qualifiedName, emptyList(), false),
@@ -86,7 +89,7 @@ object StdFunctionLib : FunctionLib {
         ).also {
             it.execution = { args -> args.toOrderedSet() }
         }
-        (declaration as MutableMap)["Bag"] = FunctionDefinitionPrimitive(
+        _declaration["Bag"] = FunctionDefinitionPrimitive(
             SimpleName("Bag"),
             listOf(), //TODO
             TypeReferenceDefault(StdLibDefault.Bag.qualifiedName, emptyList(), false),
@@ -95,7 +98,7 @@ object StdFunctionLib : FunctionLib {
             it.execution = { args -> args.toBag() }
         }
         // items and separators alternate, item first and last: ListSeparated(a, '+', b, '*', c)
-        (declaration as MutableMap)["ListSeparated"] = FunctionDefinitionPrimitive(
+        _declaration["ListSeparated"] = FunctionDefinitionPrimitive(
             SimpleName("ListSeparated"),
             listOf(), //TODO
             TypeReferenceDefault(StdLibDefault.ListSeparated.qualifiedName, emptyList(), false),
@@ -106,7 +109,7 @@ object StdFunctionLib : FunctionLib {
                 args.toSeparatedList<Any?, Any?, Any?>()
             }
         }
-        (declaration as MutableMap)["Map"] = FunctionDefinitionPrimitive(
+        _declaration["Map"] = FunctionDefinitionPrimitive(
             SimpleName("Map"),
             listOf(), //TODO
             TypeReferenceDefault(StdLibDefault.Map.qualifiedName, emptyList(), false),
@@ -116,8 +119,8 @@ object StdFunctionLib : FunctionLib {
         }
     }
 
-    override fun findFirstFunctionNamed(functionName: String): FunctionDefinitionFloating? {
-        return declaration[functionName]
+    override fun findOwnedDeclarationOrNull(functionName: String): FunctionDefinitionFloating? {
+        return _declaration[functionName]
     }
 }
 
@@ -687,54 +690,54 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         nsb.build()
     }
 
-    val AnyType by lazy { super.findOwnedSpecialTypeNamedOrNull(SimpleName("Any"))!!.type() }
-    val NothingType by lazy { super.findOwnedSpecialTypeNamedOrNull(SimpleName("Nothing"))!!.type() }
+    val AnyType by lazy { super.findOwnedSpecialTypeOrNull(SimpleName("Any"))!!.type() }
+    val NothingType by lazy { super.findOwnedSpecialTypeOrNull(SimpleName("Nothing"))!!.type() }
 
-    val String by lazy { super.findOwnedPrimitiveTypeNamedOrNull(SimpleName("String"))!!.type() }
-    val Boolean by lazy { super.findOwnedPrimitiveTypeNamedOrNull(SimpleName("Boolean"))!!.type() }
+    val String by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("String"))!!.type() }
+    val Boolean by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Boolean"))!!.type() }
 
     /**
      * 64 bit Integer (Long)
      */
-    val Integer by lazy { super.findOwnedPrimitiveTypeNamedOrNull(SimpleName("Integer"))!!.type() }
+    val Integer by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Integer"))!!.type() }
 
     /**
      * 64 bit Real (Double)
      */
-    val Real by lazy { super.findOwnedPrimitiveTypeNamedOrNull(SimpleName("Real"))!!.type() }
-    val Timestamp by lazy { super.findOwnedPrimitiveTypeNamedOrNull(SimpleName("Timestamp"))!!.type() }
+    val Real by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Real"))!!.type() }
+    val Timestamp by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Timestamp"))!!.type() }
 
     /**
      * a sequence of bytes (ByteArray)
      */
-    val Binary by lazy { super.findOwnedPrimitiveTypeNamedOrNull(SimpleName("Binary"))!!.type() }
-    val Exception by lazy { super.findOwnedPrimitiveTypeNamedOrNull(SimpleName("Exception"))!!.type() }
+    val Binary by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Binary"))!!.type() }
+    val Exception by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Exception"))!!.type() }
 
-    val Pair by lazy { super.findOwnedDataTypeNamedOrNull(SimpleName("Pair"))!! }
-    val Lambda by lazy { super.findOwnedSpecialTypeNamedOrNull(LambdaType_typeName)!!.type() }
+    val Pair by lazy { super.findOwnedDataTypeOrNull(SimpleName("Pair"))!! }
+    val Lambda by lazy { super.findOwnedSpecialTypeOrNull(LambdaType_typeName)!!.type() }
     val TupleType by lazy { TupleTypeSimple(this, TupleType_typeName) }
 
-    val Collection by lazy { super.findOwnedCollectionTypeNamedOrNull(Collection_typeName)!! }
-    val Set by lazy { super.findOwnedCollectionTypeNamedOrNull(Set_typeName)!! }
-    val List by lazy { super.findOwnedCollectionTypeNamedOrNull(List_typeName)!! }
-    val ListSeparated by lazy { super.findOwnedCollectionTypeNamedOrNull(ListSeparated_typeName)!! }
-    val OrderedSet by lazy { super.findOwnedCollectionTypeNamedOrNull(OrderedSet_typeName)!! }
-    val Bag by lazy { super.findOwnedCollectionTypeNamedOrNull(Bag_typeName)!! }
-    val Map by lazy { super.findOwnedCollectionTypeNamedOrNull(Map_typeName)!! }
+    val Collection by lazy { super.findOwnedCollectionTypeOrNull(Collection_typeName)!! }
+    val Set by lazy { super.findOwnedCollectionTypeOrNull(Set_typeName)!! }
+    val List by lazy { super.findOwnedCollectionTypeOrNull(List_typeName)!! }
+    val ListSeparated by lazy { super.findOwnedCollectionTypeOrNull(ListSeparated_typeName)!! }
+    val OrderedSet by lazy { super.findOwnedCollectionTypeOrNull(OrderedSet_typeName)!! }
+    val Bag by lazy { super.findOwnedCollectionTypeOrNull(Bag_typeName)!! }
+    val Map by lazy { super.findOwnedCollectionTypeOrNull(Map_typeName)!! }
 
     /** reflection: the type of a value, given by '.\$type' */
-    val Type by lazy { super.findOwnedInterfaceTypeNamedOrNull(Type_typeName)!! }
+    val Type by lazy { super.findOwnedInterfaceTypeOrNull(Type_typeName)!! }
 
     /** the value of a reference property read with '&' ('a.&b') */
-    val Reference by lazy { super.findOwnedInterfaceTypeNamedOrNull(Reference_typeName)!! }
+    val Reference by lazy { super.findOwnedInterfaceTypeOrNull(Reference_typeName)!! }
 
     /** reflection: a property of a type */
-    val Property by lazy { super.findOwnedInterfaceTypeNamedOrNull(Property_typeName)!! }
+    val Property by lazy { super.findOwnedInterfaceTypeOrNull(Property_typeName)!! }
 
     /** the properties, own and inherited (with type arguments resolved), of the type */
     private fun Type_properties(self: TypeInstance): List<PropertyDeclaration> = when (self.resolvedDefinitionOrNull) {
         null -> emptyList()
-        else -> self.allResolvedProperty.values.toList()
+        else -> self.allResolvedProperty.toList()
     }
 
     private fun Property_getValueArg(methodName: String, args: List<TypedObject>): TypedObject {

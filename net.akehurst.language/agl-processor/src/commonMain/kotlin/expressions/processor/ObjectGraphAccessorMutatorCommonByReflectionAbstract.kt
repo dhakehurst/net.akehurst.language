@@ -164,20 +164,29 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
     protected fun resolvedDefinitionOf(type: TypeInstance): TypeDefinition =
         resolvedDefinitionOrNullOf(type) ?: type.resolvedDefinition
 
-    /** typesDomain.findByQualifiedNameOrNull(qualifiedName)?.type(), cached while in a run (see beginTypeCache) */
+    /** typesDomain.findTypeByQualifiedNameOrNull(qualifiedName)?.type(), cached while in a run (see beginTypeCache) */
     protected fun typeOfQualifiedNameOrNull(qualifiedName: QualifiedName): TypeInstance? =
         when (val tc = _typeCache) {
-            null -> typesDomain.findByQualifiedNameOrNull(qualifiedName)?.type()
-            else -> tc.typeByQualifiedNameOrNull(qualifiedName) { typesDomain.findByQualifiedNameOrNull(it)?.type() }
+            null -> typesDomain.findTypeByQualifiedNameOrNull(qualifiedName)?.type()
+            else -> tc.typeByQualifiedNameOrNull(qualifiedName) { typesDomain.findTypeByQualifiedNameOrNull(it)?.type() }
         }
 
     /** type.allResolvedProperty, cached while in a run (see beginTypeCache) */
-    override fun allResolvedPropertyOf(type: TypeInstance): Map<PropertyName, PropertyDeclarationResolved> =
-        _typeCache?.allResolvedProperty(type) ?: type.allResolvedProperty
+    override fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> =
+        _typeCache?.allResolvedProperty(type)?.list ?: type.allResolvedProperty
 
-    /** type.allResolvedMethod, cached while in a run (see beginTypeCache) */
-    protected fun allResolvedMethodOf(type: TypeInstance): Map<MethodName, MethodDefinitionResolved> =
-        _typeCache?.allResolvedMethod(type) ?: type.allResolvedMethod
+    override fun findAllResolvedPropertyOrNull(type: TypeInstance, name: PropertyName): PropertyDeclarationResolved? =
+        when (val tc = _typeCache) {
+            null -> type.findAllResolvedPropertyOrNull(name)
+            else -> tc.allResolvedProperty(type).byName[name]
+        }
+
+    /** type.findAllResolvedMethodOrNull(name), cached while in a run (see beginTypeCache) */
+    protected fun findAllResolvedMethodOrNull(type: TypeInstance, name: MethodName): MethodDefinitionResolved? =
+        when (val tc = _typeCache) {
+            null -> type.findAllResolvedMethodOrNull(name)
+            else -> tc.allResolvedMethod(type).byName[name]
+        }
 
     override val createdStructuresByType = mutableMapOf<TypeInstance, List<StructureType>>()
 

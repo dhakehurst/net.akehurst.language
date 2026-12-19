@@ -99,7 +99,7 @@ class GenerateTypeModelViaReflection(
                     }
 
         fun KClass<*>.isKomposite(propertyName: String, komposite: TypesDomain): Boolean =
-            komposite.findByQualifiedNameOrNull(this.qualifiedName!!.asQualifiedName)
+            komposite.findTypeByQualifiedNameOrNull(this.qualifiedName!!.asQualifiedName)
                 ?.findAllPropertyOrNull(PropertyName(propertyName))
                 ?.isComposite
                 ?: false
@@ -170,7 +170,7 @@ class GenerateTypeModelViaReflection(
 
     fun generate(): TypesDomain {
         _include.forEach {
-            val ns = _typeModel.findOrCreateNamespace(it.front, emptyList()) as TypesNamespaceSimple
+            val ns = _typeModel.findNamespaceOrCreate(it.front, emptyList()) as TypesNamespaceSimple
             val kclass = Class.forName(it.value).kotlin
             addKClass(ns, kclass)
         }
@@ -178,7 +178,7 @@ class GenerateTypeModelViaReflection(
 
         _requires.forEach { (t, reqs) ->
             val notFound = reqs.mapNotNull { qn ->
-                val foundReq = _typeModel.findByQualifiedNameOrNull(qn)
+                val foundReq = _typeModel.findTypeByQualifiedNameOrNull(qn)
                 if (null == foundReq) {
                     qn
                 } else {
@@ -272,7 +272,7 @@ class GenerateTypeModelViaReflection(
     }
 
     private fun addValueType(ns: TypesNamespaceSimple, kclass: KClass<*>) {
-        val type = ns.findOwnedOrCreateValueTypeNamed( SimpleName(kclass.simpleName!!))
+        val type = ns.findOwnedValueTypeOrCreate( SimpleName(kclass.simpleName!!))
         addTypeParameters(ns, type, kclass)
         addSuperTypes(type, kclass)
         addConstructors(ns, type, kclass)
@@ -287,7 +287,7 @@ class GenerateTypeModelViaReflection(
     }
 
     private fun addDataType(ns: TypesNamespaceSimple, kclass: KClass<*>) {
-        val type = ns.findOwnedOrCreateDataTypeNamed( SimpleName(kclass.simpleName!!))
+        val type = ns.findOwnedDataTypeOrCreate( SimpleName(kclass.simpleName!!))
         addTypeParameters(ns, type, kclass)
         addSuperTypes(type, kclass)
         addConstructors(ns, type, kclass)
@@ -424,7 +424,7 @@ class GenerateTypeModelViaReflection(
         return when (subName) {
             is SimpleName -> null
             is QualifiedName -> {
-                val foundType = StdLibDefault.findOwnedTypeNamed(subName.last)
+                val foundType = StdLibDefault.findOwnedTypeOrNull(subName.last)
                 when (foundType) {
                     null -> {
                         val kclass = Class.forName(subName.value).kotlin

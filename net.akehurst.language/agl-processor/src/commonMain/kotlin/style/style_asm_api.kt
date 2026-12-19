@@ -52,7 +52,10 @@ interface StyleSet : Definition<StyleSet> {
 }
 
 interface AglStyleRule : Formatable {
-    val declaration: Map<String, AglStyleDeclaration>
+    /** in the order written; a name occurs at most once, the last value of a repeated name is kept (as in CSS) */
+    val declaration: List<AglStyleDeclaration>
+
+    fun findOwnedDeclarationOrNull(name: String): AglStyleDeclaration? = declaration.firstOrNull { it.name == name }
 }
 
 interface AglStyleMetaRule : AglStyleRule {

@@ -226,9 +226,9 @@ interface ExternalGetter {
 }
 
 interface FunctionLib {
-    val declaration: Map<String, FunctionDefinitionFloating>
+    val declaration: List<FunctionDefinitionFloating>
 
-    fun findFirstFunctionNamed(functionName: String): FunctionDefinitionFloating?
+    fun findOwnedDeclarationOrNull(functionName: String): FunctionDefinitionFloating?
 }
 
 interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
@@ -247,7 +247,10 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     fun endTypeCache() {}
 
     /** type.allResolvedProperty, cached while in a run (see [beginTypeCache]) */
-    fun allResolvedPropertyOf(type: TypeInstance): Map<PropertyName, PropertyDeclarationResolved> = type.allResolvedProperty
+    fun allResolvedPropertyOf(type: TypeInstance): List<PropertyDeclarationResolved> = type.allResolvedProperty
+
+    /** type.findAllResolvedPropertyOrNull(name), cached while in a run (see [beginTypeCache]) */
+    fun findAllResolvedPropertyOrNull(type: TypeInstance, name: PropertyName): PropertyDeclarationResolved? = type.findAllResolvedPropertyOrNull(name)
 
     fun createLambdaValue(lambda: (it: TypedObject) -> TypedObject): TypedObject
 

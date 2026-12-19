@@ -63,7 +63,7 @@ abstract class SyntaxAnalyserSimpleAbstract<A : Asm>(
 
     private fun findTypeUsageForRule(ruleName: String): TypeInstance? {
         val ns = this.typeModel.findNamespaceOrNull(grammarNamespaceQualifiedName) as GrammarTypeNamespace?
-        return ns?.findTypeForRule(GrammarRuleName(ruleName))
+        return ns?.findVisibleTypeForGrammarRuleOrNull(GrammarRuleName(ruleName))
     }
 
     override fun clear() {
@@ -578,7 +578,7 @@ abstract class SyntaxAnalyserSimpleAbstract<A : Asm>(
                         typeModel.AnyType -> {
                             TODO()
                             /*
-                    val actualType = this.findTypeForRule(target.name) ?: error("Internal Error: cannot find actual type for ${target.name}")
+                    val actualType = this.findVisibleTypeForGrammarRuleOrNull(target.name) ?: error("Internal Error: cannot find actual type for ${target.name}")
                     when (actualType.type) {
                         is AnyType -> {// when {
                             //must be a choice in a group
@@ -586,7 +586,7 @@ abstract class SyntaxAnalyserSimpleAbstract<A : Asm>(
                             when (choice.alternative.size) {
                                 1 -> {
                                     val ch = target.children[0]
-                                    val childType = this.findTypeForRule(ch.name) ?: error("Internal Error: cannot find type for ${ch.name}")
+                                    val childType = this.findVisibleTypeForGrammarRuleOrNull(ch.name) ?: error("Internal Error: cannot find type for ${ch.name}")
                                     val chPath = path
                                     //val childsScope = scope
                                     createValue(ch, chPath, childType)//, childsScope)

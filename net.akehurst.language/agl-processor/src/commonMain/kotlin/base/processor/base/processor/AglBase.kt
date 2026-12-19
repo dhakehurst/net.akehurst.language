@@ -133,7 +133,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           data NamespaceAbstract<DT> : Namespace<DT> {
             constructor(cmp val str options: OptionHolder, argImport: List)
-            cmp var str _definition: Map<SimpleName, DT>
+            cmp val str definition: List<DT>
             cmp var str import: List<Import>
           }
           data NamespaceDefault : NamespaceAbstract<DefinitionDefault> {
@@ -159,7 +159,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         
         namespace net.akehurst.language.base.asm
             class NamespaceAbstract {
-                cmp _definition
+                cmp definition
                 cmp options
             }
     """.trimIndent()
@@ -256,7 +256,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 
     /** implemented as kotlin classes **/
     override val typesDomain: TypesDomain by lazy {
-        //TODO: NamespaceAbstract._definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
+        //TODO: NamespaceAbstract.definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
         typesDomain(NAME, true, listOf(StdLibDefault)) {
             grammarTypeNamespace("net.akehurst.language.base.api", listOf("std")) {
                 value("SimpleName") {
@@ -353,8 +353,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         parameter(setOf(VAL, CMP), "options", "OptionHolder")
                         parameter(setOf(), "argImport", "List")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "_definition", "Map", false) {
-                        typeArgument("SimpleName")
+                    propertyOf(setOf(VAL, CMP, STR), "definition", "List", false) {
                         typeArgument("DT")
                     }
                     propertyOf(setOf(VAR, CMP, STR), "import", "List", false) {

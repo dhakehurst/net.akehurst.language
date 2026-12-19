@@ -46,7 +46,7 @@ class test_AsmTransformSyntaxAnalyser_duplicateRule {
         val errors = res.allIssues.errors.map { Pair(it.location, it.message) }
         assertEquals(listOf(Pair(InputLocation(80, 5, 4, 6, null), "Rule 'circle' is already transformed in 'example.Shapes'")), errors)
         val rs = res.asm!!.allDefinitions.first()
-        assertEquals("A", (rs.rules[GrammarRuleName("circle")]!!.expression as CreateObjectExpression).possiblyQualifiedTypeName.value)
+        assertEquals("A", (rs.findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("circle"))!!.expression as CreateObjectExpression).possiblyQualifiedTypeName.value)
     }
 
     @Test

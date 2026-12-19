@@ -174,8 +174,8 @@ class test_AglGrammarSemanticAnalyser {
         })
         val gBase = res.asm!!.allDefinitions[0]
         val gTest = res.asm!!.allDefinitions[1]
-        assertTrue(gTest.findAllResolvedGrammarRule(GrammarRuleName("S")) != null)
-        val rS = gTest.findAllResolvedGrammarRule(GrammarRuleName("S")) as NormalRule
+        assertTrue(gTest.findAllGrammarRuleOrNull(GrammarRuleName("S")) != null)
+        val rS = gTest.findAllGrammarRuleOrNull(GrammarRuleName("S")) as NormalRule
         assertTrue(rS.rhs is NonTerminal)
         assertEquals(SimpleName("Base"), (rS.rhs as NonTerminal).referencedRuleOrNull(gTest)?.grammar?.name)
     }
@@ -291,8 +291,8 @@ class test_AglGrammarSemanticAnalyser {
         val baseG = asm.allDefinitions[0]
         val testG = asm.allDefinitions[1]
 
-        assertTrue(baseG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
+        assertTrue(baseG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
         assertEquals(1, testG.grammarRule.size)
         assertEquals(2, testG.allResolvedGrammarRule.size)
 
@@ -328,10 +328,10 @@ class test_AglGrammarSemanticAnalyser {
         val base2G = asm.allDefinitions[1]
         val testG = asm.allDefinitions[2]
 
-        assertTrue(base1G.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(base2G.findAllResolvedGrammarRule(GrammarRuleName("B")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("B")) != null)
+        assertTrue(base1G.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(base2G.findAllGrammarRuleOrNull(GrammarRuleName("B")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("B")) != null)
         assertEquals(1, testG.grammarRule.size)
         assertEquals(3, testG.allResolvedGrammarRule.size)
 
@@ -402,8 +402,8 @@ class test_AglGrammarSemanticAnalyser {
         val baseG = asm.allDefinitions[0]
         val testG = asm.allDefinitions[1]
 
-        assertTrue(baseG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
+        assertTrue(baseG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
         assertEquals(2, testG.grammarRule.size)
         assertEquals(2, testG.allResolvedGrammarRule.size)
 
@@ -441,10 +441,10 @@ class test_AglGrammarSemanticAnalyser {
         val base2G = asm.allDefinitions[1]
         val testG = asm.allDefinitions[2]
 
-        assertTrue(base1G.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(base2G.findAllResolvedGrammarRule(GrammarRuleName("B")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("B")) != null)
+        assertTrue(base1G.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(base2G.findAllGrammarRuleOrNull(GrammarRuleName("B")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("B")) != null)
         assertEquals(3, testG.grammarRule.size)
         assertEquals(3, testG.allResolvedGrammarRule.size)
 
@@ -522,14 +522,14 @@ class test_AglGrammarSemanticAnalyser {
         val mid2G = asm.allDefinitions[2]
         val testG = asm.allDefinitions[3]
 
-        assertTrue(baseG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(mid1G.findAllResolvedGrammarRule(GrammarRuleName("B")) != null)
-        assertTrue(mid1G.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(mid2G.findAllResolvedGrammarRule(GrammarRuleName("C")) != null)
-        assertTrue(mid1G.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("B")) != null)
-        assertTrue(testG.findAllResolvedGrammarRule(GrammarRuleName("C")) != null)
+        assertTrue(baseG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(mid1G.findAllGrammarRuleOrNull(GrammarRuleName("B")) != null)
+        assertTrue(mid1G.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(mid2G.findAllGrammarRuleOrNull(GrammarRuleName("C")) != null)
+        assertTrue(mid1G.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("B")) != null)
+        assertTrue(testG.findAllGrammarRuleOrNull(GrammarRuleName("C")) != null)
         assertEquals(1, baseG.allResolvedGrammarRule.size)
         assertEquals(2, mid1G.allResolvedGrammarRule.size)
         assertEquals(2, mid2G.allResolvedGrammarRule.size)
@@ -565,14 +565,14 @@ class test_AglGrammarSemanticAnalyser {
         val baseG = asm.allDefinitions[0]
         val testG = asm.allDefinitions[1]
 
-        assertNotNull(baseG.findAllResolvedGrammarRule(GrammarRuleName("C")))
-        assertNotNull(testG.findAllResolvedGrammarRule(GrammarRuleName("C")))
+        assertNotNull(baseG.findAllGrammarRuleOrNull(GrammarRuleName("C")))
+        assertNotNull(testG.findAllGrammarRuleOrNull(GrammarRuleName("C")))
         assertEquals(2, testG.grammarRule.size)
         assertEquals(2, testG.allResolvedGrammarRule.size)
         assertTrue(baseG.findAllGrammarRuleList(GrammarRuleName("C"))[0].rhs is Choice)
         assertEquals(2, (baseG.findAllGrammarRuleList(GrammarRuleName("C"))[0].rhs as Choice).alternative.size)
         assertTrue(testG.findAllGrammarRuleList(GrammarRuleName("C"))[0].rhs is ChoiceLongest)
-        assertEquals(3, (testG.findAllResolvedGrammarRule(GrammarRuleName("C"))!!.rhs as ChoiceLongest).alternative.size)
+        assertEquals(3, (testG.findAllGrammarRuleOrNull(GrammarRuleName("C"))!!.rhs as ChoiceLongest).alternative.size)
 
         val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).processor!!
         assertTrue(proc.parse("a").issues.errors.isEmpty())

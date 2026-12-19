@@ -37,7 +37,7 @@ interface GrammarTypesNamespace : TypesNamespace {
 
     val allTypesByRuleName: Collection<Pair<GrammarRuleName, TypeInstance>>
 
-    fun findTypeForRule(ruleName: GrammarRuleName, excludingImports:Set<Import> = emptySet()): TypeInstance?
+    fun findVisibleTypeForGrammarRuleOrNull(ruleName: GrammarRuleName, excludingImports:Set<Import> = emptySet()): TypeInstance?
 
     fun setTypeForGrammarRule(grammarRuleName: GrammarRuleName, typeUse: TypeInstance)
 }

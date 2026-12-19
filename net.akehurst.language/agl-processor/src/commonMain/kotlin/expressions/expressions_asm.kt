@@ -35,17 +35,20 @@ import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeParameterMultiple.name
 
 class CustomFunctionLib() : FunctionLib {
-    override val declaration: Map<String, FunctionDefinitionFloating> = mutableMapOf()
+    /** hidden index by name (2_architecture/keyed-collections.md KL3) */
+    private val _declaration = linkedMapOf<String, FunctionDefinitionFloating>()
 
-    override fun findFirstFunctionNamed(functionName: String): FunctionDefinitionFloating? {
-        return declaration[functionName]
+    override val declaration: List<FunctionDefinitionFloating> get() = _declaration.values.toList()
+
+    override fun findOwnedDeclarationOrNull(functionName: String): FunctionDefinitionFloating? {
+        return _declaration[functionName]
     }
 
     fun registerFunction(name: String, init: CustomFunctionBuilder.() -> Unit) {
         val b = CustomFunctionBuilder(name)
         b.init()
         val fd = b.build()
-        (declaration as MutableMap)[name] = fd
+        _declaration[name] = fd
     }
 }
 

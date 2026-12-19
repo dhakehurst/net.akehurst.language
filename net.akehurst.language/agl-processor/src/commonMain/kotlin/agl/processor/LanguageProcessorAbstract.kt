@@ -178,7 +178,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         val grammar = this.targetGrammar ?: return null
         val goal = goalRuleName ?: this.defaultGoalRuleName ?: return null
         val ruleSet = this.transformDomain.findDefinitionByQualifiedNameOrNull(grammar.qualifiedName) ?: return null
-        val trRule = ruleSet.findAllTrRuleForGrammarRuleNamedOrNull(goal) ?: return null
+        val trRule = ruleSet.findAllRuleForGrammarRuleOrNull(goal) ?: return null
         return when {
             trRule.isResolved -> trRule.resolvedType
             else -> null

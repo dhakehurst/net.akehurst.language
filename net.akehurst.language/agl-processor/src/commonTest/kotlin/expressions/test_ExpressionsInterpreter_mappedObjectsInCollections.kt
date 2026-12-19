@@ -55,7 +55,7 @@ class test_ExpressionsInterpreter_mappedObjectsInCollections {
 
     private val hostMapping = object : ObjectMapping {
         override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = when (obj) {
-            is Host -> Mapped.Handled(types.findByQualifiedNameOrNull(QualifiedName("test.${obj.typeName}"))!!.type())
+            is Host -> Mapped.Handled(types.findTypeByQualifiedNameOrNull(QualifiedName("test.${obj.typeName}"))!!.type())
             else -> Mapped.NotMine
         }
 
@@ -84,7 +84,7 @@ class test_ExpressionsInterpreter_mappedObjectsInCollections {
         val og = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault(), policy)
         // the interpreter's own accessor-mutator does not know the host objects, only the one 'self' was typed by does
         val interpreter = ExpressionsInterpreterOverTypedObjectCombined(ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault()))
-        val self = og.typedAs(p, types.findByQualifiedNameOrNull(QualifiedName("test.P"))!!.type())
+        val self = og.typedAs(p, types.findTypeByQualifiedNameOrNull(QualifiedName("test.P"))!!.type())
         val actual = interpreter.evaluateStr(EvaluationContext.ofSelf(self), expression)
         return Pair(interpreter.objectGraph.untyped(actual), issues)
     }

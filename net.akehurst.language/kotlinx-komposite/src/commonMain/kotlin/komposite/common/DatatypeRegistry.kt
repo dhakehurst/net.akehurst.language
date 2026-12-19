@@ -207,7 +207,7 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
             fromKey = { key ->
                 val stName = QualifiedName(key.substringBefore("#"))
                 val defName = SimpleName(key.substringAfter("#"))
-                val st = this.findByQualifiedNameOrNull(stName) as? SingletonType ?: throw KompositeException("Cannot find SingletonType '${stName.value}'")
+                val st = this.findTypeByQualifiedNameOrNull(stName) as? SingletonType ?: throw KompositeException("Cannot find SingletonType '${stName.value}'")
                 val ns = st.objectInstance() as? TypesNamespace ?: throw KompositeException("Singleton '${stName.value}' is not a TypesNamespace")
                 ns.findOwnedDefinitionOrNull(defName)
             }
@@ -243,11 +243,11 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
     fun findTypeDeclarationByKClass(cls: KClass<*>): TypeDefinition? {
         //TODO: use qualified name when possible (i.e. when JS reflection supports qualified names)
         //val qname = cls.qualifiedName ?: error("class does not have a qualifiedName!")
-        //return this.findByQualifiedNameOrNull(QualifiedName( qname))
+        //return this.findTypeByQualifiedNameOrNull(QualifiedName( qname))
 
         //TODO: use KOTLIN_TO_AGL name mapping
         val qname = cls.simpleName ?: error("class does not have a simple name!")
-        return this.findFirstDefinitionByNameOrNull(SimpleName( qname))
+        return this.findFirstDefinitionOrNull(SimpleName( qname))
     }
 
     fun findPrimitiveMapperByKClass(cls: KClass<*>): PrimitiveMapper<*, *>? {
@@ -278,46 +278,46 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
 
     /** find an agl type (e.g. from KOTLIN_TO_AGL) by its qualified name, in this registry or in the agl std lib */
     fun findAglTypeOrNull(qualifiedName: QualifiedName): TypeDefinition? =
-        this.findByQualifiedNameOrNull(qualifiedName)
-            ?: if (qualifiedName.front == StdLibDefault.qualifiedName) StdLibDefault.findOwnedTypeNamed(qualifiedName.last) else null
+        this.findTypeByQualifiedNameOrNull(qualifiedName)
+            ?: if (qualifiedName.front == StdLibDefault.qualifiedName) StdLibDefault.findOwnedTypeOrNull(qualifiedName.last) else null
 
     fun isSingleton(value: Any): Boolean {
-        return this.findFirstDefinitionByNameOrNull(SimpleName(value::class.simpleName!!)) is SingletonType
+        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is SingletonType
     }
 
     fun isPrimitive(value: Any): Boolean {
-        return this.findFirstDefinitionByNameOrNull(SimpleName(value::class.simpleName!!)) is PrimitiveType
+        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is PrimitiveType
     }
 
     fun isEnum(value: Any): Boolean {
-        return this.findFirstDefinitionByNameOrNull(SimpleName(value::class.simpleName!!)) is EnumType
+        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is EnumType
     }
 
     fun isCollection(value: Any): Boolean {
         //TODO: use type hierachy so we can e.g. register List rather than ArrayList
         return when (value) {
-            is List<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("List")) is CollectionType
-            is Set<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("Set")) is CollectionType
-            is Map<*, *> -> this.findFirstDefinitionByNameOrNull(SimpleName("Map")) is CollectionType
-            is Collection<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("Collection")) is CollectionType
-            is Array<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("Array")) is CollectionType
-            else -> this.findFirstDefinitionByNameOrNull(SimpleName(value::class.simpleName!!)) is CollectionType
+            is List<*> -> this.findFirstDefinitionOrNull(SimpleName("List")) is CollectionType
+            is Set<*> -> this.findFirstDefinitionOrNull(SimpleName("Set")) is CollectionType
+            is Map<*, *> -> this.findFirstDefinitionOrNull(SimpleName("Map")) is CollectionType
+            is Collection<*> -> this.findFirstDefinitionOrNull(SimpleName("Collection")) is CollectionType
+            is Array<*> -> this.findFirstDefinitionOrNull(SimpleName("Array")) is CollectionType
+            else -> this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is CollectionType
         }
     }
 
     fun isDatatype(value: Any): Boolean {
-        return this.findFirstDefinitionByNameOrNull(SimpleName(value::class.simpleName!!)) is DataType
+        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is DataType
     }
 
     fun findCollectionTypeFor(value: Any): CollectionType? {
         //TODO: use qualified name when possible
         return when (value) {
-            is List<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("List")) as CollectionType?
-            is Set<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("Set")) as CollectionType?
-            is Map<*, *> -> this.findFirstDefinitionByNameOrNull(SimpleName("Map")) as CollectionType?
-            is Collection<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("Collection")) as CollectionType?
-            is Array<*> -> this.findFirstDefinitionByNameOrNull(SimpleName("Array")) as CollectionType?
-            else -> this.findFirstDefinitionByNameOrNull(SimpleName(value::class.simpleName!!)) as CollectionType?
+            is List<*> -> this.findFirstDefinitionOrNull(SimpleName("List")) as CollectionType?
+            is Set<*> -> this.findFirstDefinitionOrNull(SimpleName("Set")) as CollectionType?
+            is Map<*, *> -> this.findFirstDefinitionOrNull(SimpleName("Map")) as CollectionType?
+            is Collection<*> -> this.findFirstDefinitionOrNull(SimpleName("Collection")) as CollectionType?
+            is Array<*> -> this.findFirstDefinitionOrNull(SimpleName("Array")) as CollectionType?
+            else -> this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) as CollectionType?
         }
     }
 

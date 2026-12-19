@@ -38,7 +38,7 @@ import net.akehurst.language.style.api.*
 class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceContext> {
 
     companion object {
-        // TODO: AglGrammar.typesModel.findTypeForRule(GrammarRuleName("grammarRule"))
+        // TODO: AglGrammar.typesModel.findVisibleTypeForGrammarRuleOrNull(GrammarRuleName("grammarRule"))
         private val grammarRuleQualifiedName = QualifiedName("net.akehurst.language.grammar.api.GrammarRule")
 
         fun findStyleSetOrNull(sentenceContext: SentenceContext, localNamespace: QualifiedName, nameOrQName: PossiblyQualifiedName): StyleSet? =
@@ -184,10 +184,10 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
         if (null != typesDomain) {
             val name = sel.value.substringAfter(' ').asPossiblyQualifiedName
             val type = when (name) {
-                is QualifiedName -> typesDomain.findByQualifiedNameOrNull(name)
+                is QualifiedName -> typesDomain.findTypeByQualifiedNameOrNull(name)
                 is SimpleName -> {
                     val namespaces = listOf(styleSet.qualifiedName) + styleSet.importTypes.map { it.asQualifiedName }
-                    namespaces.firstNotNullOfOrNull { typesDomain.findNamespaceOrNull(it)?.findOwnedTypeNamed(name) }
+                    namespaces.firstNotNullOfOrNull { typesDomain.findNamespaceOrNull(it)?.findOwnedTypeOrNull(name) }
                 }
 
                 else -> null

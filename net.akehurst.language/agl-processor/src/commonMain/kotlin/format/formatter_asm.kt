@@ -117,15 +117,15 @@ class FormatDomainDefault(
         TODO("is it needed ?")
     }
 
-    override fun findFirstFunctionDefinitionByNameOrNull(functionName: SimpleName): FormatFunctionDefinition? {
+    override fun findFirstFunctionOrNull(functionName: SimpleName): FormatFunctionDefinition? {
         return namespace.firstNotNullOfOrNull {
             it.function.firstOrNull { it.name == functionName }
         }
     }
 
-    override fun findFirstFormatSetDefinitionByNameOrNull(formatSetName: PossiblyQualifiedName): FormatSet? = when (formatSetName) {
+    override fun findFirstFormatSetByPossiblyQualifiedNameOrNull(formatSetName: PossiblyQualifiedName): FormatSet? = when (formatSetName) {
         is SimpleName ->  namespace.firstNotNullOfOrNull { it.formatSet.firstOrNull { it.name == formatSetName } }
-        is QualifiedName -> findNamespaceOrNull(formatSetName.front)?.findDefinitionOrNull(formatSetName.last) as? FormatSet
+        is QualifiedName -> findNamespaceOrNull(formatSetName.front)?.findVisibleDefinitionOrNull(formatSetName.last) as? FormatSet
     }
 }
 

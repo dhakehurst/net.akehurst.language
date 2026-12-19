@@ -110,8 +110,8 @@ class DeclarationsForNamespaceBuilder(
 
     fun build(): Pair<DeclarationsForNamespace, List<Import>> {
         val result = DeclarationsForNamespaceDefault(namespace)
-        (result.scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.identifiables as MutableList?)?.addAll(_rootIdentifiables)
-        _scopes.forEach { result.scopeDefinition[it.scopeForTypeName] = it }
+        (result.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.identifiables as MutableList?)?.addAll(_rootIdentifiables)
+        _scopes.forEach { result.setScopeDefinition(it) }
         result.references.addAll(_references)
         result.globalIdentifiable.addAll(_globalIdentifiables)
         result.globalPrefix = _globalPrefix

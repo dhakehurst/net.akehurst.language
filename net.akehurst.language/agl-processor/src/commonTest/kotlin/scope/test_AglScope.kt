@@ -35,7 +35,7 @@ class test_AglScope {
 
     @Test
     fun domainTypes() {
-        val td = AglScope.typesDomain.findFirstDefinitionByNameOrNull(SimpleName("Scope"))
+        val td = AglScope.typesDomain.findFirstDefinitionOrNull(SimpleName("Scope"))
         assertNotNull(td)
         assertEquals("Scope", td.name.value)
         val itemsProp = td.findAllPropertyOrNull(PropertyName("items"))
@@ -46,7 +46,7 @@ class test_AglScope {
         assertEquals("Map", itemsArg2.type.typeName.value)
         assertEquals(2, itemsArg2.type.typeArguments.size)
 
-        val resItemsProp = td.type().allResolvedProperty[PropertyName("items")]
+        val resItemsProp = td.type().findAllResolvedPropertyOrNull(PropertyName("items"))
         assertNotNull(itemsProp)
     }
 }

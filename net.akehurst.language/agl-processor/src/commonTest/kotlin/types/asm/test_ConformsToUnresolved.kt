@@ -44,7 +44,7 @@ class test_ConformsToUnresolved {
         }
     }
 
-    private fun def(name: String) = domain.findByQualifiedNameOrNull(QualifiedName("test.$name"))!!
+    private fun def(name: String) = domain.findTypeByQualifiedNameOrNull(QualifiedName("test.$name"))!!
 
     @Test
     fun unresolvable_supertype() {

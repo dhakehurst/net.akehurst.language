@@ -45,7 +45,7 @@ class test_StdLibPrimitiveExecutionsForReflection_eval {
         )
 
         fun test(typesDomain: TypesDomain, self: Any, selfType: String, expression: String, expected: Any) {
-            val st = typesDomain.findByQualifiedNameOrNull(selfType.asQualifiedName)?.type() ?: StdLibDefault.AnyType
+            val st = typesDomain.findTypeByQualifiedNameOrNull(selfType.asQualifiedName)?.type() ?: StdLibDefault.AnyType
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val og = ObjectGraphAccessorMutatorByReflection(typesDomain, issues, LocationMapDefault())
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)

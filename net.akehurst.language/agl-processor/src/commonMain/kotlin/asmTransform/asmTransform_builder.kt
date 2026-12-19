@@ -113,8 +113,8 @@ class AsmTransformRuleSetBuilder internal constructor(
         return if (createTypes) {
             when (pqt) {
                 is SimpleName -> {
-                    val tns = typesDomain.findOrCreateNamespace(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
-                    val td = tns.findOwnedOrCreateDataTypeNamed(pqt)
+                    val tns = typesDomain.findNamespaceOrCreate(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
+                    val td = tns.findOwnedDataTypeOrCreate(pqt)
                     if (tns is GrammarTypesNamespaceSimple) {
                         tns.setTypeForGrammarRule(grName, td.type())
                     }
@@ -124,8 +124,8 @@ class AsmTransformRuleSetBuilder internal constructor(
                 is QualifiedName -> {
                     val nsqn = pqt.front
                     val tn = pqt.last
-                    val tns = typesDomain.findOrCreateNamespace(nsqn, listOf(StdLibDefault.qualifiedName.asImport))
-                    val td = tns.findOwnedOrCreateDataTypeNamed(tn)
+                    val tns = typesDomain.findNamespaceOrCreate(nsqn, listOf(StdLibDefault.qualifiedName.asImport))
+                    val td = tns.findOwnedDataTypeOrCreate(tn)
                     if (tns is GrammarTypesNamespaceSimple) {
                         tns.setTypeForGrammarRule(grName, td.type())
                     }
@@ -136,7 +136,7 @@ class AsmTransformRuleSetBuilder internal constructor(
             val defaultNs = typesDomain.findNamespaceOrNull(defaultTypeNamespaceQualifiedName) ?: null
             val importedNs = _importTypes.mapNotNull { typesDomain.findNamespaceOrNull(it.asQualifiedName) }
             val nss = ( defaultNs?.let { listOf(it) } ?: emptyList() ) + importedNs
-            val qt = nss.firstNotNullOfOrNull { it.findTypeNamed(pqt) } ?: error("Type '$pqt' not found")
+            val qt = nss.firstNotNullOfOrNull { it.findVisibleTypeByPossiblyQualifiedNameOrNull(pqt) } ?: error("Type '$pqt' not found")
             return qt
         }
     }
@@ -155,12 +155,12 @@ class AsmTransformRuleSetBuilder internal constructor(
         tr.resolveTypeAs(qt.type())
         /*
         if (createTypes) {
-            val tns = typeModel.findOrCreateNamespace(defaultTypeNamespaceQualifiedName, listOf(SimpleTypeModelStdLib.qualifiedName.asImport))
-            val t = tns.findTypeNamed(tr.possiblyQualifiedTypeName) ?: tns.findOwnedOrCreateDataTypeNamed(tr.possiblyQualifiedTypeName.simpleName)
+            val tns = typeModel.findNamespaceOrCreate(defaultTypeNamespaceQualifiedName, listOf(SimpleTypeModelStdLib.qualifiedName.asImport))
+            val t = tns.findVisibleTypeByPossiblyQualifiedNameOrNull(tr.possiblyQualifiedTypeName) ?: tns.findOwnedDataTypeOrCreate(tr.possiblyQualifiedTypeName.simpleName)
             tr.resolveTypeAs(t.type())
         } else {
             val tns = typeModel.findNamespaceOrNull(defaultTypeNamespaceQualifiedName)!!
-            val t = tns.findTypeNamed(tr.possiblyQualifiedTypeName) ?: error("Type '${tr.possiblyQualifiedTypeName}' not found")
+            val t = tns.findVisibleTypeByPossiblyQualifiedNameOrNull(tr.possiblyQualifiedTypeName) ?: error("Type '${tr.possiblyQualifiedTypeName}' not found")
             tr.resolveTypeAs(t.type())
         }
          */
@@ -185,7 +185,7 @@ class AsmTransformRuleSetBuilder internal constructor(
 
     fun transRule(grammarRuleName: String, typeName: String, expressionStr: String) {
         val expression = expression(expressionStr)
-        val typeDef = typesDomain.findFirstDefinitionByNameOrNull(SimpleName(typeName)) ?: error("Type '$typeName' not found in type-model '${typesDomain.name}'")
+        val typeDef = typesDomain.findFirstDefinitionOrNull(SimpleName(typeName)) ?: error("Type '$typeName' not found in type-model '${typesDomain.name}'")
         val tr = asmTransformationRule(
             type = typeDef.type(),
             expression = expression
@@ -197,7 +197,7 @@ class AsmTransformRuleSetBuilder internal constructor(
 
     fun transToListOf(grammarRuleName: String, elementTypeName: String, expressionStr: String) {
         val expression = expression(expressionStr)
-        val elTypeDef = typesDomain.findFirstDefinitionByNameOrNull(SimpleName(elementTypeName)) ?: error("Type '$elementTypeName' not found in type-model '${typesDomain.name}'")
+        val elTypeDef = typesDomain.findFirstDefinitionOrNull(SimpleName(elementTypeName)) ?: error("Type '$elementTypeName' not found in type-model '${typesDomain.name}'")
         val listType = StdLibDefault.List.type(listOf(elTypeDef.type().asTypeArgument))
         val tr = asmTransformationRule(
             type = listType,
@@ -215,14 +215,14 @@ class AsmTransformRuleSetBuilder internal constructor(
     }
 
     fun unionRule(grammarRuleName: String, typeName: String, expressionStr: String, init: SubtypeListBuilder.() -> Unit) {
-        val ns = typesDomain.findOrCreateNamespace(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
+        val ns = typesDomain.findNamespaceOrCreate(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
         val b = SubtypeListBuilder(ns, mutableListOf())
         b.init()
         val subtypes = b.build()
         val expr = expression(expressionStr)
         val tr = AsmTransformationRuleDefault(expr)
         tr.grammarRuleName = GrammarRuleName(grammarRuleName)
-        val t = ns.findOwnedOrCreateUnionTypeNamed(SimpleName(typeName)) { ut ->
+        val t = ns.findOwnedUnionTypeOrCreate(SimpleName(typeName)) { ut ->
             subtypes.forEach { ut.addAlternative(it) }
         }
         tr.resolveTypeAs(t.type())

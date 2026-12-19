@@ -154,7 +154,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             null -> _issues.error(_locationMap?.get(trs), "Cannot resolve '${ref.nameOrQName}' in the context of '${ref.localNamespace.qualifiedName}'")
                         }
                     }
-                    for (trr in trs.rules.values) {
+                    for (trr in trs.rule) {
                         if (trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError) {
                             trr.resolveTypeAs(StdLibDefault.NothingType)
                             continue
@@ -232,7 +232,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
     /** the written rules 'r: T' that only give the type */
     private fun typeOnlyRules(trs: AsmTransformRuleSet) =
-        trs.rules.values.filter { it.expression is RootExpression && (it.expression as RootExpression).isSelf.not() && it !in _rulesForUnknownGrammarRule }
+        trs.rule.filter { it.expression is RootExpression && (it.expression as RootExpression).isSelf.not() && it !in _rulesForUnknownGrammarRule }
 
     /**
      * every written rule must be for a grammar rule of the grammar the rule set is for (AT-Q1).
@@ -247,8 +247,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 "No grammar '${trs.qualifiedName.value}' for asm-transform '${trs.name.value}' in namespace '${trs.namespace.qualifiedName.value}', the namespace and name of an asm-transform must be those of its grammar (grammars: ${_grammarDomain.allDefinitions.joinToString { it.qualifiedName.value }})"
             )
 
-            else -> trs.rules.values.forEach { trr ->
-                if (null == grammar.findAllResolvedGrammarRule(trr.grammarRuleName)) {
+            else -> trs.rule.forEach { trr ->
+                if (null == grammar.findAllGrammarRuleOrNull(trr.grammarRuleName)) {
                     _rulesForUnknownGrammarRule.add(trr)
                     _issues.error(
                         locationOfRuleName(trr),
@@ -275,10 +275,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 when (grammar) {
                     null -> Unit // no grammar for this rule set, nothing to check
                     else -> {
-                        val extendedRules = trs.extends.mapNotNull { _asm.resolveReference(it) }.flatMap { it.rules.keys }.toSet()
+                        val extendedRules = trs.extends.mapNotNull { _asm.resolveReference(it) }.flatMap { it.rule.map { r -> r.grammarRuleName } }.toSet()
                         val missing = grammar.resolvedGrammarRule
                             .filter { it.isLeaf.not() && it.isSkip.not() }
-                            .filter { trs.rules.containsKey(it.name).not() && extendedRules.contains(it.name).not() }
+                            .filter { (null != trs.findOwnedRuleForGrammarRuleOrNull(it.name)).not() && extendedRules.contains(it.name).not() }
                         missing.forEach { gr ->
                             _issues.error(
                                 _locationMap?.get(trs),
@@ -307,7 +307,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     val expr = trr.expression as RootExpression
                     val pqn = expr.name.asPossiblyQualifiedName
                     val defRs = transformFromGrammar.value.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
-                    val defRule = defRs?.findOwnedTrRuleForGrammarRuleNamedOrNull(trr.grammarRuleName)
+                    val defRule = defRs?.findOwnedRuleForGrammarRuleOrNull(trr.grammarRuleName)
                     // no default rule: the grammar has no such rule (error given in checkRulesNameGrammarRules) or there is no default rule set (error given in overrideDefaultRuleSet)
                     if (null == defRule) return@forEach
                     val defDecl = defRule.resolvedType.resolvedDefinitionOrNull
@@ -366,7 +366,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * 'T' must exist (or is created with '#create-missing-types'), as must its properties 'p'.
      */
     private fun resolveModifyRules(trs: AsmTransformRuleSet) {
-        val modifyRules = trs.rules.values.filterIsInstance<ModifyObjectRule>().filter { it !in _rulesForUnknownGrammarRule }
+        val modifyRules = trs.rule.filterIsInstance<ModifyObjectRule>().filter { it !in _rulesForUnknownGrammarRule }
         if (modifyRules.isEmpty()) return
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
@@ -416,7 +416,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      */
     private fun checkCreatedObjectProperties(trs: AsmTransformRuleSet) {
         if (trs.options.createTypes) return
-        for (trr in trs.rules.values) {
+        for (trr in trs.rule) {
             val expr = trr.expression
             if (expr !is CreateObjectExpression || trr.isResolved.not()) continue
             val typeDecl = trr.resolvedType.resolvedDefinitionOrNull as? StructuredType ?: continue // type not found: error given in typeFor
@@ -442,7 +442,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      */
     private fun setChildTypes(res: ExpressionTypeResolver, trs: AsmTransformRuleSet, trr: AsmTransformationRule) {
         val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
-        val gr = grammar?.findAllResolvedGrammarRule(trr.grammarRuleName)
+        val gr = grammar?.findAllGrammarRuleOrNull(trr.grammarRuleName)
         res.rootTypes = emptyMap()
         res.indexedRootTypes = emptyMap()
         res.selfNode = null
@@ -488,7 +488,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 when {
                     null == rr -> null
                     rr.isLeaf -> StdLibDefault.String
-                    else -> trs.findAllTrRuleForGrammarRuleNamedOrNull(rr.name)?.takeIf { it.isResolved }?.resolvedType
+                    else -> trs.findAllRuleForGrammarRuleOrNull(rr.name)?.takeIf { it.isResolved }?.resolvedType
                         // a rule type that does not resolve (e.g. 'as Any' in a namespace that does not see std) gives no static type
                         ?.takeIf { null != it.resolvedDefinitionOrNull }
                 }
@@ -606,7 +606,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         // but an unknown enum literal ('Kind.unknown') is a static ERROR here
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
         val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs), enumLiteralIssues = _issues)
-        for (trr in trs.rules.values) {
+        for (trr in trs.rule) {
             if (trr.isResolved.not() || trr in _copiedDefaultRules) continue
             val assigns = when {
                 trr is ModifyObjectRule -> trr.modifyStatements
@@ -659,7 +659,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val reported = _issues.errors.map { it.message }.toSet()
         // a rule 'r: T' gives only the type (checked in convertRulesThatSimplyRedefineDefaultType), 'T' is not an expression to type
         val typeOnly = typeOnlyRules(trs).toSet()
-        for (trr in trs.rules.values) {
+        for (trr in trs.rule) {
             if (trr.isResolved.not() || trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError || trr in typeOnly) continue
             setChildTypes(res, trs, trr)
             // `{ u: T -> ... }` names the object being modified
@@ -682,7 +682,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
         val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, checkCreatedObjectProperties = false, typeLookup = lookup, enumLiteralIssues = _issues)
-        for (trr in trs.rules.values) {
+        for (trr in trs.rule) {
             if (trr.modifyClauses.isEmpty() || trr.isResolved.not() || trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule) continue
             for (clause in trr.modifyClauses) {
                 val loc = _locationMap?.get(clause) ?: locationOfRuleName(trr)
@@ -742,7 +742,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      */
     private fun checkTypeNames(trs: AsmTransformRuleSet) {
         val lookup = typeLookupFor(trs)
-        for (trr in trs.rules.values) {
+        for (trr in trs.rule) {
             if (trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError) continue
             val reported = mutableSetOf<String>()
             fun derived(type: TypeDefinition?, assigns: List<VariableAssignmentStatement>) {
@@ -917,8 +917,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
             // a provided type of another kind (e.g. an interface) is used as it is (David U20 A),
             // an error is given only if an object of it must be created
-            val t = gtns.findOwnedTypeNamed(typePqn.simpleName)?.takeIf { it !is DataType }
-                ?: gtns.findOwnedOrCreateDataTypeNamed(typePqn.simpleName)
+            val t = gtns.findOwnedTypeOrNull(typePqn.simpleName)?.takeIf { it !is DataType }
+                ?: gtns.findOwnedDataTypeOrCreate(typePqn.simpleName)
             // no need to setTypeForGrammarRule, it is done later
             // gtns.setTypeForGrammarRule(trr.grammarRuleName, t.type())
             t
@@ -940,7 +940,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * The provided type is then used for the rule (David U20 A), an error is given only if an object of it must be created.
      */
     private fun providedTypeOfOtherKind(grmDecl: TypeDefinition): TypeDefinition? {
-        val existing = _typesDomain.findNamespaceOrNull(grmDecl.namespace.qualifiedName)?.findOwnedTypeNamed(grmDecl.name)
+        val existing = _typesDomain.findNamespaceOrNull(grmDecl.namespace.qualifiedName)?.findOwnedTypeOrNull(grmDecl.name)
         return when {
             null == existing -> null
             grmDecl is DataType && existing !is DataType -> existing
@@ -957,8 +957,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * else it is cloned from the default transform.
      */
     private fun addSupertypesFromDefault(t: DataType, trs: AsmTransformRuleSet, trr: AsmTransformationRule) {
-        val byRule = transformFromGrammar.value.findNamespaceOrNull(trs.namespace.qualifiedName)?.findDefinitionOrNull(trs.name)
-            ?.rules?.get(trr.grammarRuleName)?.let { if (it.isResolved) it.resolvedType.resolvedDefinitionOrNull else null }
+        val byRule = transformFromGrammar.value.findNamespaceOrNull(trs.namespace.qualifiedName)?.findVisibleDefinitionOrNull(trs.name)
+            ?.findOwnedRuleForGrammarRuleOrNull(trr.grammarRuleName)?.let { if (it.isResolved) it.resolvedType.resolvedDefinitionOrNull else null }
         val byName = transformFromGrammar.value.typesDomain?.findFirstDefinitionByPossiblyQualifiedNameOrNull(t.qualifiedName)
         listOfNotNull(byRule, byName).distinct().forEach { addSupertypesOf(t, it) }
     }
@@ -967,7 +967,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         grmDecl.supertypes.forEach { st ->
             val stDecl = st.resolvedDefinitionOrNull ?: return@forEach
             cloneSupertypesFromDefault(stDecl)
-            val target = _typesDomain.findNamespaceOrNull(stDecl.namespace.qualifiedName)?.findOwnedTypeNamed(stDecl.name)
+            val target = _typesDomain.findNamespaceOrNull(stDecl.namespace.qualifiedName)?.findOwnedTypeOrNull(stDecl.name)
                 ?: stDecl.findInOrCloneTo(_typesDomain)
             when (target) {
                 is DataType -> {
@@ -1014,19 +1014,19 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun replaceUnionAlternativesWithTransformTypes(trs: AsmTransformRuleSet) {
         if (trs.options.overrideDefault.not()) return
         val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
-        for (trr in trs.rules.values.toList()) {
+        for (trr in trs.rule.toList()) {
             if (_copiedDefaultRules.none { it === trr } || trr.isResolved.not() || trr !is AsmTransformationRuleDefault) continue
             val defaultType = trr.resolvedType.resolvedDefinitionOrNull as? UnionType ?: continue
             // the clone in the types of this transform, not the union of the default transform
-            val union = _typesDomain.findByQualifiedNameOrNull(defaultType.qualifiedName) as? UnionType ?: continue
-            val choice = grammar.findAllResolvedGrammarRule(trr.grammarRuleName)?.rhs as? Choice ?: continue
+            val union = _typesDomain.findTypeByQualifiedNameOrNull(defaultType.qualifiedName) as? UnionType ?: continue
+            val choice = grammar.findAllGrammarRuleOrNull(trr.grammarRuleName)?.rhs as? Choice ?: continue
             val defaultMap = trr.unionMemberIndexByOption
             if (choice.alternative.size != defaultMap.size) continue
             // the member of each option: the type of the rule written for the option, else the default member
             val memberOfOption = choice.alternative.mapIndexed { i, item ->
                 val default = union.alternatives.getOrNull(defaultMap[i])
                 val altRuleName = (item as? NonTerminal)?.ruleReference
-                val altRule = altRuleName?.let { trs.findAllTrRuleForGrammarRuleNamedOrNull(it) }
+                val altRule = altRuleName?.let { trs.findAllRuleForGrammarRuleOrNull(it) }
                 val written = when {
                     null == altRule || _copiedDefaultRules.any { it === altRule } || altRule.isResolved.not() -> null
                     null == altRule.resolvedType.resolvedDefinitionOrNull -> null
@@ -1060,13 +1060,13 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val grammar = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName) ?: return
         val types = ParseNodeTypes(grammar, trs)
         val defaultRs = transformFromGrammar.value.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)
-        for (trr in trs.rules.values) {
+        for (trr in trs.rule) {
             if (trr.isResolved.not() || _copiedDefaultRules.any { it === trr } || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError) continue
             // a default rule used for a rule that only names its type has the map already
             if (trr.unionMemberIndexByOption.isNotEmpty()) continue
             val union = trr.resolvedType.resolvedDefinitionOrNull as? UnionType ?: continue
-            val choice = grammar.findAllResolvedGrammarRule(trr.grammarRuleName)?.rhs as? Choice ?: continue
-            val defaultRule = defaultRs?.findAllTrRuleForGrammarRuleNamedOrNull(trr.grammarRuleName)?.takeIf { it.isResolved }
+            val choice = grammar.findAllGrammarRuleOrNull(trr.grammarRuleName)?.rhs as? Choice ?: continue
+            val defaultRule = defaultRs?.findAllRuleForGrammarRuleOrNull(trr.grammarRuleName)?.takeIf { it.isResolved }
             val defaultUnion = defaultRule?.resolvedType?.resolvedDefinitionOrNull as? UnionType
             val optionType = choice.alternative.mapIndexed { i, alt ->
                 val t = when (alt) {
@@ -1112,7 +1112,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     else -> {
                         for (grmTrs in grmNs.definition) {
                             when {
-                                ns.definitionByName.containsKey(grmTrs.name) -> Unit // overridden do not copy default
+                                null != ns.findOwnedDefinitionOrNull(grmTrs.name) -> Unit // overridden do not copy default
                                 else -> {
                                     // create expected TransformRuleSet,
                                     // just create empty because rules maybe overridden - covered in overrideDefaultRuleSet
@@ -1155,7 +1155,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         trs.extends.mapNotNull { _asm.resolveReference(it) }.any { ext ->
             when {
                 visited.add(ext).not() -> false
-                else -> when (val r = ext.findOwnedTrRuleForGrammarRuleNamedOrNull(name)) {
+                else -> when (val r = ext.findOwnedRuleForGrammarRuleOrNull(name)) {
                     null -> isWrittenInExtended(ext, name, visited)
                     else -> _copiedDefaultRules.none { it === r }
                 }
@@ -1165,7 +1165,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private fun overrideDefaultRuleSet(trs: AsmTransformRuleSet) {
         when {
             trs.options.overrideDefault -> {
-                val grmRs = transformFromGrammar.value.findNamespaceOrNull(trs.namespace.qualifiedName)?.findDefinitionOrNull(trs.name)
+                val grmRs = transformFromGrammar.value.findNamespaceOrNull(trs.namespace.qualifiedName)?.findVisibleDefinitionOrNull(trs.name)
                 when (grmRs) {
                     null -> when (_grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)) {
                         null -> Unit // no grammar for the rule set, error given in checkRulesNameGrammarRules
@@ -1173,9 +1173,9 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     }
                     else -> {
                         val ownRuleNames = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)?.grammarRule?.map { it.name }?.toSet() ?: emptySet()
-                        for (grmRl in grmRs.rules.values) {
+                        for (grmRl in grmRs.rule) {
                             when {
-                                trs.rules.containsKey(grmRl.grammarRuleName) -> Unit  // overridden, do not copy default rule
+                                (null != trs.findOwnedRuleForGrammarRuleOrNull(grmRl.grammarRuleName)) -> Unit  // overridden, do not copy default rule
                                 // the default rule of an inherited grammar rule re-derived in this grammar (EP31 b):
                                 // a rule written for it in an extended rule set is used, not this default
                                 grmRl.grammarRuleName !in ownRuleNames && isWrittenInExtended(trs, grmRl.grammarRuleName) -> Unit
@@ -1196,7 +1196,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
     /** a type with the name of the created object exists in the namespace, but it is not a data type (e.g. an interface), so no object of it can be created */
     private fun isNotDataType(ns: GrammarTypesNamespace, expr: CreateObjectExpression): Boolean {
-        val existing = ns.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+        val existing = ns.findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
         return null != existing && existing !is DataType
     }
 
@@ -1223,22 +1223,22 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 // first create every missing type, so that the property types below see all of them
                 // (e.g. 'as List<Reference>' in one rule finds the type 'Reference' created by a later rule, not std.Reference)
                 val gtnsForCreate = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
-                for (trr in trs.rules.values) {
+                for (trr in trs.rule) {
                     if (trr in _rulesForUnknownGrammarRule || trr.isResolved) continue
                     val expr = trr.expression
                     if (expr is CreateObjectExpression && isNotDataType(gtnsForCreate, expr).not()) {
-                        val isNew = null == gtnsForCreate.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
-                        val t = gtnsForCreate.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                        val isNew = null == gtnsForCreate.findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
+                        val t = gtnsForCreate.findOwnedDataTypeOrCreate(expr.possiblyQualifiedTypeName.simpleName)
                         if (isNew) addSupertypesFromDefault(t, trs, trr)
                     }
                 }
-                for (trr in trs.rules.values) {
+                for (trr in trs.rule) {
                     if (trr in _rulesForUnknownGrammarRule) continue
                     val expr = trr.expression
                     val exprPqn = when {
                         trr.isResolved -> trr.resolvedType.qualifiedTypeName
                         expr is CreateObjectExpression && isNotDataType(findOrCreateGrammarTypeNamespace(trs.qualifiedName), expr) -> {
-                            val existing = findOrCreateGrammarTypeNamespace(trs.qualifiedName).findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                            val existing = findOrCreateGrammarTypeNamespace(trs.qualifiedName).findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
                             _issues.error(
                                 locationOfRuleName(trr),
                                 "Cannot create an object of '${expr.possiblyQualifiedTypeName.value}' (in the transformation rule for '${trr.grammarRuleName.value}'): ${if (existing is InterfaceType) "it is an interface" else "it is not a data type"}"
@@ -1249,8 +1249,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         expr is CreateObjectExpression -> {
                             val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
                             val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
-                            val isNew = null == gtns.findOwnedTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
-                            val t = gtns.findOwnedOrCreateDataTypeNamed(expr.possiblyQualifiedTypeName.simpleName)
+                            val isNew = null == gtns.findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
+                            val t = gtns.findOwnedDataTypeOrCreate(expr.possiblyQualifiedTypeName.simpleName)
                             if (isNew) addSupertypesFromDefault(t, trs, trr)
 
                             val params = expr.constructorArguments.map { ass ->

@@ -56,9 +56,12 @@ class CrossReferenceDomainDefault(
         }
     }
 
-    override val declarationsForNamespace get() = namespace.associate { Pair(it.qualifiedName, it.declarationsForNamespace) }
+    override val declarationsForNamespace: List<DeclarationsForNamespace> get() = namespace.map { it.declarationsForNamespace }
 
-    override val isEmpty: Boolean get() = declarationsForNamespace.isEmpty() || declarationsForNamespace.values.all { it.isEmpty }
+    override fun findDeclarationsForNamespaceByQualifiedNameOrNull(namespaceQualifiedName: QualifiedName): DeclarationsForNamespace? =
+        (findNamespaceOrNull(namespaceQualifiedName) as CrossReferenceNamespace?)?.declarationsForNamespace
+
+    override val isEmpty: Boolean get() = declarationsForNamespace.isEmpty() || declarationsForNamespace.all { it.isEmpty }
 
     override fun isScopeDefinedForName(possiblyQualifiedTypeName: PossiblyQualifiedName): Boolean {
         return when (possiblyQualifiedTypeName) {
@@ -66,12 +69,12 @@ class CrossReferenceDomainDefault(
                 val qn = possiblyQualifiedTypeName
                 val qName = qn.front
                 val tName = qn.last
-                val ns = this.declarationsForNamespace[qName]
+                val ns = this.findDeclarationsForNamespaceByQualifiedNameOrNull(qName)
                 return ns?.isScopeDefinedFor(tName) ?: false
             }
 
             is SimpleName -> {
-                declarationsForNamespace.values.any {
+                declarationsForNamespace.any {
                     it.isScopeDefinedFor(possiblyQualifiedTypeName)
                 }
             }
@@ -84,12 +87,12 @@ class CrossReferenceDomainDefault(
                 val qn = possiblyQualifiedTypeName
                 val qName = qn.front
                 val tName = qn.last
-                val ns = this.declarationsForNamespace[qName]
+                val ns = this.findDeclarationsForNamespaceByQualifiedNameOrNull(qName)
                 return ns?.referencesFor(tName) ?: emptyList()
             }
 
             is SimpleName -> {
-                declarationsForNamespace.values.flatMap {
+                declarationsForNamespace.flatMap {
                     it.referencesFor(possiblyQualifiedTypeName)
                 }
             }
@@ -102,12 +105,12 @@ class CrossReferenceDomainDefault(
                 val qn = possiblyQualifiedTypeName
                 val qName = qn.front
                 val tName = qn.last
-                val ns = this.declarationsForNamespace[qName]
+                val ns = this.findDeclarationsForNamespaceByQualifiedNameOrNull(qName)
                 return ns?.identifyingExpressionFor(scopeForTypeName, tName)
             }
 
             is SimpleName -> {
-                declarationsForNamespace.values.firstNotNullOfOrNull {
+                declarationsForNamespace.firstNotNullOfOrNull {
                     it.identifyingExpressionFor(scopeForTypeName, possiblyQualifiedTypeName)
                 }
             }
@@ -187,21 +190,39 @@ data class DeclarationsForNamespaceDefault(
 
     override val importedNamespaces: List<Import> get() = namespace.import
 
-    override val scopeDefinition = mutableMapOf<PossiblyQualifiedName, ScopeDefinition>()
+    override val scopeDefinition: List<ScopeDefinition> = mutableListOf()
     override val references = mutableListOf<ReferenceDefinition>()
-    override val typeGroups = linkedMapOf<SimpleName, TypeGroupDefault>()
+    override val typeGroup: List<TypeGroup> = mutableListOf()
     override var globalPrefix: String? = null
     override val globalIdentifiable = mutableListOf<GlobalIdentifiable>()
 
     init {
         namespace.addDefinition(this)
-        scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last] = ScopeDefinitionDefault(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)
+        (scopeDefinition as MutableList).add(ScopeDefinitionDefault(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last))
     }
 
     override val isEmpty: Boolean get() = scopeDefinition.isEmpty() && references.isEmpty() && globalIdentifiable.isEmpty()
 
+    /** adds [value], or replaces the scope definition for the same type */
+    fun setScopeDefinition(value: ScopeDefinition) {
+        val list = scopeDefinition as MutableList
+        when (val i = list.indexOfFirst { it.scopeForTypeName == value.scopeForTypeName }) {
+            -1 -> list.add(value)
+            else -> list[i] = value
+        }
+    }
+
+    /** adds [value], or replaces the type group with the same name */
+    fun setTypeGroup(value: TypeGroup) {
+        val list = typeGroup as MutableList
+        when (val i = list.indexOfFirst { it.name == value.name }) {
+            -1 -> list.add(value)
+            else -> list[i] = value
+        }
+    }
+
     override fun isScopeDefinedFor(typeName: SimpleName): Boolean {
-        return scopeDefinition.keys.any { it.simpleName == typeName }
+        return scopeDefinition.any { it.scopeForTypeName.simpleName == typeName }
     }
 
     override fun referencesFor(typeName: SimpleName): List<ReferenceExpression> {
@@ -218,7 +239,7 @@ data class DeclarationsForNamespaceDefault(
     }
 
     override fun identifyingExpressionFor(scopeForTypeName: SimpleName, typeName: SimpleName): Expression? {
-        val scope = scopeDefinition.entries.firstOrNull { it.key.simpleName == scopeForTypeName }?.value
+        val scope = scopeDefinition.firstOrNull { it.scopeForTypeName.simpleName == scopeForTypeName }
         val identifiable = scope?.identifiables?.firstOrNull { it.typeName.simpleName == typeName }
         return identifiable?.identifiedBy
     }
@@ -230,15 +251,15 @@ data class DeclarationsForNamespaceDefault(
     override fun asString(indent: Indent, imports: List<Import>): String {
         val lines = mutableListOf<String>()
         globalPrefix?.let { lines.add("${indent}global-prefix '${it.replace("\\", "\\\\").replace("'", "\\'")}'") }
-        typeGroups.values.forEach { lines.add(it.asString(indent)) }
+        typeGroup.forEach { lines.add((it as TypeGroupDefault).asString(indent)) }
         globalIdentifiable.forEach { lines.add(it.asString(indent)) }
         // identifiables of the root scope are written at the top level
-        scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.let { root ->
+        findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.let { root ->
             root.identifiables.forEach { lines.add(it.asString(indent)) }
             // and the 'import-into-scope' declarations
             root.scopeImports.forEach { lines.add(it.asString(indent)) }
         }
-        scopeDefinition.values
+        scopeDefinition
             .filter { it.scopeForTypeName != CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last }
             .forEach { lines.add(it.asString(indent)) }
         if (references.isNotEmpty()) {

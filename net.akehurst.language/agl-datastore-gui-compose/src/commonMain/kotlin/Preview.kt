@@ -81,7 +81,7 @@ object PreviewReader {
     /** the properties of 'obj' (one level); a property that cannot be read gives an Error */
     suspend fun propertiesOf(obj: TypedObject): List<PreviewEntry> {
         val names = try {
-            obj.type.allResolvedProperty.keys.map { it.value }
+            obj.type.allResolvedProperty.map { it.name.value }
         } catch (ex: Exception) {
             return listOf(PreviewEntry("?", PreviewValue.Error(messageOf(ex))))
         }
