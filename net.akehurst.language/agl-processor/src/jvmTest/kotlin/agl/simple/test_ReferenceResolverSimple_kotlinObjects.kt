@@ -401,6 +401,76 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertEquals(null, use.type)
     }
 
+    // ---- kotlinx ReferenceHolder (David 18 Dec 2026): a single-valued reference property may hold a holder, which may be unset ----
+
+    /** 'pkg A { } use u : A', then u.type replaced by [holder] and analysed again */
+    private fun withHolder(holder: Any): Pair<KUnit, net.akehurst.language.api.processor.SemanticAnalysisResult> {
+        val r = process("pkg A { } use u : A")
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        (unit.decl[1] as KUse).type = holder
+        val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        return Pair(unit, sr)
+    }
+
+    @Test
+    fun holder__set__resolved_through_the_holder() {
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>(listOf("A"))
+        val (unit, sr) = withHolder(holder)
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(unit.decl[0], holder.resolved)
+        assertEquals(net.akehurst.kotlinx.utils.ResolutionState.RESOLVED, holder.resolution)
+    }
+
+    @Test
+    fun holder__unset__nothing_to_resolve() {
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>()
+        val (_, sr) = withHolder(holder)
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertEquals(false, holder.isSet)
+    }
+
+    @Test
+    fun holder__not_found__reference_failed() {
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>(listOf("X"))
+        val (_, sr) = withHolder(holder)
+        assertTrue(sr.issues.errors.isNotEmpty(), sr.issues.toString())
+        assertEquals(net.akehurst.kotlinx.utils.ResolutionState.FAILED, holder.resolution)
+    }
+
+    @Test
+    fun holder__immutable__error_not_resolved() {
+        val holder = net.akehurst.kotlinx.utils.ReferenceHolderImmutable<List<String>, Any>(listOf("A"))
+        val (_, sr) = withHolder(holder)
+        assertTrue(sr.issues.errors.any { it.message.contains("can't be changed") }, sr.issues.toString())
+        assertEquals(null, holder.resolved)
+    }
+
+    @Test
+    fun holder__managed_wrong_kotlin_type__error_not_resolved() {
+        // a ManagedReference that only accepts a KUse: the target found (a KPkg) is refused (CN10: an ERROR, left unresolved)
+        val holder = net.akehurst.kotlinx.utils.ManagedReference<List<String>, Any>(listOf("A"), "type", KUse::class)
+        val (_, sr) = withHolder(holder)
+        assertTrue(sr.issues.errors.any { it.message.contains("to 'KPkg'") }, sr.issues.toString())
+        assertEquals(null, holder.resolved)
+    }
+
+    @Test
+    fun holder__read_by_expression__value_and_reference() {
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>(listOf("A"))
+        val (unit, _) = withHolder(holder)
+        val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
+            processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))
+        )
+        val use = unit.decl[1] as KUse
+        val tu = og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType))
+        assertSame(unit.decl[0], og.getProperty(tu, "type").self)
+        val ref = assertIs<net.akehurst.language.expressions.processor.ReferenceHolderAsReference>(og.getPropertyAsReference(tu, "type").self)
+        assertSame(holder, ref.holder)
+        use.type = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>()
+        assertEquals(net.akehurst.language.types.asm.StdLibDefault.NothingType.qualifiedTypeName, og.getProperty(tu, "type").type.qualifiedTypeName)
+    }
+
     // ---- CN8 (David 17 Dec 2026): option for references that are already resolved ----
 
     /** 'pkg A { } use u : A', then u.type re-keyed (as a model may do) to a key that the lookup cannot find, still resolved to A */
