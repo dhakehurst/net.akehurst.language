@@ -121,7 +121,8 @@ interface M2mTransformRuleReference {
     fun resolveAs(resolved: M2mTransformRule)
 }
 
-interface M2mTransformRule {
+/** asString gives the rule in the M2mTransform language */
+interface M2mTransformRule : Formatable {
     val isTop: Boolean
 
     /** true if marked 'override': it replaces a rule with the same name inherited from an extended transform */
@@ -289,7 +290,8 @@ interface PropertyTemplateExpression : PropertyTemplateRhs {
     val expression: Expression
 }
 
-interface M2mTransformTest {
+/** asString gives the test in the M2mTransform language */
+interface M2mTransformTest : Formatable {
     val namespace: M2mTransformNamespace
     val name: SimpleName
     val qualifiedName: QualifiedName
