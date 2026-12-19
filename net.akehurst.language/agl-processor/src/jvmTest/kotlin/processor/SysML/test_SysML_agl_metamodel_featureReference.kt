@@ -156,6 +156,42 @@ class test_SysML_agl_metamodel_featureReference {
         }
     }
 
+    // ---- CN11 (David 19 Dec 2026): the PortConjugation of a PortDefinition's ConjugatedPortDefinition has that PortDefinition as its originalPortDefinition ----
+
+    private fun checkOriginalPortDefinition(version: String) {
+        val dir = File("../language-repository/languages/SysML/$version/languages/agl-metamodel")
+        val res = Agl.processorFromStringSimple(
+            GrammarString(File(dir, "grammar.agl-grm").readText()),
+            typeStr = TypesString(File(dir, "types.agl-typ").readText()),
+            transformStr = AsmTransformString(File(dir, "transform.agl-trf").readText()),
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val r = res.processor!!.process("package T { port def P { out item x; } port def Q; }", Agl.options { semanticAnalysis { enabled(false) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        fun AsmStructure.prop(name: String) = this.property.entries.firstOrNull { it.key.value == name }?.value?.value
+        fun elementsOf(v: Any?): List<Any?> = when (v) {
+            is AsmCollection -> v.elements.toList()
+            is Iterable<*> -> v.toList()
+            else -> emptyList()
+        }
+        val pkg = elementsOf((r.asm!!.root.single() as AsmStructure).prop("ownedRelationship")).flatMap { elementsOf((it as AsmStructure).prop("ownedRelatedElement")) }.single() as AsmStructure
+        val portDefs = elementsOf(pkg.prop("ownedRelationship")).flatMap { elementsOf((it as AsmStructure).prop("ownedRelatedElement")) }.map { it as AsmStructure }
+        assertEquals(2, portDefs.size)
+        for (pd in portDefs) {
+            val conjugated = elementsOf(pd.prop("ownedRelationship")).flatMap { elementsOf((it as AsmStructure).prop("ownedRelatedElement")) }
+                .map { it as AsmStructure }.single { it.typeName.value == "ConjugatedPortDefinition" }
+            val conjugation = elementsOf(conjugated.prop("ownedRelationship")).single() as AsmStructure
+            val ref = conjugation.prop("originalPortDefinition")
+            assertTrue(ref is AsmReference && ref.value === pd, "originalPortDefinition of the conjugation of ${pd.prop("declaredName")} is $ref")
+        }
+    }
+
+    @Test
+    fun original_port_definition_v2_0() = checkOriginalPortDefinition("v2.0_2026-04")
+
+    @Test
+    fun original_port_definition_v2_1() = checkOriginalPortDefinition("v2.1_2026-09")
+
     @Test
     fun chain_general_v2_0() = checkChains("v2.0_2026-04")
 

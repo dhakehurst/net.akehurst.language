@@ -112,10 +112,11 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
     override val typesString: String = """
         namespace net.akehurst.language.regex.api
           import std
-          interface EscapedValue {
+          import net.akehurst.language.base.api
+          interface EscapedValue : PublicValueType {
             
           }
-          interface UnescapedValue {
+          interface UnescapedValue : PublicValueType {
             
           }
           value EscapedLiteral : EscapedValue ( val str value:String )
@@ -597,9 +598,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
         //TODO: GrammarTypeNamespace?
         typesDomain("Grammar", true, AglBase.typesDomain.namespace) {
             // escaped/unescaped values from agl-regex, used by Terminal (and Matchable)
-            namespace("net.akehurst.language.regex.api", listOf("std")) {
-                interface_("EscapedValue") {}
-                interface_("UnescapedValue") {}
+            namespace("net.akehurst.language.regex.api", listOf("std", "net.akehurst.language.base.api")) {
+                interface_("EscapedValue") { supertype("PublicValueType") }
+                interface_("UnescapedValue") { supertype("PublicValueType") }
                 value("EscapedPattern") {
                     supertype("EscapedValue")
                     constructor_ { parameter(setOf(VAL), "value", "String", false) }

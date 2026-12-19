@@ -84,9 +84,10 @@ Patterns in grammars use Kotlin `Regex` syntax, see [agl-regex](../agl-regex/REA
 
 | Module | Purpose |
 |---|---|
+| `agl-base-api` | shared base interfaces and names (`SimpleName`, `QualifiedName`, `PublicValueType`, `Domain`...) |
 | `agl-regex` | regular expression engine used by the scanner |
 | `agl-parser` | scanner, parser and parse tree |
-| `agl-processor` | language processor, all the DSLs (depends on the other two) |
+| `agl-processor` | language processor, all the DSLs (depends on the modules above) |
 | `agl-generators` | code generators |
 | `agl-neural` | machine learning support (experimental) |
 | `agl-datastore-*` | datastores: reading and writing models (filesystem, zip, JDBC, text) |

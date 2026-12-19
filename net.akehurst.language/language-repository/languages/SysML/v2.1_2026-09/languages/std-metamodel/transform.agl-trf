@@ -1097,6 +1097,7 @@ namespace net.akehurst.language.sysML
             declaredShortName := (child[3].declaredShortName) as String
             declaredName := (child[3].declaredName) as String
         }
+        modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement }).filter({ it is ConjugatedPortDefinition }).flatMap({ it.ownedRelationship }).filter({ it is PortConjugation })) { c: PortConjugation -> originalPortDefinition := $result }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { u: Usage -> isComposite := when { u is PortUsage -> u.isComposite else -> false } }
         ConjugatedPortDefinitionMember: OwningMembership() {
