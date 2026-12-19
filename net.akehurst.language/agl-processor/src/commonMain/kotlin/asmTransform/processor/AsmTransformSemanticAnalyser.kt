@@ -165,6 +165,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     checkCreatedObjectProperties(trs)
                     checkAssignedValueTypes(trs)
                     checkModifyClauses(trs)
+                    checkRuleExpressionsStrict(trs)
                 }
             }
             for (trns in asm.namespace) {
@@ -641,6 +642,33 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * EP68 (David 2026-12-18): each rule expression is also typed strictly (e.g. a property or method the type does not have);
+     * the issues found are WARNINGs for now (none in the SysML/KerML transforms, EP69-EP72), to become ERRORs later.
+     * An issue already reported as an ERROR (see [checkAssignedValueTypes]) is not repeated.
+     */
+    private fun checkRuleExpressionsStrict(trs: AsmTransformRuleSet) {
+        // no grammar for the rule set (an ERROR reported elsewhere): 'child[i]' cannot be typed
+        if (null == _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)) return
+        val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
+        val resIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        val res = ExpressionTypeResolver(_typesDomain, gtns, resIssues, strict = true, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
+        val reported = _issues.errors.map { it.message }.toSet()
+        // a rule 'r: T' gives only the type (checked in convertRulesThatSimplyRedefineDefaultType), 'T' is not an expression to type
+        val typeOnly = typeOnlyRules(trs).toSet()
+        for (trr in trs.rules.values) {
+            if (trr.isResolved.not() || trr in _copiedDefaultRules || trr in _rulesForUnknownGrammarRule || trr in _typeOnlyRulesInError || trr in typeOnly) continue
+            setChildTypes(res, trs, trr)
+            // `{ u: T -> ... }` names the object being modified
+            if (trr is ModifyObjectRule) trr.variableName?.let { res.rootTypes = res.rootTypes + (it to trr.resolvedType) }
+            resIssues.clear()
+            res.typeFor(trr.expression, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
+            resIssues.errors.map { "${it.message} (in the transformation rule for '${trr.grammarRuleName.value}')" }.distinct()
+                .filter { it !in reported }
+                .forEach { _issues.warn(locationOfRuleName(trr), it) }
         }
     }
 

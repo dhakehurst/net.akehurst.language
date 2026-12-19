@@ -66,6 +66,7 @@ internal class ConverterToRuntimeRules(
 
     private var _precRules = emptyList<PrefRule>()
 
+    // index by terminal id, i.e. 'x' for a literal and "x" for a pattern, so that a literal and a pattern with the same text are different rules
     private val _terminalRules = mutableMapOf<String, RuntimeRule>()
     private val _embeddedRules = mutableMapOf<Embedded, RuntimeRule>()
     private val _originalRuleItem: MutableMap<Pair<Int, Int>, RuleItem> = mutableMapOf()
@@ -103,7 +104,7 @@ internal class ConverterToRuntimeRules(
         if (Debug.CHECK) check(this._runtimeRules.containsKey(newRule.tag).not()) { "Already got rule with tag '$name'" }
 //TODO: warn in analyser        check(this.terminalRules.containsKey(value).not()) { "Already got terminal rule with value '$value'" }
         _runtimeRules[newRule.tag] = newRule
-        _terminalRules[escapedValue.value] = newRule
+        _terminalRules[TerminalDefault.idFor(escapedValue, isPattern)] = newRule
         name?.let { _terminalRules[it] = newRule } // add terminal by leaf name
         return newRule
     }
@@ -119,7 +120,7 @@ internal class ConverterToRuntimeRules(
 
     private fun findNamedRule(name: String): RuntimeRule? = this._runtimeRules[name]
 
-    private fun findTerminal(value: String): RuntimeRule? = this._terminalRules[value]
+    private fun findTerminal(terminal: Terminal): RuntimeRule? = this._terminalRules[terminal.id]
 
     private fun findEmbedded(item: Embedded): RuntimeRule? = this._embeddedRules[item]
 
@@ -152,7 +153,7 @@ internal class ConverterToRuntimeRules(
         val contextRule = when (forItem) {
             is NonTerminal -> findNamedRule(forItem.ruleReference.value)!!
             is Embedded -> TODO()
-            is Terminal -> findTerminal(forItem.escapedValue.value)!!
+            is Terminal -> findTerminal(forItem)!!
             else -> error("Internal Error: subtype '${forItem::class.simpleName}' of SimpleItem not handled")
         }
         val options = target.optionList.mapIndexed { idx, it ->
@@ -181,7 +182,7 @@ internal class ConverterToRuntimeRules(
             }
             val terminals = it.onTerminals.map {
                 when (it) {
-                    is Terminal -> findTerminal(it.escapedValue.value) ?: error("Terminal '${it.escapedValue}' not found")
+                    is Terminal -> findTerminal(it) ?: error("Terminal ${it.id} not found")
                     is NonTerminal -> {
                         val r = findNamedRule(it.ruleReference.value)
                         when {
@@ -376,7 +377,7 @@ internal class ConverterToRuntimeRules(
     }
 
     private fun createRuleForRuleItemTerminal(target: Terminal, arg: String): RuntimeRule {
-        val existing = this.findTerminal(target.escapedValue.value)
+        val existing = this.findTerminal(target)
         return if (null == existing) {
             val terminalRule = this.terminalRule(null, target.escapedValue, RuntimeRuleKind.TERMINAL, target.isPattern, false)
             this.recordOriginalRuleItem(terminalRule, target)
