@@ -250,6 +250,7 @@ interface PropertyTemplateRhs {
 }
 
 interface ObjectTemplate : PropertyTemplateRhs {
+    val typeRef: TypeReference
     val type: TypeInstance?
 
     /** the property templates, in the order written; property names are unique */

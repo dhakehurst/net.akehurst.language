@@ -422,7 +422,7 @@ class RuleWhereCallMappingForAllDefault(
 
 
 data class ObjectTemplateDefault(
-    val typeRef: TypeReference,
+    override val typeRef: TypeReference,
     override val propertyTemplate: List<PropertyTemplate>
 ) : ObjectTemplate {
 
