@@ -35,6 +35,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(project(":agl-base-api"))
                 api(project(":agl-parser"))
                 api(project(":agl-regex"))
 
