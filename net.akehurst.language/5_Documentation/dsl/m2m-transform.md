@@ -330,6 +330,35 @@ transform MyLabels(s:Shapes, d:Drawing) : Labels {
 
 Result of `MyLabels`: `'item Circle'`, `'item Square'`, `'item Circle'`, `'item Connection'`. `Labels` still gives `'item shape'` for every item.
 
+### Extending a library transform
+
+The extended transform does not have to be in the same text. If it is not found in the text, it is looked up in the sentence context,
+where a tool can put library transforms (e.g. a set of standard rules that users' transforms extend). A transform is put in the context
+as an item of type `net.akehurst.language.m2mTransform.api.M2mTransformRuleSet` (`M2mTransform.transformRuleSetItemTypeName`) under its qualified name:
+
+```kotlin
+context.addToScope(null, ruleSet.qualifiedName.parts.map { it.value }, M2mTransform.transformRuleSetItemTypeName, null, ruleSet)
+```
+
+`transform T(...) : U` finds `U` by its qualified name, or by its simple name in the namespace of `T` and then in each namespace imported with `import ns`
+(first import first). A transform of the text wins over one in the context.
+
+The library is processed once, in its own sentence context, against its own types: for each of its domains a TypesDomain with the name of that
+domain's types, holding only the types the library uses (e.g. a common interface type of the source objects, and the target types),
+even an empty one for a domain whose types it does not use. The analysed transform is then put, unchanged, in the context of every text that uses it,
+and is never changed by them. The user's text has its own TypesDomains (with the same names, usually with more types).
+Types are linked by their qualified names: a user type conforms to a library type with the same qualified name, and so to its supertypes.
+So a user rule can extend a library rule for more specific user types (`mapping CircleLabel : Label { domain s o:Circle {...} ... }`),
+and a library rule accepts user objects and collections whose types conform to the types it was written for.
+
+When the user's text is analysed, each rule it inherits from a library transform (and does not override) is checked against the user's types:
+each type it uses must be in the TypesDomain of its domain (same qualified name), each property it uses (in a template or in an expression)
+must be a property of that type, and the property's type must conform to the type the library expects. Otherwise it is an error in the user's text, e.g.
+`Rule 'ItemToDisc' of transform 'Kinds' (extended by transform 'Mine'): type 'src.Item' in the types domain 'Src' of domain 's' has no property 'kind'.`
+
+To run, give the interpreter only the user's domain: the inherited rules come through `: U`, exactly as if both transforms were in one text
+(including `override` and rules extending inherited rules).
+
 ## Collection templates
 
 `prop == [ ... ]` matches a collection. The members of the template are separated by `,`.
@@ -384,6 +413,6 @@ The whole collection can be named too, `point == ps:[ ... ]`.
     domain d disc:Disc { label == n }
   }
   ```
-* `import-types ns` (first in the transform, after any options) imports the types used in the transform; `import ns` (in the namespace) is accepted, but rules are only looked up in the transform itself and in the transforms it extends, which must be in the same text. Using the transforms of an imported namespace is not supported yet.
+* `import-types ns` (first in the transform, after any options) imports the types used in the transform; `import ns` (in the namespace) makes the transforms of namespace `ns` usable by simple name in `extends`, from the text or from the sentence context (see [Extending a library transform](#extending-a-library-transform)). Rules are only looked up in the transform itself and in the transforms it extends.
 * `#name : value` sets a transform option (the option syntax of all agl DSLs). No options are defined yet.
 * Tests of a transform are written in their own language, see [m2m-transform-test](m2m-transform-test.md).

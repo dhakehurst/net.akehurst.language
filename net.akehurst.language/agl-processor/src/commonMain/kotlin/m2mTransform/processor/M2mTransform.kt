@@ -47,6 +47,12 @@ import net.akehurst.language.types.builder.typesDomain
 object M2mTransform : LanguageObjectAbstract<M2mTransformDomain, SentenceContext>() {
     const val NAMESPACE_NAME = AglBase.NAMESPACE_NAME
     const val NAME = "M2mTransform"
+
+    /**
+     * type name under which an M2mTransformRuleSet is put in a sentence context: a transform of the text may extend it (a library transform, MT20),
+     * and a transform test may test it
+     */
+    val transformRuleSetItemTypeName = QualifiedName("net.akehurst.language.m2mTransform.api.M2mTransformRuleSet")
     const val goalRuleName = "unit"
 
     override val identity = LanguageIdentity("${NAMESPACE_NAME}.${NAME}")

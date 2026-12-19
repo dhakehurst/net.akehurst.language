@@ -180,7 +180,7 @@ class test_m2mTransform_transformExtends {
     @Test
     fun unknown_extended_transform_is_error() {
         val res = process("transform Derived(s:Shapes, d:Drawing) : Nope { }")
-        assertTrue(res.allIssues.errors.any { it.message == "Transform 'Nope' extended by transform 'Derived' not found." }, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.any { it.message == "Transform 'Nope' extended by transform 'Derived' not found, neither in the text nor in the sentence context." }, res.allIssues.toString())
     }
 
     @Test

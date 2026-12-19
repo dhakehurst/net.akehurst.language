@@ -21,5 +21,6 @@ import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.m2mTransform.api.M2mTransformDomain
 
+// TODO #86 complete rule names in relate/map calls, including rules inherited from extended (library) transforms
 class M2mTransformCompletionProvider : CompletionProviderAbstract<M2mTransformDomain, SentenceContext>() {
 }

@@ -63,7 +63,7 @@ object M2mTransformTest : LanguageObjectAbstract<M2mTransformTestDomain, Sentenc
     const val FILE_EXTENSION = "agl-mtt"
 
     /** type name under which an M2mTransformRuleSet is put in a sentence context, see [contextFromM2mTransformDomain] */
-    val transformRuleSetItemTypeName = QualifiedName("net.akehurst.language.m2mTransform.api.M2mTransformRuleSet")
+    val transformRuleSetItemTypeName get() = net.akehurst.language.m2mTransform.processor.M2mTransform.transformRuleSetItemTypeName
 
     override val identity = LanguageIdentity("${NAMESPACE_NAME}.${NAME}")
 
