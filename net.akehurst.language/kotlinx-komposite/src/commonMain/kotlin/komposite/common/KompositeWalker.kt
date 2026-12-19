@@ -19,6 +19,8 @@ package net.akehurst.kotlinx.komposite.common
 import net.akehurst.kotlinx.komposite.api.KompositeException
 import net.akehurst.language.expressions.processor.get
 import net.akehurst.language.base.api.PublicValueType
+import net.akehurst.language.regex.api.EscapedValue
+import net.akehurst.language.regex.api.UnescapedValue
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.types.api.*
@@ -290,7 +292,9 @@ class KompositeWalker<P : Any?, A : Any?>(
     protected fun walkValueType(path: List<String>, info: WalkInfo<P, A>, data: Any, targetType: ValueType): WalkInfo<P, A> {
         val value = when (data) {
             is PublicValueType -> data.value
-            else -> error("Can't walk '${data::class.simpleName}'. Can only walk ValueTypes if they implement interface 'PublicValueType'")
+            is EscapedValue -> data.value // agl-regex value classes cannot implement PublicValueType (agl-regex does not depend on agl-processor)
+            is UnescapedValue -> data.value
+            else -> error("Can't walk '${data::class.simpleName}'. Can only walk ValueTypes if they implement interface 'PublicValueType', 'EscapedValue' or 'UnescapedValue'")
         }
         val mapper = this.registry.findPrimitiveMapperByKClass(value::class)
         return this.valueType(path, info, data, targetType, value, mapper)

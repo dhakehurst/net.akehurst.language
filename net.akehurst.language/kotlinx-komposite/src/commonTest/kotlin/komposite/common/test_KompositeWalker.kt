@@ -18,6 +18,8 @@ package net.akehurst.kotlinx.komposite.common
 
 import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.regex.api.EscapedLiteral
+import net.akehurst.language.regex.api.UnescapedPattern
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.js.ExperimentalJsExport
@@ -222,6 +224,38 @@ class test_KompositeWalker {
         val e = assertFailsWith<KompositeException> { sut.walk(WalkInfo(null, ""), data, type) }
         assertEquals("data of type 'kotlin.String' does not conform to the declared type 'net.akehurst.language.komposite.common.AValueClass'", e.message)
         assertEquals("", result)
+    }
+
+    @Test
+    fun walk_regex_value_classes_with_type() {
+        // agl-regex value classes implement EscapedValue/UnescapedValue, not PublicValueType
+        val reg = DatatypeRegistry()
+        reg.registerFromAglTypesString(
+            """
+            namespace kotlin
+                primitive String
+            
+            namespace net.akehurst.language.regex.api
+                value EscapedLiteral(value: String)
+                value UnescapedPattern(value: String)
+            
+        """, emptyMap()
+        )
+
+        var result = ""
+        val sut = kompositeWalker<String?, String>(reg) {
+            valueType { path, info, data, type, value, mapper ->
+                result += "'$value':${type.name};"
+                info
+            }
+        }
+
+        val lit: Any = EscapedLiteral("a.b")
+        sut.walk(WalkInfo(null, ""), lit, reg.findFirstDefinitionByNameOrNull(SimpleName("EscapedLiteral"))!!.type())
+        val pat: Any = UnescapedPattern("[a-z]+")
+        sut.walk(WalkInfo(null, ""), pat, reg.findFirstDefinitionByNameOrNull(SimpleName("UnescapedPattern"))!!.type())
+
+        assertEquals("'a.b':EscapedLiteral;'[a-z]+':UnescapedPattern;", result)
     }
 
     @Test
