@@ -71,7 +71,7 @@ class M2mTransformTestDefinitionDefault(
 
     override val testCase: List<M2mTransformTestCase> = mutableListOf()
 
-    override fun findTestCaseOrNull(name: SimpleName): M2mTransformTestCase? = testCase.lastOrNull { it.name == name }
+    override fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase? = testCase.lastOrNull { it.name == name }
 
     fun addTestCase(value: M2mTransformTestCase) {
         (testCase as MutableList).add(value)

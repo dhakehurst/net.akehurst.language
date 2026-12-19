@@ -121,9 +121,9 @@ class M2mTransformRuleSetDefault(
     override val rule: List<M2mTransformRule> = mutableListOf()
     override val allRule: List<M2mTransformRule> get() = allRuleVisiting(mutableListOf()).values.toList()
 
-    override fun findDomainParameterOrNull(domainRef: DomainReference): DomainParameter? = domainParameter.firstOrNull { it.name == domainRef }
+    override fun findOwnedDomainParameterOrNull(domainRef: DomainReference): DomainParameter? = domainParameter.firstOrNull { it.name == domainRef }
     override fun findOwnedRuleOrNull(name: SimpleName): M2mTransformRule? = rule.lastOrNull { it.name == name }
-    override fun findRuleOrNull(name: SimpleName): M2mTransformRule? = findOwnedRuleOrNull(name) ?: findInheritedRuleVisiting(name, mutableListOf(this))
+    override fun findAllRuleOrNull(name: SimpleName): M2mTransformRule? = findOwnedRuleOrNull(name) ?: findInheritedRuleVisiting(name, mutableListOf(this))
 
     private fun findInheritedRuleVisiting(name: SimpleName, visited: MutableList<M2mTransformRuleSet>): M2mTransformRule? {
         // as allRule: a later extended transform replaces a rule of an earlier one
@@ -136,7 +136,7 @@ class M2mTransformRuleSetDefault(
                     visited.add(sup)
                     sup.findOwnedRuleOrNull(name) ?: sup.findInheritedRuleVisiting(name, visited)
                 }
-                else -> sup.findRuleOrNull(name)
+                else -> sup.findAllRuleOrNull(name)
             }
             if (null != found) return found
         }
@@ -236,7 +236,7 @@ abstract class M2mTransformRuleAbstract(
     override var isOverride: Boolean = false
     override val domainSignature: List<DomainSignature> = mutableListOf()
 
-    override fun findDomainSignatureOrNull(domainRef: DomainReference): DomainSignature? = domainSignature.firstOrNull { it.domainRef == domainRef }
+    override fun findOwnedDomainSignatureOrNull(domainRef: DomainReference): DomainSignature? = domainSignature.firstOrNull { it.domainRef == domainRef }
 
     override fun conformsTo(other: M2mTransformRule): Boolean = when {
         other === this -> true
@@ -258,7 +258,7 @@ data class M2MTransformRelationDefault(
 
     override val pivot: List<VariableDefinition> = mutableListOf()
     override val domainTemplate: List<DomainTemplate> = mutableListOf()
-    override fun findDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate? = domainTemplate.firstOrNull { it.domainRef == domainRef }
+    override fun findOwnedDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate? = domainTemplate.firstOrNull { it.domainRef == domainRef }
 
     override var when_: Expression? = null
     override val where = mutableListOf<RuleWhere>()
@@ -271,9 +271,9 @@ data class M2MTransformMappingDefault(
 
     override val pivot: List<VariableDefinition> = mutableListOf()
     override val domainTemplate: List<DomainTemplate> = mutableListOf()
-    override fun findDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate? = domainTemplate.firstOrNull { it.domainRef == domainRef }
+    override fun findOwnedDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate? = domainTemplate.firstOrNull { it.domainRef == domainRef }
     override val domainAssignment: List<DomainAssignment> = mutableListOf()
-    override fun findDomainAssignmentOrNull(domainRef: DomainReference): DomainAssignment? = domainAssignment.firstOrNull { it.domainRef == domainRef }
+    override fun findOwnedDomainAssignmentOrNull(domainRef: DomainReference): DomainAssignment? = domainAssignment.firstOrNull { it.domainRef == domainRef }
 
     override var when_: Expression? = null
     override val where = mutableListOf<RuleWhere>()
@@ -314,8 +314,8 @@ abstract class RuleCallAbstract(
 ) : RuleCall {
     override var resolved: M2mTransformRule? = null
 
-    override fun findRuleArgumentOrNull(name: SimpleName): ArgumentAssignment? = ruleArgument.firstOrNull { it.name == name }
-    override fun findDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment? = domainArgument.firstOrNull { it.domainRef == domainRef }
+    override fun findOwnedRuleArgumentOrNull(name: SimpleName): ArgumentAssignment? = ruleArgument.firstOrNull { it.name == name }
+    override fun findOwnedDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment? = domainArgument.firstOrNull { it.domainRef == domainRef }
 
     /** 'keyword name(ruleArguments) { domainArguments }' */
     protected fun callAsString(keyword: String, indent: Indent, imports: List<Import>): String {
@@ -429,7 +429,7 @@ data class ObjectTemplateDefault(
     // used when type is known
     constructor(type: TypeInstance, propertyTemplate: List<PropertyTemplate>) : this(TypeReferenceDefault(type.qualifiedTypeName, emptyList(), type.isNullable), propertyTemplate)
 
-    override fun findPropertyTemplateOrNull(propertyName: SimpleName): PropertyTemplate? = propertyTemplate.firstOrNull { it.propertyName == propertyName }
+    override fun findOwnedPropertyTemplateOrNull(propertyName: SimpleName): PropertyTemplate? = propertyTemplate.firstOrNull { it.propertyName == propertyName }
 
     override var identifier: SimpleName? = null
 
@@ -551,12 +551,12 @@ data class M2MTransformTestDefault(
     override val qualifiedName: QualifiedName get() = namespace.qualifiedName.append(this.name)
     override val testCase: List<M2mTransformTestCase> = mutableListOf()
 
-    override fun findTestCaseOrNull(name: SimpleName): M2mTransformTestCase? = testCase.firstOrNull { it.name == name }
+    override fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase? = testCase.firstOrNull { it.name == name }
 
     override fun merge(value: M2mTransformTest) {
         check(this.domainParameter == value.domainParameter) { "Domain parameters must match" }
         value.testCase.forEach {
-            if (null != this.findTestCaseOrNull(it.name)) {
+            if (null != this.findOwnedTestCaseOrNull(it.name)) {
                 error("M2mTransformTest '${qualifiedName}' already contains a test-case named '${it.name}', cannot merge another")
             } else {
                 (testCase as MutableList).add(it)
@@ -571,7 +571,7 @@ data class M2mTransformTestCaseDefault(
     override val domain: List<DomainAssignment> = mutableListOf()
     override val expectation = mutableListOf<M2mTransformTestExpectation>()
 
-    override fun findDomainOrNull(domainRef: DomainReference): DomainAssignment? = domain.firstOrNull { it.domainRef == domainRef }
+    override fun findOwnedDomainOrNull(domainRef: DomainReference): DomainAssignment? = domain.firstOrNull { it.domainRef == domainRef }
 }
 
 data class M2mTransformTestExpectHoldsDefault(

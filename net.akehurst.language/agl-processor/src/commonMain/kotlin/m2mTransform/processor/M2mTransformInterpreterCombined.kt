@@ -702,12 +702,12 @@ class M2mTransformInterpreterCombined(
         varsAfterWhen: EvaluationContext,
         whereSteps: List<ExecutionStepCombined>
     ): Pair<M2mPatternExecutorCombined, String> {
-        val template = rule.findDomainTemplateOrNull(m2mExecution.targetDomainRef)?.rhs ?: error("...")
-        val lhsType = rule.findDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: error("...")
+        val template = rule.findOwnedDomainTemplateOrNull(m2mExecution.targetDomainRef)?.rhs ?: error("...")
+        val lhsType = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: error("...")
         val tgtName = template.identifier?.value ?: RESULT
 
         val srcs = srcMatch.entries.associate { (srcDomainRef, v) ->
-            val srcObjPat = rule.findDomainTemplateOrNull(srcDomainRef)?.rhs ?: error("...")
+            val srcObjPat = rule.findOwnedDomainTemplateOrNull(srcDomainRef)?.rhs ?: error("...")
             val srcId = srcObjPat.identifier?.value ?: error("...")
             Pair(srcDomainRef, v.getValueNamed(srcId) ?: error("..."))
         }
@@ -870,7 +870,7 @@ class M2mTransformInterpreterCombined(
     ): Pair<Boolean, EvaluationContext> = when {
         found.any { null == it } -> Pair(false, evc)
         else -> {
-            val tgtElemType = rule.findDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: StdLibDefault.AnyType
+            val tgtElemType = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: StdLibDefault.AnyType
             val tgtType = StdLibDefault.List.type(listOf(tgtElemType.asTypeArgument))
             val tgtList = found.mapNotNull { it!![m2mExecution.targetDomainRef] }
             val tgtValue = m2mExecution.targetAccessorMutator.createCollection(tgtType, tgtList)
@@ -1000,8 +1000,8 @@ class M2mTransformInterpreterCombined(
         val outcome = m2mExecution.checkOutcome.getOrPut(rule) { M2mTransformExecution.CheckOutcome() }
         m2mExecution.ensureRecord(rule)
         val tdOg = m2mExecution.targetAccessorMutator
-        val tgtType = rule.findDomainSignatureOrNull(td)?.variable?.type
-        val tgtName = rule.findDomainSignatureOrNull(td)?.variable?.name?.value
+        val tgtType = rule.findOwnedDomainSignatureOrNull(td)?.variable?.type
+        val tgtName = rule.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value
         val candidates = (m2mExecution.checkDomainGraphs?.get(td) ?: emptyList()).filter { null == tgtType || it.type.conformsTo(tgtType) }
         val args = parameterArguments(rule) { ruleArguments[it] }
         val altSources = matchSourceVariables(m2mExecution, rule, source).map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
@@ -1011,7 +1011,7 @@ class M2mTransformInterpreterCombined(
             if (isAlreadyApplied(m2mExecution, rule, allVars, args)) continue
             markApplied(m2mExecution, rule, allVars, args)
             val srcObjects = alt.entries.associate { (dr, mr) ->
-                val id = rule.findDomainTemplateOrNull(dr)?.rhs?.identifier?.value ?: error("No identifier for domain '${dr.value}' in mapping '${rule.name.value}'")
+                val id = rule.findOwnedDomainTemplateOrNull(dr)?.rhs?.identifier?.value ?: error("No identifier for domain '${dr.value}' in mapping '${rule.name.value}'")
                 Pair(dr, mr.getValueNamed(id) ?: error("No value for '$id' in mapping '${rule.name.value}'"))
             }
             val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables)
@@ -1120,8 +1120,8 @@ class M2mTransformInterpreterCombined(
         val tgtRef = m2mExecution.targetDomainRef
         val outcome = m2mExecution.checkOutcome.getOrPut(rule) { M2mTransformExecution.CheckOutcome() }
         m2mExecution.ensureRecord(rule)
-        val tgtTemplate = rule.findDomainTemplateOrNull(tgtRef)?.rhs ?: error("No template for domain '${tgtRef.value}' in relation '${rule.name.value}'")
-        val tgtType = rule.findDomainSignatureOrNull(tgtRef)?.variable?.type ?: error("No type for domain '${tgtRef.value}' in relation '${rule.name.value}'")
+        val tgtTemplate = rule.findOwnedDomainTemplateOrNull(tgtRef)?.rhs ?: error("No template for domain '${tgtRef.value}' in relation '${rule.name.value}'")
+        val tgtType = rule.findOwnedDomainSignatureOrNull(tgtRef)?.variable?.type ?: error("No type for domain '${tgtRef.value}' in relation '${rule.name.value}'")
         val tgtOg = m2mExecution.targetAccessorMutator
         val candidates = (m2mExecution.checkDomainGraphs?.get(tgtRef) ?: emptyList()).filter { it.type.conformsTo(tgtType) }
         val args = parameterArguments(rule) { ruleArguments[it] }
@@ -1133,7 +1133,7 @@ class M2mTransformInterpreterCombined(
             if (isAlreadyApplied(m2mExecution, rule, allVars, args)) continue
             markApplied(m2mExecution, rule, allVars, args)
             val srcObjects = alt.entries.associate { (dr, mr) ->
-                val id = rule.findDomainTemplateOrNull(dr)?.rhs?.identifier?.value ?: error("No identifier for domain '${dr.value}' in relation '${rule.name.value}'")
+                val id = rule.findOwnedDomainTemplateOrNull(dr)?.rhs?.identifier?.value ?: error("No identifier for domain '${dr.value}' in relation '${rule.name.value}'")
                 Pair(dr, mr.getValueNamed(id) ?: error("No value for '$id' in relation '${rule.name.value}'"))
             }
             val evcForWhen = EvaluationContext.of(ruleArguments + allVars.matchedVariables)
@@ -1343,8 +1343,8 @@ class M2mTransformInterpreterCombined(
             mevc = after
         }
         // target
-        val tgtType = rule.findDomainSignatureOrNull(td)?.variable?.type
-        val tgtName = rule.findDomainSignatureOrNull(td)?.variable?.name?.value
+        val tgtType = rule.findOwnedDomainSignatureOrNull(td)?.variable?.type
+        val tgtName = rule.findOwnedDomainSignatureOrNull(td)?.variable?.name?.value
         val tgtArg = call.domainArgumentByDomain[td]
         val bound = tgtArg?.let { evaluate(tdOg, evc, it) }?.takeIf { tdOg.isNothing(it).not() }
         val candidates = when (bound) {
@@ -1537,7 +1537,7 @@ class M2mTransformInterpreterCombined(
             val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
             val arg = evaluate(og, evc, argExpr)
             if (og.isNothing(arg)) return true
-            rule.findDomainSignatureOrNull(dr)?.variable?.name?.value?.let { params[it] = arg }
+            rule.findOwnedDomainSignatureOrNull(dr)?.variable?.name?.value?.let { params[it] = arg }
             val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl)
             alts = alts.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
             if (alts.isEmpty()) return true
@@ -1790,7 +1790,7 @@ class M2mTransformInterpreterCombined(
                 when {
                     altSources.isEmpty() -> emptyList<Unit>() // no match for this rule - a valid situation
                     else -> altSources.map { alt ->
-                        val expression = rule.findDomainAssignmentOrNull(m2mExecution.targetDomainRef)?.expression
+                        val expression = rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef)?.expression
                         when (expression) {
                             null -> m2mExecution.errorIssue("No expression found for target domain ref '$${m2mExecution.targetDomainRef.value}' of rule '${rule.name}'.")
                             else -> {
@@ -1804,9 +1804,9 @@ class M2mTransformInterpreterCombined(
                                 if (whenResult.first) {
                                     markApplied(m2mExecution, rule, allVars, parameterArguments(rule) { ruleArguments[it] })
                                     val varsAfterWhen = whenResult.second// + allVars.matchedVariables
-                                    val tgtExpr = rule.findDomainAssignmentOrNull(m2mExecution.targetDomainRef)?.expression
+                                    val tgtExpr = rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef)?.expression
                                         ?: error("No expression found for target domain '${m2mExecution.targetDomainRef.value}'") // should never happen
-                                    val lhsVar = rule.findDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable
+                                    val lhsVar = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable
                                         ?: error("No domainSignature found for target domain '${m2mExecution.targetDomainRef.value}'") // should never happen
                                     val lhsType = lhsVar.type ?: error("No domainSignature found for target domain '${m2mExecution.targetDomainRef.value}'") // should never happen
                                     val tgtName = lhsVar.name.value
@@ -1993,9 +1993,9 @@ class M2mTransformInterpreterCombined(
     ): Map<DomainReference, TemplateMatchAlternatives> {
         val srcDomainRefs = rule.domainSignatureByDomain.filterKeys { k -> k != m2mExecution.targetDomainRef }
         val results = srcDomainRefs.map { (srcDomainRef, srcDomainItem) ->
-            val srcDomainType = rule.findDomainSignatureOrNull(srcDomainRef)?.variable?.type ?: error("Source domain type not found for domain '$srcDomainRef'")
+            val srcDomainType = rule.findOwnedDomainSignatureOrNull(srcDomainRef)?.variable?.type ?: error("Source domain type not found for domain '$srcDomainRef'")
             val srcOg = m2mExecution.domainAccessorMutator[srcDomainRef] ?: error("ObjectGraph not found for domain '$srcDomainRef'")
-            val srcObjPat = rule.findDomainTemplateOrNull(srcDomainRef)?.rhs ?: error("No object pattern found for domain '$srcDomainRef'")
+            val srcObjPat = rule.findOwnedDomainTemplateOrNull(srcDomainRef)?.rhs ?: error("No object pattern found for domain '$srcDomainRef'")
             // match variables from source domain
             val srcList = source[srcDomainRef] ?: error("No source object found for domain '$srcDomainRef'")
             //filter list to only those objects whoes types match this rule
@@ -2299,7 +2299,7 @@ class M2mTransformInterpreterCombined(
                 val nextAlternatives = mutableListOf<EvaluationContext>()
 
                 for (altEvc in currentAlternatives) {
-                    val localParamName = rule.findDomainSignatureOrNull(domainRef)?.variable?.name?.value ?: error("Domain signature name not found")
+                    val localParamName = rule.findOwnedDomainSignatureOrNull(domainRef)?.variable?.name?.value ?: error("Domain signature name not found")
                     val alreadyBoundObj = altEvc.getOrInParent(localParamName)
 
                     if (alreadyBoundObj != null && !og.isNothing(alreadyBoundObj)) {
@@ -2317,7 +2317,7 @@ class M2mTransformInterpreterCombined(
                         record?.alternatives?.mapNotNull { it[domainRef] }?.let { candidateObjects.addAll(it) }
 
                         // Fallback check 2: Neighbor template tracking (like finding 'sm' from bound 'pd')
-                        val targetVarName = rule.findDomainSignatureOrNull(domainRef)!!.variable.name.value
+                        val targetVarName = rule.findOwnedDomainSignatureOrNull(domainRef)!!.variable.name.value
                         val neighborCandidate = lookupTargetViaBoundNeighbors(m2mExecution, objectTemplate, targetVarName, altEvc)
                         if (neighborCandidate != null) candidateObjects.add(neighborCandidate)
 
@@ -2464,7 +2464,7 @@ class M2mTransformInterpreterCombined(
             }
 
             is RuleWhereCallRelationForAll, is RuleWhereCallMappingForAll -> m2mExecution.ruleFor(where)?.let { rule ->
-                val tgtElemType = rule.findDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: StdLibDefault.AnyType
+                val tgtElemType = rule.findOwnedDomainSignatureOrNull(m2mExecution.targetDomainRef)?.variable?.type ?: StdLibDefault.AnyType
                 val tgtType = StdLibDefault.List.type(listOf(tgtElemType.asTypeArgument)) //TODO: get this from tgt variable
                 val boundArgs = evaluateArguments(m2mExecution, where.domainArgumentByDomain, evc)
                 val tgtValue = when {
@@ -2907,8 +2907,8 @@ private class ForAllElementCall(
     override val domainArgument: List<DomainAssignment>,
     override var resolved: M2mTransformRule?
 ) : RuleCall {
-    override fun findRuleArgumentOrNull(name: SimpleName): ArgumentAssignment? = ruleArgument.firstOrNull { it.name == name }
-    override fun findDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment? = domainArgument.firstOrNull { it.domainRef == domainRef }
+    override fun findOwnedRuleArgumentOrNull(name: SimpleName): ArgumentAssignment? = ruleArgument.firstOrNull { it.name == name }
+    override fun findOwnedDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment? = domainArgument.firstOrNull { it.domainRef == domainRef }
 
     override fun resolveAs(resolved: M2mTransformRule) {
         this.resolved = resolved

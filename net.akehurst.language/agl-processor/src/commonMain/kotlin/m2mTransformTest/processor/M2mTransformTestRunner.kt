@@ -123,7 +123,7 @@ object M2mTransformTestRunner {
             }
         }
         if (failures.isNotEmpty()) return M2mTransformTestCaseResult(tc.name, failures, null, emptyMap())
-        val ogOf = { dr: DomainReference -> ogByName[ruleSet.findDomainParameterOrNull(dr)!!.typesDomainName]!! }
+        val ogOf = { dr: DomainReference -> ogByName[ruleSet.findOwnedDomainParameterOrNull(dr)!!.typesDomainName]!! }
 
         // the objects of each given domain
         val domainGraphs = tc.domain.associate { d ->

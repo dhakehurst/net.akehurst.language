@@ -51,7 +51,7 @@ interface M2mTransformTestDefinition : Definition<M2mTransformTestDefinition> {
     /** the test cases, in the order written; names are unique */
     val testCase: List<M2mTransformTestCase>
 
-    fun findTestCaseOrNull(name: SimpleName): M2mTransformTestCase?
+    fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase?
 }
 
 interface TransformUnderTestReference {

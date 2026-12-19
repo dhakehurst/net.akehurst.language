@@ -53,11 +53,11 @@ class test_m2mTransform_uniqueNames {
         assertEquals(listOf("a", "b"), rs.domainParameter.map { it.name.value })
         assertEquals(listOf("R2", "R1"), rs.rule.map { it.name.value })
         val r2 = rs.findOwnedRuleOrNull(SimpleName("R2")) as M2mTransformPatternRule
-        assertNotNull(rs.findRuleOrNull(SimpleName("R1")))
+        assertNotNull(rs.findAllRuleOrNull(SimpleName("R1")))
         assertEquals(listOf("a", "b"), r2.domainTemplate.map { it.domainRef.value })
-        val tpl = r2.findDomainTemplateOrNull(DomainReference("a"))!!.rhs as ObjectTemplate
+        val tpl = r2.findOwnedDomainTemplateOrNull(DomainReference("a"))!!.rhs as ObjectTemplate
         assertEquals(listOf("q", "p"), tpl.propertyTemplate.map { it.propertyName.value })
-        assertNotNull(tpl.findPropertyTemplateOrNull(SimpleName("p")))
+        assertNotNull(tpl.findOwnedPropertyTemplateOrNull(SimpleName("p")))
     }
 
     @Test

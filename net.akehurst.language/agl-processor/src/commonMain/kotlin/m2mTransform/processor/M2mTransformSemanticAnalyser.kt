@@ -102,7 +102,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             val k = v.name
                         // resolve extends references
                         v.extends.forEach { e ->
-                            when (val r = def.findRuleOrNull(e.nameOrQName.simpleName)) { //TODO: support qnames !
+                            when (val r = def.findAllRuleOrNull(e.nameOrQName.simpleName)) { //TODO: support qnames !
                                 null -> _issues.error(locationMap?.get(def), "Rule '${e.nameOrQName.value}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
                                 else -> e.resolveAs(r)
                             }
@@ -310,7 +310,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 else -> Unit
             }
         }
-        rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findDomainSignatureOrNull(dr)?.variable?.type) }
+        rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type) }
 
         fun literalType(qn: QualifiedName): TypeInstance? =
             def.domainParameterResolved.values.firstNotNullOfOrNull { it.findByQualifiedNameOrNull(qn) }?.type()
@@ -367,7 +367,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         rule.domainAssignment.forEach { da ->
             val dr = da.domainRef
             val expr = da.expression
-            val targetVar = rule.findDomainSignatureOrNull(dr)?.variable
+            val targetVar = rule.findOwnedDomainSignatureOrNull(dr)?.variable
             when (expr) {
                 is CreateObjectExpression -> {
                     val domains = (listOfNotNull(def.domainParameterResolved[dr]) + def.domainParameterResolved.values).distinct()
@@ -483,7 +483,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
     private fun resolveRuleCall(def: M2mTransformRuleSet, callerName: SimpleName, clause: String, call: RuleCall, locationMap: LocationMap?) {
         val location = locationMap?.get(def)
-        val called = def.findRuleOrNull(call.ruleName)
+        val called = def.findAllRuleOrNull(call.ruleName)
         when (called) {
             null -> _issues.error(location, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' is not found.")
             else -> {
@@ -620,7 +620,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         if (rule is M2mTransformPatternRule) {
             rule.pivot.forEach { checkType(it.type, allUserDomains, anyDomainText) }
             rule.domainTemplateByDomain.forEach { (dr, rhs) ->
-                userDomains[dr]?.let { checkTemplate(rhs, rule.findDomainSignatureOrNull(dr)?.variable?.type, listOf(it), domainText(dr)) }
+                userDomains[dr]?.let { checkTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type, listOf(it), domainText(dr)) }
             }
             // expressions (navigation, created objects, casts): typed with the library's types and with the types of 'def';
             // what fails only with the types of 'def' is a link error
@@ -827,14 +827,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 else -> Unit
             }
         }
-        rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findDomainSignatureOrNull(dr)?.variable?.type) }
+        rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type) }
         // a variable that is only given to a called rule gets the type of that rule's domain
         val boundByRule = typed.keys.toSet()
         (listOfNotNull(rule.when_ as? RuleCall) + rule.where).forEach { c ->
             val forAll = c is RuleWhenRelationHoldsForAll || c is RuleWhenMappingHoldsForAll || c is RuleWhereCallRelationForAll || c is RuleWhereCallMappingForAll
             c.domainArgumentByDomain.forEach { (dr, a) ->
                 if (a is RootExpression && !a.isSelf && !a.isNothing && a.name !in boundByRule) {
-                    val t = c.resolved?.findDomainSignatureOrNull(dr)?.variable?.type
+                    val t = c.resolved?.findOwnedDomainSignatureOrNull(dr)?.variable?.type
                     bind(a.name, if (forAll && null != t) StdLibDefault.List.type(listOf(t.asTypeArgument)) else t)
                 }
             }

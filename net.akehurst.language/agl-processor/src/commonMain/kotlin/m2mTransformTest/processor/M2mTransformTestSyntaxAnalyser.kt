@@ -113,7 +113,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
                 setLocationFor(def, nodeInfo, sentence)
                 testCases.forEach { (tc, tcNode) ->
                     when {
-                        null != def.findTestCaseOrNull(tc.name) -> issues.error(
+                        null != def.findOwnedTestCaseOrNull(tc.name) -> issues.error(
                             locationForNode(sentence, tcNode.node),
                             "transform-test '${name.value}' already contains a test-case named '${tc.name.value}'."
                         )
@@ -135,7 +135,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         setLocationFor(tc, nodeInfo, sentence)
         testDomains.forEach { (dr, exp) ->
             when {
-                null != tc.findDomainOrNull(dr) -> issues.error(
+                null != tc.findOwnedDomainOrNull(dr) -> issues.error(
                     locationForNode(sentence, nodeInfo.node),
                     "test-case '${name.value}' gives domain '${dr.value}' more than once."
                 )

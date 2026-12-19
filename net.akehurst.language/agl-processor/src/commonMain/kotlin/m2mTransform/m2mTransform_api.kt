@@ -92,13 +92,13 @@ interface M2mTransformRuleSet : M2MTransformDefinition {
      */
     val allRule: List<M2mTransformRule>
 
-    fun findDomainParameterOrNull(domainRef: DomainReference): DomainParameter?
+    fun findOwnedDomainParameterOrNull(domainRef: DomainReference): DomainParameter?
 
     /** the rule of this transform named [name] */
     fun findOwnedRuleOrNull(name: SimpleName): M2mTransformRule?
 
     /** the rule of [allRule] named [name] */
-    fun findRuleOrNull(name: SimpleName): M2mTransformRule?
+    fun findAllRuleOrNull(name: SimpleName): M2mTransformRule?
 
     fun addImportType(value: Import)
     fun addRule(rule: M2mTransformRule)
@@ -133,7 +133,7 @@ interface M2mTransformRule {
     /** the domain signatures, in the order written; domains are unique */
     val domainSignature: List<DomainSignature>
 
-    fun findDomainSignatureOrNull(domainRef: DomainReference): DomainSignature?
+    fun findOwnedDomainSignatureOrNull(domainRef: DomainReference): DomainSignature?
 
     fun conformsTo(other: M2mTransformRule): Boolean
 }
@@ -165,7 +165,7 @@ interface M2mTransformPatternRule : M2mTransformRule {
     val when_: Expression?
     val where: List<RuleWhere>
 
-    fun findDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate?
+    fun findOwnedDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate?
 }
 
 /** 'domain d v: T rhs' of a relation or mapping: the template [rhs] for domain [domainRef] (its signature is in domainSignature) */
@@ -195,8 +195,8 @@ interface RuleCall {
     /** the values for the domains, in the order written; domains are unique */
     val domainArgument: List<DomainAssignment>
 
-    fun findRuleArgumentOrNull(name: SimpleName): ArgumentAssignment?
-    fun findDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment?
+    fun findOwnedRuleArgumentOrNull(name: SimpleName): ArgumentAssignment?
+    fun findOwnedDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment?
 
     var resolved: M2mTransformRule?
 
@@ -228,7 +228,7 @@ interface M2MTransformMapping : M2mTransformPatternRule {
      */
     val domainAssignment: List<DomainAssignment>
 
-    fun findDomainAssignmentOrNull(domainRef: DomainReference): DomainAssignment?
+    fun findOwnedDomainAssignmentOrNull(domainRef: DomainReference): DomainAssignment?
 }
 
 interface M2MTransformTable : M2mTransformRule {
@@ -256,7 +256,7 @@ interface ObjectTemplate : PropertyTemplateRhs {
     /** the property templates, in the order written; property names are unique */
     val propertyTemplate: List<PropertyTemplate>
 
-    fun findPropertyTemplateOrNull(propertyName: SimpleName): PropertyTemplate?
+    fun findOwnedPropertyTemplateOrNull(propertyName: SimpleName): PropertyTemplate?
 }
 
 interface CollectionTemplate : PropertyTemplateRhs {
@@ -302,7 +302,7 @@ interface M2mTransformTest {
     /** the test cases, in the order written; names are unique */
     val testCase: List<M2mTransformTestCase>
 
-    fun findTestCaseOrNull(name: SimpleName): M2mTransformTestCase?
+    fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase?
 
     fun merge(value: M2mTransformTest)
 }
@@ -313,7 +313,7 @@ interface M2mTransformTestCase {
     /** 'domain d := expression' for each domain, in the order written; domains are unique */
     val domain: List<DomainAssignment>
 
-    fun findDomainOrNull(domainRef: DomainReference): DomainAssignment?
+    fun findOwnedDomainOrNull(domainRef: DomainReference): DomainAssignment?
 
     /** what the test case expects, in the order written; none means 'expect holds' */
     val expectation: List<M2mTransformTestExpectation>
