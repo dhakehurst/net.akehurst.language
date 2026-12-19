@@ -551,4 +551,152 @@ class test_m2mTransform_check {
         assertEquals(1, gs2.notApplicable.size, notApplicable.asString())
     }
 
+
+    // MT-Q34 (David 19 Dec 2026): as QVT, a relation called from a 'where' whose 'when' does not hold for the source values holds trivially;
+    // 'relate all' / 'map all' skip such elements, as enforcing (transform) does
+    private val GROUP_STACK_WHEN = """
+            top relation GroupStack {
+                domain s g:Group { name == n  list == cl  set == cs }
+                domain d st:Stack { label == n  list == dl  set == ds }
+                where {
+                  relate all CircleDisc { s := cl  d := dl }
+                  relate all CircleDisc { s := cs  d := ds }
+                }
+            }
+            relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+                when { n != 'x' }
+            }
+            """
+
+    private fun checkGroupStackWhen(stackList: String, stackSet: String, directions: Set<DomainReference>): M2mCheckResult {
+        val su = Setup(GROUP_STACK_WHEN)
+        val group = su.objS("Group(name := 'g') { list := List(Circle(name := 'a') {}, Circle(name := 'x') {}, Circle(name := 'b') {})  set := Set(Circle(name := 'x') {}, Circle(name := 'a') {}, Circle(name := 'b') {}) }")
+        val stack = su.objD("Stack(label := 'g') { list := $stackList  set := $stackSet }")
+        return su.interpreter.check(su.ruleSet, mapOf(S to listOf(group), D to listOf(stack)), directions = directions)
+    }
+
+    @Test
+    fun relate_all_skips_elements_whose_when_does_not_hold() {
+        val res = checkGroupStackWhen(
+            "List(Disc(label := 'a') {}, Disc(label := 'b') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            setOf(D)
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(res.holds, res.asString())
+    }
+
+    @Test
+    fun relate_all_skipped_elements_keep_the_order_of_the_rest() {
+        val res = checkGroupStackWhen(
+            "List(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            setOf(D)
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val reason = res.ruleCheckFor(SimpleName("GroupStack")).single().notHeld.single().reason!!
+        assertTrue(reason.contains("relate all CircleDisc") && reason.contains("does not hold for element 0"), reason)
+    }
+
+    @Test
+    fun relate_all_skipped_element_must_not_be_in_the_target() {
+        // towards d the circle 'x' is skipped, so a disc 'x' has no partner
+        val res = checkGroupStackWhen(
+            "List(Disc(label := 'a') {}, Disc(label := 'x') {}, Disc(label := 'b') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            setOf(D)
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertFalse(res.holds, res.asString())
+    }
+
+    @Test
+    fun relate_all_skipping_depends_on_the_direction() {
+        // towards s the discs are the source: none is skipped, and enforcing towards s would not create circle 'x'
+        val res = checkGroupStackWhen(
+            "List(Disc(label := 'a') {}, Disc(label := 'b') {})",
+            "Set(Disc(label := 'b') {}, Disc(label := 'a') {})",
+            setOf(S)
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertFalse(res.holds, res.asString())
+    }
+
+    @Test
+    fun enforce_then_check_relate_all_with_when() {
+        val su = Setup(GROUP_STACK_WHEN)
+        val group = su.objS("Group(name := 'g') { list := List(Circle(name := 'a') {}, Circle(name := 'x') {}, Circle(name := 'b') {})  set := Set(Circle(name := 'x') {}, Circle(name := 'a') {}, Circle(name := 'b') {}) }")
+        val tr = su.interpreter.transform(su.ruleSet, D, emptyMap(), mapOf(S to listOf(group)))
+        assertTrue(tr.issues.errors.isEmpty(), tr.issues.toString())
+        val stack = tr.targets.single()
+        assertEquals(2, su.ogD.getProperty(stack, "list").let { l -> var c = 0; su.ogD.forEachIndexed(l) { _, _ -> c++ }; c })
+        val res = su.interpreter.check(su.ruleSet, mapOf(S to listOf(group), D to listOf(stack)), directions = setOf(D))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(res.holds, res.asString())
+    }
+
+    @Test
+    fun relate_with_when_not_holding_holds_trivially() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n  child == cc }
+                domain d disc:Disc { label == n  child == dc }
+                where { relate Inner { s := cc  d := dc } }
+            }
+            relation Inner {
+                domain s c:Circle { name == m  size == z }
+                domain d disc:Disc { label == m  size == z }
+                when { m != 'skip' }
+            }
+            """
+        )
+        val skipped = su.interpreter.check(
+            su.ruleSet,
+            mapOf(
+                S to listOf(su.objS("Circle(name := 'c') { child := Circle(name := 'skip') { size := '1' } }")),
+                D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'other') { size := '2' } }"))
+            ),
+            directions = setOf(D)
+        )
+        assertTrue(skipped.issues.errors.isEmpty(), skipped.issues.toString())
+        assertTrue(skipped.holds, skipped.asString())
+
+        val notOk = su.interpreter.check(
+            su.ruleSet,
+            mapOf(
+                S to listOf(su.objS("Circle(name := 'c') { child := Circle(name := 'b') { size := '1' } }")),
+                D to listOf(su.objD("Disc(label := 'c') { child := Disc(label := 'b') { size := '2' } }"))
+            ),
+            directions = setOf(D)
+        )
+        assertTrue(notOk.issues.errors.isEmpty(), notOk.issues.toString())
+        assertFalse(notOk.holds, notOk.asString())
+    }
+
+    @Test
+    fun map_all_skips_elements_whose_when_does_not_hold() {
+        val su = Setup(
+            """
+            top relation GroupStack {
+                domain s g:Group { name == n  list == cl }
+                domain d st:Stack { label == n  list == dl }
+                where { map all CircleDiscMap { s := cl  d := dl } }
+            }
+            mapping CircleDiscMap {
+                domain s c:Circle { name == m }
+                domain d disc:Disc := Disc(label := m) {}
+                when { m != 'x' }
+            }
+            """
+        )
+        val group = su.objS("Group(name := 'g') { list := List(Circle(name := 'a') {}, Circle(name := 'x') {}, Circle(name := 'b') {}) }")
+        val stack = su.objD("Stack(label := 'g') { list := List(Disc(label := 'a') {}, Disc(label := 'b') {}) }")
+        val res = su.interpreter.check(su.ruleSet, mapOf(S to listOf(group), D to listOf(stack)), directions = setOf(D))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(res.holds, res.asString())
+    }
+
 }

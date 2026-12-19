@@ -68,8 +68,10 @@ namespace KerML.Root.Namespaces
             } else -> $nothing }
         visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
     // An alias: a Membership that is not an OwningMembership gives another name to its memberElement (KerML 7.2.5.3).
-    // (An OwningMembership has no memberName of its own, it is derived from the owned member, so it gives no alias.)
+    // An OwningMembership has no memberName of its own (KerML OwningMembership: ownedMemberName, ownedMemberShortName are derived from the owned member,
+    // which is named itself), so it gives no alias and is not read (a Kotlin object may compute it, e.g. from an unresolved reference).
     identify Membership by memberName | memberShortName visibility visibility alias-for memberElement
+    identify OwningMembership by $nothing
 
     scope Namespace {
         // KerML 7.2.5.4: an import makes the visible memberships of another namespace (or one membership) visible here.

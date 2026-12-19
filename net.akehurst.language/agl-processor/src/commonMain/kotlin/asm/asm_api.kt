@@ -17,6 +17,9 @@
 
 package net.akehurst.language.asm.api
 
+import kotlin.jvm.JvmExposeBoxed
+import kotlin.jvm.JvmInline
+
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.Formatable
@@ -196,9 +199,10 @@ data class ReferenceLocator(
     override fun toString(): String = asString()
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class PropertyValueName(override val value: String) : PublicValueType {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class PropertyValueName @JvmExposeBoxed constructor(override val value: String) : PublicValueType {
     override fun toString(): String = value
 }
 
