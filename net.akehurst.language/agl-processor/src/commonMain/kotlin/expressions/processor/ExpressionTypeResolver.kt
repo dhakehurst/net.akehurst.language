@@ -11,6 +11,7 @@ import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
+import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.types.asm.StdFunctionLib
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
@@ -92,6 +93,37 @@ class ExpressionTypeResolver(
         const val TO_ENUM_ON_ENUM = "toEnumOnEnum"
         /** data of the ERROR for a method that the (known) receiver type does not have, or a Map key of the wrong type (reported also by resolvers with their own issue holder) */
         const val UNKNOWN_METHOD_OR_KEY = "unknownMethodOrKey"
+
+        private fun isWrittenNameType(t: TypeInstance): Boolean = t.conformsTo(StdLibDefault.String.nullable())
+                || (t.resolvedDefinitionOrNull == StdLibDefault.List && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true)
+
+        private fun isNameOrReferenceType(t: TypeInstance): Boolean = isWrittenNameType(t) || t.resolvedDefinitionOrNull == StdLibDefault.Reference
+
+        private fun isCollectionType(t: TypeInstance): Boolean = t.resolvedDefinitionOrNull?.let { it == StdLibDefault.Collection || it.conformsTo(StdLibDefault.Collection) } == true
+
+        /**
+         * the ERROR for an assignment to property [pd] with a value of type [valueType] (David 2026-12-18, TP14 a), null if there is none here:
+         * '&p := e' sets the reference of a 'ref' property p, e is a name (String or List<String>) or a reference
+         * (for a collection property, a collection of names or references); 'p := e' sets its value, so for a 'ref' property e is a P object.
+         * A property derived from a grammar or created by a transform (not yet changed into a 'ref' property by the references definition, EP36/EP43)
+         * may be given either way. Null also when the value is to be checked against the property type as usual ('p := e', no 'ref' issue).
+         */
+        fun referenceAssignmentIssueOrNull(isReference: Boolean, valueType: TypeInstance, pd: PropertyDeclaration, ownerName: String): String? {
+            val name = pd.name.value
+            val derived = "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR]
+            val vt = valueType
+            val isNameOrRef = isNameOrReferenceType(vt) || (isCollectionType(pd.typeInstance) && isCollectionType(vt) && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
+            return when {
+                isReference && pd.isReference.not() && derived.not() ->
+                    "'&$name := ...': property '$name' of '$ownerName' is not declared 'ref', '&' sets the reference of a 'ref' property, use '$name := ...'"
+                isReference && (vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isNameOrRef) -> null
+                isReference ->
+                    "'&$name := ...' sets the reference of property '$name' of '$ownerName', so the value must be a name (String or List<String>) or a reference, but it has type '${vt.signature(null, 0)}'"
+                pd.isReference && vt != StdLibDefault.NothingType && isNameOrRef && vt.conformsTo(pd.typeInstance).not() ->
+                    "Property '$name' of '$ownerName' is a 'ref' property of type '${pd.typeInstance.signature(null, 0)}', '$name := ...' needs a value of that type (an object), use '&$name := ...' to set its reference from a name or a reference (the value has type '${vt.signature(null, 0)}')"
+                else -> null
+            }
+        }
     }
 
     /**
@@ -900,6 +932,9 @@ class ExpressionTypeResolver(
             when {
                 null == expected -> issues.error(_location, "Type '$owner' has no constructor parameter or property '$name'")
                 null == expected.resolvedDefinitionOrNull -> Unit
+                null != pd && null != referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner) ->
+                    issues.error(_location, referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner)!!)
+                arg.isReference -> Unit
                 argType.conformsTo(expected).not() -> issues.error(
                     _location,
                     "Constructor argument '$name' of '$owner' has type '${expected.signature(contextNamespace, 0)}' but the value has type '${argType.signature(contextNamespace, 0)}', use 'as' to narrow"
@@ -920,6 +955,10 @@ class ExpressionTypeResolver(
                     issues.errors.size > errorsBefore -> Unit
                     // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)
                     null == pd.typeInstance.resolvedDefinitionOrNull -> Unit
+                    null != referenceAssignmentIssueOrNull(ass.isReference, rhsType, pd, created.signature(contextNamespace, 0)) ->
+                        issues.error(_location, referenceAssignmentIssueOrNull(ass.isReference, rhsType, pd, created.signature(contextNamespace, 0))!!)
+                    // '&p := e', its value checked above
+                    ass.isReference -> Unit
                     conformsToPropertyType(rhsType, pd).not() -> issues.error(
                         _location,
                         "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow"
@@ -930,18 +969,9 @@ class ExpressionTypeResolver(
         return created
     }
 
-    /**
-     * the value type conforms to the property type; for a 'ref' property also a written name (String or List<String>, EP27)
-     * or a reference ('&', the std Reference type)
-     */
-    private fun conformsToPropertyType(valueType: TypeInstance, pd: net.akehurst.language.types.api.PropertyDeclarationResolved): Boolean = when {
-        valueType.conformsTo(pd.typeInstance) -> true
-        pd.isReference.not() -> false
-        valueType.conformsTo(StdLibDefault.String.nullable()) -> true
-        valueType.resolvedDefinitionOrNull == StdLibDefault.List && valueType.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true -> true
-        valueType.resolvedDefinitionOrNull == StdLibDefault.Reference -> true
-        else -> false
-    }
+    /** the value type of 'p := e' conforms to the property type (a name or reference for a 'ref' property is set by '&p := e', see [referenceAssignmentIssueOrNull]) */
+    private fun conformsToPropertyType(valueType: TypeInstance, pd: net.akehurst.language.types.api.PropertyDeclarationResolved): Boolean =
+        valueType.conformsTo(pd.typeInstance)
 
     fun CreateTupleExpression.typeOfCreateTupleExpressionFor(self: TypeInstance): TypeInstance {
         val args = this.propertyAssignments.map {

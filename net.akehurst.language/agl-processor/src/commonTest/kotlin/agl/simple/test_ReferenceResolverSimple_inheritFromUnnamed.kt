@@ -71,7 +71,7 @@ class test_ReferenceResolverSimple_inheritFromUnnamed {
               def: Def() { name := child[1]  defs := child[3].children }
               alias: Alias() { name := child[1]  chain := child[3] }
               chain: Chain() { steps := children.items.toOrderedSet() }
-              step: Step() { target := child[0] }
+              step: Step() { &target := child[0] }
             }
             """.trimIndent()
         )

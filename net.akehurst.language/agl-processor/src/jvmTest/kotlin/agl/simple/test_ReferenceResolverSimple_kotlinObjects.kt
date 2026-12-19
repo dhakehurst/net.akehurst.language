@@ -139,7 +139,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
               paths: children.items as List<List<String>>
               dep: KDep() {
                 name := child[1] as String
-                client := child[3] as List<List<String>>
+                &client := child[3] as List<List<String>>
               }
               pkg: KPkg() {
                 name := child[1] as String
@@ -150,7 +150,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
               }
               use: KUse() {
                 name := child[1] as String
-                type := child[3] as List<String>
+                &type := child[3] as List<String>
               }
             }
             """.trimIndent()

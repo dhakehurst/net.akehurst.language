@@ -66,7 +66,7 @@ class test_ReferenceResolverSimple_refersToInterface {
               unit: Unit() { items := children }
               decl: child[0] as Decl
               top: Def() { name := child[1] }
-              sub: Def() { name := child[1]  general := child[3] }
+              sub: Def() { name := child[1]  &general := child[3] }
               kind: Kind() { name := child[1] }
               other: Other() { name := child[1] }
             }
