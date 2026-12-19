@@ -29,6 +29,10 @@ import net.akehurst.language.api.processor.StyleString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
+import net.akehurst.language.asm.simple.AsmPrimitiveSimple
+import net.akehurst.language.asm.api.PropertyValueName
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.asm.api.AsmCollection
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import java.io.File
 import kotlin.test.Test
@@ -99,6 +103,43 @@ abstract class test_SysML_v2_0_2026_04_metamodel_references(
 
     @Test
     fun conjugated_port_typing__refers_to_the_conjugated_port_definition() = SysML_conjugatedPortTyping.check(processor, libraryContext())
+
+    /**
+     * An OwningMembership is not an item of a scope (its memberName is derived from its owned member), also when its memberName is set,
+     * as a Kotlin object computes it: the scope rules then never see the Membership in place of the member (e.g. 'inherit by-position' reading
+     * 'direction'), and memberName is never read.
+     */
+    @Test
+    fun owning_membership_with_member_name__not_an_item() {
+        val text = "package T { action def A { in x; out y; } action def B :> A { in x2; out y2; } action a : A { in x; } }"
+        val ctx = libraryContext().union(contextAsmSimple())
+        val r = processor.process(text, Agl.options { semanticAnalysis { enabled(false) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val seen = mutableListOf<Any>()
+        fun walk(v: Any?) {
+            when (v) {
+                is AsmStructure -> {
+                    if (seen.any { it === v }) return
+                    seen.add(v)
+                    val owned = v.getPropertyOrNull(PropertyValueName("ownedRelatedElement"))
+                    if (v.typeName.value.endsWith("Membership") && v.typeName.value != "Membership") {
+                        // as omg's Kotlin objects: the derived memberName of an OwningMembership is the name of its owned member, or 'X'
+                        val name = ((owned as? Iterable<*>)?.firstOrNull() as? AsmStructure)?.getPropertyOrNull(PropertyValueName("declaredName")) ?: AsmPrimitiveSimple.stdString("X")
+                        v.setProperty(PropertyValueName("memberName"), name)
+                    }
+                    v.property.values.filter { it.isReference.not() }.forEach { walk(it.value) }
+                }
+
+                is AsmCollection -> v.elements.forEach { walk(it) }
+                is Iterable<*> -> v.forEach { walk(it) }
+                else -> Unit
+            }
+        }
+        r.asm!!.root.forEach { walk(it) }
+        val sa = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(ctx) } })
+        assertEquals(emptyList(), sa.issues.errors.map { it.message })
+        assertEquals(emptyList(), sa.issues.map { it.message }.filter { it.contains("Membership") })
+    }
 
     @Test
     fun references_examples() {

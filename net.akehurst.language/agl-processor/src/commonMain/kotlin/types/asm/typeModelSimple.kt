@@ -454,11 +454,51 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         return null
     }
 
-    override fun commonSuperType(other: TypeInstance): TypeInstance = when {
-        other.conformsTo(this) -> this
-        this.conformsTo(other) -> other
-        // TODO: look at supertypes
-        else -> StdLibDefault.AnyType
+    /**
+     * EP71 (David 2026-12-18): the least common supertype (the join of the type lattice):
+     * one type if the other conforms to it, else the nearest supertype both have (Any if there is none, or several),
+     * with the type arguments both give it; a collection is covariant in its type arguments (collections are values),
+     * so List<A> and List<B> give List<C>, C the least common supertype of A and B. Nullable if either is.
+     */
+    override fun commonSuperType(other: TypeInstance): TypeInstance {
+        val result = when {
+            other.conformsTo(this) -> this
+            this.conformsTo(other) -> other
+            this == StdLibDefault.NothingType -> other.nullable()
+            other == StdLibDefault.NothingType -> this.nullable()
+            else -> leastCommonSupertypeOrNull(other) ?: StdLibDefault.AnyType
+        }
+        val nullable = (this.isNullable && this != StdLibDefault.NothingType) || (other.isNullable && other != StdLibDefault.NothingType)
+        return if (nullable && result.isNullable.not()) result.nullable() else result
+    }
+
+    private fun leastCommonSupertypeOrNull(other: TypeInstance): TypeInstance? {
+        val d1 = this.resolvedDefinitionOrNull ?: return null
+        val d2 = other.resolvedDefinitionOrNull ?: return null
+        val anyDef = StdLibDefault.AnyType.resolvedDefinitionOrNull
+        val common = supertypeDefinitionsOf(d1).intersect(supertypeDefinitionsOf(d2)) - setOfNotNull(anyDef)
+        val nearest = common.filter { c -> common.none { o -> o != c && o.conformsTo(c) } }
+        val d = nearest.singleOrNull() ?: return null
+        val a = this.asSupertypeOrNull(d) ?: return null
+        val b = (other as? TypeInstanceAbstract)?.asSupertypeOrNull(d) ?: return null
+        val nullable = this.isNullable || other.isNullable
+        return when {
+            a.typeArguments.size != b.typeArguments.size -> null
+            a.typeArguments.indices.all { a.typeArguments[it].type == b.typeArguments[it].type } -> d.type(a.typeArguments, nullable)
+            d is CollectionType -> d.type(a.typeArguments.indices.map { a.typeArguments[it].type.commonSuperType(b.typeArguments[it].type).asTypeArgument }, nullable)
+            else -> null
+        }
+    }
+
+    /** [def] and all its (direct and indirect) supertypes */
+    private fun supertypeDefinitionsOf(def: TypeDefinition): Set<TypeDefinition> {
+        val result = mutableSetOf<TypeDefinition>()
+        fun add(d: TypeDefinition) {
+            if (!result.add(d)) return
+            d.supertypes.forEach { st -> st.resolvedDefinitionOrNull?.let { add(it) } }
+        }
+        add(def)
+        return result
     }
 
     abstract override fun hashCode(): Int

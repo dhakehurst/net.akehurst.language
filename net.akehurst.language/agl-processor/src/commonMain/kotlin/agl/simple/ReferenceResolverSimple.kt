@@ -1779,15 +1779,24 @@ class ReferenceResolverSimple(
             else -> elementAt(_accessor.getPropertyAsReference(typed, rp.propertyName).self, index)
         } as? ResolvableReference<*, *> ?: return null
         if (null != refersTo) {
-            try {
-                @Suppress("UNCHECKED_CAST")
-                (ref as ResolvableReference<Any, Any>).resolved = refersTo
-            } catch (e: Exception) {
-                // CN10 (as BT2): the object's reference does not accept the target (e.g. its type is checked): an ERROR on this reference,
-                // it is left unresolved and resolution goes on
+            // CN10 (as BT2): the object's reference does not take the target (kotlinx accepts() is false, e.g. its type is checked, or setting it throws):
+            // an ERROR on this reference, it is marked FAILED (kotlinx: wrong type when resolving = FAILED) and resolution goes on
+            val notSet: String? = when {
+                ref is ReferenceHolderAsReference && ref.isMutable.not() -> "it is held by a ${ref.holder::class.simpleName}, which can't be changed"
+                ref.accepts(refersTo).not() -> "the reference does not accept a '${refersTo::class.simpleName}'"
+                else -> try {
+                    @Suppress("UNCHECKED_CAST")
+                    (ref as ResolvableReference<Any, Any>).resolved = refersTo
+                    null
+                } catch (e: Exception) {
+                    "${e::class.simpleName}: ${e.message}"
+                }
+            }
+            if (null != notSet) {
+                runCatching { ref.resolutionFailed() }
                 _issues.error(
                     _locationMap.getPropertyLocation(rp.owner, rp.propertyName) ?: _locationMap[rp.owner],
-                    "Cannot set the target of the reference in property '${rp.propertyName}' of '${rp.owner::class.simpleName}' to '${refersTo::class.simpleName}': ${e::class.simpleName}: ${e.message}"
+                    "Cannot set the target of the reference in property '${rp.propertyName}' of '${rp.owner::class.simpleName}' to '${refersTo::class.simpleName}': $notSet"
                 )
                 return Pair(ref, false)
             }

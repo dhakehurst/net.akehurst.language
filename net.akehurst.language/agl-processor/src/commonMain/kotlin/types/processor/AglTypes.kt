@@ -122,18 +122,6 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
         namespace net.akehurst.language.types.api
           import std
           import net.akehurst.language.base.api
-          data MethodName : PublicValueType {
-            constructor(value: String)
-            val str value: String
-          }
-          data PropertyName : PublicValueType {
-            constructor(value: String)
-            val str value: String
-          }
-          data TmParameterName : PublicValueType {
-            constructor(value: String)
-            val str value: String
-          }
           enum PropertyCharacteristic { REFERENCE, COMPOSITE, READ_ONLY, READ_WRITE, STORED, DERIVED, PRIMITIVE, CONSTRUCTOR, IDENTITY }
           interface CollectionType : StructuredType {
             
@@ -216,6 +204,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           interface ValueType : StructuredType {
             cmp var str constructors:List<ConstructorDefinition>
           }
+          value MethodName : PublicValueType ( val str value:String )
+          value PropertyName : PublicValueType ( val str value:String )
+          value TmParameterName : PublicValueType ( val str value:String )
         namespace net.akehurst.language.types.asm
           import net.akehurst.language.types.api
           import net.akehurst.language.base.api
@@ -605,29 +596,17 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
         typesDomain(NAME, true, AglGrammar.typesDomain.namespace) {
             namespace("net.akehurst.language.types.api", listOf("std", "net.akehurst.language.base.api")) {
                 enum("PropertyCharacteristic", listOf("REFERENCE", "COMPOSITE", "READ_ONLY", "READ_WRITE", "STORED", "DERIVED", "PRIMITIVE", "CONSTRUCTOR", "IDENTITY"))
-                // TODO: value classes don't work (fully) in js and wasm
-                data("PropertyName") {
+                value("PropertyName") {
                     supertype("PublicValueType")
-                    constructor_ {
-                        parameter(setOf(), "value", "String")
-                    }
-                    propertyOf(setOf(VAL, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
-                // TODO: value classes don't work (fully) in js and wasm
-                data("TmParameterName") {
+                value("TmParameterName") {
                     supertype("PublicValueType")
-                    constructor_ {
-                        parameter(setOf(), "value", "String")
-                    }
-                    propertyOf(setOf(VAL, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
-                // TODO: value classes don't work (fully) in js and wasm
-                data("MethodName") {
+                value("MethodName") {
                     supertype("PublicValueType")
-                    constructor_ {
-                        parameter(setOf(), "value", "String")
-                    }
-                    propertyOf(setOf(VAL, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
                 interface_("ValueType") {
                     supertype("StructuredType")

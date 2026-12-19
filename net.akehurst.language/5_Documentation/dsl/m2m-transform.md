@@ -134,7 +134,8 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
 * A relation holds in direction `d` if every binding of the other domains has a matching binding in the objects of `d`:
   an object that matches the template of `d` (with the same values for shared variables and pivots) and for which every `where` call holds.
 * A binding whose `when` does not hold is not applicable (not a failure).
-* A `where` call of a relation is checked with the values given. A `where` call of a mapping is checked like a relation:
+* A `where` call of a relation is checked with the values given. If its `when` does not hold for the values of its source domains
+  (every domain but the checked one), the call holds trivially (as QVT; enforcing would create nothing). A `where` call of a mapping is checked like a relation:
   the arguments must match the mapping's source templates, its `when` and `where` must hold, and the object given for its target
   must match its target expression (for a constructor expression, the type, each constructor argument and each property it sets;
   else the value). If the target argument is a variable with no value, the objects given for that domain are tried.
@@ -145,8 +146,10 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
 * A `top mapping` is checked only towards its own target domain. A `top table` is checked in every direction:
   each combination of the other domains' objects that a row has must have an object equal to the row's value in the checked domain
   (a combination that no row has is not a binding). A `where` call of a table holds if a row has the values given.
-* `relate all` / `map all` hold if the collections have the same size and the elements are related according to the collection type
-  of the checked domain's argument: `List` and `OrderedSet` element by element (by index); `Set`, `Bag` and `Collection` one to one in any order.
+* `relate all` / `map all` take the elements of the source arguments (all but the checked domain's) element by element, skip those for which
+  the rule's `when` does not hold (as enforcing does), and hold if the remaining elements are as many as those of the checked domain's argument
+  and are related according to its collection type: `List` and `OrderedSet` in order; `Set`, `Bag` and `Collection` one to one in any order.
+  Which elements are skipped depends on the direction: the `when` only sees the source side. `related all` / `mapped all` in a `when` skip nothing.
 
 `Agl.checkDomainSuspend` does the same with the suspending functions of the accessors.
 
@@ -228,6 +231,8 @@ otherwise if they have the same type and equal property values. A `table` has no
 
 * `map Rule { s := x  d := y }` calls a mapping (or table), `relate Rule { ... }` calls a relation.
 * `map all Rule { s := xs  d := ys }` calls it for every element of the collection `xs`, and `ys` is the list of results.
+* The `when` of a called rule is a precondition on its source values (as QVT): for an element whose `when` does not hold nothing is
+  created and the call does not fail, so `relate all` / `map all` relate only the elements whose `when` holds (and `ys` has only their results).
 * A rule can have parameters, `mapping R(prefix:String) { ... }`, passed as `map R(prefix := 'disc-') { ... }`.
   The parameters of a top rule get their values from the rule arguments given to the transform (`Agl.transform(..., ruleArguments = mapOf("prefix" to ...))`).
 

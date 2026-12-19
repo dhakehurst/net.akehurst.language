@@ -17,6 +17,9 @@
 
 package net.akehurst.language.types.api
 
+import kotlin.jvm.JvmExposeBoxed
+import kotlin.jvm.JvmInline
+
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.base.api.*
 import kotlin.reflect.KClass
@@ -473,9 +476,10 @@ interface CollectionType : StructuredType {
     val isStdMap: Boolean
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class PropertyName(override val value: String) : PublicValueType {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class PropertyName @JvmExposeBoxed constructor(override val value: String) : PublicValueType {
     override fun toString(): String = value
 }
 
@@ -601,9 +605,10 @@ enum class PropertyCharacteristic {
     }
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class MethodName(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class MethodName @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
 interface MethodDefinition {
     val owner: TypeDefinition
@@ -651,9 +656,10 @@ interface ConstructorDefinition {
 }
 
 // ParameterName clashes with kotlin.ParameterName
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class TmParameterName(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class TmParameterName @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
 interface ParameterDeclaration {
     val name: TmParameterName

@@ -27,6 +27,8 @@ const val METHOD_TO_ENUM = "toEnum"
 
 /** the special property of a parse node that says which alternative of a choice it holds (asm-transform, EP52 narrowing) */
 private const val ALTERNATIVE_NAME = "\$alternative"
+/** EP72: the most passes typing a foldRight body before its accumulator type is taken as Any */
+private const val FOLD_TYPING_MAX_PASSES = 8
 
 /** std Collection aggregates, their result types follow the type of the lambda (see ExpressionTypeResolver.typeOfAggregate) */
 const val METHOD_GROUP_BY = "groupBy"
@@ -37,6 +39,7 @@ const val METHOD_MIN = "min"
 const val METHOD_MAX = "max"
 const val METHOD_SORTED_BY = "sortedBy"
 const val METHOD_SORTED_BY_DESCENDING = "sortedByDescending"
+const val METHOD_FOLD_RIGHT = "foldRight"
 val AGGREGATE_METHODS = setOf(METHOD_GROUP_BY, METHOD_COUNT, METHOD_SUM, METHOD_AVERAGE, METHOD_MIN, METHOD_MAX, METHOD_SORTED_BY, METHOD_SORTED_BY_DESCENDING)
 
 class ExpressionTypeResolver(
@@ -512,6 +515,7 @@ class ExpressionTypeResolver(
         }
         // the arguments are evaluated on the 'self' of the navigation, not on the receiver [self]
         val argSelf = _navigationSelf ?: self
+        if (METHOD_FOLD_RIGHT == this.methodName) typeOfFoldRightOrNull(elementType, argSelf)?.let { return it }
         val argTypes = this.arguments.map { arg ->
             when (arg) {
                 is LambdaExpression -> {
@@ -543,6 +547,48 @@ class ExpressionTypeResolver(
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType)
             else -> meth.returnType
         }
+    }
+
+    /**
+     * EP72 (David 2026-12-18): 'foldRight(initial, { e, acc -> body })' on a collection of E has the type R, the least type with
+     * R = commonSuperType(type of initial, type of body with acc: R): starting from the type of initial, the body is typed again
+     * until R no longer changes (Any if it has not settled after [FOLD_TYPING_MAX_PASSES]). Only the last pass reports issues.
+     * Null if the arguments are not an initial value and a lambda with two parameters (the issues of that are reported elsewhere).
+     */
+    private fun MethodCall.typeOfFoldRightOrNull(elementType: TypeInstance, argSelf: TypeInstance): TypeInstance? {
+        val lambda = this.arguments.getOrNull(1) as? LambdaExpression ?: return null
+        if (2 != this.arguments.size || 2 != lambda.variables.size) return null
+        val initial = this.arguments[0].typeOfExpressionFor(argSelf)
+        fun bodyType(acc: TypeInstance): TypeInstance {
+            _variables.add(mapOf(lambda.variables[0] to elementType, lambda.variables[1] to acc))
+            return try {
+                lambda.expression.typeOfExpressionFor(argSelf)
+            } finally {
+                _variables.removeAt(_variables.lastIndex)
+            }
+        }
+        fun join(a: TypeInstance, b: TypeInstance) = if (a == b) a else a.commonSuperType(b)
+        // the passes before the last are typed without keeping their issues (acc may not yet have its final type)
+        val kept = issues.all.toSet()
+        val keptEnum = enumLiteralIssues?.all?.toSet()
+        var r = initial
+        var settled = false
+        for (pass in 1..FOLD_TYPING_MAX_PASSES) {
+            val next = join(r, bodyType(r))
+            if (next == r) {
+                settled = true
+                break
+            }
+            r = next
+        }
+        issues.clear()
+        issues.addAll(kept)
+        if (null != keptEnum) {
+            enumLiteralIssues?.clear()
+            enumLiteralIssues?.addAll(keptEnum)
+        }
+        if (settled.not()) r = StdLibDefault.AnyType
+        return join(r, bodyType(r))
     }
 
     /**
@@ -819,6 +865,12 @@ class ExpressionTypeResolver(
             // EP7: an absent operand, the result has the type of the other operand (or is $nothing)
             lhs == StdLibDefault.NothingType -> rhs
             (lhs == StdLibDefault.Integer && rhs == StdLibDefault.Real) || (lhs == StdLibDefault.Real && rhs == StdLibDefault.Integer) -> StdLibDefault.Real
+            // collections concatenated: the collection kind of lhs, of the least common supertype of the element types (EP71)
+            "+" == op && lhs.resolvedDefinitionOrNull is CollectionType && rhs.resolvedDefinitionOrNull is CollectionType
+                    && 1 == lhs.typeArguments.size && 1 == rhs.typeArguments.size -> {
+                val el = commonSuperTypeOf(listOf(lhs.typeArguments[0].type, rhs.typeArguments[0].type))
+                lhs.resolvedDefinition.type(listOf(el.asTypeArgument), lhs.isNullable)
+            }
             else -> lhs
         }
         else -> error("Unsupported Operator '$op'")

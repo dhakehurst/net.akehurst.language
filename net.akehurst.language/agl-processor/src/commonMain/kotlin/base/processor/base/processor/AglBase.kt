@@ -85,17 +85,8 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
     override val typesString: String = """
         namespace net.akehurst.language.base.api
           import std
-          data Import : PublicValueType {
-            constructor(val str value: String)
-          }
           data Indent {
             constructor(val str value: String, val str increment: String)
-          }
-          data QualifiedName : PossiblyQualifiedName, PublicValueType {
-            constructor(val str value: String)
-          }
-          data SimpleName : PossiblyQualifiedName, PublicValueType {
-            constructor(val str value: String)
           }
           interface Definition<DT> : Formatable {
             cmp val str options:OptionHolder
@@ -122,6 +113,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           interface PublicValueType {
             
           }
+          value Import : PublicValueType ( val str value:String )
+          value QualifiedName : PossiblyQualifiedName, PublicValueType ( val str value:String )
+          value SimpleName : PossiblyQualifiedName, PublicValueType ( val str value:String )
         namespace net.akehurst.language.base.asm
           import net.akehurst.language.base.api
           import std
@@ -265,17 +259,15 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         //TODO: NamespaceAbstract._definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
         typesDomain(NAME, true, listOf(StdLibDefault)) {
             grammarTypeNamespace("net.akehurst.language.base.api", listOf("std")) {
-                // TODO: value classes don't work (fully) in js and wasm
-                data("SimpleName") {
+                value("SimpleName") {
                     supertype("PossiblyQualifiedName")
                     supertype("PublicValueType")
                     constructor_ {
-                        parameter(setOf(VAL), "value", "String",false, SimpleName::value)
+                        parameter(setOf(VAL), "value", "String", false, SimpleName::value)
                     }
                    // propertyOf(setOf(VAL, STR), "value", "String", false, SimpleName::value)
                 }
-                // TODO: value classes don't work (fully) in js and wasm
-                data("QualifiedName") {
+                value("QualifiedName") {
                     supertype("PossiblyQualifiedName")
                     supertype("PublicValueType")
                     constructor_ {
@@ -283,8 +275,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     }
                     //propertyOf(setOf(VAL, STR), "value", "String", false, QualifiedName::value)
                 }
-                // TODO: value classes don't work (fully) in js and wasm
-                data("Import") {
+                value("Import") {
                     supertype("PublicValueType")
                     constructor_ {
                         parameter(setOf(VAL), "value", "String", false, Import::value)
