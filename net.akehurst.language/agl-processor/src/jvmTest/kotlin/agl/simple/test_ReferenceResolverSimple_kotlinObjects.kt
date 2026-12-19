@@ -453,6 +453,17 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val (_, sr) = withHolder(holder)
         assertTrue(sr.issues.errors.any { it.message.contains("to 'KPkg'") }, sr.issues.toString())
         assertEquals(null, holder.resolved)
+        assertEquals(net.akehurst.kotlinx.utils.ResolutionState.FAILED, holder.resolution) // kotlinx: wrong type when resolving = FAILED
+    }
+
+    @Test
+    fun managed_resolvable_reference_wrong_kotlin_type__not_accepted__error_and_failed() {
+        // kotlinx ResolvableReference.accepts (inwork-2.4.10 df1cd92): checked before setting the target, nothing is thrown
+        val ref = net.akehurst.kotlinx.utils.ManagedResolvableReference<List<String>, Any>(listOf("A"), "type", KUse::class)
+        val (_, sr) = withHolder(ref)
+        assertTrue(sr.issues.errors.any { it.message.contains("to 'KPkg': the reference does not accept a 'KPkg'") }, sr.issues.toString())
+        assertEquals(null, ref.resolved)
+        assertEquals(net.akehurst.kotlinx.utils.ResolutionState.FAILED, ref.resolution)
     }
 
     @Test
