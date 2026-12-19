@@ -22,10 +22,26 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * asString of the M2M ASM gives text of the M2mTransform language:
- * for each valid sentence of the language repository, the printed text parses again and prints the same.
+ * asString and formatAsm of the M2M ASM give text of the M2mTransform language:
+ * for each valid sentence of the language repository, the printed (formatted) text parses again and prints (formats) the same.
  */
-class test_M2mTransform_asStringRoundTrip {
+class test_M2mTransform_printRoundTrip {
+
+    /** MA2 (David 2026-12-19): formatAsm uses the format definition of the language (M2mTransform.formatString) */
+    private fun format(text: String): Pair<String?, String> {
+        val proc = Agl.registry.agl.m2mTransform.processor!!
+        val res = proc.process(text, Agl.options { semanticAnalysis { enabled(false) } })
+        return when {
+            res.allIssues.errors.isNotEmpty() || null == res.asm -> Pair(null, res.allIssues.errors.joinToString(separator = "\n"))
+            else -> {
+                val fr = proc.formatAsm(res.asm!!, null)
+                when {
+                    fr.issues.isEmpty() -> Pair(fr.sentence, "")
+                    else -> Pair(null, "format issues: ${fr.issues}")
+                }
+            }
+        }
+    }
 
     private val sentenceDir = File("../language-repository/languages/agl/M2mTransform/valid")
 
@@ -60,6 +76,36 @@ class test_M2mTransform_asStringRoundTrip {
             }
         }
         assertTrue(problems.isEmpty(), "${problems.size} of ${files.size} sentences fail:\n" + problems.joinToString(separator = "\n\n"))
+    }
+
+    @Test
+    fun valid_sentences_format_round_trip() {
+        val files = sentenceDir.listFiles()!!.filter { it.isFile }.sortedBy { it.name }
+        assertTrue(files.isNotEmpty())
+        val problems = mutableListOf<String>()
+        files.forEach { f ->
+            val (t1, e1) = format(f.readText())
+            when (t1) {
+                null -> problems.add("${f.name}: $e1")
+                else -> {
+                    val (t2, e2) = format(t1)
+                    when {
+                        null == t2 -> problems.add("${f.name}: formatted text does not format: $e2\n--- formatted:\n$t1")
+                        t1 != t2 -> problems.add("${f.name}: formatted text formats differently\n--- first:\n$t1\n--- second:\n$t2")
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), "${problems.size} of ${files.size} sentences fail:\n" + problems.joinToString(separator = "\n\n"))
+    }
+
+    @Test
+    fun format_definition_has_no_issues() {
+        val res = net.akehurst.language.format.asm.FormatDomainDefault.fromString(
+            net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain(M2mTransform.typesDomain),
+            net.akehurst.language.api.processor.FormatString(M2mTransform.formatString)
+        )
+        assertTrue(res.allIssues.isEmpty(), res.allIssues.toString())
     }
 
     @Test

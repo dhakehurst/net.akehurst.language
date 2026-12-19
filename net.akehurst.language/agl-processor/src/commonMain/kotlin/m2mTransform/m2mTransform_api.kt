@@ -242,12 +242,11 @@ interface TableRow {
     val value: List<Expression>
 }
 
-interface PropertyTemplateRhs {
+/** asString gives the template in the M2mTransform language */
+interface PropertyTemplateRhs : Formatable {
     val identifier: SimpleName?
     fun setIdentifierValue(value: SimpleName)
     fun resolveTypes(tm: TypesDomain): List<LanguageIssue> //TODO: use generic Issues ! and move this to semanticAnalyser
-
-    fun asString(indent: Indent = Indent()): String
 }
 
 interface ObjectTemplate : PropertyTemplateRhs {

@@ -546,9 +546,9 @@ data class ObjectTemplateDefault(
         return  typeRef.resolveTypes(tm) + propertyTemplate.flatMap { it.rhs.resolveTypes(tm) }
     }
 
-    override fun asString(indent: Indent): String {
+    override fun asString(indent: Indent, imports: List<Import>): String {
         val id = identifier?.let { "${it.value}:" } ?: ""
-        return "$id${typeRef.asString(indent, emptyList())} ${propertyTemplateBlockAsString(propertyTemplate, indent)}"
+        return "$id${typeRef.asString(indent, imports)} ${propertyTemplateBlockAsString(propertyTemplate, indent)}"
     }
 }
 
@@ -585,7 +585,7 @@ data class CollectionTemplateDefault(
         return elements.flatMap { it.resolveTypes(tm) }
     }
 
-    override fun asString(indent: Indent): String {
+    override fun asString(indent: Indent, imports: List<Import>): String {
         val id = identifier?.let { "${it.value}:" } ?: ""
         val elIndent = indent.inc
         // a gap takes the place of the ',' between members
@@ -624,9 +624,9 @@ class PropertyTemplateExpressionDefault(
         return emptyList()
     }
 
-    override fun asString(indent: Indent): String {
+    override fun asString(indent: Indent, imports: List<Import>): String {
         val id = identifier?.let { "${it.value}:" } ?: ""
-        val exp = expression.asString(indent)
+        val exp = expression.asString(indent, imports)
         return "$id$exp"
     }
 }
