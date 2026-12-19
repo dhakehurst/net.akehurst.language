@@ -76,6 +76,10 @@ object SysML_conjugatedPortTyping {
         }
         val owned = elementsOf(fuelPort.prop("ownedRelationship")).flatMap { elementsOf((it as AsmStructure).prop("ownedRelatedElement")) }
         assertTrue(owned.any { it === conjugated })
+        // CN11 (David 19 Dec 2026): the PortConjugation of the ConjugatedPortDefinition has FuelPort as its originalPortDefinition
+        val conjugation = elementsOf(conjugated.prop("ownedRelationship")).single() as AsmStructure
+        assertEquals("PortConjugation", conjugation.typeName.value)
+        assertSame(fuelPort, assertIs<AsmReference>(conjugation.prop("originalPortDefinition")).value)
         val typings = structures.filter { it.typeName.value == "ConjugatedPortTyping" }
         assertEquals(2, typings.size)
         for (t in typings) {
