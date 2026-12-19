@@ -17,6 +17,9 @@
 
 package net.akehurst.language.m2mTransform.api
 
+import kotlin.jvm.JvmExposeBoxed
+import kotlin.jvm.JvmInline
+
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.Expression
@@ -60,9 +63,10 @@ interface M2mTransformRuleSetReference : DefinitionReference<M2mTransformRuleSet
     fun cloneTo(ns: M2mTransformNamespace): M2mTransformRuleSetReference
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class DomainReference(val value: String)
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class DomainReference @JvmExposeBoxed constructor(val value: String)
 
 interface M2mTransformRuleSet : M2MTransformDefinition {
     override val namespace: M2mTransformNamespace

@@ -18,6 +18,8 @@
 package net.akehurst.language.base.api
 
 import net.akehurst.kotlinx.utils.Indent
+import kotlin.jvm.JvmExposeBoxed
+import kotlin.jvm.JvmInline
 
 //FixME: wanted these in the companion object below, but is a kotlin bug
 // [https://youtrack.jetbrains.com/issue/IDEA-359261/value-class-extension-methods-not-working-when-defined-in-companion-object]
@@ -47,9 +49,10 @@ sealed interface PossiblyQualifiedName {
 /**
  * A qualified name, separator assumed to be '.'
  */
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class QualifiedName(override val value: String) : PossiblyQualifiedName, PublicValueType {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class QualifiedName @JvmExposeBoxed constructor(override val value: String) : PossiblyQualifiedName, PublicValueType {
 
     constructor(namespace: QualifiedName, name: SimpleName) : this("${namespace.value}.${name.value}")
 
@@ -79,9 +82,10 @@ val String.asSimpleName: SimpleName get() = SimpleName(this)
 /** compiled once, used by SimpleName.toString */
 private val SIMPLE_NAME_WHITESPACE = Regex("\\s")
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class SimpleName(override val value: String) : PossiblyQualifiedName, PublicValueType {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class SimpleName @JvmExposeBoxed constructor(override val value: String) : PossiblyQualifiedName, PublicValueType {
     companion object {
         //FIXME: from here - see above
     }
@@ -109,9 +113,10 @@ interface PublicValueType {
  *
  * Separator assumed to be '.'
  */
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class Import(override val value: String) : PublicValueType {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class Import @JvmExposeBoxed constructor(override val value: String) : PublicValueType {
     val asQualifiedName: QualifiedName get() = QualifiedName(value)
     override fun toString() = value
 }
