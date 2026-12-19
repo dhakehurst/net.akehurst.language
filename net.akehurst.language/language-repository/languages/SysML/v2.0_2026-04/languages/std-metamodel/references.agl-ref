@@ -22,7 +22,8 @@
 //
 // Assumptions about the ASM made by the asm-transform: as the KerML references; in addition the names of the general Type /
 // Feature of FeatureTyping, Subsetting, ReferenceSubsetting, CrossSubsetting and Redefinition (and FlowEndSubsetting) are in
-// 'general', as in KerML (q61), and the name of a conjugated port typing '~P' is in ConjugatedPortTyping.conjugatedPortDefinition (q62).
+// 'general', as in KerML (q61), and a conjugated port typing '~P' has the qualified name P::'~P' of the ConjugatedPortDefinition of P
+// in ConjugatedPortTyping.conjugatedPortDefinition (CN10).
 //
 // Spec references: SysML 2.0 (2026-04).
 
@@ -85,6 +86,10 @@ namespace SysML.Systems.DefinitionAndUsage
         }
         visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
 
+    // SysML 8.2.2.12 (Note 1), 8.3.12.2 ConjugatedPortDefinition::effectiveName: the ConjugatedPortDefinition owned by a PortDefinition P
+    // is named '~' followed by the name of P (Element::name = effectiveName()); it has no name if P has none
+    identify ConjugatedPortDefinition by '~' + ($owner as? PortDefinition).declaredName
+        visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
 
     // SysML (Semantic Library, as the Pilot Implementation's ImplicitGeneralizationMap, the 'base' kinds): a Definition / Usage of each kind
     // (also) specializes the default library type of its kind, so it has the members of that type too.
@@ -150,16 +155,16 @@ namespace SysML.Systems.DefinitionAndUsage
     scope ViewpointUsage { inherit named Views.viewpointChecks }
     scope WhileLoopActionUsage { inherit named Actions.whileLoopActions }
 
-    // SysML 8.2.2.12 (Note 1): a PortDefinition owns a ConjugatedPortDefinition '~P', which has the (conjugated) features of P
+    // SysML 8.2.2.12 (Note 1): a PortDefinition P owns a ConjugatedPortDefinition (named as above), which has the (conjugated) features of P
     scope ConjugatedPortDefinition { inherit members-of $owner }
-    // a Usage typed by a conjugated port definition '~P' has the members of P (q62, as v2.0)
+    // a Usage typed by a conjugated port definition '~P' has its members, i.e. the members of P
     scope Usage { inherit forall ownedRelationship of-type ConjugatedPortTyping members-of conjugatedPortDefinition }
 
     references {
         // SysML 8.2.2.12 (Note 2): '~P' is resolved by resolving P (to a PortDefinition) as usual, the local Namespace is the
-        // owningNamespace of the typed Usage (as for a FeatureTyping, KerML 8.2.3.5.2)
-        // OPEN: the target is P, the spec's target is the ConjugatedPortDefinition of P (q62, as v2.0)
-        in ConjugatedPortTyping { property conjugatedPortDefinition refers-to PortDefinition from $owner.$owner }
+        // owningNamespace of the typed Usage (as for a FeatureTyping, KerML 8.2.3.5.2), and taking the ConjugatedPortDefinition of P;
+        // the transform writes '~P' as P::'~P' (CN10), so P is resolved as usual and '~P' is its member named above
+        in ConjugatedPortTyping { property conjugatedPortDefinition refers-to ConjugatedPortDefinition from $owner.$owner }
         // SysML 7.17.9: 'assign t.f := v': the referent f (a Membership after the target ParameterMembership) is a feature of the
         // target t; when t is a feature reference ('counter'), f is resolved in the feature t refers to (an assignment without a
         // target, 'assign f := v', resolves f as usual). The condition is evaluated on the Membership, the 'from' on the AssignmentActionUsage.

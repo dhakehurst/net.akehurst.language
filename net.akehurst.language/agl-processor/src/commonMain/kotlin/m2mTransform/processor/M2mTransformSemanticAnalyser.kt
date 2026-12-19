@@ -31,6 +31,7 @@ import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
 import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.m2mTransform.api.M2mTransformPatternRule
 import net.akehurst.language.m2mTransform.api.RuleCall
 import net.akehurst.language.m2mTransform.api.RuleWhenMappingHoldsForAll
@@ -40,6 +41,7 @@ import net.akehurst.language.m2mTransform.api.RuleWhereCallRelationForAll
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.InterfaceType
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.sentence.api.InputLocation
@@ -258,7 +260,13 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         }
         rule.where.forEach { callUses(it, used) }
 
-        used.filter { it !in bound }.distinct().forEach { n ->
+        // 'E.LITERAL' with 'E' an enum type of the transform's domains (and not a bound variable) is an enum value, not a use of the variable 'E'
+        val domains = def.domainParameterResolved.values.distinct()
+        fun isEnumTypeName(n: String) = domains.any { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(n.asPossiblyQualifiedName) is EnumType }
+        val enumLiteralStarts = _enumLiteralStarts.toSet()
+        _enumLiteralStarts.clear()
+        val usedVariables = used.filterIndexed { i, n -> (i in enumLiteralStarts && isEnumTypeName(n)).not() }
+        usedVariables.filter { it !in bound }.distinct().forEach { n ->
             _issues.error(
                 ruleLocation(def, rule.name),
                 "In rule '${rule.name.value}' of transform '${def.name.value}', the variable '$n' is used but never bound; bind it in a template (e.g. 'name == $n'), as a rule parameter, or with a 'when'/'where' call"
@@ -400,13 +408,19 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     /** the root names used in [expr] that are not [local] */
+    /** the indices in the 'used' list of [checkVariablesBound] of the names that start a navigation 'E.x' (E may be an enum type) */
+    private val _enumLiteralStarts = mutableListOf<Int>()
+
     private fun usesIn(expr: Expression, local: Set<String>, used: MutableList<String>) {
         fun u(e: Expression) = usesIn(e, local, used)
         when (expr) {
             is RootExpression -> if (!expr.isSelf && !expr.isNothing && !expr.name.startsWith("$") && expr.name !in local) used.add(expr.name)
             is LiteralExpression -> Unit
             is NavigationExpression -> {
-                u(expr.start)
+                // 'E.x': 'E' may be an enum type, see checkVariablesBound
+                val st = expr.start
+                if (st is RootExpression && expr.parts.firstOrNull() is PropertyCall && st.name !in local) _enumLiteralStarts.add(used.size)
+                u(st)
                 expr.parts.forEach { p ->
                     when (p) {
                         is MethodCall -> p.arguments.forEach { u(it) }

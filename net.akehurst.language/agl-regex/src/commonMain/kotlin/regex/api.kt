@@ -16,6 +16,10 @@
 
 package net.akehurst.language.regex.api
 
+import net.akehurst.language.base.api.PublicValueType
+import kotlin.jvm.JvmExposeBoxed
+import kotlin.jvm.JvmInline
+
 enum class RegexEngineKind {
     PLATFORM, AGL
 }
@@ -66,43 +70,47 @@ interface MatchResult {
 /**
  * with characters special to AGL (i.e. ") having a \ before
  */
-interface EscapedValue {
-    val value: String
+interface EscapedValue : PublicValueType {
+    override val value: String
     val unescapedFromAgl: UnescapedValue
 }
 
 /**
  * with characters special to AGL (i.e. ") not escaped
  */
-interface UnescapedValue {
-    val value: String
+interface UnescapedValue : PublicValueType {
+    override val value: String
     val escapedFoAgl: EscapedValue
     val escapedForRegex: String
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class EscapedPattern(override val value: String) : EscapedValue {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class EscapedPattern @JvmExposeBoxed constructor(override val value: String) : EscapedValue {
     override val unescapedFromAgl: UnescapedValue get() = CommonRegexPatterns.unescape_PATTERN(value)
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class UnescapedPattern(override val value: String) : UnescapedValue {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class UnescapedPattern @JvmExposeBoxed constructor(override val value: String) : UnescapedValue {
     override val escapedFoAgl: EscapedPattern get() = CommonRegexPatterns.escape_PATTERN(value)
     override val escapedForRegex: String get() = value
     fun toRegex() = escapedForRegex.toRegex()
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class EscapedLiteral(override val value: String) : EscapedValue {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class EscapedLiteral @JvmExposeBoxed constructor(override val value: String) : EscapedValue {
     override val unescapedFromAgl: UnescapedValue get() = CommonRegexPatterns.unescape_LITERAL(value)
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class UnescapedLiteral(override val value: String) : UnescapedValue {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class UnescapedLiteral @JvmExposeBoxed constructor(override val value: String) : UnescapedValue {
     override val escapedFoAgl: EscapedLiteral get() = CommonRegexPatterns.escape_LITERAL(value)
     override val escapedForRegex: String
         get() =

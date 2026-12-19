@@ -24,7 +24,7 @@ import net.akehurst.language.agl.simple.identityHashCodeOf
  * The kotlinx reference agl stores when an object (not a name) is given to a 'ref' property of a Kotlin object (CN4 option A, David 17 Dec 2026):
  * resolved from the start to [target]; its key (the name of the target) is worked out when it is read, by [keyOf],
  * which semantic analysis sets once the scopes are built (the target's declared global identity, else its absolute scope path).
- * Until then, or if the target has neither, the key is null.
+ * Until then, or if the target has neither, the key is the empty list (no name known; David 18 Dec 2026: kotlinx keys are never null).
  * Two such references are equal when they refer to the same object.
  */
 class ReferenceToObject(target: Any) : ResolvableReference<List<String>, Any> {
@@ -32,7 +32,7 @@ class ReferenceToObject(target: Any) : ResolvableReference<List<String>, Any> {
     /** works out the key of the reference from its target; null until semantic analysis sets it */
     var keyOf: ((Any) -> List<String>?)? = null
 
-    override val reference: List<String>? get() = resolved?.let { t -> keyOf?.invoke(t) }
+    override val reference: List<String> get() = resolved?.let { t -> keyOf?.invoke(t) } ?: emptyList()
 
     override var resolved: Any? = target
         set(value) {
@@ -55,12 +55,12 @@ class ReferenceToObject(target: Any) : ResolvableReference<List<String>, Any> {
     override fun equals(other: Any?): Boolean = when {
         other !is Reference<*, *> -> false
         null != resolved && null != other.resolved -> resolved === other.resolved
-        else -> null != reference && reference == other.reference
+        else -> reference.isNotEmpty() && reference == other.reference
     }
 
     override fun hashCode(): Int = resolved?.let { identityHashCodeOf(it) } ?: 0
 
-    override fun toString(): String = "ReferenceToObject(${reference ?: "<key not known>"})"
+    override fun toString(): String = "ReferenceToObject(${reference.ifEmpty { "<key not known>" }})"
 }
 
 /**

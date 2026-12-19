@@ -26,6 +26,8 @@ const val METHOD_TO_ENUM = "toEnum"
 
 /** the special property of a parse node that says which alternative of a choice it holds (asm-transform, EP52 narrowing) */
 private const val ALTERNATIVE_NAME = "\$alternative"
+/** EP72: the most passes typing a foldRight body before its accumulator type is taken as Any */
+private const val FOLD_TYPING_MAX_PASSES = 8
 
 /** std Collection aggregates, their result types follow the type of the lambda (see ExpressionTypeResolver.typeOfAggregate) */
 const val METHOD_GROUP_BY = "groupBy"
@@ -36,6 +38,7 @@ const val METHOD_MIN = "min"
 const val METHOD_MAX = "max"
 const val METHOD_SORTED_BY = "sortedBy"
 const val METHOD_SORTED_BY_DESCENDING = "sortedByDescending"
+const val METHOD_FOLD_RIGHT = "foldRight"
 val AGGREGATE_METHODS = setOf(METHOD_GROUP_BY, METHOD_COUNT, METHOD_SUM, METHOD_AVERAGE, METHOD_MIN, METHOD_MAX, METHOD_SORTED_BY, METHOD_SORTED_BY_DESCENDING)
 
 class ExpressionTypeResolver(
@@ -511,6 +514,7 @@ class ExpressionTypeResolver(
         }
         // the arguments are evaluated on the 'self' of the navigation, not on the receiver [self]
         val argSelf = _navigationSelf ?: self
+        if (METHOD_FOLD_RIGHT == this.methodName) typeOfFoldRightOrNull(elementType, argSelf)?.let { return it }
         val argTypes = this.arguments.map { arg ->
             when (arg) {
                 is LambdaExpression -> {
@@ -542,6 +546,48 @@ class ExpressionTypeResolver(
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType)
             else -> meth.returnType
         }
+    }
+
+    /**
+     * EP72 (David 2026-12-18): 'foldRight(initial, { e, acc -> body })' on a collection of E has the type R, the least type with
+     * R = commonSuperType(type of initial, type of body with acc: R): starting from the type of initial, the body is typed again
+     * until R no longer changes (Any if it has not settled after [FOLD_TYPING_MAX_PASSES]). Only the last pass reports issues.
+     * Null if the arguments are not an initial value and a lambda with two parameters (the issues of that are reported elsewhere).
+     */
+    private fun MethodCall.typeOfFoldRightOrNull(elementType: TypeInstance, argSelf: TypeInstance): TypeInstance? {
+        val lambda = this.arguments.getOrNull(1) as? LambdaExpression ?: return null
+        if (2 != this.arguments.size || 2 != lambda.variables.size) return null
+        val initial = this.arguments[0].typeOfExpressionFor(argSelf)
+        fun bodyType(acc: TypeInstance): TypeInstance {
+            _variables.add(mapOf(lambda.variables[0] to elementType, lambda.variables[1] to acc))
+            return try {
+                lambda.expression.typeOfExpressionFor(argSelf)
+            } finally {
+                _variables.removeAt(_variables.lastIndex)
+            }
+        }
+        fun join(a: TypeInstance, b: TypeInstance) = if (a == b) a else a.commonSuperType(b)
+        // the passes before the last are typed without keeping their issues (acc may not yet have its final type)
+        val kept = issues.all.toSet()
+        val keptEnum = enumLiteralIssues?.all?.toSet()
+        var r = initial
+        var settled = false
+        for (pass in 1..FOLD_TYPING_MAX_PASSES) {
+            val next = join(r, bodyType(r))
+            if (next == r) {
+                settled = true
+                break
+            }
+            r = next
+        }
+        issues.clear()
+        issues.addAll(kept)
+        if (null != keptEnum) {
+            enumLiteralIssues?.clear()
+            enumLiteralIssues?.addAll(keptEnum)
+        }
+        if (settled.not()) r = StdLibDefault.AnyType
+        return join(r, bodyType(r))
     }
 
     /**
@@ -708,21 +754,61 @@ class ExpressionTypeResolver(
                     alternativeSubject.second.alternativeOrNull(k)
                 }
             }
-            when (narrowed) {
-                null -> opt.expression.typeOfExpressionFor(self)
-                else -> {
-                    _narrowings.add(Pair(alternativeSubject!!.first, narrowed))
-                    try {
-                        opt.expression.typeOfExpressionFor(self)
-                    } finally {
-                        _narrowings.removeAt(_narrowings.lastIndex)
-                    }
-                }
+            when {
+                null != narrowed -> withNarrowings(listOf(Pair(alternativeSubject!!.first, narrowed))) { opt.expression.typeOfExpressionFor(self) }
+                // EP69 (David 2026-12-18): in 'when { X.\$alternative == k -> e }' (also as an operand of 'and'), X is narrowed to alternative k inside e
+                null == subj -> withNarrowings(conditionNarrowings(opt.condition, self, true)) { opt.expression.typeOfExpressionFor(self) }
+                else -> opt.expression.typeOfExpressionFor(self)
             }
         } + this.elseOption.expression.typeOfExpressionFor(self)
         // a '\$nothing' option does not contribute to the type, unless all options are '\$nothing'
         val notNothing = opts.filter { it != StdLibDefault.NothingType }
         return commonSuperTypeOf(notNothing.ifEmpty { opts })
+    }
+
+    /** the type given by [typing] with [narrowings] added to the enclosing narrowings (EP52, EP69) */
+    private fun <T> withNarrowings(narrowings: List<Pair<String, TypeInstanceWithIndexedProperties>>, typing: () -> T): T {
+        _narrowings.addAll(narrowings)
+        try {
+            return typing()
+        } finally {
+            repeat(narrowings.size) { _narrowings.removeAt(_narrowings.lastIndex) }
+        }
+    }
+
+    /**
+     * EP69: the narrowings that [condition] being true gives: 'X.\$alternative == k' (or 'k == X.\$alternative')
+     * narrows X to alternative k of its choice; 'a and b' gives those of a and of b (b typed with those of a).
+     * An out of range k is an ERROR when [report] is true.
+     */
+    private fun conditionNarrowings(condition: Expression, self: TypeInstance, report: Boolean): List<Pair<String, TypeInstanceWithIndexedProperties>> {
+        val c = (condition as? InfixExpression)?.groupedByPrecedence as? InfixExpression ?: return emptyList()
+        if (1 != c.operators.size) return emptyList()
+        val lhs = c.expressions[0]
+        val rhs = c.expressions[1]
+        return when (c.operators[0]) {
+            "and" -> {
+                val l = conditionNarrowings(lhs, self, report)
+                l + withNarrowings(l) { conditionNarrowings(rhs, self, report) }
+            }
+
+            "==" -> {
+                fun literalInt(e: Expression) = ((e as? LiteralExpression)?.value as? Long)?.toInt()
+                val (subjectExpr, k) = when {
+                    null != literalInt(rhs) -> Pair(lhs, literalInt(rhs)!!)
+                    null != literalInt(lhs) -> Pair(rhs, literalInt(lhs)!!)
+                    else -> return emptyList()
+                }
+                val alternativeSubject = alternativeSubjectOrNull(subjectExpr, self) ?: return emptyList()
+                val count = alternativeSubject.second.alternativeCount!!
+                if (report && (k < 0 || k >= count)) {
+                    issues.error(_location, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})", NOT_AN_ALTERNATIVE)
+                }
+                alternativeSubject.second.alternativeOrNull(k)?.let { listOf(Pair(alternativeSubject.first, it)) } ?: emptyList()
+            }
+
+            else -> emptyList()
+        }
     }
 
     fun TernaryConditionExpression.typeOfTernaryConditionFor(self: TypeInstance): TypeInstance {
@@ -743,7 +829,11 @@ class ExpressionTypeResolver(
         for (i in this.operators.indices) {
             val op = this.operators[i]
             val rhsExpr = this.expressions[i + 1]
-            val rhs = rhsExpr.typeOfExpressionFor(self)
+            // EP69: in 'X.\$alternative == k and e', X is narrowed to alternative k inside e (one operator here, see groupedByPrecedence)
+            val rhs = when (op) {
+                "and" -> withNarrowings(conditionNarrowings(this.expressions[i], self, false)) { rhsExpr.typeOfExpressionFor(self) }
+                else -> rhsExpr.typeOfExpressionFor(self)
+            }
             result = typeOfInfixOperator(result, op, rhs)
         }
         return result
@@ -774,6 +864,12 @@ class ExpressionTypeResolver(
             // EP7: an absent operand, the result has the type of the other operand (or is $nothing)
             lhs == StdLibDefault.NothingType -> rhs
             (lhs == StdLibDefault.Integer && rhs == StdLibDefault.Real) || (lhs == StdLibDefault.Real && rhs == StdLibDefault.Integer) -> StdLibDefault.Real
+            // collections concatenated: the collection kind of lhs, of the least common supertype of the element types (EP71)
+            "+" == op && lhs.resolvedDefinitionOrNull is CollectionType && rhs.resolvedDefinitionOrNull is CollectionType
+                    && 1 == lhs.typeArguments.size && 1 == rhs.typeArguments.size -> {
+                val el = commonSuperTypeOf(listOf(lhs.typeArguments[0].type, rhs.typeArguments[0].type))
+                lhs.resolvedDefinition.type(listOf(el.asTypeArgument), lhs.isNullable)
+            }
             else -> lhs
         }
         else -> error("Unsupported Operator '$op'")

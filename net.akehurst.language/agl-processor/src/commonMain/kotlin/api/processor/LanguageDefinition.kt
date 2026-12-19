@@ -16,6 +16,9 @@
 
 package net.akehurst.language.api.processor
 
+import kotlin.jvm.JvmExposeBoxed
+import kotlin.jvm.JvmInline
+
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -45,44 +48,53 @@ interface GrammarRegistry {
     fun findGrammarOrNull(localNamespace: Namespace<Grammar>, nameOrQName: PossiblyQualifiedName): Grammar?
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class LanguageIdentity(override val value: String) : PublicValueType {
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class LanguageIdentity @JvmExposeBoxed constructor(override val value: String) : PublicValueType {
     val last: String get() = value.split(".").last()
 }
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class GrammarString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class GrammarString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class TypesString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class TypesString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class AsmTransformString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class AsmTransformString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class CrossReferenceString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class CrossReferenceString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class StyleString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class StyleString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class FormatString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class FormatString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
 /** text of the AGL completion language, customises the completion items offered for a language */
-data class CompletionString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class CompletionString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
-// @JvmInline
-// TODO: value classes don't work (fully) in js and wasm
-data class M2mTransformString(override val value: String) : PublicValueType
+// JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
+@OptIn(ExperimentalStdlibApi::class)
+@JvmInline
+value class M2mTransformString @JvmExposeBoxed constructor(override val value: String) : PublicValueType
 
 interface LanguageRegistry : GrammarRegistry {
 

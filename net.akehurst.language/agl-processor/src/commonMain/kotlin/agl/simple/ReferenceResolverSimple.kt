@@ -19,6 +19,7 @@ package net.akehurst.language.agl.simple
 
 import net.akehurst.language.expressions.processor.ReferenceToObject
 import net.akehurst.language.expressions.processor.isEmptyReference
+import net.akehurst.language.expressions.processor.ReferenceHolderAsReference
 
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.kotlinx.utils.Reference
@@ -1723,12 +1724,15 @@ class ReferenceResolverSimple(
      */
     private class ReferringProperty(val owner: Any, val propertyName: String, val asmProperty: AsmStructureProperty?, val index: Int? = null)
 
-    private fun createReference(source: Any, referringProperty: ReferringProperty, refersTo: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
+    private fun createReference(source: Any, referringProperty: ReferringProperty, found: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
         _propertiesChanged++ // a referring property now holds a reference
         val ap = referringProperty.asmProperty
         val index = referringProperty.index
+        // the target found, unless the object's reference does not accept it (CN10: an ERROR, the reference is left unresolved)
+        val inObject = if (null == ap) referenceInObject(referringProperty, found) else null
+        val refersTo = if (inObject?.second == false) null else found
         val ref: ResolvableReference<*, *>? = when {
-            null == ap -> referenceInObject(referringProperty, refersTo)
+            null == ap -> inObject?.first
             null == index -> {
                 ap.convertToReferenceTo(refersTo as? AsmStructure)
                 ap.value as? AsmReference
@@ -1768,17 +1772,36 @@ class ReferenceResolverSimple(
      * the reference held by the referring property of an object that is not an AsmStructure (e.g. a Kotlin object): a kotlinx ResolvableReference,
      * its target is set to [refersTo] (if not null). null if the property holds no such reference (e.g. a property declared String holds the name itself)
      */
-    private fun referenceInObject(rp: ReferringProperty, refersTo: Any?): ResolvableReference<*, *>? {
+    private fun referenceInObject(rp: ReferringProperty, refersTo: Any?): Pair<ResolvableReference<*, *>, Boolean>? {
         val typed = _accessor.typedAs(rp.owner, _elements.typeOf(rp.owner))
         val ref = when (val index = rp.index) {
             null -> _accessor.getPropertyAsReference(typed, rp.propertyName).self
             else -> elementAt(_accessor.getPropertyAsReference(typed, rp.propertyName).self, index)
         } as? ResolvableReference<*, *> ?: return null
         if (null != refersTo) {
-            @Suppress("UNCHECKED_CAST")
-            (ref as ResolvableReference<Any, Any>).resolved = refersTo
+            // CN10 (as BT2): the object's reference does not take the target (kotlinx accepts() is false, e.g. its type is checked, or setting it throws):
+            // an ERROR on this reference, it is marked FAILED (kotlinx: wrong type when resolving = FAILED) and resolution goes on
+            val notSet: String? = when {
+                ref is ReferenceHolderAsReference && ref.isMutable.not() -> "it is held by a ${ref.holder::class.simpleName}, which can't be changed"
+                ref.accepts(refersTo).not() -> "the reference does not accept a '${refersTo::class.simpleName}'"
+                else -> try {
+                    @Suppress("UNCHECKED_CAST")
+                    (ref as ResolvableReference<Any, Any>).resolved = refersTo
+                    null
+                } catch (e: Exception) {
+                    "${e::class.simpleName}: ${e.message}"
+                }
+            }
+            if (null != notSet) {
+                runCatching { ref.resolutionFailed() }
+                _issues.error(
+                    _locationMap.getPropertyLocation(rp.owner, rp.propertyName) ?: _locationMap[rp.owner],
+                    "Cannot set the target of the reference in property '${rp.propertyName}' of '${rp.owner::class.simpleName}' to '${refersTo::class.simpleName}': $notSet"
+                )
+                return Pair(ref, false)
+            }
         }
-        return ref
+        return Pair(ref, true)
     }
 
     /**

@@ -112,35 +112,20 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
     override val typesString: String = """
         namespace net.akehurst.language.regex.api
           import std
-          data EscapedLiteral : EscapedValue {
-            constructor(value: String)
-            ref val str value: String
-          }
-          data EscapedPattern : EscapedValue {
-            constructor(value: String)
-            ref val str value: String
-          }
-          data UnescapedLiteral : UnescapedValue {
-            constructor(value: String)
-            ref val str value: String
-          }
-          data UnescapedPattern : UnescapedValue {
-            constructor(value: String)
-            ref val str value: String
-          }
-          interface EscapedValue {
+          import net.akehurst.language.base.api
+          interface EscapedValue : PublicValueType {
             
           }
-          interface UnescapedValue {
+          interface UnescapedValue : PublicValueType {
             
           }
+          value EscapedLiteral : EscapedValue ( val str value:String )
+          value EscapedPattern : EscapedValue ( val str value:String )
+          value UnescapedLiteral : UnescapedValue ( val str value:String )
+          value UnescapedPattern : UnescapedValue ( val str value:String )
         namespace net.akehurst.language.grammar.api
           import std
           import net.akehurst.language.base.api
-          data GrammarRuleName : PublicValueType {
-            constructor(value: String)
-            ref val str value: String
-          }
           enum Associativity { LEFT, RIGHT }
           enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
           enum OverrideKind { REPLACE, APPEND_ALTERNATIVE, SUBSTITUTION }
@@ -231,6 +216,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           interface Terminal : TangibleItem {
             
           }
+          value GrammarRuleName : PublicValueType ( val str value:String )
         namespace net.akehurst.language.grammar.asm
           import net.akehurst.language.grammar.api
           import std
@@ -612,28 +598,24 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
         //TODO: GrammarTypeNamespace?
         typesDomain("Grammar", true, AglBase.typesDomain.namespace) {
             // escaped/unescaped values from agl-regex, used by Terminal (and Matchable)
-            namespace("net.akehurst.language.regex.api", listOf("std")) {
-                interface_("EscapedValue") {}
-                interface_("UnescapedValue") {}
-                data("EscapedPattern") {
+            namespace("net.akehurst.language.regex.api", listOf("std", "net.akehurst.language.base.api")) {
+                interface_("EscapedValue") { supertype("PublicValueType") }
+                interface_("UnescapedValue") { supertype("PublicValueType") }
+                value("EscapedPattern") {
                     supertype("EscapedValue")
-                    constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
-                data("UnescapedPattern") {
+                value("UnescapedPattern") {
                     supertype("UnescapedValue")
-                    constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
-                data("EscapedLiteral") {
+                value("EscapedLiteral") {
                     supertype("EscapedValue")
-                    constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
-                data("UnescapedLiteral") {
+                value("UnescapedLiteral") {
                     supertype("UnescapedValue")
-                    constructor_ { parameter(setOf(), "value", "String", false) }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
             }
             grammarTypeNamespace(TYPES_API_NS_QN, listOf("std", "net.akehurst.language.base.api")) {
@@ -641,13 +623,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 enum("OverrideKind", listOf("REPLACE", "APPEND_ALTERNATIVE", "SUBSTITUTION"))
                 enum("Associativity", listOf("LEFT", "RIGHT"))
                 enum("ChoiceIndicator", listOf("NONE", "EMPTY", "ITEM", "NUMBER"))
-                // TODO: value classes don't work (fully) in js and wasm
-                data("GrammarRuleName") {
+                value("GrammarRuleName") {
                     supertype("PublicValueType")
-                    constructor_ {
-                        parameter(setOf(), "value", "String")
-                    }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                    constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
                 interface_("Terminal") {
                     supertype("TangibleItem")

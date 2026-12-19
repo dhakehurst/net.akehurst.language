@@ -316,7 +316,8 @@ open class ObjectGraphAccessorMutatorByReflection(
         if (obj !is AsmStructure && obj !is AsmReference && obj !is Reference<*, *> && true == declared?.isReference) {
             val typeDef = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull
             val raw = try {
-                (chain.first { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value
+                // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
+                holderAsReference((chain.first { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -549,7 +550,8 @@ open class ObjectGraphAccessorMutatorByReflection(
                         } catch (e: Exception) {
                             return accessorFailed(obj, propertyName, e)
                         }
-                        val rawValue = (read as? Mapped.Handled)?.value
+                        // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
+                        val rawValue = holderAsReference((read as? Mapped.Handled)?.value)
                         if (null != propRes) notAReference(obj, propRes, propertyName, rawValue)?.let { return it }
                         val value = rawValue.let { v ->
                             // a Kotlin object's property that holds a kotlinx reference reads as the declared type gives it (EP26)
@@ -782,13 +784,37 @@ open class ObjectGraphAccessorMutatorByReflection(
         }
     }
 
+    /**
+     * List(..), Set(..), OrderedSet(..) and Bag(..) of the std function library keep their arguments as they are
+     * (each keeps its own type and accessor-mutator, as the elements of other created collections, see createCollection),
+     * the element type is the common supertype of the argument types, as the type resolver gives it ('\$nothing' arguments do not contribute).
+     * Null for any other function.
+     */
+    private fun stdCollectionConstructionOrNull(function: FunctionDefinitionFloating, args: List<TypedObject>): TypedObject? {
+        if (function !== StdFunctionLib.findFirstFunctionNamed(function.name.value)) return null
+        val collectionType = when (function.name.value) {
+            "List" -> StdLibDefault.List
+            "Set" -> StdLibDefault.Set
+            "OrderedSet" -> StdLibDefault.OrderedSet
+            "Bag" -> StdLibDefault.Bag
+            else -> return null
+        }
+        val argTypes = args.map { it.type }
+        val notNothing = argTypes.filter { it != StdLibDefault.NothingType }.ifEmpty { argTypes }
+        val elementType = when {
+            notNothing.isEmpty() -> StdLibDefault.AnyType
+            else -> notNothing.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+        }
+        return createCollection(collectionType.type(listOf(elementType.asTypeArgument)), args)
+    }
+
     private inline fun callFunctionInternal(
         function: FunctionDefinitionFloating,
         args: List<TypedObject>,
         typeReferenceResolver: (TypeReference) -> TypeInstance,
         functionExecution: (decl: FunctionDefinitionFloating, args: List<*>) -> Any?
     ): TypedObject {
-
+        stdCollectionConstructionOrNull(function, args)?.let { return it }
         val arguments = args.map { untyped(it) }
         val returnType = function.returnTypeReference?.let { typeReferenceResolver.invoke(it) } ?: StdLibDefault.AnyType
         return when {

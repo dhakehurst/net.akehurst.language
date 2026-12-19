@@ -125,7 +125,7 @@ class M2MTransformTestCaseBuilder(
 ) {
 
     private val _input = mutableMapOf<DomainReference, Asm>()
-    private lateinit var _target: DomainReference
+    private var _target: DomainReference? = null // not lateinit: DomainReference is a value class
     private var _expected: Asm? = null
     private val _expectedIssues = mutableSetOf<LanguageIssue>()
 
@@ -178,7 +178,7 @@ class M2MTransformTestCaseBuilder(
     }
 
     fun build() = TransformTestCase(description).also {
-        it.target = _target
+        it.target = _target ?: error("No target domain given, call target(...)")
         it.input.putAll(_input)
         it.expected = _expected
         (it.expectedIssues as MutableSet).addAll(_expectedIssues)
