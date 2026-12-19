@@ -228,7 +228,7 @@ class test_KompositeWalker {
 
     @Test
     fun walk_regex_value_classes_with_type() {
-        // agl-regex value classes implement EscapedValue/UnescapedValue, not PublicValueType
+        // agl-regex value classes are PublicValueType through EscapedValue/UnescapedValue
         val reg = DatatypeRegistry()
         reg.registerFromAglTypesString(
             """
