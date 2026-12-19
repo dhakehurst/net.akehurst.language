@@ -64,7 +64,7 @@ interface Scope {
                     }
                     propertyOf(setOf(VAL, REF, STR), "item", "ItemInScopeType", false)
                     propertyOf(setOf(VAL, REF, STR), "location", "Any", false)
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
                     propertyOf(setOf(VAL, STR), "referableName", "String", false)
                 }
             }
@@ -81,7 +81,7 @@ interface Scope {
                         typeArgument("String")
                         typeArgument("ScopeSimple")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "forTypeName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "forTypeName", "QualifiedName", false)
                     propertyOf(setOf(VAR, CMP, STR), "items", "Map", false){
                         typeArgument("String")
                         typeArgument("Map") {

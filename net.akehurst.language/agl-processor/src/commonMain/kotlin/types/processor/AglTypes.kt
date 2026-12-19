@@ -214,7 +214,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           import net.akehurst.language.base.asm
           data CollectionTypeSimple : CollectionType, StructuredTypeSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
           }
           data ConstructorDefinitionSimple : ConstructorDefinition {
@@ -225,19 +225,19 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           data DataTypeSimple : DataType, StructuredTypeSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName)
             cmp var str constructors: List<ConstructorDefinition>
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
             ref var str subtypes: List<TypeInstance>
           }
           data EnumTypeSimple : EnumType, TypeDefinitionSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName, literals: List)
             var str literals: List<String>
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
           }
           data InterfaceTypeSimple : InterfaceType, StructuredTypeSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
             ref var str subtypes: List<TypeInstance>
           }
@@ -248,7 +248,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String, body: String)
             val str body: String
             val str description: String
-            cmp val str name: MethodName
+            val str name: MethodName
             ref val str owner: TypeDefinition
             cmp var str parameters: List<ParameterDeclaration>
             ref val str returnType: TypeInstance
@@ -256,7 +256,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           data MethodDefinitionPrimitiveSimple : MethodDefinitionAbstract, MethodDefinitionPrimitive {
             constructor(owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String)
             val str description: String
-            cmp val str name: MethodName
+            val str name: MethodName
             ref val str owner: TypeDefinition
             cmp var str parameters: List<ParameterDeclaration>
             ref val str returnType: TypeInstance
@@ -264,7 +264,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           data MethodDefinitionResolvedSimple : MethodDefinitionAbstract, MethodDefinitionResolved {
             constructor(original: MethodDefinition, owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String)
             val str description: String
-            cmp val str name: MethodName
+            val str name: MethodName
             ref val str original: MethodDefinition
             ref val str owner: TypeDefinition
             cmp var str parameters: List<ParameterDeclaration>
@@ -273,13 +273,13 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           data ParameterDefinitionSimple : ParameterDeclaration {
             constructor(name: TmParameterName, typeInstance: TypeInstance, defaultValue: String, property: PropertyDeclaration)
             val str defaultValue: String
-            cmp val str name: TmParameterName
+            val str name: TmParameterName
             ref val str property: PropertyDeclaration?
             cmp val str typeInstance: TypeInstance
           }
           data PrimitiveTypeSimple : PrimitiveType, TypeDefinitionSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
           }
           data PropertyDeclarationAbstract : PropertyDeclaration {
@@ -290,14 +290,14 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String)
             val str description: String
             val str expression: String
-            cmp val str name: PropertyName
+            val str name: PropertyName
             ref val str owner: TypeDefinition
             cmp val str typeInstance: TypeInstance
           }
           data PropertyDeclarationPrimitive : PropertyDeclarationAbstract {
             constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String)
             val str description: String
-            cmp val str name: PropertyName
+            val str name: PropertyName
             ref val str owner: TypeDefinition
             cmp val str typeInstance: TypeInstance
           }
@@ -305,7 +305,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(original: PropertyDeclaration, owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, characteristics: Set, description: String)
             var str characteristics: Set<PropertyCharacteristic>
             val str description: String
-            cmp val str name: PropertyName
+            val str name: PropertyName
             ref val str original: PropertyDeclaration
             ref val str owner: TypeDefinition
             cmp val str typeInstance: TypeInstance
@@ -314,18 +314,18 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set)
             var str characteristics: Set<PropertyCharacteristic>
             val str description: String
-            cmp val str name: PropertyName
+            val str name: PropertyName
             ref val str owner: StructuredType
             cmp val str typeInstance: TypeInstance
           }
           data SingletonTypeSimple : SingletonType, TypeDefinitionSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
           }
           data SpecialTypeSimple : SpecialType, TypeDefinitionSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
           }
           data StructuredTypeSimpleAbstract : StructuredType, TypeDefinitionSimpleAbstract {
@@ -340,13 +340,13 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           }
           data TupleTypeSimple : TupleType, TypeDefinitionSimpleAbstract {
             constructor(namespace: TypesNamespace, name: SimpleName)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
             var str typeParameters: List<TypeParameterMultiple>
           }
           data TypeArgumentNamedSimple : TypeArgumentNamed {
             constructor(name: PropertyName, type: TypeInstance)
-            cmp val str name: PropertyName
+            val str name: PropertyName
             ref val str type: TypeInstance
           }
           data TypeArgumentSimple : TypeArgument {
@@ -368,7 +368,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           }
           data TypeInstanceSimple : TypeInstanceAbstract {
             constructor(contextQualifiedTypeName: QualifiedName, namespace: TypesNamespace, qualifiedOrImportedTypeName: PossiblyQualifiedName, typeArguments: List, isNullable: Boolean)
-            cmp val str contextQualifiedTypeName: QualifiedName
+            val str contextQualifiedTypeName: QualifiedName
             val str isNullable: Boolean
             ref val str namespace: TypesNamespace
             cmp val str qualifiedOrImportedTypeName: PossiblyQualifiedName
@@ -380,15 +380,15 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             val str isNullable: Boolean
             ref val str resolvedDefinitionOrNull: TypeDefinition
             cmp var str typeArguments: List<TypeArgument>
-            cmp val str typeParameterName: SimpleName
+            val str typeParameterName: SimpleName
           }
           data TypeParameterSimple : TypeParameter {
             constructor(name: SimpleName)
-            cmp val str name: SimpleName
+            val str name: SimpleName
           }
           data TypesDomainSimple : TypesDomainSimpleAbstract {
             constructor(name: SimpleName, options: OptionHolder)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             cmp val str options: OptionHolder
           }
           data TypesDomainSimpleAbstract : TypesDomain {
@@ -397,24 +397,24 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           }
           data TypesNamespaceAbstract : NamespaceAbstract<TypeDefinition>, TypesNamespace {
             constructor(options: OptionHolder, import: List)
-            cmp var str import: List<Import>
+            var str import: List<Import>
             cmp var str ownedTupleTypes: List<TupleType>
             cmp var str ownedUnnamedSupertypeType: List<UnionType>
           }
           data TypesNamespaceSimple : TypesNamespaceAbstract {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
-            cmp val str qualifiedName: QualifiedName
+            val str qualifiedName: QualifiedName
           }
           data UnionTypeSimple : TypeDefinitionSimpleAbstract, UnionType {
             constructor(namespace: TypesNamespace, name: SimpleName)
             cmp var str alternatives: List<TypeInstance>
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
           }
           data ValueTypeSimple : StructuredTypeSimpleAbstract, ValueType {
             constructor(namespace: TypesNamespace, name: SimpleName)
             cmp var str constructors: List<ConstructorDefinition>
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: TypesNamespace
           }
           singleton StdLibDefault
@@ -439,7 +439,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           }
           data GrammarTypesNamespaceSimple : GrammarTypesNamespaceAbstract {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
-            cmp val str qualifiedName: QualifiedName
+            val str qualifiedName: QualifiedName
           }
     """.trimIndent()
 
@@ -723,7 +723,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "constructors", "List", false) {
                         typeArgument("ConstructorDefinition")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                 }
                 data("UnionTypeSimple") {
@@ -736,7 +736,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "alternatives", "List", false) {
                         typeArgument("TypeInstance")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                 }
                 data("TypeParameterSimple") {
@@ -744,7 +744,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                 }
                 data("TypeParameterReference") {
                     supertype("TypeInstanceAbstract")
@@ -760,7 +760,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "typeArguments", "List", false) {
                         typeArgument("TypeArgument")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "typeParameterName", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "typeParameterName", "SimpleName", false)
                 }
                 data("TypesNamespaceSimple") {
                     supertype("TypesNamespaceAbstract")
@@ -769,7 +769,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
                 data("TypesNamespaceAbstract") {
                     supertype("TypesNamespace")
@@ -778,7 +778,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "import", "List", false) {
+                    propertyOf(setOf(VAR, STR), "import", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(VAR, CMP, STR), "ownedTupleTypes", "List", false) {
@@ -801,7 +801,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "options", "OptionHolder")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
                 data("TypeInstanceSimple") {
@@ -813,7 +813,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "typeArguments", "List")
                         parameter(setOf(), "isNullable", "Boolean")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "contextQualifiedTypeName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "contextQualifiedTypeName", "QualifiedName", false)
                     propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                     propertyOf(setOf(VAL, CMP, STR), "qualifiedOrImportedTypeName", "PossiblyQualifiedName", false)
@@ -864,7 +864,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "name", "PropertyName")
                         parameter(setOf(), "type", "TypeInstance")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
+                    propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "type", "TypeInstance", false)
                 }
                 data("TupleTypeSimple") {
@@ -874,7 +874,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "namespace", "TypesNamespace")
                         parameter(setOf(), "name", "SimpleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                     propertyOf(setOf(VAR, STR), "typeParameters", "List", false) {
                         typeArgument("TypeParameterMultiple")
@@ -907,7 +907,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "namespace", "TypesNamespace")
                         parameter(setOf(), "name", "SimpleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                 }
                 data("SingletonTypeSimple") {
@@ -917,7 +917,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "namespace", "TypesNamespace")
                         parameter(setOf(), "name", "SimpleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                 }
                 data("PropertyDeclarationStored") {
@@ -932,7 +932,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         typeArgument("PropertyCharacteristic")
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
+                    propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "StructuredType", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
                 }
@@ -951,7 +951,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         typeArgument("PropertyCharacteristic")
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
+                    propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "original", "PropertyDeclaration", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
@@ -965,7 +965,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "description", "String")
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
+                    propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
                 }
@@ -980,7 +980,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
                     propertyOf(setOf(VAL, STR), "expression", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "PropertyName", false)
+                    propertyOf(setOf(VAL, STR), "name", "PropertyName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
                 }
@@ -999,7 +999,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "namespace", "TypesNamespace")
                         parameter(setOf(), "name", "SimpleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                 }
                 data("ParameterDefinitionSimple") {
@@ -1011,7 +1011,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "property", "PropertyDeclaration")
                     }
                     propertyOf(setOf(VAL, STR), "defaultValue", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "TmParameterName", false)
+                    propertyOf(setOf(VAL, STR), "name", "TmParameterName", false)
                     propertyOf(setOf(VAL, REF, STR), "property", "PropertyDeclaration", true)
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
                 }
@@ -1027,7 +1027,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "description", "String")
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "MethodName", false)
+                    propertyOf(setOf(VAL, STR), "name", "MethodName", false)
                     propertyOf(setOf(VAL, REF, STR), "original", "MethodDefinition", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAR, CMP, STR), "parameters", "List", false) {
@@ -1046,7 +1046,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "description", "String")
                     }
                     propertyOf(setOf(VAL, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "MethodName", false)
+                    propertyOf(setOf(VAL, STR), "name", "MethodName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAR, CMP, STR), "parameters", "List", false) {
                         typeArgument("ParameterDeclaration")
@@ -1066,7 +1066,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, STR), "body", "String", false)
                     propertyOf(setOf(VAL, STR), "description", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "MethodName", false)
+                    propertyOf(setOf(VAL, STR), "name", "MethodName", false)
                     propertyOf(setOf(VAL, REF, STR), "owner", "TypeDefinition", false)
                     propertyOf(setOf(VAR, CMP, STR), "parameters", "List", false) {
                         typeArgument("ParameterDeclaration")
@@ -1084,7 +1084,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "namespace", "TypesNamespace")
                         parameter(setOf(), "name", "SimpleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                     propertyOf(setOf(VAR, REF, STR), "subtypes", "List", false) {
                         typeArgument("TypeInstance")
@@ -1101,7 +1101,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     propertyOf(setOf(VAR, STR), "literals", "List", false) {
                         typeArgument("String")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                 }
                 data("DataTypeSimple") {
@@ -1114,7 +1114,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "constructors", "List", false) {
                         typeArgument("ConstructorDefinition")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                     propertyOf(setOf(VAR, REF, STR), "subtypes", "List", false) {
                         typeArgument("TypeInstance")
@@ -1138,7 +1138,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "namespace", "TypesNamespace")
                         parameter(setOf(), "name", "SimpleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
                 }
             }
@@ -1169,7 +1169,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
                 data("GrammarTypesNamespaceAbstract") {
                     supertype("TypesNamespaceAbstract")

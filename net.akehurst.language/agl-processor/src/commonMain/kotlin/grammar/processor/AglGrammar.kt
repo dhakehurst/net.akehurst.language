@@ -246,7 +246,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           }
           data EmbeddedDefault : Embedded, TangibleItemAbstract {
             constructor(embeddedGoalName: GrammarRuleName, embeddedGrammarReference: GrammarReference)
-            cmp val str embeddedGoalName: GrammarRuleName
+            val str embeddedGoalName: GrammarRuleName
             cmp val str embeddedGrammarReference: GrammarReference
           }
           data EmptyRuleDefault : EmptyRule, TangibleItemAbstract {
@@ -256,7 +256,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor(namespace: GrammarNamespace, name: SimpleName, options: OptionHolder)
             cmp var str extends: List<GrammarReference>
             cmp var str grammarRule: List<GrammarRule>
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: GrammarNamespace
             cmp val str options: OptionHolder
             cmp var str preferenceRule: List<PreferenceRule>
@@ -269,14 +269,14 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           }
           data GrammarDomainDefault : DomainAbstract<GrammarNamespace, Grammar>, GrammarDomain {
             constructor(name: SimpleName, options: OptionHolder, namespace: List)
-            cmp val str name: SimpleName
+            val str name: SimpleName
           }
           data GrammarItemAbstract : GrammarItem {
             constructor()
           }
           data GrammarNamespaceDefault : GrammarNamespace, NamespaceAbstract<Grammar> {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
-            cmp val str qualifiedName: QualifiedName
+            val str qualifiedName: QualifiedName
           }
           data GrammarReferenceDefault : GrammarReference {
             constructor(localNamespace: Namespace, nameOrQName: PossiblyQualifiedName)
@@ -296,7 +296,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           }
           data NonTerminalDefault : NonTerminal, TangibleItemAbstract {
             constructor(targetGrammar: GrammarReference?, ruleReference: GrammarRuleName)
-            cmp val str ruleReference: GrammarRuleName
+            val str ruleReference: GrammarRuleName
             cmp val str targetGrammar: GrammarReference?
           }
           data NormalRuleDefault : GrammarRuleAbstract, NormalRule {
@@ -305,7 +305,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             val str isLeaf: Boolean
             val str isOverride: Boolean
             val str isSkip: Boolean
-            cmp val str name: GrammarRuleName
+            val str name: GrammarRuleName
             cmp var str rhs: RuleItem
           }
           data OptionalItemDefault : ConcatenationItemAbstract, OptionalItem {
@@ -318,7 +318,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             val str isLeaf: Boolean
             val str isOverride: Boolean
             val str isSkip: Boolean
-            cmp val str name: GrammarRuleName
+            val str name: GrammarRuleName
             cmp var str overriddenRhs: RuleItem
             val str overrideKind: OverrideKind
             cmp val str rhs: RuleItem
@@ -850,7 +850,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "isLeaf", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "isSkip", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "GrammarRuleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "overriddenRhs", "RuleItem", false)
                     propertyOf(setOf(VAL, STR), "overrideKind", "OverrideKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
@@ -876,7 +876,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "isLeaf", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "isSkip", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "GrammarRuleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "rhs", "RuleItem", false)
                 }
                 data("NonTerminalDefault") {
@@ -886,7 +886,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "targetGrammar", "GrammarReference", true)
                         parameter(setOf(), "ruleReference", "GrammarRuleName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "ruleReference", "GrammarRuleName", false)
+                    propertyOf(setOf(VAL, STR), "ruleReference", "GrammarRuleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "GrammarReference", true)
                 }
                 data("ListOfItemsAbstract") {
@@ -927,7 +927,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
                 data("GrammarDomainDefault") {
                     supertype("GrammarDomain")
@@ -937,7 +937,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "namespace", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                 }
                 data("GrammarItemAbstract") {
                     supertype("GrammarItem")
@@ -967,7 +967,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "grammarRule", "List", false) {
                         typeArgument("GrammarRule")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "GrammarNamespace", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                     propertyOf(setOf(VAR, CMP, STR), "preferenceRule", "List", false) {
@@ -986,7 +986,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "embeddedGoalName", "GrammarRuleName")
                         parameter(setOf(), "embeddedGrammarReference", "GrammarReference")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "embeddedGoalName", "GrammarRuleName", false)
+                    propertyOf(setOf(VAL, STR), "embeddedGoalName", "GrammarRuleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "GrammarReference", false)
                 }
                 data("ConcatenationItemAbstract") {

@@ -315,7 +315,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
           data LiteralExpressionDefault : ExpressionAbstract, LiteralExpression {
             constructor(qualifiedTypeName: QualifiedName, value: Any)
-            cmp val str qualifiedTypeName: QualifiedName
+            val str qualifiedTypeName: QualifiedName
             val str value: Any
           }
           data MethodCallDefault : MethodCall {
@@ -899,7 +899,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "qualifiedTypeName", "QualifiedName")
                         parameter(setOf(), "value", "Any")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
                     propertyOf(setOf(VAL, STR), "value", "Any", false)
                 }
                 data("LambdaExpressionDefault") {

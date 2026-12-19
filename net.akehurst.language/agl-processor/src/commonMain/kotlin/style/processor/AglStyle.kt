@@ -135,7 +135,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             
           }
           interface AglStyleMetaRule : AglStyleRule {
-            cmp val str pattern:EscapedPattern
+            val str pattern:EscapedPattern
           }
           interface AglStyleRule : Formatable {
             cmp val str declaration:Map<String, AglStyleDeclaration>
@@ -149,7 +149,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           interface StyleSet : Definition<StyleSet> {
             ref val str namespace:StyleNamespace
             cmp val str extends:List<StyleSetReference>
-            cmp val str importTypes:List<Import>
+            val str importTypes:List<Import>
             cmp val str rules:List<AglStyleRule>
             ref val str metaRules:List<AglStyleMetaRule>
             ref val str tagRules:List<AglStyleTagRule>
@@ -168,20 +168,20 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           import net.akehurst.language.regex.api
           data AglStyleDomainDefault : AglStyleDomain, DomainAbstract<StyleNamespace, StyleSet> {
             constructor(name: SimpleName, options: OptionHolder, namespace: List)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             cmp val str namespace: List<StyleNamespace>
           }
           data AglStyleMetaRuleDefault : AglStyleMetaRule {
             constructor(pattern: EscapedPattern)
-            cmp val str pattern: EscapedPattern
+            val str pattern: EscapedPattern
             cmp var str declaration: Map<String, AglStyleDeclaration>
           }
           data AglStyleSetDefault : DefinitionAbstract<StyleSet>, StyleSet {
             constructor(namespace: StyleNamespace, name: SimpleName, extends: List, options: OptionHolder)
             ref val str namespace: StyleNamespace
-            cmp val str name: SimpleName
+            val str name: SimpleName
             cmp val str extends: List<StyleSetReference>
-            cmp val str importTypes: List<Import>
+            val str importTypes: List<Import>
             cmp val str rules: List<AglStyleRule>
           }
           data AglStyleTagRuleDefault : AglStyleTagRule {
@@ -191,8 +191,8 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           }
           data StyleNamespaceDefault : NamespaceAbstract<StyleSet>, StyleNamespace {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
-            cmp val str qualifiedName: QualifiedName
-            cmp var str import: List<Import>
+            val str qualifiedName: QualifiedName
+            var str import: List<Import>
           }
           data StyleSetReferenceDefault : StyleSetReference {
             constructor(localNamespace: StyleNamespace, nameOrQName: PossiblyQualifiedName)
@@ -400,7 +400,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, CMP, STR), "extends", "List", false) {
                         typeArgument("StyleSetReference")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "importTypes", "List", false) {
+                    propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "rules", "List", false) {
@@ -425,7 +425,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                 }
                 interface_("AglStyleMetaRule") {
                     supertype("AglStyleRule")
-                    propertyOf(setOf(VAL, CMP, STR), "pattern", "EscapedPattern", false)
+                    propertyOf(setOf(VAL, STR), "pattern", "EscapedPattern", false)
                 }
                 interface_("AglStyleTagRule") {
                     supertype("AglStyleRule")
@@ -516,8 +516,8 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
-                    propertyOf(setOf(VAR, CMP, STR), "import", "List", false) {
+                    propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(VAR, STR), "import", "List", false) {
                         typeArgument("Import")
                     }
                 }
@@ -531,11 +531,11 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                     }
                     propertyOf(setOf(VAL, REF, STR), "namespace", "StyleNamespace", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "extends", "List", false) {
                         typeArgument("StyleSetReference")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "importTypes", "List", false) {
+                    propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "rules", "List", false) {
@@ -547,7 +547,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "pattern", "EscapedPattern")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "pattern", "EscapedPattern", false)
+                    propertyOf(setOf(VAL, STR), "pattern", "EscapedPattern", false)
                     propertyOf(setOf(VAR, CMP, STR), "declaration", "Map", false) {
                         typeArgument("String")
                         typeArgument("AglStyleDeclaration")
@@ -574,7 +574,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "namespace", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "namespace", "List", false) {
                         typeArgument("StyleNamespace")
                     }

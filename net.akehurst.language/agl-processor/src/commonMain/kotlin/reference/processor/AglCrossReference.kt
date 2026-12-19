@@ -173,7 +173,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str byPosition:Boolean
           }
           interface TypeGroup {
-            cmp val str name:SimpleName
+            val str name:SimpleName
             ref val str typeDefinition:List<TypeDefinition>
           }
         namespace net.akehurst.language.reference.asm
@@ -185,15 +185,15 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           import net.akehurst.language.types.api
           data CrossReferenceDomainDefault : CrossReferenceDomain, DomainAbstract<CrossReferenceNamespace, DeclarationsForNamespace> {
             constructor(name: SimpleName, options: OptionHolder, namespace: List)
-            cmp val str name: SimpleName
+            val str name: SimpleName
           }
           data CrossReferenceNamespaceDefault : CrossReferenceNamespace, NamespaceAbstract<DeclarationsForNamespace> {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
-            cmp val str qualifiedName: QualifiedName
+            val str qualifiedName: QualifiedName
           }
           data DeclarationsForNamespaceDefault : DeclarationsForNamespace, DefinitionAbstract<DeclarationsForNamespace> {
             constructor(namespace: CrossReferenceNamespace, options: OptionHolder)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str namespace: CrossReferenceNamespace
             cmp val str options: OptionHolder
             cmp var str references: List<ReferenceDefinition>
@@ -269,7 +269,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           }
           data TypeGroupDefault : TypeGroup {
             constructor(name: SimpleName, typeDefinition: List)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             ref val str typeDefinition: List<TypeDefinition>
           }
     """.trimIndent()
@@ -581,7 +581,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
                 }
                 interface_("TypeGroup") {
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false){
                         typeArgument("TypeDefinition")
                     }
@@ -754,7 +754,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "typeDefinition", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false){
                         typeArgument("TypeDefinition")
                     }
@@ -766,7 +766,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "namespace", "CrossReferenceNamespace")
                         parameter(setOf(), "options", "OptionHolder")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "namespace", "CrossReferenceNamespace", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                     propertyOf(setOf(VAR, CMP, STR), "references", "List", false){
@@ -802,7 +802,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
                 data("CrossReferenceDomainDefault") {
                     supertype("DomainAbstract"){ ref("net.akehurst.language.reference.api.CrossReferenceNamespace"); ref("net.akehurst.language.reference.api.DeclarationsForNamespace") }
@@ -812,7 +812,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "namespace", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                 }
             }
         }
