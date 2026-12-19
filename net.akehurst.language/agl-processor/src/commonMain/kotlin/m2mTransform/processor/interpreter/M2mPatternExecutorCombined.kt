@@ -195,7 +195,7 @@ class M2mPatternExecutorCombined(
                     _initialKnownVariables.contains(objVar) -> setOf(objVar)
                     else -> ancestors + objVar
                 }
-                template.propertyTemplate.values.forEach { pt ->
+                template.propertyTemplate.forEach { pt ->
                     harvestVariables(isKnown, objVar, pt.propertyName.value, pt.rhs, false, subAncestors)
                 }
             }

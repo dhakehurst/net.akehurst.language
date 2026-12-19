@@ -45,12 +45,12 @@ object ObjectTemplateObjectTemplateExt {
 
     val ObjectTemplate.constructorArgumentTemplates: List<PropertyTemplate>
         get() =
-            propertyTemplate.values.filter { constructorArgumentNames.contains(it.propertyName.value) }
+            propertyTemplate.filter { constructorArgumentNames.contains(it.propertyName.value) }
 
 
     val ObjectTemplate.propertyOnlyTemplates: List<PropertyTemplate>
         get() =
-            propertyTemplate.values.filterNot { constructorArgumentNames.contains(it.propertyName.value) }
+            propertyTemplate.filterNot { constructorArgumentNames.contains(it.propertyName.value) }
 }
 
 class M2mPatternExecutor2(
@@ -162,7 +162,7 @@ class M2mPatternExecutor2(
                         _harvestSources[objVar] = HarvestSource(parentVar, propName, fromCollection)
                     }
                 }
-                template.propertyTemplate.values.forEach { pt ->
+                template.propertyTemplate.forEach { pt ->
                     harvestVariables(isKnown, objVar, pt.propertyName.value, pt.rhs)
                 }
             }

@@ -26,6 +26,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.processor.ExpressionsSyntaxAnalyser
+import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
 import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.m2mTransform.api.M2mTransformTestCase
 import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectHolds
@@ -112,7 +113,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
                 setLocationFor(def, nodeInfo, sentence)
                 testCases.forEach { (tc, tcNode) ->
                     when {
-                        def.testCase.containsKey(tc.name) -> issues.error(
+                        null != def.findTestCaseOrNull(tc.name) -> issues.error(
                             locationForNode(sentence, tcNode.node),
                             "transform-test '${name.value}' already contains a test-case named '${tc.name.value}'."
                         )
@@ -134,12 +135,12 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         setLocationFor(tc, nodeInfo, sentence)
         testDomains.forEach { (dr, exp) ->
             when {
-                tc.domain.containsKey(dr) -> issues.error(
+                null != tc.findDomainOrNull(dr) -> issues.error(
                     locationForNode(sentence, nodeInfo.node),
                     "test-case '${name.value}' gives domain '${dr.value}' more than once."
                 )
 
-                else -> tc.domain[dr] = exp
+                else -> (tc.domain as MutableList).add(DomainAssignmentDefault(dr, exp))
             }
         }
         return Pair(tc, nodeInfo)

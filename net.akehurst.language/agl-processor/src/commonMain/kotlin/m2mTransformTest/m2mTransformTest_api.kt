@@ -23,6 +23,7 @@ import net.akehurst.language.base.api.Namespace
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.m2mTransform.api.DomainReference
+import net.akehurst.language.m2mTransform.api.DomainParameter
 import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
 import net.akehurst.language.m2mTransform.api.M2mTransformTestCase
 
@@ -45,9 +46,12 @@ interface M2mTransformTestDefinition : Definition<M2mTransformTestDefinition> {
     val transform: TransformUnderTestReference
 
     /** the domain parameters of the transform under test, empty until it is resolved */
-    val domainParameters: Map<DomainReference, SimpleName>
+    val domainParameter: List<DomainParameter>
 
-    val testCase: Map<SimpleName, M2mTransformTestCase>
+    /** the test cases, in the order written; names are unique */
+    val testCase: List<M2mTransformTestCase>
+
+    fun findTestCaseOrNull(name: SimpleName): M2mTransformTestCase?
 }
 
 interface TransformUnderTestReference {

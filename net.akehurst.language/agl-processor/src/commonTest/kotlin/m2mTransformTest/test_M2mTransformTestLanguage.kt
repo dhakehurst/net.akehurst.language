@@ -104,8 +104,8 @@ class test_M2mTransformTestLanguage {
         val test = res.asm!!.allTransformTest.single()
         assertEquals("example.test.ShapesToDrawingTest", test.qualifiedName.value)
         assertEquals("example.ShapesToDrawing", test.transform.resolved?.qualifiedName?.value)
-        assertEquals(setOf(DomainReference("s"), DomainReference("d")), test.domainParameters.keys)
-        assertEquals(setOf(DomainReference("s"), DomainReference("d")), test.testCase[SimpleName("OneCircle")]!!.domain.keys)
+        assertEquals(setOf(DomainReference("s"), DomainReference("d")), test.domainParameter.map { it.name }.toSet())
+        assertEquals(setOf(DomainReference("s"), DomainReference("d")), test.findTestCaseOrNull(SimpleName("OneCircle"))!!.domain.map { it.domainRef }.toSet())
     }
 
     @Test
@@ -228,7 +228,7 @@ class test_M2mTransformTestLanguage {
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val test = res.asm!!.allTransformTest.single()
         assertEquals(text, test.asString())
-        val c2 = test.testCase[SimpleName("C2")]!!.expectation
+        val c2 = test.findTestCaseOrNull(SimpleName("C2"))!!.expectation
         val e0 = c2[0] as M2mTransformTestExpectHolds
         assertEquals(false, e0.holds)
         assertEquals(SimpleName("CircleDisc"), e0.relation)
@@ -237,9 +237,9 @@ class test_M2mTransformTestLanguage {
         assertEquals(true, e1.holds)
         assertEquals(null, e1.relation)
         assertEquals(DomainReference("s"), e1.direction)
-        val c3 = test.testCase[SimpleName("C3")]!!.expectation.single() as M2mTransformTestExpectTarget
+        val c3 = test.findTestCaseOrNull(SimpleName("C3"))!!.expectation.single() as M2mTransformTestExpectTarget
         assertEquals(DomainReference("d"), c3.domain)
-        assertTrue(test.testCase[SimpleName("C4")]!!.expectation.isEmpty())
+        assertTrue(test.findTestCaseOrNull(SimpleName("C4"))!!.expectation.isEmpty())
     }
 
     @Test

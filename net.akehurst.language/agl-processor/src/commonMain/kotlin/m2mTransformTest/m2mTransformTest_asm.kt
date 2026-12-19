@@ -28,6 +28,7 @@ import net.akehurst.language.base.asm.DomainAbstract
 import net.akehurst.language.base.asm.NamespaceAbstract
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.m2mTransform.api.DomainReference
+import net.akehurst.language.m2mTransform.api.DomainParameter
 import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
 import net.akehurst.language.m2mTransform.api.M2mTransformTestCase
 import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectHolds
@@ -66,12 +67,14 @@ class M2mTransformTestDefinitionDefault(
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
 ) : M2mTransformTestDefinition, DefinitionAbstract<M2mTransformTestDefinition>() {
 
-    override val domainParameters: Map<DomainReference, SimpleName> get() = transform.resolved?.domainParameters ?: emptyMap()
+    override val domainParameter: List<DomainParameter> get() = transform.resolved?.domainParameter ?: emptyList()
 
-    override val testCase: Map<SimpleName, M2mTransformTestCase> = linkedMapOf() //order is important
+    override val testCase: List<M2mTransformTestCase> = mutableListOf()
+
+    override fun findTestCaseOrNull(name: SimpleName): M2mTransformTestCase? = testCase.lastOrNull { it.name == name }
 
     fun addTestCase(value: M2mTransformTestCase) {
-        (testCase as MutableMap)[value.name] = value
+        (testCase as MutableList).add(value)
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -79,10 +82,10 @@ class M2mTransformTestDefinitionDefault(
         sb.append("transform-test ${name.value} for ${transform.nameOrQName.value} {\n")
         val tcIndent = indent.inc
         val dIndent = tcIndent.inc
-        testCase.values.forEach { tc ->
+        testCase.forEach { tc ->
             sb.append("${tcIndent}test-case ${tc.name.value} {\n")
-            tc.domain.forEach { (dr, exp) ->
-                sb.append("${dIndent}domain ${dr.value} := ${exp.asString(dIndent, imports)}\n")
+            tc.domain.forEach { d ->
+                sb.append("${dIndent}domain ${d.domainRef.value} := ${d.expression.asString(dIndent, imports)}\n")
             }
             tc.expectation.forEach { ex ->
                 when (ex) {

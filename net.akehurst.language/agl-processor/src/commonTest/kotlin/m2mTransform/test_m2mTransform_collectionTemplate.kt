@@ -38,9 +38,9 @@ class test_m2mTransform_collectionTemplate {
             assertTrue(res.issues.errors.isEmpty(), "$tpl: ${res.issues}")
             val sa = proc.syntaxAnalysis(res.sppt!!)
             assertTrue(sa.issues.errors.isEmpty(), "$tpl: ${sa.issues}")
-            val rule = sa.asm!!.allTransformRuleSet.first().rule.values.first() as net.akehurst.language.m2mTransform.api.M2mTransformPatternRule
-            val objTpl = rule.domainTemplate.values.first() as net.akehurst.language.m2mTransform.api.ObjectTemplate
-            return objTpl.propertyTemplate.values.first().rhs as CollectionTemplate
+            val rule = sa.asm!!.allTransformRuleSet.first().rule.first() as net.akehurst.language.m2mTransform.api.M2mTransformPatternRule
+            val objTpl = rule.domainTemplate.first().rhs as net.akehurst.language.m2mTransform.api.ObjectTemplate
+            return objTpl.propertyTemplate.first().rhs as CollectionTemplate
         }
 
         fun gaps(tpl: String) = template(tpl).gaps.map { it?.toString() }
