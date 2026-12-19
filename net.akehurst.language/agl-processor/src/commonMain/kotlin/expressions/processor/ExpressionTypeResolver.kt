@@ -882,6 +882,30 @@ class ExpressionTypeResolver(
         }
         // VN9: the type arguments written, e.g. Reference<T>() { ... }
         val created = createdDef?.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }) ?: StdLibDefault.NothingType
+        // the constructor arguments 'T(a := e)': each e is typed (for its issues), and checked as the property assignments are (below)
+        val constructorParameters = when (createdDef) {
+            is DataType -> createdDef.constructors.flatMap { it.parameters }
+            is ValueType -> createdDef.constructors.flatMap { it.parameters }
+            else -> emptyList()
+        }
+        for (arg in this.constructorArguments) {
+            val name = arg.variable.name
+            val errorsBefore = issues.errors.size
+            val argType = arg.rhs.typeOfExpressionFor(self)
+            if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.errors.size > errorsBefore) continue
+            val param = constructorParameters.firstOrNull { it.name.value == name }
+            val pd = param?.property ?: created.allResolvedProperty[PropertyName(name)]
+            val expected = param?.typeInstance ?: pd?.typeInstance
+            val owner = created.signature(contextNamespace, 0)
+            when {
+                null == expected -> issues.error(_location, "Type '$owner' has no constructor parameter or property '$name'")
+                null == expected.resolvedDefinitionOrNull -> Unit
+                argType.conformsTo(expected).not() -> issues.error(
+                    _location,
+                    "Constructor argument '$name' of '$owner' has type '${expected.signature(contextNamespace, 0)}' but the value has type '${argType.signature(contextNamespace, 0)}', use 'as' to narrow"
+                )
+            }
+        }
         if (checkCreatedObjectProperties && created != StdLibDefault.NothingType) {
             // EP44 (David 2026-12-07): each 'p := e' must set a property of the created type, and e must conform to its type (no implied cast, as EP41);
             // the value is evaluated where the object is created, so 'e' is typed on 'self'
