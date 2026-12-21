@@ -182,14 +182,14 @@ namespace net.akehurst.language.repository
       name := SimpleName(value := child[1]) { }
       options := OptionHolder() { ownOptions := Map() }
       transform := TransformUnderTestReference() { nameOrQName := child[3] as PossiblyQualifiedName }
-      testCase := (with(child[5]) children as List<M2mTransformTestCase>).map({ tc -> Pair(tc.name, tc) }).asMap as Map<SimpleName, M2mTransformTestCase>
+      testCase := with(child[5]) children as List<M2mTransformTestCase>
     }
     testCase: M2mTransformTestCase() {
       name := SimpleName(value := child[1]) { }
-      domain := (with(child[3]) children as List<Pair<DomainReference, Expression>>).asMap as Map<DomainReference, Expression>
+      domain := with(child[3]) children as List<DomainAssignment>
       expectation := with(child[4]) children as List<M2mTransformTestExpectation>
     }
-    testDomain: Pair(DomainReference(value := child[1]) { }, child[3]) as Pair<DomainReference, Expression>
+    testDomain: DomainAssignment() { domainRef := DomainReference(value := child[1]) { }  expression := child[3] as Expression }
     expectation: child[0] as M2mTransformTestExpectation
     expectHolds: M2mTransformTestExpectHolds() {
       holds := (with(child[1]) child[0]) == $nothing
