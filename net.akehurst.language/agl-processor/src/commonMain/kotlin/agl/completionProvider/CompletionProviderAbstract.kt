@@ -264,7 +264,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
         fun allItemsConformingTo(sentenceContext: SentenceContext, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<Pair<List<String>, ItemInScope>> {
             val res = mutableListOf<Pair<List<String>, ItemInScope>>()
             fun walk(path: List<String>, scope: Scope) {
-                scope.findItemsConformingTo(conformsToFunc).forEach { res.add(Pair(path, it)) }
+                scope.findOwnedItemList(conformsToFunc).forEach { res.add(Pair(path, it)) }
                 scope.childScopes.forEach { (id, child) -> walk(path + id, child) }
             }
             sentenceContext.scopeForSentence.values.forEach { walk(emptyList(), it) }

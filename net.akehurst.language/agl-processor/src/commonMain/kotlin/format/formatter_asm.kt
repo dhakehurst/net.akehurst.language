@@ -65,7 +65,7 @@ class FormatDomainDefault(
         }
 
         // TODO(David FD8): fromGrammar (a format generated from a grammar) is not used anywhere and is unfinished
-        //  (TODO() for most rule items, addRule not implemented)
+        //  (TODO() for most rule items and for adding a rule)
         fun fromGrammar(grammarDomain: GrammarDomain, typesDomain: TypesDomain): ProcessResult<AglFormatDomain> {
             val issues = IssueHolder(LanguageProcessorPhase.ALL)
             val formatModel = FormatDomainDefault(grammarDomain.name)
@@ -82,7 +82,7 @@ class FormatDomainDefault(
                                         else -> TODO()
                                     }
 
-                                    formatModel.addRule(ty.typeName)
+                                    TODO("FD8: add a format rule for type ${ty.typeName}")
                                 }
                             }
 
@@ -110,12 +110,6 @@ class FormatDomainDefault(
     }
 
     override val defaultWhiteSpace: String get() = " "
-
-    override val rules = mutableMapOf<SimpleName, AglFormatRule>()
-
-    fun addRule(typeName: SimpleName) {
-        TODO("is it needed ?")
-    }
 
     override fun findFirstFunctionOrNull(functionName: SimpleName): FormatFunctionDefinition? {
         return namespace.firstNotNullOfOrNull {

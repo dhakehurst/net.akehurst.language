@@ -302,7 +302,7 @@ class ScopeCreator(
         val scopeItem = context.createScopedItem.invoke(scope.scopePath + referableName, el, this.locationMap[el])
         // items of other sentences with the same name: the context holds the root scope of each sentence, so only items of a root scope can clash;
         // an item of a nested scope (e.g. 'a.x') is not a duplicate of a top-level item of another sentence ('x')
-        val existingItems = if (scope.scopePath.isNotEmpty()) emptyList() else context.findItemsNamedConformingTo(referableName) { itemTypeName ->
+        val existingItems = if (scope.scopePath.isNotEmpty()) emptyList() else context.findVisibleItemList(referableName) { itemTypeName ->
             val itemType = typesDomain.findTypeByQualifiedNameOrNull(itemTypeName) ?: error("Type not found '${itemTypeName.value}'")
             val requireType = typesDomain.findTypeByQualifiedNameOrNull(elTypeName) ?: error("Type not found '${elTypeName.value}'")
             itemType.conformsTo(requireType)

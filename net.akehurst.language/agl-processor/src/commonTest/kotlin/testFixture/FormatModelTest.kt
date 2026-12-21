@@ -18,7 +18,6 @@
 package net.akehurst.language.format.test
 
 import net.akehurst.language.formatter.api.AglFormatDomain
-import net.akehurst.language.formatter.api.AglFormatRule
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
@@ -29,21 +28,7 @@ object FormatModelTest {
             (expected == null && actual == null) -> Unit // pass
             expected == null -> fail()
             actual == null -> fail()
-            else -> {
-                assertEquals(expected.rules.size, actual.rules.size, "number of rules in AglFormatterModel is different")
-                for (k in expected.rules.keys) {
-                    val expEl = expected.rules[k]
-                    val actEl = actual.rules[k]
-                    fmAssertEquals(expEl, actEl, "AglFormatterModel")
-                }
-            }
-        }
-    }
-
-    private fun fmAssertEquals(expected: AglFormatRule?, actual: AglFormatRule?, source: String) {
-        when {
-            null == expected || null == actual -> fail("should never be null")
-//TODO
+            else -> assertEquals(expected.asString(), actual.asString())
         }
     }
 }

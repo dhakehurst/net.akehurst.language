@@ -1832,7 +1832,7 @@ class ReferenceResolverSimple(
     private fun isInContextUnderItsScopePath(target: Any): Boolean {
         val path = _elements.scopePathOf(target) ?: return false
         if (path.isEmpty()) return false
-        return sentenceContext.findItemsByQualifiedNameConformingTo(path) { true }.any { item ->
+        return sentenceContext.findItemListByQualifiedName(path) { true }.any { item ->
             item.item === target || (null != resolveFunction && resolveFunction.invoke(item.item) === target)
         }
     }

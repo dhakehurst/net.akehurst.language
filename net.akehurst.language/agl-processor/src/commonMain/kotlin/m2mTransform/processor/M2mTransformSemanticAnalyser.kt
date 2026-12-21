@@ -91,7 +91,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 asm.allTransformRuleSet.forEach { def -> checkTransformExtends(def) }
                 asm.allTransformRuleSet.forEach { def ->
                     def.domainParameterByName.entries.forEach { (k, v) ->
-                        val td = (sentenceContext.findItemsNamedConformingTo(v.value) { true }).firstOrNull()?.item
+                        val td = (sentenceContext.findVisibleItemList(v.value) { true }).firstOrNull()?.item
                         when (td) {
                             null -> _issues.error(locationMap?.get(def), "TypesDomain '${v.value}' for parameter '${k.value}' of transform '${def.name.value}' not found in the sentence context, add it to the context or correct the name.")
                             !is TypesDomain -> _issues.error(locationMap?.get(def), "'${v.value}' for parameter '${k.value}' of transform '${def.name.value}' is not a TypesDomain in the sentence context, rather a '${td::class.simpleName}'")
@@ -527,7 +527,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             is SimpleName -> listOf(def.namespace.qualifiedName.append(name)) + def.namespace.import.map { QualifiedName(it.value).append(name) }
         }
         return candidates.firstNotNullOfOrNull { qn ->
-            sentenceContext.findItemsByQualifiedNameConformingTo(qn.parts.map { it.value }) { it == M2mTransform.transformRuleSetItemTypeName }
+            sentenceContext.findItemListByQualifiedName(qn.parts.map { it.value }) { it == M2mTransform.transformRuleSetItemTypeName }
                 .firstNotNullOfOrNull { it.item as? M2mTransformRuleSet }
         }
     }

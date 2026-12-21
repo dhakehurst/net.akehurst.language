@@ -60,7 +60,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
 
     companion object {
         fun findFormatSetOrNull(context: SentenceContext, localNamespace: QualifiedName, nameOrQName: PossiblyQualifiedName): FormatSet? =
-            context.findItemsByQualifiedNameConformingTo(nameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
+            context.findItemListByQualifiedName(nameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
                 true
             }.firstOrNull()?.item as? FormatSet
     }
@@ -124,7 +124,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun typesDomainsOf(context: SentenceContext?): List<TypesDomain> =
-        context?.findItemsConformingTo { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
+        context?.findOwnedItemList { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
 
     /**
      * EP57: the declared type of each parameter of [def], by name. When [report], a parameter declared twice, a default value
@@ -281,7 +281,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * when formatting, the rule written first (own rules before extended ones) is used.
      */
     private fun checkOverlappingRules(context: SentenceContext?, def: FormatSet) {
-        val typesDomains = context?.findItemsConformingTo { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
+        val typesDomains = context?.findOwnedItemList { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
         if (typesDomains.isEmpty()) return
         val ruleTypes = mutableListOf<Pair<TypeDefinition, AglFormatRule>>()
         fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {

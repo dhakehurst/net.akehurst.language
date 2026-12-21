@@ -91,8 +91,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     private var __asm: AsmTransformDomain? = null
     private val _asm: AsmTransformDomain get() = __asm!!
     //TODO: rework to allow use of proper items in context
-    private val _typesDomain: TypesDomain get() = _context!!.findItemsNamedConformingTo("types") { _ -> true }.first().item as TypesDomain
-    private val _grammarDomain: GrammarDomain get() = _context!!.findItemsNamedConformingTo("grammar") { _ -> true }.first().item as GrammarDomain
+    private val _typesDomain: TypesDomain get() = _context!!.findVisibleItemList("types") { _ -> true }.first().item as TypesDomain
+    private val _grammarDomain: GrammarDomain get() = _context!!.findVisibleItemList("grammar") { _ -> true }.first().item as GrammarDomain
 
     // a type-only rule 'r: T' (with '#override-default-transform') renames the type of 'r' to 'T' (AT-Q2 B),
     // so the default transform is generated with 'T' as the type name of 'r', making 'T' the type wherever the default uses the type of 'r'

@@ -88,7 +88,7 @@ class ReferencesSemanticAnalyser(
         options: SemanticAnalysisOptions<SentenceContext>
     ): SemanticAnalysisResult {
         this._locationMap = locationMap ?: LocationMapDefault()
-        val typesDomainItem = options.sentenceContext?.findItemsConformingTo { it.value == TypesDomain::class.simpleName } //TODO: use qualified names when supported by kotlin
+        val typesDomainItem = options.sentenceContext?.findOwnedItemList { it.value == TypesDomain::class.simpleName } //TODO: use qualified names when supported by kotlin
 
         if (typesDomainItem!=null && typesDomainItem.isNotEmpty() && typesDomainItem.first().item is TypesDomain) {
             val typesDomain = typesDomainItem.first().item as TypesDomain //TODO: maybe not the first ?

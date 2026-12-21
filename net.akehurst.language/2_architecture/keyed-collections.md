@@ -57,6 +57,11 @@ Examples:
 
 Functions that are not lookups by key (e.g. `findInOrCloneTo`) are outside this naming rule.
 
+The runtime `Scope` (and `SentenceContext`) treats enclosing scopes as *Visible*: `findOwnedItemList(name, conformsTo)` searches
+the scope itself, `findVisibleItemList(name, conformsTo)` the scope or else the nearest enclosing scope that has a match
+(an exception to the `List` rule: a nearer scope hides a further one), `findItemListByQualifiedName(qn, conformsTo)` goes
+down through the child scopes.
+
 ## Decisions
 
-Agreed with David Akehurst, 19 December 2026: MA1 (thread on m2m over the M2M ASM; KL1-KL3, KL5-KL7), KC1 (KL6), KC2 (KL4), KC3 (find function names); 21 December 2026: existing duplicate checks stay for now (KL7).
+Agreed with David Akehurst, 19 December 2026: MA1 (thread on m2m over the M2M ASM; KL1-KL3, KL5-KL7), KC1 (KL6), KC2 (KL4), KC3 (find function names); 21 December 2026: existing duplicate checks stay for now (KL7), KC5 (Scope names), KC6 (unused format domain rule index removed).
