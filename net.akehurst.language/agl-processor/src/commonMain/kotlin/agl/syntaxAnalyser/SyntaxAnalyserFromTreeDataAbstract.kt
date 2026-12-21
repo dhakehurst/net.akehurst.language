@@ -197,6 +197,18 @@ abstract class SyntaxAnalyserFromTreeDataAbstract<AsmType : Any> : SyntaxAnalyse
         }
     }
 
+    /** adds [definition] to [namespace], or reports an error at [location] when the namespace already has a definition with its name */
+    protected fun <DT : Definition<DT>> addDefinitionOrReport(namespace: Namespace<DT>, definition: DT, location: InputLocation?) {
+        when {
+            null != namespace.findOwnedDefinitionOrNull(definition.name) -> issues.error(
+                location,
+                "Namespace '${namespace.qualifiedName.value}' already contains a definition named '${definition.name.value}', the later one is ignored"
+            )
+
+            else -> namespace.addDefinition(definition)
+        }
+    }
+
     private fun addOptions(holder: OptionHolder, options: Map<String, Any>, what: String, location: InputLocation?) {
         if (options.isNotEmpty()) {
             when (holder) {

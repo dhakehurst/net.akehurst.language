@@ -148,10 +148,29 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.identifiables as MutableList?)?.addAll(rootIdentifiables)
             // top-level 'import-into-scope' declarations are held by the root scope definition (like top-level 'identify')
             (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports as MutableList?)?.addAll(importsIntoScope)
-            // a second 'scope' or 'in' block for a type, or 'type-group' with a name, is added too: the semantic analyser reports it (2_architecture/keyed-collections.md KL7)
-            scopes.forEach { decl.addScopeDefinition(it) }
-            referencesOpt?.let { decl.references.addAll(it) }
-            typeGroups.forEach { decl.addTypeGroup(it) }
+            scopes.forEach {
+                // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
+                if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForType.key)) {
+                    issues.error(locationMap[it.scopeForType.key], "There is more than one 'scope ${it.scopeForType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                }
+                decl.setScopeDefinition(it)
+            }
+            referencesOpt?.let {
+                // one 'in' block per type: a second block for the same type is an error
+                val seen = mutableSetOf<PossiblyQualifiedName>()
+                referencesOpt.forEach {
+                    if (!seen.add(it.inType.key)) {
+                        issues.error(locationMap[it.inType.key], "There is more than one 'in ${it.inType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                    }
+                }
+                decl.references.addAll(referencesOpt)
+            }
+            typeGroups.forEach {
+                if (null != decl.findOwnedTypeGroupOrNull(it.name)) {
+                    issues.error(locationMap[it], "There is more than one 'type-group ${it.name.value}' in namespace '${ns.qualifiedName.value}'", null)
+                }
+                decl.setTypeGroup(it)
+            }
             globalPrefixes.drop(1).forEach {
                 issues.error(locationMap[it], "There is more than one 'global-prefix' in namespace '${ns.qualifiedName.value}', only one is allowed", null)
             }
@@ -161,8 +180,14 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                     else -> decl.globalPrefix = gp.prefix
                 }
             }
-            // one 'globally-identify' per type: a second one is added too, the semantic analyser reports it (KL7)
-            decl.globalIdentifiable.addAll(globalIdentifiables)
+            globalIdentifiables.forEach { gid ->
+                // one 'globally-identify' per type
+                if (decl.globalIdentifiable.any { it.typeDefinition.key == gid.typeDefinition.key }) {
+                    issues.error(locationMap[gid], "There is more than one 'globally-identify ${gid.typeDefinition.key.value}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                } else {
+                    decl.globalIdentifiable.add(gid)
+                }
+            }
             expandTypeGroups(decl)
             decl.also { setLocationFor(it,nodeInfo,sentence) }
         }
