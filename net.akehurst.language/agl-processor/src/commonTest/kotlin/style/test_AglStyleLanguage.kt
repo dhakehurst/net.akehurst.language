@@ -17,7 +17,6 @@
 
 package net.akehurst.language.agl.grammar.style
 
-import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.grammar.processor.contextFromGrammar
 import net.akehurst.language.issues.api.LanguageIssue
@@ -383,8 +382,7 @@ class test_AglStyleLanguage {
         assertEquals(rule.findOwnedDeclarationOrNull("foreground")?.value?.unescaped, rule.findOwnedDeclarationOrNull("background")?.value?.unescaped)
     }
 
-    // a second style set with the same name in one namespace is an error reported by the semantic analyser (KL7);
-    // both are in the list, find functions give the first
+    // a second style set with the same name in one namespace is an error, the first is kept
     @Test
     fun duplicate_styleSet__error() {
         val text = """
@@ -400,15 +398,14 @@ class test_AglStyleLanguage {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(59, 1, 5, 45, null),
-                    "Namespace 'test' already contains a style set named 'Test'"
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(59, 1, 5, 45, null),
+                    "namespace 'test' already contains a style set named 'Test'."
                 )
             ),
             result.allIssues.errors.toList()
         )
-        assertEquals(2, result.asm!!.allDefinitions.size)
-        val first = result.asm!!.namespace[0].findOwnedDefinitionOrNull(SimpleName("Test"))!!
-        assertEquals("ID", (first.rules[0] as AglStyleTagRule).selector[0].asString())
+        assertEquals(1, result.asm!!.allDefinitions.size)
+        assertEquals("ID", (result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule).selector[0].asString())
     }
 
     // SD2: a declaration repeated in one rule gives a warning, the last value is used
