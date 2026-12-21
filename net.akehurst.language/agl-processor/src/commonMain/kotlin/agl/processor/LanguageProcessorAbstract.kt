@@ -523,7 +523,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             is Asm -> this.formatter
             else -> _formatterOverObjects
         }
-        val hasFormatSet = null != frmtr && null != frmtr.formatDomain.findFirstFormatSetDefinitionByNameOrNull(formatSetName)
+        val hasFormatSet = null != frmtr && null != frmtr.formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(formatSetName)
         return when {
             hasFormatSet -> frmtr!!.formatSelf(formatSetName, asm)
             _formatDefinitionErrors.isEmpty() && asm is Formatable -> FormatResultDefault(

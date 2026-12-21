@@ -227,7 +227,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             domain, td.namespace, exprIssues, strict = true,
             specialValueTypes = paramTypes + mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
             // a type named in the rule ('as T', 'is T', 'T()'): from the rule type's namespace, else found in the types as the rule types are
-            typeLookup = { name -> td.namespace.findTypeNamed(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
+            typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
             otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, vias) }
         )
         resolver.typeFor(rule.formatExpression, td.type(), location)
