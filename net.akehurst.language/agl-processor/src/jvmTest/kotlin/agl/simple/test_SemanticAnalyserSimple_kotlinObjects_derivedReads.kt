@@ -148,7 +148,7 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
 
         /** bound accessors (as omg's bound types have): an exception from one is an ERROR (BT2) */
         fun bindDerived(typesDomain: TypesDomain) {
-            val td = typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KrPkg")) as StructuredType
+            val td = typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KrPkg")) as StructuredType
             (td.findOwnedPropertyOrNull(PropertyName("label")) as PropertyDeclarationAbstract).accessor = { (it as KrPkg).label }
             (td.findOwnedPropertyOrNull(PropertyName("other")) as PropertyDeclarationAbstract).accessor = { (it as KrPkg).other }
             (td.findOwnedPropertyOrNull(PropertyName("otherAll")) as PropertyDeclarationAbstract).accessor = { (it as KrPkg).otherAll }

@@ -77,10 +77,10 @@ class test_SysML_KerML_types_derivedRedefinitions {
             val td = typesDomain(dir)
             val expected = if (dir.startsWith("SysML")) EXPECTED + EXPECTED_SYSML else EXPECTED
             for ((typeName, props) in expected) {
-                val t = td.findByQualifiedNameOrNull(QualifiedName(typeName)) ?: fail("$dir: type '$typeName' not found")
-                val all = t.type().allResolvedProperty
+                val t = td.findTypeByQualifiedNameOrNull(QualifiedName(typeName)) ?: fail("$dir: type '$typeName' not found")
+                val ti = t.type()
                 for ((pn, derived) in props) {
-                    val p = all[PropertyName(pn)] ?: fail("$dir: property '$typeName.$pn' not found")
+                    val p = ti.findAllResolvedPropertyOrNull(PropertyName(pn)) ?: fail("$dir: property '$typeName.$pn' not found")
                     assertEquals(derived, p.isDerived, "$dir: '$typeName.$pn' derived")
                 }
             }
