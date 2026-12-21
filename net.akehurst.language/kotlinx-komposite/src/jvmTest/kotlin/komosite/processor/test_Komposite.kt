@@ -71,7 +71,7 @@ class test_Komposite {
     fun properties_characteristics() {
         val result = processor.process(content("komposite/properties.komposite"))
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
-        val td = assertNotNull(result.asm!!.findByQualifiedNameOrNull("a.b.c.C".asQualifiedName), "type a.b.c.C not found")
+        val td = assertNotNull(result.asm!!.findTypeByQualifiedNameOrNull("a.b.c.C".asQualifiedName), "type a.b.c.C not found")
         val owned = assertNotNull(td.findAllPropertyOrNull(PropertyName("owned")))
         val referred = assertNotNull(td.findAllPropertyOrNull(PropertyName("referred")))
         val ignored = assertNotNull(td.findAllPropertyOrNull(PropertyName("ignored")))
@@ -84,8 +84,8 @@ class test_Komposite {
     fun namespaces() {
         val result = processor.process(content("komposite/namespaces.komposite"))
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
-        assertNotNull(result.asm!!.findByQualifiedNameOrNull("a.b.A".asQualifiedName), "type a.b.A not found")
-        assertNotNull(result.asm!!.findByQualifiedNameOrNull("c.d.D".asQualifiedName), "type c.d.D not found")
+        assertNotNull(result.asm!!.findTypeByQualifiedNameOrNull("a.b.A".asQualifiedName), "type a.b.A not found")
+        assertNotNull(result.asm!!.findTypeByQualifiedNameOrNull("c.d.D".asQualifiedName), "type c.d.D not found")
     }
 
 }

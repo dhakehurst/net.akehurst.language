@@ -548,7 +548,7 @@ class M2mPatternExecutor2(
     fun traverseObjectTemplateProperties(setLhs: Boolean, parentVarName: String, parentType: TypeInstance, propertyTemplates: Collection<PropertyTemplate>) {
         for (pt in propertyTemplates) {
             val propLhsName = pt.propertyName.value
-            val propType =  parentType.allResolvedProperty[PropertyName(propLhsName)]?.typeInstance ?: StdLibDefault.AnyType
+            val propType =  parentType.findAllResolvedPropertyOrNull(PropertyName(propLhsName))?.typeInstance ?: StdLibDefault.AnyType
             // Pass the parent's actual variable name down as the parentName parameter
             traversePropertyTemplateRhs(setLhs, parentVarName, parentType, propLhsName, propType, pt.rhs)
         }

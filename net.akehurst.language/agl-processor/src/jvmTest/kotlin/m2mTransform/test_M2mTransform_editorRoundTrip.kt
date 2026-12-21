@@ -127,8 +127,8 @@ class test_M2mTransform_editorRoundTrip {
 
         class Lib : FunctionLib {
             val own = mutableMapOf<String, FunctionDefinitionFloating>()
-            override val declaration: Map<String, FunctionDefinitionFloating> get() = StdFunctionLib.declaration + own
-            override fun findFirstFunctionNamed(functionName: String) = own[functionName] ?: StdFunctionLib.findFirstFunctionNamed(functionName)
+            override val declaration: List<FunctionDefinitionFloating> get() = StdFunctionLib.declaration + own.values
+            override fun findOwnedDeclarationOrNull(functionName: String) = own[functionName] ?: StdFunctionLib.findOwnedDeclarationOrNull(functionName)
 
             init {
                 own["ruleText"] = CustomFunctionBuilder("ruleText").apply {

@@ -529,7 +529,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             }
             AssociationEnd(PropertyName(e.name), endType, elementRef.isNullable, collectionTypeName, e.characteristics, true, e.ownedByAssociation)
         }
-        ns.findOrCreateAssociation(ends)
+        ns.findOwnedAssociationForEndOrCreate(ends)
     }
 
 }

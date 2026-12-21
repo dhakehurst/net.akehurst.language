@@ -46,14 +46,14 @@ class test_DomainMerge {
             }
         }
         val ns2 = d2.findNamespaceOrNull(QualifiedName("test"))!!
-        val b2 = ns2.findOwnedTypeNamed(SimpleName("B"))!!
+        val b2 = ns2.findOwnedTypeOrNull(SimpleName("B"))!!
 
         d1.merge(d2)
 
         val ns1 = d1.findNamespaceOrNull(QualifiedName("test"))!!
         assertNotSame(ns1, ns2)
         assertTrue(ns1.import.contains(Import("other")), ns1.import.toString())
-        val b1 = assertNotNull(ns1.findOwnedTypeNamed(SimpleName("B")))
+        val b1 = assertNotNull(ns1.findOwnedTypeOrNull(SimpleName("B")))
         assertNotSame(b2, b1)
         assertSame(ns1, b1.namespace)
         // the definition of the other domain is not moved

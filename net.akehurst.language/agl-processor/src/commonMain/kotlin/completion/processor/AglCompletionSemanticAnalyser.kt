@@ -81,7 +81,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
     }
 
     private fun checkRuleName(sentenceContext: SentenceContext, rule: CompletionRule, name: String) {
-        if (sentenceContext.findItemsNamedConformingTo(name) { it == grammarRuleQualifiedName }.isEmpty()) {
+        if (sentenceContext.findVisibleItemList(name) { it == grammarRuleQualifiedName }.isEmpty()) {
             _issues.error(_locationMap?.get(rule), "Grammar Rule '$name' not found for completion rule")
         }
     }

@@ -95,7 +95,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 asm.allTransformRuleSet.forEach { def -> checkTransformExtends(def) }
                 asm.allTransformRuleSet.forEach { def ->
                     def.domainParameterByName.entries.forEach { (k, v) ->
-                        val td = (sentenceContext.findItemsNamedConformingTo(v.value) { true }).firstOrNull()?.item
+                        val td = (sentenceContext.findVisibleItemList(v.value) { true }).firstOrNull()?.item
                         when (td) {
                             null -> _issues.error(locationMap?.get(def), "TypesDomain '${v.value}' for parameter '${k.value}' of transform '${def.name.value}' not found in the sentence context, add it to the context or correct the name.")
                             !is TypesDomain -> _issues.error(locationMap?.get(def), "'${v.value}' for parameter '${k.value}' of transform '${def.name.value}' is not a TypesDomain in the sentence context, rather a '${td::class.simpleName}'")
@@ -184,7 +184,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * (a constructor parameter that is not a property is given to the constructor when the object is created)
      */
     private fun templateNameTypes(t: TypeInstance): Map<PropertyName, TypeInstance> {
-        val props = t.allResolvedProperty.mapValues { it.value.typeInstance }
+        val props = t.allResolvedProperty.associate { Pair(it.name, it.typeInstance) }
         val ctorParams = when (val td = t.resolvedDefinitionOrNull) {
             is DataType -> td.constructors
             is ValueType -> td.constructors
@@ -207,7 +207,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     rhs.propertyTemplateByName.forEach { (pn, pt) ->
                         val pd = props[PropertyName(pn.value)]
                         // a constructor parameter that is not a property has no declaration here
-                        val propDecl = td.type().allResolvedProperty[PropertyName(pn.value)]
+                        val propDecl = td.type().findAllResolvedPropertyOrNull(PropertyName(pn.value))
                         when {
                             null == pd -> _issues.error(
                                 ruleLocation(def, ruleName),
@@ -250,7 +250,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             )
 
             td is DataType && td.subtypes.isEmpty() -> {
-                val props = td.type().allResolvedProperty
+                val props = td.type().allResolvedProperty.associateBy { it.name }
                 expr.propertyAssignments.forEach { pa ->
                     if (null == props[PropertyName(pa.variable.name)]) {
                         _issues.error(
@@ -335,7 +335,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     val t = rhs.type ?: type
                     rhs.identifier?.let { bind(it.value, t) }
                     val props = t?.takeIf { null != it.resolvedDefinitionOrNull }?.let { templateNameTypes(it) } ?: emptyMap()
-                    rhs.propertyTemplateByName.forEach { (pn, pt) -> bindTemplate(pt.rhs, if (pt.isReference) templatePropertyType(pt, t?.allResolvedProperty?.get(PropertyName(pn.value))) else props[PropertyName(pn.value)]) }
+                    rhs.propertyTemplateByName.forEach { (pn, pt) -> bindTemplate(pt.rhs, if (pt.isReference) templatePropertyType(pt, t?.findAllResolvedPropertyOrNull(PropertyName(pn.value))) else props[PropertyName(pn.value)]) }
                 }
 
                 is PropertyTemplateExpression -> (rhs.expression as? RootExpression)?.let { if (!it.isSelf && !it.isNothing) bind(it.name, type) }
@@ -345,8 +345,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type) }
 
         fun literalType(qn: QualifiedName): TypeInstance? =
-            def.domainParameterResolved.values.firstNotNullOfOrNull { it.findByQualifiedNameOrNull(qn) }?.type()
-                ?: StdLibDefault.findOwnedTypeNamed(qn.last)?.type()
+            def.domainParameterResolved.values.firstNotNullOfOrNull { it.findTypeByQualifiedNameOrNull(qn) }?.type()
+                ?: StdLibDefault.findOwnedTypeOrNull(qn.last)?.type()
 
         // withMethods: also the declared return type of method calls and the element type of index operations,
         // e.g. 'p.links.filter(...)' is a 'List<Link>' (used for the source object check, D13)
@@ -357,8 +357,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             is NavigationExpression -> e.parts.fold(typeOf(e.start, withMethods)) { t, part ->
                 when {
                     null == t || null == t.resolvedDefinitionOrNull -> null
-                    part is PropertyCall -> t.allResolvedProperty[PropertyName(part.propertyName)]?.typeInstance
-                    withMethods && part is MethodCall -> t.allResolvedMethod[MethodName(part.methodName)]?.returnType
+                    part is PropertyCall -> t.findAllResolvedPropertyOrNull(PropertyName(part.propertyName))?.typeInstance
+                    withMethods && part is MethodCall -> t.findAllResolvedMethodOrNull(MethodName(part.methodName))?.returnType
                     withMethods && part is IndexOperation -> t.typeArguments.firstOrNull()?.type
                     else -> null
                 }
@@ -407,7 +407,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     expr.constructorArguments.forEach { ca -> checkNoSourceObjects(dr, ca.rhs, "property '${ca.variable.name}' of '${expr.possiblyQualifiedTypeName.value}'") }
                     expr.propertyAssignments.forEach { pa -> checkNoSourceObjects(dr, pa.rhs, "property '${pa.variable.name}' of '${expr.possiblyQualifiedTypeName.value}'") }
                     if (td is DataType) {
-                        val props = td.type().allResolvedProperty
+                        val props = td.type().allResolvedProperty.associateBy { it.name }
                         expr.propertyAssignments.forEach { pa ->
                             props[PropertyName(pa.variable.name)]?.let { pd -> check(pa.rhs, pd.typeInstance, "property '${pa.variable.name}' of '${td.name.value}'") }
                         }
@@ -576,7 +576,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             is SimpleName -> listOf(def.namespace.qualifiedName.append(name)) + def.namespace.import.map { QualifiedName(it.value).append(name) }
         }
         return candidates.firstNotNullOfOrNull { qn ->
-            sentenceContext.findItemsByQualifiedNameConformingTo(qn.parts.map { it.value }) { it == M2mTransform.transformRuleSetItemTypeName }
+            sentenceContext.findItemListByQualifiedName(qn.parts.map { it.value }) { it == M2mTransform.transformRuleSetItemTypeName }
                 .firstNotNullOfOrNull { it.item as? M2mTransformRuleSet }
         }
     }
@@ -637,9 +637,9 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     val t = rhs.type ?: type
                     checkType(t, domains, domainText)
                     val libDef = t?.resolvedDefinitionOrNull
-                    val libProps = t?.takeIf { null != libDef }?.allResolvedProperty ?: emptyMap()
+                    val libProps = t?.takeIf { null != libDef }?.allResolvedProperty?.associateBy { it.name } ?: emptyMap()
                     val userDef = libDef?.let { if (isStd(it)) it else userDefinition(it, domains) }
-                    val userProps = userDef?.type()?.allResolvedProperty ?: emptyMap()
+                    val userProps = userDef?.type()?.allResolvedProperty?.associateBy { it.name } ?: emptyMap()
                     rhs.propertyTemplateByName.forEach { (pn, pt) ->
                         val propName = PropertyName(pn.value)
                         val libProp = libProps[propName]
@@ -822,9 +822,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             when (rhs) {
                 is ObjectTemplate -> {
                     val t = rhs.type ?: type
-                    val props = t?.takeIf { null != it.resolvedDefinitionOrNull }?.allResolvedProperty ?: emptyMap()
                     rhs.propertyTemplateByName.forEach { (pn, pt) ->
-                        val pd = props[PropertyName(pn.value)]
+                        val pd = t?.takeIf { null != it.resolvedDefinitionOrNull }?.findAllResolvedPropertyOrNull(PropertyName(pn.value))
                         val ptRhs = pt.rhs
                         // '&' on a property not declared 'ref' is reported by checkTemplateProperties
                         val ampOnNonRef = null != pd && pt.isReference && pd.isReference.not() && "true" != pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR]
@@ -899,7 +898,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     val t = rhs.type ?: type
                     rhs.identifier?.let { bind(it.value, t) }
                     val props = t?.takeIf { null != it.resolvedDefinitionOrNull }?.let { templateNameTypes(it) } ?: emptyMap()
-                    rhs.propertyTemplateByName.forEach { (pn, pt) -> bindTemplate(pt.rhs, if (pt.isReference) templatePropertyType(pt, t?.allResolvedProperty?.get(PropertyName(pn.value))) else props[PropertyName(pn.value)]) }
+                    rhs.propertyTemplateByName.forEach { (pn, pt) -> bindTemplate(pt.rhs, if (pt.isReference) templatePropertyType(pt, t?.findAllResolvedPropertyOrNull(PropertyName(pn.value))) else props[PropertyName(pn.value)]) }
                 }
 
                 is CollectionTemplate -> {

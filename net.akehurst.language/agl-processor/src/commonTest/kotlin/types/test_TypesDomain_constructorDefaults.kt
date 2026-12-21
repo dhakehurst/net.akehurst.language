@@ -68,7 +68,7 @@ class test_TypesDomain_constructorDefaults {
 
     @Test
     fun parsed_default_values() {
-        val thing = td.findFirstDefinitionByNameOrNull(SimpleName("Thing")) as DataType
+        val thing = td.findFirstDefinitionOrNull(SimpleName("Thing")) as DataType
         assertEquals(listOf(null, "'none'", "Opts() { }"), thing.constructors.single().parameters.map { it.defaultValue })
     }
 

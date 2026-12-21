@@ -79,25 +79,31 @@ interface Scope {
 
     fun contains(referableName: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): Boolean
 
-    /**
-     * find all items in this scope with the given <name>, return list of pairs (item,its-typeName)
-     */
-    fun findItemsNamed(name: String): Set<ItemInScope>
+    // lookup names: 2_architecture/keyed-collections.md (KC5)
+
+    /** the items in this scope (not enclosing scopes) with the given [name] whose type conforms */
+    fun findOwnedItemList(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean = { true }): List<ItemInScope>
+
+    /** the items in this scope (not enclosing scopes), of any name, whose type conforms */
+    fun findOwnedItemList(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
 
     /**
-     * return List<Pair<referableName, item>>
+     * the items with the given [name] whose type conforms, in this scope,
+     * or else in the nearest enclosing scope that has any (a nearer scope hides a further one)
      */
-    fun findItemsConformingTo(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
-
-    fun findItemsNamedConformingTo(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
+    fun findVisibleItemList(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
 
     /**
-     * find all items with the given qualified name, return list of pairs (item,its-typeName)
-     * if qualifiedName contains only one name, first try to find it
+     * the items with the given qualified name, found through the child scopes of this scope;
+     * the last part is looked up as by [findOwnedItemList]
      */
-    fun findItemsByQualifiedName(qualifiedName: List<String>): Set<ItemInScope>
+    fun findItemListByQualifiedName(qualifiedName: List<String>): List<ItemInScope>
 
-    fun findItemsByQualifiedNameConformingTo(qualifiedName: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
+    /**
+     * the items with the given qualified name whose type conforms, found through the child scopes of this scope;
+     * the last part is looked up as by [findVisibleItemList]
+     */
+    fun findItemListByQualifiedName(qualifiedName: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
 
     fun getChildScopeOrNull(childScopeIdentityInThis: String): Scope?
 

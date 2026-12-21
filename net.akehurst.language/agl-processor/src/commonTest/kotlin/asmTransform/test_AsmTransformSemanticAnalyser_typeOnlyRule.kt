@@ -58,7 +58,7 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
         }
 
         fun type(proc: net.akehurst.language.api.processor.LanguageProcessor<*, *>, qn: String) =
-            proc.typesDomain.findByQualifiedNameOrNull(QualifiedName(qn))
+            proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName(qn))
     }
 
     @Test

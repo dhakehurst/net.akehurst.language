@@ -195,7 +195,7 @@ class ExpressionTypeResolver(
     }
 
     fun LiteralExpression.typeOfLiteralExpressionFor(self: TypeInstance): TypeInstance =
-        typesDomain.findByQualifiedNameOrNull(this.qualifiedTypeName)?.type() ?: StdLibDefault.NothingType
+        typesDomain.findTypeByQualifiedNameOrNull(this.qualifiedTypeName)?.type() ?: StdLibDefault.NothingType
 
     fun RootExpression.typeOfRootExpressionFor(self: TypeInstance): TypeInstance {
         val isPropertyOfSelf = this.isNothing.not() && this.isSelf.not() && this.name.startsWith("$").not()
@@ -219,7 +219,7 @@ class ExpressionTypeResolver(
         else -> {
             when (self.resolvedDefinition) {
                 is StructuredType -> {
-                    self.allResolvedProperty[PropertyName(this.name)]?.typeInstance ?: run {
+                    self.findAllResolvedPropertyOrNull(PropertyName(this.name))?.typeInstance ?: run {
                         issues.error(_location, "Type '${self.typeName.value}' has no property '${this.name}'")
                         StdLibDefault.NothingType
                     }
@@ -244,7 +244,7 @@ class ExpressionTypeResolver(
         val st = nav.start as? RootExpression ?: return null
         if (st.asReference || st.isNothing || st.isSelf || st.name.startsWith("$")) return null
         if (isVariable(st.name)) return null
-        if (null != self && self.resolvedDefinitionOrNull is StructuredType && self.allResolvedProperty.containsKey(PropertyName(st.name))) return null
+        if (null != self && self.resolvedDefinitionOrNull is StructuredType && null != self.findAllResolvedPropertyOrNull(PropertyName(st.name))) return null
         val names = mutableListOf(st.name)
         for ((i, p) in nav.parts.withIndex()) {
             if (p !is PropertyCall || p.asReference || p.propertyName.startsWith("$")) return null
@@ -298,7 +298,7 @@ class ExpressionTypeResolver(
                     // not strict: a variable (e.g. a lambda parameter) before a property of self
                     null != variableTypeOrNull(st.name) -> variableTypeOrNull(st.name)
                     else -> {
-                        self.allResolvedProperty[PropertyName(st.name)]?.typeInstance
+                        self.findAllResolvedPropertyOrNull(PropertyName(st.name))?.typeInstance
                     }
                 }
 
@@ -403,7 +403,7 @@ class ExpressionTypeResolver(
                 st.isNothing -> null
                 st.isSelf -> null
                 else -> {
-                    self.allResolvedProperty[PropertyName(st.name)]
+                    self.findAllResolvedPropertyOrNull(PropertyName(st.name))
                 }
             }
 
@@ -414,7 +414,7 @@ class ExpressionTypeResolver(
         expr.parts.forEach {
             when (it) {
                 is PropertyCall -> {
-                    pd = acc?.let { ti -> resolvedOrIssue(ti) }?.allResolvedProperty?.get(PropertyName(it.propertyName))
+                    pd = acc?.let { ti -> resolvedOrIssue(ti) }?.findAllResolvedPropertyOrNull(PropertyName(it.propertyName))
                     acc = pd?.typeInstance
                 }
                 // an index into a collection (e.g. 'a.b[0].c'): the element type, the last property stays the collection property
@@ -457,7 +457,7 @@ class ExpressionTypeResolver(
      * Otherwise (no such property, already reported) the type of the value of p.
      */
     private fun asReferenceType(self: TypeInstance, name: String, valueType: TypeInstance): TypeInstance {
-        val pd = self.allResolvedProperty[PropertyName(name)]
+        val pd = self.findAllResolvedPropertyOrNull(PropertyName(name))
         return when {
             null == pd -> valueType
             pd.isReference.not() -> {
@@ -479,7 +479,7 @@ class ExpressionTypeResolver(
         strict && specialValueTypes.containsKey(this.propertyName) -> specialValueTypes[this.propertyName]!!
         strict && null != self -> propertyTypeOrNull(self, this.propertyName) ?: unknownProperty(self, this.propertyName)
         else -> self?.let { tuplePropertyTypeOrNull(it, this.propertyName) }
-            ?: self?.allResolvedProperty?.get(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
+            ?: self?.findAllResolvedPropertyOrNull(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
     }
 
     /** the type of the named type argument [name] of a tuple type, null if [type] is not a tuple type or has no such argument */
@@ -499,9 +499,9 @@ class ExpressionTypeResolver(
         }
         // a lambda argument is typed as in strict mode (its parameter, 'map'/'flatMap' results), without the strict issues
         null != self && self != StdLibDefault.NothingType && this.arguments.any { it is LambdaExpression }
-                && null != self.allResolvedMethod[MethodName(this.methodName)] -> typeOfMethodCallStrict(self)
+                && null != self.findAllResolvedMethodOrNull(MethodName(this.methodName)) -> typeOfMethodCallStrict(self)
         else -> {
-            val meth = self?.allResolvedMethod?.get(MethodName(this.methodName))
+            val meth = self?.findAllResolvedMethodOrNull(MethodName(this.methodName))
             // strong typing (EP14, EP63), also when not strict: a receiver of a known type must have the method (e.g. 'm.get(k)' on a Map, use 'm[k]')
             val selfDef = self?.resolvedDefinitionOrNull
             if (null == meth && null != selfDef && StdLibDefault.NothingType.resolvedDefinitionOrNull != selfDef && StdLibDefault.AnyType.resolvedDefinitionOrNull != selfDef) {
@@ -529,7 +529,7 @@ class ExpressionTypeResolver(
      */
     private fun MethodCall.typeOfMethodCallStrict(self: TypeInstance): TypeInstance {
         if (self == StdLibDefault.NothingType) return StdLibDefault.NothingType
-        val meth = self.allResolvedMethod[MethodName(this.methodName)]
+        val meth = self.findAllResolvedMethodOrNull(MethodName(this.methodName))
         if (null == meth) {
             issues.error(_location, "Type '${self.typeName.value}' has no method '${this.methodName}'")
             return StdLibDefault.NothingType
@@ -706,7 +706,7 @@ class ExpressionTypeResolver(
             }
         }
 
-        else -> type.allResolvedProperty[PropertyName(name)]?.typeInstance
+        else -> type.findAllResolvedPropertyOrNull(PropertyName(name))?.typeInstance
     }
 
     /** an error (strict), unless [self] is '\$nothing' (EP7: navigation on an absent value gives '\$nothing') */
@@ -927,7 +927,7 @@ class ExpressionTypeResolver(
             val argType = arg.rhs.typeOfExpressionFor(self)
             if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.errors.size > errorsBefore) continue
             val param = constructorParameters.firstOrNull { it.name.value == name }
-            val pd = param?.property ?: created.allResolvedProperty[PropertyName(name)]
+            val pd = param?.property ?: created.findAllResolvedPropertyOrNull(PropertyName(name))
             val expected = param?.typeInstance ?: pd?.typeInstance
             val owner = created.signature(contextNamespace, 0)
             when {
@@ -949,7 +949,7 @@ class ExpressionTypeResolver(
                 val name = ass.variable.name
                 val errorsBefore = issues.errors.size
                 val rhsType = ass.rhs.typeOfExpressionFor(self)
-                val pd = created.allResolvedProperty[PropertyName(name)]
+                val pd = created.findAllResolvedPropertyOrNull(PropertyName(name))
                 when {
                     null == pd -> issues.error(_location, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
                     // the value could not be typed, already reported
@@ -1010,7 +1010,7 @@ class ExpressionTypeResolver(
                 val name = ass.variable.name
                 // EP42 (David 2026-12-06): expressions do not modify anything, each assignment defines a variable of the block;
                 // one with the name of a property of self shadows it in the block (WARNING), '\$self.p' is the property
-                if (self.allResolvedProperty.containsKey(PropertyName(name))) {
+                if (null != self.findAllResolvedPropertyOrNull(PropertyName(name))) {
                     issues.warn(_location, "Variable '$name' shadows property '$name' of '${self.signature(contextNamespace, 0)}' in the block, use '\$self.$name' for the property")
                 }
                 val declared = ass.variable.typeRef?.typeOfTypeReference()
@@ -1079,7 +1079,7 @@ class ExpressionTypeResolver(
                 2 -> StdLibDefault.Pair.type(listOf(argTypes[0].asTypeArgument, argTypes[1].asTypeArgument))
                 else -> StdLibDefault.Pair.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
             }
-            else -> StdFunctionLib.findFirstFunctionNamed(funcName)?.returnTypeReference?.typeOfTypeReference()
+            else -> StdFunctionLib.findOwnedDeclarationOrNull(funcName)?.returnTypeReference?.typeOfTypeReference()
                 ?: StdLibDefault.AnyType
         }
     }

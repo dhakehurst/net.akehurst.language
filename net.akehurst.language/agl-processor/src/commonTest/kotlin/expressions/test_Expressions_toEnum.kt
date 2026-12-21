@@ -99,8 +99,8 @@ class test_Expressions_toEnum {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
-        val kind = tm.findFirstDefinitionByNameOrNull(SimpleName("Kind"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
+        val kind = tm.findFirstDefinitionOrNull(SimpleName("Kind"))!!
         for (strict in listOf(false, true)) {
             val issues = IssueHolder(LanguageProcessorPhase.ALL)
             val actual = ExpressionTypeResolver(tm, dt.namespace, issues, strict = strict).typeOfExpressionStr("s.toEnum<Kind>()", dt)
@@ -118,7 +118,7 @@ class test_Expressions_toEnum {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
         for (expr in listOf("s.toEnum<Test>()", "s.toEnum()", "s.toInteger<Test>()")) {
             val issues = IssueHolder(LanguageProcessorPhase.ALL)
             ExpressionTypeResolver(tm, dt.namespace, issues, strict = true).typeOfExpressionStr(expr, dt)

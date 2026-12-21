@@ -60,7 +60,7 @@ class test_ExpressionsInterpreter_bag {
 
         fun accessor(issues: IssueHolder): ObjectGraphAccessorMutator = ObjectGraphAccessorMutatorByReflection(domain, issues, LocationMapDefault())
 
-        fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(owner, og.typesDomain.findByQualifiedNameOrNull("ns.Owner".asQualifiedName)!!.type())
+        fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(owner, og.typesDomain.findTypeByQualifiedNameOrNull("ns.Owner".asQualifiedName)!!.type())
 
         fun check(og: ObjectGraphAccessorMutator, interpreter: ExpressionsInterpreterOverTypedObjectCombined, expression: String, expected: Any, actual: TypedObject) {
             assertTrue(interpreter.issues.errors.isEmpty(), "for '$expression': ${interpreter.issues}")
@@ -117,7 +117,7 @@ class test_ExpressionsInterpreter_bag {
     @Test
     fun createCollection_of_abstract_Collection_gives_Bag() {
         val og = accessor(IssueHolder(LanguageProcessorPhase.INTERPRET))
-        val itemType = og.typesDomain.findByQualifiedNameOrNull("ns.Item".asQualifiedName)!!.type()
+        val itemType = og.typesDomain.findTypeByQualifiedNameOrNull("ns.Item".asQualifiedName)!!.type()
         val elements = listOf(i2, i1, i2).map { og.typedAs(it, itemType) }
         val actual = og.createCollection(StdLibDefault.Collection.type(listOf(itemType.asTypeArgument)), elements)
         assertEquals(StdLibDefault.Bag, actual.type.resolvedDefinition)
@@ -128,7 +128,7 @@ class test_ExpressionsInterpreter_bag {
     @Test
     fun createCollectionFromQualifiedName_of_abstract_Collection_gives_Bag() {
         val og = accessor(IssueHolder(LanguageProcessorPhase.INTERPRET))
-        val itemType = og.typesDomain.findByQualifiedNameOrNull("ns.Item".asQualifiedName)!!.type()
+        val itemType = og.typesDomain.findTypeByQualifiedNameOrNull("ns.Item".asQualifiedName)!!.type()
         val elements = listOf(i2, i1, i2).map { og.typedAs(it, itemType) }
         val actual = og.createCollectionFromQualifiedName(StdLibDefault.Collection.qualifiedName, elements)
         assertEquals(StdLibDefault.Bag, actual.type.resolvedDefinition)

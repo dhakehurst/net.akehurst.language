@@ -31,11 +31,11 @@ interface TypesDomain : Domain<TypesNamespace, TypeDefinition> {
 
     fun resolveImports()
 
-    fun findOrCreateNamespace(qualifiedName: QualifiedName, imports: List<Import>): TypesNamespace
+    fun findNamespaceOrCreate(qualifiedName: QualifiedName, imports: List<Import>): TypesNamespace
 
-    fun findByQualifiedNameOrNull(qualifiedName: QualifiedName): TypeDefinition?
+    fun findTypeByQualifiedNameOrNull(qualifiedName: QualifiedName): TypeDefinition?
 
-    fun findFirstTypeFor(kclass: KClass<out Any>): TypeDefinition?
+    fun findFirstTypeForKClassOrNull(kclass: KClass<out Any>): TypeDefinition?
 
     fun addAllNamespaceAndResolveImports(namespaces: Iterable<TypesNamespace>)
 
@@ -84,7 +84,7 @@ data class AssociationEnd(
 }
 
 /**
- * An association between DataTypes, created by TypesNamespace.findOrCreateAssociation.
+ * An association between DataTypes, created by TypesNamespace.findOwnedAssociationForEndOrCreate.
  */
 interface TypesAssociation {
     val namespace: TypesNamespace
@@ -98,11 +98,6 @@ interface TypesAssociation {
 }
 
 interface TypesNamespace : Namespace<TypeDefinition> {
-
-    /**
-     * TypeDefinition.name --> TypeDefinition
-     */
-    val ownedTypesByName: Map<SimpleName, TypeDefinition>
 
     val ownedTypes: Collection<TypeDefinition>
 
@@ -125,43 +120,43 @@ interface TypesNamespace : Namespace<TypeDefinition> {
     /**
      * find type in this namespace with given name
      */
-    fun findOwnedTypeNamed(typeName: SimpleName): TypeDefinition?
+    fun findOwnedTypeOrNull(typeName: SimpleName): TypeDefinition?
 
     /**
      * find type in this namespace OR imports with given name
      */
-    fun findTypeNamed(qualifiedOrImportedTypeName: PossiblyQualifiedName): TypeDefinition?
-    fun findOwnedUnnamedSupertypeTypeOrNull(subtypes: List<TypeInstance>): UnionType?
+    fun findVisibleTypeByPossiblyQualifiedNameOrNull(qualifiedOrImportedTypeName: PossiblyQualifiedName): TypeDefinition?
+    fun findOwnedUnnamedSupertypeTypeForSubtypeOrNull(subtypes: List<TypeInstance>): UnionType?
 
     @Deprecated("No longer needed")
-    fun findTupleTypeWithIdOrNull(id: Int): TupleType?
+    fun findOwnedTupleTypeByIdOrNull(id: Int): TupleType?
 
-    fun findOwnedSingletonTypeNamedOrNull(typeName: SimpleName): SingletonType?
-    fun findOwnedPrimitiveTypeNamedOrNull(typeName: SimpleName): PrimitiveType?
-    fun findOwnedEnumTypeNamedOrNull(typeName: SimpleName): EnumType?
-    fun findOwnedValueTypeNamedOrNull(typeName: SimpleName): ValueType?
-    fun findOwnedInterfaceTypeNamedOrNull(typeName: SimpleName): InterfaceType?
-    fun findOwnedDataTypeNamedOrNull(typeName: SimpleName): DataType?
-    fun findOwnedCollectionTypeNamedOrNull(typeName: SimpleName): CollectionType?
-    fun findOwnedUnionTypeNamedOrNull(typeName: SimpleName): UnionType?
+    fun findOwnedSingletonTypeOrNull(typeName: SimpleName): SingletonType?
+    fun findOwnedPrimitiveTypeOrNull(typeName: SimpleName): PrimitiveType?
+    fun findOwnedEnumTypeOrNull(typeName: SimpleName): EnumType?
+    fun findOwnedValueTypeOrNull(typeName: SimpleName): ValueType?
+    fun findOwnedInterfaceTypeOrNull(typeName: SimpleName): InterfaceType?
+    fun findOwnedDataTypeOrNull(typeName: SimpleName): DataType?
+    fun findOwnedCollectionTypeOrNull(typeName: SimpleName): CollectionType?
+    fun findOwnedUnionTypeOrNull(typeName: SimpleName): UnionType?
 
     fun createOwnedDataTypeNamed(typeName: SimpleName): DataType
 
-    fun findOwnedOrCreateSingletonTypeNamed(typeName: SimpleName): SingletonType
-    fun findOwnedOrCreatePrimitiveTypeNamed(typeName: SimpleName): PrimitiveType
-    fun findOwnedOrCreateEnumTypeNamed(typeName: SimpleName, literals: List<String>): EnumType
-    fun findOwnedOrCreateValueTypeNamed(typeName: SimpleName): ValueType
-    fun findOwnedOrCreateInterfaceTypeNamed(typeName: SimpleName): InterfaceType
-    fun findOwnedOrCreateDataTypeNamed(typeName: SimpleName): DataType
-    fun findOwnedOrCreateCollectionTypeNamed(typeName: SimpleName, typeParameters: List<TypeParameter>): CollectionType
-    fun findOwnedOrCreateUnionTypeNamed(typeName: SimpleName, ifCreate: (UnionType) -> Unit): UnionType
+    fun findOwnedSingletonTypeOrCreate(typeName: SimpleName): SingletonType
+    fun findOwnedPrimitiveTypeOrCreate(typeName: SimpleName): PrimitiveType
+    fun findOwnedEnumTypeOrCreate(typeName: SimpleName, literals: List<String>): EnumType
+    fun findOwnedValueTypeOrCreate(typeName: SimpleName): ValueType
+    fun findOwnedInterfaceTypeOrCreate(typeName: SimpleName): InterfaceType
+    fun findOwnedDataTypeOrCreate(typeName: SimpleName): DataType
+    fun findOwnedCollectionTypeOrCreate(typeName: SimpleName, typeParameters: List<TypeParameter>): CollectionType
+    fun findOwnedUnionTypeOrCreate(typeName: SimpleName, ifCreate: (UnionType) -> Unit): UnionType
 
     /**
      * creates properties in the types of each end that point to each other
      * ends must be 'DataType' types
      * TODO: support directionality and
      */
-    fun findOrCreateAssociation(ends: List<AssociationEnd>): List<PropertyDeclaration>
+    fun findOwnedAssociationForEndOrCreate(ends: List<AssociationEnd>): List<PropertyDeclaration>
 
     /** the associations created in this namespace */
     val association: List<TypesAssociation>
@@ -227,11 +222,17 @@ interface TypeInstance {
     val resolvedDefinitionOrNull: TypeDefinition?
 
     /**
-     * properties from this type, and all supertypes, with type parameters resolved
+     * properties from this type, and all supertypes, with type parameters resolved;
+     * supertype properties first, a property of a subtype hides one of a supertype with the same name
      */
-    val allResolvedProperty: Map<PropertyName, PropertyDeclarationResolved>
+    val allResolvedProperty: List<PropertyDeclarationResolved>
 
-    val allResolvedMethod: Map<MethodName, MethodDefinitionResolved>
+    /** methods from this type, and all supertypes, with type parameters resolved (overriding as [allResolvedProperty]) */
+    val allResolvedMethod: List<MethodDefinitionResolved>
+
+    fun findAllResolvedPropertyOrNull(name: PropertyName): PropertyDeclarationResolved?
+
+    fun findAllResolvedMethodOrNull(name: MethodName): MethodDefinitionResolved?
 
     val asTypeArgument: TypeArgument
 
@@ -284,14 +285,15 @@ interface TypeDefinition : Definition<TypeDefinition> {
     val allSuperTypes: List<TypeInstance>
 
     /**
-     * all properties from this and transitive closure of supertypes
+     * all properties from this and transitive closure of supertypes;
+     * supertype properties first, a property of this type hides one of a supertype with the same name
      */
-    val allProperty: Map<PropertyName, PropertyDeclaration>
+    val allProperty: List<PropertyDeclaration>
 
     /**
-     * all methods from this and transitive closure of supertypes
+     * all methods from this and transitive closure of supertypes (overriding as [allProperty])
      */
-    val allMethod: Map<MethodName, MethodDefinition>
+    val allMethod: List<MethodDefinition>
 
     /**
      * information about this type

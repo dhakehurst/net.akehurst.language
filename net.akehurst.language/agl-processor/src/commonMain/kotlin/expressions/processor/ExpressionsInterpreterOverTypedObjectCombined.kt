@@ -68,7 +68,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     protected open val referenceOfOtherPropertyIsValue: Boolean = false
 
     private fun isNotReferenceProperty(obj: TypedObject, name: String): Boolean =
-        false == objectGraph.allResolvedPropertyOf(obj.type)[net.akehurst.language.types.api.PropertyName(name)]?.isReference
+        false == objectGraph.findAllResolvedPropertyOrNull(obj.type, net.akehurst.language.types.api.PropertyName(name))?.isReference
 
     protected fun propertyAsReference(obj: TypedObject, name: String): TypedObject = when {
         referenceOfOtherPropertyIsValue && isNotReferenceProperty(obj, name) -> obj.getProperty(name)
@@ -450,7 +450,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when {
             objectGraph.nothing() == elem -> objectGraph.nothing()
             else -> {
-                val elemType = typesDomain.findByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
+                val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
                 when {
                     null == elemType -> {
                         issues.error(null, "Cannot find type '${elem.type.qualifiedTypeName}' of List element '$elem'")
@@ -475,7 +475,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when {
             objectGraph.nothing() == elem -> objectGraph.nothing()
             else -> {
-                val elemType = typesDomain.findByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
+                val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
                 when {
                     null == elemType -> {
                         issues.error(null, "Cannot find type '${elem.type.qualifiedTypeName}' of Map element '$elem'")
@@ -864,8 +864,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             eval(evc, it)
         }
         val funcName = expression.possiblyQualifiedName.value
-        val funcDefinition = customFunctions?.findFirstFunctionNamed(funcName)
-            ?: objectGraph.functionLib.findFirstFunctionNamed(funcName)
+        val funcDefinition = customFunctions?.findOwnedDeclarationOrNull(funcName)
+            ?: objectGraph.functionLib.findOwnedDeclarationOrNull(funcName)
         val result = funcDefinition?.let {
             callFunction(funcDefinition, argValues) { tr -> evaluateTypeReference(tr) }
         } ?: run {
@@ -991,7 +991,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** true if 'obj' (the '\$self' of an evaluation) has a property 'name': declared by its type, or held by it (a tuple, an AsmStructure) */
     private fun hasPropertyNamed(obj: TypedObject, name: String): Boolean = when {
         objectGraph.isNothing(obj) -> false
-        (obj.type.resolvedDefinitionOrNull as? StructuredType)?.let { objectGraph.allResolvedPropertyOf(obj.type).containsKey(PropertyName(name)) } == true -> true
+        (obj.type.resolvedDefinitionOrNull as? StructuredType)?.let { null != objectGraph.findAllResolvedPropertyOrNull(obj.type, PropertyName(name)) } == true -> true
         else -> when (val o = obj.self) {
             is Map<*, *> -> o.containsKey(name)
             is AsmStructure -> o.property.containsKey(PropertyValueName(name))

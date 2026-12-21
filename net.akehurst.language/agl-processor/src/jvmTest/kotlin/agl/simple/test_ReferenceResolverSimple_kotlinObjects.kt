@@ -205,11 +205,11 @@ class test_ReferenceResolverSimple_kotlinObjects {
          * a name given to the reference property becomes an unresolved kotlinx ResolvableReference (BuilderBindingMapping).
          */
         fun bindKUseType(typesDomain: TypesDomain) {
-            val td = typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
+            val td = typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
             val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
             pd.accessor = { (it as KUse).type }
             pd.mutator = { self, v -> (self as KUse).type = v }
-            val tdDep = typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KDep")) as StructuredType
+            val tdDep = typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KDep")) as StructuredType
             val pdClient = tdDep.findOwnedPropertyOrNull(PropertyName("client")) as PropertyDeclarationAbstract
             pdClient.accessor = { (it as KDep).client }
             @Suppress("UNCHECKED_CAST")
@@ -225,7 +225,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
                     bindKUseType(p.typesDomain)
-                    val td = p.typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
+                    val td = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
                     val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
                     pd.accessor = { ((it as KUse).type as? ResolvableReference<*, *>)?.reference }
                     ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
@@ -248,7 +248,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
                     bindKUseType(p.typesDomain)
-                    val td = p.typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
+                    val td = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
                     val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
                     @Suppress("UNCHECKED_CAST")
                     pd.mutator = { self, v -> (self as KUse).type = (v as? ResolvableReference<List<String>, Any>)?.let { RejectingReference(it) } ?: v }

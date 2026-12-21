@@ -40,7 +40,7 @@ class test_ExpressionTypeResolver_referenceAssignment {
             }
         }
     }
-    private val item = tm.findFirstDefinitionByNameOrNull(SimpleName("Item"))!!
+    private val item = tm.findFirstDefinitionOrNull(SimpleName("Item"))!!
 
     private fun errors(expression: String): List<String> {
         val issues = IssueHolder(LanguageProcessorPhase.ALL)

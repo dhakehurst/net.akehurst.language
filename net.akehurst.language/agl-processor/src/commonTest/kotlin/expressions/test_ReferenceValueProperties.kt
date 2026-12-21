@@ -49,7 +49,7 @@ class test_ReferenceValueProperties {
                 }
             }
         }
-        val classifierType = types.findByQualifiedNameOrNull(QualifiedName("test.Classifier"))!!
+        val classifierType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.Classifier"))!!
 
         fun classifier(name: String?, general: Any?) = AsmStructureSimple("test.Classifier".asQualifiedName).also {
             if (null != name) it.setProperty(PropertyValueName("name"), name)

@@ -98,7 +98,7 @@ class test_References_ofTypeGroup {
     fun group_expanded() {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs("AB")))
         val decl = res.asm!!.namespace[0].definition[0]
-        val si = decl.scopeDefinition.values.first { it.scopeForTypeName.value == "Pkg" }.scopeImports[0] as ScopeImportDefault
+        val si = decl.scopeDefinition.first { it.scopeForTypeName.value == "Pkg" }.scopeImports[0] as ScopeImportDefault
         assertEquals(listOf("A", "B"), si.ofType.map { it.value })
         assertEquals(listOf("AB"), si.ofTypeAsWritten.map { it.value })
         val fa = decl.references.first { it.inTypeName.value == "Pkg" }.referenceExpressionList[0] as ReferenceExpressionCollectionDefault

@@ -132,16 +132,16 @@ class SentenceContextAny(
         scope.merge(other)
     }
 
-    override  fun findItemsConformingTo(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> {
-        return scopeForSentence.flatMap { it.value.findItemsConformingTo(conformsToFunc) }
+    override  fun findOwnedItemList(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> {
+        return scopeForSentence.flatMap { it.value.findOwnedItemList(conformsToFunc) }
     }
 
-    override  fun findItemsNamedConformingTo(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> {
-        return scopeForSentence.flatMap { it.value.findItemsNamedConformingTo(name, conformsToFunc) }
+    override  fun findVisibleItemList(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> {
+        return scopeForSentence.flatMap { it.value.findVisibleItemList(name, conformsToFunc) }
     }
 
-    override fun findItemsByQualifiedNameConformingTo(qname: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> {
-        return scopeForSentence.flatMap { it.value.findItemsByQualifiedNameConformingTo(qname, conformsToFunc) }
+    override fun findItemListByQualifiedName(qname: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> {
+        return scopeForSentence.flatMap { it.value.findItemListByQualifiedName(qname, conformsToFunc) }
     }
 
     override fun union(other: SentenceContext): SentenceContext {

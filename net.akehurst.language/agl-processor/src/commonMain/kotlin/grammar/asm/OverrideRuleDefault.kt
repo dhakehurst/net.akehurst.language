@@ -50,7 +50,7 @@ data class OverrideRuleDefault(
                         when {
                             tg == null -> error("Override rule using substitution must contain a \"qualified\" non-terminal, there is no reference to an extended grammar.")
                             this.grammar.allExtendsResolved.any { eg -> tg == eg } -> {
-                                val or = tg.findAllResolvedGrammarRule(this.name)
+                                val or = tg.findAllGrammarRuleOrNull(this.name)
                                 when {
                                     null == or -> error("Cannot find rule '${(overriddenRhs as NonTerminal).ruleReference}' in grammar '${tg.name}' for override substitution.")
                                     else -> {
@@ -70,7 +70,7 @@ data class OverrideRuleDefault(
             }
 
             OverrideKind.APPEND_ALTERNATIVE -> {
-                val or = this.grammar.findAllSuperGrammarRule(this.name).firstOrNull()
+                val or = this.grammar.findInheritedGrammarRuleList(this.name).firstOrNull()
                 when {
                     null == or -> {
                         error("Rule ${this.name} is marked as override, but there is no super rule with that name to override.")

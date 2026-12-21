@@ -1436,7 +1436,7 @@ class ReferenceResolverSimple(
                 val elTypeName = _elements.typeNameOf(el)
                 // the types do not change while references are resolved, so whether a type conforms to the 'of-type' types is kept (see _ofTypeConforms)
                 _ofTypeConforms.getOrPut(si) { mutableMapOf() }.getOrPut(elTypeName) {
-                    val elType = typesDomain.findByQualifiedNameOrNull(elTypeName)
+                    val elType = typesDomain.findTypeByQualifiedNameOrNull(elTypeName)
                     null != elType && si.ofType.any { tn -> crossReferenceDomain.findTypeNamedIn(typesDomain, si, tn)?.let { elType.conformsTo(it) } ?: false }
                 }
             }
@@ -1860,7 +1860,7 @@ class ReferenceResolverSimple(
     private fun isInContextUnderItsScopePath(target: Any): Boolean {
         val path = _elements.scopePathOf(target) ?: return false
         if (path.isEmpty()) return false
-        return sentenceContext.findItemsByQualifiedNameConformingTo(path) { true }.any { item ->
+        return sentenceContext.findItemListByQualifiedName(path) { true }.any { item ->
             item.item === target || (null != resolveFunction && resolveFunction.invoke(item.item) === target)
         }
     }
@@ -1893,14 +1893,14 @@ class ReferenceResolverSimple(
     private fun Any.actualType(declaredType: TypeInstance): TypeInstance {
         val value = (this as? TypedObject)?.self ?: this
         return when {
-            value is AsmStructure -> typesDomain.findByQualifiedNameOrNull(value.qualifiedTypeName)?.type() ?: declaredType
+            value is AsmStructure -> typesDomain.findTypeByQualifiedNameOrNull(value.qualifiedTypeName)?.type() ?: declaredType
             _elements.isElement(value) -> _elements.typeOf(value).takeIf { it.resolvedDefinitionOrNull != StdLibDefault.AnyType.resolvedDefinition } ?: declaredType
             else -> declaredType
         }
     }
 
     private fun TypesDomain.typeOf(self: AsmValue): TypeDefinition =
-        typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)
+        typesDomain.findTypeByQualifiedNameOrNull(self.qualifiedTypeName)
             ?: error("Type '${self.qualifiedTypeName}' not found in types domain '${this.name}'")
 
     private fun NavigationExpression.propertyFor(root: Any, type: TypeInstance, index: Int? = null): ReferringProperty {

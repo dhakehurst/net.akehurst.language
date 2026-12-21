@@ -123,8 +123,8 @@ open class ExpressionsInterpreterOverTypedObject(
             evaluateExpression(evc, it)
         }
         val funcName = expression.possiblyQualifiedName.value
-        val funcDefinition = customFunctions?.findFirstFunctionNamed(funcName)
-            ?: objectGraph.functionLib.findFirstFunctionNamed(funcName)
+        val funcDefinition = customFunctions?.findOwnedDeclarationOrNull(funcName)
+            ?: objectGraph.functionLib.findOwnedDeclarationOrNull(funcName)
         val result = funcDefinition?.let {
             objectGraph.callFunction(funcDefinition, argValues) { tr -> evaluateTypeReference(tr) }
         } ?: run {
@@ -211,7 +211,7 @@ open class ExpressionsInterpreterOverTypedObject(
                         when {
                             objectGraph.nothing() == elem -> objectGraph.nothing()
                             else -> {
-                                val elemType = typesDomain.findByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
+                                val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
                                 when {
                                     null == elemType -> {
                                         issues.error(null, "Cannot find type '${elem.type.qualifiedTypeName}' of List element '$elem'")
@@ -268,7 +268,7 @@ open class ExpressionsInterpreterOverTypedObject(
                         when {
                             objectGraph.nothing() == elem -> objectGraph.nothing()
                             else -> {
-                                val elemType = typesDomain.findByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type()
+                                val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type()
                                 when {
                                     null == elemType -> {
                                         issues.error(null, "Cannot find type '${elem.type.qualifiedTypeName}' of Map element '$elem'")

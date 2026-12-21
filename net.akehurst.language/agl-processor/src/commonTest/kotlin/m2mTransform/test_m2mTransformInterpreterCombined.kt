@@ -2568,7 +2568,7 @@ class test_m2mTransformInterpreterCombined {
                     println(obj.asString())
                     val srcTypeDomain = suite.typeDomains[k]!!
                     accMuts[srcTypeDomain.name]!!.let { am ->
-//                        val td = srcTypeDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName) ?: error("Can't find type ${obj.qualifiedTypeName}")
+//                        val td = srcTypeDomain.findTypeByQualifiedNameOrNull(obj.qualifiedTypeName) ?: error("Can't find type ${obj.qualifiedTypeName}")
 //                        am.typedAs(obj, td.type())
                         am.toTypedObject(obj, StdLibDefault.AnyType)
                     }
@@ -2647,7 +2647,7 @@ class test_m2mTransformInterpreterCombined {
                     println(obj.asString())
                     val srcTypeDomain = suite.typeDomains[k]!!
                     ogs[srcTypeDomain.name]!!.let { am ->
-//                        val td = srcTypeDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName) ?: error("Can't find type ${obj.qualifiedTypeName}")
+//                        val td = srcTypeDomain.findTypeByQualifiedNameOrNull(obj.qualifiedTypeName) ?: error("Can't find type ${obj.qualifiedTypeName}")
 //                        am.typedAs(obj,td.type())
                         am.toTypedObject(obj, StdLibDefault.AnyType)
                     }

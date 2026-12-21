@@ -179,7 +179,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -196,8 +196,8 @@ class test_AglGrammarSyntaxAnalyser {
         val sut = AglGrammarSyntaxAnalyser()
         val res = sut.transform(sppt)
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("S")) != null)
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("A")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("S")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("A")) != null)
     }
 
     @Test
@@ -218,8 +218,8 @@ class test_AglGrammarSyntaxAnalyser {
         println(res.asm!!.allDefinitions[0].toString())
         val gBase = res.asm!!.allDefinitions[0]
         val gTest = res.asm!!.allDefinitions[1]
-        assertTrue(gTest.findAllResolvedGrammarRule(GrammarRuleName("S")) != null)
-        val rS = gTest.findAllResolvedGrammarRule(GrammarRuleName("S")) as NormalRule
+        assertTrue(gTest.findAllGrammarRuleOrNull(GrammarRuleName("S")) != null)
+        val rS = gTest.findAllGrammarRuleOrNull(GrammarRuleName("S")) as NormalRule
         assertTrue(rS.rhs is NonTerminal)
         //("Base", (rS.rhs as NonTerminal).referencedRuleOrNull(gTest)?.grammar?.name)
         assertEquals(null, (rS.rhs as NonTerminal).referencedRuleOrNull(gTest)?.grammar?.name) //is null because GrammarReferences are not resolved until semantic analysis
@@ -240,7 +240,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -257,7 +257,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.asString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -274,7 +274,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -291,7 +291,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -308,7 +308,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -325,7 +325,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -342,7 +342,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -359,7 +359,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -376,7 +376,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -393,7 +393,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -446,7 +446,7 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 
     @Test
@@ -465,6 +465,6 @@ class test_AglGrammarSyntaxAnalyser {
         val res = sut.transform(sppt)
         println(res.asm!!.allDefinitions[0].toString())
 
-        assertTrue(res.asm!!.allDefinitions[0].findAllResolvedGrammarRule(GrammarRuleName("a")) != null)
+        assertTrue(res.asm!!.allDefinitions[0].findAllGrammarRuleOrNull(GrammarRuleName("a")) != null)
     }
 }

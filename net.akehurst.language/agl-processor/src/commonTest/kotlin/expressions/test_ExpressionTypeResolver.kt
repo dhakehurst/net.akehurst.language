@@ -42,7 +42,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
 
         val expression = "list"
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
@@ -64,7 +64,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
 
         val expression = "list.front"
 
@@ -87,7 +87,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
 
         val expression = "list.front.join"
 
@@ -110,7 +110,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
 
         val expression = "list.join as String"
 
@@ -135,7 +135,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
 
         val expression = "listOfList"
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
@@ -158,7 +158,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
         val elType = listOf(StdLibDefault.String.asTypeArgument)
         val cases = listOf(
             "list.toList()" to StdLibDefault.List.type(elType),
@@ -186,7 +186,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
         val s = StdLibDefault.String.asTypeArgument
         val i = StdLibDefault.Integer.asTypeArgument
         val cases = listOf(
@@ -217,7 +217,7 @@ class test_ExpressionTypeResolver {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
         for (strict in listOf(true, false)) {
             val okCases = listOf(
                 "Map(Pair(name, count))[name]" to StdLibDefault.Integer.nullable(),
