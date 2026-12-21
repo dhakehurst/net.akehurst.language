@@ -17,6 +17,9 @@
 
 package net.akehurst.language.types.processor
 
+import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
+import net.akehurst.language.agl.semanticAnalyser.locationOfElement
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.ResolvedReference
@@ -216,7 +219,28 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         if (asm.options.includeStd) {
             asm.addNamespace(StdLibDefault)
         }
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "type")
+        checkUniqueMemberNames(asm, locationMap)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
+    }
+
+    /**
+     * TD1/TD2: a type declares a property (or constructor parameter that sets a property) or a method with a name at most once;
+     * checked here, not by the syntax analyser (2_architecture/keyed-collections.md KL7). The first declaration is used.
+     */
+    private fun checkUniqueMemberNames(asm: TypesDomain, locationMap: LocationMap?) {
+        asm.namespace.filter { it !== StdLibDefault }.forEach { ns ->
+            ns.definition.forEach { owner ->
+                owner.property.laterDuplicateList { it.name }.forEach { dup ->
+                    val existing = owner.findOwnedPropertyOrNull(dup.name)
+                    val what = if (true == existing?.isConstructor) "a constructor parameter" else "a property"
+                    _issues.error(locationMap?.locationOfElement(dup, owner.property), "Property '${dup.name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
+                }
+                owner.method.laterDuplicateList { it.name }.forEach { dup ->
+                    _issues.error(locationMap?.locationOfElement(dup, owner.method), "Method '${dup.name.value}' of '${owner.qualifiedName.value}' is already declared")
+                }
+            }
+        }
     }
 
 }

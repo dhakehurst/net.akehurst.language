@@ -17,6 +17,8 @@
 package net.akehurst.language.base.processor
 
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
+import net.akehurst.language.base.api.Domain
 import net.akehurst.language.api.processor.ResolvedReference
 import net.akehurst.language.api.processor.SemanticAnalysisOptions
 import net.akehurst.language.api.processor.SemanticAnalysisResult
@@ -28,9 +30,8 @@ import net.akehurst.language.issues.ram.IssueHolder
 
 
 /**
- * The Base language has no semantic rules beyond those checked by [BaseSyntaxAnalyser]
- * (a namespace holds at most one definition with a given name),
- * so semantic analysis finds no issues and resolves no references.
+ * The only semantic rule of the Base language is that a namespace holds at most one definition with a given name
+ * (2_architecture/keyed-collections.md KL7); semantic analysis resolves no references.
  */
 class BaseSemanticAnalyser() : SemanticAnalyser<Any, SentenceContext> {
 
@@ -43,6 +44,7 @@ class BaseSemanticAnalyser() : SemanticAnalyser<Any, SentenceContext> {
     }
 
     override fun analyse(sentenceIdentity: Any?, asm: Any, locationMap: LocationMap?, options: SemanticAnalysisOptions<SentenceContext>): SemanticAnalysisResult {
+        (asm as? Domain<*, *>)?.reportDuplicateDefinitionName(_issues, locationMap)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 

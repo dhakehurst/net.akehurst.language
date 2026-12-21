@@ -1159,11 +1159,11 @@ abstract class TypeDefinitionSimpleAbstract(
 
     internal fun allPropertyByName(): Map<PropertyName, PropertyDeclaration> = supertypes.fold(mapOf<PropertyName, PropertyDeclaration>()) { acc, it ->
         acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allPropertyByName() ?: it.resolvedDefinition.allProperty.associateBy { p -> p.name })
-    } + this.property.associateBy { it.name }
+    } + this.property.distinctBy { it.name }.associateBy { it.name } // own first wins for a duplicate name, as in findOwnedPropertyOrNull (KL7)
 
     internal fun allMethodByName(): Map<MethodName, MethodDefinition> = supertypes.fold(mapOf<MethodName, MethodDefinition>()) { acc, it ->
         acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allMethodByName() ?: it.resolvedDefinition.allMethod.associateBy { m -> m.name })
-    } + this.method.associateBy { it.name }
+    } + this.method.distinctBy { it.name }.associateBy { it.name } // own first wins for a duplicate name, as in findOwnedMethodOrNull (KL7)
 
     /**
      * information about this type
@@ -1278,7 +1278,7 @@ abstract class TypeDefinitionSimpleAbstract(
     }
 
     fun addProperty(propertyDeclaration: PropertyDeclaration) {
-        check(this.findOwnedPropertyOrNull(propertyDeclaration.name) == null) { "TypeDefinition '${this.qualifiedName}' already owns a property named '${propertyDeclaration.name}'" }
+        // a duplicate name is added too, the semantic analyser reports it (2_architecture/keyed-collections.md KL7); find functions return the first
         (this.property as MutableList).add(propertyDeclaration)
         //this.property[propertyDeclaration.name] = propertyDeclaration
     }

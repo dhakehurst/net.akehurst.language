@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.SemanticAnalysisOptions
@@ -160,6 +161,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             }
         }
 
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "transform")
         return SemanticAnalysisResultDefault(emptyList(), _issues)
     }
 
