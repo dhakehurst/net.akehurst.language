@@ -53,6 +53,9 @@ class ReferenceHolderAsReference(val holder: ReferenceHolder<*, *>) : Resolvable
     /** as the holder accepts [value] (e.g. a ManagedReference checks its type); a holder that can't be changed accepts nothing */
     override fun accepts(value: Any): Boolean = (holder as? MutableReference<*, *>)?.accepts(value) ?: false
 
+    /** as the holder resolves with [value] (kotlinx MutableReference.resolveWith); a holder that can't be changed (e.g. a ReferenceHolderComputed) takes nothing: false */
+    override fun resolveWith(value: Any?): Boolean = (holder as? MutableReference<*, *>)?.resolveWith(value) ?: false
+
     /** a holder that can't be changed can't record the failure (setting its target has already been reported as an error) */
     override fun resolutionFailed() {
         (holder as? MutableReference<*, *>)?.resolutionFailed()
