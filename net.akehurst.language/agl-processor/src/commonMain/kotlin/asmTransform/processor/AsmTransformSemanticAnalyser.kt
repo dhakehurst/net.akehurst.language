@@ -675,7 +675,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             if (trr is ModifyObjectRule) trr.variableName?.let { res.rootTypes = res.rootTypes + (it to trr.resolvedType) }
             resIssues.clear()
             res.typeFor(trr.expression, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
-            resIssues.errors.map { "${it.message} (in the transformation rule for '${trr.grammarRuleName.value}')" }.distinct()
+            resIssues.errors.map { "${it.message} (in the transformation rule for '${trr.grammarRule.key.value}')" }.distinct()
                 .filter { it !in reported }
                 .forEach { _issues.warn(locationOfRuleName(trr), it) }
         }
