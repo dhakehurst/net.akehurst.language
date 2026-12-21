@@ -368,7 +368,7 @@ class CompositionEditorState(
         var t: TypeInstance = selfType.type()
         if (head.isNotEmpty()) {
             for (seg in head.split('.')) {
-                t = t.allResolvedProperty.entries.firstOrNull { it.key.value == seg }?.value?.typeInstance ?: return emptyList()
+                t = t.allResolvedProperty.firstOrNull { it.name.value == seg }?.typeInstance ?: return emptyList()
             }
         }
         val endType = findType(sourceTypes, end.typeName) ?: typesOrNull(connection.target)?.let { findType(it, end.typeName) }
@@ -382,7 +382,7 @@ class CompositionEditorState(
             }
         }
         val prefix = selfPrefix + (if (head.isEmpty()) "" else "$head.")
-        return t.allResolvedProperty.values
+        return t.allResolvedProperty
             .filter { it.name.value.startsWith(last) }
             .map { Pair(prefix + it.name.value, conforms(it.typeInstance)) }
             .sortedWith(compareBy<Pair<String, Boolean>> { !it.second }.thenBy { it.first })

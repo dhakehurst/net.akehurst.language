@@ -269,7 +269,7 @@ class M2mTransformTestCompletionProvider : CompletionProviderAbstract<M2mTransfo
         val test = (sentenceAsm as? M2mTransformTestDomain)?.allTransformTest?.lastOrNull()
         val one = test?.let { it.transform.resolved ?: findTransformUnderTest(context, it) }
         return when (one) {
-            null -> context.findItemsConformingTo { it == M2mTransformTest.transformRuleSetItemTypeName }.mapNotNull { it.item as? M2mTransformRuleSet }.distinct()
+            null -> context.findOwnedItemList { it == M2mTransformTest.transformRuleSetItemTypeName }.mapNotNull { it.item as? M2mTransformRuleSet }.distinct()
             else -> listOf(one)
         }
     }

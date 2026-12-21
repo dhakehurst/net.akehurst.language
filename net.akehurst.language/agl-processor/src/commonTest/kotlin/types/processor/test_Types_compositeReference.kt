@@ -182,7 +182,7 @@ class test_Types_compositeReference {
             """
         )
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        val a = res.asm!!.findFirstDefinitionByNameOrNull(SimpleName("A")) as StructuredType
+        val a = res.asm!!.findFirstDefinitionOrNull(SimpleName("A")) as StructuredType
         val t = assertNotNull(a.findOwnedPropertyOrNull(PropertyName("t"))).typeInstance as TupleTypeInstance
         assertEquals(listOf(true, false, false), t.typeArguments.map { it.isComposite })
         assertEquals(listOf(false, true, false), t.typeArguments.map { it.isReference })
@@ -234,7 +234,7 @@ class test_Types_compositeReference {
             """.trimIndent()
         )
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        val b = res.asm!!.findFirstDefinitionByNameOrNull(SimpleName("A")) as StructuredType
+        val b = res.asm!!.findFirstDefinitionOrNull(SimpleName("A")) as StructuredType
         assertEquals(setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED), b.findOwnedPropertyOrNull(PropertyName("b"))!!.characteristics)
     }
 
@@ -272,7 +272,7 @@ class test_Types_compositeReference {
     fun grammar_default_types__value_properties_not_cmp() {
         val pr = Agl.processorFromStringSimple(GrammarString(grammarStr))
         assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
-        val s = pr.processor!!.typesDomain.findFirstDefinitionByNameOrNull(SimpleName("S")) as StructuredType
+        val s = pr.processor!!.typesDomain.findFirstDefinitionOrNull(SimpleName("S")) as StructuredType
         val name = assertNotNull(s.findOwnedPropertyOrNull(PropertyName("name")))
         assertFalse(name.isComposite, name.characteristics.toString())
         assertFalse(name.isReference, name.characteristics.toString())

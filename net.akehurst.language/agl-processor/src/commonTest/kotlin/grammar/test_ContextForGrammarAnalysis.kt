@@ -32,7 +32,7 @@ class test_ContextForGrammarAnalysis {
 
     companion object {
         fun findGrammarOrNull(context: SentenceContext, localNamespace: QualifiedName, grammarNameOrQName: PossiblyQualifiedName) =
-            context.findItemsByQualifiedNameConformingTo(grammarNameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
+            context.findItemListByQualifiedName(grammarNameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
                 true
             }.firstOrNull()?.item
     }

@@ -111,11 +111,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             
           }
           interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
-            cmp val str typeGroups:Map<SimpleName, TypeGroup>
+            cmp val str typeGroup:List<TypeGroup>
             val str globalPrefix:String?
             cmp val str globalIdentifiable:List<GlobalIdentifiable>
             cmp var str references:List<ReferenceDefinition>
-            cmp var str scopeDefinition:Map<PossiblyQualifiedName, ScopeDefinition>
+            cmp val str scopeDefinition:List<ScopeDefinition>
           }
           interface GlobalIdentifiable : Formatable {
             ref val str typeDefinition:TypeDefinition
@@ -197,8 +197,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             ref val str namespace: CrossReferenceNamespace
             cmp val str options: OptionHolder
             cmp var str references: List<ReferenceDefinition>
-            cmp var str scopeDefinition: Map<PossiblyQualifiedName, ScopeDefinition>
-            cmp val str typeGroups: Map<SimpleName, TypeGroup>
+            cmp val str scopeDefinition: List<ScopeDefinition>
+            cmp val str typeGroup: List<TypeGroup>
             var str globalPrefix: String?
             cmp val str globalIdentifiable: List<GlobalIdentifiable>
           }
@@ -280,7 +280,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 cmp scopeDefinition
                 cmp references
                 cmp options
-                cmp typeGroups
+                cmp typeGroup
                 cmp globalIdentifiable
             }
             interface GlobalIdentifiable {
@@ -588,8 +588,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 }
                 interface_("DeclarationsForNamespace") {
                     supertype("Definition"){ ref("DeclarationsForNamespace") }
-                    propertyOf(setOf(VAL, CMP, STR), "typeGroups", "Map", false){
-                        typeArgument("SimpleName")
+                    propertyOf(setOf(VAL, CMP, STR), "typeGroup", "List", false){
                         typeArgument("TypeGroup")
                     }
                     propertyOf(setOf(VAL, STR), "globalPrefix", "String", true)
@@ -599,8 +598,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAR, CMP, STR), "references", "List", false){
                         typeArgument("ReferenceDefinition")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "scopeDefinition", "Map", false){
-                        typeArgument("PossiblyQualifiedName")
+                    propertyOf(setOf(VAL, CMP, STR), "scopeDefinition", "List", false){
                         typeArgument("ScopeDefinition")
                     }
                 }
@@ -772,12 +770,10 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAR, CMP, STR), "references", "List", false){
                         typeArgument("ReferenceDefinition")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "scopeDefinition", "Map", false){
-                        typeArgument("PossiblyQualifiedName")
+                    propertyOf(setOf(VAL, CMP, STR), "scopeDefinition", "List", false){
                         typeArgument("ScopeDefinition")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "typeGroups", "Map", false){
-                        typeArgument("SimpleName")
+                    propertyOf(setOf(VAL, CMP, STR), "typeGroup", "List", false){
                         typeArgument("TypeGroup")
                     }
                     propertyOf(setOf(VAR, STR), "globalPrefix", "String", true)

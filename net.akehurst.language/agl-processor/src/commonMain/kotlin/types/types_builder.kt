@@ -124,13 +124,13 @@ open class TypeNamespaceBuilder(
     }
 
     internal fun special(typeName: String, implementation: KClass<*>? = null) {
-        _namespace.findOwnedOrCreateSpecialTypeNamed(SimpleName(typeName))
+        _namespace.findOwnedSpecialTypeOrCreate(SimpleName(typeName))
             .also { (it as TypeDefinitionSimpleAbstract).implementation = implementation }
     }
 
     @JvmOverloads //ensure the Java has overloads using the default values
     fun singleton(typeName: String, implementation: KClass<*>? = null): SingletonType =
-        _namespace.findOwnedOrCreateSingletonTypeNamed(SimpleName(typeName))
+        _namespace.findOwnedSingletonTypeOrCreate(SimpleName(typeName))
             .also { (it as TypeDefinitionSimpleAbstract).implementation = implementation }
 
     @JvmOverloads //ensure the Java has overloads using the default values
@@ -173,7 +173,7 @@ open class TypeNamespaceBuilder(
                 else -> (it as EnumTypeSimple).setImplementation(implementation, literalImplementation)
             }
         }
-//        _namespace.findOwnedOrCreateEnumTypeNamed(SimpleName(typeName), literals)
+//        _namespace.findOwnedEnumTypeOrCreate(SimpleName(typeName), literals)
 //            .also { (it as TypeDefinitionSimpleAbstract).implementation = implementation }
     }
 
@@ -185,7 +185,7 @@ open class TypeNamespaceBuilder(
         return b.build().also {
             (it as TypeDefinitionSimpleAbstract).implementation = implementation
         }
-//        _namespace.findOwnedOrCreateCollectionTypeNamed(SimpleName(typeName)).also {
+//        _namespace.findOwnedCollectionTypeOrCreate(SimpleName(typeName)).also {
 //            (it as TypeDefinitionSimpleAbstract).implementation = implementation
 //            (it.typeParameters as MutableList).addAll(typeParams.map { tp -> TypeParameterSimple(SimpleName(tp)) })
 //        }
@@ -207,8 +207,8 @@ open class TypeNamespaceBuilder(
 
         fun listSeparatedTypeOf(itemTypeName: String, separatorTypeName: String): TypeInstance {
             val collType = SimpleTypeModelStdLib.ListSeparated
-            val itemType = _namespace.findTypeNamed(itemTypeName) ?: _namespace.findOrCreateElementTypeNamed(itemTypeName)
-            val separatorType = _namespace.findTypeNamed(separatorTypeName) ?: _namespace.findOrCreateElementTypeNamed(separatorTypeName)
+            val itemType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(itemTypeName) ?: _namespace.findOrCreateElementTypeNamed(itemTypeName)
+            val separatorType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(separatorTypeName) ?: _namespace.findOrCreateElementTypeNamed(separatorTypeName)
             return collectionType(collType, listOf(itemType.instance(), separatorType.instance()))
         }
     */
@@ -225,7 +225,7 @@ open class TypeNamespaceBuilder(
         val b = SubtypeListBuilder(_namespace, _typeReferences)
         b.init()
         val stu = b.build()
-        val t = _namespace.findOwnedOrCreateUnionTypeNamed(SimpleName(typeName)) { _ -> }
+        val t = _namespace.findOwnedUnionTypeOrCreate(SimpleName(typeName)) { _ -> }
         stu.forEach { t.addAlternative(it) }
         return t
     }
@@ -298,7 +298,7 @@ class AssociationBuilder(
         for (i in _ends.indices) {
             val thisEnd = _ends[i]
             val endName = PropertyName(thisEnd.endName)
-            val endType = _namespace.findTypeNamed(thisEnd.endTypeName.asPossiblyQualifiedName) as DataType?
+            val endType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(thisEnd.endTypeName.asPossiblyQualifiedName) as DataType?
                 ?: error("The Association end '${thisEnd.endTypeName}' is not defined")
             val isNullable = thisEnd.isNullable
             val collectionTypeName = thisEnd.collectionTypeName?.asPossiblyQualifiedName
@@ -309,7 +309,7 @@ class AssociationBuilder(
             ae.byEvaluationSuspend = thisEnd.byEvaluationSuspend
             assocEnds.add(ae)
         }
-        val props = _namespace.findOrCreateAssociation(assocEnds)
+        val props = _namespace.findOwnedAssociationForEndOrCreate(assocEnds)
         return props
     }
 }
@@ -423,8 +423,8 @@ abstract class StructuredTypeBuilder(
 
     // ListSeparated
     fun propertyListSeparatedTypeOf(propertyName: String, itemTypeName: String, separatorTypeName: String, isNullable: Boolean): PropertyDeclaration {
-        val itemType = _namespace.findTypeNamed(itemTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(itemTypeName))
-        val separatorType = _namespace.findTypeNamed(separatorTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(separatorTypeName))
+        val itemType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(itemTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedDataTypeOrCreate(SimpleName(itemTypeName))
+        val separatorType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(separatorTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedDataTypeOrCreate(SimpleName(separatorTypeName))
         val collType = StdLibDefault.ListSeparated
         val propType = collType.type(listOf(itemType.type().asTypeArgument, separatorType.type().asTypeArgument), isNullable)
         return property(propertyName, propType)
@@ -473,16 +473,16 @@ abstract class StructuredTypeBuilder(
     */
     fun propertyDataTypeOf(propertyName: String, typeName: String, isNullable: Boolean): PropertyDeclaration {
         val pqn = typeName.asPossiblyQualifiedName
-        val t = _namespace.findTypeNamed(pqn)
-            ?: _namespace.findOwnedOrCreateDataTypeNamed(pqn.simpleName)
+        val t = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)
+            ?: _namespace.findOwnedDataTypeOrCreate(pqn.simpleName)
         val ti = t.type(isNullable = isNullable)  //_namespace.createTypeInstance(null, elementTypeName.asPossiblyQualifiedName, emptyList(), isNullable)
         return property(propertyName, ti)
     }
 
     fun propertyUnionTypeOf(propertyName: String, typeName: String, isNullable: Boolean): PropertyDeclaration {
         val pqn = typeName.asPossiblyQualifiedName
-        val t = _namespace.findTypeNamed(pqn)
-            ?: _namespace.findOwnedOrCreateUnionTypeNamed(pqn.simpleName) { ut ->
+        val t = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)
+            ?: _namespace.findOwnedUnionTypeOrCreate(pqn.simpleName) { ut ->
                 // alternatives added later!
             }
         val ti = t.type(isNullable = isNullable)  //_namespace.createTypeInstance(null, elementTypeName.asPossiblyQualifiedName, emptyList(), isNullable)
@@ -566,7 +566,7 @@ class PrimitiveTypeBuilder(
     _name: SimpleName
 ) {
 
-    private val _type = _namespace.findOwnedOrCreatePrimitiveTypeNamed(_name)
+    private val _type = _namespace.findOwnedPrimitiveTypeOrCreate(_name)
 
     // a primitive type has no supertypes (TD4 b, David 2026-12-01): semantically complex, not needed, and not in the types DSL
 
@@ -651,7 +651,7 @@ class ValueTypeBuilder(
     _name: SimpleName
 ) : StructuredTypeBuilder(_namespace, _typeReferences) {
 
-    private val _type = _namespace.findOwnedOrCreateValueTypeNamed(_name) as ValueType
+    private val _type = _namespace.findOwnedValueTypeOrCreate(_name) as ValueType
     override val _structuredType: StructuredType get() = _type
 
     /*
@@ -694,7 +694,7 @@ class InterfaceTypeBuilder(
     _name: SimpleName
 ) : StructuredTypeBuilder(_namespace, _typeReferences) {
 
-    private val _type = _namespace.findOwnedOrCreateInterfaceTypeNamed(_name) as InterfaceType
+    private val _type = _namespace.findOwnedInterfaceTypeOrCreate(_name) as InterfaceType
     override val _structuredType: StructuredType get() = _type
 
     fun typeParameters(vararg parameters: String) {
@@ -723,8 +723,8 @@ class InterfaceTypeBuilder(
             val pqn = it.asPossiblyQualifiedName
             val ti = _namespace.createTypeInstance(_type.qualifiedName, pqn, emptyList(), false)
             _type.addSubtype(ti)
-            val supType = _namespace.findTypeNamed(_type.qualifiedName)!!.type()
-            (_namespace.findTypeNamed(pqn) as DataType?)?.addSupertype(supType)
+            val supType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(_type.qualifiedName)!!.type()
+            (_namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn) as DataType?)?.addSupertype(supType)
         }
     }
 
@@ -740,7 +740,7 @@ class EnumTypeBuilder(
     _name: SimpleName,
     _literals: List<String>
 ) {
-    private val _type = _namespace.findOwnedOrCreateEnumTypeNamed(_name, _literals) as EnumType
+    private val _type = _namespace.findOwnedEnumTypeOrCreate(_name, _literals) as EnumType
 
     fun build(): EnumType {
         return _type
@@ -755,7 +755,7 @@ class CollectionTypeBuilder(
     _typeParams: List<TypeParameter>
 ) : StructuredTypeBuilder(_namespace, _typeReferences) {
 
-    private val _type = _namespace.findOwnedOrCreateCollectionTypeNamed(_name, _typeParams)
+    private val _type = _namespace.findOwnedCollectionTypeOrCreate(_name, _typeParams)
     override val _structuredType: StructuredType get() = _type
 
     fun typeParameters(vararg parameters: String) {
@@ -800,7 +800,7 @@ class DataTypeBuilder(
     _name: SimpleName
 ) : StructuredTypeBuilder(_namespace, _typeReferences) {
 
-    private val _type = _namespace.findOwnedOrCreateDataTypeNamed(_name) as DataType
+    private val _type = _namespace.findOwnedDataTypeOrCreate(_name) as DataType
     override val _structuredType: StructuredType get() = _type
 
     fun typeParameters(vararg parameters: String) {
@@ -876,6 +876,7 @@ class ConstructorBuilder(
         characteristic: Set<PropertyCharacteristic>, name: String, typeName: String, nullable: Boolean = false,
         accessor: ((self: T) -> V)? = null,
         mutator: ((self: T, value: V) -> Unit)? = null,
+        defaultValue: String? = null,
         typeArguments: TypeArgumentBuilder.() -> Unit = {}
     ) {
         val tab = TypeArgumentBuilder(_type, _namespace)
@@ -901,12 +902,13 @@ class ConstructorBuilder(
                 else -> null
             }
         }
-        _paramList.add(ParameterDefinitionSimple(TmParameterName(name), ti, null, prop))
+        _paramList.add(ParameterDefinitionSimple(TmParameterName(name), ti, defaultValue, prop))
     }
+    /** [defaultValue] (an agl expression) is used when an object is created without this argument */
     fun parameter(
-        characteristic: Set<PropertyCharacteristic>, name: String, typeName: String, nullable: Boolean = false,
+        characteristic: Set<PropertyCharacteristic>, name: String, typeName: String, nullable: Boolean = false, defaultValue: String? = null,
         typeArguments: TypeArgumentBuilder.() -> Unit = {}
-    ) = parameter<Any,Any>(characteristic,name, typeName, nullable,null,null,typeArguments)
+    ) = parameter<Any,Any>(characteristic,name, typeName, nullable,null,null,defaultValue,typeArguments)
 
     fun execution(value: (args: List<*>) -> Any?) {
         _execution = value
@@ -992,7 +994,7 @@ class TypeInstanceArgNamedBuilder(
 
     /** a tuple field [name] of type [typeName], [characteristics] 'cmp' or 'ref' if it holds objects with identity (TP5 b) */
     fun typeRef(name: String, typeName: String, isNullable: Boolean, characteristics: Set<PropertyCharacteristic> = emptySet()) {
-        val t = _namespace.findTypeNamed(typeName.asPossiblyQualifiedName)?.type(emptyList(), isNullable)
+        val t = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(typeName.asPossiblyQualifiedName)?.type(emptyList(), isNullable)
             ?: _namespace.createTypeInstance(context?.qualifiedName, typeName.asPossiblyQualifiedName, emptyList(), isNullable)
         val ta = TypeArgumentNamedSimple(PropertyName(name), t, characteristics)
         _args.add(ta)
@@ -1065,7 +1067,7 @@ class SubtypeListBuilder(
 
     fun typeRef(typeName: String, isNullable: Boolean = false) {
         val pqn = typeName.asPossiblyQualifiedName
-        val ti = //_namespace.findTypeNamed(pqn)?.type() ?:
+        val ti = //_namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)?.type() ?:
             _namespace.createTypeInstance(null, pqn, emptyList(), isNullable)
         _subtypeList.add(ti)
     }
@@ -1098,7 +1100,7 @@ class SubtypeListBuilder(
 
     /*
         fun unionTypeOf(vararg subtypeNames: String) {
-            val sts = subtypeNames.map { _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(it))!! }
+            val sts = subtypeNames.map { _namespace.findOwnedDataTypeOrCreate(SimpleName(it))!! }
             val t = _namespace.findOwnedOrCreateUnionType(sts.map { it.type() })
             _subtypeList.add(t.type())
         }

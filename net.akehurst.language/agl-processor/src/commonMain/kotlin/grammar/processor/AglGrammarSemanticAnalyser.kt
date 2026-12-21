@@ -45,7 +45,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         const val OPTIONS_KEY_AMBIGUITY_ANALYSIS = "$ns.ambiguity.analysis"
 
         fun findGrammarOrNull(sentenceContext: SentenceContext, localNamespace: QualifiedName, grammarNameOrQName: PossiblyQualifiedName): Grammar? =
-            sentenceContext.findItemsByQualifiedNameConformingTo(grammarNameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
+            sentenceContext.findItemListByQualifiedName(grammarNameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
                 true
             }.firstOrNull()?.item as Grammar?
     }
@@ -535,7 +535,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 is NormalRule -> this.analyseRuleItem(context, grammar, it.rhs)
                 is OverrideRule -> {
                     //need to check what is overridden exists, before analysing the rule
-                    val overridden = grammar.findAllSuperGrammarRule(it.name)
+                    val overridden = grammar.findInheritedGrammarRuleList(it.name)
                     when {
                         overridden.isEmpty() -> issueError(
                             it,
@@ -632,8 +632,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             is NonTerminal -> {
                 rhs.targetGrammar?.let { checkGrammarExistsAndResolve(context, it) }
                 val rule = when {
-                    null == rhs.targetGrammar -> grammar.findAllResolvedGrammarRule(rhs.ruleReference)
-                    else -> rhs.targetGrammar?.resolved?.findAllResolvedGrammarRule(rhs.ruleReference)
+                    null == rhs.targetGrammar -> grammar.findAllGrammarRuleOrNull(rhs.ruleReference)
+                    else -> rhs.targetGrammar?.resolved?.findAllGrammarRuleOrNull(rhs.ruleReference)
                 }
                 //    .toSet() //convert result to set so that same rule from same grammar is not repeated
                 when {
@@ -687,7 +687,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 }
 
                 is NonTerminal -> {
-                    val r = grammar.findAllResolvedGrammarRule(term.ruleReference)
+                    val r = grammar.findAllGrammarRuleOrNull(term.ruleReference)
                     when {
                         null == r -> issueError(po, "Preference option: rule '${term.ruleReference.value}' after 'on' is not found in grammar '${grammar.name}'", null)
                         r.isLeaf.not() -> issueError(po, "Preference option: rule '${term.ruleReference.value}' after 'on' is not a leaf rule, only terminals and leaf rules can be used after 'on'", null)
@@ -705,7 +705,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             for (po in pr.optionList) {
                 checkPreferenceOnTerminals(grammar, po)
                 for (part in po.spine.parts) {
-                    if (null == grammar.findAllResolvedGrammarRule(part.ruleReference)) {
+                    if (null == grammar.findAllGrammarRuleOrNull(part.ruleReference)) {
                         issueError(po, "Preference option refers to rule '${part.ruleReference.value}', which is not found in grammar '${grammar.name}'", null)
                         continue
                     }

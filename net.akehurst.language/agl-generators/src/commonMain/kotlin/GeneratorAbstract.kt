@@ -34,7 +34,7 @@ abstract class GeneratorAbstract<AsmType : Any> {
         val og = ObjectGraphAccessorMutatorByReflection(inputTypesDomain, issues, LocationMapDefault())
         val formatter = FormatterOverTypedObject(formatDomain, og)
 
-        val tp = inputTypesDomain.findFirstDefinitionByNameOrNull(SimpleName(typeName))!!.type()
+        val tp = inputTypesDomain.findFirstDefinitionOrNull(SimpleName(typeName))!!.type()
         val tobj = og.typedAs(asm, tp)
         val res = formatter.formatSelf(formatSet.qualifiedName, tobj)
 //        check(res.issues.errors.isEmpty()) { println(res.issues.errors) } //TODO: handle issues

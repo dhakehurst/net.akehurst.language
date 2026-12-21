@@ -169,7 +169,7 @@ class GenerateGrammarDomainBuild(
             val res = Agl.formatDomain(FormatString(formatString), typesDomain)
             check(res.allIssues.errors.isEmpty()) { res.allIssues.errors.joinToString("\n") }
             val fd = res.asm!!
-            fun fn(name: String) = fd.findFirstFunctionDefinitionByNameOrNull(SimpleName(name)) as FunctionDefinitionAbstract
+            fun fn(name: String) = fd.findFirstFunctionOrNull(SimpleName(name)) as FunctionDefinitionAbstract
             fn("ktStr").execution = { args -> kotlinStringLiteral(args[0] as String) }
             fn("ktLit").execution = { args -> kotlinStringLiteral(EscapedLiteral(args[0] as String).unescapedFromAgl.value) }
             fn("ktPat").execution = { args -> kotlinStringLiteral(EscapedPattern(args[0] as String).unescapedFromAgl.value) }
@@ -208,7 +208,7 @@ class GenerateGrammarDomainBuild(
         val og = ObjectGraphAccessorMutatorByReflection(grammarTypesDomain, issues, locationMap)
         val formatter = FormatterOverTypedObject(formatDomain, og)
 
-        val tp = grammarTypesDomain.findFirstDefinitionByNameOrNull(SimpleName("GrammarDomain"))!!.type()
+        val tp = grammarTypesDomain.findFirstDefinitionOrNull(SimpleName("GrammarDomain"))!!.type()
         val tobj = og.toTypedObject(asm, tp)
         val res = formatter.formatSelf(formatSet.qualifiedName, tobj)
         check(res.issues.errors.isEmpty()) { res.issues.errors.joinToString("\n") }

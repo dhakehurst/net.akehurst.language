@@ -36,8 +36,8 @@ interface AsmTransformDomain : Domain<AsmTransformNamespace, AsmTransformRuleSet
 
     override val namespace: List<AsmTransformNamespace>
 
-    fun findOrCreateNamespace(qualifiedName: QualifiedName, imports: List<Import>): AsmTransformNamespace
-    fun findTypeForGrammarRule(grammarQualifiedName: QualifiedName, ruleName: GrammarRuleName): TypeInstance?
+    fun findNamespaceOrCreate(qualifiedName: QualifiedName, imports: List<Import>): AsmTransformNamespace
+    fun findTypeForGrammarRuleOrNull(grammarQualifiedName: QualifiedName, ruleName: GrammarRuleName): TypeInstance?
 
 }
 
@@ -61,15 +61,13 @@ interface AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
      */
     val importTypes: List<Import>
 
-    /**
-     * map from grammar-rule name to TransformationRule
-     */
-    val rules: Map<GrammarRuleName, AsmTransformationRule>
+    /** ordered, one rule per grammar rule (checked by the semantic analyser) */
+    val rule: List<AsmTransformationRule>
 
     val modifyObjectRules: List<ModifyObjectRule>
 
-    fun findOwnedTrRuleForGrammarRuleNamedOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule?
-    fun findAllTrRuleForGrammarRuleNamedOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule?
+    fun findOwnedRuleForGrammarRuleOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule?
+    fun findAllRuleForGrammarRuleOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule?
 
     fun addImportType(value:Import)
 

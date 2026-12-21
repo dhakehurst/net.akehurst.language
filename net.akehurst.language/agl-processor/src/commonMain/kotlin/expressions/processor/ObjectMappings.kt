@@ -481,17 +481,17 @@ class AsmSimpleMapping(
 
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> {
         val td = when (obj) {
-            is AsmStructure -> typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)
+            is AsmStructure -> typesDomain.findTypeByQualifiedNameOrNull(obj.qualifiedTypeName)
             // EP61: an enum literal carries its enum type
-            is AsmEnumLiteral -> typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)
+            is AsmEnumLiteral -> typesDomain.findTypeByQualifiedNameOrNull(obj.qualifiedTypeName)
             // a reference itself ('a.&b') is a std Reference of the type of the element it refers to (Any until resolved)
             is AsmReference -> {
-                val refTo = obj.value?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType
+                val refTo = obj.value?.qualifiedTypeName?.let { typesDomain.findTypeByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType
                 return Mapped.Handled(StdLibDefault.Reference.type(listOf(refTo.asTypeArgument)))
             }
             // a kotlinx reference (e.g. held by a Kotlin object, EP27): a std Reference
             is Reference<*, *> -> {
-                val refTo = (obj.resolved as? AsmStructure)?.qualifiedTypeName?.let { typesDomain.findByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType
+                val refTo = (obj.resolved as? AsmStructure)?.qualifiedTypeName?.let { typesDomain.findTypeByQualifiedNameOrNull(it) }?.type() ?: StdLibDefault.AnyType
                 return Mapped.Handled(StdLibDefault.Reference.type(listOf(refTo.asTypeArgument)))
             }
             else -> return Mapped.NotMine
@@ -508,7 +508,7 @@ class AsmSimpleMapping(
         val contained = mutableListOf<Any>()
         constructorArgs.forEach { (k, v) ->
             // a constructor argument for a reference property is stored as a reference (as setProperty does)
-            val declared = objType.allResolvedProperty[PropertyName(k)]
+            val declared = objType.findAllResolvedPropertyOrNull(PropertyName(k))
             val isReference = declared?.isReference ?: false
             val value = when {
                 // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
@@ -598,7 +598,7 @@ class AsmSimpleMapping(
 
     /** the declared type of property 'propertyName' of the type of 'obj' (when the caller does not give the property, e.g. through an ExternalGetter) */
     private fun declaredTypeOf(obj: AsmStructure, propertyName: String): TypeInstance? =
-        typesDomain.findByQualifiedNameOrNull(obj.qualifiedTypeName)?.type()?.allResolvedProperty?.get(PropertyName(propertyName))?.typeInstance
+        typesDomain.findTypeByQualifiedNameOrNull(obj.qualifiedTypeName)?.type()?.findAllResolvedPropertyOrNull(PropertyName(propertyName))?.typeInstance
 
     /**
      * the value of a property, of its declared type 'declared' (EP26, David 2026-12-01): the value does not depend on whether a reference is resolved yet.
@@ -669,7 +669,7 @@ class AsmSimpleMapping(
             is AsmReference -> obj.value ?: return Mapped.Handled(Unit)
             else -> return Mapped.NotMine
         }
-        val declared = property ?: target.qualifiedTypeName.let { typesDomain.findByQualifiedNameOrNull(it) }?.type()?.allResolvedProperty?.get(PropertyName(propertyName))
+        val declared = property ?: target.qualifiedTypeName.let { typesDomain.findTypeByQualifiedNameOrNull(it) }?.type()?.findAllResolvedPropertyOrNull(PropertyName(propertyName))
         val isRef = isReference || true == declared?.isReference
         val refValue = if (isRef) referenceValueFor(value, declared?.typeInstance) else null
         val v = when {
@@ -753,7 +753,7 @@ class ReflectionMapping(
     // KClass.qualifiedName is not available on JS (D1): kotlinx-reflect gives it on JVM, and for registered classes elsewhere
     private fun typeByQualifiedClassName(obj: Any): TypeDefinition? {
         val cn = runCatching { obj::class.reflect().qualifiedName }.getOrNull() ?: return null
-        return typesDomain.findByQualifiedNameOrNull(QualifiedName(typeName(cn)))
+        return typesDomain.findTypeByQualifiedNameOrNull(QualifiedName(typeName(cn)))
     }
 
     private fun typeBySimpleName(obj: Any): TypeDefinition? {
@@ -846,6 +846,7 @@ class ReflectionMapping(
      * A property that cannot be set (e.g. 'val x = mutableListOf()') but holds a mutable collection or map
      * is given the value by replacing its content: cleared, then the elements (or entries) of [value] added.
      * A map is also given the pairs of a collection of pairs (a map is a set of pairs).
+     * A collection that already holds the elements of [value] (the same objects, in order) is left as it is.
      * False if the property does not hold a mutable collection or map that fits [value]
      * (on JVM every java.util collection 'is' a MutableCollection, an unmodifiable one throws when changed: also false).
      */
@@ -853,6 +854,9 @@ class ReflectionMapping(
     private fun setContentOfCollection(reflect: ObjectReflection<Any>, propertyName: String, value: Any?): Boolean = runCatching {
         val existing = reflect.getProperty(propertyName)
         when {
+            // already holds these elements (the same objects, in the same order), e.g. a derived list the elements add themselves to: nothing to change
+            existing is Collection<*> && value is Iterable<*> && existing.toList().let { ex -> val v = value.toList(); ex.size == v.size && ex.indices.all { ex[it] === v[it] } } -> true
+
             existing is MutableCollection<*> && value is Iterable<*> -> {
                 val elements = value.toList() // before clearing, in case value is the existing collection
                 (existing as MutableCollection<Any?>).clear()
@@ -1050,8 +1054,8 @@ internal class ScopedIdentities(
     }
 
     private fun conforms(a: AsmStructure, b: AsmStructure): Boolean {
-        val ta = typesDomain.findByQualifiedNameOrNull(a.qualifiedTypeName) ?: return a.qualifiedTypeName == b.qualifiedTypeName
-        val tb = typesDomain.findByQualifiedNameOrNull(b.qualifiedTypeName) ?: return a.qualifiedTypeName == b.qualifiedTypeName
+        val ta = typesDomain.findTypeByQualifiedNameOrNull(a.qualifiedTypeName) ?: return a.qualifiedTypeName == b.qualifiedTypeName
+        val tb = typesDomain.findTypeByQualifiedNameOrNull(b.qualifiedTypeName) ?: return a.qualifiedTypeName == b.qualifiedTypeName
         return ta.conformsTo(tb)
     }
 

@@ -43,7 +43,7 @@ class test_SemanticAnalyserSimple {
                 check(it.issues.isEmpty()) { it.issues.toString() }
                 it.processor!!
             }
-            assertEquals(processor.targetGrammar!!.qualifiedName, processor.crossReferenceDomain.declarationsForNamespace.keys.first())
+            assertEquals(processor.targetGrammar!!.qualifiedName, processor.crossReferenceDomain.declarationsForNamespace.first().namespace.qualifiedName)
             val result = processor.process(sentence, options)
             assertTrue(result.allIssues.isEmpty(), result.allIssues.toString())
             assertNotNull(result.asm)

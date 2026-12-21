@@ -100,10 +100,10 @@ class test_StatechartTools_References {
     @Test
     fun crossReferenceModel() {
         val typeModel = AsmTransformDomainDefault.fromGrammarDomain(grammarModel).asm?.typesDomain!!
-        val extNs = typeModel.findOrCreateNamespace(QualifiedName("external"), listOf(Import("std")))
-        extNs.findOwnedOrCreateDataTypeNamed(SimpleName("AnnotationType"))
-        extNs.findOwnedOrCreateDataTypeNamed(SimpleName("BuiltInType"))
-        extNs.findOwnedOrCreateDataTypeNamed(SimpleName("RegularState"))
+        val extNs = typeModel.findNamespaceOrCreate(QualifiedName("external"), listOf(Import("std")))
+        extNs.findOwnedDataTypeOrCreate(SimpleName("AnnotationType"))
+        extNs.findOwnedDataTypeOrCreate(SimpleName("BuiltInType"))
+        extNs.findOwnedDataTypeOrCreate(SimpleName("RegularState"))
 
         typeModel.findNamespaceOrNull(QualifiedName("com.itemis.create.Global"))?.addImport(Import("external"))
         typeModel.resolveImports()
@@ -520,8 +520,8 @@ StatechartSpecification {
         """.trimIndent()
 
         // add to type-model for things externally added to context
-        val ns = processors[grammar]!!.typesDomain.findOrCreateNamespace(QualifiedName("external"), emptyList())
-        val bit = ns.findOwnedOrCreatePrimitiveTypeNamed(SimpleName("BuiltInType"))
+        val ns = processors[grammar]!!.typesDomain.findNamespaceOrCreate(QualifiedName("external"), emptyList())
+        val bit = ns.findOwnedPrimitiveTypeOrCreate(SimpleName("BuiltInType"))
 
         val expectedContext = contextAsmSimple {
             forSentence(null) {

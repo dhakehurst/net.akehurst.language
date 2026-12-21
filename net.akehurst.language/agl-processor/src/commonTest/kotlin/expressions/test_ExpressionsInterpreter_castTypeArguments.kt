@@ -66,7 +66,7 @@ class test_ExpressionsInterpreter_castTypeArguments {
         }
 
         fun accessor(issues: IssueHolder): ObjectGraphAccessorMutator = ObjectGraphAccessorMutatorByReflection(domain, issues, LocationMapDefault())
-        fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(holder, domain.findByQualifiedNameOrNull("ns.Holder".asQualifiedName)!!.type())
+        fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(holder, domain.findTypeByQualifiedNameOrNull("ns.Holder".asQualifiedName)!!.type())
 
         /** the value of [expression] and the warning messages */
         fun eval(expression: String): Pair<Any?, List<String>> {

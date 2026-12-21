@@ -85,7 +85,7 @@ class GrammarTypeNamespaceBuilder(
     }
 
     fun listTypeOf(grammarRuleName: String, elementTypeName: String): TypeInstance {
-        val elementType = _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(elementTypeName))!!
+        val elementType = _namespace.findOwnedDataTypeOrCreate(SimpleName(elementTypeName))!!
         return listTypeFor(grammarRuleName, elementType)
     }
 
@@ -98,13 +98,13 @@ class GrammarTypeNamespaceBuilder(
         listSeparatedTypeFor(grammarRuleName, itemType.type(), separatorType.type())
 
     fun listSeparatedTypeOf(grammarRuleName: String, itemTypeName: String, separatorType: TypeDefinition) {
-        val itemType = _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(itemTypeName))!!
+        val itemType = _namespace.findOwnedDataTypeOrCreate(SimpleName(itemTypeName))!!
         listSeparatedTypeFor(grammarRuleName, itemType, separatorType)
     }
 
     fun listSeparatedTypeOf(grammarRuleName: String, itemTypeName: String, separatorTypeName: String) {
-        val itemType = _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(itemTypeName))!!
-        val separatorType = _namespace.findOwnedOrCreateDataTypeNamed(SimpleName(separatorTypeName))!!
+        val itemType = _namespace.findOwnedDataTypeOrCreate(SimpleName(itemTypeName))!!
+        val separatorType = _namespace.findOwnedDataTypeOrCreate(SimpleName(separatorTypeName))!!
         listSeparatedTypeFor(grammarRuleName, itemType, separatorType)
     }
 

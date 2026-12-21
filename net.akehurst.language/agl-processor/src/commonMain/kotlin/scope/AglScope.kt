@@ -32,7 +32,7 @@ interface Scope {
 """
 
     val typesDomain: TypesDomain by lazy {
-        //TODO: NamespaceAbstract._definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
+        //TODO: NamespaceAbstract.definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
         typesDomain("Scope", true, AglBase.typesDomain.namespace) {
             namespace("net.akehurst.language.scope.api", listOf("std", "net.akehurst.language.base.api")) {
                 interface_("Scope") {

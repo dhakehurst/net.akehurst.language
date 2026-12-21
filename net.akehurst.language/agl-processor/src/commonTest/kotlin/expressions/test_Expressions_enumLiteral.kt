@@ -127,8 +127,8 @@ class test_Expressions_enumLiteral {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
-        val kind = tm.findFirstDefinitionByNameOrNull(SimpleName("Kind"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
+        val kind = tm.findFirstDefinitionOrNull(SimpleName("Kind"))!!
         for (strict in listOf(false, true)) {
             val issues = IssueHolder(LanguageProcessorPhase.ALL)
             assertEquals(kind.type(), ExpressionTypeResolver(tm, dt.namespace, issues, strict = strict).typeOfExpressionStr("Kind.alpha", dt))
@@ -152,15 +152,15 @@ class test_Expressions_enumLiteral {
                 }
             }
         }
-        val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
-        val kind = tm.findFirstDefinitionByNameOrNull(SimpleName("Kind"))!!
+        val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
+        val kind = tm.findFirstDefinitionOrNull(SimpleName("Kind"))!!
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
         // property 'Kind' of Test wins: Holder.alpha is an Integer
         val t1 = ExpressionTypeResolver(tm, dt.namespace, issues, strict = true).typeOfExpressionStr("Kind.alpha", dt)
         assertTrue(issues.errors.isEmpty(), issues.toString())
         assertEquals("Integer", t1.typeName.value)
         // on another type, Kind is the enum type
-        val holder = tm.findFirstDefinitionByNameOrNull(SimpleName("Holder"))!!
+        val holder = tm.findFirstDefinitionOrNull(SimpleName("Holder"))!!
         val t2 = ExpressionTypeResolver(tm, holder.namespace, issues, strict = true).typeOfExpressionStr("Kind.beta", holder)
         assertTrue(issues.errors.isEmpty(), issues.toString())
         assertEquals(kind.type(), t2)

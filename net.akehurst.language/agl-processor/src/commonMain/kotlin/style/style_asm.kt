@@ -143,7 +143,7 @@ data class AglStyleMetaRuleDefault(
 ) : AglStyleMetaRule {
 
     // order matters
-    override var declaration = linkedMapOf<String, AglStyleDeclaration>()
+    override val declaration: List<AglStyleDeclaration> = mutableListOf()
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
@@ -151,7 +151,7 @@ data class AglStyleMetaRuleDefault(
         if (declaration.isEmpty()) return "$$ \"$sel\" { }" // T14: an empty block on one line
         sb.append("$$ \"$sel\" {\n")
         val newIndent = indent.inc
-        val decls = declaration.values // do not sort, order matters
+        val decls = declaration // do not sort, order matters
             .joinToString(separator = "\n") { "$newIndent${it.name}: ${it.value.asWritten};" }
         sb.append(decls)
         sb.append("\n$indent}")
@@ -164,7 +164,7 @@ data class AglStyleTagRuleDefault(
 ) : AglStyleTagRule {
 
     // order matters
-    override var declaration = linkedMapOf<String, AglStyleDeclaration>()
+    override val declaration: List<AglStyleDeclaration> = mutableListOf()
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
@@ -172,7 +172,7 @@ data class AglStyleTagRuleDefault(
         if (declaration.isEmpty()) return "$sel { }" // T14: an empty block on one line
         sb.append("$sel {\n")
         val newIndent = indent.inc
-        val decls = declaration.values // do not sort, order matters
+        val decls = declaration // do not sort, order matters
             .joinToString(separator = "\n") { "$newIndent${it.name}: ${it.value.asWritten};" }
         sb.append(decls)
         sb.append("\n$indent}")

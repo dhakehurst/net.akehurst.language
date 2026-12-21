@@ -38,13 +38,13 @@ import kotlin.reflect.KProperty1
  * Find the type named 'name', as written in namespace 'context', by looking in this domain.
  * A qualified name is found without needing an import (its namespace must be in this domain).
  * A simple name is looked for in 'context' and then in the namespaces 'context' imports.
- * Unlike TypesNamespace.findTypeNamed this does not need resolveImports to be called,
+ * Unlike TypesNamespace.findVisibleTypeByPossiblyQualifiedNameOrNull this does not need resolveImports to be called,
  * and namespaces do not need to know the domain, so they can be moved to, or shared between, domains.
  */
 fun TypesDomain.findTypeDefinitionOrNull(context: TypesNamespace, name: PossiblyQualifiedName): TypeDefinition? = when (name) {
-    is QualifiedName -> findNamespaceOrNull(name.front)?.findOwnedTypeNamed(name.last)
-    is SimpleName -> context.findOwnedTypeNamed(name)
-        ?: context.import.firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeNamed(name) }
+    is QualifiedName -> findNamespaceOrNull(name.front)?.findOwnedTypeOrNull(name.last)
+    is SimpleName -> context.findOwnedTypeOrNull(name)
+        ?: context.import.firstNotNullOfOrNull { findNamespaceOrNull(it.asQualifiedName)?.findOwnedTypeOrNull(name) }
 }
 
 /**
@@ -98,7 +98,8 @@ internal fun asTypesString(characteristics: Set<PropertyCharacteristic>, nameAnd
 
 /** a constructor parameter, with the characteristics of the property it sets (if any) */
 internal fun constructorParameterAsString(context: TypesNamespace, param: ParameterDeclaration, nameTypeSeparator: String): String =
-    asTypesString(param.property?.characteristics ?: emptySet(), "${param.name.value.asTypesName()}$nameTypeSeparator${param.typeInstance.signature(context, 0)}")
+    asTypesString(param.property?.characteristics ?: emptySet(), "${param.name.value.asTypesName()}$nameTypeSeparator${param.typeInstance.signature(context, 0)}") +
+        (param.defaultValue?.let { " = $it" } ?: "")
 
 /**
  * A constructor parameter with characteristics sets a property; several constructors may set the same property.
@@ -207,7 +208,7 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
         }
     }
 
-    override fun findOrCreateNamespace(qualifiedName: QualifiedName, imports: List<Import>): TypesNamespace {
+    override fun findNamespaceOrCreate(qualifiedName: QualifiedName, imports: List<Import>): TypesNamespace {
         return if (_namespace.value.containsKey(qualifiedName)) {
             _namespace.value[qualifiedName]!!
         } else {
@@ -219,8 +220,8 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
 
     override fun findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName: PossiblyQualifiedName): TypeDefinition? {
         return when (typeName) {
-            is QualifiedName -> findNamespaceOrNull(typeName.front)?.findOwnedTypeNamed(typeName.last)
-            is SimpleName -> findFirstDefinitionByNameOrNull(typeName)
+            is QualifiedName -> findNamespaceOrNull(typeName.front)?.findOwnedTypeOrNull(typeName.last)
+            is SimpleName -> findFirstDefinitionOrNull(typeName)
         }
     }
 
@@ -230,28 +231,28 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
      * (e.g. 'Type' of KerML) is found before a 'std' type with the same name.
      * A 'std' type that is hidden by a language type can always be found by its qualified name, e.g. 'std.Type'.
      */
-    override fun findFirstDefinitionByNameOrNull(typeName: SimpleName): TypeDefinition? {
+    override fun findFirstDefinitionOrNull(typeName: SimpleName): TypeDefinition? {
         var stdNs: TypesNamespace? = null
         for (ns in namespace) {
             if (ns.qualifiedName == StdLibDefault.qualifiedName) {
                 stdNs = ns
             } else {
-                val t = ns.findOwnedTypeNamed(typeName)
+                val t = ns.findOwnedTypeOrNull(typeName)
                 if (null != t) {
                     return t
                 }
             }
         }
-        return stdNs?.findOwnedTypeNamed(typeName)
+        return stdNs?.findOwnedTypeOrNull(typeName)
     }
 
-    override fun findByQualifiedNameOrNull(qualifiedName: QualifiedName): TypeDefinition? {
+    override fun findTypeByQualifiedNameOrNull(qualifiedName: QualifiedName): TypeDefinition? {
         val nsn = qualifiedName.front
         val tn = qualifiedName.last
-        return _namespace.value[nsn]?.findOwnedTypeNamed(tn)
+        return _namespace.value[nsn]?.findOwnedTypeOrNull(tn)
     }
 
-    override fun findFirstTypeFor(kclass: KClass<out Any>): TypeDefinition? {
+    override fun findFirstTypeForKClassOrNull(kclass: KClass<out Any>): TypeDefinition? {
         return namespace.firstNotNullOfOrNull { ns ->
             ns.ownedTypes.firstOrNull { it.implementation == kclass } //TODO: maybe create a cache for performance
         }
@@ -357,37 +358,43 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         }
     }
 
-    override val allResolvedProperty: Map<PropertyName, PropertyDeclarationResolved>
-        get() {
-            // a type that does not resolve (e.g. a missing import) has no propertys, the user of them reports the issue
-            if (null == resolvedDefinitionOrNull) return emptyMap()
-            val typeArgMap = createTypeArgMap()
-            val superProps = resolvedDefinition.supertypes.map {
-                val resIt = it.resolved(typeArgMap)
-                resIt.allResolvedProperty
-            }.fold(mapOf<PropertyName, PropertyDeclarationResolved>()) { acc, it -> acc + it }
-            val ownResolveProps = resolvedDefinition.property.associate {
-                val rp = it.resolved(typeArgMap)
-                Pair(it.name, rp)
-            }
-            return superProps + ownResolveProps
-        }
+    override val allResolvedProperty: List<PropertyDeclarationResolved> get() = allResolvedPropertyByName().values.toList()
 
-    override val allResolvedMethod: Map<MethodName, MethodDefinitionResolved>
-        get() {
-            // a type that does not resolve (e.g. a missing import) has no methods, the user of them reports the issue
-            if (null == resolvedDefinitionOrNull) return emptyMap()
-            val typeArgMap = createTypeArgMap()
-            val superProps = resolvedDefinition.supertypes.map {
-                val resIt = it.resolved(typeArgMap)
-                resIt.allResolvedMethod
-            }.fold(mapOf<MethodName, MethodDefinitionResolved>()) { acc, it -> acc + it }
-            val ownResolveProps = resolvedDefinition.method.associate {
-                val rp = it.resolved(typeArgMap)
-                Pair(it.name, rp)
-            }
-            return superProps + ownResolveProps
+    override val allResolvedMethod: List<MethodDefinitionResolved> get() = allResolvedMethodByName().values.toList()
+
+    override fun findAllResolvedPropertyOrNull(name: PropertyName): PropertyDeclarationResolved? = allResolvedPropertyByName()[name]
+
+    override fun findAllResolvedMethodOrNull(name: MethodName): MethodDefinitionResolved? = allResolvedMethodByName()[name]
+
+    internal fun allResolvedPropertyByName(): Map<PropertyName, PropertyDeclarationResolved> {
+        // a type that does not resolve (e.g. a missing import) has no propertys, the user of them reports the issue
+        if (null == resolvedDefinitionOrNull) return emptyMap()
+        val typeArgMap = createTypeArgMap()
+        val superProps = resolvedDefinition.supertypes.map {
+            val resIt = it.resolved(typeArgMap)
+            (resIt as? TypeInstanceAbstract)?.allResolvedPropertyByName() ?: resIt.allResolvedProperty.associateBy { p -> p.name }
+        }.fold(mapOf<PropertyName, PropertyDeclarationResolved>()) { acc, it -> acc + it }
+        val ownResolveProps = resolvedDefinition.property.associate {
+            val rp = it.resolved(typeArgMap)
+            Pair(it.name, rp)
         }
+        return superProps + ownResolveProps
+    }
+
+    internal fun allResolvedMethodByName(): Map<MethodName, MethodDefinitionResolved> {
+        // a type that does not resolve (e.g. a missing import) has no methods, the user of them reports the issue
+        if (null == resolvedDefinitionOrNull) return emptyMap()
+        val typeArgMap = createTypeArgMap()
+        val superProps = resolvedDefinition.supertypes.map {
+            val resIt = it.resolved(typeArgMap)
+            (resIt as? TypeInstanceAbstract)?.allResolvedMethodByName() ?: resIt.allResolvedMethod.associateBy { m -> m.name }
+        }.fold(mapOf<MethodName, MethodDefinitionResolved>()) { acc, it -> acc + it }
+        val ownResolveProps = resolvedDefinition.method.associate {
+            val rp = it.resolved(typeArgMap)
+            Pair(it.name, rp)
+        }
+        return superProps + ownResolveProps
+    }
 
     override val asTypeArgument: TypeArgument get() = TypeArgumentSimple(this)
 
@@ -643,14 +650,14 @@ class TypeInstanceSimple(
         }
     }
 
-    val context: TypeDefinition? get() = contextQualifiedTypeName?.let { namespace.findTypeNamed(it) }
+    val context: TypeDefinition? get() = contextQualifiedTypeName?.let { namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(it) }
 
     val qualifiedNameOrNull
         get() = resolvedDefinitionOrNull?.qualifiedName
             ?: when (qualifiedOrImportedTypeName) {
                 is QualifiedName -> qualifiedOrImportedTypeName
                 is SimpleName -> context?.namespace?.qualifiedName?.append(qualifiedOrImportedTypeName)
-                    ?: namespace.findTypeNamed(qualifiedOrImportedTypeName)?.qualifiedName
+                    ?: namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(qualifiedOrImportedTypeName)?.qualifiedName
             }
 
     val qualifiedNameOrSimpleName get() = qualifiedNameOrNull ?: qualifiedOrImportedTypeName
@@ -667,7 +674,7 @@ class TypeInstanceSimple(
     override val isPrimitive: Boolean get() = resolvedDefinition is PrimitiveType
     override val isCollection: Boolean get() = resolvedDefinition is CollectionType
 
-    override val resolvedDefinitionOrNull: TypeDefinition? get() = namespace.findTypeNamed(qualifiedOrImportedTypeName)
+    override val resolvedDefinitionOrNull: TypeDefinition? get() = namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(qualifiedOrImportedTypeName)
 
     override val resolvedDefinition: TypeDefinition
         get() = resolvedDefinitionOrNull
@@ -858,21 +865,19 @@ abstract class TypesNamespaceAbstract(
 
     override val import: List<Import> = import.toMutableList()
 
-    override val ownedTypesByName get() = super.definitionByName
-
-    override val ownedTypes: Collection<TypeDefinition> get() = ownedTypesByName.values
+    override val ownedTypes: Collection<TypeDefinition> get() = definition
 
     val ownedUnnamedSupertypeType = mutableListOf<UnionType>()
 
     val ownedTupleTypes = mutableListOf<TupleType>()
 
-    override val singletonType: Set<SingletonType> get() = ownedTypesByName.values.filterIsInstance<SingletonType>().toSet()
-    override val primitiveType: Set<PrimitiveType> get() = ownedTypesByName.values.filterIsInstance<PrimitiveType>().toSet()
-    override val valueType: Set<ValueType> get() = ownedTypesByName.values.filterIsInstance<ValueType>().toSet()
-    override val enumType: Set<EnumType> get() = ownedTypesByName.values.filterIsInstance<EnumType>().toSet()
-    override val collectionType: Set<CollectionType> get() = ownedTypesByName.values.filterIsInstance<CollectionType>().toSet()
-    override val interfaceType: Set<InterfaceType> get() = ownedTypesByName.values.filterIsInstance<InterfaceType>().toSet()
-    override val dataType: Set<DataType> get() = ownedTypesByName.values.filterIsInstance<DataType>().toSet()
+    override val singletonType: Set<SingletonType> get() = definition.filterIsInstance<SingletonType>().toSet()
+    override val primitiveType: Set<PrimitiveType> get() = definition.filterIsInstance<PrimitiveType>().toSet()
+    override val valueType: Set<ValueType> get() = definition.filterIsInstance<ValueType>().toSet()
+    override val enumType: Set<EnumType> get() = definition.filterIsInstance<EnumType>().toSet()
+    override val collectionType: Set<CollectionType> get() = definition.filterIsInstance<CollectionType>().toSet()
+    override val interfaceType: Set<InterfaceType> get() = definition.filterIsInstance<InterfaceType>().toSet()
+    override val dataType: Set<DataType> get() = definition.filterIsInstance<DataType>().toSet()
 
     override fun isImported(qualifiedNamespaceName: QualifiedName): Boolean = import.contains(Import(qualifiedNamespaceName.value))
 
@@ -896,8 +901,8 @@ abstract class TypesNamespaceAbstract(
             }
         }
     */
-    override fun findOwnedTypeNamed(typeName: SimpleName): TypeDefinition? =
-        ownedTypesByName[typeName]
+    override fun findOwnedTypeOrNull(typeName: SimpleName): TypeDefinition? =
+        findOwnedDefinitionOrNull(typeName)
     /*?: when {
         typeName.value.startsWith(TupleType.NAME.value + "-") -> {
             typeName.let {
@@ -912,57 +917,57 @@ abstract class TypesNamespaceAbstract(
     }
 */
 
-    override fun findTypeNamed(qualifiedOrImportedTypeName: PossiblyQualifiedName): TypeDefinition? {
+    override fun findVisibleTypeByPossiblyQualifiedNameOrNull(qualifiedOrImportedTypeName: PossiblyQualifiedName): TypeDefinition? {
         return when (qualifiedOrImportedTypeName) {
             is QualifiedName -> {
                 val qn = qualifiedOrImportedTypeName
                 val ns = qn.front
                 val tn = qn.last
                 when (ns) {
-                    this.qualifiedName -> findOwnedTypeNamed(tn)
+                    this.qualifiedName -> findOwnedTypeOrNull(tn)
                     else -> {
                         val tns = _importedNamespaces[ns]
                         //?: error("namespace '$ns' not resolved in namespace '$qualifiedName', have you called resolveImports() on the TypeModel and does it contain the required namespace?")
-                        (tns as TypesNamespace?)?.findOwnedTypeNamed(tn)
+                        (tns as TypesNamespace?)?.findOwnedTypeOrNull(tn)
                     }
                 }
             }
 
             is SimpleName -> {
                 // own types, then the imported namespaces in order, except that 'std' is searched last
-                // (as in TypesDomain.findFirstDefinitionByNameOrNull), so an imported language type (e.g. KerML 'Type')
+                // (as in TypesDomain.findFirstDefinitionOrNull), so an imported language type (e.g. KerML 'Type')
                 // is found before a 'std' type with the same name
                 val tn = qualifiedOrImportedTypeName
                 val (stdImports, otherImports) = import.partition { it.asQualifiedName == StdLibDefault.qualifiedName }
-                findOwnedTypeNamed(tn)
+                findOwnedTypeOrNull(tn)
                     ?: (otherImports + stdImports).firstNotNullOfOrNull {
                         val tns = _importedNamespaces[it.asQualifiedName]
                         //    ?: error("namespace '$it' not resolved in namespace '$qualifiedName', have you called resolveImports() on the TypeModel and does it contain the required namespace?")
-                        (tns as TypesNamespace?)?.findOwnedTypeNamed(tn)
+                        (tns as TypesNamespace?)?.findOwnedTypeOrNull(tn)
                     }
             }
         }
     }
 
-    override fun findOwnedUnnamedSupertypeTypeOrNull(subtypes: List<TypeInstance>): UnionType? = _unnamedSuperTypes[subtypes]
+    override fun findOwnedUnnamedSupertypeTypeForSubtypeOrNull(subtypes: List<TypeInstance>): UnionType? = _unnamedSuperTypes[subtypes]
 
     @Deprecated("No longer needed")
-    override fun findTupleTypeWithIdOrNull(id: Int): TupleType? = ownedTupleTypes.getOrNull(id)
+    override fun findOwnedTupleTypeByIdOrNull(id: Int): TupleType? = ownedTupleTypes.getOrNull(id)
 
-    fun findOwnedSpecialTypeNamedOrNull(typeName: SimpleName): SpecialTypeSimple? = findOwnedTypeNamed(typeName) as SpecialTypeSimple?
-    override fun findOwnedSingletonTypeNamedOrNull(typeName: SimpleName): SingletonType? = findOwnedTypeNamed(typeName) as SingletonType?
-    override fun findOwnedPrimitiveTypeNamedOrNull(typeName: SimpleName): PrimitiveType? = findOwnedTypeNamed(typeName) as PrimitiveType?
-    override fun findOwnedEnumTypeNamedOrNull(typeName: SimpleName): EnumType? = findOwnedTypeNamed(typeName) as EnumType?
-    override fun findOwnedCollectionTypeNamedOrNull(typeName: SimpleName): CollectionType? = findOwnedTypeNamed(typeName) as CollectionType?
-    override fun findOwnedValueTypeNamedOrNull(typeName: SimpleName): ValueType? = findOwnedTypeNamed(typeName) as ValueType?
-    override fun findOwnedInterfaceTypeNamedOrNull(typeName: SimpleName): InterfaceType? = findOwnedTypeNamed(typeName) as InterfaceType?
-    override fun findOwnedDataTypeNamedOrNull(typeName: SimpleName): DataType? = findOwnedTypeNamed(typeName) as DataType?
-    override fun findOwnedUnionTypeNamedOrNull(typeName: SimpleName): UnionType? = findOwnedTypeNamed(typeName) as UnionType?
+    fun findOwnedSpecialTypeOrNull(typeName: SimpleName): SpecialTypeSimple? = findOwnedTypeOrNull(typeName) as SpecialTypeSimple?
+    override fun findOwnedSingletonTypeOrNull(typeName: SimpleName): SingletonType? = findOwnedTypeOrNull(typeName) as SingletonType?
+    override fun findOwnedPrimitiveTypeOrNull(typeName: SimpleName): PrimitiveType? = findOwnedTypeOrNull(typeName) as PrimitiveType?
+    override fun findOwnedEnumTypeOrNull(typeName: SimpleName): EnumType? = findOwnedTypeOrNull(typeName) as EnumType?
+    override fun findOwnedCollectionTypeOrNull(typeName: SimpleName): CollectionType? = findOwnedTypeOrNull(typeName) as CollectionType?
+    override fun findOwnedValueTypeOrNull(typeName: SimpleName): ValueType? = findOwnedTypeOrNull(typeName) as ValueType?
+    override fun findOwnedInterfaceTypeOrNull(typeName: SimpleName): InterfaceType? = findOwnedTypeOrNull(typeName) as InterfaceType?
+    override fun findOwnedDataTypeOrNull(typeName: SimpleName): DataType? = findOwnedTypeOrNull(typeName) as DataType?
+    override fun findOwnedUnionTypeOrNull(typeName: SimpleName): UnionType? = findOwnedTypeOrNull(typeName) as UnionType?
 
     override fun createOwnedDataTypeNamed(typeName: SimpleName): DataType = DataTypeSimple(this, typeName)
 
-    fun findOwnedOrCreateSpecialTypeNamed(typeName: SimpleName): SpecialTypeSimple {
-        val existing = findOwnedTypeNamed(typeName)
+    fun findOwnedSpecialTypeOrCreate(typeName: SimpleName): SpecialTypeSimple {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             SpecialTypeSimple(this, typeName)
         } else {
@@ -970,8 +975,8 @@ abstract class TypesNamespaceAbstract(
         }
     }
 
-    override fun findOwnedOrCreateSingletonTypeNamed(typeName: SimpleName): SingletonType {
-        val existing = findOwnedTypeNamed(typeName)
+    override fun findOwnedSingletonTypeOrCreate(typeName: SimpleName): SingletonType {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             SingletonTypeSimple(this, typeName)
         } else {
@@ -979,8 +984,8 @@ abstract class TypesNamespaceAbstract(
         }
     }
 
-    override fun findOwnedOrCreatePrimitiveTypeNamed(typeName: SimpleName): PrimitiveType {
-        val existing = findOwnedTypeNamed(typeName)
+    override fun findOwnedPrimitiveTypeOrCreate(typeName: SimpleName): PrimitiveType {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             PrimitiveTypeSimple(this, typeName)
         } else {
@@ -988,8 +993,8 @@ abstract class TypesNamespaceAbstract(
         }
     }
 
-    override fun findOwnedOrCreateEnumTypeNamed(typeName: SimpleName, literals: List<String>): EnumType {
-        val existing = findOwnedTypeNamed(typeName)
+    override fun findOwnedEnumTypeOrCreate(typeName: SimpleName, literals: List<String>): EnumType {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             EnumTypeSimple(this, typeName, literals)
         } else {
@@ -997,8 +1002,8 @@ abstract class TypesNamespaceAbstract(
         }
     }
 
-    override fun findOwnedOrCreateCollectionTypeNamed(typeName: SimpleName, typeParameters: List<TypeParameter>): CollectionType {
-        val existing = findOwnedTypeNamed(typeName)
+    override fun findOwnedCollectionTypeOrCreate(typeName: SimpleName, typeParameters: List<TypeParameter>): CollectionType {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             CollectionTypeSimple(this, typeName).also { collType ->
                 typeParameters.forEach { collType.addTypeParameter(it) }
@@ -1008,8 +1013,8 @@ abstract class TypesNamespaceAbstract(
         }
     }
 
-    override fun findOwnedOrCreateValueTypeNamed(typeName: SimpleName): ValueType {
-        val existing = findOwnedTypeNamed(typeName)
+    override fun findOwnedValueTypeOrCreate(typeName: SimpleName): ValueType {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             ValueTypeSimple(this, typeName)
         } else {
@@ -1017,8 +1022,8 @@ abstract class TypesNamespaceAbstract(
         }
     }
 
-    override fun findOwnedOrCreateInterfaceTypeNamed(typeName: SimpleName): InterfaceType {
-        val existing = findOwnedTypeNamed(typeName)
+    override fun findOwnedInterfaceTypeOrCreate(typeName: SimpleName): InterfaceType {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             InterfaceTypeSimple(this, typeName)
         } else {
@@ -1026,11 +1031,11 @@ abstract class TypesNamespaceAbstract(
         }
     }
 
-    override fun findOwnedOrCreateDataTypeNamed(typeName: SimpleName): DataType =
-        findOwnedDataTypeNamedOrNull(typeName) ?: createOwnedDataTypeNamed(typeName)
+    override fun findOwnedDataTypeOrCreate(typeName: SimpleName): DataType =
+        findOwnedDataTypeOrNull(typeName) ?: createOwnedDataTypeNamed(typeName)
 
-    override fun findOwnedOrCreateUnionTypeNamed(typeName: SimpleName, ifCreate: (UnionType) -> Unit): UnionType {
-        val existing = findOwnedTypeNamed(typeName)
+    override fun findOwnedUnionTypeOrCreate(typeName: SimpleName, ifCreate: (UnionType) -> Unit): UnionType {
+        val existing = findOwnedTypeOrNull(typeName)
         return if (null == existing) {
             UnionTypeSimple(this, typeName).also(ifCreate)
         } else {
@@ -1041,7 +1046,7 @@ abstract class TypesNamespaceAbstract(
     private val _association = mutableListOf<TypesAssociation>()
     override val association: List<TypesAssociation> get() = _association
 
-    override fun findOrCreateAssociation(ends: List<AssociationEnd>): List<PropertyDeclaration> {
+    override fun findOwnedAssociationForEndOrCreate(ends: List<AssociationEnd>): List<PropertyDeclaration> {
         val props = mutableListOf<PropertyDeclaration>()
         val owned = mutableListOf<PropertyDeclaration>()
         for (i in ends.indices) {
@@ -1105,9 +1110,9 @@ abstract class TypesNamespaceAbstract(
 
     // --- Formatable ---
     override fun asString(indent: Indent, imports: List<Import>): String {
-        val types = this.ownedTypesByName.entries //.sortedBy { it.key.value }
-            .sortedWith(compareBy<Map.Entry<SimpleName, TypeDefinition>> { it.value::class.simpleName }.thenBy { it.value.name.value })
-            .joinToString(prefix = "  ", separator = "\n  ") { it.value.asStringInContext(this) }
+        val types = this.definition
+            .sortedWith(compareBy<TypeDefinition> { it::class.simpleName }.thenBy { it.name.value })
+            .joinToString(prefix = "  ", separator = "\n  ") { it.asStringInContext(this) }
         val importstr = this.import.joinToString(prefix = "  ", separator = "\n  ") { "import ${it}" }
         // the property for an end is on the type of the other end; only binary associations can be written (TODO: n-ary associations)
         val assocstr = if (this.association.isEmpty()) "" else this.association.joinToString(prefix = "\n  ", separator = "\n  ") { a ->
@@ -1180,15 +1185,17 @@ abstract class TypeDefinitionSimpleAbstract(
 
     override val allSuperTypes: List<TypeInstance> get() = supertypes + supertypes.flatMap { it.resolvedDefinition.allSuperTypes }
 
-    override val allProperty: Map<PropertyName, PropertyDeclaration>
-        get() = supertypes.flatMap {
-            it.resolvedDefinition.allProperty.values
-        }.associateBy { it.name } + this.property.associateBy { it.name }
+    override val allProperty: List<PropertyDeclaration> get() = allPropertyByName().values.toList()
 
-    override val allMethod: Map<MethodName, MethodDefinition>
-        get() = supertypes.flatMap {
-            it.resolvedDefinition.allMethod.values
-        }.associateBy { it.name } + this.method.associateBy { it.name }
+    override val allMethod: List<MethodDefinition> get() = allMethodByName().values.toList()
+
+    internal fun allPropertyByName(): Map<PropertyName, PropertyDeclaration> = supertypes.fold(mapOf<PropertyName, PropertyDeclaration>()) { acc, it ->
+        acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allPropertyByName() ?: it.resolvedDefinition.allProperty.associateBy { p -> p.name })
+    } + this.property.associateBy { it.name }
+
+    internal fun allMethodByName(): Map<MethodName, MethodDefinition> = supertypes.fold(mapOf<MethodName, MethodDefinition>()) { acc, it ->
+        acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allMethodByName() ?: it.resolvedDefinition.allMethod.associateBy { m -> m.name })
+    } + this.method.associateBy { it.name }
 
     /**
      * information about this type
@@ -1215,13 +1222,13 @@ abstract class TypeDefinitionSimpleAbstract(
         this.property.firstOrNull { it.name == name }
 
     override fun findAllPropertyOrNull(name: PropertyName): PropertyDeclaration? =
-        this.allProperty[name]
+        allPropertyByName()[name]
 
     override fun findOwnedMethodOrNull(name: MethodName): MethodDefinition? =
         this.method.firstOrNull { it.name == name }
 
     override fun findAllMethodOrNull(name: MethodName): MethodDefinition? =
-        this.allMethod[name]
+        allMethodByName()[name]
 
     // --- mutable ---
     override fun addTypeParameter(name: TypeParameter) {
@@ -1326,14 +1333,14 @@ class SpecialTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): SpecialTypeSimple =
-        (namespace.findInOrCloneTo(other) as TypesNamespaceAbstract).findOwnedSpecialTypeNamedOrNull(this.name)
+        (namespace.findInOrCloneTo(other) as TypesNamespaceAbstract).findOwnedSpecialTypeOrNull(this.name)
             ?: run {
-                (namespace.findInOrCloneTo(other) as TypesNamespaceAbstract).findOwnedOrCreateSpecialTypeNamed(this.name) //FIXME: createOwnedSpecialType
+                (namespace.findInOrCloneTo(other) as TypesNamespaceAbstract).findOwnedSpecialTypeOrCreate(this.name) //FIXME: createOwnedSpecialType
                     .also { clone -> super.findInOrCloneTo(other, clone) }
             }
 
@@ -1361,14 +1368,14 @@ class SingletonTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): SingletonType =
-        namespace.findInOrCloneTo(other).findOwnedSingletonTypeNamedOrNull(this.name)
+        namespace.findInOrCloneTo(other).findOwnedSingletonTypeOrNull(this.name)
             ?: run {
-                namespace.findInOrCloneTo(other).findOwnedOrCreateSingletonTypeNamed(this.name) //FIXME: createOwnedSingletonType
+                namespace.findInOrCloneTo(other).findOwnedSingletonTypeOrCreate(this.name) //FIXME: createOwnedSingletonType
                     .also { clone -> super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract) }
             }
 
@@ -1396,14 +1403,14 @@ class PrimitiveTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): PrimitiveType =
-        namespace.findInOrCloneTo(other).findOwnedPrimitiveTypeNamedOrNull(this.name)
+        namespace.findInOrCloneTo(other).findOwnedPrimitiveTypeOrNull(this.name)
             ?: run {
-                namespace.findInOrCloneTo(other).findOwnedOrCreatePrimitiveTypeNamed(this.name) //FIXME: create
+                namespace.findInOrCloneTo(other).findOwnedPrimitiveTypeOrCreate(this.name) //FIXME: create
                     .also { clone -> super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract) }
             }
 
@@ -1455,14 +1462,14 @@ class EnumTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): EnumType =
-        namespace.findInOrCloneTo(other).findOwnedEnumTypeNamedOrNull(this.name)
+        namespace.findInOrCloneTo(other).findOwnedEnumTypeOrNull(this.name)
             ?: run {
-                namespace.findInOrCloneTo(other).findOwnedOrCreateEnumTypeNamed(this.name, this.literals)
+                namespace.findInOrCloneTo(other).findOwnedEnumTypeOrCreate(this.name, this.literals)
                     .also { clone ->
                         super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract)
                         (clone.literalImplementation as MutableMap).putAll(this.literalImplementation)
@@ -1515,7 +1522,7 @@ class UnionTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
@@ -1530,9 +1537,9 @@ class UnionTypeSimple(
     }
 
     override fun findInOrCloneTo(other: TypesDomain): UnionType =
-        namespace.findInOrCloneTo(other).findOwnedUnionTypeNamedOrNull(this.name)
+        namespace.findInOrCloneTo(other).findOwnedUnionTypeOrNull(this.name)
             ?: run {
-                namespace.findInOrCloneTo(other).findOwnedOrCreateUnionTypeNamed(this.name) { ut ->
+                namespace.findInOrCloneTo(other).findOwnedUnionTypeOrCreate(this.name) { ut ->
                     this.alternatives.forEach { ut.addAlternative(it.findInOrCloneTo(other)) }
                 }.also { clone ->
                     super.findInOrCloneTo(other, clone as UnionTypeSimple)
@@ -1697,14 +1704,14 @@ class ValueTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): ValueType =
-        this.namespace.findInOrCloneTo(other).findOwnedValueTypeNamedOrNull(this.name)
+        this.namespace.findInOrCloneTo(other).findOwnedValueTypeOrNull(this.name)
             ?: run {
-                this.namespace.findInOrCloneTo(other).findOwnedOrCreateValueTypeNamed(this.name)
+                this.namespace.findInOrCloneTo(other).findOwnedValueTypeOrCreate(this.name)
                     .also { clone ->
                         super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract)
                         this.constructors.forEach { clone.addConstructor(it.parameters.map { it.findInOrCloneTo(other) }) }
@@ -1760,14 +1767,14 @@ class InterfaceTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): InterfaceType =
-        namespace.findInOrCloneTo(other).findOwnedInterfaceTypeNamedOrNull(this.name)
+        namespace.findInOrCloneTo(other).findOwnedInterfaceTypeOrNull(this.name)
             ?: run {
-                namespace.findInOrCloneTo(other).findOwnedOrCreateInterfaceTypeNamed(this.name)
+                namespace.findInOrCloneTo(other).findOwnedInterfaceTypeOrCreate(this.name)
                     .also { clone ->
                         super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract)
                         this.subtypes.forEach { clone.addSubtype(it.findInOrCloneTo(other)) }
@@ -1827,12 +1834,12 @@ class DataTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): DataType =
-        namespace.findInOrCloneTo(other).findOwnedDataTypeNamedOrNull(this.name)
+        namespace.findInOrCloneTo(other).findOwnedDataTypeOrNull(this.name)
             ?: run {
                 namespace.findInOrCloneTo(other).createOwnedDataTypeNamed(this.name)
                     .also { clone ->
@@ -1903,14 +1910,14 @@ class CollectionTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeNamed(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
         else -> qualifiedName.asTypesName()
     }
 
     override fun findInOrCloneTo(other: TypesDomain): CollectionType =
-        namespace.findInOrCloneTo(other).findOwnedCollectionTypeNamedOrNull(this.name)
+        namespace.findInOrCloneTo(other).findOwnedCollectionTypeOrNull(this.name)
             ?: run {
-                namespace.findInOrCloneTo(other).findOwnedOrCreateCollectionTypeNamed(this.name, this.typeParameters.map { it.clone() })
+                namespace.findInOrCloneTo(other).findOwnedCollectionTypeOrCreate(this.name, this.typeParameters.map { it.clone() })
                     .also { clone -> super.findInOrCloneTo(other, clone as TypeDefinitionSimpleAbstract) }
             }
 

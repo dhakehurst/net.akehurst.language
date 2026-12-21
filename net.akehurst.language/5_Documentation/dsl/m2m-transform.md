@@ -167,6 +167,12 @@ top relation CircleDisc {
 
 With target `d` it creates a `Disc` for each `Circle`; with target `s` (and the discs as input) it creates a `Circle` for each `Disc`.
 
+When a relation creates an object from a template, the names in the template may be properties or constructor parameters of its type;
+a constructor parameter the template does not give takes its default value from the types definition (`= expression`), if it has one.
+
+A mapping is skipped when the transform runs in a direction it does not map (towards another domain than its `:=` one),
+whether it is called from `where` or is a candidate to replace a rule it extends; only the execution trace says so.
+
 ## when
 
 A `when` condition must hold, or the rule is not applied (that is not an issue; the execution trace says so):
@@ -300,6 +306,18 @@ mapping CircleLabel : AnyLabel {
 Result: `'circle c'`, `'other'`, `'circle d'`, `'other'` (the square and the connector are `'other'`), one result per source object.
 
 If more than one extending rule applies to the same source and none of them extends the others, that is an error and none is applied for that source.
+
+A fallback that works in both directions is an abstract rule extended by one mapping per direction, with the specific relations extending both mappings
+(so they are more specific in either direction):
+
+```
+abstract rule BlockToRule { domain ed b: Block  domain m r: Rule }
+mapping TextToRule : BlockToRule { domain ed b: Block { text == t }  domain m r: Rule := parseRule(t) }
+mapping RuleToText : BlockToRule { domain m r: Rule { }  domain ed b: Block := Block(text := ruleText(r)) { } }
+relation Section : TextToRule, RuleToText { domain ed b: SectionBlock { name == n }  domain m r: SectionRule { name == n } }
+```
+
+`where { relate all BlockToRule { ed := blocks  m := rules } }` then applies `Section` where it matches and the mapping of the current direction elsewhere.
 
 ## Extending transforms
 

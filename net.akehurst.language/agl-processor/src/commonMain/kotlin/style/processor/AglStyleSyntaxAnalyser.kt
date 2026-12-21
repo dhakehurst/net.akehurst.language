@@ -230,14 +230,18 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
      * the declarations of a rule, in order; a name declared more than once gives a warning, the last value is used (as in CSS).
      * The declarations are the last 'style' nodes ended before the rule.
      */
-    private fun addDeclarations(declaration: MutableMap<String, AglStyleDeclaration>, styles: List<AglStyleDeclaration>) {
+    private fun addDeclarations(declaration: List<AglStyleDeclaration>, styles: List<AglStyleDeclaration>) {
+        val list = declaration as MutableList
         val locations = _styleLocations.takeLast(styles.size)
         repeat(styles.size) { _styleLocations.removeAt(_styleLocations.lastIndex) }
         styles.forEachIndexed { i, st ->
-            if (declaration.containsKey(st.name)) {
-                issues.warn(locations[i], "Style '${st.name}' is declared more than once in this rule, the last value is used")
+            when (val existing = list.indexOfFirst { it.name == st.name }) {
+                -1 -> list.add(st)
+                else -> {
+                    issues.warn(locations[i], "Style '${st.name}' is declared more than once in this rule, the last value is used")
+                    list[existing] = st // keeps the position of the first, as before
+                }
             }
-            declaration[st.name] = st
         }
     }
 

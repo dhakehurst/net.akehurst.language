@@ -126,7 +126,7 @@ class test_m2mTransform_aggregateTable {
         val tblOg = ObjectGraphAccessorMutatorByReflection(tblTypes, tblIssues, LocationMapDefault())
         val ogs = mapOf<SimpleName, ObjectGraphAccessorMutator>(srcTypes.name to srcOg, tblTypes.name to tblOg)
         val interp = M2mTransformInterpreterCombined(m2m, ogs, IssueHolder(LanguageProcessorPhase.INTERPRET))
-        val src = mapOf(DomainReference("src") to listOf(srcOg.toTypedObject(source, srcTypes.findByQualifiedNameOrNull(QualifiedName("mock.src.Shop"))!!.type())))
+        val src = mapOf(DomainReference("src") to listOf(srcOg.toTypedObject(source, srcTypes.findTypeByQualifiedNameOrNull(QualifiedName("mock.src.Shop"))!!.type())))
         val rs = m2m.allTransformRuleSet.first()
         val res = when (mode) {
             Mode.SYNC -> interp.transform(rs, DomainReference("tbl"), emptyMap(), src)

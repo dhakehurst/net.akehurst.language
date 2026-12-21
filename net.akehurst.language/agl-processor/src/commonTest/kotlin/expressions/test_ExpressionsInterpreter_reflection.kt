@@ -97,7 +97,7 @@ class test_ExpressionsInterpreter_reflection {
         fun test(mkAccessor: (IssueHolder) -> ObjectGraphAccessorMutator, self: Any, expression: String, expected: Any) {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val og = mkAccessor(issues)
-            val st = og.typesDomain.findByQualifiedNameOrNull("ns.Model".asQualifiedName)!!.type()
+            val st = og.typesDomain.findTypeByQualifiedNameOrNull("ns.Model".asQualifiedName)!!.type()
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
             val actual = interpreter.evaluateStr(EvaluationContext.ofSelf(og.typedAs(self, st)), expression)
             assertTrue(interpreter.issues.errors.isEmpty(), interpreter.issues.toString())
@@ -107,7 +107,7 @@ class test_ExpressionsInterpreter_reflection {
         suspend fun testSuspend(mkAccessor: (IssueHolder) -> ObjectGraphAccessorMutator, self: Any, expression: String, expected: Any) {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val og = mkAccessor(issues)
-            val st = og.typesDomain.findByQualifiedNameOrNull("ns.Model".asQualifiedName)!!.type()
+            val st = og.typesDomain.findTypeByQualifiedNameOrNull("ns.Model".asQualifiedName)!!.type()
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
             val actual = interpreter.evaluateStrSuspend(EvaluationContext.ofSelf(og.typedAs(self, st)), expression)
             assertTrue(interpreter.issues.errors.isEmpty(), interpreter.issues.toString())
@@ -166,9 +166,9 @@ class test_ExpressionsInterpreter_reflection {
     @Test
     fun simple_name_finds_language_type_before_std() {
         val domain = kotlinDomain
-        assertEquals("ns.Type", domain.findFirstDefinitionByNameOrNull(SimpleName("Type"))?.qualifiedName?.value)
-        assertEquals("std.String", domain.findFirstDefinitionByNameOrNull(SimpleName("String"))?.qualifiedName?.value)
-        assertEquals("std.Property", domain.findFirstDefinitionByNameOrNull(SimpleName("Property"))?.qualifiedName?.value)
+        assertEquals("ns.Type", domain.findFirstDefinitionOrNull(SimpleName("Type"))?.qualifiedName?.value)
+        assertEquals("std.String", domain.findFirstDefinitionOrNull(SimpleName("String"))?.qualifiedName?.value)
+        assertEquals("std.Property", domain.findFirstDefinitionOrNull(SimpleName("Property"))?.qualifiedName?.value)
     }
 
     @Test
@@ -203,7 +203,7 @@ class test_ExpressionsInterpreter_reflection {
 
     @Test
     fun static_type_of_type_special_property() {
-        val dt = kotlinDomain.findByQualifiedNameOrNull("ns.Model".asQualifiedName)!!
+        val dt = kotlinDomain.findTypeByQualifiedNameOrNull("ns.Model".asQualifiedName)!!
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
         val typeResolver = ExpressionTypeResolver(kotlinDomain, StdLibDefault, issues)
         assertEquals(StdLibDefault.Type.type(), typeResolver.typeOfExpressionStr($$"items.$type", dt))
@@ -227,10 +227,10 @@ class test_ExpressionsInterpreter_reflection {
                 }
             }
         }
-        val feature = tm.findByQualifiedNameOrNull("lang.features.Feature".asQualifiedName)!!
+        val feature = tm.findTypeByQualifiedNameOrNull("lang.features.Feature".asQualifiedName)!!
         assertEquals("lang.core.Type", feature.supertypes[0].resolvedDefinition.qualifiedName.value)
-        assertTrue(feature.allProperty.keys.any { it.value == "ownedRelationship" })
-        assertEquals("lang.core.Type", (feature.namespace as net.akehurst.language.types.api.TypesNamespace).findTypeNamed(SimpleName("Type"))?.qualifiedName?.value)
-        assertEquals("std.String", (feature.namespace as net.akehurst.language.types.api.TypesNamespace).findTypeNamed(SimpleName("String"))?.qualifiedName?.value)
+        assertTrue(feature.allProperty.any { it.name.value == "ownedRelationship" })
+        assertEquals("lang.core.Type", (feature.namespace as net.akehurst.language.types.api.TypesNamespace).findVisibleTypeByPossiblyQualifiedNameOrNull(SimpleName("Type"))?.qualifiedName?.value)
+        assertEquals("std.String", (feature.namespace as net.akehurst.language.types.api.TypesNamespace).findVisibleTypeByPossiblyQualifiedNameOrNull(SimpleName("String"))?.qualifiedName?.value)
     }
 }

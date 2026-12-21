@@ -163,7 +163,7 @@ class test_ProvidedTransform_docsBugs {
         val processed = proc.process(SENTENCE)
         assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
-        val circle = proc.typesDomain.findByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes.Circle"))!!
+        val circle = proc.typesDomain.findTypeByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes.Circle"))!!
         // declared properties kept, missing ones generated
         listOf("name", "colour", "radius").forEach { pn ->
             assertTrue(null != circle.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName(pn)), "property '$pn' missing in\n" + proc.typesDomain.asString())
@@ -229,7 +229,7 @@ class test_ProvidedTransform_docsBugs {
         val processed = proc.process(SENTENCE)
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
         val ns = proc.typesDomain.findNamespaceOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes"))!!
-        assertTrue(ns.findOwnedTypeNamed(net.akehurst.language.base.api.SimpleName("Item")) is net.akehurst.language.types.api.InterfaceType)
+        assertTrue(ns.findOwnedTypeOrNull(net.akehurst.language.base.api.SimpleName("Item")) is net.akehurst.language.types.api.InterfaceType)
         val expected = """
             example.Shapes.Unit() { items := List(
               example.Shapes.Circle() {
@@ -361,7 +361,7 @@ class test_ProvidedTransform_docsBugs {
         proc.transformDomain // build it
         assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
         val ns = proc.typesDomain.findNamespaceOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes"))!!
-        assertTrue(ns.findOwnedTypeNamed(net.akehurst.language.base.api.SimpleName("Shape")) is net.akehurst.language.types.api.InterfaceType)
+        assertTrue(ns.findOwnedTypeOrNull(net.akehurst.language.base.api.SimpleName("Shape")) is net.akehurst.language.types.api.InterfaceType)
     }
 
     @Test

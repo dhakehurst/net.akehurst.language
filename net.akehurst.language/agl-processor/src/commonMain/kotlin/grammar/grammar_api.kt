@@ -151,16 +151,16 @@ interface Grammar : Definition<Grammar> {
     /**
      * find rule with given name in all rules that this grammar extends - but not in this grammar
      */
-    fun findAllSuperGrammarRule(ruleName: GrammarRuleName): List<GrammarRule>
+    fun findInheritedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule>
 
     /**
      * find rule with given name in all rules from this grammar and ones that this grammar extends
      */
     fun findAllGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule>
 
-    fun findAllResolvedGrammarRule(ruleName: GrammarRuleName): GrammarRule?
+    fun findAllGrammarRuleOrNull(ruleName: GrammarRuleName): GrammarRule?
 
-    fun findAllResolvedTerminalRule(terminalPattern: EscapedPattern): Terminal
+    fun findAllTerminalByPattern(terminalPattern: EscapedPattern): Terminal
 
     fun findAllResolvedEmbeddedGrammars(found:Set<Grammar> = emptySet()) : Set<Grammar>
 

@@ -43,7 +43,7 @@ class test_ExpressionTypeResolver_constructorArguments {
             }
         }
     }
-    private val obj = tm.findFirstDefinitionByNameOrNull(SimpleName("Obj"))!!
+    private val obj = tm.findFirstDefinitionOrNull(SimpleName("Obj"))!!
 
     private fun errors(expression: String, strict: Boolean): List<String> {
         val issues = IssueHolder(LanguageProcessorPhase.ALL)

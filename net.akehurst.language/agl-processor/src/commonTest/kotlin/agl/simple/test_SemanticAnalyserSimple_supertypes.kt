@@ -88,7 +88,7 @@ class test_SemanticAnalyserSimple_supertypes {
     @Test
     fun types_have_expected_supertypes() {
         val (_, td) = lookup("namespace test.Test")
-        val cls = td.findByQualifiedNameOrNull(Cls)!!
+        val cls = td.findTypeByQualifiedNameOrNull(Cls)!!
         assertEquals(setOf("Decl", "Member"), cls.supertypes.map { it.typeName.value }.toSet())
     }
 

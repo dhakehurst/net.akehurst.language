@@ -199,7 +199,7 @@ class M2mPatternExecutor(
             val prevArgs = setOf(startConstructorArgs)
             val prevProps = setOf(startSetProperties)
             template.propertyTemplate.forEach { (k, v) ->
-                val propType = lhsType.allResolvedProperty[PropertyName(k.value)]?.typeInstance ?: StdLibDefault.AnyType
+                val propType = lhsType.findAllResolvedPropertyOrNull(PropertyName(k.value))?.typeInstance ?: StdLibDefault.AnyType
                 if (possibleConArgNames.contains(k.value)) {
                     constructExecutionForConstructorArg("${id}_${k.value}", prevArgs, setOf(creation), v, propType)
                 } else {
@@ -223,7 +223,7 @@ class M2mPatternExecutor(
         val outputs = tgtName?.let { listOf(tgtName) } ?: emptyList()
         return if (null == tgtName) {
             val pn = template.propertyName.value
-            val propType = lhsType.allResolvedProperty[PropertyName(pn)]?.typeInstance ?: StdLibDefault.AnyType
+            val propType = lhsType.findAllResolvedPropertyOrNull(PropertyName(pn))?.typeInstance ?: StdLibDefault.AnyType
             constructExecutions(argName, doBeforeMe, doAfterMe, template.rhs, propType)
         } else {
             val computeArgument = M2mPatternExecution("$tgtName := $argName // Constructor argument $$argName in template is named $tgtName", inputs, outputs) { evc ->
@@ -237,7 +237,7 @@ class M2mPatternExecutor(
             }
             addExecution(computeArgument)
             val pn = template.propertyName.value
-            val propType = lhsType.allResolvedProperty[PropertyName(pn)]?.typeInstance ?: StdLibDefault.AnyType
+            val propType = lhsType.findAllResolvedPropertyOrNull(PropertyName(pn))?.typeInstance ?: StdLibDefault.AnyType
             constructExecutions(argName, doBeforeMe, doAfterMe + computeArgument, template.rhs, propType)
             computeArgument
         }
@@ -447,7 +447,7 @@ class M2mPatternExecutor(
                             val conArgs = mutableMapOf<String, TypedObject>()
                             template.propertyTemplate.forEach { (k, v) ->
                                 if (possibleConArgNames.contains(k.value)) {
-                                    val propType = lhsType.allResolvedProperty[PropertyName(k.value)]?.typeInstance ?: StdLibDefault.AnyType
+                                    val propType = lhsType.findAllResolvedPropertyOrNull(PropertyName(k.value))?.typeInstance ?: StdLibDefault.AnyType
                                     val arg = evc.getOrInParent(conArgNames[k.value]!!)
                                     arg?.let { conArgs[k.value] = arg }
                                 }

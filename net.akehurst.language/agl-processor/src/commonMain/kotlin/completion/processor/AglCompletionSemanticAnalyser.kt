@@ -94,7 +94,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
             is GrammarRuleName -> k.value
             else -> k.toString()
         }
-        val target = sentenceContext.findItemsNamedConformingTo(name) { it == grammarRuleQualifiedName }.firstOrNull()?.item
+        val target = sentenceContext.findVisibleItemList(name) { it == grammarRuleQualifiedName }.firstOrNull()?.item
         when (target) {
             null -> {
                 ref.resolutionFailed()
@@ -110,7 +110,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
      */
     private fun resolveLiteral(sentenceContext: SentenceContext, rule: CompletionRule, ref: ResolvableReference<String, Any>) {
         val text = ref.key
-        val target = sentenceContext.findItemsConformingTo { it == TERMINAL_SYMBOL_TYPE_NAME }
+        val target = sentenceContext.findOwnedItemList { it == TERMINAL_SYMBOL_TYPE_NAME }
             .mapNotNull { it.item as? TerminalSymbol }
             .firstOrNull { it.isPattern.not() && it.escapedValue.unescapedFromAgl.value == text }
         when (target) {
