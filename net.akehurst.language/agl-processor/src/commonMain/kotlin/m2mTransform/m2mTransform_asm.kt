@@ -606,7 +606,8 @@ data class CollectionTemplateDefault(
 
 data class PropertyTemplateDefault(
     override val propertyName: SimpleName,
-    override val rhs: PropertyTemplateRhs
+    override val rhs: PropertyTemplateRhs,
+    override val isReference: Boolean = false
 ) : PropertyTemplate {
 
 }
@@ -719,7 +720,7 @@ internal fun propertyTemplateBlockAsString(propertyTemplate: List<PropertyTempla
     propertyTemplate.isEmpty() -> "{ }"
     else -> {
         val propIndent = indent.inc
-        "{\n" + propertyTemplate.joinToString(separator = "\n") { "$propIndent${it.propertyName.value} == ${it.rhs.asString(propIndent)}" } + "\n$indent}"
+        "{\n" + propertyTemplate.joinToString(separator = "\n") { "$propIndent${if (it.isReference) "&" else ""}${it.propertyName.value} == ${it.rhs.asString(propIndent)}" } + "\n$indent}"
     }
 }
 

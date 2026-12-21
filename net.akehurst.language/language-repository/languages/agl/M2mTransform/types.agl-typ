@@ -281,6 +281,7 @@ namespace net.akehurst.language.m2mTransform.api
   data PropertyTemplate {
     cmp var propertyName: SimpleName
     cmp var rhs: PropertyTemplateRhs
+    cmp var isReference: Boolean
   }
   data PropertyTemplateExpression : PropertyTemplateRhs {
     cmp var expression: Expression

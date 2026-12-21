@@ -107,20 +107,21 @@ class ExpressionTypeResolver(
          * (for a collection property, a collection of names or references); 'p := e' sets its value, so for a 'ref' property e is a P object.
          * A property derived from a grammar or created by a transform (not yet changed into a 'ref' property by the references definition, EP36/EP43)
          * may be given either way. Null also when the value is to be checked against the property type as usual ('p := e', no 'ref' issue).
+         * [op] is the operator written in the messages: ':=' for an assignment, '==' for an m2m property template (EP73, the same rule).
          */
-        fun referenceAssignmentIssueOrNull(isReference: Boolean, valueType: TypeInstance, pd: PropertyDeclaration, ownerName: String): String? {
+        fun referenceAssignmentIssueOrNull(isReference: Boolean, valueType: TypeInstance, pd: PropertyDeclaration, ownerName: String, op: String = ":="): String? {
             val name = pd.name.value
             val derived = "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR]
             val vt = valueType
             val isNameOrRef = isNameOrReferenceType(vt) || (isCollectionType(pd.typeInstance) && isCollectionType(vt) && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
             return when {
                 isReference && pd.isReference.not() && derived.not() ->
-                    "'&$name := ...': property '$name' of '$ownerName' is not declared 'ref', '&' sets the reference of a 'ref' property, use '$name := ...'"
+                    "'&$name $op ...': property '$name' of '$ownerName' is not declared 'ref', '&' sets the reference of a 'ref' property, use '$name $op ...'"
                 isReference && (vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isNameOrRef) -> null
                 isReference ->
-                    "'&$name := ...' sets the reference of property '$name' of '$ownerName', so the value must be a name (String or List<String>) or a reference, but it has type '${vt.signature(null, 0)}'"
+                    "'&$name $op ...' sets the reference of property '$name' of '$ownerName', so the value must be a name (String or List<String>) or a reference, but it has type '${vt.signature(null, 0)}'"
                 pd.isReference && vt != StdLibDefault.NothingType && isNameOrRef && vt.conformsTo(pd.typeInstance).not() ->
-                    "Property '$name' of '$ownerName' is a 'ref' property of type '${pd.typeInstance.signature(null, 0)}', '$name := ...' needs a value of that type (an object), use '&$name := ...' to set its reference from a name or a reference (the value has type '${vt.signature(null, 0)}')"
+                    "Property '$name' of '$ownerName' is a 'ref' property of type '${pd.typeInstance.signature(null, 0)}', '$name $op ...' needs a value of that type (an object), use '&$name $op ...' to set its reference from a name or a reference (the value has type '${vt.signature(null, 0)}')"
                 else -> null
             }
         }

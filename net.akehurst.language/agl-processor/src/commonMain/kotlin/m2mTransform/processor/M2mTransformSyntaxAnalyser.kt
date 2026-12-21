@@ -455,11 +455,12 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     private fun propertyTemplateBlock(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<PropertyTemplate> =
         children[1] as List<PropertyTemplate>
 
-    // propertyTemplate = propertyName '==' propertyPatternRhs ;
+    // propertyTemplate = '&'? propertyReference '==' propertyTemplateRhs ;
     private fun propertyTemplate(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PropertyTemplate {
-        val id = children[0] as String
-        val rhs = children[2] as PropertyTemplateRhs
-        return PropertyTemplateDefault(SimpleName(id), rhs)
+        val isReference = null != children[0]
+        val id = children[1] as String
+        val rhs = children[3] as PropertyTemplateRhs
+        return PropertyTemplateDefault(SimpleName(id), rhs, isReference)
     }
 
     // collectionTemplate = ( variableName ':' )? '[' collectionGap? [propertyTemplateRhs / collectionSeparator]* collectionGap? ']' ;

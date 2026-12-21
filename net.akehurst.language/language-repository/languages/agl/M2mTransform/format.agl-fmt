@@ -96,7 +96,7 @@ namespace net.akehurst.language.repository
     ObjectTemplateDefault -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}$typeRef { $[propertyTemplate sep ' ' via PropEntry] }"
     CollectionTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}[ $[elements sep ', '] ]"
     PropertyTemplateExpression -> "$expression"
-    PropertyTemplate -> "${propertyName.value} == $rhs"
+    PropertyTemplate -> "${when { isReference -> "&" else -> "" }}${propertyName.value} == $rhs"
   }
   format RuleHead {
     M2mTransformRule -> "${when { isOverride -> 'override ' else -> '' }}${when { isTop -> 'top ' else -> '' }}"

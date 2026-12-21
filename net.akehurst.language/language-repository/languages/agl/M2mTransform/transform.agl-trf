@@ -305,8 +305,9 @@ namespace net.akehurst.language.repository
     }
     propertyTemplateBlock: (with(child[1]) children as List<PropertyTemplate>).map({ p -> Pair(p.propertyName, p) }).asMap as Map<SimpleName, PropertyTemplate>
     propertyTemplate: PropertyTemplate() {
-      propertyName := SimpleName(value := child[0]) { }
-      rhs := child[2] as PropertyTemplateRhs
+      propertyName := SimpleName(value := child[1]) { }
+      rhs := child[3] as PropertyTemplateRhs
+      isReference := child[0] != $nothing
     }
     collectionTemplate: ({
       lead := (with(child[2]) child[0]) as CollectionTemplateGap?

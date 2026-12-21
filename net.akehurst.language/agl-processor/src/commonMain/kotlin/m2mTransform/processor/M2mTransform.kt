@@ -111,7 +111,7 @@ grammar $NAME : Base {
   propertyTemplateRhs = objectTemplate | collectionTemplate | expression ;
   objectTemplate = ( variableName ':' )? typeReference propertyTemplateBlock ;
   propertyTemplateBlock = '{' propertyTemplate* '}' ;
-  propertyTemplate = propertyReference '==' propertyTemplateRhs ; //TODO: support navigations on lhs
+  propertyTemplate = '&'? propertyReference '==' propertyTemplateRhs ; //TODO: support navigations on lhs
   collectionTemplate = ( variableName ':' )? '[' collectionGap? [propertyTemplateRhs / collectionSeparator]* collectionGap? ']' ;
   collectionSeparator = ',' | collectionGap ;
   collectionGap = ( variableName ':' )? '...' ;
@@ -245,6 +245,7 @@ grammar $NAME : Base {
           interface PropertyTemplate {
             cmp val str propertyName:SimpleName
             cmp val str rhs:PropertyTemplateRhs
+            val str isReference:Boolean
           }
           interface PropertyTemplateExpression : PropertyTemplateRhs {
             cmp val str expression:Expression
@@ -393,7 +394,7 @@ grammar $NAME : Base {
             cmp var str identifier: SimpleName?
           }
           data PropertyTemplateDefault : PropertyTemplate {
-            constructor(cmp val str propertyName: SimpleName, cmp val str rhs: PropertyTemplateRhs)
+            constructor(cmp val str propertyName: SimpleName, cmp val str rhs: PropertyTemplateRhs, val str isReference: Boolean)
           }
           data PropertyTemplateExpressionDefault : PropertyTemplateExpression {
             constructor(cmp val str expression: Expression)
@@ -692,7 +693,7 @@ grammar $NAME : Base {
             VariableDefinition -> "${name.value}: $typeRef"
             ObjectTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$typeRef ${$self via M2mPropertyBlock}"
             PropertyTemplateExpression -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$expression"
-            PropertyTemplate -> "${propertyName.value} == $rhs"
+            PropertyTemplate -> "${when { isReference -> '&' else -> '' }}${propertyName.value} == $rhs"
           }
           format M2mRuleHead {
             M2mTransformRule -> "${when { isOverride -> 'override ' else -> '' }}"
@@ -883,7 +884,7 @@ grammar $NAME : Base {
                     }
                     concatenation("objectTemplate") { opt { grp { ref("variableName"); lit(":") } }; ref("typeReference"); ref("propertyTemplateBlock") }
                     concatenation("propertyTemplateBlock") { lit("{"); lst(0, -1) { ref("propertyTemplate") }; lit("}") }
-                    concatenation("propertyTemplate") { ref("propertyReference"); lit("=="); ref("propertyTemplateRhs") }
+                    concatenation("propertyTemplate") { opt { lit("&") }; ref("propertyReference"); lit("=="); ref("propertyTemplateRhs") }
                     concatenation("collectionTemplate") {
                         opt { grp { ref("variableName"); lit(":") } }; lit("["); opt { ref("collectionGap") }; spLst(0, -1) { ref("propertyTemplateRhs"); ref("collectionSeparator") }; opt { ref("collectionGap") }; lit("]")
                     }
@@ -1098,6 +1099,7 @@ grammar $NAME : Base {
                 interface_("PropertyTemplate") {
                     propertyOf(setOf(CMP, VAL, STR), "propertyName", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs", false)
+                    propertyOf(setOf(VAL, STR), "isReference", "Boolean", false)
                 }
                 interface_("PropertyTemplateExpression") {
                     supertype("PropertyTemplateRhs")
@@ -1406,6 +1408,7 @@ grammar $NAME : Base {
                     constructor_ {
                         parameter(setOf(CMP, VAL, STR), "propertyName", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs")
+                        parameter(setOf(VAL, STR), "isReference", "Boolean")
                     }
                 }
                 data("PropertyTemplateExpressionDefault") {

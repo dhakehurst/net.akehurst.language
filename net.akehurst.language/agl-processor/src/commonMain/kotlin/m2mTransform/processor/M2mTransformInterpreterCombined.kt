@@ -261,7 +261,7 @@ class M2mTransformInterpreterCombined(
         matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluate(og, e, ex) }
 
     fun matchVariablesFromObjectTemplate(m2mExecution: M2mTransformExecution, evc: EvaluationContext, objectTemplate: ObjectTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
-        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n -> o.getProperty(n) }) { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
+        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> if (r) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n) }) { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) }
 
     fun matchVariablesFromCollectionTemplate(m2mExecution: M2mTransformExecution, evc: EvaluationContext, collectionTemplate: CollectionTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
         matchVariablesFromCollectionTemplateInternal(m2mExecution, evc, collectionTemplate, accessorMutator, src) { x, e, t, og, ct, els -> matchVariablesFromCollectionTemplateToElementsIn(x, e, t, og, ct, els) }
@@ -521,7 +521,7 @@ class M2mTransformInterpreterCombined(
         matchVariablesFromPropertyTemplateExpressionInternal(m2mExecution, evc, accessorMutator, lhs, rhs) { og, e, ex -> evaluateSuspend(og, e, ex) }
 
     suspend fun matchVariablesFromObjectTemplateSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, objectTemplate: ObjectTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
-        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n -> o.getPropertySuspend(n) }) { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
+        matchVariablesFromObjectTemplateInternal(m2mExecution, evc, objectTemplate, accessorMutator, src, { o, n, r -> if (r) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n) }) { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) }
 
     suspend fun matchVariablesFromCollectionTemplateSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, collectionTemplate: CollectionTemplate, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject): TemplateMatchAlternatives =
         matchVariablesFromCollectionTemplateInternal(m2mExecution, evc, collectionTemplate, accessorMutator, src) { x, e, t, og, ct, els -> matchVariablesFromCollectionTemplateToElementsInSuspend(x, e, t, og, ct, els) }
@@ -1209,6 +1209,8 @@ class M2mTransformInterpreterCombined(
             is ObjectTemplate -> tgtTemplate.propertyTemplate.mapNotNull { pt ->
                 val rhs = pt.rhs
                 when {
+                    // '&p == v' (EP73) is about a reference, not compared here
+                    pt.isReference -> null
                     rhs is PropertyTemplateExpression && rhs.expression is RootExpression -> Pair(pt.propertyName.value, (rhs.expression as RootExpression).name)
                     else -> null
                 }
@@ -2061,7 +2063,7 @@ class M2mTransformInterpreterCombined(
 
             else -> {
                 val value = evaluate(accessorMutator, evc, expr)
-                val isMatch = accessorMutator.equalTo(lhs, value)
+                val isMatch = M2mTransformInterpreterHelpers.referenceKeyEqualsOrNull(lhs, value) ?: accessorMutator.equalTo(lhs, value)
                 TemplateMatchResult(isMatch, emptyMap())
             }
         }
@@ -2073,7 +2075,7 @@ class M2mTransformInterpreterCombined(
         objectTemplate: ObjectTemplate,
         accessorMutator: ObjectGraphAccessorMutator,
         src: TypedObject,
-        getProperty: (obj: TypedObject, name: String) -> TypedObject,
+        getProperty: (obj: TypedObject, name: String, asReference: Boolean) -> TypedObject,
         matchVariablesFromRhs: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs) -> TemplateMatchAlternatives
     ): TemplateMatchAlternatives {
         // as QVT Relations: an object template matches only an object (not nothing) that conforms to the template's type
@@ -2085,7 +2087,8 @@ class M2mTransformInterpreterCombined(
             else -> {
                 val propTemplateMatches = objectTemplate.propertyTemplateByName.map { (k, v) ->
                     val rhsPat = v.rhs
-                    val lhs = getProperty(src, k.value)
+                    // '&p == e' (EP73): matched against the reference of 'ref' property p, not the referred object
+                    val lhs = getProperty(src, k.value, v.isReference)
                     matchVariablesFromRhs(m2mExecution, evc, accessorMutator, lhs, rhsPat)
                 } //TODO: determine no match before cartesianProduct
                 val result = propTemplateMatches.map { it.alternatives }.cartesianProduct()
@@ -2407,7 +2410,8 @@ class M2mTransformInterpreterCombined(
                     // Look at the nested template properties to see if it points back to our target variable name
                     rhs.propertyTemplateByName.forEach { (neighborPropName, neighborPropTemplate) ->
                         val neighborRhs = neighborPropTemplate.rhs
-                        if (neighborRhs is PropertyTemplateExpression && neighborRhs.expression is RootExpression) {
+                        // not '&q == x' (EP73): that is a reference, not the target object
+                        if (neighborPropTemplate.isReference.not() && neighborRhs is PropertyTemplateExpression && neighborRhs.expression is RootExpression) {
                             if ((neighborRhs.expression as RootExpression).name == tgtVarName) {
                                 // Jackpot! The neighbor's property (e.g., pd.observableStateMachine) points to our target variable (sm)
                                 val candidate = getProperty(boundNeighbor, neighborPropName.value)
