@@ -90,7 +90,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           interface Definition<DT> : Formatable {
             val str namespace:Namespace<DT>
-            cmp val str name:SimpleName
+            val str name:SimpleName
             val drv qualifiedName:QualifiedName
             cmp val str options:OptionHolder
           }
@@ -99,7 +99,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             var str resolved:DT?
           }
           interface Domain<NT,DT> : Formatable {
-            cmp val str name:SimpleName
+            val str name:SimpleName
             cmp var str namespace:List<NT>
             cmp val str options:OptionHolder
           }
@@ -107,9 +107,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             
           }
           interface Namespace<DT> : Formatable {
-            cmp val str qualifiedName:QualifiedName
+            val str qualifiedName:QualifiedName
             cmp val str options:OptionHolder
-            cmp val str import:List<Import>
+            val str import:List<Import>
             cmp val str definition:List<DT>
           }
           interface OptionHolder {
@@ -306,9 +306,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 interface_("Namespace") {
                     typeParameters("DT")
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                     propertyOfWithBinding(setOf(VAL, CMP, STR), "options", "OptionHolder", false, Namespace<*>::options)
-                    propertyOf(setOf(VAL, CMP, STR), "import", "List", false) {
+                    propertyOf(setOf(VAL, STR), "import", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "definition", "List", false) {
@@ -318,7 +318,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 interface_("Domain") {
                     typeParameters("NT", "DT")
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOfWithBinding(setOf(VAR, CMP, STR), "namespace", "List", false, Domain<*, *>::namespace) {
                         typeArgument("NT")
                     }
@@ -338,7 +338,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "namespace", "Namespace", false) {
                         typeArgument("DT")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }

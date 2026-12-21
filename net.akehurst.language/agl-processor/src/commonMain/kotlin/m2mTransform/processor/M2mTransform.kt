@@ -134,7 +134,7 @@ grammar $NAME : Base {
           import net.akehurst.language.base.api
           import net.akehurst.language.expressions.api
           interface ArgumentAssignment {
-            cmp val str name:SimpleName
+            val str name:SimpleName
             cmp val str expression:Expression
           }
           interface CollectionTemplate : PropertyTemplateRhs {
@@ -143,22 +143,22 @@ grammar $NAME : Base {
             val drv isSubset:Boolean
           }
           interface CollectionTemplateGap {
-            cmp val str name:SimpleName?
+            val str name:SimpleName?
           }
           interface DomainAssignment {
-            cmp val str domainRef:DomainReference
+            val str domainRef:DomainReference
             cmp val str expression:Expression
           }
           interface DomainParameter {
-            cmp val str name:DomainReference
+            val str name:DomainReference
             val str typesDomainName:SimpleName
           }
           interface DomainSignature {
-            cmp val str domainRef:DomainReference
+            val str domainRef:DomainReference
             cmp val str variable:VariableDefinition
           }
           interface DomainTemplate {
-            cmp val str domainRef:DomainReference
+            val str domainRef:DomainReference
             cmp val str rhs:PropertyTemplateRhs
           }
           interface M2MTransformDefinition : Definition<M2mTransformRuleSet> {
@@ -192,7 +192,7 @@ grammar $NAME : Base {
           interface M2mTransformRule {
             val str isTop:Boolean
             val str isOverride:Boolean
-            cmp val str name:SimpleName
+            val str name:SimpleName
             cmp val str parameters:List<VariableDefinition>
             cmp val str extends:List<M2mTransformRuleReference>
             cmp val str domainSignature:List<DomainSignature>
@@ -205,7 +205,7 @@ grammar $NAME : Base {
             val str namespace:M2mTransformNamespace
             cmp val str domainParameter:List<DomainParameter>
             cmp val str extends:List<M2mTransformRuleSetReference>
-            cmp val str importTypes:List<Import>
+            val str importTypes:List<Import>
             cmp val str rule:List<M2mTransformRule>
             val drv topRule:List<M2mTransformRule>
             val drv allRule:List<M2mTransformRule>
@@ -215,14 +215,14 @@ grammar $NAME : Base {
           }
           interface M2mTransformTest {
             val str namespace:M2mTransformNamespace
-            cmp val str name:SimpleName
+            val str name:SimpleName
             val drv qualifiedName:QualifiedName
             cmp val str options:OptionHolder
             cmp val str domainParameter:List<DomainParameter>
             cmp val str testCase:List<M2mTransformTestCase>
           }
           interface M2mTransformTestCase {
-            cmp val str name:SimpleName
+            val str name:SimpleName
             cmp val str domain:List<DomainAssignment>
             cmp val str expectation:List<M2mTransformTestExpectation>
           }
@@ -243,17 +243,17 @@ grammar $NAME : Base {
             cmp val str propertyTemplate:List<PropertyTemplate>
           }
           interface PropertyTemplate {
-            cmp val str propertyName:SimpleName
+            val str propertyName:SimpleName
             cmp val str rhs:PropertyTemplateRhs
           }
           interface PropertyTemplateExpression : PropertyTemplateRhs {
             cmp val str expression:Expression
           }
           interface PropertyTemplateRhs {
-            cmp var str identifier:SimpleName?
+            var str identifier:SimpleName?
           }
           interface RuleCall {
-            cmp val str ruleName:SimpleName
+            val str ruleName:SimpleName
             cmp val str ruleArgument:List<ArgumentAssignment>
             cmp val str domainArgument:List<DomainAssignment>
             var str resolved:M2mTransformRule?
@@ -292,7 +292,7 @@ grammar $NAME : Base {
             cmp val str value:List<Expression>
           }
           interface VariableDefinition {
-            cmp val str name:SimpleName
+            val str name:SimpleName
             cmp val str typeRef:TypeReference
           }
           value DomainReference ( val str value:String )
@@ -303,32 +303,32 @@ grammar $NAME : Base {
           import net.akehurst.language.expressions.api
           import net.akehurst.language.m2mTransform.api
           data ArgumentAssignmentDefault : ArgumentAssignment {
-            constructor(cmp val str name: SimpleName, cmp val str expression: Expression)
+            constructor(val str name: SimpleName, cmp val str expression: Expression)
           }
           data CollectionTemplateDefault : CollectionTemplate {
             constructor(cmp val str elements: List<PropertyTemplateRhs>, cmp val str gaps: List<CollectionTemplateGap?>)
-            cmp var str identifier: SimpleName?
+            var str identifier: SimpleName?
           }
           data CollectionTemplateGapDefault : CollectionTemplateGap {
-            constructor(cmp val str name: SimpleName?)
+            constructor(val str name: SimpleName?)
           }
           data DomainAssignmentDefault : DomainAssignment {
-            constructor(cmp val str domainRef: DomainReference, cmp val str expression: Expression)
+            constructor(val str domainRef: DomainReference, cmp val str expression: Expression)
           }
           data DomainParameterDefault : DomainParameter {
-            constructor(cmp val str name: DomainReference, val str typesDomainName: SimpleName)
+            constructor(val str name: DomainReference, val str typesDomainName: SimpleName)
           }
           data DomainSignatureDefault : DomainSignature {
-            constructor(cmp val str domainRef: DomainReference, cmp val str variable: VariableDefinition)
+            constructor(val str domainRef: DomainReference, cmp val str variable: VariableDefinition)
           }
           data DomainTemplateDefault : DomainTemplate {
-            constructor(cmp val str domainRef: DomainReference, cmp val str rhs: PropertyTemplateRhs)
+            constructor(val str domainRef: DomainReference, cmp val str rhs: PropertyTemplateRhs)
           }
           data M2MTransformAbstractRuleDefault : M2mTransformAbstractRule, M2mTransformRuleAbstract {
-            constructor(val str isTop: Boolean, cmp val str name: SimpleName)
+            constructor(val str isTop: Boolean, val str name: SimpleName)
           }
           data M2MTransformMappingDefault : M2MTransformMapping, M2mTransformRuleAbstract {
-            constructor(val str isTop: Boolean, cmp val str name: SimpleName)
+            constructor(val str isTop: Boolean, val str name: SimpleName)
             cmp val str pivot: List<VariableDefinition>
             cmp val str domainTemplate: List<DomainTemplate>
             cmp val str domainAssignment: List<DomainAssignment>
@@ -336,25 +336,25 @@ grammar $NAME : Base {
             cmp val str where: List<RuleWhere>
           }
           data M2MTransformRelationDefault : M2MTransformRelation, M2mTransformRuleAbstract {
-            constructor(val str isTop: Boolean, cmp val str name: SimpleName)
+            constructor(val str isTop: Boolean, val str name: SimpleName)
             cmp val str pivot: List<VariableDefinition>
             cmp val str domainTemplate: List<DomainTemplate>
             cmp var str when_: Expression?
             cmp val str where: List<RuleWhere>
           }
           data M2MTransformTableDefault : M2MTransformTable, M2mTransformRuleAbstract {
-            constructor(val str isTop: Boolean, cmp val str name: SimpleName)
+            constructor(val str isTop: Boolean, val str name: SimpleName)
             cmp val str row: List<TableRow>
           }
           data M2MTransformTestDefault : M2mTransformTest {
-            constructor(val str namespace: M2mTransformNamespace, cmp val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder)
+            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder)
             cmp val str testCase: List<M2mTransformTestCase>
           }
           data M2mTransformDomainDefault : DomainAbstract<M2mTransformNamespace, M2mTransformRuleSet>, M2mTransformDomain {
-            constructor(cmp val str name: SimpleName, options: OptionHolder, namespace: List<M2mTransformNamespace>)
+            constructor(val str name: SimpleName, options: OptionHolder, namespace: List<M2mTransformNamespace>)
           }
           data M2mTransformNamespaceDefault : M2mTransformNamespace, NamespaceAbstract<M2mTransformRuleSet> {
-            constructor(cmp val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
           }
           data M2mTransformRuleAbstract : M2mTransformRule {
             constructor()
@@ -368,9 +368,9 @@ grammar $NAME : Base {
             var str resolved: M2mTransformRule?
           }
           data M2mTransformRuleSetDefault : DefinitionAbstract<M2mTransformRuleSet>, M2mTransformRuleSet {
-            constructor(val str namespace: M2mTransformNamespace, cmp val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<M2mTransformRuleSetReference>, cmp val str options: OptionHolder)
+            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<M2mTransformRuleSetReference>, cmp val str options: OptionHolder)
             cmp val str extends: List<M2mTransformRuleSetReference>
-            cmp val str importTypes: List<Import>
+            val str importTypes: List<Import>
             cmp val str rule: List<M2mTransformRule>
           }
           data M2mTransformRuleSetReferenceDefault : M2mTransformRuleSetReference {
@@ -378,7 +378,7 @@ grammar $NAME : Base {
             var str resolved: M2mTransformRuleSet?
           }
           data M2mTransformTestCaseDefault : M2mTransformTestCase {
-            constructor(cmp val str name: SimpleName)
+            constructor(val str name: SimpleName)
             cmp val str domain: List<DomainAssignment>
             cmp val str expectation: List<M2mTransformTestExpectation>
           }
@@ -390,17 +390,17 @@ grammar $NAME : Base {
           }
           data ObjectTemplateDefault : ObjectTemplate {
             constructor(cmp val str typeRef: TypeReference, cmp val str propertyTemplate: List<PropertyTemplate>)
-            cmp var str identifier: SimpleName?
+            var str identifier: SimpleName?
           }
           data PropertyTemplateDefault : PropertyTemplate {
-            constructor(cmp val str propertyName: SimpleName, cmp val str rhs: PropertyTemplateRhs)
+            constructor(val str propertyName: SimpleName, cmp val str rhs: PropertyTemplateRhs)
           }
           data PropertyTemplateExpressionDefault : PropertyTemplateExpression {
             constructor(cmp val str expression: Expression)
-            cmp var str identifier: SimpleName?
+            var str identifier: SimpleName?
           }
           data RuleCallAbstract : RuleCall {
-            constructor(cmp val str ruleName: SimpleName, cmp val str ruleArgument: List<ArgumentAssignment>, cmp val str domainArgument: List<DomainAssignment>)
+            constructor(val str ruleName: SimpleName, cmp val str ruleArgument: List<ArgumentAssignment>, cmp val str domainArgument: List<DomainAssignment>)
             var str resolved: M2mTransformRule?
           }
           data RuleWhenMappingHoldsDefault : Expression, RuleCallAbstract, RuleWhenMappingHolds {
@@ -431,7 +431,7 @@ grammar $NAME : Base {
             constructor(cmp val str value: List<Expression>)
           }
           data VariableDefinitionDefault : VariableDefinition {
-            constructor(cmp val str name: SimpleName, cmp val str typeRef: TypeReference)
+            constructor(val str name: SimpleName, cmp val str typeRef: TypeReference)
           }
     """.trimIndent()
 
@@ -930,7 +930,7 @@ grammar $NAME : Base {
         typesDomain(NAME, true, AglExpressions.typesDomain.namespace) {
             namespace("net.akehurst.language.m2mTransform.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.expressions.api")) {
                 interface_("ArgumentAssignment") {
-                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "expression", "Expression", false)
                 }
                 interface_("CollectionTemplate") {
@@ -944,22 +944,22 @@ grammar $NAME : Base {
                     propertyOf(setOf(VAL, DER), "isSubset", "Boolean", false)
                 }
                 interface_("CollectionTemplateGap") {
-                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", true)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", true)
                 }
                 interface_("DomainAssignment") {
-                    propertyOf(setOf(CMP, VAL, STR), "domainRef", "DomainReference", false)
+                    propertyOf(setOf(VAL, STR), "domainRef", "DomainReference", false)
                     propertyOf(setOf(CMP, VAL, STR), "expression", "Expression", false)
                 }
                 interface_("DomainParameter") {
-                    propertyOf(setOf(CMP, VAL, STR), "name", "DomainReference", false)
+                    propertyOf(setOf(VAL, STR), "name", "DomainReference", false)
                     propertyOf(setOf(VAL, STR), "typesDomainName", "SimpleName", false)
                 }
                 interface_("DomainSignature") {
-                    propertyOf(setOf(CMP, VAL, STR), "domainRef", "DomainReference", false)
+                    propertyOf(setOf(VAL, STR), "domainRef", "DomainReference", false)
                     propertyOf(setOf(CMP, VAL, STR), "variable", "VariableDefinition", false)
                 }
                 interface_("DomainTemplate") {
-                    propertyOf(setOf(CMP, VAL, STR), "domainRef", "DomainReference", false)
+                    propertyOf(setOf(VAL, STR), "domainRef", "DomainReference", false)
                     propertyOf(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs", false)
                 }
                 interface_("M2MTransformDefinition") {
@@ -1014,7 +1014,7 @@ grammar $NAME : Base {
                 interface_("M2mTransformRule") {
                     propertyOf(setOf(VAL, STR), "isTop", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
-                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "parameters", "List", false) {
                         typeArgument("VariableDefinition")
                     }
@@ -1038,7 +1038,7 @@ grammar $NAME : Base {
                     propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
                         typeArgument("M2mTransformRuleSetReference")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "importTypes", "List", false) {
+                    propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "rule", "List", false) {
@@ -1056,7 +1056,7 @@ grammar $NAME : Base {
                 }
                 interface_("M2mTransformTest") {
                     propertyOf(setOf(VAL, STR), "namespace", "M2mTransformNamespace", false)
-                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(CMP, VAL, STR), "options", "OptionHolder", false)
                     propertyOf(setOf(CMP, VAL, STR), "domainParameter", "List", false) {
@@ -1067,7 +1067,7 @@ grammar $NAME : Base {
                     }
                 }
                 interface_("M2mTransformTestCase") {
-                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "domain", "List", false) {
                         typeArgument("DomainAssignment")
                     }
@@ -1096,7 +1096,7 @@ grammar $NAME : Base {
                     }
                 }
                 interface_("PropertyTemplate") {
-                    propertyOf(setOf(CMP, VAL, STR), "propertyName", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "propertyName", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs", false)
                 }
                 interface_("PropertyTemplateExpression") {
@@ -1104,10 +1104,10 @@ grammar $NAME : Base {
                     propertyOf(setOf(CMP, VAL, STR), "expression", "Expression", false)
                 }
                 interface_("PropertyTemplateRhs") {
-                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                    propertyOf(setOf(VAR, STR), "identifier", "SimpleName", true)
                 }
                 interface_("RuleCall") {
-                    propertyOf(setOf(CMP, VAL, STR), "ruleName", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "ruleName", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "ruleArgument", "List", false) {
                         typeArgument("ArgumentAssignment")
                     }
@@ -1153,7 +1153,7 @@ grammar $NAME : Base {
                     }
                 }
                 interface_("VariableDefinition") {
-                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "typeRef", "TypeReference", false)
                 }
                 value("DomainReference") {
@@ -1166,7 +1166,7 @@ grammar $NAME : Base {
                 data("ArgumentAssignmentDefault") {
                     supertype("ArgumentAssignment")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
                     }
                 }
@@ -1180,39 +1180,39 @@ grammar $NAME : Base {
                             typeArgument("CollectionTemplateGap", true)
                         }
                     }
-                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                    propertyOf(setOf(VAR, STR), "identifier", "SimpleName", true)
                 }
                 data("CollectionTemplateGapDefault") {
                     supertype("CollectionTemplateGap")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName", true)
+                        parameter(setOf(VAL, STR), "name", "SimpleName", true)
                     }
                 }
                 data("DomainAssignmentDefault") {
                     supertype("DomainAssignment")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "domainRef", "DomainReference")
+                        parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
                     }
                 }
                 data("DomainParameterDefault") {
                     supertype("DomainParameter")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "name", "DomainReference")
+                        parameter(setOf(VAL, STR), "name", "DomainReference")
                         parameter(setOf(VAL, STR), "typesDomainName", "SimpleName")
                     }
                 }
                 data("DomainSignatureDefault") {
                     supertype("DomainSignature")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "domainRef", "DomainReference")
+                        parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "variable", "VariableDefinition")
                     }
                 }
                 data("DomainTemplateDefault") {
                     supertype("DomainTemplate")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "domainRef", "DomainReference")
+                        parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs")
                     }
                 }
@@ -1221,7 +1221,7 @@ grammar $NAME : Base {
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
                         parameter(setOf(VAL, STR), "isTop", "Boolean")
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
                 }
                 data("M2MTransformMappingDefault") {
@@ -1229,7 +1229,7 @@ grammar $NAME : Base {
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
                         parameter(setOf(VAL, STR), "isTop", "Boolean")
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "pivot", "List", false) {
                         typeArgument("VariableDefinition")
@@ -1250,7 +1250,7 @@ grammar $NAME : Base {
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
                         parameter(setOf(VAL, STR), "isTop", "Boolean")
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "pivot", "List", false) {
                         typeArgument("VariableDefinition")
@@ -1268,7 +1268,7 @@ grammar $NAME : Base {
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
                         parameter(setOf(VAL, STR), "isTop", "Boolean")
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "row", "List", false) {
                         typeArgument("TableRow")
@@ -1278,7 +1278,7 @@ grammar $NAME : Base {
                     supertype("M2mTransformTest")
                     constructor_ {
                         parameter(setOf(VAL, STR), "namespace", "M2mTransformNamespace")
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
                             typeArgument("DomainParameter")
                         }
@@ -1292,7 +1292,7 @@ grammar $NAME : Base {
                     supertype("DomainAbstract") { ref("M2mTransformNamespace"); ref("M2mTransformRuleSet") }
                     supertype("M2mTransformDomain")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "namespace", "List") {
                             typeArgument("M2mTransformNamespace")
@@ -1303,7 +1303,7 @@ grammar $NAME : Base {
                     supertype("M2mTransformNamespace")
                     supertype("NamespaceAbstract") { ref("M2mTransformRuleSet") }
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "qualifiedName", "QualifiedName")
+                        parameter(setOf(VAL, STR), "qualifiedName", "QualifiedName")
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List") {
                             typeArgument("Import")
@@ -1337,7 +1337,7 @@ grammar $NAME : Base {
                     supertype("M2mTransformRuleSet")
                     constructor_ {
                         parameter(setOf(VAL, STR), "namespace", "M2mTransformNamespace")
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
                             typeArgument("DomainParameter")
                         }
@@ -1349,7 +1349,7 @@ grammar $NAME : Base {
                     propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
                         typeArgument("M2mTransformRuleSetReference")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "importTypes", "List", false) {
+                    propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "rule", "List", false) {
@@ -1367,7 +1367,7 @@ grammar $NAME : Base {
                 data("M2mTransformTestCaseDefault") {
                     supertype("M2mTransformTestCase")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "domain", "List", false) {
                         typeArgument("DomainAssignment")
@@ -1399,12 +1399,12 @@ grammar $NAME : Base {
                             typeArgument("PropertyTemplate")
                         }
                     }
-                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                    propertyOf(setOf(VAR, STR), "identifier", "SimpleName", true)
                 }
                 data("PropertyTemplateDefault") {
                     supertype("PropertyTemplate")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "propertyName", "SimpleName")
+                        parameter(setOf(VAL, STR), "propertyName", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs")
                     }
                 }
@@ -1413,12 +1413,12 @@ grammar $NAME : Base {
                     constructor_ {
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
                     }
-                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                    propertyOf(setOf(VAR, STR), "identifier", "SimpleName", true)
                 }
                 data("RuleCallAbstract") {
                     supertype("RuleCall")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "ruleName", "SimpleName")
+                        parameter(setOf(VAL, STR), "ruleName", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "ruleArgument", "List") {
                             typeArgument("ArgumentAssignment")
                         }
@@ -1551,7 +1551,7 @@ grammar $NAME : Base {
                 data("VariableDefinitionDefault") {
                     supertype("VariableDefinition")
                     constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "typeRef", "TypeReference")
                     }
                 }
