@@ -26,6 +26,119 @@ namespace net.akehurst.language.repository
   }
 
 
+  grammar Expressions : Base {
+    
+    override definition = function ;
+    
+    function = 'fun' IDENTIFIER '(' [parameter / ',']* ')' (':' typeReference)? '=' expression ;
+    parameter = IDENTIFIER ':' typeReference ('=' expression)? ;
+    
+    expression
+      = rootExpression
+      | literalExpression
+      | functionCall
+      | navigationExpression
+      | ternaryConditionExpression
+      | infixExpression
+      | prefixExpression
+      | tuple
+      | object
+      | with
+      | when
+      | cast
+      | typeTest
+      | lambda
+      | group
+      | block
+      ;
+    rootExpression = '&'? propertyReference ;
+    literalExpression = literal ;
+    
+    navigationExpression = navigationRoot navigationPart+ ;
+    navigationRoot 
+     = rootExpression
+     | literalExpression
+     | functionCall
+     | group
+    ;
+    navigationPart
+     = propertyCall
+     | methodCall
+     | indexOperation
+    ;
+    
+    ternaryConditionExpression = expression '?' expression ':' expression ;
+    
+    infixExpression = [expression / INFIX_OPERATOR]2+ ;
+    leaf INFIX_OPERATOR
+      = 'or' | 'and' | 'xor'  // logical 
+      | '==' | '!=' | '<=' | '>=' | '<' | '>'  // comparison
+      | '/' | '*' | '%' | '+' | '-' // arithmetic
+      ;
+    
+    // EP46 (David 2026-12-07): prefix operators, they bind tighter than as/is/infix/ternary, looser than navigation
+    prefixExpression = PREFIX_OPERATOR expression ;
+    leaf PREFIX_OPERATOR = 'not' | '-' ;
+    
+    functionCall = IDENTIFIER '(' argumentList ')' ;
+    object = possiblyQualifiedName constructorArguments propertyAssignmentBlock ;
+    constructorArguments = '(' [propertyAssignment / ',']* ')' ;
+    tuple = 'tuple' propertyAssignmentBlock ;
+    propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
+    propertyAssignment = propertyName ASSIGN_OP expression ;
+    leaf ASSIGN_OP = ':=' | '+=' ;
+    propertyName = SPECIAL | IDENTIFIER ;
+        
+    with = 'with' '(' expression ')' expression ;
+    
+    when = 'when' whenSubject? '{' whenOption+ whenOptionElse '}' ;
+    whenSubject = '(' expression ')' ;
+    whenOption = expression '->' expression ;
+    whenOptionElse = 'else' '->' expression ;
+    
+    // EP53 (David 2026-12-12): 'as', 'as?' and 'is' are operators of the infix chain (Kotlin precedence),
+    // the syntax analyser merges an ungrouped chain to the left of 'as'/'is' into one flat chain,
+    // so the nesting chosen by the parser does not matter, precedence is applied when it is evaluated or typed
+    cast = expression CAST_OPERATOR typeReference ;
+    leaf CAST_OPERATOR = 'as?' | 'as' ;
+    typeTest = expression 'is' typeReference ;
+    
+    group = '(' expression ')' ;
+    
+    propertyCall = '.' '&'? propertyReference ;
+    methodCall = '.' methodReference typeArgumentList? '(' argumentList ')' ;
+    argumentList = [expression / ',']* ;
+    
+    lambda = '{' [IDENTIFIER / ',']+ '->' expression '}' ;
+    
+    block = '{' variableAssignment* expression '}' ;
+    variableAssignment = variableDefinition ':=' expression ;
+    variableDefinition = IDENTIFIER (':' typeReference)? ;
+    
+    propertyReference = SPECIAL | IDENTIFIER ;
+    methodReference = IDENTIFIER ;
+    indexOperation = '[' indexList ']' ;
+    indexList = [expression / ',']+ ;
+    
+    typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    typeArgumentList = '<' [ typeReference / ',']+ '>' ;
+    
+    // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
+    override literal = BOOLEAN | NATURAL | UNSIGNED_REAL | STRING ;
+
+    leaf SPECIAL = '$' IDENTIFIER ;
+    
+    // later lines win: the ternary binds loosest, then the infix operators, then the prefix operators
+    preference expression {
+      ternaryConditionExpression on '?' right
+      infixExpression ITEM on INFIX_OPERATOR right
+      cast on CAST_OPERATOR left
+      typeTest on 'is' left
+      prefixExpression on INFIX_OPERATOR, CAST_OPERATOR, 'is', '?' left
+    }
+  }
+
+
   grammar Types : Base {
     override namespace = 'namespace' possiblyQualifiedName option* import* definition* association* ;
     override possiblyQualifiedName = [name / '.']+ ;
@@ -60,7 +173,10 @@ namespace net.akehurst.language.repository
     typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
     supertypes = ':' [typeReference / ',']+ ;
     constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
-    constructorParameter = characteristics name ':' typeReference ;
+    // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
+    constructorParameter = characteristics name ':' typeReference defaultValue? ;
+    defaultValue = '=' expression ;
+    expression = Expressions::expression ;
     property = characteristics name ':' typeReference ;
     // a method declaration, its implementation is given by the (Kotlin) mapping of the type
     method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;

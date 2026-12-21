@@ -59,6 +59,11 @@ val typesDomain = Agl.registry.agl.types.processor!!.process(types).asm!!
 
 A property is `characteristics name: Type`, where `Type?` is nullable and `List<T>` is a list.
 
+A constructor parameter is `characteristics name: Type`, optionally followed by `= expression`, a default value in agl expression notation,
+e.g. `constructor(val name: String, val options: Options = Options() { }, val tags: List<String> = List())`.
+When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
+the default value is used. It is evaluated with no variables, each time it is used.
+
 A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
 
 | Characteristic | Meaning |

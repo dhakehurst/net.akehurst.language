@@ -30,6 +30,10 @@ import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.*
+import net.akehurst.language.base.asm.DefinitionDefault
+import net.akehurst.language.base.asm.DomainDefault
+import net.akehurst.language.base.asm.NamespaceDefault
+import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
@@ -149,7 +153,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(cmp val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
           }
           data OptionHolderDefault : OptionHolder {
-            constructor(ref val str parent: OptionHolder, ref val str options: Map<String, String>)
+            constructor(var str parent: OptionHolder? = ${'$'}nothing, val str options: Map<String, Any> = Map())
           }
     """.trimIndent()
 
@@ -268,7 +272,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         //TODO: NamespaceAbstract._definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
         typesDomain(NAME, true, listOf(StdLibDefault)) {
             grammarTypeNamespace("net.akehurst.language.base.api", listOf("std")) {
-                value("SimpleName") {
+                value("SimpleName", SimpleName::class) {
                     supertype("PossiblyQualifiedName")
                     supertype("PublicValueType")
                     constructor_ {
@@ -276,7 +280,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     }
                    // propertyOf(setOf(VAL, REF, STR), "value", "String", false, SimpleName::value)
                 }
-                value("QualifiedName") {
+                value("QualifiedName", QualifiedName::class) {
                     supertype("PossiblyQualifiedName")
                     supertype("PublicValueType")
                     constructor_ {
@@ -284,7 +288,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     }
                     //propertyOf(setOf(VAL, REF, STR), "value", "String", false, QualifiedName::value)
                 }
-                value("Import") {
+                value("Import", Import::class) {
                     supertype("PublicValueType")
                     constructor_ {
                         parameter(setOf(VAL), "value", "String", false, Import::value)
@@ -352,13 +356,13 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
             }
             namespace("net.akehurst.language.base.asm", listOf("net.akehurst.language.base.api", "std")) {
-                data("OptionHolderDefault") {
+                data("OptionHolderDefault", OptionHolderDefault::class) {
                     supertype("OptionHolder")
                     constructor_ {
-                        parameter(setOf(VAL, REF), "parent", "OptionHolder")
-                        parameter(setOf(VAL, REF), "options", "Map"){
+                        parameter(setOf(VAR, STR), "parent", "OptionHolder", true, defaultValue = "\$nothing")
+                        parameter(setOf(VAL, STR), "options", "Map", false, defaultValue = "Map()") {
                             typeArgument("String")
-                            typeArgument("String")
+                            typeArgument("Any")
                         }
                     }
 //                    propertyOf(setOf(VAR, REF, STR), "options", "Map", false) {
@@ -367,7 +371,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 //                    }
 //                    propertyOf(setOf(VAR, REF, STR), "parent", "OptionHolder", false)
                 }
-                data("NamespaceDefault") {
+                data("NamespaceDefault", NamespaceDefault::class) {
                     supertype("NamespaceAbstract") { ref("DefinitionDefault") }
                     constructor_ {
                         parameter(setOf(VAL, CMP), "qualifiedName", "QualifiedName")
@@ -392,7 +396,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     }
                     //propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
-                data("DomainDefault") {
+                data("DomainDefault", DomainDefault::class) {
                     supertype("DomainAbstract") { ref("NamespaceDefault"); ref("DefinitionDefault") }
                     constructor_ {
                         parameter(setOf(VAL, CMP), "name", "SimpleName")
@@ -415,7 +419,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 //                    }
 //                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
-                data("DefinitionDefault") {
+                data("DefinitionDefault", DefinitionDefault::class) {
                     supertype("DefinitionAbstract") { ref("DefinitionDefault") }
                     constructor_ {
                         parameter(setOf(VAL, CMP), "namespace", "Namespace")
