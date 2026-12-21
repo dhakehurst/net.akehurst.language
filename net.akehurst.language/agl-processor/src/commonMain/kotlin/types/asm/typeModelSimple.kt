@@ -333,13 +333,13 @@ abstract class TypeInstanceAbstract() : TypeInstance {
 
     override fun findAllResolvedMethodOrNull(name: MethodName): MethodDefinitionResolved? = allResolvedMethodByName()[name]
 
-    private fun allResolvedPropertyByName(): Map<PropertyName, PropertyDeclarationResolved> {
+    internal fun allResolvedPropertyByName(): Map<PropertyName, PropertyDeclarationResolved> {
         // a type that does not resolve (e.g. a missing import) has no propertys, the user of them reports the issue
         if (null == resolvedDefinitionOrNull) return emptyMap()
         val typeArgMap = createTypeArgMap()
         val superProps = resolvedDefinition.supertypes.map {
             val resIt = it.resolved(typeArgMap)
-            resIt.allResolvedProperty.associateBy { p -> p.name }
+            (resIt as? TypeInstanceAbstract)?.allResolvedPropertyByName() ?: resIt.allResolvedProperty.associateBy { p -> p.name }
         }.fold(mapOf<PropertyName, PropertyDeclarationResolved>()) { acc, it -> acc + it }
         val ownResolveProps = resolvedDefinition.property.associate {
             val rp = it.resolved(typeArgMap)
@@ -348,13 +348,13 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         return superProps + ownResolveProps
     }
 
-    private fun allResolvedMethodByName(): Map<MethodName, MethodDefinitionResolved> {
+    internal fun allResolvedMethodByName(): Map<MethodName, MethodDefinitionResolved> {
         // a type that does not resolve (e.g. a missing import) has no methods, the user of them reports the issue
         if (null == resolvedDefinitionOrNull) return emptyMap()
         val typeArgMap = createTypeArgMap()
         val superProps = resolvedDefinition.supertypes.map {
             val resIt = it.resolved(typeArgMap)
-            resIt.allResolvedMethod.associateBy { m -> m.name }
+            (resIt as? TypeInstanceAbstract)?.allResolvedMethodByName() ?: resIt.allResolvedMethod.associateBy { m -> m.name }
         }.fold(mapOf<MethodName, MethodDefinitionResolved>()) { acc, it -> acc + it }
         val ownResolveProps = resolvedDefinition.method.associate {
             val rp = it.resolved(typeArgMap)
@@ -1156,13 +1156,13 @@ abstract class TypeDefinitionSimpleAbstract(
 
     override val allMethod: List<MethodDefinition> get() = allMethodByName().values.toList()
 
-    private fun allPropertyByName(): Map<PropertyName, PropertyDeclaration> = supertypes.flatMap {
-        it.resolvedDefinition.allProperty
-    }.associateBy { it.name } + this.property.associateBy { it.name }
+    internal fun allPropertyByName(): Map<PropertyName, PropertyDeclaration> = supertypes.fold(mapOf<PropertyName, PropertyDeclaration>()) { acc, it ->
+        acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allPropertyByName() ?: it.resolvedDefinition.allProperty.associateBy { p -> p.name })
+    } + this.property.associateBy { it.name }
 
-    private fun allMethodByName(): Map<MethodName, MethodDefinition> = supertypes.flatMap {
-        it.resolvedDefinition.allMethod
-    }.associateBy { it.name } + this.method.associateBy { it.name }
+    internal fun allMethodByName(): Map<MethodName, MethodDefinition> = supertypes.fold(mapOf<MethodName, MethodDefinition>()) { acc, it ->
+        acc + ((it.resolvedDefinition as? TypeDefinitionSimpleAbstract)?.allMethodByName() ?: it.resolvedDefinition.allMethod.associateBy { m -> m.name })
+    } + this.method.associateBy { it.name }
 
     /**
      * information about this type

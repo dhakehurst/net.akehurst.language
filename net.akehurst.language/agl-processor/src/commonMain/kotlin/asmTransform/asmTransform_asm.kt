@@ -163,6 +163,9 @@ class AsmTransformRuleSetDefault(
 
     override val rule: List<AsmTransformationRule> = _rules.toMutableList()
 
+    /** hidden index of [rule] by grammar rule name (first wins), maintained by [setRule] (2_architecture/keyed-collections.md KL3) */
+    private val _ruleIndex = mutableMapOf<GrammarRuleName, AsmTransformationRule>().also { idx -> rule.forEach { idx.getOrPut(it.grammarRuleName) { it } } }
+
     override val modifyObjectRules: List<ModifyObjectRule> get() = rule.filterIsInstance<ModifyObjectRule>()
 
     init {
@@ -176,7 +179,7 @@ class AsmTransformRuleSetDefault(
     }
 
     override fun findOwnedRuleForGrammarRuleOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule? =
-        rule.firstOrNull { it.grammarRuleName == grmRuleName }
+        _ruleIndex[grmRuleName]
 
     override fun findAllRuleForGrammarRuleOrNull(grmRuleName: GrammarRuleName): AsmTransformationRule? {
         return findOwnedRuleForGrammarRuleOrNull(grmRuleName)
@@ -208,6 +211,7 @@ class AsmTransformRuleSetDefault(
             -1 -> list.add(rule)
             else -> list[i] = rule // replaces the rule for the same grammar rule
         }
+        _ruleIndex[rule.grammarRuleName] = list.first { it.grammarRuleName == rule.grammarRuleName }
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
