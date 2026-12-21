@@ -642,7 +642,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 // '&p := e' sets the reference of a 'ref' property, 'p := e' its value (David 2026-12-18, TP14 a)
                 val refIssue = ExpressionTypeResolver.referenceAssignmentIssueOrNull(ass.isReference, vt, pd, typeDecl.name.value)
                 if (null != refIssue) {
-                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), "$refIssue (in the transformation rule for '${trr.grammarRuleName.value}')")
+                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), "$refIssue (in the transformation rule for '${trr.grammarRule.key.value}')")
                     continue
                 }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
