@@ -101,9 +101,9 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
     }
 
     private fun checkTestCases(test: M2mTransformTestDefinition, transform: M2mTransformRuleSet) {
-        test.testCase.values.forEach { tc ->
-            tc.domain.keys.forEach { dr ->
-                if (transform.domainParameters.containsKey(dr).not()) {
+        test.testCase.forEach { tc ->
+            tc.domain.map { it.domainRef }.forEach { dr ->
+                if ((null == transform.findOwnedDomainParameterOrNull(dr))) {
                     _issues.error(
                         _locationMap[tc],
                         "In test-case '${tc.name.value}' of transform-test '${test.name.value}', '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'."
@@ -121,7 +121,7 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
             when (ex) {
                 is M2mTransformTestExpectHolds -> {
                     ex.relation?.let { rn ->
-                        val rule = transform.allRule[rn]
+                        val rule = transform.findAllRuleOrNull(rn)
                         when {
                             null == rule -> _issues.error(_locationMap[ex], "$inTc, transform '${transform.qualifiedName.value}' has no relation named '${rn.value}'.")
                             rule !is M2MTransformRelation -> _issues.error(_locationMap[ex], "$inTc, rule '${rn.value}' of transform '${transform.qualifiedName.value}' is not a relation.")
@@ -130,7 +130,7 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
                         }
                     }
                     ex.direction?.let { dr ->
-                        if (transform.domainParameters.containsKey(dr).not()) {
+                        if ((null == transform.findOwnedDomainParameterOrNull(dr))) {
                             _issues.error(_locationMap[ex], "$inTc, direction '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
                         }
                     }
@@ -139,10 +139,10 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
                 is M2mTransformTestExpectTarget -> {
                     val dr = ex.domain
                     when {
-                        transform.domainParameters.containsKey(dr).not() ->
+                        (null == transform.findOwnedDomainParameterOrNull(dr)) ->
                             _issues.error(_locationMap[ex], "$inTc, target '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
 
-                        tc.domain.containsKey(dr) ->
+                        null != tc.findOwnedDomainOrNull(dr) ->
                             _issues.error(_locationMap[ex], "$inTc, domain '${dr.value}' is given and also expected as target.")
 
                         targetDomains.add(dr).not() ->

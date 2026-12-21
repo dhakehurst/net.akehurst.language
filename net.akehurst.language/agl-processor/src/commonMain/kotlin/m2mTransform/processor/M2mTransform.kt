@@ -129,19 +129,504 @@ grammar $NAME : Base {
         namespace net.akehurst.language.m2mTransform.api
           import std
           import net.akehurst.language.base.api
-          interface M2mTransformDomain {
-            
+          import net.akehurst.language.expressions.api
+          interface ArgumentAssignment {
+            cmp val str name:SimpleName
+            cmp val str expression:Expression
           }
+          interface CollectionTemplate : PropertyTemplateRhs {
+            cmp val str elements:List<PropertyTemplateRhs>
+            cmp val str gaps:List<CollectionTemplateGap?>
+            val drv isSubset:Boolean
+          }
+          interface CollectionTemplateGap {
+            cmp val str name:SimpleName?
+          }
+          interface DomainAssignment {
+            cmp val str domainRef:DomainReference
+            cmp val str expression:Expression
+          }
+          interface DomainParameter {
+            cmp val str name:DomainReference
+            ref val str typesDomainName:SimpleName
+          }
+          interface DomainSignature {
+            cmp val str domainRef:DomainReference
+            cmp val str variable:VariableDefinition
+          }
+          interface DomainTemplate {
+            cmp val str domainRef:DomainReference
+            cmp val str rhs:PropertyTemplateRhs
+          }
+          interface M2MTransformDefinition : Definition<M2mTransformRuleSet> {
+    
+          }
+          interface M2MTransformMapping : M2mTransformPatternRule {
+            cmp val str domainAssignment:List<DomainAssignment>
+          }
+          interface M2MTransformRelation : M2mTransformPatternRule {
+    
+          }
+          interface M2MTransformTable : M2mTransformRule {
+            cmp val str row:List<TableRow>
+          }
+          interface M2mTransformAbstractRule : M2mTransformRule {
+    
+          }
+          interface M2mTransformDomain : Domain<M2mTransformNamespace, M2mTransformRuleSet> {
+            val drv allTransformRuleSet:List<M2mTransformRuleSet>
+            val drv allTransformTest:List<M2mTransformTest>
+          }
+          interface M2mTransformNamespace : Namespace<M2mTransformRuleSet> {
+            val drv testDefinition:List<M2mTransformTest>
+          }
+          interface M2mTransformPatternRule : M2mTransformRule {
+            cmp val str pivot:List<VariableDefinition>
+            cmp val str domainTemplate:List<DomainTemplate>
+            cmp val str when_:Expression?
+            cmp val str where:List<RuleWhere>
+          }
+          interface M2mTransformRule {
+            ref val str isTop:Boolean
+            ref val str isOverride:Boolean
+            cmp val str name:SimpleName
+            cmp val str parameters:List<VariableDefinition>
+            cmp val str extends:List<M2mTransformRuleReference>
+            cmp val str domainSignature:List<DomainSignature>
+          }
+          interface M2mTransformRuleReference {
+            cmp val str nameOrQName:PossiblyQualifiedName
+            ref var str resolved:M2mTransformRule?
+          }
+          interface M2mTransformRuleSet : M2MTransformDefinition {
+            ref val str namespace:M2mTransformNamespace
+            cmp val str domainParameter:List<DomainParameter>
+            cmp val str extends:List<M2mTransformRuleSetReference>
+            cmp val str importTypes:List<Import>
+            cmp val str rule:List<M2mTransformRule>
+            val drv topRule:List<M2mTransformRule>
+            val drv allRule:List<M2mTransformRule>
+          }
+          interface M2mTransformRuleSetReference : DefinitionReference<M2mTransformRuleSet> {
+    
+          }
+          interface M2mTransformTest {
+            ref val str namespace:M2mTransformNamespace
+            cmp val str name:SimpleName
+            val drv qualifiedName:QualifiedName
+            cmp val str options:OptionHolder
+            cmp val str domainParameter:List<DomainParameter>
+            cmp val str testCase:List<M2mTransformTestCase>
+          }
+          interface M2mTransformTestCase {
+            cmp val str name:SimpleName
+            cmp val str domain:List<DomainAssignment>
+            cmp val str expectation:List<M2mTransformTestExpectation>
+          }
+          interface M2mTransformTestExpectHolds : M2mTransformTestExpectation {
+            ref val str holds:Boolean
+            ref val str relation:SimpleName?
+            ref val str direction:DomainReference?
+          }
+          interface M2mTransformTestExpectTarget : M2mTransformTestExpectation {
+            ref val str domain:DomainReference
+            cmp val str expression:Expression
+          }
+          interface M2mTransformTestExpectation {
+    
+          }
+          interface ObjectTemplate : PropertyTemplateRhs {
+            cmp val str typeRef:TypeReference
+            cmp val str propertyTemplate:List<PropertyTemplate>
+          }
+          interface PropertyTemplate {
+            cmp val str propertyName:SimpleName
+            cmp val str rhs:PropertyTemplateRhs
+          }
+          interface PropertyTemplateExpression : PropertyTemplateRhs {
+            cmp val str expression:Expression
+          }
+          interface PropertyTemplateRhs {
+            cmp var str identifier:SimpleName?
+          }
+          interface RuleCall {
+            cmp val str ruleName:SimpleName
+            cmp val str ruleArgument:List<ArgumentAssignment>
+            cmp val str domainArgument:List<DomainAssignment>
+            ref var str resolved:M2mTransformRule?
+          }
+          interface RuleWhen : Expression, RuleCall {
+    
+          }
+          interface RuleWhenMappingHolds : RuleWhen {
+    
+          }
+          interface RuleWhenMappingHoldsForAll : RuleWhen {
+    
+          }
+          interface RuleWhenRelationHolds : RuleWhen {
+    
+          }
+          interface RuleWhenRelationHoldsForAll : RuleWhen {
+    
+          }
+          interface RuleWhere : RuleCall {
+    
+          }
+          interface RuleWhereCallMapping : RuleWhere {
+    
+          }
+          interface RuleWhereCallMappingForAll : RuleWhere {
+    
+          }
+          interface RuleWhereCallRelation : RuleWhere {
+    
+          }
+          interface RuleWhereCallRelationForAll : RuleWhere {
+    
+          }
+          interface TableRow {
+            cmp val str value:List<Expression>
+          }
+          interface VariableDefinition {
+            cmp val str name:SimpleName
+            cmp val str typeRef:TypeReference
+          }
+          value DomainReference ( val str value:String )
         namespace net.akehurst.language.m2mTransform.asm
           import std
+          import net.akehurst.language.base.api
           import net.akehurst.language.base.asm
+          import net.akehurst.language.expressions.api
           import net.akehurst.language.m2mTransform.api
-          
+          data ArgumentAssignmentDefault : ArgumentAssignment {
+            constructor(cmp val str name: SimpleName, cmp val str expression: Expression)
+          }
+          data CollectionTemplateDefault : CollectionTemplate {
+            constructor(cmp val str elements: List<PropertyTemplateRhs>, cmp val str gaps: List<CollectionTemplateGap?>)
+            cmp var str identifier: SimpleName?
+          }
+          data CollectionTemplateGapDefault : CollectionTemplateGap {
+            constructor(cmp val str name: SimpleName?)
+          }
+          data DomainAssignmentDefault : DomainAssignment {
+            constructor(cmp val str domainRef: DomainReference, cmp val str expression: Expression)
+          }
+          data DomainParameterDefault : DomainParameter {
+            constructor(cmp val str name: DomainReference, ref val str typesDomainName: SimpleName)
+          }
+          data DomainSignatureDefault : DomainSignature {
+            constructor(cmp val str domainRef: DomainReference, cmp val str variable: VariableDefinition)
+          }
+          data DomainTemplateDefault : DomainTemplate {
+            constructor(cmp val str domainRef: DomainReference, cmp val str rhs: PropertyTemplateRhs)
+          }
+          data M2MTransformAbstractRuleDefault : M2mTransformAbstractRule, M2mTransformRuleAbstract {
+            constructor(ref val str isTop: Boolean, cmp val str name: SimpleName)
+          }
+          data M2MTransformMappingDefault : M2MTransformMapping, M2mTransformRuleAbstract {
+            constructor(ref val str isTop: Boolean, cmp val str name: SimpleName)
+            cmp val str pivot: List<VariableDefinition>
+            cmp val str domainTemplate: List<DomainTemplate>
+            cmp val str domainAssignment: List<DomainAssignment>
+            cmp var str when_: Expression?
+            cmp val str where: List<RuleWhere>
+          }
+          data M2MTransformRelationDefault : M2MTransformRelation, M2mTransformRuleAbstract {
+            constructor(ref val str isTop: Boolean, cmp val str name: SimpleName)
+            cmp val str pivot: List<VariableDefinition>
+            cmp val str domainTemplate: List<DomainTemplate>
+            cmp var str when_: Expression?
+            cmp val str where: List<RuleWhere>
+          }
+          data M2MTransformTableDefault : M2MTransformTable, M2mTransformRuleAbstract {
+            constructor(ref val str isTop: Boolean, cmp val str name: SimpleName)
+            cmp val str row: List<TableRow>
+          }
+          data M2MTransformTestDefault : M2mTransformTest {
+            constructor(ref val str namespace: M2mTransformNamespace, cmp val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder)
+            cmp val str testCase: List<M2mTransformTestCase>
+          }
+          data M2mTransformDomainDefault : DomainAbstract<M2mTransformNamespace, M2mTransformRuleSet>, M2mTransformDomain {
+            constructor(cmp val str name: SimpleName, options: OptionHolder, namespace: List<M2mTransformNamespace>)
+          }
+          data M2mTransformNamespaceDefault : M2mTransformNamespace, NamespaceAbstract<M2mTransformRuleSet> {
+            constructor(cmp val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
+          }
+          data M2mTransformRuleAbstract : M2mTransformRule {
+            constructor()
+            cmp val str parameters: List<VariableDefinition>
+            cmp val str extends: List<M2mTransformRuleReference>
+            ref var str isOverride: Boolean
+            cmp val str domainSignature: List<DomainSignature>
+          }
+          data M2mTransformRuleReferenceDefault : M2mTransformRuleReference {
+            constructor(cmp val str nameOrQName: PossiblyQualifiedName)
+            ref var str resolved: M2mTransformRule?
+          }
+          data M2mTransformRuleSetDefault : DefinitionAbstract<M2mTransformRuleSet>, M2mTransformRuleSet {
+            constructor(ref val str namespace: M2mTransformNamespace, cmp val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<M2mTransformRuleSetReference>, cmp val str options: OptionHolder)
+            cmp val str extends: List<M2mTransformRuleSetReference>
+            cmp val str importTypes: List<Import>
+            cmp val str rule: List<M2mTransformRule>
+          }
+          data M2mTransformRuleSetReferenceDefault : M2mTransformRuleSetReference {
+            constructor(ref val str localNamespace: M2mTransformNamespace, cmp val str nameOrQName: PossiblyQualifiedName)
+            ref var str resolved: M2mTransformRuleSet?
+          }
+          data M2mTransformTestCaseDefault : M2mTransformTestCase {
+            constructor(cmp val str name: SimpleName)
+            cmp val str domain: List<DomainAssignment>
+            cmp val str expectation: List<M2mTransformTestExpectation>
+          }
+          data M2mTransformTestExpectHoldsDefault : M2mTransformTestExpectHolds {
+            constructor(ref val str holds: Boolean, ref val str relation: SimpleName?, ref val str direction: DomainReference?)
+          }
+          data M2mTransformTestExpectTargetDefault : M2mTransformTestExpectTarget {
+            constructor(ref val str domain: DomainReference, cmp val str expression: Expression)
+          }
+          data ObjectTemplateDefault : ObjectTemplate {
+            constructor(cmp val str typeRef: TypeReference, cmp val str propertyTemplate: List<PropertyTemplate>)
+            cmp var str identifier: SimpleName?
+          }
+          data PropertyTemplateDefault : PropertyTemplate {
+            constructor(cmp val str propertyName: SimpleName, cmp val str rhs: PropertyTemplateRhs)
+          }
+          data PropertyTemplateExpressionDefault : PropertyTemplateExpression {
+            constructor(cmp val str expression: Expression)
+            cmp var str identifier: SimpleName?
+          }
+          data RuleCallAbstract : RuleCall {
+            constructor(cmp val str ruleName: SimpleName, cmp val str ruleArgument: List<ArgumentAssignment>, cmp val str domainArgument: List<DomainAssignment>)
+            ref var str resolved: M2mTransformRule?
+          }
+          data RuleWhenMappingHoldsDefault : Expression, RuleCallAbstract, RuleWhenMappingHolds {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data RuleWhenMappingHoldsForAllDefault : Expression, RuleCallAbstract, RuleWhenMappingHoldsForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data RuleWhenRelationHoldsDefault : Expression, RuleCallAbstract, RuleWhenRelationHolds {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data RuleWhenRelationHoldsForAllDefault : Expression, RuleCallAbstract, RuleWhenRelationHoldsForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data RuleWhereCallMappingDefault : Expression, RuleCallAbstract, RuleWhereCallMapping {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data RuleWhereCallMappingForAllDefault : Expression, RuleCallAbstract, RuleWhereCallMappingForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data RuleWhereCallRelationDefault : Expression, RuleCallAbstract, RuleWhereCallRelation {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data RuleWhereCallRelationForAllDefault : Expression, RuleCallAbstract, RuleWhereCallRelationForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          }
+          data TableRowDefault : TableRow {
+            constructor(cmp val str value: List<Expression>)
+          }
+          data VariableDefinitionDefault : VariableDefinition {
+            constructor(cmp val str name: SimpleName, cmp val str typeRef: TypeReference)
+          }
     """.trimIndent()
 
     override val kompositeString: String = """
         namespace net.akehurst.language.m2mTransform.api
-
+            interface ArgumentAssignment {
+                cmp name
+                cmp expression
+            }
+            interface CollectionTemplate {
+                cmp elements
+                cmp gaps
+            }
+            interface CollectionTemplateGap {
+                cmp name
+            }
+            interface DomainAssignment {
+                cmp domainRef
+                cmp expression
+            }
+            interface DomainParameter {
+                cmp name
+            }
+            interface DomainSignature {
+                cmp domainRef
+                cmp variable
+            }
+            interface DomainTemplate {
+                cmp domainRef
+                cmp rhs
+            }
+            interface M2MTransformMapping {
+                cmp domainAssignment
+            }
+            interface M2MTransformTable {
+                cmp row
+            }
+            interface M2mTransformPatternRule {
+                cmp pivot
+                cmp domainTemplate
+                cmp when_
+                cmp where
+            }
+            interface M2mTransformRule {
+                cmp name
+                cmp parameters
+                cmp extends
+                cmp domainSignature
+            }
+            interface M2mTransformRuleReference {
+                cmp nameOrQName
+            }
+            interface M2mTransformRuleSet {
+                cmp domainParameter
+                cmp extends
+                cmp importTypes
+                cmp rule
+            }
+            interface M2mTransformTest {
+                cmp name
+                cmp options
+                cmp domainParameter
+                cmp testCase
+            }
+            interface M2mTransformTestCase {
+                cmp name
+                cmp domain
+                cmp expectation
+            }
+            interface M2mTransformTestExpectTarget {
+                cmp expression
+            }
+            interface ObjectTemplate {
+                cmp typeRef
+                cmp propertyTemplate
+            }
+            interface PropertyTemplate {
+                cmp propertyName
+                cmp rhs
+            }
+            interface PropertyTemplateExpression {
+                cmp expression
+            }
+            interface PropertyTemplateRhs {
+                cmp identifier
+            }
+            interface RuleCall {
+                cmp ruleName
+                cmp ruleArgument
+                cmp domainArgument
+            }
+            interface TableRow {
+                cmp value
+            }
+            interface VariableDefinition {
+                cmp name
+                cmp typeRef
+            }
+        namespace net.akehurst.language.m2mTransform.asm
+            class ArgumentAssignmentDefault {
+                cmp name
+            }
+            class CollectionTemplateDefault {
+                cmp elements
+                cmp identifier
+            }
+            class CollectionTemplateGapDefault {
+                cmp name
+            }
+            class DomainAssignmentDefault {
+                cmp domainRef
+            }
+            class DomainParameterDefault {
+                cmp name
+            }
+            class DomainSignatureDefault {
+                cmp domainRef
+            }
+            class DomainTemplateDefault {
+                cmp domainRef
+            }
+            class M2MTransformAbstractRuleDefault {
+                cmp name
+            }
+            class M2MTransformMappingDefault {
+                cmp name
+                cmp pivot
+                cmp domainTemplate
+                cmp domainAssignment
+                cmp when_
+                cmp where
+            }
+            class M2MTransformRelationDefault {
+                cmp name
+                cmp pivot
+                cmp domainTemplate
+                cmp when_
+                cmp where
+            }
+            class M2MTransformTableDefault {
+                cmp name
+                cmp row
+            }
+            class M2MTransformTestDefault {
+                cmp name
+                cmp testCase
+            }
+            class M2mTransformDomainDefault {
+                cmp name
+            }
+            class M2mTransformNamespaceDefault {
+                cmp qualifiedName
+            }
+            class M2mTransformRuleAbstract {
+                cmp parameters
+                cmp extends
+                cmp domainSignature
+            }
+            class M2mTransformRuleReferenceDefault {
+                cmp nameOrQName
+            }
+            class M2mTransformRuleSetDefault {
+                cmp name
+                cmp extends
+                cmp importTypes
+                cmp rule
+            }
+            class M2mTransformRuleSetReferenceDefault {
+                cmp nameOrQName
+            }
+            class M2mTransformTestCaseDefault {
+                cmp name
+                cmp domain
+                cmp expectation
+            }
+            class M2mTransformTestExpectTargetDefault {
+                cmp expression
+            }
+            class ObjectTemplateDefault {
+                cmp typeRef
+                cmp identifier
+            }
+            class PropertyTemplateDefault {
+                cmp propertyName
+            }
+            class PropertyTemplateExpressionDefault {
+                cmp expression
+                cmp identifier
+            }
+            class RuleCallAbstract {
+                cmp ruleName
+            }
+            class TableRowDefault {
+                cmp value
+            }
+            class VariableDefinitionDefault {
+                cmp name
+            }
     """.trimIndent()
 
     override val asmTransformString: String = """
@@ -338,12 +823,634 @@ grammar $NAME : Base {
     }
 
     override val typesDomain by lazy {
-        typesDomain(NAME, true, AglBase.typesDomain.namespace) {
-            namespace("net.akehurst.language.m2mTransform.api", listOf("std", "net.akehurst.language.base.api")) {
-                interface_("M2mTransformDomain") {}
+        typesDomain(NAME, true, AglExpressions.typesDomain.namespace) {
+            namespace("net.akehurst.language.m2mTransform.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.expressions.api")) {
+                interface_("ArgumentAssignment") {
+                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(CMP, VAL, STR), "expression", "Expression", false)
+                }
+                interface_("CollectionTemplate") {
+                    supertype("PropertyTemplateRhs")
+                    propertyOf(setOf(CMP, VAL, STR), "elements", "List", false) {
+                        typeArgument("PropertyTemplateRhs")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "gaps", "List", false) {
+                        typeArgument("CollectionTemplateGap", true)
+                    }
+                    propertyOf(setOf(VAL, DER), "isSubset", "Boolean", false)
+                }
+                interface_("CollectionTemplateGap") {
+                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", true)
+                }
+                interface_("DomainAssignment") {
+                    propertyOf(setOf(CMP, VAL, STR), "domainRef", "DomainReference", false)
+                    propertyOf(setOf(CMP, VAL, STR), "expression", "Expression", false)
+                }
+                interface_("DomainParameter") {
+                    propertyOf(setOf(CMP, VAL, STR), "name", "DomainReference", false)
+                    propertyOf(setOf(REF, VAL, STR), "typesDomainName", "SimpleName", false)
+                }
+                interface_("DomainSignature") {
+                    propertyOf(setOf(CMP, VAL, STR), "domainRef", "DomainReference", false)
+                    propertyOf(setOf(CMP, VAL, STR), "variable", "VariableDefinition", false)
+                }
+                interface_("DomainTemplate") {
+                    propertyOf(setOf(CMP, VAL, STR), "domainRef", "DomainReference", false)
+                    propertyOf(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs", false)
+                }
+                interface_("M2MTransformDefinition") {
+                    supertype("Definition") { ref("M2mTransformRuleSet") }
+                }
+                interface_("M2MTransformMapping") {
+                    supertype("M2mTransformPatternRule")
+                    propertyOf(setOf(CMP, VAL, STR), "domainAssignment", "List", false) {
+                        typeArgument("DomainAssignment")
+                    }
+                }
+                interface_("M2MTransformRelation") {
+                    supertype("M2mTransformPatternRule")
+                }
+                interface_("M2MTransformTable") {
+                    supertype("M2mTransformRule")
+                    propertyOf(setOf(CMP, VAL, STR), "row", "List", false) {
+                        typeArgument("TableRow")
+                    }
+                }
+                interface_("M2mTransformAbstractRule") {
+                    supertype("M2mTransformRule")
+                }
+                interface_("M2mTransformDomain") {
+                    supertype("Domain") { ref("M2mTransformNamespace"); ref("M2mTransformRuleSet") }
+                    propertyOf(setOf(VAL, DER), "allTransformRuleSet", "List", false) {
+                        typeArgument("M2mTransformRuleSet")
+                    }
+                    propertyOf(setOf(VAL, DER), "allTransformTest", "List", false) {
+                        typeArgument("M2mTransformTest")
+                    }
+                }
+                interface_("M2mTransformNamespace") {
+                    supertype("Namespace") { ref("M2mTransformRuleSet") }
+                    propertyOf(setOf(VAL, DER), "testDefinition", "List", false) {
+                        typeArgument("M2mTransformTest")
+                    }
+                }
+                interface_("M2mTransformPatternRule") {
+                    supertype("M2mTransformRule")
+                    propertyOf(setOf(CMP, VAL, STR), "pivot", "List", false) {
+                        typeArgument("VariableDefinition")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "domainTemplate", "List", false) {
+                        typeArgument("DomainTemplate")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "when_", "Expression", true)
+                    propertyOf(setOf(CMP, VAL, STR), "where", "List", false) {
+                        typeArgument("RuleWhere")
+                    }
+                }
+                interface_("M2mTransformRule") {
+                    propertyOf(setOf(REF, VAL, STR), "isTop", "Boolean", false)
+                    propertyOf(setOf(REF, VAL, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(CMP, VAL, STR), "parameters", "List", false) {
+                        typeArgument("VariableDefinition")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
+                        typeArgument("M2mTransformRuleReference")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "domainSignature", "List", false) {
+                        typeArgument("DomainSignature")
+                    }
+                }
+                interface_("M2mTransformRuleReference") {
+                    propertyOf(setOf(CMP, VAL, STR), "nameOrQName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(REF, VAR, STR), "resolved", "M2mTransformRule", true)
+                }
+                interface_("M2mTransformRuleSet") {
+                    supertype("M2MTransformDefinition")
+                    propertyOf(setOf(REF, VAL, STR), "namespace", "M2mTransformNamespace", false)
+                    propertyOf(setOf(CMP, VAL, STR), "domainParameter", "List", false) {
+                        typeArgument("DomainParameter")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
+                        typeArgument("M2mTransformRuleSetReference")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "importTypes", "List", false) {
+                        typeArgument("Import")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "rule", "List", false) {
+                        typeArgument("M2mTransformRule")
+                    }
+                    propertyOf(setOf(VAL, DER), "topRule", "List", false) {
+                        typeArgument("M2mTransformRule")
+                    }
+                    propertyOf(setOf(VAL, DER), "allRule", "List", false) {
+                        typeArgument("M2mTransformRule")
+                    }
+                }
+                interface_("M2mTransformRuleSetReference") {
+                    supertype("DefinitionReference") { ref("M2mTransformRuleSet") }
+                }
+                interface_("M2mTransformTest") {
+                    propertyOf(setOf(REF, VAL, STR), "namespace", "M2mTransformNamespace", false)
+                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(CMP, VAL, STR), "options", "OptionHolder", false)
+                    propertyOf(setOf(CMP, VAL, STR), "domainParameter", "List", false) {
+                        typeArgument("DomainParameter")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "testCase", "List", false) {
+                        typeArgument("M2mTransformTestCase")
+                    }
+                }
+                interface_("M2mTransformTestCase") {
+                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(CMP, VAL, STR), "domain", "List", false) {
+                        typeArgument("DomainAssignment")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "expectation", "List", false) {
+                        typeArgument("M2mTransformTestExpectation")
+                    }
+                }
+                interface_("M2mTransformTestExpectHolds") {
+                    supertype("M2mTransformTestExpectation")
+                    propertyOf(setOf(REF, VAL, STR), "holds", "Boolean", false)
+                    propertyOf(setOf(REF, VAL, STR), "relation", "SimpleName", true)
+                    propertyOf(setOf(REF, VAL, STR), "direction", "DomainReference", true)
+                }
+                interface_("M2mTransformTestExpectTarget") {
+                    supertype("M2mTransformTestExpectation")
+                    propertyOf(setOf(REF, VAL, STR), "domain", "DomainReference", false)
+                    propertyOf(setOf(CMP, VAL, STR), "expression", "Expression", false)
+                }
+                interface_("M2mTransformTestExpectation") {
+                }
+                interface_("ObjectTemplate") {
+                    supertype("PropertyTemplateRhs")
+                    propertyOf(setOf(CMP, VAL, STR), "typeRef", "TypeReference", false)
+                    propertyOf(setOf(CMP, VAL, STR), "propertyTemplate", "List", false) {
+                        typeArgument("PropertyTemplate")
+                    }
+                }
+                interface_("PropertyTemplate") {
+                    propertyOf(setOf(CMP, VAL, STR), "propertyName", "SimpleName", false)
+                    propertyOf(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs", false)
+                }
+                interface_("PropertyTemplateExpression") {
+                    supertype("PropertyTemplateRhs")
+                    propertyOf(setOf(CMP, VAL, STR), "expression", "Expression", false)
+                }
+                interface_("PropertyTemplateRhs") {
+                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                }
+                interface_("RuleCall") {
+                    propertyOf(setOf(CMP, VAL, STR), "ruleName", "SimpleName", false)
+                    propertyOf(setOf(CMP, VAL, STR), "ruleArgument", "List", false) {
+                        typeArgument("ArgumentAssignment")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "domainArgument", "List", false) {
+                        typeArgument("DomainAssignment")
+                    }
+                    propertyOf(setOf(REF, VAR, STR), "resolved", "M2mTransformRule", true)
+                }
+                interface_("RuleWhen") {
+                    supertype("Expression")
+                    supertype("RuleCall")
+                }
+                interface_("RuleWhenMappingHolds") {
+                    supertype("RuleWhen")
+                }
+                interface_("RuleWhenMappingHoldsForAll") {
+                    supertype("RuleWhen")
+                }
+                interface_("RuleWhenRelationHolds") {
+                    supertype("RuleWhen")
+                }
+                interface_("RuleWhenRelationHoldsForAll") {
+                    supertype("RuleWhen")
+                }
+                interface_("RuleWhere") {
+                    supertype("RuleCall")
+                }
+                interface_("RuleWhereCallMapping") {
+                    supertype("RuleWhere")
+                }
+                interface_("RuleWhereCallMappingForAll") {
+                    supertype("RuleWhere")
+                }
+                interface_("RuleWhereCallRelation") {
+                    supertype("RuleWhere")
+                }
+                interface_("RuleWhereCallRelationForAll") {
+                    supertype("RuleWhere")
+                }
+                interface_("TableRow") {
+                    propertyOf(setOf(CMP, VAL, STR), "value", "List", false) {
+                        typeArgument("Expression")
+                    }
+                }
+                interface_("VariableDefinition") {
+                    propertyOf(setOf(CMP, VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(CMP, VAL, STR), "typeRef", "TypeReference", false)
+                }
+                value("DomainReference") {
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "value", "String")
+                    }
+                }
             }
-            namespace("net.akehurst.language.m2mTransform.asm", listOf("std", "net.akehurst.language.base.asm", "net.akehurst.language.m2mTransform.api")) {
-                //TODO
+            namespace("net.akehurst.language.m2mTransform.asm", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.expressions.api", "net.akehurst.language.m2mTransform.api")) {
+                data("ArgumentAssignmentDefault") {
+                    supertype("ArgumentAssignment")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(CMP, VAL, STR), "expression", "Expression")
+                    }
+                }
+                data("CollectionTemplateDefault") {
+                    supertype("CollectionTemplate")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "elements", "List") {
+                            typeArgument("PropertyTemplateRhs")
+                        }
+                        parameter(setOf(CMP, VAL, STR), "gaps", "List") {
+                            typeArgument("CollectionTemplateGap", true)
+                        }
+                    }
+                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                }
+                data("CollectionTemplateGapDefault") {
+                    supertype("CollectionTemplateGap")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName", true)
+                    }
+                }
+                data("DomainAssignmentDefault") {
+                    supertype("DomainAssignment")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "domainRef", "DomainReference")
+                        parameter(setOf(CMP, VAL, STR), "expression", "Expression")
+                    }
+                }
+                data("DomainParameterDefault") {
+                    supertype("DomainParameter")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "name", "DomainReference")
+                        parameter(setOf(REF, VAL, STR), "typesDomainName", "SimpleName")
+                    }
+                }
+                data("DomainSignatureDefault") {
+                    supertype("DomainSignature")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "domainRef", "DomainReference")
+                        parameter(setOf(CMP, VAL, STR), "variable", "VariableDefinition")
+                    }
+                }
+                data("DomainTemplateDefault") {
+                    supertype("DomainTemplate")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "domainRef", "DomainReference")
+                        parameter(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs")
+                    }
+                }
+                data("M2MTransformAbstractRuleDefault") {
+                    supertype("M2mTransformAbstractRule")
+                    supertype("M2mTransformRuleAbstract")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "isTop", "Boolean")
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                    }
+                }
+                data("M2MTransformMappingDefault") {
+                    supertype("M2MTransformMapping")
+                    supertype("M2mTransformRuleAbstract")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "isTop", "Boolean")
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "pivot", "List", false) {
+                        typeArgument("VariableDefinition")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "domainTemplate", "List", false) {
+                        typeArgument("DomainTemplate")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "domainAssignment", "List", false) {
+                        typeArgument("DomainAssignment")
+                    }
+                    propertyOf(setOf(CMP, VAR, STR), "when_", "Expression", true)
+                    propertyOf(setOf(CMP, VAL, STR), "where", "List", false) {
+                        typeArgument("RuleWhere")
+                    }
+                }
+                data("M2MTransformRelationDefault") {
+                    supertype("M2MTransformRelation")
+                    supertype("M2mTransformRuleAbstract")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "isTop", "Boolean")
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "pivot", "List", false) {
+                        typeArgument("VariableDefinition")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "domainTemplate", "List", false) {
+                        typeArgument("DomainTemplate")
+                    }
+                    propertyOf(setOf(CMP, VAR, STR), "when_", "Expression", true)
+                    propertyOf(setOf(CMP, VAL, STR), "where", "List", false) {
+                        typeArgument("RuleWhere")
+                    }
+                }
+                data("M2MTransformTableDefault") {
+                    supertype("M2MTransformTable")
+                    supertype("M2mTransformRuleAbstract")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "isTop", "Boolean")
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "row", "List", false) {
+                        typeArgument("TableRow")
+                    }
+                }
+                data("M2MTransformTestDefault") {
+                    supertype("M2mTransformTest")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "namespace", "M2mTransformNamespace")
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
+                            typeArgument("DomainParameter")
+                        }
+                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "testCase", "List", false) {
+                        typeArgument("M2mTransformTestCase")
+                    }
+                }
+                data("M2mTransformDomainDefault") {
+                    supertype("M2mTransformDomain")
+                    supertype("DomainAbstract") { ref("M2mTransformNamespace"); ref("M2mTransformRuleSet") }
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(), "options", "OptionHolder")
+                        parameter(setOf(), "namespace", "List") {
+                            typeArgument("M2mTransformNamespace")
+                        }
+                    }
+                }
+                data("M2mTransformNamespaceDefault") {
+                    supertype("M2mTransformNamespace")
+                    supertype("NamespaceAbstract") { ref("M2mTransformRuleSet") }
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "qualifiedName", "QualifiedName")
+                        parameter(setOf(), "options", "OptionHolder")
+                        parameter(setOf(), "import", "List") {
+                            typeArgument("Import")
+                        }
+                    }
+                }
+                data("M2mTransformRuleAbstract") {
+                    supertype("M2mTransformRule")
+                    constructor_ {
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "parameters", "List", false) {
+                        typeArgument("VariableDefinition")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
+                        typeArgument("M2mTransformRuleReference")
+                    }
+                    propertyOf(setOf(REF, VAR, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(CMP, VAL, STR), "domainSignature", "List", false) {
+                        typeArgument("DomainSignature")
+                    }
+                }
+                data("M2mTransformRuleReferenceDefault") {
+                    supertype("M2mTransformRuleReference")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "nameOrQName", "PossiblyQualifiedName")
+                    }
+                    propertyOf(setOf(REF, VAR, STR), "resolved", "M2mTransformRule", true)
+                }
+                data("M2mTransformRuleSetDefault") {
+                    supertype("M2mTransformRuleSet")
+                    supertype("DefinitionAbstract") { ref("M2mTransformRuleSet") }
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "namespace", "M2mTransformNamespace")
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
+                            typeArgument("DomainParameter")
+                        }
+                        parameter(setOf(), "argExtends", "List") {
+                            typeArgument("M2mTransformRuleSetReference")
+                        }
+                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
+                        typeArgument("M2mTransformRuleSetReference")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "importTypes", "List", false) {
+                        typeArgument("Import")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "rule", "List", false) {
+                        typeArgument("M2mTransformRule")
+                    }
+                }
+                data("M2mTransformRuleSetReferenceDefault") {
+                    supertype("M2mTransformRuleSetReference")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "localNamespace", "M2mTransformNamespace")
+                        parameter(setOf(CMP, VAL, STR), "nameOrQName", "PossiblyQualifiedName")
+                    }
+                    propertyOf(setOf(REF, VAR, STR), "resolved", "M2mTransformRuleSet", true)
+                }
+                data("M2mTransformTestCaseDefault") {
+                    supertype("M2mTransformTestCase")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "domain", "List", false) {
+                        typeArgument("DomainAssignment")
+                    }
+                    propertyOf(setOf(CMP, VAL, STR), "expectation", "List", false) {
+                        typeArgument("M2mTransformTestExpectation")
+                    }
+                }
+                data("M2mTransformTestExpectHoldsDefault") {
+                    supertype("M2mTransformTestExpectHolds")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "holds", "Boolean")
+                        parameter(setOf(REF, VAL, STR), "relation", "SimpleName", true)
+                        parameter(setOf(REF, VAL, STR), "direction", "DomainReference", true)
+                    }
+                }
+                data("M2mTransformTestExpectTargetDefault") {
+                    supertype("M2mTransformTestExpectTarget")
+                    constructor_ {
+                        parameter(setOf(REF, VAL, STR), "domain", "DomainReference")
+                        parameter(setOf(CMP, VAL, STR), "expression", "Expression")
+                    }
+                }
+                data("ObjectTemplateDefault") {
+                    supertype("ObjectTemplate")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "typeRef", "TypeReference")
+                        parameter(setOf(CMP, VAL, STR), "propertyTemplate", "List") {
+                            typeArgument("PropertyTemplate")
+                        }
+                    }
+                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                }
+                data("PropertyTemplateDefault") {
+                    supertype("PropertyTemplate")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "propertyName", "SimpleName")
+                        parameter(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs")
+                    }
+                }
+                data("PropertyTemplateExpressionDefault") {
+                    supertype("PropertyTemplateExpression")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "expression", "Expression")
+                    }
+                    propertyOf(setOf(CMP, VAR, STR), "identifier", "SimpleName", true)
+                }
+                data("RuleCallAbstract") {
+                    supertype("RuleCall")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "ruleName", "SimpleName")
+                        parameter(setOf(CMP, VAL, STR), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(CMP, VAL, STR), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                    propertyOf(setOf(REF, VAR, STR), "resolved", "M2mTransformRule", true)
+                }
+                data("RuleWhenMappingHoldsDefault") {
+                    supertype("RuleWhenMappingHolds")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("RuleWhenMappingHoldsForAllDefault") {
+                    supertype("RuleWhenMappingHoldsForAll")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("RuleWhenRelationHoldsDefault") {
+                    supertype("RuleWhenRelationHolds")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("RuleWhenRelationHoldsForAllDefault") {
+                    supertype("RuleWhenRelationHoldsForAll")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("RuleWhereCallMappingDefault") {
+                    supertype("RuleWhereCallMapping")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("RuleWhereCallMappingForAllDefault") {
+                    supertype("RuleWhereCallMappingForAll")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("RuleWhereCallRelationDefault") {
+                    supertype("RuleWhereCallRelation")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("RuleWhereCallRelationForAllDefault") {
+                    supertype("RuleWhereCallRelationForAll")
+                    supertype("Expression")
+                    supertype("RuleCallAbstract")
+                    constructor_ {
+                        parameter(setOf(), "ruleName", "SimpleName")
+                        parameter(setOf(), "ruleArgument", "List") {
+                            typeArgument("ArgumentAssignment")
+                        }
+                        parameter(setOf(), "domainArgument", "List") {
+                            typeArgument("DomainAssignment")
+                        }
+                    }
+                }
+                data("TableRowDefault") {
+                    supertype("TableRow")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "value", "List") {
+                            typeArgument("Expression")
+                        }
+                    }
+                }
+                data("VariableDefinitionDefault") {
+                    supertype("VariableDefinition")
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "name", "SimpleName")
+                        parameter(setOf(CMP, VAL, STR), "typeRef", "TypeReference")
+                    }
+                }
             }
         }
     }

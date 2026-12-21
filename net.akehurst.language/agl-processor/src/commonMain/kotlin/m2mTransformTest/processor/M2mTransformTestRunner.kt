@@ -95,10 +95,10 @@ object M2mTransformTestRunner {
         traceListener: ExecutionTraceListener? = null
     ): M2mTransformTestResult {
         val ruleSet = test.transform.resolved
-            ?: return M2mTransformTestResult(test, test.testCase.values.map {
+            ?: return M2mTransformTestResult(test, test.testCase.map {
                 M2mTransformTestCaseResult(it.name, listOf("Transform '${test.transform.nameOrQName.value}' is not resolved."), null, emptyMap())
             })
-        return M2mTransformTestResult(test, test.testCase.values.map { tc -> runTestCase(ruleSet, tc, typeDomains, accessorMutators, ruleArguments, traceListener) })
+        return M2mTransformTestResult(test, test.testCase.map { tc -> runTestCase(ruleSet, tc, typeDomains, accessorMutators, ruleArguments, traceListener) })
     }
 
     private fun runTestCase(
@@ -111,7 +111,9 @@ object M2mTransformTestRunner {
     ): M2mTransformTestCaseResult {
         val failures = mutableListOf<String>()
         val ogByName = mutableMapOf<SimpleName, ObjectGraphAccessorMutator>()
-        ruleSet.domainParameters.forEach { (dr, domainName) ->
+        ruleSet.domainParameter.forEach { dp ->
+            val dr = dp.name
+            val domainName = dp.typesDomainName
             val og = accessorMutators[domainName] ?: (typeDomains[dr] ?: ruleSet.domainParameterResolved[dr])?.let {
                 objectGraphSimpleAsm(it, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
             }
@@ -121,10 +123,12 @@ object M2mTransformTestRunner {
             }
         }
         if (failures.isNotEmpty()) return M2mTransformTestCaseResult(tc.name, failures, null, emptyMap())
-        val ogOf = { dr: DomainReference -> ogByName[ruleSet.domainParameters[dr]!!]!! }
+        val ogOf = { dr: DomainReference -> ogByName[ruleSet.findOwnedDomainParameterOrNull(dr)!!.typesDomainName]!! }
 
         // the objects of each given domain
-        val domainGraphs = tc.domain.entries.associate { (dr, exp) ->
+        val domainGraphs = tc.domain.associate { d ->
+            val dr = d.domainRef
+            val exp = d.expression
             val og = ogOf(dr)
             val interp = ExpressionsInterpreterOverTypedObjectCombined(og)
             val value = interp.evaluateExpression(EvaluationContext.of(emptyMap()), exp)
@@ -143,7 +147,7 @@ object M2mTransformTestRunner {
         val holdsExpectations = expectations.filter { null == it || it is M2mTransformTestExpectHolds }
         val checkResult = when {
             holdsExpectations.isEmpty() -> null
-            else -> interpreter.check(ruleSet, domainGraphs, ruleSet.domainParameters.keys, ruleArguments)
+            else -> interpreter.check(ruleSet, domainGraphs, ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
         }
         if (null != checkResult) {
             checkResult.issues.errors.forEach { failures.add("Check error: ${it.message}") }

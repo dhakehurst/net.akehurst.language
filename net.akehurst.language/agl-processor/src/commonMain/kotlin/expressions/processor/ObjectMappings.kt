@@ -24,6 +24,7 @@ import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.kotlinx.collections.toOrderedSet
 import net.akehurst.kotlinx.reflect.KotlinxReflect
+import net.akehurst.kotlinx.reflect.ObjectReflection
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.reflect.reflect
@@ -822,14 +823,49 @@ class ReflectionMapping(
         is Unit -> Mapped.Handled(Unit) // do nothing
         is AsmStructure, is AsmReference -> Mapped.NotMine
         else -> {
-            try {
-                obj.reflect().setProperty(propertyName, value)
-            } catch (t: Throwable) {
-                issues.error(null, "Could not set property $propertyName to $value")
-            }
+            val reflect = obj.reflect()
+            val set = runCatching { reflect.setProperty(propertyName, value) }.isSuccess
+                    || setContentOfCollection(reflect, propertyName, value)
+            if (set.not()) issues.error(null, "Could not set property $propertyName to $value")
             Mapped.Handled(Unit)
         }
     }
+
+    /**
+     * A property that cannot be set (e.g. 'val x = mutableListOf()') but holds a mutable collection or map
+     * is given the value by replacing its content: cleared, then the elements (or entries) of [value] added.
+     * A map is also given the pairs of a collection of pairs (a map is a set of pairs).
+     * False if the property does not hold a mutable collection or map that fits [value]
+     * (on JVM every java.util collection 'is' a MutableCollection, an unmodifiable one throws when changed: also false).
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun setContentOfCollection(reflect: ObjectReflection<Any>, propertyName: String, value: Any?): Boolean = runCatching {
+        val existing = reflect.getProperty(propertyName)
+        when {
+            existing is MutableCollection<*> && value is Iterable<*> -> {
+                val elements = value.toList() // before clearing, in case value is the existing collection
+                (existing as MutableCollection<Any?>).clear()
+                existing.addAll(elements)
+                true
+            }
+
+            existing is MutableMap<*, *> && value is Map<*, *> -> {
+                val entries = value.toMap()
+                (existing as MutableMap<Any?, Any?>).clear()
+                existing.putAll(entries)
+                true
+            }
+
+            existing is MutableMap<*, *> && value is Iterable<*> && value.all { it is Pair<*, *> } -> {
+                val entries = (value as Iterable<Pair<Any?, Any?>>).toList()
+                (existing as MutableMap<Any?, Any?>).clear()
+                existing.putAll(entries)
+                true
+            }
+
+            else -> false
+        }
+    }.getOrElse { false }
 
     /**
      * A method of a Kotlin object, by name; not handled if the object has no member function of that name.

@@ -42,8 +42,6 @@ interface M2mTransformNamespace : Namespace<M2mTransformRuleSet> {
 
     val testDefinition: List<M2mTransformTest>
 
-    val testDefinitionByName: Map<SimpleName, M2mTransformTest>
-
     fun createOwnedTransformRuleSet(name: SimpleName, extends: List<M2MTransformDefinition>, options: OptionHolder): M2mTransformRuleSet
 
     fun findOwnedTestDefinitionOrNull(simpleName: SimpleName): M2mTransformTest?
@@ -71,7 +69,8 @@ value class DomainReference @JvmExposeBoxed constructor(val value: String)
 interface M2mTransformRuleSet : M2MTransformDefinition {
     override val namespace: M2mTransformNamespace
 
-    val domainParameters: Map<DomainReference, SimpleName>
+    /** the domain parameters, in the order written; names are unique */
+    val domainParameter: List<DomainParameter>
     val domainParameterResolved: Map<DomainReference, TypesDomain>
     val extends: List<M2mTransformRuleSetReference>
 
@@ -84,21 +83,35 @@ interface M2mTransformRuleSet : M2MTransformDefinition {
     /** the top rules of [allRule] */
     val topRule: List<M2mTransformRule>
 
-    /** the rules defined in this transform */
-    val rule: Map<SimpleName, M2mTransformRule>
+    /** the rules defined in this transform, in the order written; names are unique (checked by the semantic analyser) */
+    val rule: List<M2mTransformRule>
 
     /**
      * the rules of this transform and the rules it inherits from the transforms it extends;
      * a rule of this transform replaces an inherited rule with the same name (it is marked 'override')
      */
-    val allRule: Map<SimpleName, M2mTransformRule>
+    val allRule: List<M2mTransformRule>
+
+    fun findOwnedDomainParameterOrNull(domainRef: DomainReference): DomainParameter?
+
+    /** the rule of this transform named [name] */
+    fun findOwnedRuleOrNull(name: SimpleName): M2mTransformRule?
+
+    /** the rule of [allRule] named [name] */
+    fun findAllRuleOrNull(name: SimpleName): M2mTransformRule?
 
     fun addImportType(value: Import)
-    fun setRule(rule: M2mTransformRule)
+    fun addRule(rule: M2mTransformRule)
 
     fun resolveDomainParameter(ref: DomainReference, typesDomain: TypesDomain)
 
     fun merge(value: M2mTransformRuleSet)
+}
+
+/** 'name : TypesDomainName' in the parameters of a transform or transform test */
+interface DomainParameter {
+    val name: DomainReference
+    val typesDomainName: SimpleName
 }
 
 interface M2mTransformRuleReference {
@@ -116,7 +129,11 @@ interface M2mTransformRule {
     val name: SimpleName
     val parameters: List<VariableDefinition>
     val extends: List<M2mTransformRuleReference>
-    val domainSignature: Map<DomainReference, DomainSignature>
+
+    /** the domain signatures, in the order written; domains are unique */
+    val domainSignature: List<DomainSignature>
+
+    fun findOwnedDomainSignatureOrNull(domainRef: DomainReference): DomainSignature?
 
     fun conformsTo(other: M2mTransformRule): Boolean
 }
@@ -139,17 +156,47 @@ interface M2mTransformAbstractRule : M2mTransformRule {
 }
 
 interface M2mTransformPatternRule : M2mTransformRule {
-    val pivot: Map<SimpleName, VariableDefinition>
-    val domainTemplate: Map<DomainReference, PropertyTemplateRhs>
+    /** the pivot variables, in the order written; names are unique */
+    val pivot: List<VariableDefinition>
+
+    /** the domain templates, in the order written; domains are unique */
+    val domainTemplate: List<DomainTemplate>
 
     val when_: Expression?
     val where: List<RuleWhere>
+
+    fun findOwnedDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate?
+}
+
+/** 'domain d v: T rhs' of a relation or mapping: the template [rhs] for domain [domainRef] (its signature is in domainSignature) */
+interface DomainTemplate {
+    val domainRef: DomainReference
+    val rhs: PropertyTemplateRhs
+}
+
+/** 'd := expression': the value of [expression] for domain [domainRef] */
+interface DomainAssignment {
+    val domainRef: DomainReference
+    val expression: Expression
+}
+
+/** 'name := expression': the value of [expression] for the rule parameter [name] */
+interface ArgumentAssignment {
+    val name: SimpleName
+    val expression: Expression
 }
 
 interface RuleCall {
     val ruleName: SimpleName
-    val ruleArguments: Map<SimpleName,Expression>
-    val domainArguments: Map<DomainReference,Expression>
+
+    /** the arguments for the rule parameters, in the order written; names are unique */
+    val ruleArgument: List<ArgumentAssignment>
+
+    /** the values for the domains, in the order written; domains are unique */
+    val domainArgument: List<DomainAssignment>
+
+    fun findOwnedRuleArgumentOrNull(name: SimpleName): ArgumentAssignment?
+    fun findOwnedDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment?
 
     var resolved: M2mTransformRule?
 
@@ -177,13 +224,21 @@ interface M2MTransformRelation : M2mTransformPatternRule {
  */
 interface M2MTransformMapping : M2mTransformPatternRule {
     /**
-     * expression for constructing one domain from the other
+     * 'domain d v: T := expression': the expression for constructing one domain from the other
      */
-    val expression: Map<DomainReference, Expression?>
+    val domainAssignment: List<DomainAssignment>
+
+    fun findOwnedDomainAssignmentOrNull(domainRef: DomainReference): DomainAssignment?
 }
 
 interface M2MTransformTable : M2mTransformRule {
-    val values: List<Map<DomainReference, Expression>>
+    /** the 'values' rows, in the order written */
+    val row: List<TableRow>
+}
+
+/** 'values e1 to e2 ...': one value for each domain signature of the table, in the same order */
+interface TableRow {
+    val value: List<Expression>
 }
 
 interface PropertyTemplateRhs {
@@ -195,8 +250,13 @@ interface PropertyTemplateRhs {
 }
 
 interface ObjectTemplate : PropertyTemplateRhs {
+    val typeRef: TypeReference
     val type: TypeInstance?
-    val propertyTemplate: Map<SimpleName, PropertyTemplate>
+
+    /** the property templates, in the order written; property names are unique */
+    val propertyTemplate: List<PropertyTemplate>
+
+    fun findOwnedPropertyTemplateOrNull(propertyName: SimpleName): PropertyTemplate?
 }
 
 interface CollectionTemplate : PropertyTemplateRhs {
@@ -236,15 +296,24 @@ interface M2mTransformTest {
 
     val options: OptionHolder
 
-    val domainParameters: Map<DomainReference, SimpleName>
-    val testCase: Map<SimpleName, M2mTransformTestCase>
+    /** the domain parameters, in the order written; names are unique */
+    val domainParameter: List<DomainParameter>
+
+    /** the test cases, in the order written; names are unique */
+    val testCase: List<M2mTransformTestCase>
+
+    fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase?
 
     fun merge(value: M2mTransformTest)
 }
 
 interface M2mTransformTestCase {
     val name: SimpleName
-    val domain: Map<DomainReference, Expression>
+
+    /** 'domain d := expression' for each domain, in the order written; domains are unique */
+    val domain: List<DomainAssignment>
+
+    fun findOwnedDomainOrNull(domainRef: DomainReference): DomainAssignment?
 
     /** what the test case expects, in the order written; none means 'expect holds' */
     val expectation: List<M2mTransformTestExpectation>

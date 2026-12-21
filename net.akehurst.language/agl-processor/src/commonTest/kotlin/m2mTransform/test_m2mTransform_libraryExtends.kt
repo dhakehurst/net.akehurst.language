@@ -291,7 +291,7 @@ class test_m2mTransform_libraryExtends {
         fun snapshot() = lib.allTransformRuleSet.map { rs ->
             Pair(
                 rs.domainParameterResolved.values.map { it },
-                rs.allRule.values.flatMap { r -> r.domainSignature.values.map { it.variable.type?.resolvedDefinitionOrNull } }
+                rs.allRule.flatMap { r -> r.domainSignature.map { it.variable.type?.resolvedDefinitionOrNull } }
             )
         }
         val before = snapshot()
