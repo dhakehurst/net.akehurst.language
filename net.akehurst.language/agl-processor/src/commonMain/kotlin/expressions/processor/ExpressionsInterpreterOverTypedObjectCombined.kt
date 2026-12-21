@@ -1322,6 +1322,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * first by parameter name, otherwise by position.
      * Returns the arguments keyed by parameter name.
      * With no arguments: a declared 0 parameter constructor is required, unless the type declares no constructors.
+     * A parameter with a default value may be left out (MA5); the object graph gives it its default value.
      */
     private fun constructorArgumentsFor(typeDef: TypeDefinition, argNames: List<String>, args: List<TypedObject>): Map<String, TypedObject> {
         val constructors = when (typeDef) {
@@ -1332,22 +1333,24 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val declared = { constructors.joinToString { c -> "(${c.parameters.joinToString { p -> "${p.name.value}: ${p.typeInstance.signature(null, 0)}" }})" } }
         return when {
             args.isEmpty() -> when {
-                constructors.isEmpty() || constructors.any { it.parameters.isEmpty() } -> emptyMap()
+                constructors.isEmpty() || constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> emptyMap()
                 else -> error("Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}")
             }
 
             else -> {
                 val argsByName = argNames.zip(args).toMap()
                 val byName = constructors.firstOrNull { cons ->
-                    cons.parameters.size == args.size && cons.parameters.all { p ->
-                        argsByName[p.name.value]?.let { a -> constructorArgumentConforms(a.type, p.typeInstance) } ?: false
+                    argsByName.keys.all { n -> cons.parameters.any { it.name.value == n } } && cons.parameters.all { p ->
+                        argsByName[p.name.value]?.let { a -> constructorArgumentConforms(a.type, p.typeInstance) } ?: (null != p.defaultValue)
                     }
                 }
                 when {
-                    null != byName -> byName.parameters.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) }
+                    null != byName -> byName.parameters.filter { argsByName.containsKey(it.name.value) }.associate { p -> Pair(p.name.value, argsByName[p.name.value]!!) }
                     else -> {
                         val byPosition = constructors.firstOrNull { cons ->
-                            cons.parameters.size == args.size && cons.parameters.zip(args).all { (p, a) -> constructorArgumentConforms(a.type, p.typeInstance) }
+                            cons.parameters.size >= args.size
+                                    && cons.parameters.zip(args).all { (p, a) -> constructorArgumentConforms(a.type, p.typeInstance) }
+                                    && cons.parameters.drop(args.size).all { null != it.defaultValue }
                         } ?: error(
                             "Constructor not found for '${typeDef.qualifiedName.value}' with arguments (${argNames.zip(args).joinToString { (n, a) -> "$n: ${a.type.signature(null, 0)}" }}), declared constructors are: ${declared()}"
                         )

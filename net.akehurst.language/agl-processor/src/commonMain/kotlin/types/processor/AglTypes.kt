@@ -30,6 +30,7 @@ import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.processor.AglBase
+import net.akehurst.language.expressions.processor.AglExpressions
 import net.akehurst.language.grammar.api.OverrideKind
 import net.akehurst.language.grammar.builder.grammarDomain
 import net.akehurst.language.grammar.processor.AglGrammar
@@ -94,7 +95,10 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
             supertypes = ':' [typeReference / ',']+ ;
             constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
-            constructorParameter = characteristics name ':' typeReference ;
+            // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
+            constructorParameter = characteristics name ':' typeReference defaultValue? ;
+            defaultValue = '=' expression ;
+            expression = Expressions::expression ;
             property = characteristics name ':' typeReference ;
             // a method declaration, its implementation is given by the (Kotlin) mapping of the type
             method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
@@ -558,7 +562,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("typeParameterList") { lit("<"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit(">"); }
                     concatenation("supertypes") { lit(":"); spLst(1, -1) { ref("typeReference"); lit(",") } }
                     concatenation("constructor") { lit("constructor"); lit("("); spLst(0, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
-                    concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
+                    concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference"); opt { ref("defaultValue") } }
+                    concatenation("defaultValue") { lit("="); ref("expression") }
+                    concatenation("expression") { ebd(AglExpressions.defaultTargetGrammar.selfReference, "expression") }
                     concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
                     concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference") }
                     concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference") }

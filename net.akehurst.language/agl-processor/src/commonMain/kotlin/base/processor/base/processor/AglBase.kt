@@ -153,7 +153,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(cmp val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
           }
           data OptionHolderDefault : OptionHolder {
-            constructor(var str parent: OptionHolder?, val str options: Map<String, Any>)
+            constructor(var str parent: OptionHolder? = ${'$'}nothing, val str options: Map<String, Any> = Map())
           }
     """.trimIndent()
 
@@ -359,8 +359,8 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 data("OptionHolderDefault", OptionHolderDefault::class) {
                     supertype("OptionHolder")
                     constructor_ {
-                        parameter(setOf(VAR, STR), "parent", "OptionHolder", true)
-                        parameter(setOf(VAL, STR), "options", "Map", false) {
+                        parameter(setOf(VAR, STR), "parent", "OptionHolder", true, defaultValue = "\$nothing")
+                        parameter(setOf(VAL, STR), "options", "Map", false, defaultValue = "Map()") {
                             typeArgument("String")
                             typeArgument("Any")
                         }

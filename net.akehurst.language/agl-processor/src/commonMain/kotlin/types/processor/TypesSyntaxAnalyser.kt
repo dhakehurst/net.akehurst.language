@@ -26,6 +26,9 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.base.processor.BaseSyntaxAnalyser
+import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.expressions.processor.AglExpressions
+import net.akehurst.language.expressions.processor.ExpressionsSyntaxAnalyser
 import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.sentence.api.Sentence
@@ -80,6 +83,10 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         QualifiedName("Base") to BaseSyntaxAnalyser()
     )
 
+    override val embeddedSyntaxAnalyser: Map<QualifiedName, SyntaxAnalyser<*>> = mapOf(
+        AglExpressions.defaultTargetGrammar.qualifiedName to ExpressionsSyntaxAnalyser()
+    )
+
     override fun registerHandlers() {
 
         super.register(this::unit)
@@ -99,6 +106,8 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::supertypes)
         super.register(this::constructor)
         super.register(this::constructorParameter)
+        super.register(this::defaultValue)
+        super.register(this::expression)
         super.register(this::property)
         super.register(this::method)
         super.register(this::methodParameter)
@@ -325,11 +334,12 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun constructor(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<(TypeDefinition) -> ParameterDeclaration> =
         (children[2] as List<Any>).toSeparatedList<Any, (TypeDefinition) -> ParameterDeclaration, String>().items
 
-    // constructorParameter = characteristics IDENTIFIER ':' typeReference ;
+    // constructorParameter = characteristics IDENTIFIER ':' typeReference defaultValue? ;
     private fun constructorParameter(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (TypeDefinition) -> ParameterDeclaration {
         val characteristics = children[0] as Set<PropertyCharacteristic>
         val name = TmParameterName(children[1] as String)
         val typeRef = children[3] as TypeRefInfo
+        val defaultValue = children[4] as String?
 
         return { owner: TypeDefinition ->
             val tp = typeRef.toTypeInstance(owner)
@@ -348,10 +358,18 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 }
                 else -> null
             }
-            ParameterDefinitionSimple(name, tp, null, prop) //TODO: default value
+            ParameterDefinitionSimple(name, tp, defaultValue, prop)
                 .also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
+
+    // defaultValue = '=' expression ; the expression is kept as its text (in agl expression notation)
+    private fun defaultValue(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
+        (children[1] as Expression).asString()
+
+    // expression = Expressions::expression ;
+    private fun expression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression =
+        children[0] as Expression
 
     // property = characteristics IDENTIFIER ':' typeReference ; //TODO: grammarIndex !
     private fun property(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StructuredType) -> PropertyDeclaration {
