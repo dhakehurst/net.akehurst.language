@@ -154,7 +154,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     for (ref in trs.extends) {
                         val resolved = asm.resolveReference(ref)
                         when (resolved) {
-                            null -> _issues.error(_locationMap?.get(trs), "Cannot resolve '${ref.nameOrQName}' in the context of '${ref.localNamespace.qualifiedName}'")
+                            null -> _issues.error(_locationMap?.get(trs), "Cannot resolve '${ref.reference}' in the context of '${ref.localNamespace.qualifiedName}'")
                         }
                     }
                     for (trr in trs.rule) {

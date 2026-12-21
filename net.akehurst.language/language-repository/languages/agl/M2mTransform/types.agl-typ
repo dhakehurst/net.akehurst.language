@@ -209,7 +209,7 @@ namespace net.akehurst.language.m2mTransform.api
   data M2MTransformDefinition : Definition { }
   data M2mTransformRuleSetReference {
     ref var localNamespace: M2mTransformNamespace
-    var nameOrQName: PossiblyQualifiedName
+    var reference: PossiblyQualifiedName
   }
   data DomainParameter {
     var name: DomainReference
@@ -222,7 +222,7 @@ namespace net.akehurst.language.m2mTransform.api
     cmp var rule: List<M2mTransformRule>
   }
   data M2mTransformRuleReference {
-    var nameOrQName: PossiblyQualifiedName
+    var reference: PossiblyQualifiedName
   }
   data M2mTransformRule {
     var isTop: Boolean

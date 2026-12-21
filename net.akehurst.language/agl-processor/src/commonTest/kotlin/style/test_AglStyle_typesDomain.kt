@@ -48,7 +48,7 @@ class test_AglStyle_typesDomain {
         val api = "net.akehurst.language.style.api"
         assertEquals(listOf("styleSet"), ownProperties("$api.StyleNamespace"))
         // a style set is referred to by the generic DefinitionReference of the base types (TP18)
-        assertEquals(listOf("localNamespace", "nameOrQName", "resolved"), ownProperties("net.akehurst.language.base.api.DefinitionReference"))
+        assertEquals(listOf("localNamespace", "reference", "resolved"), ownProperties("net.akehurst.language.base.api.DefinitionReference"))
         assertEquals(listOf("namespace", "extends", "importTypes", "rules", "metaRules", "tagRules", "allRules"), ownProperties("$api.StyleSet"))
         assertEquals(listOf("declaration"), ownProperties("$api.AglStyleRule"))
         assertEquals(listOf("pattern"), ownProperties("$api.AglStyleMetaRule"))

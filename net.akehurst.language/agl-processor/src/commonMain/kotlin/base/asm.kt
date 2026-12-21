@@ -130,9 +130,9 @@ abstract class DomainAbstract<NT : Namespace<DT>, DT : Definition<DT>>(
     }
 
     override fun resolveReference(reference: DefinitionReference<DT>): DT? {
-        val res = when (reference.nameOrQName) {
-            is QualifiedName -> findDefinitionByQualifiedNameOrNull(reference.nameOrQName as QualifiedName)
-            is SimpleName -> findDefinitionByQualifiedNameOrNull(reference.nameOrQName.asQualifiedName(reference.localNamespace.qualifiedName))
+        val res = when (reference.reference) {
+            is QualifiedName -> findDefinitionByQualifiedNameOrNull(reference.reference as QualifiedName)
+            is SimpleName -> findDefinitionByQualifiedNameOrNull(reference.reference.asQualifiedName(reference.localNamespace.qualifiedName))
         }
         return if (null != res) {
             reference.resolved = res
@@ -345,11 +345,11 @@ class DefinitionDefault(
 }
 /**
  * The one implementation of [DefinitionReference] (TP18): a name as written in [localNamespace], resolved later.
- * Equal by key ([nameOrQName]) like every kotlinx Reference.
+ * Equal by key ([reference]) like every kotlinx Reference.
  */
 class DefinitionReferenceDefault<DT : Definition<*>>(
     override val localNamespace: Namespace<*>,
-    override val nameOrQName: PossiblyQualifiedName
+    override val reference: PossiblyQualifiedName
 ) : DefinitionReference<DT> {
 
     override var resolved: DT? = null
@@ -371,9 +371,9 @@ class DefinitionReferenceDefault<DT : Definition<*>>(
     }
 
     override fun cloneTo(ns: Namespace<*>): DefinitionReference<DT> =
-        DefinitionReferenceDefault<DT>(ns, nameOrQName).also { clone -> this.resolved?.let { clone.resolved = it } }
+        DefinitionReferenceDefault<DT>(ns, reference).also { clone -> this.resolved?.let { clone.resolved = it } }
 
     override fun equals(other: Any?): Boolean = referenceEquals(other)
     override fun hashCode(): Int = referenceHashCode()
-    override fun toString(): String = "DefinitionReference(${nameOrQName.value})"
+    override fun toString(): String = "DefinitionReference(${reference.value})"
 }

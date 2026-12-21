@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.api
 
+import net.akehurst.kotlinx.utils.ResolvableReference
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
 
@@ -109,13 +110,6 @@ interface DomainParameter {
     val typesDomainName: SimpleName
 }
 
-interface M2mTransformRuleReference {
-    val nameOrQName: PossiblyQualifiedName
-    var resolved: M2mTransformRule?
-
-    fun resolveAs(resolved: M2mTransformRule)
-}
-
 /** asString gives the rule in the M2mTransform language */
 interface M2mTransformRule : Formatable {
     val isTop: Boolean
@@ -124,7 +118,8 @@ interface M2mTransformRule : Formatable {
     val isOverride: Boolean
     val name: SimpleName
     val parameters: List<VariableDefinition>
-    val extends: List<M2mTransformRuleReference>
+    /** the rules this rule extends, by name as written (TP6 a: a reference is typed by its target, its key is the name), resolved in the owning rule set */
+    val extends: List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>
 
     /** the domain signatures, in the order written; domains are unique */
     val domainSignature: List<DomainSignature>

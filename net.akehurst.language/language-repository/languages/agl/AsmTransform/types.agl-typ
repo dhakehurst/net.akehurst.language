@@ -210,7 +210,7 @@ namespace net.akehurst.language.asmTransform.api
   }
   data AsmTransformRuleSetReference {
     ref var localNamespace: Namespace
-    var nameOrQName: PossiblyQualifiedName
+    var reference: PossiblyQualifiedName
   }
   data AsmTransformRuleSet : Definition {
     cmp var extends: List<AsmTransformRuleSetReference>

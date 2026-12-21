@@ -184,13 +184,13 @@ namespace net.akehurst.language.repository
       name := SimpleName(value := child[1]) { }
       options := OptionHolder() { ownOptions := (with(child[7]) children as List<Pair<String, Any>>).asMap }
       domainParameter := (child[3] as List<Pair<String, SimpleName>>).map({ p -> DomainParameter() { name := DomainReference(value := p.first) { }  typesDomainName := p.second } }) as List<DomainParameter>
-      extends := ((with(child[5]) when { child[0] == $nothing -> List() else -> child[0] }) as List<M2mTransformRuleReference>).map({ r -> M2mTransformRuleSetReference() { nameOrQName := r.nameOrQName } }) as List<M2mTransformRuleSetReference>
+      extends := ((with(child[5]) when { child[0] == $nothing -> List() else -> child[0] }) as List<M2mTransformRuleReference>).map({ r -> M2mTransformRuleSetReference() { reference := r.reference } }) as List<M2mTransformRuleSetReference>
       importTypes := with(child[8]) children as List<Import>
       rule := with(child[9]) children as List<M2mTransformRule>
     }
     domainParams: ((children as ListSeparated<Any, Pair<String, SimpleName>, String>).items) as List<Pair<String, SimpleName>>
     parameterDefinition: Pair(child[0], SimpleName(value := child[2]) { }) as Pair<String, SimpleName>
-    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> M2mTransformRuleReference() { nameOrQName := n } }) as List<M2mTransformRuleReference>
+    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> M2mTransformRuleReference() { reference := n } }) as List<M2mTransformRuleReference>
     typeImport: Import(value := child[1].value) { }
     transformRule: child[0] as M2mTransformRule
     abstractRule: M2mTransformAbstractRule() {

@@ -84,7 +84,7 @@ namespace net.akehurst.language.repository
     "
     FormatFunctionDefinition -> "fun ${name.value}($[parameters sep ', ']) = $body"
     FormatSet -> "
-      format ${name.value}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.nameOrQName.value }) sep ', '] {
+      format ${name.value}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.reference.value }) sep ', '] {
         $[options.ownOptions sep '' via Option]$[rules sep $EOL]
       }
     "

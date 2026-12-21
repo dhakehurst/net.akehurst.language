@@ -311,7 +311,7 @@ class LanguageRegistryDefault : LanguageRegistry {
     }
 
     /**
-     * try to find localNamespace.nameOrQName or if not found try to find nameOrQName
+     * try to find localNamespace.reference or if not found try to find nameOrQName
      */
     fun <AsmType : Any, ContextType : Any> findWithNamespaceOrNull(localNamespace: String, nameOrQName: String): LanguageDefinition<AsmType, ContextType>? {
         return findOrNull(LanguageIdentity("$localNamespace.$nameOrQName")) ?: findOrNull(LanguageIdentity(nameOrQName))

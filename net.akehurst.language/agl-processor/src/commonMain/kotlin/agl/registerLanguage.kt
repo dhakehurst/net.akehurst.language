@@ -275,7 +275,7 @@ internal class LanguageFolderLoader(
         }
     }
 
-    private fun candidateNames(ref: DefinitionReference<Grammar>): List<QualifiedName> = when (val n = ref.nameOrQName) {
+    private fun candidateNames(ref: DefinitionReference<Grammar>): List<QualifiedName> = when (val n = ref.reference) {
         is QualifiedName -> listOf(n)
         is SimpleName -> listOf(ref.localNamespace.qualifiedName.append(n)) + ref.localNamespace.import.map { it.asQualifiedName.append(n) }
     }

@@ -84,7 +84,7 @@ class GenerateGrammarDomainBuild(
                     $[preferenceRule sep $EOL]
                   }
                 "
-                DefinitionReferenceDefault -> "extends(${ktStr(nameOrQName.value)})"
+                DefinitionReferenceDefault -> "extends(${ktStr(reference.value)})"
                 NormalRuleDefault -> "${rule(ktStr(name.value), skipLeafArgs(isSkip, isLeaf), rhs)}"
                 OverrideRuleDefault -> "${rule(ktStr(name.value), ', overrideKind = OverrideKind.' + overrideKind + skipLeafArgs(isSkip, isLeaf), overriddenRhs)}"
                 PreferenceRuleDefault -> "
@@ -134,7 +134,7 @@ class GenerateGrammarDomainBuild(
                   else -> "lit(${ktLit(escapedValue.value)})"
                 }
                 NonTerminalDefault -> "ref(${$self via ItemArgs})"
-                EmbeddedDefault -> "ebd(${ktStr(embeddedGrammarReference.nameOrQName.value)}, ${ktStr(embeddedGoalName.value)})"
+                EmbeddedDefault -> "ebd(${ktStr(embeddedGrammarReference.reference.value)}, ${ktStr(embeddedGoalName.value)})"
                 OptionalItemDefault -> "opt { ${item via Item} }"
                 SimpleListDefault -> "lst($min, $max) { ${item via Item} }"
                 SeparatedListDefault -> "spLst($min, $max) { ${item via Item}; ${separator via Item} }"
@@ -155,7 +155,7 @@ class GenerateGrammarDomainBuild(
                 TerminalDefault -> "${ktLit(escapedValue.value)}"
                 NonTerminalDefault -> when {
                   $nothing == targetGrammar -> "${ktStr(ruleReference.value)}"
-                  else -> "${ktStr(ruleReference.value)}, ${ktStr(targetGrammar.nameOrQName.value)}"
+                  else -> "${ktStr(ruleReference.value)}, ${ktStr(targetGrammar.reference.value)}"
                 }
               }
         """

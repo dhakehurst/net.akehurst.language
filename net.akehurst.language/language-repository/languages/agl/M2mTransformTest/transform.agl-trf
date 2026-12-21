@@ -182,7 +182,7 @@ namespace net.akehurst.language.repository
     transformTest: M2mTransformTestDefinition() {
       name := SimpleName(value := child[1]) { }
       options := OptionHolder() { ownOptions := Map() }
-      transform := TransformUnderTestReference() { nameOrQName := child[3] as PossiblyQualifiedName }
+      transform := TransformUnderTestReference() { reference := child[3] as PossiblyQualifiedName }
       testCase := with(child[5]) children as List<M2mTransformTestCase>
     }
     testCase: M2mTransformTestCase() {

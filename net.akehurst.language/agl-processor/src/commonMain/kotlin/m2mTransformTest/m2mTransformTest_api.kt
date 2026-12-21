@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransformTest.api
 
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.base.api.Definition
 import net.akehurst.language.base.api.Domain
 import net.akehurst.language.base.api.Namespace
@@ -42,8 +43,8 @@ interface M2mTransformTestNamespace : Namespace<M2mTransformTestDefinition>
 interface M2mTransformTestDefinition : Definition<M2mTransformTestDefinition> {
     override val namespace: M2mTransformTestNamespace
 
-    /** the transform under test */
-    val transform: TransformUnderTestReference
+    /** the transform under test, by its name as written in this test's namespace */
+    val transform: DefinitionReference<M2mTransformRuleSet>
 
     /** the domain parameters of the transform under test, empty until it is resolved */
     val domainParameter: List<DomainParameter>
@@ -54,9 +55,3 @@ interface M2mTransformTestDefinition : Definition<M2mTransformTestDefinition> {
     fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase?
 }
 
-interface TransformUnderTestReference {
-    val nameOrQName: PossiblyQualifiedName
-    val resolved: M2mTransformRuleSet?
-
-    fun resolveAs(resolved: M2mTransformRuleSet)
-}

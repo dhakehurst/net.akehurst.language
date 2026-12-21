@@ -399,7 +399,7 @@ object M2mTransformInterpreterHelpers {
         val visited = mutableSetOf<M2mTransformRule>()
         fun ext(r: M2mTransformRule): Boolean = r.extends.any { ref ->
             // by name in the executing transform first: a rule inherited from an extended transform may be replaced ('override')
-            val sup = ruleNamed(ref.nameOrQName.simpleName) ?: ref.resolved
+            val sup = ruleNamed(ref.reference.simpleName) ?: ref.resolved
             when {
                 null == sup -> false
                 sup === other -> true

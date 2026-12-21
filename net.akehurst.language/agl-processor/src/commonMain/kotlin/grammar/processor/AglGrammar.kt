@@ -1049,7 +1049,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                             """
                             GrammarReference {
                                 localNamespace := ???
-                                nameOrQName := child[0]
+                                reference := child[0]
                             }
                             """.trimIndent()
                         )
@@ -1118,7 +1118,7 @@ namespace net.akehurst.language.Grammar {
       extends.isEmpty -> ''
       else -> ': ${extends.join(',')} '
     }
-    DefinitionReference -> nameOrQName
+    DefinitionReference -> reference
     GrammarOption -> '#$name: $value'
     GrammarRule -> '${isOverride?'override ':''}${isSkip?'skip ':''}${isLeaf?'leaf ':''}$name = $rhs ;'
     PreferenceRule -> ''

@@ -209,8 +209,8 @@ class AsmTransformRuleSetDefault(
             else -> {
                 val refsStr = extends.map {
                     when {
-                        it.localNamespace == this.namespace -> it.nameOrQName.simpleName.value
-                        else -> it.nameOrQName.value
+                        it.localNamespace == this.namespace -> it.reference.simpleName.value
+                        else -> it.reference.value
                     }
                 }
                 " : ${refsStr.joinToString(separator = ", ") { it }}" //TODO import affect!

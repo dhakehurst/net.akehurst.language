@@ -101,7 +101,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           interface DefinitionReference<DT> {
             val str localNamespace:Namespace<DT>
-            cmp val str nameOrQName:PossiblyQualifiedName
+            cmp val str reference:PossiblyQualifiedName
             var str resolved:DT?
           }
           interface Domain<NT,DT> : Formatable {
@@ -141,7 +141,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(cmp val str namespace: Namespace, val str name: SimpleName, cmp val str options: OptionHolder)
           }
           data DefinitionReferenceDefault<DT> : DefinitionReference<DT> {
-            constructor(localNamespace: Namespace, nameOrQName: PossiblyQualifiedName)
+            constructor(localNamespace: Namespace, reference: PossiblyQualifiedName)
           }
           data DomainAbstract<NT,DT> : Domain<NT, DT> {
             constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
@@ -340,7 +340,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "localNamespace", "Namespace", false) {
                         typeArgument("DT")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "nameOrQName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "reference", "PossiblyQualifiedName", false)
                     propertyOf(setOf(VAR, STR), "resolved", "DT", true)
 
                 }
@@ -444,7 +444,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     supertype("DefinitionReference") { ref("DT") }
                     constructor_ {
                         parameter(setOf(), "localNamespace", "Namespace")
-                        parameter(setOf(), "nameOrQName", "PossiblyQualifiedName")
+                        parameter(setOf(), "reference", "PossiblyQualifiedName")
                     }
                 }
                 data("DefinitionAbstract") {

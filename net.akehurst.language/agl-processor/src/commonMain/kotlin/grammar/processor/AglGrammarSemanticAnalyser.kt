@@ -132,9 +132,9 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     }
 
     private fun checkGrammarExistsAndResolve(context: SentenceContext?, ref: DefinitionReference<Grammar>) {
-        val g = context?.let { findGrammarOrNull(it, ref.localNamespace.qualifiedName, ref.nameOrQName) }
+        val g = context?.let { findGrammarOrNull(it, ref.localNamespace.qualifiedName, ref.reference) }
         if (null == g) {
-            this.issueError(ref, "Grammar '${ref.nameOrQName}' not found", null)
+            this.issueError(ref, "Grammar '${ref.reference}' not found", null)
         } else {
             ref.resolved = g
         }

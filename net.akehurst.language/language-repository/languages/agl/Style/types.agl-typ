@@ -45,7 +45,7 @@ namespace net.akehurst.language.style.api
   }
   data StyleSetReference {
     ref var localNamespace: StyleNamespace
-    var nameOrQName: PossiblyQualifiedName
+    var reference: PossiblyQualifiedName
     ref var resolved: StyleSet?
   }
   data StyleSet : Definition {

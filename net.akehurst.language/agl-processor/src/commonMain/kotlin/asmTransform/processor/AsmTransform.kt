@@ -254,7 +254,7 @@ grammar $NAME : Base {
                             """
                             GrammarReference {
                                 localNamespace := ???
-                                nameOrQName := child[0]
+                                reference := child[0]
                             }
                             """.trimIndent()
                         )

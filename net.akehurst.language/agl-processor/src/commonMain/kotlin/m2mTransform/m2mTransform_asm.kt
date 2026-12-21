@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.asm
 
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.base.asm.DefinitionAbstract
@@ -179,7 +180,7 @@ class M2mTransformRuleSetDefault(
         val params = domainParameter.joinToString(separator = ", ") { "${it.name.value}: ${it.typesDomainName.value}" }
         val ext = when {
             extends.isEmpty() -> ""
-            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.nameOrQName.value }
+            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.reference.value }
         }
         val bodyIndent = indent.inc
         val sb = StringBuilder()
@@ -205,15 +206,6 @@ class M2mTransformRuleSetDefault(
     }
 }
 
-data class M2mTransformRuleReferenceDefault(
-    override val nameOrQName: PossiblyQualifiedName
-) : M2mTransformRuleReference {
-    override var resolved: M2mTransformRule? = null
-
-    override fun resolveAs(resolved: M2mTransformRule) {
-        this.resolved = resolved
-    }
-}
 
 data class DomainParameterDefault(
     override val name: DomainReference,
@@ -242,7 +234,7 @@ data class TableRowDefault(
 abstract class M2mTransformRuleAbstract(
 ) : M2mTransformRule {
     override val parameters: List<VariableDefinition> = mutableListOf()
-    override val extends: List<M2mTransformRuleReference> = mutableListOf()
+    override val extends: List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>> = mutableListOf()
     override var isOverride: Boolean = false
     override val domainSignature: List<DomainSignature> = mutableListOf()
 
@@ -259,7 +251,7 @@ abstract class M2mTransformRuleAbstract(
         }
         val ext = when {
             extends.isEmpty() -> ""
-            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.nameOrQName.value }
+            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.reference.value }
         }
         return "$ovr$abs$top$keyword ${name.value}$params$ext"
     }

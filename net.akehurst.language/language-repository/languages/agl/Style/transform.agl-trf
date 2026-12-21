@@ -31,7 +31,7 @@ namespace net.akehurst.language.repository
       importTypes := with(child[4]) children as List<Import>
       rules := with(child[5]) children as List<AglStyleRule>
     }
-    extends: (with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items.map({ n -> StyleSetReference() { nameOrQName := n } }) as List<StyleSetReference>
+    extends: (with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items.map({ n -> StyleSetReference() { reference := n } }) as List<StyleSetReference>
     typeImport: Import(value := child[1].value) { }
     rule: child[0] as AglStyleRule
     metaRule: AglStyleMetaRule() {

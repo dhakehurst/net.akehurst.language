@@ -18,7 +18,7 @@ namespace net.akehurst.language.repository
         }
       "
     }
-    StyleSetReference -> "${nameOrQName.value}"
+    StyleSetReference -> "${reference.value}"
     AglStyleMetaRule -> when {
       declaration.isEmpty -> "\$\$ \"${pattern.value}\" { }"
       else -> "

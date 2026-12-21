@@ -216,10 +216,8 @@ interface DefinitionReference<DT : Definition<*>> : ResolvableReference<Possibly
     /** the namespace the name is written in, and resolved in (a format set is held in a namespace of format definitions, so its type is not tied to [DT]) */
     val localNamespace: Namespace<*>
 
-    /** the name as written; it is the key of this reference */
-    val nameOrQName: PossiblyQualifiedName
-
-    override val reference: PossiblyQualifiedName get() = nameOrQName
+    /** the name as written (a simple or a qualified name); it is the key of this reference */
+    override val reference: PossiblyQualifiedName
 
     /** the same reference (same name, same resolved definition if any) written in [ns] */
     fun cloneTo(ns: Namespace<*>): DefinitionReference<DT>
