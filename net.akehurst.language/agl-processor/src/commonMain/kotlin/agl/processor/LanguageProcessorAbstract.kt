@@ -39,6 +39,12 @@ import net.akehurst.language.asmTransform.api.AsmTransformRuleSet
 import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
 import net.akehurst.language.automaton.api.Automaton
 import net.akehurst.language.format.processor.FormatterOverAsmSimple
+import net.akehurst.language.format.processor.FormatterOverTypedObject
+import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+import net.akehurst.language.expressions.processor.reflection
+import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
+import net.akehurst.language.asm.api.Asm
+import net.akehurst.language.base.api.Formatable
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.grammar.processor.AglGrammar
@@ -227,16 +233,33 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
 
     private var _formatDefinitionErrors: List<LanguageIssue> = emptyList()
 
-    override val formatter: Formatter? by lazy {
+    private val _formatDefinition by lazy {
         val res = configuration.formatResolver?.invoke(this)
         res?.let {
             this.allIssues.addAllFrom(res.allIssues)
             _formatDefinitionErrors = res.allIssues.errors
-            // a format definition with errors gives no formatter, formatAsm reports the definition errors
-            res.asm?.takeIf { res.allIssues.errors.isEmpty() }?.let {
-                //TODO: make a formatter Resolver !
-                FormatterOverAsmSimple(it, typesDomain, this.allIssues, res.syntaxAnalysis?.locationMap ?: LocationMapDefault()) as Formatter
-            }
+        }
+        res
+    }
+
+    /** the format domain of the language, null when it has none or it has errors (formatAsm reports the definition errors) */
+    private val _formatDomainOrNull: AglFormatDomain? get() = _formatDefinition?.let { res -> res.asm?.takeIf { res.allIssues.errors.isEmpty() } }
+
+    override val formatter: Formatter? by lazy {
+        _formatDomainOrNull?.let {
+            //TODO: make a formatter Resolver !
+            FormatterOverAsmSimple(it, typesDomain, this.allIssues, _formatDefinition?.syntaxAnalysis?.locationMap ?: LocationMapDefault()) as Formatter
+        }
+    }
+
+    /** formats an ASM of Kotlin objects (not an AsmSimple), reading them by reflection with the types of the language */
+    private val _formatterOverObjects: Formatter? by lazy {
+        _formatDomainOrNull?.let {
+            val locationMap = _formatDefinition?.syntaxAnalysis?.locationMap ?: LocationMapDefault()
+            FormatterOverTypedObject(
+                it,
+                ObjectGraphAccessorMutatorByReflection(typesDomain, this.allIssues, locationMap, ObjectMappingPolicy.reflection(typesDomain, this.allIssues))
+            )
         }
     }
 
@@ -494,9 +517,21 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         val opts = defaultOptions(options)
         val formatSetName = this.targetGrammar!!.qualifiedName //TODO: make configuratble in options
         //val fm = formatModel?: error("the processor for grammar '${this.targetGrammar?.qualifiedName}' was not configured with a FormatModel")
-        val frmtr = this.formatter
+        // MA2 (David 2026-12-19): the format definition when the language has one (a format set for the grammar), otherwise asString;
+        // an object whose type has no format rule is printed by its asString (FormatterOverTypedObject); a format definition with errors is an error
+        val frmtr = when (asm) {
+            is Asm -> this.formatter
+            else -> _formatterOverObjects
+        }
+        val hasFormatSet = null != frmtr && null != frmtr.formatDomain.findFirstFormatSetDefinitionByNameOrNull(formatSetName)
         return when {
-            null != frmtr -> frmtr.formatSelf(formatSetName, asm)
+            hasFormatSet -> frmtr!!.formatSelf(formatSetName, asm)
+            _formatDefinitionErrors.isEmpty() && asm is Formatable -> FormatResultDefault(
+                mapOf(FormatResultDefault.DEFAULT to asm.asString()),
+                IssueHolder(LanguageProcessorPhase.FORMAT)
+            )
+
+            null != frmtr -> frmtr.formatSelf(formatSetName, asm) // reports the missing format set
             null == configuration.formatResolver -> error("the processor for grammar '${this.targetGrammar?.qualifiedName}' was not configured with a Formatter")
             else -> {
                 val issues = IssueHolder(LanguageProcessorPhase.FORMAT)

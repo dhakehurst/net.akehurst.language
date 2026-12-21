@@ -32,6 +32,10 @@ connect c to s
 ```
 
 `processor.formatAsm(asm)` formats an ASM you already have.
+It works on an AsmSimple and on an ASM of Kotlin objects, which it reads by reflection with the types of the language.
+If the language has no format set for its grammar, `formatAsm` prints the ASM with its `asString`, where the ASM has one (as the ASMs of the agl languages do).
+An object whose type has no format rule is also printed with its `asString`, where it has one, without a warning.
+A format definition with errors is still an error, and nothing is formatted.
 The processor uses the format set whose qualified name is the target grammar's (`example.Shapes` here).
 
 ## Syntax
