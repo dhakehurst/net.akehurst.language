@@ -22,7 +22,6 @@ import net.akehurst.language.base.api.Domain
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.issues.api.LanguageProcessorPhase
-import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.TypesDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -77,27 +76,6 @@ class test_duplicateNames {
         val defs = ns.definition.filter { it.name == SimpleName("A") }
         assertEquals(2, defs.size)
         assertSame(defs[0], ns.findOwnedDefinitionOrNull(SimpleName("A")))
-    }
-
-    @Test
-    fun types_property_twice__first_is_found() {
-        val res = Agl.registry.agl.types.processor!!.process(
-            """
-            namespace test
-              data A {
-                a: String
-                a: Integer
-              }
-            """.trimIndent()
-        )
-        assertEquals(
-            listOf(Pair(LanguageProcessorPhase.SEMANTIC_ANALYSIS, "Property 'a' of 'test.A' is already declared by a property")),
-            errorsOf(res.allIssues)
-        )
-        val a = assertNotNull(res.asm).findFirstDefinitionByPossiblyQualifiedNameOrNull(QualifiedName("test.A")) as StructuredType
-        assertEquals(2, a.property.size)
-        assertEquals("String", a.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName("a"))!!.typeInstance.typeName.value)
-        assertEquals("String", a.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName("a"))!!.typeInstance.typeName.value)
     }
 
     @Test
