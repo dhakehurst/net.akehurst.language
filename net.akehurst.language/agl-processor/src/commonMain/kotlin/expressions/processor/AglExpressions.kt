@@ -120,7 +120,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             referenceLiteral = '&' '{' STRING ':' typeReference '}' ;
             tuple = 'tuple' propertyAssignmentBlock ;
             propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
-            propertyAssignment = propertyName ASSIGN_OP expression ;
+            propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
             leaf ASSIGN_OP = ':=' | '+=' ;
             propertyName = SPECIAL | IDENTIFIER ;
                 
@@ -556,7 +556,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("{"); lst(0, -1) { ref("propertyAssignment") }; lit("}")
                     }
                     concatenation("propertyAssignment") {
-                        ref("propertyName"); ref("ASSIGN_OP"); ref("expression")
+                        opt { lit("&") }; ref("propertyName"); ref("ASSIGN_OP"); ref("expression")
                     }
                     choice("ASSIGN_OP", isLeaf = true) {
                         lit(":=")
