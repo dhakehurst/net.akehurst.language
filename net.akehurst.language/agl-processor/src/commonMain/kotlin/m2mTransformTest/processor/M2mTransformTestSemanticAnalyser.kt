@@ -17,6 +17,8 @@
 
 package net.akehurst.language.m2mTransformTest.processor
 
+import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.agl.simple.SentenceContextAny
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -97,7 +99,23 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
                 }
             }
         }
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "transform-test")
+        checkUniqueNames(asm)
         return SemanticAnalysisResultDefault(emptyList(), _issues)
+    }
+
+    /** names in the keyed lists of a transform-test are unique (2_architecture/keyed-collections.md KL7) */
+    private fun checkUniqueNames(asm: M2mTransformTestDomain) {
+        asm.allTransformTest.forEach { test ->
+            test.testCase.laterDuplicateList { it.name }.forEach { tc ->
+                _issues.error(_locationMap[tc] ?: _locationMap[test], "transform-test '${test.name.value}' already contains a test-case named '${tc.name.value}'.")
+            }
+            test.testCase.forEach { tc ->
+                tc.domain.laterDuplicateList { it.domainRef }.map { it.domainRef }.distinct().forEach { dr ->
+                    _issues.error(_locationMap[tc], "test-case '${tc.name.value}' gives domain '${dr.value}' more than once.")
+                }
+            }
+        }
     }
 
     private fun checkTestCases(test: M2mTransformTestDefinition, transform: M2mTransformRuleSet) {

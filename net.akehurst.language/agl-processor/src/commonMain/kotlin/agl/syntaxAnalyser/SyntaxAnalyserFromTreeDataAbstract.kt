@@ -65,6 +65,8 @@ class LocationMapDefault() : LocationMap {
         }
     }
 
+    override fun getAll(obj: Any?): List<InputLocation> = _map[obj]?.values?.toList() ?: emptyList()
+
     override fun getByPath(obj: Any?, path: ParsePath): InputLocation? {
         var ppm = _map[obj]
         return when {

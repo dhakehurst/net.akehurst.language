@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.processor
 
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.regex.api.RegexEngineKind
 import net.akehurst.language.scanner.api.ScannerKind
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
@@ -100,6 +101,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
 //        }
 
         checkGrammar(context, asm, AutomatonKind.LOOKAHEAD_1) //TODO: how to check using user specified AutomatonKind ?
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "grammar")
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 

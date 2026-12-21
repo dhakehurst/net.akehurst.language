@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -84,6 +85,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             checkStyleSetNames(asm, sentenceContext)
          }
 
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "style set")
         return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
     }
 

@@ -51,6 +51,12 @@ interface LocationMap {
     fun getByPath(obj: Any?, path: ParsePath): InputLocation?
 
     /**
+     * every location recorded for 'obj', in the order they were added; several objects that are equal (e.g. two definitions with the same name)
+     * share one entry, so the n-th of them has the n-th location
+     */
+    fun getAll(obj: Any?): List<InputLocation> = listOfNotNull(get(obj))
+
+    /**
      * records where the value of property 'propertyName' of 'obj' is in the sentence,
      * e.g. the identifier of a declaration or of a reference (used for semantic styling)
      */
