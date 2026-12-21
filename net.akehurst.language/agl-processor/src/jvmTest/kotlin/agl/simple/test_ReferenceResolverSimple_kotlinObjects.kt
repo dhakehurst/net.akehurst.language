@@ -76,6 +76,9 @@ class RejectingReference(private val inner: ResolvableReference<List<String>, An
             if (null != value) throw IllegalArgumentException("Expected reference to 'KUse', but got '${value::class.simpleName}'")
             inner.resolved = null
         }
+
+    // kotlinx resolveWith sets [resolved]; not delegated to [inner], so that it goes through the setter above
+    override fun resolveWith(value: Any?): Boolean = super<ResolvableReference>.resolveWith(value)
 }
 
 /**
@@ -260,6 +263,23 @@ class test_ReferenceResolverSimple_kotlinObjects {
             it.processor!!
         }
 
+        /** David 21 Dec 2026: the same language, KUse.type is a required reference ('ref var type: KPkg', not nullable) */
+        val processorRequired = Agl.processorFromStringSimple(
+            grammarStr, TypesString(typesStr.value.replace("ref var type: KPkg?", "ref var type: KPkg")), transformStr, referenceStr,
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                syntaxAnalyserResolver { p ->
+                    bindKUseType(p.typesDomain)
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                }
+                semanticAnalyserResolver { p ->
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                }
+            }
+        ).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+
         /** the same language, its sentences give AsmStructures */
         val processorAsm = Agl.processorFromStringSimple(grammarStr, typesStr, transformStr, referenceStr).let {
             assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
@@ -404,12 +424,12 @@ class test_ReferenceResolverSimple_kotlinObjects {
     // ---- kotlinx ReferenceHolder (David 18 Dec 2026): a single-valued reference property may hold a holder, which may be unset ----
 
     /** 'pkg A { } use u : A', then u.type replaced by [holder] and analysed again */
-    private fun withHolder(holder: Any): Pair<KUnit, net.akehurst.language.api.processor.SemanticAnalysisResult> {
-        val r = process("pkg A { } use u : A")
+    private fun withHolder(holder: Any?, proc: net.akehurst.language.api.processor.LanguageProcessor<Asm, net.akehurst.language.api.semanticAnalyser.SentenceContext> = processor): Pair<KUnit, net.akehurst.language.api.processor.SemanticAnalysisResult> {
+        val r = proc.process("pkg A { } use u : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         val unit = unitOf(r.asm)
         (unit.decl[1] as KUse).type = holder
-        val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        val sr = proc.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         return Pair(unit, sr)
     }
 
@@ -444,6 +464,38 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val (_, sr) = withHolder(holder)
         assertTrue(sr.issues.errors.any { it.message.contains("can't be changed") }, sr.issues.toString())
         assertEquals(null, holder.resolved)
+    }
+
+    @Test
+    fun holder__computed__error_not_resolved() {
+        // kotlinx ReferenceHolderComputed (e5743fe): read-only, nothing is resolved into it; a target found for it is an ERROR (no silent skipping)
+        val holder = net.akehurst.kotlinx.utils.ReferenceHolderComputed<List<String>, Any> { net.akehurst.kotlinx.utils.ReferenceImmutable(listOf("A"), null) }
+        val (_, sr) = withHolder(holder)
+        assertTrue(sr.issues.errors.any { it.message.contains("held by a ReferenceHolderComputed, which can't be changed") }, sr.issues.toString())
+        assertEquals(null, holder.resolved)
+    }
+
+    @Test
+    fun required__holder_unset__error() {
+        // David 21 Dec 2026: an unset holder in a required reference property is an ERROR (an optional one is not, see holder__unset__nothing_to_resolve)
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>()
+        val (_, sr) = withHolder(holder, processorRequired)
+        assertEquals(1, sr.issues.errors.count { it.message.contains("The required reference in property 'type' of 'KUse' is not set") }, sr.issues.toString())
+        assertEquals(false, holder.isSet)
+    }
+
+    @Test
+    fun required__null__error() {
+        val (_, sr) = withHolder(null, processorRequired)
+        assertEquals(1, sr.issues.errors.count { it.message.contains("The required reference in property 'type' of 'KUse' is not set") }, sr.issues.toString())
+    }
+
+    @Test
+    fun required__holder_set__resolved() {
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>(listOf("A"))
+        val (unit, sr) = withHolder(holder, processorRequired)
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(unit.decl[0], holder.resolved)
     }
 
     @Test
