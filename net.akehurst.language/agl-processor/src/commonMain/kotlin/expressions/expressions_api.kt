@@ -233,15 +233,14 @@ interface TypeReferenceExpression : Expression {
     val targetType: TypeReference
 }
 
-interface TypeReference {
+/** asString gives the type reference as written in the expression language */
+interface TypeReference : Formatable {
     val possiblyQualifiedName: PossiblyQualifiedName
     val typeArguments: List<TypeReference>
     val isNullable: Boolean
     val type: TypeInstance?
 
     fun resolveTypes(tm: TypesDomain): List<LanguageIssue>
-
-    fun asString(indent: Indent, imports: List<Import>): String
 }
 
 interface GroupExpression : Expression {

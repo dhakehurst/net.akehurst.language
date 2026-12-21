@@ -57,7 +57,7 @@ class test_Doc_M2mTransformTest {
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val test = result.asm!!.allTransformTest.first()
         assertEquals("example.ShapesToDrawing", test.transform.resolved?.qualifiedName?.value)
-        assertEquals(setOf(DomainReference("s"), DomainReference("d")), test.domainParameters.keys)
+        assertEquals(setOf(DomainReference("s"), DomainReference("d")), test.domainParameter.map { it.name }.toSet())
         assertEquals("agl-mtt", M2mTransformTest.FILE_EXTENSION)
     }
 
@@ -98,7 +98,7 @@ class test_Doc_M2mTransformTest {
         )
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val test = result.asm!!.allTransformTest.first()
-        assertEquals(1, test.testCase.values.first().expectation.size)
+        assertEquals(1, test.testCase.first().expectation.size)
 
         // Running transform tests
         val run = M2mTransformTestRunner.run(test, typeDomains)

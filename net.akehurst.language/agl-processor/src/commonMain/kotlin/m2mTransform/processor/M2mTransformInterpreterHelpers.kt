@@ -417,10 +417,10 @@ object M2mTransformInterpreterHelpers {
      * the rule a call refers to: looked up by name in the executing transform (so a rule inherited from an extended transform
      * calls the replacing rule, marked 'override'), else the rule the call was resolved to
      */
-    fun M2mTransformExecution.ruleFor(call: RuleCall): M2mTransformRule? = targetTransform.allRule[call.ruleName] ?: call.resolved
+    fun M2mTransformExecution.ruleFor(call: RuleCall): M2mTransformRule? = targetTransform.findAllRuleOrNull(call.ruleName) ?: call.resolved
 
-    fun M2mTransformExecution.ruleNamed(name: SimpleName): M2mTransformRule? = targetTransform.allRule[name]
+    fun M2mTransformExecution.ruleNamed(name: SimpleName): M2mTransformRule? = targetTransform.findAllRuleOrNull(name)
 
-    val RuleWhere.domainArgumentNames: List<String> get() = this.domainArguments.flatMap { (_, v) -> v.freeVariables } //TODO: does not handle RuleWhen freeVars !
-    val RuleCall.ruleArgumentNames: List<String> get() = this.ruleArguments.flatMap { (_, v) -> v.freeVariables } //TODO: does not handle RuleWhen freeVars !
+    val RuleWhere.domainArgumentNames: List<String> get() = this.domainArgument.flatMap { it.expression.freeVariables } //TODO: does not handle RuleWhen freeVars !
+    val RuleCall.ruleArgumentNames: List<String> get() = this.ruleArgument.flatMap { it.expression.freeVariables } //TODO: does not handle RuleWhen freeVars !
 }

@@ -105,9 +105,9 @@ class M2mPatternMatcher(
         return when {
             template.propertyTemplate.isEmpty() -> TemplateMatchAlternatives(listOf(TemplateMatchResult.EMPTY()))
             else -> {
-                val propTemplateMatches = template.propertyTemplate.map { (k, v) ->
+                val propTemplateMatches = template.propertyTemplate.map { v ->
                     val rhsPat = v.rhs
-                    val lhs = src.getProperty(k.value)
+                    val lhs = src.getProperty(v.propertyName.value)
                     matchVariablesFromRhs(variables, lhs, rhsPat)
                 } //TODO: determine no match before cartesianProduct
                 val result = propTemplateMatches.map { it.alternatives }.cartesianProduct()

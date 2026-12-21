@@ -679,10 +679,10 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
      * or the name of a leaf rule
      */
     private fun checkPreferenceOnTerminals(grammar: Grammar, po: PreferenceOption) {
-        val terminalValues = grammar.allResolvedTerminal.map { it.escapedValue.value }.toSet()
+        val terminalIds = grammar.allResolvedTerminal.map { it.id }.toSet() // by id, so a literal and a pattern with the same text are different terminals
         for (term in po.onTerminals) {
             when (term) {
-                is Terminal -> if (term.escapedValue.value !in terminalValues) {
+                is Terminal -> if (term.id !in terminalIds) {
                     issueError(po, "Preference option: the terminal ${term.id} after 'on' is not used in grammar '${grammar.name}'", null)
                 }
 

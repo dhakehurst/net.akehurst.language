@@ -138,15 +138,12 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val typeImports = children[8] as List<Import>
         val rules = children[9] as List<M2mTransformRule>
 
-        rules.groupBy { it.name }.filter { it.value.size > 1 }.keys.forEach { rn ->
-            issues.error(locationForNode(sentence, nodeInfo.node), "Rule '${rn.value}' is defined more than once in transform '${name.value}'.")
-        }
         val optHolder = OptionHolderDefault(null, options.toMap())
         return { namespace ->
             val extendRefs = extends.map { M2mTransformRuleSetReferenceDefault(namespace, it) }
-            val asm = M2mTransformRuleSetDefault(namespace, name, domParams.associate { Pair(DomainReference(it.first), it.second) }, extendRefs, optHolder)
+            val asm = M2mTransformRuleSetDefault(namespace, name, domParams.map { DomainParameterDefault(DomainReference(it.first), it.second) }, extendRefs, optHolder)
             typeImports.forEach { asm.addImportType(it) }
-            rules.forEach { asm.setRule(it) }
+            rules.forEach { asm.addRule(it) }
             asm.also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
@@ -190,9 +187,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
             rel.isOverride = children[0] == "override"
             (rel.parameters as MutableList).addAll(parameters)
             (rel.extends as MutableList).addAll(extends)
-            sigDomains.forEach { rd ->
-                (rel.domainSignature as MutableMap)[rd.domainRef] = rd
-            }
+            (rel.domainSignature as MutableList).addAll(sigDomains)
         }
     }
 
@@ -203,17 +198,17 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val parameters = children[4] as? List<VariableDefinition> ?: emptyList()
         val extends = children[5] as? List<M2mTransformRuleReference> ?: emptyList()
         val pivots = children[7] as List<VariableDefinition>
-        val relDomains = children[8] as List<Pair<DomainSignature, ObjectTemplate>>
+        val relDomains = children[8] as List<Pair<DomainSignature, PropertyTemplateRhs>>
         val whenExpression = children[9] as Expression?
         val whereExpression = children[10] as List<RuleWhere>?
         return M2MTransformRelationDefault(isTop, name).also { setLocationFor(it, nodeInfo, sentence) }.also { rel ->
             rel.isOverride = children[0] == "override"
             (rel.parameters as MutableList).addAll(parameters)
             (rel.extends as MutableList).addAll(extends)
-            pivots.forEach { (rel.pivot as MutableMap)[it.name] = it }
+            (rel.pivot as MutableList).addAll(pivots)
             relDomains.forEach { rd ->
-                (rel.domainSignature as MutableMap)[rd.first.domainRef] = rd.first
-                (rel.domainTemplate as MutableMap)[rd.first.domainRef] = rd.second
+                (rel.domainSignature as MutableList).add(rd.first)
+                (rel.domainTemplate as MutableList).add(DomainTemplateDefault(rd.first.domainRef, rd.second))
             }
             rel.when_ = whenExpression
             whereExpression?.let { (rel.where as MutableList).addAll(whereExpression) }
@@ -226,8 +221,8 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val name = SimpleName(children[3] as String)
         val parameters = children[4] as? List<VariableDefinition> ?: emptyList()
         val extends = children[5] as?List<M2mTransformRuleReference>? ?: emptyList()
-        val inputDomains = children[7] as List<Pair<DomainSignature, ObjectTemplate>>
-        val outputDomain = children[8] as Pair<DomainSignature, Expression?>
+        val inputDomains = children[7] as List<Pair<DomainSignature, PropertyTemplateRhs>>
+        val outputDomain = children[8] as Pair<DomainSignature, Expression>
         val whenExpression = children[9] as Expression?
         val whereExpression = children[10] as List<RuleWhere>?
         return M2MTransformMappingDefault(isTop, name).also { setLocationFor(it, nodeInfo, sentence) }.also { mp ->
@@ -235,11 +230,11 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
             (mp.parameters as MutableList).addAll(parameters)
             (mp.extends as MutableList).addAll(extends)
             inputDomains.forEach { rd ->
-                (mp.domainSignature as MutableMap)[rd.first.domainRef] = rd.first
-                (mp.domainTemplate as MutableMap)[rd.first.domainRef] = rd.second
+                (mp.domainSignature as MutableList).add(rd.first)
+                (mp.domainTemplate as MutableList).add(DomainTemplateDefault(rd.first.domainRef, rd.second))
             }
-            (mp.domainSignature as MutableMap)[outputDomain.first.domainRef] = outputDomain.first
-            (mp.expression as MutableMap)[outputDomain.first.domainRef] = outputDomain.second
+            (mp.domainSignature as MutableList).add(outputDomain.first)
+            (mp.domainAssignment as MutableList).add(DomainAssignmentDefault(outputDomain.first.domainRef, outputDomain.second))
             mp.when_ = whenExpression
             whereExpression?.let { (mp.where as MutableList).addAll(whereExpression) }
         }
@@ -263,13 +258,8 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
             rel.isOverride = children[0] == "override"
             (rel.parameters as MutableList).addAll(parameters)
             (rel.extends as MutableList).addAll(extends)
-            sigDomains.forEach { rd ->
-                (rel.domainSignature as MutableMap)[rd.domainRef] = rd
-            }
-            val valsMap = values.map { vs ->
-                vs.mapIndexed { i, v -> Pair(sigDomains[i].domainRef, v) }.toMap()
-            }
-            (rel.values as MutableList).addAll(valsMap)
+            (rel.domainSignature as MutableList).addAll(sigDomains)
+            (rel.row as MutableList).addAll(values.map { TableRowDefault(it) })
         }
     }
 
@@ -310,7 +300,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val rhs = children[1]
         val template = when (rhs) {
             is PropertyTemplateExpression -> rhs
-            is Map<*, *> -> ObjectTemplateDefault(ds.variable.typeRef, rhs as Map<SimpleName, PropertyTemplate>)
+            is List<*> -> ObjectTemplateDefault(ds.variable.typeRef, rhs as List<PropertyTemplate>)
             else -> error("Invalid state")
         }.apply {
             setIdentifierValue(ds.variable.name)
@@ -329,11 +319,11 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         PropertyTemplateExpressionDefault(children[1] as Expression)
 
     // domainObjectRhs = propertyTemplateBlock ;
-    private fun domainObjectRhs(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Map<SimpleName, PropertyTemplate> =
-        children[0] as Map<SimpleName, PropertyTemplate>
+    private fun domainObjectRhs(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<PropertyTemplate> =
+        children[0] as List<PropertyTemplate>
 
     // domainAssignment = domainSignature ':=' expression ;
-    private fun domainAssignment(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<DomainSignature, Expression?> {
+    private fun domainAssignment(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<DomainSignature, Expression> {
         val ds = children[0] as DomainSignature
         val expr = children[2] as Expression
         return Pair(ds, expr)
@@ -370,25 +360,25 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
 
     // relationHolds = 'related' ruleCall ;
     private fun relationHolds(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenRelationHolds {
-        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhenRelationHoldsDefault(ruleName, ruleArguments, domainArguments)
     }
 
     // relationHoldsForAll = 'related' 'all' ruleCall ;
     private fun relationHoldsForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenRelationHoldsForAll {
-        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhenRelationHoldsForAllDefault(ruleName, ruleArguments, domainArguments)
     }
 
     // mappingHolds = 'mapped' ruleCall ;
     private fun mappingHolds(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenMappingHolds {
-        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhenMappingHoldsDefault(ruleName, ruleArguments, domainArguments)
     }
 
     // mappingHoldsForAll = 'mapped' 'all' ruleCall ;
     private fun mappingHoldsForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenMappingHoldsForAll {
-        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhenMappingHoldsForAllDefault(ruleName, ruleArguments, domainArguments)
     }
 
@@ -402,33 +392,33 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
 
     // callRelation = 'relate' ruleCall ;
     private fun callRelation(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhereCallRelation {
-        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhereCallRelationDefault(ruleName, ruleArguments, domainArguments)
     }
 
     // callRelationForAll = 'relate' 'all' ruleCall ;
     private fun callRelationForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhereCallRelationForAll {
-        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhereCallRelationForAllDefault(ruleName, ruleArguments, domainArguments)
     }
 
     // callMapping = 'map' ruleCall ;
     private fun callMapping(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhereCallMapping {
-        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhereCallMappingDefault(ruleName, ruleArguments, domainArguments)
     }
 
     // callMappingForAll = 'map' 'all' ruleCall ;
     private fun callMappingForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhereCallMappingForAll {
-        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>>
+        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
         return RuleWhereCallMappingForAllDefault(ruleName, ruleArguments, domainArguments)
     }
 
     // ruleCall = ruleName arguments? '{' argAssignment{2+} '}' ;
-    private fun ruleCall(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Triple<SimpleName, Map<SimpleName, Expression>, Map<DomainReference, Expression>> {
+    private fun ruleCall(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>> {
         val ruleName = SimpleName(children[0] as String)
-        val ruleArguments = (children[1] as? List<Pair<String, Expression>>)?.associate{Pair(SimpleName(it.first), it.second)} ?: emptyMap()
-        val domainArguments = (children[3] as List<Pair<String, Expression>>).associate{Pair(DomainReference(it.first), it.second)} ?: emptyMap()
+        val ruleArguments = (children[1] as? List<Pair<String, Expression>>)?.map { ArgumentAssignmentDefault(SimpleName(it.first), it.second) } ?: emptyList()
+        val domainArguments = (children[3] as List<Pair<String, Expression>>).map { DomainAssignmentDefault(DomainReference(it.first), it.second) }
         return Triple(ruleName, ruleArguments, domainArguments)
     }
 
@@ -455,17 +445,15 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     private fun objectTemplate(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ObjectTemplate {
         val variableName = (children[0] as? List<Any>)?.getOrNull(0) as? String
         val typeReference = children[1] as TypeReference
-        val propertyTemplateBlock = children[2] as Map<SimpleName, PropertyTemplate>
+        val propertyTemplateBlock = children[2] as List<PropertyTemplate>
         return ObjectTemplateDefault(typeReference, propertyTemplateBlock).apply {
             variableName?.let { setIdentifierValue(SimpleName(variableName)) }
         }
     }
 
     // propertyTemplateBlock = '{' propertyPattern*  '}';
-    private fun propertyTemplateBlock(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Map<SimpleName, PropertyTemplate> {
-        val propPats = children[1] as List<PropertyTemplate>
-        return propPats.associateBy { it.propertyName }
-    }
+    private fun propertyTemplateBlock(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<PropertyTemplate> =
+        children[1] as List<PropertyTemplate>
 
     // propertyTemplate = propertyName '==' propertyPatternRhs ;
     private fun propertyTemplate(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PropertyTemplate {
@@ -545,11 +533,9 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
             M2MTransformTestDefault(
                 namespace = namespace,
                 name = SimpleName(id),
-                domainParameters = domParams.associate { Pair(DomainReference(it.first), it.second) }
+                domainParameter = domParams.map { DomainParameterDefault(DomainReference(it.first), it.second) }
             ).apply {
-                testCases.forEach { tc ->
-                    this.testCase[tc.name] = tc
-                }
+                (this.testCase as MutableList).addAll(testCases)
             }
         }
     }
@@ -562,7 +548,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val testDomains = children[3] as List<Pair<String, Expression>>
         return M2mTransformTestCaseDefault(SimpleName(id)).apply {
             testDomains.forEach { (dr, exp) ->
-                domain[DomainReference(dr)] = exp
+                (domain as MutableList).add(DomainAssignmentDefault(DomainReference(dr), exp))
             }
         }
     }

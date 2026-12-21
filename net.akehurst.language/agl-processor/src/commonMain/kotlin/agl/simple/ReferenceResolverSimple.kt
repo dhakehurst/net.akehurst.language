@@ -401,7 +401,16 @@ class ReferenceResolverSimple(
             false -> Unit
             null -> {
                 val valueOfReferringProperty = referringValueOf(self, _accessor.typeFor(self, StdLibDefault.AnyType), refExpr)
-                if (null == valueOfReferringProperty || Unit == valueOfReferringProperty || valueOfReferringProperty is AsmNothing) return
+                if (null == valueOfReferringProperty || Unit == valueOfReferringProperty || valueOfReferringProperty is AsmNothing) {
+                    // David 21 Dec 2026 (no silent skipping): a required reference of an object (e.g. an unset kotlinx ReferenceHolder) is an ERROR
+                    requiredReferencePropertyOf(self, refExpr)?.let { propName ->
+                        _issues.error(
+                            _locationMap.getPropertyLocation(self, propName) ?: _locationMap[self],
+                            "The required reference in property '$propName' of '${self::class.simpleName}' is not set"
+                        )
+                    }
+                    return
+                }
             }
         }
         // a collection-valued reference property without names has nothing to resolve (RK2)
@@ -580,6 +589,27 @@ class ReferenceResolverSimple(
                 null == v || Unit == v || v is AsmNothing
             }
             else -> null
+        }
+    }
+
+    /**
+     * the name of the referring property if the referring navigation is a single property of [self], an object that is not an AsmStructure
+     * (e.g. a Kotlin object), declared with a type that is neither nullable nor a collection: a reference that must be set. Otherwise null.
+     * (An unset optional reference is a valid value, nothing to resolve; an AsmStructure's unset property is handled by [isUnsetReferringProperty].)
+     */
+    private fun requiredReferencePropertyOf(self: Any, refExpr: ReferenceExpressionPropertyDefault): String? {
+        if (self is AsmStructure) return null
+        val path = refExpr.referringPropertyPath
+        val start = path.start
+        if (path.parts.isNotEmpty() || start !is RootExpression || start.name.startsWith("$")) return null
+        if (refExpr.referringPropertyNavigation.parts.size != path.parts.size) return null // method calls after the property
+        val declared = _accessor.typeFor(self, StdLibDefault.AnyType).resolvedDefinitionOrNull
+            ?.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(start.name)) ?: return null
+        val ti = ((declared as? PropertyDeclarationResolved)?.original ?: declared).typeInstance
+        return when {
+            ti.isNullable -> null
+            ti.resolvedDefinitionOrNull is CollectionType -> null
+            else -> start.name
         }
     }
 
@@ -1783,11 +1813,9 @@ class ReferenceResolverSimple(
             // an ERROR on this reference, it is marked FAILED (kotlinx: wrong type when resolving = FAILED) and resolution goes on
             val notSet: String? = when {
                 ref is ReferenceHolderAsReference && ref.isMutable.not() -> "it is held by a ${ref.holder::class.simpleName}, which can't be changed"
-                ref.accepts(refersTo).not() -> "the reference does not accept a '${refersTo::class.simpleName}'"
+                // kotlinx resolveWith: sets the target if accepted, else marks the reference FAILED (nothing thrown) and gives false
                 else -> try {
-                    @Suppress("UNCHECKED_CAST")
-                    (ref as ResolvableReference<Any, Any>).resolved = refersTo
-                    null
+                    if (ref.resolveWith(refersTo)) null else "the reference does not accept a '${refersTo::class.simpleName}'"
                 } catch (e: Exception) {
                     "${e::class.simpleName}: ${e.message}"
                 }

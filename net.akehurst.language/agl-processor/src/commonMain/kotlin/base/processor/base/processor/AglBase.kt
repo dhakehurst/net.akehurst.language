@@ -89,12 +89,17 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(ref val str value: String, ref val str increment: String)
           }
           interface Definition<DT> : Formatable {
+            val str namespace:Namespace<DT>
+            cmp val str name:SimpleName
+            val drv qualifiedName:QualifiedName
             cmp val str options:OptionHolder
           }
           interface DefinitionReference<DT> {
-            
+            cmp val str nameOrQName:PossiblyQualifiedName
+            var str resolved:DT?
           }
           interface Domain<NT,DT> : Formatable {
+            cmp val str name:SimpleName
             cmp var str namespace:List<NT>
             cmp val str options:OptionHolder
           }
@@ -102,13 +107,17 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             
           }
           interface Namespace<DT> : Formatable {
+            cmp val str qualifiedName:QualifiedName
             cmp val str options:OptionHolder
+            cmp val str import:List<Import>
+            cmp val str definition:List<DT>
           }
           interface OptionHolder {
-            
+            var str parent:OptionHolder?
+            cmp val str ownOptions:Map<String, Any>
           }
           interface PossiblyQualifiedName {
-            
+            val str value:String
           }
           interface PublicValueType {
             
@@ -285,17 +294,31 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 interface_("PublicValueType") {
                 }
                 interface_("PossiblyQualifiedName") {
+                    propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
                 interface_("OptionHolder") {
+                    propertyOf(setOf(VAR, STR), "parent", "OptionHolder", true)
+                    propertyOf(setOf(VAL, CMP, STR), "ownOptions", "Map", false) {
+                        typeArgument("String")
+                        typeArgument("Any")
+                    }
                 }
                 interface_("Namespace") {
                     typeParameters("DT")
                     supertype("Formatable")
+                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
                     propertyOfWithBinding(setOf(VAL, CMP, STR), "options", "OptionHolder", false, Namespace<*>::options)
+                    propertyOf(setOf(VAL, CMP, STR), "import", "List", false) {
+                        typeArgument("Import")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "definition", "List", false) {
+                        typeArgument("DT")
+                    }
                 }
                 interface_("Domain") {
                     typeParameters("NT", "DT")
                     supertype("Formatable")
+                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
                     propertyOfWithBinding(setOf(VAR, CMP, STR), "namespace", "List", false, Domain<*, *>::namespace) {
                         typeArgument("NT")
                     }
@@ -305,11 +328,18 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
                 interface_("DefinitionReference") {
                     typeParameters("DT")
+                    propertyOf(setOf(VAL, CMP, STR), "nameOrQName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAR, STR), "resolved", "DT", true)
 
                 }
                 interface_("Definition") {
                     typeParameters("DT")
                     supertype("Formatable")
+                    propertyOf(setOf(VAL, STR), "namespace", "Namespace", false) {
+                        typeArgument("DT")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
                 data("Indent") {

@@ -131,8 +131,8 @@ class RuleSetBuilder internal constructor(
         _rules.add(rule)
     }
 
-    fun build() = M2mTransformRuleSetDefault(_namespace, _name, _domainParams, _extends).also { rs ->
-        _rules.forEach { rs.setRule(it) }
+    fun build() = M2mTransformRuleSetDefault(_namespace, _name, _domainParams.map { DomainParameterDefault(it.key, it.value) }, _extends).also { rs ->
+        _rules.forEach { rs.addRule(it) }
     }
 }
 
@@ -171,13 +171,8 @@ class M2MTransformTableBuilder internal constructor(
     fun build() = M2MTransformTableDefault(_isTop, _name).also { tbl ->
         (tbl.parameters as MutableList).addAll(_parameters)
         (tbl.extends as MutableList).addAll(_extends)
-        _sigDomains.forEach { rd ->
-            (tbl.domainSignature as MutableMap)[rd.domainRef] = rd
-        }
-        val valsMap = _values.map { vs ->
-            vs.mapIndexed { i, v -> Pair(_sigDomains[i].domainRef, v) }.toMap()
-        }
-        (tbl.values as MutableList).addAll(valsMap)
+        (tbl.domainSignature as MutableList).addAll(_sigDomains)
+        (tbl.row as MutableList).addAll(_values.map { TableRowDefault(it) })
     }
 }
 
@@ -262,14 +257,15 @@ class ObjectTemplateBuilder internal constructor(
     private val _targetName: String?,
     private val _typeRef: TypeReference
 ) {
-    private val _propTemplate = mutableMapOf<SimpleName, PropertyTemplate>()
+    private val _propTemplate = mutableListOf<PropertyTemplate>()
 
     fun property(propertyName: String, init: PropertyTemplateRhsBuilder.() -> Unit) {
         val b = PropertyTemplateRhsBuilder(_typesDomain)
         b.init()
         val rhs = b.build()
         val pn = SimpleName(propertyName)
-        _propTemplate[pn] = PropertyTemplateDefault(pn, rhs)
+        _propTemplate.removeAll { it.propertyName == pn }
+        _propTemplate.add(PropertyTemplateDefault(pn, rhs))
     }
 
     fun build() = ObjectTemplateDefault(_typeRef, _propTemplate).also { tplt ->

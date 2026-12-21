@@ -23,6 +23,7 @@ import net.akehurst.language.base.asm.DefinitionAbstract
 import net.akehurst.language.base.asm.DomainAbstract
 import net.akehurst.language.base.asm.NamespaceAbstract
 import net.akehurst.language.base.asm.OptionHolderDefault
+import net.akehurst.language.base.asm.optionsAsString
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.asm.TypeReferenceDefault
@@ -61,7 +62,6 @@ class M2mTransformNamespaceDefault(
 ) : M2mTransformNamespace, NamespaceAbstract<M2mTransformRuleSet>(options, import) {
 
     override val testDefinition: List<M2mTransformTest> get() = _testDefinition.values.toList()
-    override val testDefinitionByName: Map<SimpleName, M2mTransformTest> get() = _testDefinition
 
     protected val _testDefinition = linkedMapOf<SimpleName, M2mTransformTest>() //order is important
 
@@ -79,6 +79,18 @@ class M2mTransformNamespaceDefault(
 
     override fun addTestDefinition(value: M2mTransformTest) {
         _testDefinition[value.name] = value
+    }
+
+    /** like the namespace of Base, but the definitions in their order (not sorted), then the tests */
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val sb = StringBuilder()
+        sb.append("namespace $qualifiedName\n")
+        val newIndent = indent.inc
+        sb.append(optionsAsString(options, newIndent))
+        import.forEach { sb.append("${newIndent}import ${it.value}\n") }
+        val defs = (definition + testDefinition).joinToString(separator = "\n") { "$newIndent${it.asString(newIndent, import)}" }
+        sb.append(defs)
+        return sb.toString()
     }
 
     override fun merge(value: Namespace<M2mTransformRuleSet>) {
@@ -111,16 +123,38 @@ data class M2mTransformRuleSetReferenceDefault(
 class M2mTransformRuleSetDefault(
     override val namespace: M2mTransformNamespace,
     override val name: SimpleName,
-    override val domainParameters: Map<DomainReference, SimpleName>,
+    override val domainParameter: List<DomainParameter>,
     argExtends: List<M2mTransformRuleSetReference> = emptyList(),
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
 ) : M2mTransformRuleSet, DefinitionAbstract<M2mTransformRuleSet>() {
 
     override val extends: List<M2mTransformRuleSetReference> = argExtends.toMutableList()
     override val importTypes: List<Import> = mutableListOf()
-    override val topRule: List<M2mTransformRule> get() = allRule.values.filter { it.isTop }
-    override val rule: Map<SimpleName, M2mTransformRule> = mutableMapOf()
-    override val allRule: Map<SimpleName, M2mTransformRule> get() = allRuleVisiting(mutableListOf())
+    override val topRule: List<M2mTransformRule> get() = allRule.filter { it.isTop }
+    override val rule: List<M2mTransformRule> = mutableListOf()
+    override val allRule: List<M2mTransformRule> get() = allRuleVisiting(mutableListOf()).values.toList()
+
+    override fun findOwnedDomainParameterOrNull(domainRef: DomainReference): DomainParameter? = domainParameter.firstOrNull { it.name == domainRef }
+    override fun findOwnedRuleOrNull(name: SimpleName): M2mTransformRule? = rule.lastOrNull { it.name == name }
+    override fun findAllRuleOrNull(name: SimpleName): M2mTransformRule? = findOwnedRuleOrNull(name) ?: findInheritedRuleVisiting(name, mutableListOf(this))
+
+    private fun findInheritedRuleVisiting(name: SimpleName, visited: MutableList<M2mTransformRuleSet>): M2mTransformRule? {
+        // as allRule: a later extended transform replaces a rule of an earlier one
+        extends.asReversed().forEach { ref ->
+            val sup = ref.resolved
+            val found = when {
+                null == sup -> null
+                visited.any { it === sup } -> null
+                sup is M2mTransformRuleSetDefault -> {
+                    visited.add(sup)
+                    sup.findOwnedRuleOrNull(name) ?: sup.findInheritedRuleVisiting(name, visited)
+                }
+                else -> sup.findAllRuleOrNull(name)
+            }
+            if (null != found) return found
+        }
+        return null
+    }
 
     /** an extends cycle is an error found by the semantic analyser, here a transform already visited is skipped */
     private fun allRuleVisiting(visited: MutableList<M2mTransformRuleSet>): Map<SimpleName, M2mTransformRule> {
@@ -132,10 +166,10 @@ class M2mTransformRuleSetDefault(
                 null == sup -> Unit
                 visited.any { it === sup } -> Unit
                 sup is M2mTransformRuleSetDefault -> result.putAll(sup.allRuleVisiting(visited))
-                else -> result.putAll(sup.allRule)
+                else -> sup.allRule.forEach { result[it.name] = it }
             }
         }
-        result.putAll(rule)
+        rule.forEach { result[it.name] = it }
         return result
     }
     override val domainParameterResolved: Map<DomainReference, TypesDomain> get() = _domainParameterResolved
@@ -152,23 +186,39 @@ class M2mTransformRuleSetDefault(
         }
     }
 
-    override fun setRule(rule: M2mTransformRule) {
-        (this.rule as MutableMap)[rule.name] = rule
+    override fun addRule(rule: M2mTransformRule) {
+        (this.rule as MutableList).add(rule)
     }
 
     override fun resolveDomainParameter(ref: DomainReference, typesDomain: TypesDomain) {
         _domainParameterResolved[ref] = typesDomain
     }
 
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val params = domainParameter.joinToString(separator = ", ") { "${it.name.value}: ${it.typesDomainName.value}" }
+        val ext = when {
+            extends.isEmpty() -> ""
+            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.nameOrQName.value }
+        }
+        val bodyIndent = indent.inc
+        val sb = StringBuilder()
+        sb.append("transform ${name.value}($params)$ext {\n")
+        sb.append(optionsAsString(options, bodyIndent))
+        importTypes.forEach { sb.append("${bodyIndent}import-types ${it.value}\n") }
+        rule.forEach { sb.append("$bodyIndent${it.asString(bodyIndent, imports)}\n") }
+        sb.append("$indent}")
+        return sb.toString()
+    }
+
     override fun merge(value: M2mTransformRuleSet) {
-        check(this.domainParameters == value.domainParameters) { "Domain parameters must match" }
+        check(this.domainParameter == value.domainParameter) { "Domain parameters must match" }
         (extends as MutableList).addAll(value.extends)
         (importTypes as MutableList).addAll(value.importTypes)
         value.rule.forEach {
-            if (this.rule.containsKey(it.key)) {
-                error("M2mTransformRuleSet '${qualifiedName}' already contains a rule named '${it.key}', cannot merge another")
+            if (null != this.findOwnedRuleOrNull(it.name)) {
+                error("M2mTransformRuleSet '${qualifiedName}' already contains a rule named '${it.name}', cannot merge another")
             } else {
-                setRule(it.value)
+                addRule(it)
             }
         }
     }
@@ -184,11 +234,89 @@ data class M2mTransformRuleReferenceDefault(
     }
 }
 
+data class DomainParameterDefault(
+    override val name: DomainReference,
+    override val typesDomainName: SimpleName
+) : DomainParameter
+
+data class DomainTemplateDefault(
+    override val domainRef: DomainReference,
+    override val rhs: PropertyTemplateRhs
+) : DomainTemplate
+
+data class DomainAssignmentDefault(
+    override val domainRef: DomainReference,
+    override val expression: Expression
+) : DomainAssignment
+
+data class ArgumentAssignmentDefault(
+    override val name: SimpleName,
+    override val expression: Expression
+) : ArgumentAssignment
+
+data class TableRowDefault(
+    override val value: List<Expression>
+) : TableRow
+
 abstract class M2mTransformRuleAbstract(
 ) : M2mTransformRule {
     override val parameters: List<VariableDefinition> = mutableListOf()
     override val extends: List<M2mTransformRuleReference> = mutableListOf()
     override var isOverride: Boolean = false
+    override val domainSignature: List<DomainSignature> = mutableListOf()
+
+    override fun findOwnedDomainSignatureOrNull(domainRef: DomainReference): DomainSignature? = domainSignature.firstOrNull { it.domainRef == domainRef }
+
+    /** 'override'? 'abstract'? 'top'? keyword name params? extends? */
+    protected fun headerAsString(keyword: String, indent: Indent, imports: List<Import>): String {
+        val ovr = if (isOverride) "override " else ""
+        val abs = if (this is M2mTransformAbstractRule) "abstract " else ""
+        val top = if (isTop) "top " else ""
+        val params = when {
+            parameters.isEmpty() -> ""
+            else -> parameters.joinToString(separator = ", ", prefix = "(", postfix = ")") { it.asStringDefinition(indent, imports) }
+        }
+        val ext = when {
+            extends.isEmpty() -> ""
+            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.nameOrQName.value }
+        }
+        return "$ovr$abs$top$keyword ${name.value}$params$ext"
+    }
+
+    protected fun bodyAsString(header: String, lines: List<String>, indent: Indent): String = when {
+        lines.isEmpty() -> "$header { }"
+        else -> "$header {\n" + lines.joinToString(separator = "") { "${indent.inc}$it\n" } + "$indent}"
+    }
+
+    protected fun signatureOf(domainRef: DomainReference): DomainSignature =
+        findOwnedDomainSignatureOrNull(domainRef) ?: error("Rule '${name.value}' has no domain signature for domain '${domainRef.value}'")
+
+    protected fun domainTemplateAsString(dt: DomainTemplate, indent: Indent, imports: List<Import>): String {
+        val sig = signatureOf(dt.domainRef).asStringSignature(indent, imports)
+        val rhs = dt.rhs
+        return when (rhs) {
+            is ObjectTemplate -> "$sig ${propertyTemplateBlockAsString(rhs.propertyTemplate, indent)}"
+            is PropertyTemplateExpression -> "$sig == ${rhs.expression.asString(indent, imports)}"
+            else -> error("A domain template of rule '${name.value}' cannot be a ${rhs::class.simpleName}")
+        }
+    }
+
+    protected fun whenAndWhereAsString(when_: Expression?, where: List<RuleWhere>, indent: Indent, imports: List<Import>): List<String> {
+        val lines = mutableListOf<String>()
+        when_?.let { lines.add("when { ${it.asString(indent.inc, imports)} }") }
+        if (where.isNotEmpty()) {
+            val wIndent = indent.inc.inc
+            val calls = where.joinToString(separator = "") { w ->
+                val str = when (w) {
+                    is Expression -> w.asString(wIndent, imports)
+                    else -> error("Unsupported where call ${w::class.simpleName}")
+                }
+                "$wIndent$str\n"
+            }
+            lines.add("where {\n$calls${indent.inc}}")
+        }
+        return lines
+    }
 
     override fun conformsTo(other: M2mTransformRule): Boolean = when {
         other === this -> true
@@ -201,42 +329,64 @@ data class M2MTransformAbstractRuleDefault(
     override val isTop: Boolean,
     override val name: SimpleName
 ) : M2mTransformAbstractRule, M2mTransformRuleAbstract() {
-    override val domainSignature: Map<DomainReference, DomainSignature> = mutableMapOf()
+
+    override fun asString(indent: Indent, imports: List<Import>): String =
+        bodyAsString(headerAsString("rule", indent, imports), domainSignature.map { it.asStringSignature(indent.inc, imports) }, indent)
 }
 
 data class M2MTransformRelationDefault(
     override val isTop: Boolean,
     override val name: SimpleName
 ) : M2MTransformRelation, M2mTransformRuleAbstract() {
-    override val domainSignature: Map<DomainReference, DomainSignature> = mutableMapOf()
 
-    override val pivot: Map<SimpleName, VariableDefinition> = mutableMapOf()
-    override val domainTemplate: Map<DomainReference, ObjectTemplate> = mutableMapOf()
+    override val pivot: List<VariableDefinition> = mutableListOf()
+    override val domainTemplate: List<DomainTemplate> = mutableListOf()
+    override fun findOwnedDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate? = domainTemplate.firstOrNull { it.domainRef == domainRef }
 
     override var when_: Expression? = null
     override val where = mutableListOf<RuleWhere>()
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val lines = pivot.map { "pivot ${it.asStringDefinition(indent.inc, imports)}" } +
+                domainTemplate.map { domainTemplateAsString(it, indent.inc, imports) } +
+                whenAndWhereAsString(when_, where, indent, imports)
+        return bodyAsString(headerAsString("relation", indent, imports), lines, indent)
+    }
 }
 
 data class M2MTransformMappingDefault(
     override val isTop: Boolean,
     override val name: SimpleName
 ) : M2MTransformMapping, M2mTransformRuleAbstract() {
-    override val domainSignature: Map<DomainReference, DomainSignature> = mutableMapOf()
 
-    override val pivot: Map<SimpleName, VariableDefinition> = mutableMapOf()
-    override val domainTemplate: Map<DomainReference, ObjectTemplate> = mutableMapOf()
-    override val expression: Map<DomainReference, Expression?> = mutableMapOf()
+    override val pivot: List<VariableDefinition> = mutableListOf()
+    override val domainTemplate: List<DomainTemplate> = mutableListOf()
+    override fun findOwnedDomainTemplateOrNull(domainRef: DomainReference): DomainTemplate? = domainTemplate.firstOrNull { it.domainRef == domainRef }
+    override val domainAssignment: List<DomainAssignment> = mutableListOf()
+    override fun findOwnedDomainAssignmentOrNull(domainRef: DomainReference): DomainAssignment? = domainAssignment.firstOrNull { it.domainRef == domainRef }
 
     override var when_: Expression? = null
     override val where = mutableListOf<RuleWhere>()
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val lines = domainTemplate.map { domainTemplateAsString(it, indent.inc, imports) } +
+                domainAssignment.map { "${signatureOf(it.domainRef).asStringSignature(indent.inc, imports)} := ${it.expression.asString(indent.inc, imports)}" } +
+                whenAndWhereAsString(when_, where, indent, imports)
+        return bodyAsString(headerAsString("mapping", indent, imports), lines, indent)
+    }
 }
 
 data class M2MTransformTableDefault(
     override val isTop: Boolean,
     override val name: SimpleName
 ) : M2MTransformTable, M2mTransformRuleAbstract() {
-    override val domainSignature: Map<DomainReference, DomainSignature> = mutableMapOf()
-    override val values: List<Map<DomainReference, Expression>> = mutableListOf()
+    override val row: List<TableRow> = mutableListOf()
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val lines = domainSignature.map { "domain ${it.domainRef.value} : ${it.variable.typeRef.asString(indent.inc, imports)}" } +
+                row.map { r -> "values " + r.value.joinToString(separator = " to ") { it.asString(indent.inc, imports) } }
+        return bodyAsString(headerAsString("table", indent, imports), lines, indent)
+    }
 }
 
 data class DomainSignatureDefault(
@@ -262,10 +412,23 @@ data class VariableDefinitionDefault(
 
 abstract class RuleCallAbstract(
     override val ruleName: SimpleName,
-    override val ruleArguments: Map<SimpleName, Expression>,
-    override val domainArguments: Map<DomainReference, Expression>,
+    override val ruleArgument: List<ArgumentAssignment>,
+    override val domainArgument: List<DomainAssignment>,
 ) : RuleCall {
     override var resolved: M2mTransformRule? = null
+
+    override fun findOwnedRuleArgumentOrNull(name: SimpleName): ArgumentAssignment? = ruleArgument.firstOrNull { it.name == name }
+    override fun findOwnedDomainArgumentOrNull(domainRef: DomainReference): DomainAssignment? = domainArgument.firstOrNull { it.domainRef == domainRef }
+
+    /** 'keyword name(ruleArguments) { domainArguments }' */
+    protected fun callAsString(keyword: String, indent: Indent, imports: List<Import>): String {
+        val ruleArgs = when {
+            ruleArgument.isEmpty() -> ""
+            else -> "(" + ruleArgument.joinToString(separator = ", ") { "${it.name.value} := ${it.expression.asString(indent, imports)}" } + ")"
+        }
+        val domArgs = domainArgument.joinToString(separator = " ") { "${it.domainRef.value} := ${it.expression.asString(indent, imports)}" }
+        return "$keyword ${ruleName.value}$ruleArgs { $domArgs }"
+    }
 
     override fun resolveAs(resolved: M2mTransformRule) {
         this.resolved = resolved
@@ -274,104 +437,102 @@ abstract class RuleCallAbstract(
 
 class RuleWhenRelationHoldsDefault(
     ruleName: SimpleName,
-    ruleArguments: Map<SimpleName, Expression>,
-    domainArguments: Map<DomainReference, Expression>,
-) : RuleWhenRelationHolds, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhenRelationHolds, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String {
-        val ruleArgs = ruleArguments.entries.joinToString(separator = ", ") { "${it.key.value} := ${it.value.asString(indent, imports)}" }
-        val domArgs = domainArguments.entries.joinToString(separator = " ") { "${it.key.value} := ${it.value.asString(indent, imports)}" }
-        return "related ${ruleName.value}($ruleArgs) { $domArgs }"
-    }
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("related", indent, imports)
 
     override fun toString(): String = "related ${ruleName.value}(...)"
 }
 
 class RuleWhenRelationHoldsForAllDefault(
     ruleName: SimpleName,
-    ruleArguments: Map<SimpleName, Expression>,
-    domainArguments: Map<DomainReference, Expression>,
-) : RuleWhenRelationHoldsForAll, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhenRelationHoldsForAll, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "related all ${ruleName.value}(...)" //TODO: complete it
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("related all", indent, imports)
 
     override fun toString(): String = "related all ${ruleName.value}(...)"
 }
 
 class RuleWhenMappingHoldsDefault(
     ruleName: SimpleName,
-    ruleArguments: Map<SimpleName, Expression>,
-    domainArguments: Map<DomainReference, Expression>,
-) : RuleWhenMappingHolds, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhenMappingHolds, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "mapped ${ruleName.value}(...)" //TODO: complete it
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("mapped", indent, imports)
 
     override fun toString(): String = "mapped ${ruleName.value}(...)"
 }
 
 class RuleWhenMappingHoldsForAllDefault(
     ruleName: SimpleName,
-    ruleArguments: Map<SimpleName, Expression>,
-    domainArguments: Map<DomainReference, Expression>,
-) : RuleWhenMappingHoldsForAll, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhenMappingHoldsForAll, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "mapped all ${ruleName.value}(...)" //TODO: complete it
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("mapped all", indent, imports)
 
     override fun toString(): String = "mapped all ${ruleName.value}(...)"
 }
 
 class RuleWhereCallRelationDefault(
-    override val ruleName: SimpleName,
-    override val ruleArguments: Map<SimpleName, Expression>,
-    override val domainArguments: Map<DomainReference, Expression>,
-) : RuleWhereCallRelation, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleName: SimpleName,
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhereCallRelation, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "relate ${ruleName.value}(...)" //TODO: complete it
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("relate", indent, imports)
 
     override fun toString(): String = "relate ${ruleName.value}(...)"
 }
 
 class RuleWhereCallRelationForAllDefault(
     ruleName: SimpleName,
-    ruleArguments: Map<SimpleName, Expression>,
-    domainArguments: Map<DomainReference, Expression>,
-) : RuleWhereCallRelationForAll, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhereCallRelationForAll, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "relate all ${ruleName.value}(...)" //TODO: complete it
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("relate all", indent, imports)
 
     override fun toString(): String = "relate all ${ruleName.value}(...)"
 }
 
 class RuleWhereCallMappingDefault(
     ruleName: SimpleName,
-    ruleArguments: Map<SimpleName, Expression>,
-    domainArguments: Map<DomainReference, Expression>,
-) : RuleWhereCallMapping, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhereCallMapping, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "map ${ruleName.value}(...)" //TODO: complete it
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("map", indent, imports)
 
     override fun toString(): String = "map ${ruleName.value}(...)"
 }
 
 class RuleWhereCallMappingForAllDefault(
     ruleName: SimpleName,
-    ruleArguments: Map<SimpleName, Expression>,
-    domainArguments: Map<DomainReference, Expression>,
-) : RuleWhereCallMappingForAll, Expression, RuleCallAbstract(ruleName, ruleArguments, domainArguments) {
+    ruleArgument: List<ArgumentAssignment>,
+    domainArgument: List<DomainAssignment>,
+) : RuleWhereCallMappingForAll, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "map all ${ruleName.value}(...)" //TODO: complete it
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("map all", indent, imports)
 
     override fun toString(): String = "map all ${ruleName.value}(...)"
 }
 
 
 data class ObjectTemplateDefault(
-    val typeRef: TypeReference,
-    override val propertyTemplate: Map<SimpleName, PropertyTemplate>
+    override val typeRef: TypeReference,
+    override val propertyTemplate: List<PropertyTemplate>
 ) : ObjectTemplate {
 
     // used when type is known
-    constructor(type: TypeInstance, propertyTemplate: Map<SimpleName, PropertyTemplate>) : this(TypeReferenceDefault(type.qualifiedTypeName, emptyList(), type.isNullable), propertyTemplate)
+    constructor(type: TypeInstance, propertyTemplate: List<PropertyTemplate>) : this(TypeReferenceDefault(type.qualifiedTypeName, emptyList(), type.isNullable), propertyTemplate)
+
+    override fun findOwnedPropertyTemplateOrNull(propertyName: SimpleName): PropertyTemplate? = propertyTemplate.firstOrNull { it.propertyName == propertyName }
 
     override var identifier: SimpleName? = null
 
@@ -382,20 +543,12 @@ data class ObjectTemplateDefault(
     }
 
     override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
-        return  typeRef.resolveTypes(tm) + propertyTemplate.values.flatMap { it.rhs.resolveTypes(tm) }
+        return  typeRef.resolveTypes(tm) + propertyTemplate.flatMap { it.rhs.resolveTypes(tm) }
     }
 
-    override fun asString(indent: Indent): String {
+    override fun asString(indent: Indent, imports: List<Import>): String {
         val id = identifier?.let { "${it.value}:" } ?: ""
-        val propIndent = indent.inc
-        val props = propertyTemplate.entries.joinToString(separator = "\n") { (k, v) -> "$propIndent${k.value}==${v.rhs.asString(propIndent)}" }
-        return when {
-            propertyTemplate.isEmpty() -> "$id$type { }"
-            else -> """$id$type {
-            $props
-            $indent}
-            """.trimIndent()
-        }
+        return "$id${typeRef.asString(indent, imports)} ${propertyTemplateBlockAsString(propertyTemplate, indent)}"
     }
 }
 
@@ -432,7 +585,7 @@ data class CollectionTemplateDefault(
         return elements.flatMap { it.resolveTypes(tm) }
     }
 
-    override fun asString(indent: Indent): String {
+    override fun asString(indent: Indent, imports: List<Import>): String {
         val id = identifier?.let { "${it.value}:" } ?: ""
         val elIndent = indent.inc
         // a gap takes the place of the ',' between members
@@ -471,9 +624,9 @@ class PropertyTemplateExpressionDefault(
         return emptyList()
     }
 
-    override fun asString(indent: Indent): String {
+    override fun asString(indent: Indent, imports: List<Import>): String {
         val id = identifier?.let { "${it.value}:" } ?: ""
-        val exp = expression.asString(indent)
+        val exp = expression.asString(indent, imports)
         return "$id$exp"
     }
 }
@@ -482,7 +635,7 @@ class PropertyTemplateExpressionDefault(
 data class M2MTransformTestDefault(
     override val namespace: M2mTransformNamespace,
     override val name: SimpleName,
-    override val domainParameters: Map<DomainReference, SimpleName>,
+    override val domainParameter: List<DomainParameter>,
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
 ) : M2mTransformTest {
 
@@ -491,17 +644,44 @@ data class M2MTransformTestDefault(
     }
 
     override val qualifiedName: QualifiedName get() = namespace.qualifiedName.append(this.name)
-    override val testCase = mutableMapOf<SimpleName, M2mTransformTestCase>()
+    override val testCase: List<M2mTransformTestCase> = mutableListOf()
+
+    override fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase? = testCase.firstOrNull { it.name == name }
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val params = domainParameter.joinToString(separator = ", ") { "${it.name.value}: ${it.typesDomainName.value}" }
+        val caseIndent = indent.inc
+        val lineIndent = caseIndent.inc
+        val sb = StringBuilder()
+        sb.append("transform-test ${name.value}($params) {\n")
+        testCase.forEach { tc ->
+            sb.append("${caseIndent}test-case ${tc.name.value} {\n")
+            tc.domain.forEach { sb.append("${lineIndent}domain ${it.domainRef.value} := ${it.expression.asString(lineIndent, imports)}\n") }
+            tc.expectation.forEach { ex ->
+                val str = when (ex) {
+                    is M2mTransformTestExpectHolds -> {
+                        val not = if (ex.holds) "" else "not "
+                        val rel = ex.relation?.let { " ${it.value}" } ?: ""
+                        val dir = ex.direction?.let { " direction ${it.value}" } ?: ""
+                        "expect ${not}holds$rel$dir"
+                    }
+                    is M2mTransformTestExpectTarget -> "expect target ${ex.domain.value} := ${ex.expression.asString(lineIndent, imports)}"
+                }
+                sb.append("$lineIndent$str\n")
+            }
+            sb.append("$caseIndent}\n")
+        }
+        sb.append("$indent}")
+        return sb.toString()
+    }
 
     override fun merge(value: M2mTransformTest) {
-        check(this.domainParameters == value.domainParameters) { "Domain parameters must match" }
-        // (extends as MutableList).addAll(value.extends)
-        // (importTypes as MutableList).addAll(value.importTypes)
+        check(this.domainParameter == value.domainParameter) { "Domain parameters must match" }
         value.testCase.forEach {
-            if (this.testCase.containsKey(it.key)) {
-                error("M2mTransformTest '${qualifiedName}' already contains a test-case named '${it.key}', cannot merge another")
+            if (null != this.findOwnedTestCaseOrNull(it.name)) {
+                error("M2mTransformTest '${qualifiedName}' already contains a test-case named '${it.name}', cannot merge another")
             } else {
-                testCase[it.key] = (it.value)
+                (testCase as MutableList).add(it)
             }
         }
     }
@@ -510,8 +690,10 @@ data class M2MTransformTestDefault(
 data class M2mTransformTestCaseDefault(
     override val name: SimpleName
 ) : M2mTransformTestCase {
-    override val domain = mutableMapOf<DomainReference, Expression>()
+    override val domain: List<DomainAssignment> = mutableListOf()
     override val expectation = mutableListOf<M2mTransformTestExpectation>()
+
+    override fun findOwnedDomainOrNull(domainRef: DomainReference): DomainAssignment? = domain.firstOrNull { it.domainRef == domainRef }
 }
 
 data class M2mTransformTestExpectHoldsDefault(
@@ -524,3 +706,21 @@ data class M2mTransformTestExpectTargetDefault(
     override val domain: DomainReference,
     override val expression: Expression
 ) : M2mTransformTestExpectTarget
+
+// --- asString helpers: the text of the M2mTransform language ---
+
+internal fun VariableDefinition.asStringDefinition(indent: Indent, imports: List<Import>): String = "${name.value}: ${typeRef.asString(indent, imports)}"
+
+internal fun DomainSignature.asStringSignature(indent: Indent, imports: List<Import>): String =
+    "domain ${domainRef.value} ${variable.asStringDefinition(indent, imports)}"
+
+/** '{ p == rhs ... }', one property template per line */
+internal fun propertyTemplateBlockAsString(propertyTemplate: List<PropertyTemplate>, indent: Indent): String = when {
+    propertyTemplate.isEmpty() -> "{ }"
+    else -> {
+        val propIndent = indent.inc
+        "{\n" + propertyTemplate.joinToString(separator = "\n") { "$propIndent${it.propertyName.value} == ${it.rhs.asString(propIndent)}" } + "\n$indent}"
+    }
+}
+
+internal fun optionsAndLinesAsString(lines: List<String>, indent: Indent): String = lines.joinToString(separator = "") { "$indent$it\n" }

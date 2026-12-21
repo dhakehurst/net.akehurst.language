@@ -60,7 +60,7 @@ val result = Agl.registry.agl.m2mTransformTest.processor!!.process(
 )
 val test = result.asm!!.allTransformTest.first()
 test.transform.resolved   // the transform under test
-test.domainParameters     // its domains
+test.domainParameter      // its domains (a list of name : TypesDomain name)
 ```
 
 ## Running transform tests

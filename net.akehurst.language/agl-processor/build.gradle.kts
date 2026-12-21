@@ -60,6 +60,11 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.core)
             }
         }
+        jvmTest {
+            dependencies {
+                implementation(kotlin("reflect")) // test_M2mTransform_typesMatchKotlin compares the types with the Kotlin classes
+            }
+        }
     }
 }
 
