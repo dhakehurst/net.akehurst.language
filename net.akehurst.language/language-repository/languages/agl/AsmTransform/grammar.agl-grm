@@ -85,7 +85,7 @@ namespace net.akehurst.language.repository
     constructorArguments = '(' [propertyAssignment / ',']* ')' ;
     tuple = 'tuple' propertyAssignmentBlock ;
     propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
-    propertyAssignment = propertyName ASSIGN_OP expression ;
+    propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
     leaf ASSIGN_OP = ':=' | '+=' ;
     propertyName = SPECIAL | IDENTIFIER ;
         
@@ -153,7 +153,7 @@ grammar AsmTransform : Base {
     modifyClause = 'modify' '(' expression ')' modifyBlock ;
     modifyBlock = '{' modifyVariable? possiblyQualifiedTypeName '->' assignmentStatement+ '}' ;
     modifyVariable = IDENTIFIER ':' ;
-    assignmentStatement = propertyName ':=' expression ;
+    assignmentStatement = '&'? propertyName ':=' expression ;
     propertyName = IDENTIFIER ;
     grammarRuleName = IDENTIFIER ;
     possiblyQualifiedTypeName = possiblyQualifiedName ;

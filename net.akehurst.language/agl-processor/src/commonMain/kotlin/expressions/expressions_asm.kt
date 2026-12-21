@@ -432,12 +432,15 @@ data class IndexOperationDefault(
 
 class VariableAssignmentStatementDefault(
     override val variable: VariableDefinition,
-    override val rhs: Expression
+    override val rhs: Expression,
+    override val isReference: Boolean = false
 ) : VariableAssignmentStatement {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = "${variable.asString(indent, imports)} := ${rhs.asString(indent, imports)}"
+    private val refPrefix get() = if (isReference) "&" else ""
 
-    override fun toString(): String = "$variable := $rhs"
+    override fun asString(indent: Indent, imports: List<Import>): String = "$refPrefix${variable.asString(indent, imports)} := ${rhs.asString(indent, imports)}"
+
+    override fun toString(): String = "$refPrefix$variable := $rhs"
 
 }
 

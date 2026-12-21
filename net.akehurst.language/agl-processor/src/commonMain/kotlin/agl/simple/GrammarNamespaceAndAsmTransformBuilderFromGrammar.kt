@@ -1809,7 +1809,16 @@ internal class Grammar2TransformRuleSet(
         }
         //(trRule as TransformationRuleAbstract).appendAssignment(lhsPropertyName = uniqueName, rhs = rhsExpression)
         val variable = VariableDefinitionDefault(uniqueName.value, null)
-        return VariableAssignmentStatementDefault(variable = variable, rhs = rhsExpression)
+        val pd = et.findOwnedPropertyOrNull(uniqueName)
+        return when (pd) {
+            null -> VariableAssignmentStatementDefault(variable = variable, rhs = rhsExpression)
+            // the references definition may change the property into a 'ref' property (EP36/EP37), then the rule sets its reference: '&p := child[i]'
+            else -> object : VariableAssignmentStatement by VariableAssignmentStatementDefault(variable = variable, rhs = rhsExpression) {
+                override val isReference: Boolean get() = pd.isReference
+                override fun asString(indent: Indent, imports: List<Import>): String = VariableAssignmentStatementDefault(variable, rhsExpression, isReference).asString(indent, imports)
+                override fun toString(): String = VariableAssignmentStatementDefault(variable, rhsExpression, isReference).toString()
+            }
+        }
     }
 
     private fun createUniquePropertyNameFor(et: StructuredType, name: PropertyName): PropertyName {

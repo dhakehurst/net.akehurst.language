@@ -1728,6 +1728,8 @@ class M2mTransformInterpreterCombined(
         matchSourceVariables: (m2mExecution: M2mTransformExecution, rule: M2mTransformPatternRule, source: Map<DomainReference, List<TypedObject>>) -> Map<DomainReference, TemplateMatchAlternatives>,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>
     ): Boolean = when (rule) {
+        // a mapping goes one way: it never applies towards a domain it does not map to (MA4)
+        is M2MTransformMapping if null == rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef) -> false
         is M2mTransformPatternRule -> {
             val domToListOfAlts = matchSourceVariables(m2mExecution, rule, source)
             val altSources = domToListOfAlts.map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
@@ -1777,6 +1779,11 @@ class M2mTransformInterpreterCombined(
         executeWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> EvaluationContext,
         setPropertiesFromExpression: (m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, expression: Expression) -> Unit
     ) {
+        // a mapping goes one way, towards its ':=' domain; in the other direction it is skipped, trace only (MA4, David 2026-12-21)
+        if (null == rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef)) {
+            m2mExecution.evaluationTrace("mapping '${rule.name.value}' does not map towards '${m2mExecution.targetDomainRef.value}', skipped.")
+            return
+        }
         // for each domain reference get the match alternatives for each source object
         // Map of DomainReference -> List< TemplateMatchAlternatives per object >
         val domToListOfAlts = matchSourceVariables(m2mExecution, rule, source)

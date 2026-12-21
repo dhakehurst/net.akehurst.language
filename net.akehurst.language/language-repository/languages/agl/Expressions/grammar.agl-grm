@@ -89,7 +89,7 @@ namespace net.akehurst.language.repository
     referenceLiteral = '&' '{' STRING ':' typeReference '}' ;
     tuple = 'tuple' propertyAssignmentBlock ;
     propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
-    propertyAssignment = propertyName ASSIGN_OP expression ;
+    propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
     leaf ASSIGN_OP = ':=' | '+=' ;
     propertyName = SPECIAL | IDENTIFIER ;
         

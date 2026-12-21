@@ -329,12 +329,13 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun propertyAssignmentBlock(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<VariableAssignmentStatement> =
         children[1] as List<VariableAssignmentStatement>
 
-    // propertyAssignment = propertyName ASSIGN_OP expression ;
+    // propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
     private fun propertyAssignment(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): VariableAssignmentStatement {
-        val lhsPropertyName = children[0] as String
-        val rhs = children[2] as Expression
+        val isReference = null != children[0]
+        val lhsPropertyName = children[1] as String
+        val rhs = children[3] as Expression
         val variable = VariableDefinitionDefault(lhsPropertyName, null) //TODO: should this be reused ?
-        return VariableAssignmentStatementDefault(variable, rhs) //TODO: should this be reused !?
+        return VariableAssignmentStatementDefault(variable, rhs, isReference) //TODO: should this be reused !?
     }
 
     // propertyName = IDENTIFIER | SPECIAL

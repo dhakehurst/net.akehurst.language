@@ -85,8 +85,9 @@ namespace net.akehurst.language.repository
     }
     propertyAssignmentBlock: with(child[1]) children as List<VariableAssignmentStatement>
     propertyAssignment: VariableAssignmentStatement() {
-      variable := VariableDefinition() { name := child[0] }
-      rhs := child[2] as Expression
+      variable := VariableDefinition() { name := child[1] }
+      rhs := child[3] as Expression
+      isReference := child[0] != $nothing
     }
     propertyName: child[0] as String
     with: WithExpression() {
@@ -216,8 +217,9 @@ namespace net.akehurst.language.repository
     }
     modifyVariable: child[0] as String
     assignmentStatement: VariableAssignmentStatement() {
-      variable := VariableDefinition() { name := child[0] as String }
-      rhs := child[2] as Expression
+      variable := VariableDefinition() { name := child[1] as String }
+      rhs := child[3] as Expression
+      isReference := child[0] != $nothing
     }
     propertyName: child[0] as String
     grammarRuleName: GrammarRuleName(value := child[0]) { }

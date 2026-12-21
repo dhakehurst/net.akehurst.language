@@ -654,12 +654,18 @@ class AsmStructureSimple(
             else -> "${qualifiedTypeName.asStringIn(imports)}()"
         }
         val props = this.property.values.toList()
+        // a property holding a reference (or references) is set by '&p := ...' (David 2026-12-18)
+        fun lhs(p: AsmStructureProperty): String = when {
+            p.value is AsmReference -> "&${p.name}"
+            (p.value as? AsmList)?.elements?.let { it.isNotEmpty() && it.all { e -> e is AsmReference } } == true -> "&${p.name}"
+            else -> "${p.name}"
+        }
         return when {
             props.isEmpty() -> "$head { }"
-            1 == props.size -> "$head { ${props[0].name} := ${props[0].value.asString(indent, imports)} }"
+            1 == props.size -> "$head { ${lhs(props[0])} := ${props[0].value.asString(indent, imports)} }"
             else -> {
                 val ni = indent.inc
-                val propsStr = props.joinToString(separator = "\n") { "$ni${it.name} := ${it.value.asString(ni, imports)}" }
+                val propsStr = props.joinToString(separator = "\n") { "$ni${lhs(it)} := ${it.value.asString(ni, imports)}" }
                 "$head {\n$propsStr\n$indent}"
             }
         }

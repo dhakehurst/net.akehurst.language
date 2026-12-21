@@ -70,7 +70,7 @@ grammar $NAME : Base {
     modifyClause = 'modify' '(' expression ')' modifyBlock ;
     modifyBlock = '{' modifyVariable? possiblyQualifiedTypeName '->' assignmentStatement+ '}' ;
     modifyVariable = IDENTIFIER ':' ;
-    assignmentStatement = propertyName ':=' expression ;
+    assignmentStatement = '&'? propertyName ':=' expression ;
     propertyName = IDENTIFIER ;
     grammarRuleName = IDENTIFIER ;
     possiblyQualifiedTypeName = possiblyQualifiedName ;
@@ -180,7 +180,7 @@ grammar $NAME : Base {
                     }
                     concatenation("modifyVariable") { ref("IDENTIFIER"); lit(":") }
                     concatenation("assignmentStatement") {
-                        ref("propertyName"); lit(":="); ref("expression")
+                        opt { lit("&") }; ref("propertyName"); lit(":="); ref("expression")
                     }
                     concatenation("propertyName") { ref("IDENTIFIER") }
                     concatenation("grammarRuleName") { ref("IDENTIFIER") }

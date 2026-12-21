@@ -75,7 +75,7 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
                 view: View() { id := child[1] as String  target := child[3] as Rref }
                 use: Use() { qref := child[1] as Qref }
                 qref: Qref() { parts := child[1].children.items as List<Rref> }
-                rref: Rref() { to := ${'$'}matchedText as String }
+                rref: Rref() { &to := ${'$'}matchedText as String }
             }
             """.trimIndent()
         )
