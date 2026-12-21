@@ -33,6 +33,10 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
 * `domain s c:Circle { ... }` is a template. It matches an object of type `Circle`, and calls it `c`.
 * `name == n` matches the property `name`. If `n` is not yet bound, it is bound to the value of `name`; otherwise the value must equal `n`.
 * `radius == Radius { ... }` matches a nested object; if `radius` has no value, the template does not match. `prop == 'text'` matches a literal value.
+* For a property declared `ref p: P`, `p == e` is about the referred object, so `e` must be a `P` (a name is an error), and `&p == e` is about the reference itself,
+  so `e` must be a name (`String` or `List<String>`) or a reference (EP73, the same rule as `p := e` / `&p := e` in [expressions](expressions.md#references)).
+  In a source template `&p == 'a'` matches when the reference has the name `a` (resolved or not), and `&p == r` binds `r` to the reference (a `Reference<P>`);
+  in a target template `&p == n` sets the reference from the name `n`. `&` on a property not declared `ref`, or with an object template, is an error.
 * Variables are bound separately for each match.
 * A variable used in an expression must be bound (by a domain, a template, a parameter, a pivot or a `when`/`where` call), else it is an error when the transform is checked.
 * The expressions of a rule are typed when the transform is checked (strong typing). A variable has the type given by its domain, template property, parameter or pivot, or the domain type of the rule it is given to (`map all` gives a `List`); a property or method its type does not have is a warning. A variable whose type is not known is `Any` and needs a cast (`(v as T).p`).
