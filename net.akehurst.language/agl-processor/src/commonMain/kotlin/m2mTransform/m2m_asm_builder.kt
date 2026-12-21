@@ -259,13 +259,18 @@ class ObjectTemplateBuilder internal constructor(
 ) {
     private val _propTemplate = mutableListOf<PropertyTemplate>()
 
-    fun property(propertyName: String, init: PropertyTemplateRhsBuilder.() -> Unit) {
+    fun property(propertyName: String, init: PropertyTemplateRhsBuilder.() -> Unit) = property(propertyName, false, init)
+
+    /** '&p == ...' (EP73): a template for the reference of the 'ref' property [propertyName] */
+    fun propertyReference(propertyName: String, init: PropertyTemplateRhsBuilder.() -> Unit) = property(propertyName, true, init)
+
+    private fun property(propertyName: String, isReference: Boolean, init: PropertyTemplateRhsBuilder.() -> Unit) {
         val b = PropertyTemplateRhsBuilder(_typesDomain)
         b.init()
         val rhs = b.build()
         val pn = SimpleName(propertyName)
         _propTemplate.removeAll { it.propertyName == pn }
-        _propTemplate.add(PropertyTemplateDefault(pn, rhs))
+        _propTemplate.add(PropertyTemplateDefault(pn, rhs, isReference))
     }
 
     fun build() = ObjectTemplateDefault(_typeRef, _propTemplate).also { tplt ->
