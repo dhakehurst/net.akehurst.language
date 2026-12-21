@@ -63,7 +63,7 @@ object M2mTransformTest : LanguageObjectAbstract<M2mTransformTestDomain, Sentenc
     const val FILE_EXTENSION = "agl-mtt"
 
     /** type name under which an M2mTransformRuleSet is put in a sentence context, see [contextFromM2mTransformDomain] */
-    val transformRuleSetItemTypeName = QualifiedName("net.akehurst.language.m2mTransform.api.M2mTransformRuleSet")
+    val transformRuleSetItemTypeName get() = net.akehurst.language.m2mTransform.processor.M2mTransform.transformRuleSetItemTypeName
 
     override val identity = LanguageIdentity("${NAMESPACE_NAME}.${NAME}")
 
@@ -242,12 +242,12 @@ class M2mTransformTestCompletionProvider : CompletionProviderAbstract<M2mTransfo
             val transforms = { transformsForCompletion(context, options.sentenceAsm) }
             when {
                 null != context && expectsRelationName(spine) -> {
-                    val names = transforms().flatMap { rs -> rs.allRule.values.filter { it.isTop && it is M2MTransformRelation }.map { it.name.value } }.distinct()
+                    val names = transforms().flatMap { rs -> rs.allRule.filter { it.isTop && it is M2MTransformRelation }.map { it.name.value } }.distinct()
                     names.map { CompletionItem(CompletionItemKind.REFERRED, "relation", it) }.ifEmpty { provideDefaultForSpine(spine, options) }
                 }
 
                 null != context && expectsDomainReference(spine) -> {
-                    val names = transforms().flatMap { rs -> rs.domainParameters.entries.map { (dr, dn) -> Pair(dr.value, dn.value) } }.distinct()
+                    val names = transforms().flatMap { rs -> rs.domainParameter.map { Pair(it.name.value, it.typesDomainName.value) } }.distinct()
                     names.map { (dr, dn) -> CompletionItem(CompletionItemKind.REFERRED, "domain", dr).also { it.description = dn } }.ifEmpty { provideDefaultForSpine(spine, options) }
                 }
 

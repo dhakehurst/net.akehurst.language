@@ -667,7 +667,7 @@ object Agl {
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val ruleSet = selectTransform(m2mDomain, transformName)
             ?: return M2mCheckResult(issueHolder.also { it.error(null, "Transform '${transformName?.value}' not found.") }, emptyList())
-        return interpreter.check(ruleSet, domains, directions ?: ruleSet.domainParameters.keys, ruleArguments)
+        return interpreter.check(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
     }
 
     /** like [checkDomain], where the object graphs have suspending accessors */
@@ -684,7 +684,7 @@ object Agl {
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val ruleSet = selectTransform(m2mDomain, transformName)
             ?: return M2mCheckResult(issueHolder.also { it.error(null, "Transform '${transformName?.value}' not found.") }, emptyList())
-        return interpreter.checkSuspend(ruleSet, domains, directions ?: ruleSet.domainParameters.keys, ruleArguments)
+        return interpreter.checkSuspend(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
     }
 
     /** the result when the transform text has errors (or gives no transform): its issues, nothing run */

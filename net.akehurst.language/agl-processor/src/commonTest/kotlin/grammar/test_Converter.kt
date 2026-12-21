@@ -90,6 +90,23 @@ class test_Converter {
     }
 
     @Test
+    fun literal_and_pattern_with_same_text_are_different_rules() {
+        // S = '.' "." ;
+        val grammar = grammar("test", "test") {
+            concatenation("S") { lit("."); pat(".") }
+        }
+
+        val actual = ConverterToRuntimeRules(grammar).runtimeRuleSet
+
+        val expected = ruleSet("test.test") {
+            concatenation("S") { literal("."); pattern(".") }
+        }
+
+        assertEquals(expected.toString(), actual.toString())
+        RuntimeRuleSetTest.assertRrsEquals(expected, actual)
+    }
+
+    @Test
     fun leaf_terminalPatternRule() {
         // S = "[a-c]" ;
         val grammar = grammar("test", "test") {

@@ -16,6 +16,7 @@
 
 package net.akehurst.language.regex.api
 
+import net.akehurst.language.base.api.PublicValueType
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
 
@@ -69,16 +70,16 @@ interface MatchResult {
 /**
  * with characters special to AGL (i.e. ") having a \ before
  */
-interface EscapedValue {
-    val value: String
+interface EscapedValue : PublicValueType {
+    override val value: String
     val unescapedFromAgl: UnescapedValue
 }
 
 /**
  * with characters special to AGL (i.e. ") not escaped
  */
-interface UnescapedValue {
-    val value: String
+interface UnescapedValue : PublicValueType {
+    override val value: String
     val escapedFoAgl: EscapedValue
     val escapedForRegex: String
 }

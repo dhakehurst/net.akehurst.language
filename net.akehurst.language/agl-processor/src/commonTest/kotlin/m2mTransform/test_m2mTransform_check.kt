@@ -117,7 +117,7 @@ class test_m2mTransform_check {
         assertEquals(1, towardsS.held.size)
         val notHeld = towardsS.notHeld.single()
         assertEquals(discs[1], notHeld.objects[D])
-        assertEquals("no object in domain 's' matches: c:Circle { name==n }", notHeld.reason)
+        assertEquals("no object in domain 's' matches: c:Circle { name == n }", notHeld.reason)
         // nothing is created
         assertEquals(2, discs.size)
     }
@@ -169,7 +169,7 @@ class test_m2mTransform_check {
             mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }")), D to listOf(su.objD("Disc(label := 'x') { size := '3' }"))),
             directions = setOf(D)
         )
-        assertEquals("no object in domain 'd' matches: disc:Disc { label==n size==z }", res.ruleCheck.single().notHeld.single().reason)
+        assertEquals("no object in domain 'd' matches: disc:Disc { label == n size == z }", res.ruleCheck.single().notHeld.single().reason)
     }
 
     @Test

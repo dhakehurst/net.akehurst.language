@@ -232,7 +232,8 @@ interface TypeReferenceExpression : Expression {
     val targetType: TypeReference
 }
 
-interface TypeReference {
+/** asString gives the type reference as written in the expression language */
+interface TypeReference : Formatable {
     /** the type definition referred to, by its name as written (TP6 a, TP7: named after its target) */
     val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
     val typeArguments: List<TypeReference>
@@ -240,8 +241,6 @@ interface TypeReference {
     val type: TypeInstance?
 
     fun resolveTypes(tm: TypesDomain): List<LanguageIssue>
-
-    fun asString(indent: Indent, imports: List<Import>): String
 }
 
 interface GroupExpression : Expression {

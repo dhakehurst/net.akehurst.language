@@ -58,6 +58,9 @@ import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.m2mTransform.api.PropertyTemplateExpression
 import net.akehurst.language.types.api.TypeInstance
+import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.types.api.TupleType
+import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeParameterReference
 
@@ -79,14 +82,15 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         _asm = asm
         val sentenceContext = options.sentenceContext
         val strictlyTyped = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
+        checkUniqueNames(asm)
         when {
             null == sentenceContext -> _issues.warn(null, "No sentence context provided, either provide one or switch off Semantic Analysis.")
             else -> {
                 // transform extends: resolve first, the rules of a transform include the inherited ones (allRule)
-                asm.allTransformRuleSet.forEach { def -> resolveTransformExtends(asm, def) }
+                asm.allTransformRuleSet.forEach { def -> resolveTransformExtends(asm, def, sentenceContext) }
                 asm.allTransformRuleSet.forEach { def -> checkTransformExtends(def) }
                 asm.allTransformRuleSet.forEach { def ->
-                    def.domainParameters.entries.forEach { (k, v) ->
+                    def.domainParameterByName.entries.forEach { (k, v) ->
                         val td = (sentenceContext.findItemsNamedConformingTo(v.value) { true }).firstOrNull()?.item
                         when (td) {
                             null -> _issues.error(locationMap?.get(def), "TypesDomain '${v.value}' for parameter '${k.value}' of transform '${def.name.value}' not found in the sentence context, add it to the context or correct the name.")
@@ -94,20 +98,21 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                             else -> def.resolveDomainParameter(k, td)
                         }
                     }
-                    def.rule.forEach { (k, v) ->
+                    def.rule.forEach { v ->
+            val k = v.name
                         // resolve extends references
                         v.extends.forEach { e ->
-                            when (val r = def.allRule[e.nameOrQName.simpleName]) { //TODO: support qnames !
+                            when (val r = def.findAllRuleOrNull(e.nameOrQName.simpleName)) { //TODO: support qnames !
                                 null -> _issues.error(locationMap?.get(def), "Rule '${e.nameOrQName.value}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
                                 else -> e.resolveAs(r)
                             }
                         }
-                        v.domainSignature.forEach { (dr, dv) ->
+                        v.domainSignatureByDomain.forEach { (dr, dv) ->
                             val typesDomain = def.domainParameterResolved[dr]
                             when {
                                 // an unresolved domain parameter is reported once, for the transform
-                                null == typesDomain && def.domainParameters.containsKey(dr) -> Unit
-                                null == typesDomain -> _issues.error(ruleLocation(def, k), "Domain '${dr.value}' used in rule '${k.value}' is not a parameter of transform '${def.name.value}', expected one of ${def.domainParameters.keys.joinToString { "'${it.value}'" }}")
+                                null == typesDomain && def.domainParameterByName.containsKey(dr) -> Unit
+                                null == typesDomain -> _issues.error(ruleLocation(def, k), "Domain '${dr.value}' used in rule '${k.value}' is not a parameter of transform '${def.name.value}', expected one of ${def.domainParameterByName.keys.joinToString { "'${it.value}'" }}")
                                 else -> {
                                     val typeIssues = dv.variable.resolveType(typesDomain)
                                     _issues.addAll(withRuleLocation(typeIssues, def, v))
@@ -117,7 +122,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                         // resolve where and when rule refs
                         when (v) {
                             is M2mTransformPatternRule -> {
-                                v.domainTemplate.forEach { (dr,rhs) ->
+                                v.domainTemplateByDomain.forEach { (dr,rhs) ->
                                     val typesDomain = def.domainParameterResolved[dr]
                                     if (null == typesDomain) {
                                         // already reported for the domain signature of the rule
@@ -130,7 +135,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     }
                                 }
                                 if (v is M2MTransformMapping) {
-                                    v.expression.forEach { (dr, expr) -> if (null != expr) checkCreateObject(def, k, dr, v, expr) }
+                                    v.domainAssignment.forEach { checkCreateObject(def, k, it.domainRef, v, it.expression) }
                                 }
 
                                 when (val wn = v.when_) {
@@ -150,6 +155,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 }
                 // after all rules are resolved, as a rule's variables can be typed by the rules it calls
                 strictlyTyped.forEach { (def, r) -> checkExpressionTypes(def, r) }
+                // rules inherited from transforms of the sentence context (MT20)
+                asm.allTransformRuleSet.forEach { def -> checkLibraryRules(asm, def) }
             }
         }
 
@@ -178,7 +185,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 val td = rhs.type?.resolvedDefinition
                 if (td is DataType || td is InterfaceType || td is ValueType) {
                     val props = td.type().allResolvedProperty
-                    rhs.propertyTemplate.forEach { (pn, pt) ->
+                    rhs.propertyTemplateByName.forEach { (pn, pt) ->
                         if (null == props[PropertyName(pn.value)]) {
                             _issues.error(
                                 ruleLocation(def, ruleName),
@@ -187,7 +194,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                         }
                     }
                 }
-                rhs.propertyTemplate.values.forEach { checkTemplateProperties(def, ruleName, it.rhs) }
+                rhs.propertyTemplate.forEach { checkTemplateProperties(def, ruleName, it.rhs) }
             }
 
             is CollectionTemplate -> rhs.elements.forEach { checkTemplateProperties(def, ruleName, it) }
@@ -238,21 +245,21 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val visited = mutableSetOf<M2mTransformRule>()
         fun bindAll(r: M2mTransformRule) {
             if (!visited.add(r)) return
-            r.domainSignature.values.forEach { bound.add(it.variable.name.value) }
+            r.domainSignature.forEach { bound.add(it.variable.name.value) }
             r.parameters.forEach { bound.add(it.name.value) }
             if (r is M2mTransformPatternRule) {
-                r.pivot.keys.forEach { bound.add(it.value) }
-                r.domainTemplate.values.forEach { bindTemplate(it, bound) }
+                r.pivot.forEach { bound.add(it.name.value) }
+                r.domainTemplate.map { it.rhs }.forEach { bindTemplate(it, bound) }
                 val calls = listOfNotNull(r.when_ as? RuleCall) + r.where
-                calls.forEach { c -> c.domainArguments.values.forEach { a -> if (a is RootExpression) bound.add(a.name) } }
+                calls.forEach { c -> c.domainArgumentByDomain.values.forEach { a -> if (a is RootExpression) bound.add(a.name) } }
             }
             r.extends.forEach { e -> e.resolved?.let { bindAll(it) } }
         }
         bindAll(rule)
 
         val used = mutableListOf<String>()
-        rule.domainTemplate.values.forEach { usesInTemplate(it, used) }
-        if (rule is M2MTransformMapping) rule.expression.values.forEach { e -> if (null != e) usesIn(e, emptySet(), used) }
+        rule.domainTemplate.map { it.rhs }.forEach { usesInTemplate(it, used) }
+        if (rule is M2MTransformMapping) rule.domainAssignment.forEach { usesIn(it.expression, emptySet(), used) }
         when (val wn = rule.when_) {
             null -> Unit
             is RuleCall -> callUses(wn, used)
@@ -287,8 +294,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             if (null == t) return
             env[name] = if (env.containsKey(name) && env[name] != t) null else t
         }
-        rule.domainSignature.values.forEach { bind(it.variable.name.value, it.variable.type) }
-        rule.pivot.values.forEach { bind(it.name.value, it.type) }
+        rule.domainSignature.forEach { bind(it.variable.name.value, it.variable.type) }
+        rule.pivot.forEach { bind(it.name.value, it.type) }
         rule.parameters.forEach { bind(it.name.value, it.type) }
         fun bindTemplate(rhs: PropertyTemplateRhs, type: TypeInstance?) {
             when (rhs) {
@@ -296,14 +303,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     val t = rhs.type ?: type
                     rhs.identifier?.let { bind(it.value, t) }
                     val props = t?.takeIf { null != it.resolvedDefinitionOrNull }?.allResolvedProperty ?: emptyMap()
-                    rhs.propertyTemplate.forEach { (pn, pt) -> bindTemplate(pt.rhs, props[PropertyName(pn.value)]?.typeInstance) }
+                    rhs.propertyTemplateByName.forEach { (pn, pt) -> bindTemplate(pt.rhs, props[PropertyName(pn.value)]?.typeInstance) }
                 }
 
                 is PropertyTemplateExpression -> (rhs.expression as? RootExpression)?.let { if (!it.isSelf && !it.isNothing) bind(it.name, type) }
                 else -> Unit
             }
         }
-        rule.domainTemplate.forEach { (dr, rhs) -> bindTemplate(rhs, rule.domainSignature[dr]?.variable?.type) }
+        rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type) }
 
         fun literalType(qn: QualifiedName): TypeInstance? =
             def.domainParameterResolved.values.firstNotNullOfOrNull { it.findByQualifiedNameOrNull(qn) }?.type()
@@ -357,9 +364,10 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             }
         }
 
-        rule.expression.forEach { (dr, expr) ->
-            if (null == expr) return@forEach
-            val targetVar = rule.domainSignature[dr]?.variable
+        rule.domainAssignment.forEach { da ->
+            val dr = da.domainRef
+            val expr = da.expression
+            val targetVar = rule.findOwnedDomainSignatureOrNull(dr)?.variable
             when (expr) {
                 is CreateObjectExpression -> {
                     val domains = (listOfNotNull(def.domainParameterResolved[dr]) + def.domainParameterResolved.values).distinct()
@@ -382,7 +390,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     private fun bindTemplate(rhs: PropertyTemplateRhs, bound: MutableSet<String>) {
         rhs.identifier?.let { bound.add(it.value) }
         when (rhs) {
-            is ObjectTemplate -> rhs.propertyTemplate.values.forEach { bindTemplate(it.rhs, bound) }
+            is ObjectTemplate -> rhs.propertyTemplate.forEach { bindTemplate(it.rhs, bound) }
             is CollectionTemplate -> {
                 rhs.gaps.forEach { g -> g?.name?.let { bound.add(it.value) } }
                 rhs.elements.forEach { bindTemplate(it, bound) }
@@ -394,7 +402,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
     private fun usesInTemplate(rhs: PropertyTemplateRhs, used: MutableList<String>) {
         when (rhs) {
-            is ObjectTemplate -> rhs.propertyTemplate.values.forEach { usesInTemplate(it.rhs, used) }
+            is ObjectTemplate -> rhs.propertyTemplate.forEach { usesInTemplate(it.rhs, used) }
             is CollectionTemplate -> rhs.elements.forEach { usesInTemplate(it, used) }
             // a template that is only a variable binds it
             is PropertyTemplateExpression -> if (rhs.expression !is RootExpression) usesIn(rhs.expression, emptySet(), used)
@@ -403,8 +411,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     private fun callUses(call: RuleCall, used: MutableList<String>) {
-        call.ruleArguments.values.forEach { usesIn(it, emptySet(), used) }
-        call.domainArguments.values.forEach { usesIn(it, emptySet(), used) }
+        call.ruleArgumentByName.values.forEach { usesIn(it, emptySet(), used) }
+        call.domainArgumentByDomain.values.forEach { usesIn(it, emptySet(), used) }
     }
 
     /** the root names used in [expr] that are not [local] */
@@ -465,8 +473,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * when no other transform has an equal rule, otherwise the location of the transform is used
      */
     private fun ruleLocation(def: M2mTransformRuleSet, ruleName: SimpleName): InputLocation? {
-        val rule = def.rule[ruleName]
-        val unique = null != rule && (_asm?.allTransformRuleSet?.count { rs -> rs.rule[ruleName] == rule } ?: 0) <= 1
+        val rule = def.findOwnedRuleOrNull(ruleName)
+        val unique = null != rule && (_asm?.allTransformRuleSet?.count { rs -> rs.findOwnedRuleOrNull(ruleName) == rule } ?: 0) <= 1
         return when {
             unique -> _locationMap?.get(rule) ?: _locationMap?.get(def)
             else -> _locationMap?.get(def)
@@ -475,25 +483,29 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
     private fun resolveRuleCall(def: M2mTransformRuleSet, callerName: SimpleName, clause: String, call: RuleCall, locationMap: LocationMap?) {
         val location = locationMap?.get(def)
-        val called = def.allRule[call.ruleName]
+        val called = def.findAllRuleOrNull(call.ruleName)
         when (called) {
             null -> _issues.error(location, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' is not found.")
             else -> {
                 call.resolveAs(called)
-                call.domainArguments.keys.filter { it !in called.domainSignature.keys }.forEach { dr ->
+                call.domainArgumentByDomain.keys.filter { it !in called.domainRefs }.forEach { dr ->
                     _issues.error(location, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' has no domain '${dr.value}'.")
                 }
                 val paramNames = called.parameters.map { it.name }
-                call.ruleArguments.keys.filter { it !in paramNames }.forEach { an ->
+                call.ruleArgumentByName.keys.filter { it !in paramNames }.forEach { an ->
                     _issues.error(location, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' has no parameter '${an.value}'.")
                 }
             }
         }
     }
 
-    // TODO: transforms (for 'extends') are only looked up in this text; look them up also in the namespaces given by 'import ns' (MT20, docs m2m-transform.md)
-    /** a transform named in 'extends' is looked up by qualified name, or by simple name in the same namespace first */
-    private fun resolveTransformExtends(asm: M2mTransformDomain, def: M2mTransformRuleSet) {
+    /**
+     * a transform named in 'extends' is looked up in this text: by qualified name, or by simple name in the same namespace first;
+     * then (MT20) in the sentence context, as an item of type [M2mTransform.transformRuleSetItemTypeName] (e.g. a library transform):
+     * by qualified name, or by simple name in the namespace of [def] then in each namespace it imports ('import ns', first import first).
+     * A transform from the context was analysed in its own context; it is used as it is, never changed (see [checkLibraryRules]).
+     */
+    private fun resolveTransformExtends(asm: M2mTransformDomain, def: M2mTransformRuleSet, sentenceContext: SentenceContext) {
         def.extends.forEach { ref ->
             val name = ref.nameOrQName
             val all = asm.allTransformRuleSet
@@ -501,10 +513,191 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 is QualifiedName -> all.firstOrNull { it.qualifiedName == name }
                 else -> all.firstOrNull { it.namespace === def.namespace && it.name.value == name.value }
                     ?: all.firstOrNull { it.name.value == name.value }
-            }
+            } ?: findTransformInContext(sentenceContext, def, name)
             when (found) {
-                null -> _issues.error(null, "Transform '${name.value}' extended by transform '${def.name.value}' not found.")
+                null -> _issues.error(null, "Transform '${name.value}' extended by transform '${def.name.value}' not found, neither in the text nor in the sentence context.")
                 else -> ref.resolveAs(found)
+            }
+        }
+    }
+
+    private fun findTransformInContext(sentenceContext: SentenceContext, def: M2mTransformRuleSet, name: PossiblyQualifiedName): M2mTransformRuleSet? {
+        val candidates = when (name) {
+            is QualifiedName -> listOf(name)
+            is SimpleName -> listOf(def.namespace.qualifiedName.append(name)) + def.namespace.import.map { QualifiedName(it.value).append(name) }
+        }
+        return candidates.firstNotNullOfOrNull { qn ->
+            sentenceContext.findItemsByQualifiedNameConformingTo(qn.parts.map { it.value }) { it == M2mTransform.transformRuleSetItemTypeName }
+                .firstNotNullOfOrNull { it.item as? M2mTransformRuleSet }
+        }
+    }
+
+    /**
+     * MT20 link check (David 19 Dec 2026, MTX4): the rules that [def] inherits from transforms that are not in this text (library transforms)
+     * were analysed against the types of the library. Where they run with the types of this text, each type they use must be in the
+     * types domains of [def] (same qualified name), each property they use must be a property of that type, and its type must conform
+     * to the type the library expects. Only read: the library rules are not changed.
+     */
+    private fun checkLibraryRules(asm: M2mTransformDomain, def: M2mTransformRuleSet) {
+        val ownRules = asm.allTransformRuleSet.flatMap { it.rule }
+        val libraryOwner = mutableMapOf<M2mTransformRule, M2mTransformRuleSet>()
+        val visited = mutableListOf<M2mTransformRuleSet>()
+        fun collect(rs: M2mTransformRuleSet) {
+            rs.extends.mapNotNull { it.resolved }.forEach { sup ->
+                if (visited.none { it === sup }) {
+                    visited.add(sup)
+                    if (asm.allTransformRuleSet.none { it === sup }) sup.rule.forEach { r -> if (!libraryOwner.containsKey(r)) libraryOwner[r] = sup }
+                    collect(sup)
+                }
+            }
+        }
+        collect(def)
+        if (libraryOwner.isEmpty()) return
+        val inherited = def.allRule.filter { r -> ownRules.none { it === r } && libraryOwner.keys.any { it === r } }
+        val userDomains = def.domainParameterResolved
+        if (userDomains.size != def.domainParameterByName.size) return // an unresolved domain is already reported
+        val location = _locationMap?.get(def)
+        inherited.forEach { rule ->
+            val owner = libraryOwner.entries.first { it.key === rule }.value
+            val reported = mutableSetOf<String>()
+            fun err(msg: String) {
+                if (reported.add(msg)) _issues.error(location, "Rule '${rule.name.value}' of transform '${owner.name.value}' (extended by transform '${def.name.value}'): $msg")
+            }
+            checkLibraryRule(rule, owner, def, ::err)
+        }
+    }
+
+    private fun checkLibraryRule(rule: M2mTransformRule, owner: M2mTransformRuleSet, def: M2mTransformRuleSet, err: (String) -> Unit) {
+        val userDomains = def.domainParameterResolved
+        val allUserDomains = userDomains.values.toList()
+        fun isStd(td: TypeDefinition) = td.namespace.qualifiedName == StdLibDefault.qualifiedName
+        fun userDefinition(td: TypeDefinition, domains: List<TypesDomain>): TypeDefinition? =
+            domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(td.qualifiedName) }
+
+        fun checkType(t: TypeInstance?, domains: List<TypesDomain>, domainText: String) {
+            val td = t?.resolvedDefinitionOrNull ?: return
+            if (!isStd(td) && td !is TupleType && null == userDefinition(td, domains)) {
+                err("type '${td.qualifiedName.value}' is not in $domainText.")
+            }
+            t.typeArguments.forEach { checkType(it.type, domains, domainText) }
+        }
+
+        fun checkTemplate(rhs: PropertyTemplateRhs, type: TypeInstance?, domains: List<TypesDomain>, domainText: String) {
+            when (rhs) {
+                is ObjectTemplate -> {
+                    val t = rhs.type ?: type
+                    checkType(t, domains, domainText)
+                    val libDef = t?.resolvedDefinitionOrNull
+                    val libProps = t?.takeIf { null != libDef }?.allResolvedProperty ?: emptyMap()
+                    val userDef = libDef?.let { if (isStd(it)) it else userDefinition(it, domains) }
+                    val userProps = userDef?.type()?.allResolvedProperty ?: emptyMap()
+                    rhs.propertyTemplateByName.forEach { (pn, pt) ->
+                        val propName = PropertyName(pn.value)
+                        val libProp = libProps[propName]
+                        if (null != userDef && null != libProp) {
+                            val userProp = userProps[propName]
+                            when {
+                                null == userProp -> err("type '${userDef.qualifiedName.value}' in $domainText has no property '${pn.value}'.")
+                                userProp.typeInstance.conformsTo(libProp.typeInstance).not() ->
+                                    err("property '${pn.value}' of type '${userDef.qualifiedName.value}' in $domainText has type '${userProp.typeInstance.signature(null, 0)}', which does not conform to '${libProp.typeInstance.signature(null, 0)}'.")
+                            }
+                        }
+                        checkTemplate(pt.rhs, libProp?.typeInstance, domains, domainText)
+                    }
+                }
+
+                is CollectionTemplate -> rhs.elements.forEach { checkTemplate(it, type?.typeArguments?.firstOrNull()?.type, domains, domainText) }
+                else -> Unit
+            }
+        }
+
+        fun domainText(dr: DomainReference): String = "the types domain '${def.domainParameterByName[dr]?.value}' of domain '${dr.value}'"
+        rule.domainSignatureByDomain.forEach { (dr, dv) ->
+            userDomains[dr]?.let { checkType(dv.variable.type, listOf(it), domainText(dr)) }
+        }
+        val anyDomainText = "the types domains of transform '${def.name.value}'"
+        rule.parameters.forEach { checkType(it.type, allUserDomains, anyDomainText) }
+        if (rule is M2mTransformPatternRule) {
+            rule.pivot.forEach { checkType(it.type, allUserDomains, anyDomainText) }
+            rule.domainTemplateByDomain.forEach { (dr, rhs) ->
+                userDomains[dr]?.let { checkTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type, listOf(it), domainText(dr)) }
+            }
+            // expressions (navigation, created objects, casts): typed with the library's types and with the types of 'def';
+            // what fails only with the types of 'def' is a link error
+            val libTypes = variableTypesOf(rule)
+            fun rebase(t: TypeInstance): TypeInstance {
+                val td = t.resolvedDefinitionOrNull ?: return t
+                if (td is TupleType) return t
+                val args = t.typeArguments.map { rebase(it.type).asTypeArgument }
+                val target = if (isStd(td)) td else userDefinition(td, allUserDomains) ?: return t
+                return if (target === td && args == t.typeArguments) t else target.type(args, t.isNullable)
+            }
+            val libErrors = expressionTypeErrors(owner.domainParameterResolved, rule, libTypes).map { it.message }.toSet()
+            val userErrors = expressionTypeErrors(userDomains, rule, libTypes.mapValues { (_, t) -> rebase(t) })
+            userErrors.filter { it.message !in libErrors }.forEach { err(it.message) }
+        }
+    }
+
+    /** the errors of typing (strictly) the expressions of [rule] in [domains], its variables typed by [variableTypes] */
+    private fun expressionTypeErrors(domainParameterResolved: Map<DomainReference, TypesDomain>, rule: M2mTransformPatternRule, variableTypes: Map<String, TypeInstance>): List<LanguageIssue> {
+        val domains = domainParameterResolved.values.toList()
+        val firstDomain = domains.firstOrNull() ?: return emptyList()
+        val ns = firstDomain.namespace.firstOrNull { it.qualifiedName != StdLibDefault.qualifiedName } ?: firstDomain.namespace.firstOrNull() ?: return emptyList()
+        val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+        val resolver = ExpressionTypeResolver(
+            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes,
+            typeLookup = { pqn -> domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) } }
+        )
+        expressionsOf(rule).forEach { e -> resolver.typeFor(e, StdLibDefault.AnyType, null) }
+        return exprIssues.errors.distinctBy { it.message }
+    }
+
+    /**
+     * the lists of the ASM whose entries are found by name (or domain) must not have two entries with the same name;
+     * checked here, not by the syntax analyser, so an ASM made in another way (e.g. by a transform) is checked too
+     */
+    private fun checkUniqueNames(asm: M2mTransformDomain) {
+        fun <T, K> List<T>.reportDuplicates(key: (T) -> K, report: (K) -> Unit) =
+            groupBy(key).filter { it.value.size > 1 }.keys.forEach(report)
+
+        fun checkTemplate(rhs: PropertyTemplateRhs, where: String) {
+            when (rhs) {
+                is ObjectTemplate -> {
+                    rhs.propertyTemplate.reportDuplicates({ it.propertyName }) { _issues.error(_locationMap?.get(rhs), "$where, property '${it.value}' has more than one template in '${rhs.asString().replace(Regex("\\s+"), " ")}'.") }
+                    rhs.propertyTemplate.forEach { checkTemplate(it.rhs, where) }
+                }
+
+                is CollectionTemplate -> rhs.elements.forEach { checkTemplate(it, where) }
+                else -> Unit
+            }
+        }
+
+        fun checkCall(call: RuleCall, where: String) {
+            call.ruleArgument.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(call), "$where, the call of rule '${call.ruleName.value}' gives parameter '${it.value}' more than once.") }
+            call.domainArgument.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(call), "$where, the call of rule '${call.ruleName.value}' gives domain '${it.value}' more than once.") }
+        }
+
+        asm.allTransformRuleSet.forEach { def ->
+            val inTransform = "transform '${def.name.value}'"
+            def.domainParameter.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(def), "Domain '${it.value}' is a parameter of $inTransform more than once.") }
+            def.rule.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(def), "Rule '${it.value}' is defined more than once in $inTransform.") }
+            def.rule.forEach { rule ->
+                val inRule = "In rule '${rule.name.value}' of $inTransform"
+                rule.parameters.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(rule), "$inRule, parameter '${it.value}' is declared more than once.") }
+                rule.domainSignature.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(rule), "$inRule, domain '${it.value}' is given more than once.") }
+                if (rule is M2mTransformPatternRule) {
+                    rule.pivot.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(rule), "$inRule, pivot '${it.value}' is declared more than once.") }
+                    rule.domainTemplate.forEach { checkTemplate(it.rhs, inRule) }
+                    (listOfNotNull(rule.when_ as? RuleCall) + rule.where).forEach { checkCall(it, inRule) }
+                }
+            }
+        }
+        asm.allTransformTest.forEach { test ->
+            val inTest = "transform-test '${test.name.value}'"
+            test.domainParameter.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(test), "Domain '${it.value}' is a parameter of $inTest more than once.") }
+            test.testCase.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(test), "$inTest already contains a test-case named '${it.value}'.") }
+            test.testCase.forEach { tc ->
+                tc.domain.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(tc), "test-case '${tc.name.value}' gives domain '${it.value}' more than once.") }
             }
         }
     }
@@ -516,13 +709,13 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             return
         }
         supers.forEach { sup ->
-            if (sup.domainParameters != def.domainParameters) {
+            if (sup.domainParameterByName != def.domainParameterByName) {
                 val fmt = { m: Map<DomainReference, SimpleName> -> m.entries.joinToString { "${it.key.value}:${it.value.value}" } }
-                _issues.error(null, "Transform '${def.name.value}' extends '${sup.name.value}', but their domains differ: (${fmt(def.domainParameters)}) and (${fmt(sup.domainParameters)}).")
+                _issues.error(null, "Transform '${def.name.value}' extends '${sup.name.value}', but their domains differ: (${fmt(def.domainParameterByName)}) and (${fmt(sup.domainParameterByName)}).")
             }
         }
-        val inherited = supers.flatMap { it.allRule.keys }.toSet()
-        def.rule.values.forEach { r ->
+        val inherited = supers.flatMap { it.allRule.map { r -> r.name } }.toSet()
+        def.rule.forEach { r ->
             when {
                 r.isOverride && r.name !in inherited ->
                     _issues.error(null, "Rule '${r.name.value}' in transform '${def.name.value}' is marked 'override', but no rule named '${r.name.value}' is inherited.")
@@ -572,21 +765,21 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val exprs = mutableListOf<Expression>()
         fun inTemplate(rhs: PropertyTemplateRhs) {
             when (rhs) {
-                is ObjectTemplate -> rhs.propertyTemplate.values.forEach { inTemplate(it.rhs) }
+                is ObjectTemplate -> rhs.propertyTemplate.forEach { inTemplate(it.rhs) }
                 is CollectionTemplate -> rhs.elements.forEach { inTemplate(it) }
                 // a template that is only a variable binds it
                 is PropertyTemplateExpression -> if (rhs.expression !is RootExpression) exprs.add(rhs.expression)
                 else -> Unit
             }
         }
-        rule.domainTemplate.values.forEach { inTemplate(it) }
-        if (rule is M2MTransformMapping) rule.expression.values.forEach { e -> if (null != e) exprs.add(e) }
+        rule.domainTemplate.map { it.rhs }.forEach { inTemplate(it) }
+        if (rule is M2MTransformMapping) rule.domainAssignment.forEach { exprs.add(it.expression) }
         when (val wn = rule.when_) {
             null -> Unit
-            is RuleCall -> exprs.addAll(wn.ruleArguments.values + wn.domainArguments.values.filter { it !is RootExpression })
+            is RuleCall -> exprs.addAll(wn.ruleArgumentByName.values + wn.domainArgumentByDomain.values.filter { it !is RootExpression })
             else -> exprs.add(wn)
         }
-        rule.where.forEach { w -> exprs.addAll(w.ruleArguments.values + w.domainArguments.values.filter { it !is RootExpression }) }
+        rule.where.forEach { w -> exprs.addAll(w.ruleArgumentByName.values + w.domainArgumentByDomain.values.filter { it !is RootExpression }) }
         return exprs
     }
 
@@ -596,12 +789,12 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val visited = mutableSetOf<M2mTransformRule>()
         fun bindAll(r: M2mTransformRule) {
             if (!visited.add(r)) return
-            r.domainSignature.values.forEach { bound.add(it.variable.name.value) }
+            r.domainSignature.forEach { bound.add(it.variable.name.value) }
             r.parameters.forEach { bound.add(it.name.value) }
             if (r is M2mTransformPatternRule) {
-                r.pivot.keys.forEach { bound.add(it.value) }
-                r.domainTemplate.values.forEach { bindTemplate(it, bound) }
-                (listOfNotNull(r.when_ as? RuleCall) + r.where).forEach { c -> c.domainArguments.values.forEach { a -> if (a is RootExpression) bound.add(a.name) } }
+                r.pivot.forEach { bound.add(it.name.value) }
+                r.domainTemplate.map { it.rhs }.forEach { bindTemplate(it, bound) }
+                (listOfNotNull(r.when_ as? RuleCall) + r.where).forEach { c -> c.domainArgumentByDomain.values.forEach { a -> if (a is RootExpression) bound.add(a.name) } }
             }
             r.extends.forEach { e -> e.resolved?.let { bindAll(it) } }
         }
@@ -612,8 +805,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             if (null == t) return
             typed[name] = if (typed.containsKey(name) && typed[name] != t) null else t
         }
-        rule.domainSignature.values.forEach { bind(it.variable.name.value, it.variable.type) }
-        rule.pivot.values.forEach { bind(it.name.value, it.type) }
+        rule.domainSignature.forEach { bind(it.variable.name.value, it.variable.type) }
+        rule.pivot.forEach { bind(it.name.value, it.type) }
         rule.parameters.forEach { bind(it.name.value, it.type) }
         fun bindTemplate(rhs: PropertyTemplateRhs, type: TypeInstance?) {
             when (rhs) {
@@ -621,7 +814,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     val t = rhs.type ?: type
                     rhs.identifier?.let { bind(it.value, t) }
                     val props = t?.takeIf { null != it.resolvedDefinitionOrNull }?.allResolvedProperty ?: emptyMap()
-                    rhs.propertyTemplate.forEach { (pn, pt) -> bindTemplate(pt.rhs, props[PropertyName(pn.value)]?.typeInstance) }
+                    rhs.propertyTemplateByName.forEach { (pn, pt) -> bindTemplate(pt.rhs, props[PropertyName(pn.value)]?.typeInstance) }
                 }
 
                 is CollectionTemplate -> {
@@ -634,14 +827,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 else -> Unit
             }
         }
-        rule.domainTemplate.forEach { (dr, rhs) -> bindTemplate(rhs, rule.domainSignature[dr]?.variable?.type) }
+        rule.domainTemplateByDomain.forEach { (dr, rhs) -> bindTemplate(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type) }
         // a variable that is only given to a called rule gets the type of that rule's domain
         val boundByRule = typed.keys.toSet()
         (listOfNotNull(rule.when_ as? RuleCall) + rule.where).forEach { c ->
             val forAll = c is RuleWhenRelationHoldsForAll || c is RuleWhenMappingHoldsForAll || c is RuleWhereCallRelationForAll || c is RuleWhereCallMappingForAll
-            c.domainArguments.forEach { (dr, a) ->
+            c.domainArgumentByDomain.forEach { (dr, a) ->
                 if (a is RootExpression && !a.isSelf && !a.isNothing && a.name !in boundByRule) {
-                    val t = c.resolved?.domainSignature?.get(dr)?.variable?.type
+                    val t = c.resolved?.findOwnedDomainSignatureOrNull(dr)?.variable?.type
                     bind(a.name, if (forAll && null != t) StdLibDefault.List.type(listOf(t.asTypeArgument)) else t)
                 }
             }

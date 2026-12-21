@@ -216,7 +216,7 @@ class GenerateTypeModelViaReflection(
         val targs = kType.arguments.map {
             val tp = it.type
             when(tp) {
-                null -> error("Unsupported")
+                null -> StdLibDefault.AnyType.asTypeArgument // '*' projection
                 else -> toTypeInstance(context,tp).asTypeArgument
             }
         }

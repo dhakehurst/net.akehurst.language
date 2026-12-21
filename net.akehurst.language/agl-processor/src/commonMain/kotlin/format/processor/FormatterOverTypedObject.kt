@@ -329,6 +329,7 @@ class FormatterOverTypedObject(
         when {
             elType.isPrimitive -> Unit // not need to warn
             elType.resolvedDefinitionOrNull is EnumType -> Unit // an enum value prints as its literal
+            evc.self?.self is Formatable -> Unit // MA2: an object without a format rule is printed by its asString
             else -> issueWarn(null, "No format rule found for type '${elType.typeName.value}' in formatSet '${formatSetName.value}'.")
         }
         val self = evc.self
@@ -485,7 +486,7 @@ class FormatterOverTypedObject(
                         val withPrefixRemoved = if (elem is TemplateElementText) {
                             removePrefixFromAllLines(res2, prefix)
                         } else {
-                            removePrefixAddIndent(res2, prefix, indent)
+                            addIndent(res2, indent)
                         }
                         if (elem is TemplateElementText) {
                             indent = computeIndent(removePrefixFromAllLines(res, prefix))
@@ -512,7 +513,7 @@ class FormatterOverTypedObject(
                     sb.append(trimmedLast)
                 } else {
                     val lastContent = formatTemplateContent(formatSetName, evc, formatExpr.content.last())
-                    val lc = removePrefixAddIndent(lastContent, prefix, indent)
+                    val lc = addIndent(lastContent, indent)
                     sb.append(lc)
                 }
             }
@@ -577,6 +578,15 @@ class FormatterOverTypedObject(
 
             else -> ""
         }
+    }
+
+    /** the lines of a formatted value (not template text) after its first get [indent]: their own indentation is kept */
+    private fun addIndent(txt: String, indent: String): String = when {
+        txt.contains("\n") -> {
+            val lines = txt.split("\n")
+            lines[0] + "\n" + lines.drop(1).joinToString("\n") { if (it.isEmpty()) it else indent + it }
+        }
+        else -> txt
     }
 
     private fun removePrefixAddIndent(txt: String, prefix: String, indent: String): String {

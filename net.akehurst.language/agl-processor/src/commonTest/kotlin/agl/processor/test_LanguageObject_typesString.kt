@@ -90,7 +90,7 @@ class test_LanguageObject_typesString {
     fun AsmTransform_typesString_EQ_typesDomain() = check(AsmTransform, AglBase, AglGrammar, AglTypes)
 
     @Test
-    fun M2mTransform_typesString_EQ_typesDomain() = check(M2mTransform, AglBase)
+    fun M2mTransform_typesString_EQ_typesDomain() = check(M2mTransform, AglBase, AglExpressions)
 
     @Test
     fun M2mTransformTest_typesString_EQ_typesDomain() = check(M2mTransformTest, AglBase)

@@ -35,6 +35,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(project(":agl-base-api"))
                 api(project(":agl-parser"))
                 api(project(":agl-regex"))
 
@@ -57,6 +58,11 @@ kotlin {
         jvmMain {
             dependencies {
                 implementation(libs.kotlinx.coroutines.core)
+            }
+        }
+        jvmTest {
+            dependencies {
+                implementation(kotlin("reflect")) // test_M2mTransform_typesMatchKotlin compares the types with the Kotlin classes
             }
         }
     }

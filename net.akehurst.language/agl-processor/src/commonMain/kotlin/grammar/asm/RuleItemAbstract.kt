@@ -262,7 +262,16 @@ class TerminalDefault(
     override val isPattern: Boolean
 ) : TangibleItemAbstract(), Terminal {
 
-    override val id: String = if (isPattern) "\"${escapedValue.value}\"" else "'${escapedValue.value}'"
+    companion object {
+        /**
+         * the id of a terminal: its escaped value enclosed in '' (literal) or "" (pattern).
+         * A literal and a pattern with the same text are different terminals (e.g. '.' and "."), so they have different ids.
+         */
+        fun idFor(escapedValue: EscapedValue, isPattern: Boolean): String =
+            if (isPattern) "\"${escapedValue.value}\"" else "'${escapedValue.value}'"
+    }
+
+    override val id: String = idFor(escapedValue, isPattern)
 
     override val unescapedValue get() = escapedValue.unescapedFromAgl
 
