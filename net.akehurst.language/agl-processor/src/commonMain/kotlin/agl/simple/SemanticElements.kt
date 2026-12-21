@@ -27,6 +27,8 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.CollectionType
+import net.akehurst.language.types.api.EnumType
+import net.akehurst.language.types.api.PrimitiveType
 import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
@@ -48,7 +50,7 @@ internal interface ElementWalker {
  * e.g. a Kotlin object made with ObjectMappingPolicy.reflection.
  * An AsmStructure is used as before: its type is its qualifiedTypeName, it holds its own scope path and its properties are walked in order.
  * For any other element the types model says what it is: its type comes from [accessor], what it contains are the values of
- * its composite ('cmp') stored properties, read through [accessor], and its scope path is held by [scopePaths], by identity.
+ * its composite ('cmp') stored properties that can hold an element, read through [accessor], and its scope path is held by [scopePaths], by identity.
  */
 internal class SemanticElements(
     val typesDomain: TypesDomain,
@@ -168,11 +170,24 @@ internal class SemanticElements(
         accessor.globalIdentityOf(accessor.typedAs(target, typeOf(target)))
             ?: scopePathOf(target)
 
+    /**
+     * false if a value of type [type] can never be or contain an element: a primitive, enum or value type, or a collection of those.
+     * A property of such a type is not read when looking for contained elements (omg 21 Dec 2026: an implementation may derive it,
+     * e.g. OwningMembership.memberName, and reading it may fail while what it is derived from is not set).
+     * A type that is not known (or Any, a union, a tuple, a type parameter) can hold one.
+     */
+    private fun canHoldElement(type: TypeInstance): Boolean = when (type.resolvedDefinitionOrNull) {
+        null -> true
+        is PrimitiveType, is EnumType, is ValueType -> false
+        is CollectionType -> type.typeArguments.isEmpty() || type.typeArguments.any { canHoldElement(it.type) }
+        else -> true
+    }
+
     private fun compositeValuesOf(element: Any): List<Any?> {
         val type = typeOf(element)
         val td = type.resolvedDefinitionOrNull ?: return emptyList()
         val props = _compositeProperties.getOrPut(td) {
-            accessor.allResolvedPropertyOf(type).values.filter { it.isComposite && it.isDerived.not() }.map { it.name.value }
+            accessor.allResolvedPropertyOf(type).values.filter { it.isComposite && it.isDerived.not() && canHoldElement(it.typeInstance) }.map { it.name.value }
         }
         if (props.isEmpty()) return emptyList()
         val typed = accessor.typedAs(element, type)
