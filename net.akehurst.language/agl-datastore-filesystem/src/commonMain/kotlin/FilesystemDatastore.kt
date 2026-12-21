@@ -78,7 +78,7 @@ open class FilesystemDatastore(
         typesDomain("Filesystem", true) {
             namespace("filesystem") {
                 data("FileSystemObjectHandle", implementation = FileSystemObjectHandle::class) {
-                    propertyOf(setOf(REF, VAL), "name", "String")
+                    propertyOf(setOf(VAL), "name", "String")
                 }
                 data("DirectoryHandle", implementation = DirectoryHandle::class) {
                     supertype("FileSystemObjectHandle")
@@ -90,20 +90,20 @@ open class FilesystemDatastore(
                         parameter(emptySet(), "path", "String")
                         execution { args -> newFile(args[0] as String) }
                     }
-                    propertyOf(setOf(REF, VAL), "extension", "String")
+                    propertyOf(setOf(VAL), "extension", "String")
                     propertyOfWithBinding<FileHandle, FileContent>(
-                        setOf(REF, VAL), "content", "FileContent",
+                        setOf(CMP, VAL), "content", "FileContent",
                         accessorSuspend = { FileContent(it, this@FilesystemDatastore) }
                     )
                 }
                 data("FileContent", implementation = FileContent::class) {
                     propertyOfWithBinding<FileContent, String>(
-                        setOf(REF, VAR), "asString", "String",
+                        setOf(VAR), "asString", "String",
                         accessorSuspend = { it.datastore.contentOf(it.file) },
                         mutatorSuspend = { it, value -> it.datastore.stageContent(it.file, value ?: "") }
                     )
                     propertyOfWithBinding<FileContent, ByteArray>(
-                        setOf(REF, VAL), "asBinary", "Binary",
+                        setOf(VAL), "asBinary", "Binary",
                         accessorSuspend = { it.datastore.bytesOf(it.file) }
                     )
                 }
