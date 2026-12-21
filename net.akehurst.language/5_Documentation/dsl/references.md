@@ -119,6 +119,13 @@ Expressions are written in the [expressions](expressions.md) language. Their spe
 Scopes are built and references resolved in the same way over Kotlin objects (made with `ObjectMappingPolicy.reflection`, or bound types) as over ASM structures.
 The containment of a Kotlin object is given by the composite (`cmp`) properties of its type, so every type needs a types definition.
 A reference is the kotlinx `ResolvableReference` that the referring property holds (a name given to a bound reference property becomes one); the resolver sets its target and its resolution state.
+
+A `ref` property of a Kotlin class is one of two kinds:
+- it holds a kotlinx `Reference` (or a `ReferenceHolder`; an `AsmReference` is also a kotlinx `Reference`), and agl sets and reads it directly, by reflection, a `KProperty` binding or a constructor argument;
+- or it has a binding lambda (accessor/mutator) that converts to and from whatever the class stores (for example the target object itself).
+
+agl always gives a `ref` property a kotlinx `Reference`, in both cases: a name becomes an unresolved reference, an object a reference already resolved to it.
+A value read directly that is not a `Reference` is an error; a binding lambda may give the target object itself.
 The semantic analyser must be given the same `ObjectMappingPolicy` as the syntax analyser. The scope paths of Kotlin objects are kept in the sentence context (`SentenceContext.elementScopePaths`), not in the objects.
 
 ## Imports, inheritance, visibility, aliases
