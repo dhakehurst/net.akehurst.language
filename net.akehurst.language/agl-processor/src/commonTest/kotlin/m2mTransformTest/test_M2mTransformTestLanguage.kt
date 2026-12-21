@@ -174,11 +174,10 @@ class test_M2mTransformTestLanguage {
         )
         assertEquals(
             setOf(
+                // reported by the semantic analyser (KL7); the duplicates are kept in the lists
                 "test-case 'C' gives domain 's' more than once.",
                 "transform-test 'T' already contains a test-case named 'C'.",
-                "namespace 'example.test' already contains a transform-test named 'T'.",
-                // the second 'domain s' is not kept, so test-case 'C' gives only one domain
-                "In test-case 'C' of transform-test 'T', at least two domains must be given (or one domain and an 'expect target')."
+                "Namespace 'example.test' already contains a transform-test named 'T'"
             ),
             res.allIssues.errors.map { it.message }.toSet()
         )

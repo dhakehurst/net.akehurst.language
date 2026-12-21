@@ -1,0 +1,7 @@
+namespace example
+transform ShapesToDrawing(s:Shapes, d:Drawing) {
+  top relation CircleDisc {
+    domain s c:Circle { name == n  &other == 'x' }
+    domain d disc:Disc { label == n  &other == n + '2' }
+  }
+}

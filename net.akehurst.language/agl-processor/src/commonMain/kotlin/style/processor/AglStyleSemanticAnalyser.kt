@@ -21,6 +21,7 @@ import net.akehurst.language.grammar.api.TerminalSymbol
 import net.akehurst.language.grammar.api.GrammarRule
 import net.akehurst.language.base.api.key
 import net.akehurst.language.grammar.processor.TERMINAL_SYMBOL_TYPE_NAME
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -88,6 +89,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             checkStyleSetNames(asm, sentenceContext)
          }
 
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "style set")
         return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
     }
 

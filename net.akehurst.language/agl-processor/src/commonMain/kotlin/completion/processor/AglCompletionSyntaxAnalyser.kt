@@ -91,7 +91,7 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
         }
         definition.forEach {
             val def = it.invoke(ns)
-            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
+            ns.addDefinition(def) // a duplicate name is reported by the semantic analyser (KL7)
         }
         return ns
     }

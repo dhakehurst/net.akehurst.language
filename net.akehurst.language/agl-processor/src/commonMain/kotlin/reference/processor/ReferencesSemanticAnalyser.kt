@@ -17,6 +17,8 @@
 
 package net.akehurst.language.reference.processor
 
+import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -117,6 +119,8 @@ class ReferencesSemanticAnalyser(
             )
         }
 
+        asm.reportDuplicateDefinitionName(_issues, locationMap)
+        checkUniqueNames(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
     }
 
@@ -164,6 +168,28 @@ class ReferencesSemanticAnalyser(
                         changed = true
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * one 'scope' block, one 'in' block and one 'globally-identify' per type, and one 'type-group' per name, in a namespace
+     * (checked here, not by the syntax analyser: 2_architecture/keyed-collections.md KL7); the first is used
+     */
+    private fun checkUniqueNames(asm: CrossReferenceDomain) {
+        asm.declarationsForNamespace.forEach { decl ->
+            val nsName = decl.namespace.qualifiedName.value
+            decl.scopeDefinition.laterDuplicateList { it.scopeForType.key }.forEach {
+                _issues.error(_locationMap?.get(it.scopeForType.key) ?: _locationMap?.get(it), "There is more than one 'scope ${it.scopeForType.key.value} { }' block in namespace '$nsName', only one is allowed for a type", null)
+            }
+            decl.references.laterDuplicateList { it.inType.key }.forEach {
+                _issues.error(_locationMap?.get(it.inType.key) ?: _locationMap?.get(it), "There is more than one 'in ${it.inType.key.value} { }' block in namespace '$nsName', only one is allowed for a type", null)
+            }
+            decl.typeGroup.laterDuplicateList { it.name }.forEach {
+                _issues.error(_locationMap?.get(it), "There is more than one 'type-group ${it.name.value}' in namespace '$nsName'", null)
+            }
+            decl.globalIdentifiable.laterDuplicateList { it.typeDefinition.key }.forEach {
+                _issues.error(_locationMap?.get(it), "There is more than one 'globally-identify ${it.typeDefinition.key.value}' in namespace '$nsName', only one is allowed for a type", null)
             }
         }
     }

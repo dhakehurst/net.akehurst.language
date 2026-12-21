@@ -85,17 +85,8 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
             M2mTransformTestNamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
         }
-        definition.forEach { (create, defNode) ->
-            val def = create.invoke(ns)
-            when {
-                null != ns.findOwnedDefinitionOrNull(def.name) -> issues.error(
-                    locationForNode(sentence, defNode.node),
-                    "namespace '${ns.qualifiedName.value}' already contains a transform-test named '${def.name.value}'."
-                )
-
-                else -> ns.addDefinition(def)
-            }
-        }
+        // a duplicate name is reported by the semantic analyser (2_architecture/keyed-collections.md KL7)
+        definition.forEach { (create, _) -> ns.addDefinition(create.invoke(ns)) }
         return ns
     }
 
@@ -111,16 +102,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         return { ns ->
             M2mTransformTestDefinitionDefault(ns, name, TransformUnderTestReferenceDefault(transform)).also { def ->
                 setLocationFor(def, nodeInfo, sentence)
-                testCases.forEach { (tc, tcNode) ->
-                    when {
-                        null != def.findOwnedTestCaseOrNull(tc.name) -> issues.error(
-                            locationForNode(sentence, tcNode.node),
-                            "transform-test '${name.value}' already contains a test-case named '${tc.name.value}'."
-                        )
-
-                        else -> def.addTestCase(tc)
-                    }
-                }
+                testCases.forEach { (tc, _) -> def.addTestCase(tc) }
             }
         }
     }
@@ -133,16 +115,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         val tc = M2mTransformTestCaseDefault(name)
         tc.expectation.addAll(expectations)
         setLocationFor(tc, nodeInfo, sentence)
-        testDomains.forEach { (dr, exp) ->
-            when {
-                null != tc.findOwnedDomainOrNull(dr) -> issues.error(
-                    locationForNode(sentence, nodeInfo.node),
-                    "test-case '${name.value}' gives domain '${dr.value}' more than once."
-                )
-
-                else -> (tc.domain as MutableList).add(DomainAssignmentDefault(dr, exp))
-            }
-        }
+        testDomains.forEach { (dr, exp) -> (tc.domain as MutableList).add(DomainAssignmentDefault(dr, exp)) }
         return Pair(tc, nodeInfo)
     }
 

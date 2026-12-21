@@ -109,23 +109,13 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
         val extendsLambda = children[2] as? (StyleNamespace) -> List<StyleSetReference>
         val typeImports = children[4] as List<Import>
         val rules: List<AglStyleTagRule> = children[5] as List<AglStyleTagRule>
-        val location = sentence.locationForNode(nodeInfo.node)
         return { ns ->
-            when {
-                // a second style set with the same name is reported, not added (the first one is kept)
-                null != ns.findOwnedDefinitionOrNull(name) -> issues.error(
-                    location,
-                    "namespace '${ns.qualifiedName.value}' already contains a style set named '${name.value}'."
-                )
-
-                else -> {
-                    val extends = extendsLambda?.invoke(ns) ?: emptyList()
-                    val ss = AglStyleSetDefault(ns, name, extends)
-                        .also { setLocationFor(it, nodeInfo, sentence) }
-                    typeImports.forEach { ss.addImportType(it) }
-                    (ss.rules as MutableList).addAll(rules)
-                }
-            }
+            // a second style set with the same name is added too, the semantic analyser reports it (2_architecture/keyed-collections.md KL7)
+            val extends = extendsLambda?.invoke(ns) ?: emptyList()
+            val ss = AglStyleSetDefault(ns, name, extends)
+                .also { setLocationFor(it, nodeInfo, sentence) }
+            typeImports.forEach { ss.addImportType(it) }
+            (ss.rules as MutableList).addAll(rules)
         }
     }
 

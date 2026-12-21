@@ -88,6 +88,9 @@ class M2mPatternExecutorCombined(
      */
     data class HarvestSource(val parentVar: String, val propName: String, val fromCollection: Boolean)
 
+    /** the full lhs names ('parent$p') of the templates '&p == ...' (EP73), whose values are the references of 'ref' properties */
+    private val _asReferenceLhs = mutableSetOf<String>()
+
     internal val _executions = initialExes.mapIndexed { index, execution -> execution.also { it.index = index } }.toMutableList()
     internal val _knownVariables = initialKnownVariableNames.toMutableSet()
     private val _initialKnownVariables = initialKnownVariableNames.toSet()
@@ -341,10 +344,16 @@ class M2mPatternExecutorCombined(
                 }
             }
 
+            // '&p == x' (EP73): harvests the reference of 'ref' property p, not the referred object
+            val asReference = _asReferenceLhs.contains(lhsFullName)
             createStep(description, inputs, outputs, { evc ->
-                propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n -> o.getProperty(n) }
+                propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
+                    if (asReference) accessorMutator.getPropertyAsReference(o, n) else o.getProperty(n)
+                }
             }, { evc ->
-                propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n -> o.getPropertySuspend(n) }
+                propertyTemplateExpressionBody(evc, canBeHarvested, parentName, lhsName, lhsFullName, targetVarName, rootExprName, expressionVarName, bindTargetInEnforce) { o, n ->
+                    if (asReference) accessorMutator.getPropertyAsReferenceSuspend(o, n) else o.getPropertySuspend(n)
+                }
             })
         } else {
             val expressionVarName = "$lhsFullName\$rhs"
@@ -481,6 +490,7 @@ class M2mPatternExecutorCombined(
     fun traverseObjectTemplateProperties(setLhs: Boolean, parentVarName: String, parentType: TypeInstance, propertyTemplates: Collection<PropertyTemplate>) {
         for (pt in propertyTemplates) {
             val propLhsName = pt.propertyName.value
+            if (pt.isReference) _asReferenceLhs.add("$parentVarName$$propLhsName")
             val propType =  parentType.findAllResolvedPropertyOrNull(PropertyName(propLhsName))?.typeInstance ?: StdLibDefault.AnyType
             // Pass the parent's actual variable name down as the parentName parameter
             traversePropertyTemplateRhs(setLhs, parentVarName, parentType, propLhsName, propType, pt.rhs)
