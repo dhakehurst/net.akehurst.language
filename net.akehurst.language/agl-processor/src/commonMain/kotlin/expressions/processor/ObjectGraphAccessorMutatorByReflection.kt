@@ -441,6 +441,28 @@ open class ObjectGraphAccessorMutatorByReflection(
         }
 
     // --- Internal ---
+    /**
+     * the default values of the constructor parameters not given (by name) in [given] (MA5, David 2026-12-21):
+     * none if a constructor has exactly the given parameters, else those of the first constructor
+     * whose parameters include all given ones and whose other parameters all have a default value.
+     * A default value is an agl expression, evaluated with no variables.
+     */
+    private fun defaultConstructorArgs(typeDef: TypeDefinition, given: Set<String>): Map<String, TypedObject> {
+        val constructors = when (typeDef) {
+            is DataType -> typeDef.constructors
+            is ValueType -> typeDef.constructors
+            else -> emptyList()
+        }
+        if (constructors.any { c -> c.parameters.size == given.size && c.parameters.all { it.name.value in given } }) return emptyMap()
+        val con = constructors.firstOrNull { c ->
+            val names = c.parameters.map { it.name.value }.toSet()
+            names.containsAll(given) && c.parameters.all { it.name.value in given || null != it.defaultValue }
+        } ?: return emptyMap()
+        return con.parameters.filter { it.name.value !in given }.associate { p ->
+            Pair(p.name.value, ExpressionsInterpreterOverTypedObjectCombined(this).evaluateStr(EvaluationContext.of(emptyMap()), p.defaultValue!!))
+        }
+    }
+
     private inline fun createStructureValueInternal(
         possiblyQualifiedTypeName: PossiblyQualifiedName,
         constructorArgs: Map<String, TypedObject>,
@@ -457,10 +479,11 @@ open class ObjectGraphAccessorMutatorByReflection(
         val obj = when (typeDef) {
             is SingletonType -> typeDef.objectInstance()
             is StructuredType -> {
+                val allArgs = constructorArgs + defaultConstructorArgs(typeDef, constructorArgs.keys)
                 val v = (create(
                     typeDef,
                     // plain values (deep unwrap, as for method and function arguments), e.g. a List argument is not a List<TypedObject>
-                    constructorArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
+                    allArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
                 ) as? Mapped.Handled)?.value
                 when {
                     null == v -> issueErrorReturnNothing(null, "Creating Structure '${typeDef.qualifiedName.value}' results in null, using value \$nothing.")

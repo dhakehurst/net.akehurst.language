@@ -835,6 +835,7 @@ class ReflectionMapping(
      * A property that cannot be set (e.g. 'val x = mutableListOf()') but holds a mutable collection or map
      * is given the value by replacing its content: cleared, then the elements (or entries) of [value] added.
      * A map is also given the pairs of a collection of pairs (a map is a set of pairs).
+     * A collection that already holds the elements of [value] (the same objects, in order) is left as it is.
      * False if the property does not hold a mutable collection or map that fits [value]
      * (on JVM every java.util collection 'is' a MutableCollection, an unmodifiable one throws when changed: also false).
      */
@@ -842,6 +843,9 @@ class ReflectionMapping(
     private fun setContentOfCollection(reflect: ObjectReflection<Any>, propertyName: String, value: Any?): Boolean = runCatching {
         val existing = reflect.getProperty(propertyName)
         when {
+            // already holds these elements (the same objects, in the same order), e.g. a derived list the elements add themselves to: nothing to change
+            existing is Collection<*> && value is Iterable<*> && existing.toList().let { ex -> val v = value.toList(); ex.size == v.size && ex.indices.all { ex[it] === v[it] } } -> true
+
             existing is MutableCollection<*> && value is Iterable<*> -> {
                 val elements = value.toList() // before clearing, in case value is the existing collection
                 (existing as MutableCollection<Any?>).clear()

@@ -849,6 +849,7 @@ class ConstructorBuilder(
         characteristic: Set<PropertyCharacteristic>, name: String, typeName: String, nullable: Boolean = false,
         accessor: ((self: T) -> V)? = null,
         mutator: ((self: T, value: V) -> Unit)? = null,
+        defaultValue: String? = null,
         typeArguments: TypeArgumentBuilder.() -> Unit = {}
     ) {
         val tab = TypeArgumentBuilder(_type, _namespace)
@@ -874,12 +875,13 @@ class ConstructorBuilder(
                 else -> null
             }
         }
-        _paramList.add(ParameterDefinitionSimple(TmParameterName(name), ti, null, prop))
+        _paramList.add(ParameterDefinitionSimple(TmParameterName(name), ti, defaultValue, prop))
     }
+    /** [defaultValue] (an agl expression) is used when an object is created without this argument */
     fun parameter(
-        characteristic: Set<PropertyCharacteristic>, name: String, typeName: String, nullable: Boolean = false,
+        characteristic: Set<PropertyCharacteristic>, name: String, typeName: String, nullable: Boolean = false, defaultValue: String? = null,
         typeArguments: TypeArgumentBuilder.() -> Unit = {}
-    ) = parameter<Any,Any>(characteristic,name, typeName, nullable,null,null,typeArguments)
+    ) = parameter<Any,Any>(characteristic,name, typeName, nullable,null,null,defaultValue,typeArguments)
 
     fun execution(value: (args: List<*>) -> Any?) {
         _execution = value

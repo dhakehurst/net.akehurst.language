@@ -211,11 +211,15 @@ namespace net.akehurst.language.m2mTransform.api
     ref var localNamespace: M2mTransformNamespace
     cmp var nameOrQName: PossiblyQualifiedName
   }
+  data DomainParameter {
+    cmp var name: DomainReference
+    cmp var typesDomainName: SimpleName
+  }
   data M2mTransformRuleSet : M2MTransformDefinition {
-    cmp var domainParameters: Map<DomainReference, SimpleName>
+    cmp var domainParameter: List<DomainParameter>
     cmp var extends: List<M2mTransformRuleSetReference>
     cmp var importTypes: List<Import>
-    cmp var rule: Map<SimpleName, M2mTransformRule>
+    cmp var rule: List<M2mTransformRule>
   }
   data M2mTransformRuleReference {
     cmp var nameOrQName: PossiblyQualifiedName
@@ -226,7 +230,7 @@ namespace net.akehurst.language.m2mTransform.api
     cmp var name: SimpleName
     cmp var parameters: List<VariableDefinition>
     cmp var extends: List<M2mTransformRuleReference>
-    cmp var domainSignature: Map<DomainReference, DomainSignature>
+    cmp var domainSignature: List<DomainSignature>
   }
   data DomainSignature {
     cmp var domainRef: DomainReference
@@ -238,15 +242,30 @@ namespace net.akehurst.language.m2mTransform.api
   }
   data M2mTransformAbstractRule : M2mTransformRule { }
   data M2mTransformPatternRule : M2mTransformRule {
-    cmp var pivot: Map<SimpleName, VariableDefinition>
-    cmp var domainTemplate: Map<DomainReference, PropertyTemplateRhs>
+    cmp var pivot: List<VariableDefinition>
+    cmp var domainTemplate: List<DomainTemplate>
     cmp var when_: Expression?
     cmp var where: List<RuleWhere>
   }
+  data DomainTemplate {
+    cmp var domainRef: DomainReference
+    cmp var rhs: PropertyTemplateRhs
+  }
+  data DomainAssignment {
+    cmp var domainRef: DomainReference
+    cmp var expression: Expression
+  }
+  data ArgumentAssignment {
+    cmp var name: SimpleName
+    cmp var expression: Expression
+  }
+  data TableRow {
+    cmp var value: List<Expression>
+  }
   data RuleCall {
     cmp var ruleName: SimpleName
-    cmp var ruleArguments: Map<SimpleName, Expression>
-    cmp var domainArguments: Map<DomainReference, Expression>
+    cmp var ruleArgument: List<ArgumentAssignment>
+    cmp var domainArgument: List<DomainAssignment>
   }
   data RuleWhen : Expression, RuleCall { }
   data RuleWhenRelationHolds : RuleWhen { }
@@ -260,16 +279,16 @@ namespace net.akehurst.language.m2mTransform.api
   data RuleWhereCallMappingForAll : RuleWhere { }
   data M2MTransformRelation : M2mTransformPatternRule { }
   data M2MTransformMapping : M2mTransformPatternRule {
-    cmp var expression: Map<DomainReference, Expression?>
+    cmp var domainAssignment: List<DomainAssignment>
   }
   data M2MTransformTable : M2mTransformRule {
-    cmp var values: List<Map<DomainReference, Expression>>
+    cmp var row: List<TableRow>
   }
   data PropertyTemplateRhs {
     cmp var identifier: SimpleName?
   }
   data ObjectTemplate : PropertyTemplateRhs {
-    cmp var propertyTemplate: Map<SimpleName, PropertyTemplate>
+    cmp var propertyTemplate: List<PropertyTemplate>
   }
   data CollectionTemplate : PropertyTemplateRhs {
     cmp var elements: List<PropertyTemplateRhs>
@@ -289,12 +308,12 @@ namespace net.akehurst.language.m2mTransform.api
     ref var namespace: M2mTransformNamespace
     cmp var name: SimpleName
     cmp var options: OptionHolder
-    cmp var domainParameters: Map<DomainReference, SimpleName>
-    cmp var testCase: Map<SimpleName, M2mTransformTestCase>
+    cmp var domainParameter: List<DomainParameter>
+    cmp var testCase: List<M2mTransformTestCase>
   }
   data M2mTransformTestCase {
     cmp var name: SimpleName
-    cmp var domain: Map<DomainReference, Expression>
+    cmp var domain: List<DomainAssignment>
     cmp var expectation: List<M2mTransformTestExpectation>
   }
   data M2mTransformTestExpectation { }
@@ -321,6 +340,11 @@ namespace net.akehurst.language.m2mTransform.asm
   data M2MTransformMappingDefault : M2MTransformMapping { }
   data M2MTransformTableDefault : M2MTransformTable { }
   data DomainSignatureDefault : DomainSignature { }
+  data DomainParameterDefault : DomainParameter { }
+  data DomainTemplateDefault : DomainTemplate { }
+  data DomainAssignmentDefault : DomainAssignment { }
+  data ArgumentAssignmentDefault : ArgumentAssignment { }
+  data TableRowDefault : TableRow { }
   data VariableDefinitionDefault : VariableDefinition { }
   data RuleWhenRelationHoldsDefault : RuleWhenRelationHolds { }
   data RuleWhenRelationHoldsForAllDefault : RuleWhenRelationHoldsForAll { }

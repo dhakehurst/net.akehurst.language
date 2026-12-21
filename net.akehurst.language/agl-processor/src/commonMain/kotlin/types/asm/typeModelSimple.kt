@@ -98,7 +98,8 @@ internal fun asTypesString(characteristics: Set<PropertyCharacteristic>, nameAnd
 
 /** a constructor parameter, with the characteristics of the property it sets (if any) */
 internal fun constructorParameterAsString(context: TypesNamespace, param: ParameterDeclaration, nameTypeSeparator: String): String =
-    asTypesString(param.property?.characteristics ?: emptySet(), "${param.name.value.asTypesName()}$nameTypeSeparator${param.typeInstance.signature(context, 0)}")
+    asTypesString(param.property?.characteristics ?: emptySet(), "${param.name.value.asTypesName()}$nameTypeSeparator${param.typeInstance.signature(context, 0)}") +
+        (param.defaultValue?.let { " = $it" } ?: "")
 
 /**
  * A constructor parameter with characteristics sets a property; several constructors may set the same property.
