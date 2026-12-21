@@ -139,16 +139,6 @@ class FormatNamespaceDefault(
     override val formatSet: List<FormatSet> get() = super.definition.filterIsInstance<FormatSet>()
 }
 
-class FormatSetReferenceDefault(
-    override val localNamespace: FormatNamespace,
-    override val nameOrQName: PossiblyQualifiedName
-) : FormatSetReference {
-    override var resolved: FormatSet? = null
-    override fun resolveAs(resolved: FormatSet) {
-        this.resolved = resolved
-    }
-}
-
 class FormatFunctionDefinitionDefault(
     override val namespace: Namespace<FormatDefinition>,
     name: SimpleName,
@@ -169,7 +159,7 @@ class FormatFunctionDefinitionDefault(
 class FormatSetDefault(
     override val namespace: FormatNamespace,
     override val name: SimpleName,
-    override val extends: List<FormatSetReference>,
+    override val extends: List<DefinitionReference<FormatSet>>,
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
     override val rules: List<AglFormatRule>,
     override val parameters: List<FunctionParameter> = emptyList()

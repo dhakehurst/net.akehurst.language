@@ -56,11 +56,6 @@ interface M2mTransformNamespace : Namespace<M2mTransformRuleSet> {
  */
 interface M2MTransformDefinition : Definition<M2mTransformRuleSet>
 
-interface M2mTransformRuleSetReference : DefinitionReference<M2mTransformRuleSet> {
-    override fun resolveAs(resolved: M2mTransformRuleSet)
-    fun cloneTo(ns: M2mTransformNamespace): M2mTransformRuleSetReference
-}
-
 // JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
 @OptIn(ExperimentalStdlibApi::class)
 @JvmInline
@@ -72,7 +67,7 @@ interface M2mTransformRuleSet : M2MTransformDefinition {
     /** the domain parameters, in the order written; names are unique */
     val domainParameter: List<DomainParameter>
     val domainParameterResolved: Map<DomainReference, TypesDomain>
-    val extends: List<M2mTransformRuleSetReference>
+    val extends: List<DefinitionReference<M2mTransformRuleSet>>
 
     /**
      * Types in these namespaces can be referenced non-qualified

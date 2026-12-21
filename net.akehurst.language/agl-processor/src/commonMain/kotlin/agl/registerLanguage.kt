@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
 import net.akehurst.kotlinx.filesystem.api.walkFiles
 import net.akehurst.language.agl.processor.LanguageDefinitionFromAsm
@@ -32,7 +33,6 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
-import net.akehurst.language.grammar.api.GrammarReference
 import net.akehurst.language.grammar.processor.contextFromGrammar
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -275,7 +275,7 @@ internal class LanguageFolderLoader(
         }
     }
 
-    private fun candidateNames(ref: GrammarReference): List<QualifiedName> = when (val n = ref.nameOrQName) {
+    private fun candidateNames(ref: DefinitionReference<Grammar>): List<QualifiedName> = when (val n = ref.nameOrQName) {
         is QualifiedName -> listOf(n)
         is SimpleName -> listOf(ref.localNamespace.qualifiedName.append(n)) + ref.localNamespace.import.map { it.asQualifiedName.append(n) }
     }

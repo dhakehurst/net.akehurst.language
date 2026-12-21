@@ -101,34 +101,15 @@ class M2mTransformNamespaceDefault(
     }
 }
 
-data class M2mTransformRuleSetReferenceDefault(
-    override val localNamespace: M2mTransformNamespace,
-    override val nameOrQName: PossiblyQualifiedName
-) : M2mTransformRuleSetReference {
-
-    override var resolved: M2mTransformRuleSet? = null
-
-    override fun resolveAs(resolved: M2mTransformRuleSet) {
-        this.resolved = resolved
-    }
-
-    override fun cloneTo(ns: M2mTransformNamespace): M2mTransformRuleSetReference {
-        return M2mTransformRuleSetReferenceDefault(ns, nameOrQName).also {
-            val resolved = this.resolved
-            if (null != resolved) it.resolveAs(resolved)
-        }
-    }
-}
-
 class M2mTransformRuleSetDefault(
     override val namespace: M2mTransformNamespace,
     override val name: SimpleName,
     override val domainParameter: List<DomainParameter>,
-    argExtends: List<M2mTransformRuleSetReference> = emptyList(),
+    argExtends: List<DefinitionReference<M2mTransformRuleSet>> = emptyList(),
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
 ) : M2mTransformRuleSet, DefinitionAbstract<M2mTransformRuleSet>() {
 
-    override val extends: List<M2mTransformRuleSetReference> = argExtends.toMutableList()
+    override val extends: List<DefinitionReference<M2mTransformRuleSet>> = argExtends.toMutableList()
     override val importTypes: List<Import> = mutableListOf()
     override val topRule: List<M2mTransformRule> get() = allRule.filter { it.isTop }
     override val rule: List<M2mTransformRule> = mutableListOf()

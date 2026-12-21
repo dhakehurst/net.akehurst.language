@@ -516,7 +516,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             } ?: findTransformInContext(sentenceContext, def, name)
             when (found) {
                 null -> _issues.error(null, "Transform '${name.value}' extended by transform '${def.name.value}' not found, neither in the text nor in the sentence context.")
-                else -> ref.resolveAs(found)
+                else -> ref.resolved = found
             }
         }
     }

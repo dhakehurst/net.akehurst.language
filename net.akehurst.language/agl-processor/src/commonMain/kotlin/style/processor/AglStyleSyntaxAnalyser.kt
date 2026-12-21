@@ -16,6 +16,8 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.base.api.DefinitionReference
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
@@ -106,7 +108,7 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
     // styleSet = 'styles' IDENTIFIER extends? '{' typeImport* rule* '}' ;
     fun styleSet(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (ns: StyleNamespaceDefault) -> Unit {
         val name = SimpleName(children[1] as String)
-        val extendsLambda = children[2] as? (StyleNamespace) -> List<StyleSetReference>
+        val extendsLambda = children[2] as? (StyleNamespace) -> List<DefinitionReference<StyleSet>>
         val typeImports = children[4] as List<Import>
         val rules: List<AglStyleTagRule> = children[5] as List<AglStyleTagRule>
         val location = sentence.locationForNode(nodeInfo.node)
@@ -134,7 +136,7 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
         Import((children[1] as PossiblyQualifiedName).value)
 
     // extends = ':' [possiblyQualifiedName / ',']+ ;
-    fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StyleNamespace) -> List<StyleSetReference> {
+    fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (StyleNamespace) -> List<DefinitionReference<StyleSet>> {
         val extendNameList = children[1] as List<PossiblyQualifiedName>
         val sl = extendNameList.toSeparatedList<Any, PossiblyQualifiedName, String>()
         // the names are the last possiblyQualifiedName nodes ended before this one, in order
@@ -143,7 +145,7 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
         return { ns ->
             sl.items.mapIndexed { i, pqn ->
                 // need to manually add the Reference as it is not seen by the super class; each reference is located at its name
-                StyleSetReferenceDefault(ns, pqn).also { locationMap.add(nodeInfo.path + i.toString(), it, nameLocations[i]) }
+                DefinitionReferenceDefault<StyleSet>(ns, pqn).also { locationMap.add(nodeInfo.path + i.toString(), it, nameLocations[i]) }
             }
         }
     }

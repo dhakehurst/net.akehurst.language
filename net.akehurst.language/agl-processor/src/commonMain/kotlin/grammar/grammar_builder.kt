@@ -17,6 +17,7 @@
 
 package net.akehurst.language.grammar.builder
 
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.agl.processor.SemanticAnalysisOptionsDefault
 import net.akehurst.language.agl.processor.contextFromGrammarRegistry
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
@@ -121,10 +122,10 @@ class GrammarBuilder(
     }
 
     fun extends(nameOrQName: String) {
-        _grammar.extends.add(GrammarReferenceDefault(_grammar.namespace, nameOrQName.asPossiblyQualifiedName))
+        _grammar.extends.add(DefinitionReferenceDefault<Grammar>(_grammar.namespace, nameOrQName.asPossiblyQualifiedName))
     }
 
-    fun extendsGrammar(extended: GrammarReference) {
+    fun extendsGrammar(extended: DefinitionReference<Grammar>) {
         _grammar.extends.add(extended)
     }
 
@@ -276,11 +277,11 @@ open class SimpleItemsBuilder(
     }
 
     fun ebd(embeddedGrammarReference: String, embeddedGoalName: String) {
-        val gr = GrammarReferenceDefault(localNamespace, embeddedGrammarReference.asPossiblyQualifiedName)
+        val gr = DefinitionReferenceDefault<Grammar>(localNamespace, embeddedGrammarReference.asPossiblyQualifiedName)
         addItem(EmbeddedDefault(GrammarRuleName(embeddedGoalName), gr))
     }
 
-    fun ebd(embeddedGrammarReference: GrammarReference, embeddedGoalName: String) {
+    fun ebd(embeddedGrammarReference: DefinitionReference<Grammar>, embeddedGoalName: String) {
         addItem(EmbeddedDefault(GrammarRuleName(embeddedGoalName), embeddedGrammarReference))
     }
 
@@ -291,7 +292,7 @@ open class SimpleItemsBuilder(
 
     /** ref(erence) to grammar rule [ruleReference] in grammar [grammarReference] - qualified non-terminal **/
     fun ref(ruleReference: String, grammarReference: String) {
-        val gr = GrammarReferenceDefault(localNamespace, grammarReference.asPossiblyQualifiedName)
+        val gr = DefinitionReferenceDefault<Grammar>(localNamespace, grammarReference.asPossiblyQualifiedName)
         addItem(NonTerminalDefault(gr, GrammarRuleName(ruleReference)))
     }
 

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -31,7 +32,6 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.formatter.api.FormatFunctionDefinition
 import net.akehurst.language.formatter.api.FormatSet
-import net.akehurst.language.formatter.api.FormatSetReference
 import net.akehurst.language.formatter.api.FormatExpressionTemplate
 import net.akehurst.language.formatter.api.TemplateElementExpressionProperty
 import net.akehurst.language.formatter.api.TemplateElementExpressionList
@@ -52,7 +52,6 @@ import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.TypesNamespace
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
-import net.akehurst.language.grammar.api.GrammarReference
 import net.akehurst.language.grammar.processor.AglGrammarSemanticAnalyser.Companion.findGrammarOrNull
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -330,7 +329,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * A simple name is qualified with the namespace of the extending format set.
      * A format set that extends itself, directly or via other format sets, is an error; that reference is left unresolved.
      */
-    private fun checkFormatSetExistsAndResolve(context: SentenceContext?, domain: AglFormatDomain, def: FormatSet, ref: FormatSetReference) {
+    private fun checkFormatSetExistsAndResolve(context: SentenceContext?, domain: AglFormatDomain, def: FormatSet, ref: DefinitionReference<FormatSet>) {
         val qname = ref.nameOrQName.asQualifiedName(ref.localNamespace.qualifiedName)
         val fs = domain.findDefinitionByQualifiedNameOrNull(qname) as? FormatSet
             ?: context?.let { findFormatSetOrNull(it, ref.localNamespace.qualifiedName, ref.nameOrQName) }
@@ -339,7 +338,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             fs == def || extendsTransitively(fs, def, mutableSetOf()) ->
                 this.issueError(ref, "FormatSet '${def.qualifiedName.value}' cannot extend '${ref.nameOrQName.value}', it would extend itself", null)
 
-            else -> ref.resolveAs(fs)
+            else -> ref.resolved = fs
         }
     }
 

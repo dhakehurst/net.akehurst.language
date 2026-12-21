@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.Import
@@ -140,7 +141,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
 
         val optHolder = OptionHolderDefault(null, options.toMap())
         return { namespace ->
-            val extendRefs = extends.map { M2mTransformRuleSetReferenceDefault(namespace, it) }
+            val extendRefs = extends.map { DefinitionReferenceDefault<M2mTransformRuleSet>(namespace, it) }
             val asm = M2mTransformRuleSetDefault(namespace, name, domParams.map { DomainParameterDefault(DomainReference(it.first), it.second) }, extendRefs, optHolder)
             typeImports.forEach { asm.addImportType(it) }
             rules.forEach { asm.addRule(it) }

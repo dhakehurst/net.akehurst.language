@@ -49,6 +49,7 @@ class GenerateGrammarDomainBuild(
             namespace net.akehurst.language.grammar.generate
               import std
               import net.akehurst.language.base.api
+              import net.akehurst.language.base.asm
               import net.akehurst.language.grammar.api
               import net.akehurst.language.grammar.asm
 
@@ -83,7 +84,7 @@ class GenerateGrammarDomainBuild(
                     $[preferenceRule sep $EOL]
                   }
                 "
-                GrammarReferenceDefault -> "extends(${ktStr(nameOrQName.value)})"
+                DefinitionReferenceDefault -> "extends(${ktStr(nameOrQName.value)})"
                 NormalRuleDefault -> "${rule(ktStr(name.value), skipLeafArgs(isSkip, isLeaf), rhs)}"
                 OverrideRuleDefault -> "${rule(ktStr(name.value), ', overrideKind = OverrideKind.' + overrideKind + skipLeafArgs(isSkip, isLeaf), overriddenRhs)}"
                 PreferenceRuleDefault -> "

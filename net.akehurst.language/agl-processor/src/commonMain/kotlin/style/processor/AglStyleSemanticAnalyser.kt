@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.grammar.api.TerminalSymbol
 import net.akehurst.language.grammar.api.GrammarRule
 import net.akehurst.language.base.api.key
@@ -134,7 +135,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
      * A style set must not extend itself, directly or indirectly (allRules would never end):
      * a reference that would close a cycle is an error and is left unresolved.
      */
-    private fun checkStyleSetExistsAndResolve(asm: AglStyleDomain, sentenceContext: SentenceContext?, styleSet: StyleSet, ref: StyleSetReference) {
+    private fun checkStyleSetExistsAndResolve(asm: AglStyleDomain, sentenceContext: SentenceContext?, styleSet: StyleSet, ref: DefinitionReference<StyleSet>) {
         val ns = ref.localNamespace
         val lookIn = when (ref.nameOrQName) {
             is QualifiedName -> listOf(ns.qualifiedName)
@@ -147,7 +148,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
         when {
             null != resolvedSS && extendsOrIs(resolvedSS, styleSet, mutableSetOf()) ->
                 this.issueError(ref, "StyleSet '${styleSet.qualifiedName.value}' extends itself (via '${ref.nameOrQName.value}')", null)
-            null != resolvedSS -> ref.resolveAs(resolvedSS)
+            null != resolvedSS -> ref.resolved = resolvedSS
             null != sentenceContext -> this.issueError(ref, "StyleSet '${ref.nameOrQName}' not found", null)
             else -> Unit
         }

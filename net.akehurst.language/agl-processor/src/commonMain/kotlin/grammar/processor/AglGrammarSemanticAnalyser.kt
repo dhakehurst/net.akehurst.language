@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.processor
 
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.regex.api.RegexEngineKind
 import net.akehurst.language.scanner.api.ScannerKind
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
@@ -130,12 +131,12 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         grammar.allGrammarReferencesInRules.forEach { checkGrammarExistsAndResolve(context, it) }
     }
 
-    private fun checkGrammarExistsAndResolve(context: SentenceContext?, ref: GrammarReference) {
+    private fun checkGrammarExistsAndResolve(context: SentenceContext?, ref: DefinitionReference<Grammar>) {
         val g = context?.let { findGrammarOrNull(it, ref.localNamespace.qualifiedName, ref.nameOrQName) }
         if (null == g) {
             this.issueError(ref, "Grammar '${ref.nameOrQName}' not found", null)
         } else {
-            ref.resolveAs(g)
+            ref.resolved = g
         }
     }
 

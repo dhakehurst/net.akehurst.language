@@ -68,20 +68,10 @@ class StyleNamespaceDefault(
 
 }
 
-data class StyleSetReferenceDefault(
-    override val localNamespace: StyleNamespace,
-    override val nameOrQName: PossiblyQualifiedName
-) : StyleSetReference {
-    override var resolved: StyleSet? = null
-    override fun resolveAs(resolved: StyleSet) {
-        this.resolved = resolved
-    }
-}
-
 class AglStyleSetDefault(
     override val namespace: StyleNamespace,
     override val name: SimpleName,
-    override val extends: List<StyleSetReference>,
+    override val extends: List<DefinitionReference<StyleSet>>,
     override val options: OptionHolder = OptionHolderDefault(null,emptyMap())
 ) : StyleSet, DefinitionAbstract<StyleSet>() {
 

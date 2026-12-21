@@ -95,6 +95,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             cmp val str options:OptionHolder
           }
           interface DefinitionReference<DT> {
+            val str localNamespace:Namespace<DT>
             cmp val str nameOrQName:PossiblyQualifiedName
             var str resolved:DT?
           }
@@ -133,6 +134,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
             constructor(cmp val str namespace: Namespace, val str name: SimpleName, cmp val str options: OptionHolder)
+          }
+          data DefinitionReferenceDefault<DT> : DefinitionReference<DT> {
+            constructor(localNamespace: Namespace, nameOrQName: PossiblyQualifiedName)
           }
           data DomainAbstract<NT,DT> : Domain<NT, DT> {
             constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
@@ -328,6 +332,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
                 interface_("DefinitionReference") {
                     typeParameters("DT")
+                    propertyOf(setOf(VAL, STR), "localNamespace", "Namespace", false) {
+                        typeArgument("DT")
+                    }
                     propertyOf(setOf(VAL, CMP, STR), "nameOrQName", "PossiblyQualifiedName", false)
                     propertyOf(setOf(VAR, STR), "resolved", "DT", true)
 
@@ -427,6 +434,14 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 //                        typeArgument("DefinitionDefault")
 //                    }
 //                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
+                }
+                data("DefinitionReferenceDefault") {
+                    typeParameters("DT")
+                    supertype("DefinitionReference") { ref("DT") }
+                    constructor_ {
+                        parameter(setOf(), "localNamespace", "Namespace")
+                        parameter(setOf(), "nameOrQName", "PossiblyQualifiedName")
+                    }
                 }
                 data("DefinitionAbstract") {
                     typeParameters("DT")

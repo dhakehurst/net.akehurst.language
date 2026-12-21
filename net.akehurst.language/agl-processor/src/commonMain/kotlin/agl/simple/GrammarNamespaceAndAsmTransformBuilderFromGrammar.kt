@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.collections.topologicalSort
@@ -403,7 +404,7 @@ internal class Grammar2TransformRuleSet(
         val extends = grammar.extends.map {
             val rqn = it.resolved?.qualifiedName ?: error("Should already be resolved")
             val trs = grm2Ns[rqn]?.g2rs?._transformRuleSet ?: error("Extended TransformRuleSet not built!")
-            AsmTransformRuleSetReferenceDefault(this.transformNamespace, it.nameOrQName).also { it.resolveAs(trs) }
+            DefinitionReferenceDefault<AsmTransformRuleSet>(this.transformNamespace, it.nameOrQName).also { it.resolved = trs }
         }
         _transformRuleSet = AsmTransformRuleSetDefault(
             namespace = transformNamespace,

@@ -42,18 +42,14 @@ interface AsmTransformDomain : Domain<AsmTransformNamespace, AsmTransformRuleSet
 }
 
 interface AsmTransformNamespace : Namespace<AsmTransformRuleSet> {
-    fun createOwnedTransformRuleSet(name: SimpleName, extends: List<AsmTransformRuleSetReference>, options: OptionHolder): AsmTransformRuleSet
-}
-
-interface AsmTransformRuleSetReference : DefinitionReference<AsmTransformRuleSet> {
-   fun cloneTo(ns: AsmTransformNamespace): AsmTransformRuleSetReference
+    fun createOwnedTransformRuleSet(name: SimpleName, extends: List<DefinitionReference<AsmTransformRuleSet>>, options: OptionHolder): AsmTransformRuleSet
 }
 
 interface AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
 
     override val namespace: AsmTransformNamespace
 
-    val extends: List<AsmTransformRuleSetReference>
+    val extends: List<DefinitionReference<AsmTransformRuleSet>>
 
     /**
      * Types in these namespaces can be referenced non-qualified

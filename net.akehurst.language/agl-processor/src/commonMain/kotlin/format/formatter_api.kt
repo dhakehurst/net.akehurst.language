@@ -44,14 +44,6 @@ interface FormatNamespace : Namespace<FormatDefinition> {
     val formatSet: List<FormatSet>
 }
 
-interface FormatSetReference {
-    val localNamespace: FormatNamespace
-    val nameOrQName: PossiblyQualifiedName
-    val resolved: FormatSet?
-
-    fun resolveAs(resolved: FormatSet)
-}
-
 interface FormatDefinition : Definition<FormatDefinition>
 
 interface FormatFunctionDefinition : FormatDefinition, FunctionDefinitionFloating {
@@ -66,7 +58,7 @@ interface FormatSet : FormatDefinition {
      * written `format F(p: T, ...)`; in the rules each is a named value of the declared type
      */
     val parameters: List<FunctionParameter>
-    val extends: List<FormatSetReference>
+    val extends: List<DefinitionReference<FormatSet>>
     val rules: List<AglFormatRule>
     val allRules:List<AglFormatRule>
 }
