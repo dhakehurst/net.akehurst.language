@@ -205,6 +205,16 @@ data class DeclarationsForNamespaceDefault(
 
     override val isEmpty: Boolean get() = scopeDefinition.isEmpty() && references.isEmpty() && globalIdentifiable.isEmpty()
 
+    /** adds [value], also when there is a scope definition for the same type; a duplicate is reported by the semantic analyser (2_architecture/keyed-collections.md KL7) */
+    fun addScopeDefinition(value: ScopeDefinition) {
+        (scopeDefinition as MutableList).add(value)
+    }
+
+    /** adds [value], also when there is a type group with the same name; a duplicate is reported by the semantic analyser (2_architecture/keyed-collections.md KL7) */
+    fun addTypeGroup(value: TypeGroup) {
+        (typeGroup as MutableList).add(value)
+    }
+
     /** adds [value], or replaces the scope definition for the same type */
     fun setScopeDefinition(value: ScopeDefinition) {
         val list = scopeDefinition as MutableList

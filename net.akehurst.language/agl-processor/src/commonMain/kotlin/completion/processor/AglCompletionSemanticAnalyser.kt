@@ -22,6 +22,7 @@ import net.akehurst.language.grammar.processor.TERMINAL_SYMBOL_TYPE_NAME
 import net.akehurst.language.grammar.api.TerminalSymbol
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.kotlinx.utils.ResolvableReference
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.SemanticAnalysisOptions
@@ -85,6 +86,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
             }
         }
         asm.allCompletionRules.forEach { rule -> checkExpressionTypes(rule) }
+        asm.reportDuplicateDefinitionName(_issues, locationMap)
         return SemanticAnalysisResultDefault(emptyList(), _issues)
     }
 

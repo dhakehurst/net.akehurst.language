@@ -19,6 +19,7 @@ package net.akehurst.language.format.processor
 
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.base.api.key
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -89,6 +90,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         } else {
             checkFormatDomain(context,asm)
         }
+        asm.reportDuplicateDefinitionName(_issues, locationMap)
         return SemanticAnalysisResultDefault(emptyList(), _issues)
     }
 

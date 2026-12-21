@@ -17,6 +17,7 @@
 
 package net.akehurst.language.types.processor
 
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.ResolvedReference
@@ -276,6 +277,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         // the others once the grammar namespaces and std are added (the same issue is only reported once)
         asm.resolveImports()
         _issues.addAllFrom(checkCompositeReference(compositeReferenceIn(asm), locationMap))
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "type")
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 

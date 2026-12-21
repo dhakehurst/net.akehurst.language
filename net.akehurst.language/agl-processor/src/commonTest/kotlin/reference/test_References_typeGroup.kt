@@ -128,6 +128,19 @@ class test_References_typeGroup {
     }
 
     @Test
+    fun globally_identify_twice_for_a_type__error() {
+        val errors = definitionErrors(
+            """
+            namespace test.Test
+                globally-identify Def by id
+                globally-identify Def by id
+            """.trimIndent()
+        ).filter { it.contains("more than one") }
+        assertEquals(1, errors.size, errors.toString())
+        assertTrue(errors[0].startsWith("There is more than one 'globally-identify Def' in namespace 'test.Test'"), errors.toString())
+    }
+
+    @Test
     fun group_twice__error() {
         val errors = definitionErrors(
             """

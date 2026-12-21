@@ -20,6 +20,9 @@ package net.akehurst.language.m2mTransform.processor
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.m2mTransform.api.M2mTransformRule
 import net.akehurst.language.base.api.SimpleName
+import net.akehurst.kotlinx.utils.Reference
+import net.akehurst.language.asm.api.AsmReference
+import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.m2mTransform.api.RuleCall
 import net.akehurst.language.m2mTransform.api.RuleWhere
 import net.akehurst.language.m2mTransform.processor.TemplateMatchResult.Companion.merge
@@ -28,6 +31,25 @@ import net.akehurst.language.m2mTransform.processor.TemplateMatchResult.Companio
  * helper functions of the m2m interpreter, moved out of the (now commented out) M2mTransformInterpreter companion object
  */
 object M2mTransformInterpreterHelpers {
+
+    /**
+     * EP73: '&p == e' with e a name (String or List<String>) matches when the reference [lhs] has that name (its key);
+     * null when [lhs] is not a reference or [value] is not a name (then values are compared as usual)
+     */
+    fun referenceKeyEqualsOrNull(lhs: TypedObject, value: TypedObject): Boolean? {
+        val ref = lhs.self as? Reference<*, *> ?: return null
+        fun plain(v: Any?): Any? = if (v is TypedObject) v.self else v
+        val name: Any = when (val v = plain(value.self)) {
+            is String -> v
+            is List<*> -> v.map { plain(it) }.takeIf { l -> l.all { it is String } } ?: return null
+            else -> return null
+        }
+        return when {
+            ref is AsmReference && ref.written == name -> true
+            name is String -> ref.reference == name || ref.reference == listOf(name)
+            else -> ref.reference == name
+        }
+    }
     const val RESULT = "§result"
 
     /** one way the members of a collection template match the elements of a collection: a result per member, the element indices in each gap (null if no gap) */
