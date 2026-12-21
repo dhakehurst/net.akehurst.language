@@ -143,11 +143,11 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         return { namespace ->
             val extendRefs = extends.map { AsmTransformRuleSetReferenceDefault(namespace, it) }
             // only one rule for a grammar rule (AT-Q4): the first is used, each further one is an error
-            val firstRules = rules.distinctBy { it.grammarRuleName }
+            val firstRules = rules.distinctBy { it.grammarRule.key }
             rules.filter { r -> firstRules.none { it === r } }.forEach { dup ->
                 issues.error(
                     locationMap.getPropertyLocation(dup, "grammarRuleName"),
-                    "Rule '${dup.grammarRuleName.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
+                    "Rule '${dup.grammarRule.key.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
                 )
             }
             val asm = AsmTransformRuleSetDefault(namespace, name, extendRefs, optHolder, firstRules)

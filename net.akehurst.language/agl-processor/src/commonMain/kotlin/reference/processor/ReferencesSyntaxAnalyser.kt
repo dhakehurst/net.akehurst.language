@@ -150,8 +150,8 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports as MutableList?)?.addAll(importsIntoScope)
             scopes.forEach {
                 // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
-                if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForTypeName)) {
-                    issues.error(locationMap[it.scopeForTypeName], "There is more than one 'scope ${it.scopeForTypeName.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForType.key)) {
+                    issues.error(locationMap[it.scopeForType.key], "There is more than one 'scope ${it.scopeForType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                 }
                 decl.setScopeDefinition(it)
             }
@@ -159,8 +159,8 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 // one 'in' block per type: a second block for the same type is an error
                 val seen = mutableSetOf<PossiblyQualifiedName>()
                 referencesOpt.forEach {
-                    if (!seen.add(it.inTypeName)) {
-                        issues.error(locationMap[it.inTypeName], "There is more than one 'in ${it.inTypeName.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                    if (!seen.add(it.inType.key)) {
+                        issues.error(locationMap[it.inType.key], "There is more than one 'in ${it.inType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                     }
                 }
                 decl.references.addAll(referencesOpt)
@@ -182,8 +182,8 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             }
             globalIdentifiables.forEach { gid ->
                 // one 'globally-identify' per type
-                if (decl.globalIdentifiable.any { it.typeName == gid.typeName }) {
-                    issues.error(locationMap[gid], "There is more than one 'globally-identify ${gid.typeName.value}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                if (decl.globalIdentifiable.any { it.typeDefinition.key == gid.typeDefinition.key }) {
+                    issues.error(locationMap[gid], "There is more than one 'globally-identify ${gid.typeDefinition.key.value}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                 } else {
                     decl.globalIdentifiable.add(gid)
                 }
