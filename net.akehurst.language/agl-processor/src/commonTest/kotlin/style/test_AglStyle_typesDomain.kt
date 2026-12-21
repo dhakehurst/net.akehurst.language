@@ -32,14 +32,14 @@ import kotlin.test.assertNotNull
 class test_AglStyle_typesDomain {
 
     private fun ownProperties(qualifiedName: String): List<String> {
-        val td = AglStyle.typesDomain.findByQualifiedNameOrNull(QualifiedName(qualifiedName))
+        val td = AglStyle.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName(qualifiedName))
         assertNotNull(td, "type '$qualifiedName' not found")
         return td.property.map { it.name.value }
     }
 
     @Test
     fun selectorKind_literals_match_kotlin_enum() {
-        val td = AglStyle.typesDomain.findByQualifiedNameOrNull(QualifiedName("net.akehurst.language.style.api.AglStyleSelectorKind")) as EnumType
+        val td = AglStyle.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("net.akehurst.language.style.api.AglStyleSelectorKind")) as EnumType
         assertEquals(AglStyleSelectorKind.entries.map { it.name }, td.literals)
     }
 

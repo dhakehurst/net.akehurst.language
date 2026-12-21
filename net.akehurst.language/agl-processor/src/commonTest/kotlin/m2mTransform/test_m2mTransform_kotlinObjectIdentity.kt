@@ -92,7 +92,7 @@ class test_m2mTransform_kotlinObjectIdentity {
                 M2mTransformString(text),
                 typeDomains = mapOf(DomainReference("s") to things, DomainReference("d") to labels),
                 accessorMutators = mapOf(things.name to ogS, labels.name to ogD),
-                domains = mapOf(DomainReference("s") to listOf(ogS.toTypedObject(source, things.findByQualifiedNameOrNull(QualifiedName("k.Thing"))!!.type()))),
+                domains = mapOf(DomainReference("s") to listOf(ogS.toTypedObject(source, things.findTypeByQualifiedNameOrNull(QualifiedName("k.Thing"))!!.type()))),
                 ruleArguments = emptyMap(),
                 targetDomainReference = DomainReference("d")
             )

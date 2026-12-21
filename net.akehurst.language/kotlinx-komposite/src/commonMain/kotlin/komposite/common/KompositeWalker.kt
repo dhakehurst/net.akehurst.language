@@ -355,8 +355,8 @@ class KompositeWalker<P : Any?, A : Any?>(
 
         //must do composites before refs, so refs refer to composites,
         //TODO...do we need to walk the tree twice to really do this correctly?
-        val compProps = dtRes.allResolvedProperty.values.filter { it.isComposite }
-        val refProps = dtRes.allResolvedProperty.values.filter { it.isReference }
+        val compProps = dtRes.allResolvedProperty.filter { it.isComposite }
+        val refProps = dtRes.allResolvedProperty.filter { it.isReference }
 
         compProps.forEach { prop -> acc = walkProperty(prop, path, infoob, acc, data) }
         refProps.forEach { prop -> acc = walkProperty(prop, path, infoob, acc, data) }
@@ -517,7 +517,7 @@ class KompositeWalker<P : Any?, A : Any?>(
             else -> {
                 val dataKClassName = data::class.simpleName!! //TODO: want qualified name here when JS supports it
                 registry.specialTypeFor(data)
-                    ?: registry.findFirstDefinitionByNameOrNull(SimpleName(dataKClassName))
+                    ?: registry.findFirstDefinitionOrNull(SimpleName(dataKClassName))
                     ?: DatatypeRegistry.KOTLIN_TO_AGL[dataKClassName]?.let { registry.findAglTypeOrNull(QualifiedName(it)) }
                     ?: throw KompositeException("Cannot find a runtimeTypeFor for data object named: ${data::class.simpleName}")
             }

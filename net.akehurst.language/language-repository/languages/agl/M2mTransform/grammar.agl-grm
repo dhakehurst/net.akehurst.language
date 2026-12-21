@@ -85,7 +85,7 @@ namespace net.akehurst.language.repository
     constructorArguments = '(' [propertyAssignment / ',']* ')' ;
     tuple = 'tuple' propertyAssignmentBlock ;
     propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
-    propertyAssignment = propertyName ASSIGN_OP expression ;
+    propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
     leaf ASSIGN_OP = ':=' | '+=' ;
     propertyName = SPECIAL | IDENTIFIER ;
         
@@ -186,7 +186,7 @@ grammar M2mTransform : Base {
   propertyTemplateRhs = objectTemplate | collectionTemplate | expression ;
   objectTemplate = ( variableName ':' )? typeReference propertyTemplateBlock ;
   propertyTemplateBlock = '{' propertyTemplate* '}' ;
-  propertyTemplate = propertyReference '==' propertyTemplateRhs ; //TODO: support navigations on lhs
+  propertyTemplate = '&'? propertyReference '==' propertyTemplateRhs ; //TODO: support navigations on lhs
   collectionTemplate = ( variableName ':' )? '[' collectionGap? [propertyTemplateRhs / collectionSeparator]* collectionGap? ']' ;
   collectionSeparator = ',' | collectionGap ;
   collectionGap = ( variableName ':' )? '...' ;

@@ -45,8 +45,8 @@ class test_ExpressionTypeResolver_foldRight {
             }
         }
     }
-    private val dt = tm.findFirstDefinitionByNameOrNull(SimpleName("Test"))!!
-    private fun t(n: String) = tm.findFirstDefinitionByNameOrNull(SimpleName(n))!!.type()
+    private val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
+    private fun t(n: String) = tm.findFirstDefinitionOrNull(SimpleName(n))!!.type()
     private fun list(e: TypeInstance) = StdLibDefault.List.type(listOf(e.asTypeArgument))
 
     private fun check(expression: String, expected: TypeInstance) {

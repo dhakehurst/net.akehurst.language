@@ -65,7 +65,7 @@ class test_JdbcDatastore_types {
     private fun TypesDomain.dataType(qn: String): DataType? = findFirstDefinitionByPossiblyQualifiedNameOrNull(qn.asPossiblyQualifiedName) as? DataType
 
     private fun DataType.propertyTypes(): Map<String, String> =
-        allProperty.values.associate { p -> Pair(p.name.value, p.typeInstance.signature(namespace, 0)) }
+        allProperty.associate { p -> Pair(p.name.value, p.typeInstance.signature(namespace, 0)) }
 
     @Test
     fun types_without_open_connect_for_the_metadata() = runTest {

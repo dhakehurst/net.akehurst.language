@@ -19,10 +19,10 @@ class test_AglBase {
         val actual = AglBase.typesDomain
 
         assertNotNull(actual)
-        val ns = actual.findFirstDefinitionByNameOrNull(SimpleName("NamespaceDefault"))
+        val ns = actual.findFirstDefinitionOrNull(SimpleName("NamespaceDefault"))
         assertNotNull(ns)
         assertEquals("net.akehurst.language.base.asm.NamespaceDefault",ns.qualifiedName.value)
-        val ns__def = ns.findAllPropertyOrNull(PropertyName("_definition"))
+        val ns__def = ns.findAllPropertyOrNull(PropertyName("definition"))
         assertNotNull(ns__def)
 
         val tm = typesDomain("Test",true,actual.namespace) {
@@ -30,17 +30,16 @@ class test_AglBase {
                 data("TestDefinition")
             }
         }
-        val tDef = tm.findFirstDefinitionByNameOrNull(SimpleName("TestDefinition"))
+        val tDef = tm.findFirstDefinitionOrNull(SimpleName("TestDefinition"))
         assertNotNull(tDef)
         assertEquals("TestDefinition",tDef.name.value)
         val nsOfTDef = ns.type(listOf(tDef.type().asTypeArgument))
 
-        val resProp = nsOfTDef.allResolvedProperty[PropertyName("_definition")]
+        val resProp = nsOfTDef.findAllResolvedPropertyOrNull(PropertyName("definition"))
         assertNotNull(resProp)
-        assertEquals("Map",resProp.typeInstance.typeName.value)
-        assertEquals(2, resProp.typeInstance.typeArguments.size)
-        assertEquals("SimpleName",resProp.typeInstance.typeArguments[0].type.typeName.value)
-        assertEquals("DefinitionDefault",resProp.typeInstance.typeArguments[1].type.typeName.value)
+        assertEquals("List",resProp.typeInstance.typeName.value)
+        assertEquals(1, resProp.typeInstance.typeArguments.size)
+        assertEquals("DefinitionDefault",resProp.typeInstance.typeArguments[0].type.typeName.value)
     }
 
 

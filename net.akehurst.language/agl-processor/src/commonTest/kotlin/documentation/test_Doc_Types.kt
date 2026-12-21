@@ -99,7 +99,7 @@ class test_Doc_Types {
         )
         assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
         val processor = result.processor!!
-        val circle = processor.typesDomain.findByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes.Circle"))!!
+        val circle = processor.typesDomain.findTypeByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("example.Shapes.Circle"))!!
         assertEquals(setOf("name", "colour", "radius"), circle.property.map { it.name.value }.toSet())
     }
 }

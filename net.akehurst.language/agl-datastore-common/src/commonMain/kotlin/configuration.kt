@@ -255,7 +255,7 @@ class DatastoreCompositionDefault(
                 .mapNotNull { tn -> merged.findFirstDefinitionByPossiblyQualifiedNameOrNull(tn.asPossiblyQualifiedName)?.namespace?.qualifiedName?.value }
                 .distinct()
                 .map { Import(it) }
-            val compNs = merged.findOrCreateNamespace(COMPOSITION_NAMESPACE.asQualifiedName, imports)
+            val compNs = merged.findNamespaceOrCreate(COMPOSITION_NAMESPACE.asQualifiedName, imports)
             merged.resolveImports()
             configuration.connection.forEach { conn -> createAssociations(merged, compNs, conn) }
         }

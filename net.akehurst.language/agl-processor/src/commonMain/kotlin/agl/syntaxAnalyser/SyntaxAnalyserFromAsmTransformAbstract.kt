@@ -114,7 +114,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
     internal var deferParseIdentity = false
     override val asm: AsmType get() = _asm as AsmType  //TODO: return ObjectGraph (AsmFactory should be removable!)
 
-    val relevantRuleSet = asmTransform.findNamespaceOrNull(relevantTrRuleSet.front)?.findDefinitionOrNull(relevantTrRuleSet.last)
+    val relevantRuleSet = asmTransform.findNamespaceOrNull(relevantTrRuleSet.front)?.findVisibleDefinitionOrNull(relevantTrRuleSet.last)
         ?: error("Relevant TransformRuleSet not Found for '$relevantTrRuleSet'")
     val _trf = AsmTransformInterpreter(typesDomain, objectGraph)
 
@@ -131,14 +131,14 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
         val visited = mutableSetOf<AsmTransformRuleSet>()
         fun find(rs: AsmTransformRuleSet): AsmTransformRuleSet? = when {
             visited.add(rs).not() -> null
-            rs.rules.values.any { it === rule } -> rs
+            rs.rule.any { it === rule } -> rs
             else -> rs.extends.firstNotNullOfOrNull { ref -> ref.resolved?.let { find(it) } }
         }
         find(relevantRuleSet)
     }
 
     internal fun findTrRuleForGrammarRuleNamedOrNull(grmRuleName: String): AsmTransformationRule? {
-        return relevantRuleSet.findAllTrRuleForGrammarRuleNamedOrNull(GrammarRuleName(grmRuleName))
+        return relevantRuleSet.findAllRuleForGrammarRuleOrNull(GrammarRuleName(grmRuleName))
     }
 
     override fun <T : Any> clear(done: Set<SyntaxAnalyser<T>>) {
@@ -880,7 +880,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                             typeModel.AnyType -> {
                                 TODO()
                                 /*
-                        val actualType = this.findTypeForRule(target.name) ?: error("Internal Error: cannot find actual type for ${target.name}")
+                        val actualType = this.findVisibleTypeForGrammarRuleOrNull(target.name) ?: error("Internal Error: cannot find actual type for ${target.name}")
                         when (actualType.type) {
                             is AnyType -> {// when {
                                 //must be a choice in a group
@@ -888,7 +888,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                                 when (choice.alternative.size) {
                                     1 -> {
                                         val ch = target.children[0]
-                                        val childType = this.findTypeForRule(ch.name) ?: error("Internal Error: cannot find type for ${ch.name}")
+                                        val childType = this.findVisibleTypeForGrammarRuleOrNull(ch.name) ?: error("Internal Error: cannot find type for ${ch.name}")
                                         val chPath = path
                                         //val childsScope = scope
                                         createValue(ch, chPath, childType)//, childsScope)

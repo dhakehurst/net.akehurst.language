@@ -61,7 +61,7 @@ class test_ReferenceResolverSimple_unsetReference {
               unit: Unit() { items := children }
               decl: child[0] as Def
               top: Def() { name := child[1] }
-              sub: Def() { name := child[1]  general := child[3] }
+              sub: Def() { name := child[1]  &general := child[3] }
             }
             """.trimIndent()
         )

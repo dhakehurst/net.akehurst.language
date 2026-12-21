@@ -48,10 +48,9 @@ object TypeModelTest {
             expected == null -> fail()
             actual == null -> fail()
             else -> {
-                assertEquals(expected.ownedTypesByName.size, actual.ownedTypesByName.size, "number of types in model is different")
-                for (k in expected.ownedTypesByName.keys) {
-                    val expEl = expected.ownedTypesByName[k]
-                    val actEl = actual.ownedTypesByName[k]
+                assertEquals(expected.definition.size, actual.definition.size, "number of types in model is different")
+                for (expEl in expected.definition) {
+                    val actEl = actual.findOwnedTypeOrNull(expEl.name)
                     tmAssertEquals(expEl, actEl, "TypesDomain")
                 }
             }

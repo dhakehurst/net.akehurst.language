@@ -70,7 +70,7 @@ class test_Doc_Style {
         assertTrue(definition.issues.errors.isEmpty(), definition.issues.toString())
         val rules = styleDomain.allDefinitions.single().tagRules
         assertEquals(listOf(listOf("\$nostyle"), listOf("'circle'", "'square'", "'connect'"), listOf("NAME", "NUMBER"), listOf("COMMENT")), rules.map { r -> r.selector.map { it.value } })
-        assertEquals("bold", rules[1].declaration["font-weight"]?.value?.unescaped)
+        assertEquals("bold", rules[1].findOwnedDeclarationOrNull("font-weight")?.value?.unescaped)
     }
 
     @Test

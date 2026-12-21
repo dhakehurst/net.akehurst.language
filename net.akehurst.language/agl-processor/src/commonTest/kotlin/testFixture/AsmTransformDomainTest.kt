@@ -61,10 +61,9 @@ object AsmTransformDomainTest {
             else -> {
                 assertEquals(expected.name, actual.name)
                 assertEquals(expected.qualifiedName, actual.qualifiedName)
-                assertEquals(expected.rules.size, actual.rules.size, "number of rules in AsmTransformModel is different")
-                for (k in expected.rules.keys) {
-                    val expEl = expected.rules[k]!!
-                    val actEl = actual.rules[k]!!
+                assertEquals(expected.rule.size, actual.rule.size, "number of rules in AsmTransformModel is different")
+                for (expEl in expected.rule) {
+                    val actEl = actual.findOwnedRuleForGrammarRuleOrNull(expEl.grammarRuleName)!!
                     trAssertEquals(expEl, actEl, "AsmTransformModel")
                 }
             }

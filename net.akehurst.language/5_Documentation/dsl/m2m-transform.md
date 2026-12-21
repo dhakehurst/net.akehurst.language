@@ -33,6 +33,10 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
 * `domain s c:Circle { ... }` is a template. It matches an object of type `Circle`, and calls it `c`.
 * `name == n` matches the property `name`. If `n` is not yet bound, it is bound to the value of `name`; otherwise the value must equal `n`.
 * `radius == Radius { ... }` matches a nested object; if `radius` has no value, the template does not match. `prop == 'text'` matches a literal value.
+* For a property declared `ref p: P`, `p == e` is about the referred object, so `e` must be a `P` (a name is an error), and `&p == e` is about the reference itself,
+  so `e` must be a name (`String` or `List<String>`) or a reference (EP73, the same rule as `p := e` / `&p := e` in [expressions](expressions.md#references)).
+  In a source template `&p == 'a'` matches when the reference has the name `a` (resolved or not), and `&p == r` binds `r` to the reference (a `Reference<P>`);
+  in a target template `&p == n` sets the reference from the name `n`. `&` on a property not declared `ref`, or with an object template, is an error.
 * Variables are bound separately for each match.
 * A variable used in an expression must be bound (by a domain, a template, a parameter, a pivot or a `when`/`where` call), else it is an error when the transform is checked.
 * The expressions of a rule are typed when the transform is checked (strong typing). A variable has the type given by its domain, template property, parameter or pivot, or the domain type of the rule it is given to (`map all` gives a `List`); a property or method its type does not have is a warning. A variable whose type is not known is `Any` and needs a cast (`(v as T).p`).
@@ -167,6 +171,12 @@ top relation CircleDisc {
 
 With target `d` it creates a `Disc` for each `Circle`; with target `s` (and the discs as input) it creates a `Circle` for each `Disc`.
 
+When a relation creates an object from a template, the names in the template may be properties or constructor parameters of its type;
+a constructor parameter the template does not give takes its default value from the types definition (`= expression`), if it has one.
+
+A mapping is skipped when the transform runs in a direction it does not map (towards another domain than its `:=` one),
+whether it is called from `where` or is a candidate to replace a rule it extends; only the execution trace says so.
+
 ## when
 
 A `when` condition must hold, or the rule is not applied (that is not an issue; the execution trace says so):
@@ -300,6 +310,18 @@ mapping CircleLabel : AnyLabel {
 Result: `'circle c'`, `'other'`, `'circle d'`, `'other'` (the square and the connector are `'other'`), one result per source object.
 
 If more than one extending rule applies to the same source and none of them extends the others, that is an error and none is applied for that source.
+
+A fallback that works in both directions is an abstract rule extended by one mapping per direction, with the specific relations extending both mappings
+(so they are more specific in either direction):
+
+```
+abstract rule BlockToRule { domain ed b: Block  domain m r: Rule }
+mapping TextToRule : BlockToRule { domain ed b: Block { text == t }  domain m r: Rule := parseRule(t) }
+mapping RuleToText : BlockToRule { domain m r: Rule { }  domain ed b: Block := Block(text := ruleText(r)) { } }
+relation Section : TextToRule, RuleToText { domain ed b: SectionBlock { name == n }  domain m r: SectionRule { name == n } }
+```
+
+`where { relate all BlockToRule { ed := blocks  m := rules } }` then applies `Section` where it matches and the mapping of the current direction elsewhere.
 
 ## Extending transforms
 

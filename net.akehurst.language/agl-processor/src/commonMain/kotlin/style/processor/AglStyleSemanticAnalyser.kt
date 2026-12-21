@@ -38,11 +38,11 @@ import net.akehurst.language.style.api.*
 class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceContext> {
 
     companion object {
-        // TODO: AglGrammar.typesModel.findTypeForRule(GrammarRuleName("grammarRule"))
+        // TODO: AglGrammar.typesModel.findVisibleTypeForGrammarRuleOrNull(GrammarRuleName("grammarRule"))
         private val grammarRuleQualifiedName = QualifiedName("net.akehurst.language.grammar.api.GrammarRule")
 
         fun findStyleSetOrNull(sentenceContext: SentenceContext, localNamespace: QualifiedName, nameOrQName: PossiblyQualifiedName): StyleSet? =
-            sentenceContext.findItemsByQualifiedNameConformingTo(nameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
+            sentenceContext.findItemListByQualifiedName(nameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
                 itemTypeName.value == StyleSet::class.simpleName!! //TODO: use qualified when kotlin.JS supports it
             }.firstOrNull()?.item as StyleSet?
     }
@@ -166,7 +166,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             null
         }
         if (null != regex) {
-            val terminals = sentenceContext.findItemsConformingTo { it.value == "LITERAL" || it.value == "PATTERN" }
+            val terminals = sentenceContext.findOwnedItemList { it.value == "LITERAL" || it.value == "PATTERN" }
             if (terminals.none { regex.matches(it.referableName) }) {
                 _issues.warn(loc, "Meta rule pattern \"${rule.pattern.value}\" matches no terminal")
             }
@@ -180,14 +180,14 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
      * then in the 'import-types' namespaces, in order.
      */
     private fun resolveSemanticSelector(styleSet: StyleSet, sel: AglStyleSelector, loc: InputLocation?, sentenceContext: SentenceContext) {
-        val typesDomain = sentenceContext.findItemsConformingTo { it.value == TypesDomain::class.simpleName }.firstOrNull()?.item as TypesDomain?
+        val typesDomain = sentenceContext.findOwnedItemList { it.value == TypesDomain::class.simpleName }.firstOrNull()?.item as TypesDomain?
         if (null != typesDomain) {
             val name = sel.value.substringAfter(' ').asPossiblyQualifiedName
             val type = when (name) {
-                is QualifiedName -> typesDomain.findByQualifiedNameOrNull(name)
+                is QualifiedName -> typesDomain.findTypeByQualifiedNameOrNull(name)
                 is SimpleName -> {
                     val namespaces = listOf(styleSet.qualifiedName) + styleSet.importTypes.map { it.asQualifiedName }
-                    namespaces.firstNotNullOfOrNull { typesDomain.findNamespaceOrNull(it)?.findOwnedTypeNamed(name) }
+                    namespaces.firstNotNullOfOrNull { typesDomain.findNamespaceOrNull(it)?.findOwnedTypeOrNull(name) }
                 }
 
                 else -> null
@@ -205,19 +205,19 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             // TODO: user types
             when (sel.kind) {
                 AglStyleSelectorKind.LITERAL -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it.value == "LITERAL" }.isEmpty()) {
+                    if (sentenceContext.findVisibleItemList(sel.value) { it.value == "LITERAL" }.isEmpty()) {
                         _issues.error(loc, "Terminal Literal ${sel.value} not found for style rule")
                     }
                 }
 
                 AglStyleSelectorKind.PATTERN -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it.value == "PATTERN" }.isEmpty()) {
+                    if (sentenceContext.findVisibleItemList(sel.value) { it.value == "PATTERN" }.isEmpty()) {
                         _issues.error(loc, "Terminal Pattern ${sel.value} not found for style rule")
                     }
                 }
 
                 AglStyleSelectorKind.RULE_NAME -> {
-                    if (sentenceContext.findItemsNamedConformingTo(sel.value) { it == grammarRuleQualifiedName }.isEmpty()) {
+                    if (sentenceContext.findVisibleItemList(sel.value) { it == grammarRuleQualifiedName }.isEmpty()) {
                         _issues.error(loc, "Grammar Rule '${sel.value}' not found for style rule")
                     }
                 }

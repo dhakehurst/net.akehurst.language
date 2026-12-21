@@ -103,6 +103,7 @@ namespace net.akehurst.language.expressions.api
   data VariableAssignmentStatement : Expression {
     cmp var variable: VariableDefinition
     cmp var rhs: Expression
+    cmp var isReference: Boolean
   }
   data VariableDefinition {
     cmp var name: String
@@ -198,9 +199,13 @@ namespace net.akehurst.language.m2mTransform.api
   import net.akehurst.language.base.api
   import net.akehurst.language.expressions.api
   value DomainReference(val value: String)
+  data DomainAssignment {
+    cmp var domainRef: DomainReference
+    cmp var expression: Expression
+  }
   data M2mTransformTestCase {
     cmp var name: SimpleName
-    cmp var domain: Map<DomainReference, Expression>
+    cmp var domain: List<DomainAssignment>
     cmp var expectation: List<M2mTransformTestExpectation>
   }
   data M2mTransformTestExpectation { }
@@ -216,6 +221,7 @@ namespace net.akehurst.language.m2mTransform.api
 namespace net.akehurst.language.m2mTransform.asm
   import std
   import net.akehurst.language.m2mTransform.api
+  data DomainAssignmentDefault : DomainAssignment { }
   data M2mTransformTestCaseDefault : M2mTransformTestCase { }
   data M2mTransformTestExpectHoldsDefault : M2mTransformTestExpectHolds { }
   data M2mTransformTestExpectTargetDefault : M2mTransformTestExpectTarget { }
@@ -234,7 +240,7 @@ namespace net.akehurst.language.m2mTransformTest.api
   }
   data M2mTransformTestDefinition : Definition {
     cmp var transform: TransformUnderTestReference
-    cmp var testCase: Map<SimpleName, M2mTransformTestCase>
+    cmp var testCase: List<M2mTransformTestCase>
   }
 namespace net.akehurst.language.m2mTransformTest.asm
   import std

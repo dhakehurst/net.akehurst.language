@@ -21,7 +21,7 @@ namespace net.akehurst.language.repository
     IndexOperation -> "[$[indices sep ', ']]"
     LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
     StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
-    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableAssignmentStatement -> "${when { isReference -> "&" else -> "" }}$variable := $rhs"
     VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
     WithExpression -> "with($withContext) $expression"
     WhenExpression -> "
@@ -85,7 +85,7 @@ namespace net.akehurst.language.repository
     "
     M2mTransformTestDefinition -> "
       transform-test ${name.value} for ${transform.nameOrQName.value} {
-        $[testCase sep $EOL via TestCaseEntry]
+        $[testCase sep $EOL]
       }
     "
     M2mTransformTestCase -> "
@@ -97,11 +97,8 @@ namespace net.akehurst.language.repository
     M2mTransformTestExpectHolds -> "expect ${when { holds -> '' else -> 'not ' }}holds${when { relation == $nothing -> '' else -> ' ' + relation.value }}${when { direction == $nothing -> '' else -> ' direction ' + direction.value }}"
     M2mTransformTestExpectTarget -> "expect target ${domain.value} := $expression"
   }
-  format TestCaseEntry {
-    Pair<SimpleName, M2mTransformTestCase> -> "${second via M2mTransformTest}"
-  }
   format DomainEntry {
-    Pair<DomainReference, Expression> -> "domain ${first.value} := ${second via M2mTransformTest}"
+    DomainAssignment -> "domain ${domainRef.value} := ${expression via M2mTransformTest}"
   }
   format Option {
     Pair<String, Any> -> "#$first${when { second == true -> '' else -> ': ' + second }}$EOL"

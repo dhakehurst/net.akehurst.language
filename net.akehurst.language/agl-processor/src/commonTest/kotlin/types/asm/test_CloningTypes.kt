@@ -34,11 +34,11 @@ class test_CloningTypes {
 
         val clonedTD = typesDomain("Cloned", true) {}
 
-        val original = originalTD.findFirstDefinitionByNameOrNull(SimpleName("DataType"))!!
+        val original = originalTD.findFirstDefinitionOrNull(SimpleName("DataType"))!!
 
         val clone = original.findInOrCloneTo(clonedTD)
 
-        val actual = clonedTD.findFirstDefinitionByNameOrNull(SimpleName("DataType"))
+        val actual = clonedTD.findFirstDefinitionOrNull(SimpleName("DataType"))
         assertEquals(original, actual)
     }
 

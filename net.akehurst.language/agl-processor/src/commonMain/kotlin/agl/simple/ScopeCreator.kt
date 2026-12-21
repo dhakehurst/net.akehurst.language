@@ -302,17 +302,17 @@ class ScopeCreator(
         val scopeItem = context.createScopedItem.invoke(scope.scopePath + referableName, el, this.locationMap[el])
         // items of other sentences with the same name: the context holds the root scope of each sentence, so only items of a root scope can clash;
         // an item of a nested scope (e.g. 'a.x') is not a duplicate of a top-level item of another sentence ('x')
-        val existingItems = if (scope.scopePath.isNotEmpty()) emptyList() else context.findItemsNamedConformingTo(referableName) { itemTypeName ->
-            val itemType = typesDomain.findByQualifiedNameOrNull(itemTypeName) ?: error("Type not found '${itemTypeName.value}'")
-            val requireType = typesDomain.findByQualifiedNameOrNull(elTypeName) ?: error("Type not found '${elTypeName.value}'")
+        val existingItems = if (scope.scopePath.isNotEmpty()) emptyList() else context.findVisibleItemList(referableName) { itemTypeName ->
+            val itemType = typesDomain.findTypeByQualifiedNameOrNull(itemTypeName) ?: error("Type not found '${itemTypeName.value}'")
+            val requireType = typesDomain.findTypeByQualifiedNameOrNull(elTypeName) ?: error("Type not found '${elTypeName.value}'")
             itemType.conformsTo(requireType)
         }
         val notSameLocation = existingItems.filter { it.location != this.locationMap[el]?.sentenceIdentity }
         val addedInScope = addedInThisRun.getOrPut(scope) { mutableMapOf() }.getOrPut(referableName) { mutableListOf() }
         val duplicateInThisRun = addedInScope.any { (other, otherTypeName) ->
             other !== el && run {
-                val itemType = typesDomain.findByQualifiedNameOrNull(otherTypeName) ?: error("Type not found '${otherTypeName.value}'")
-                val requireType = typesDomain.findByQualifiedNameOrNull(elTypeName) ?: error("Type not found '${elTypeName.value}'")
+                val itemType = typesDomain.findTypeByQualifiedNameOrNull(otherTypeName) ?: error("Type not found '${otherTypeName.value}'")
+                val requireType = typesDomain.findTypeByQualifiedNameOrNull(elTypeName) ?: error("Type not found '${elTypeName.value}'")
                 itemType.conformsTo(requireType)
             }
         }
@@ -357,12 +357,12 @@ class ScopeCreator(
         }
 
         private fun RootExpression.createReferenceLocalToScope(scope: Scope<ItemInScopeType>, element: AsmStructure): AsmValue {
-            val elType = typeModel.findByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+            val elType = typeModel.findTypeByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
             return _interpreter.evaluateExpression(EvaluationContext.ofSelf(element.toTypedObject(elType)), this).asmValue
         }
 
         private fun NavigationExpression.createReferenceLocalToScope(scope: Scope<ItemInScopeType>, element: AsmStructure): AsmValue {
-            val elType = typeModel.findByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+            val elType = typeModel.findTypeByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
             return _interpreter.evaluateExpression(EvaluationContext.ofSelf(element.toTypedObject(elType)), this).asmValue
         }
     */

@@ -96,10 +96,10 @@ class AsmTransformInterpreter(
         }
         val parseNodeNamespace = parseNodeTypesDomain.findNamespaceOrNull(QualifiedName("parse"))!!
 
-        val PARSE_NODE_TYPE_LEAF = parseNodeNamespace.findOwnedTypeNamed(SimpleName("Leaf"))!!
+        val PARSE_NODE_TYPE_LEAF = parseNodeNamespace.findOwnedTypeOrNull(SimpleName("Leaf"))!!
 
         // TODO: create properer parse Node, Leaf, Branch, etc types
-        val PARSE_NODE_TYPE_BRANCH_SIMPLE = parseNodeNamespace.findOwnedTypeNamed(SimpleName("Branch"))!!.type()
+        val PARSE_NODE_TYPE_BRANCH_SIMPLE = parseNodeNamespace.findOwnedTypeOrNull(SimpleName("Branch"))!!.type()
         /*= parseNodeNamespace.createTupleType().let {
             val args = mutableListOf(
                 TypeArgumentNamedSimple(PATH, SimpleTypeModelStdLib.String),
@@ -118,7 +118,7 @@ class AsmTransformInterpreter(
             it.appendPropertyStored(CHILD, LIST_OF_ANY, CMP_STR_MEM)
         }*/
 
-        val PARSE_NODE_TYPE_BRANCH_SEPARATED = parseNodeNamespace.findOwnedTypeNamed(SimpleName("BranchSeparated"))!!.type()
+        val PARSE_NODE_TYPE_BRANCH_SEPARATED = parseNodeNamespace.findOwnedTypeOrNull(SimpleName("BranchSeparated"))!!.type()
         /*parseNodeNamespace.createTupleType().let {
         val args = mutableListOf(
             TypeArgumentNamedSimple(PATH, SimpleTypeModelStdLib.String),

@@ -143,15 +143,15 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val referencesOpt = children[2] as List<ReferenceDefinitionDefault>?
         return { ns ->
             val decl = DeclarationsForNamespaceDefault(ns)
-            (decl.scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.identifiables as MutableList?)?.addAll(rootIdentifiables)
+            (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.identifiables as MutableList?)?.addAll(rootIdentifiables)
             // top-level 'import-into-scope' declarations are held by the root scope definition (like top-level 'identify')
-            (decl.scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.scopeImports as MutableList?)?.addAll(importsIntoScope)
+            (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports as MutableList?)?.addAll(importsIntoScope)
             scopes.forEach {
                 // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
-                if (decl.scopeDefinition.containsKey(it.scopeForTypeName)) {
+                if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForTypeName)) {
                     issues.error(locationMap[it.scopeForTypeName], "There is more than one 'scope ${it.scopeForTypeName.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                 }
-                decl.scopeDefinition[it.scopeForTypeName] = it
+                decl.setScopeDefinition(it)
             }
             referencesOpt?.let {
                 // one 'in' block per type: a second block for the same type is an error
@@ -164,10 +164,10 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 decl.references.addAll(referencesOpt)
             }
             typeGroups.forEach {
-                if (decl.typeGroups.containsKey(it.name)) {
+                if (null != decl.findOwnedTypeGroupOrNull(it.name)) {
                     issues.error(locationMap[it], "There is more than one 'type-group ${it.name.value}' in namespace '${ns.qualifiedName.value}'", null)
                 }
-                decl.typeGroups[it.name] = it
+                decl.setTypeGroup(it)
             }
             globalPrefixes.drop(1).forEach {
                 issues.error(locationMap[it], "There is more than one 'global-prefix' in namespace '${ns.qualifiedName.value}', only one is allowed", null)
@@ -220,10 +220,10 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     /** replace the 'type-group' names in each 'refers-to' and 'of-type' by the group's list (a group may use other groups) */
     private fun expandTypeGroups(decl: DeclarationsForNamespaceDefault) {
-        if (decl.typeGroups.isEmpty()) return
+        if (decl.typeGroup.isEmpty()) return
         val expanded = mutableMapOf<SimpleName, List<PossiblyQualifiedName>>()
         fun expand(names: List<PossiblyQualifiedName>, visiting: List<SimpleName>): List<PossiblyQualifiedName> = names.flatMap { n ->
-            val grp = decl.typeGroups[SimpleName(n.value)]
+            val grp = decl.findOwnedTypeGroupOrNull(SimpleName(n.value))
             when {
                 null == grp -> listOf(n)
                 grp.name in visiting -> {
@@ -233,7 +233,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 else -> expanded.getOrPut(grp.name) { expand(grp.typeNames, visiting + grp.name) }
             }
         }.distinct()
-        decl.typeGroups.values.forEach { expand(listOf(it.name.value.asPossiblyQualifiedName), emptyList()) }
+        decl.typeGroup.forEach { expand(listOf(it.name.value.asPossiblyQualifiedName), emptyList()) }
         fun visit(list: List<ReferenceExpression>) {
             list.forEach { re ->
                 when (re) {
@@ -251,7 +251,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             }
         }
         decl.references.forEach { visit(it.referenceExpressionList) }
-        decl.scopeDefinition.values.forEach { sd ->
+        decl.scopeDefinition.forEach { sd ->
             sd.scopeImports.filterIsInstance<ScopeImportDefault>().forEach { si ->
                 val e = expand(si.ofTypeAsWritten, emptyList())
                 if (e != si.ofTypeAsWritten) si.ofTypeExpanded = e

@@ -145,39 +145,39 @@ class ScopeSimple(
         }
     }
 
-    override fun findItemsNamed(name: String): Set<ItemInScope> =
-        this.items[name]?.map { (typeName, p) -> ItemInScope(name, typeName, p.first, p.second) }?.toSet() ?: emptySet()
+    override fun findOwnedItemList(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> =
+        this.items[name]?.filter { (typeName, _) -> conformsToFunc.invoke(typeName) }?.map { (typeName, p) -> ItemInScope(name, typeName, p.first, p.second) } ?: emptyList()
 
-    override fun findItemsConformingTo(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> =
+    override fun findOwnedItemList(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> =
         items.entries.flatMap { (referableName, map) ->
             map.entries.filter { (typeName, _) ->
                 conformsToFunc.invoke(typeName)
             }.map { (typeName, p) -> ItemInScope(referableName, typeName, p.first, p.second) }
         }
 
-    override fun findItemsNamedConformingTo(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> =
+    override fun findVisibleItemList(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> =
         items[name]?.filter { (typeName, _) ->
             conformsToFunc.invoke(typeName)
         }?.map { (typeName, p) -> ItemInScope(name, typeName, p.first, p.second) }
-            ?: this.parent?.findItemsNamedConformingTo(name, conformsToFunc)
+            ?: this.parent?.findVisibleItemList(name, conformsToFunc)
             ?: emptyList()
 
-    override fun findItemsByQualifiedName(qualifiedName: List<String>): Set<ItemInScope> = when (qualifiedName.size) {
-        0 -> emptySet()
-        1 -> this.findItemsNamed(qualifiedName.first())
+    override fun findItemListByQualifiedName(qualifiedName: List<String>): List<ItemInScope> = when (qualifiedName.size) {
+        0 -> emptyList()
+        1 -> this.findOwnedItemList(qualifiedName.first())
         else -> {
             val child = childScopes[qualifiedName.first()]
-            child?.findItemsByQualifiedName(qualifiedName.drop(1)) ?: emptySet()
+            child?.findItemListByQualifiedName(qualifiedName.drop(1)) ?: emptyList()
         }
     }
 
-    override fun findItemsByQualifiedNameConformingTo(qualifiedName: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> =
+    override fun findItemListByQualifiedName(qualifiedName: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope> =
         when (qualifiedName.size) {
             0 -> emptyList()
-            1 -> this.findItemsNamedConformingTo(qualifiedName.first(), conformsToFunc)
+            1 -> this.findVisibleItemList(qualifiedName.first(), conformsToFunc)
             else -> {
                 val child = childScopes[qualifiedName.first()]
-                child?.findItemsByQualifiedNameConformingTo(qualifiedName.drop(1), conformsToFunc) ?: emptyList()
+                child?.findItemListByQualifiedName(qualifiedName.drop(1), conformsToFunc) ?: emptyList()
             }
         }
 

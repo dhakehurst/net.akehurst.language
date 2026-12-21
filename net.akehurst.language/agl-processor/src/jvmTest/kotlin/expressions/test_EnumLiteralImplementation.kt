@@ -48,7 +48,7 @@ class test_EnumLiteralImplementation {
     @Test
     fun createEnumValue__mapped_and_same_name_literals() {
         val td = domain()
-        val et = td.findFirstDefinitionByNameOrNull(SimpleName("Direction")) as EnumType
+        val et = td.findFirstDefinitionOrNull(SimpleName("Direction")) as EnumType
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
         val og = ObjectGraphAccessorMutatorByReflection(td, issues, LocationMapDefault(), ExternalGetterByReflection(td, issues, emptyList()))
         assertEquals(Direction.in_, og.createEnumValue(et, "in").self)
@@ -58,7 +58,7 @@ class test_EnumLiteralImplementation {
 
     @Test
     fun literalOf__the_constant_gives_its_literal() {
-        val et = domain().findFirstDefinitionByNameOrNull(SimpleName("Direction")) as EnumType
+        val et = domain().findFirstDefinitionOrNull(SimpleName("Direction")) as EnumType
         assertEquals("in", et.literalOfImplementationName(Direction.in_.name))
         assertEquals("out", et.literalOfImplementationName(Direction.out.name))
         assertEquals("in_", et.implementationNameOf("in"))

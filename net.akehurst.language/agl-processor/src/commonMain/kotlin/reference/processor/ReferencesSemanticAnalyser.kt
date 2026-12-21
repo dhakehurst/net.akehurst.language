@@ -88,7 +88,7 @@ class ReferencesSemanticAnalyser(
         options: SemanticAnalysisOptions<SentenceContext>
     ): SemanticAnalysisResult {
         this._locationMap = locationMap ?: LocationMapDefault()
-        val typesDomainItem = options.sentenceContext?.findItemsConformingTo { it.value == TypesDomain::class.simpleName } //TODO: use qualified names when supported by kotlin
+        val typesDomainItem = options.sentenceContext?.findOwnedItemList { it.value == TypesDomain::class.simpleName } //TODO: use qualified names when supported by kotlin
 
         if (typesDomainItem!=null && typesDomainItem.isNotEmpty() && typesDomainItem.first().item is TypesDomain) {
             val typesDomain = typesDomainItem.first().item as TypesDomain //TODO: maybe not the first ?
@@ -136,7 +136,7 @@ class ReferencesSemanticAnalyser(
                     // a union of the referred to types, in the namespace of the owner of the property
                     val ns: TypesNamespace? = owner.namespace
                     val name = SimpleName("\$" + owner.name.value + "_" + pd.name.value)
-                    val union = ns?.findOwnedOrCreateUnionTypeNamed(name) { u ->
+                    val union = ns?.findOwnedUnionTypeOrCreate(name) { u ->
                         targets.sortedBy { it.qualifiedName.value }.forEach { u.addAlternative(it.type()) }
                     }
                     union?.type(emptyList(), pd.typeInstance.isNullable) ?: StdLibDefault.AnyType
@@ -166,7 +166,7 @@ class ReferencesSemanticAnalyser(
     }
 
     private fun checkAll(asm: CrossReferenceDomain, typesDomain: TypesDomain) {
-            asm.declarationsForNamespace.values.forEach {
+            asm.declarationsForNamespace.forEach {
                 val importedNamespaces = it.importedNamespaces.mapNotNull { impNs ->
                     val ns = typesDomain.findNamespaceOrNull(impNs.asQualifiedName)
                     when(ns) {
@@ -181,7 +181,7 @@ class ReferencesSemanticAnalyser(
                     else -> {
                         _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues)
                         _grammarNamespace = ns
-                        it.scopeDefinition.values.forEach {
+                        it.scopeDefinition.forEach {
                             checkScopeDefinition(it as ScopeDefinitionDefault, importedNamespaces)
                             checkScopeImports(it, importedNamespaces)
                         }
@@ -441,7 +441,7 @@ class ReferencesSemanticAnalyser(
             .flatMap { it.ownedTypes }
             .filterIsInstance<StructuredType>()
             .filter { c ->
-                c.type().allResolvedProperty.values.any { p ->
+                c.type().allResolvedProperty.any { p ->
                     p.isReference.not() && expand(p.typeInstance).any { pt -> selfTypes.any { st -> st.conformsTo(pt) } }
                 }
             }
@@ -473,7 +473,7 @@ class ReferencesSemanticAnalyser(
     }
 
     private fun propertyTypeOrNull(type: TypeInstance, name: String): TypeInstance? = when (type.resolvedDefinition) {
-        is StructuredType -> type.allResolvedProperty[PropertyName(name)]?.typeInstance
+        is StructuredType -> type.findAllResolvedPropertyOrNull(PropertyName(name))?.typeInstance
         else -> null
     }
 
@@ -664,7 +664,7 @@ class ReferencesSemanticAnalyser(
      */
     private fun checkByGlobalIdentifier(crossReferenceDomain: CrossReferenceDomain, refExpr: ReferenceExpressionPropertyDefault, what: String, importedNamespaces: List<TypesNamespace>) {
         if (null != refExpr.fromNavigation) raiseError(refExpr, "$what: 'by global-identifier' is looked up by global identity, not in scopes, 'from' can't be used with it")
-        val declared = crossReferenceDomain.declarationsForNamespace.values.flatMap { it.globalIdentifiable }
+        val declared = crossReferenceDomain.declarationsForNamespace.flatMap { it.globalIdentifiable }
             .mapNotNull { gid -> findReferredToType(gid.typeName, importedNamespaces)?.let { Pair(gid, it) } }
         val checked = mutableSetOf<GlobalIdentifiable>()
         refExpr.refersToTypeName.forEach { tn ->
@@ -693,7 +693,7 @@ class ReferencesSemanticAnalyser(
             specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(selfType))
         )
         resolver.onPropertyRead = { owner, name, asReference ->
-            if (asReference.not() && true == owner.allResolvedProperty[PropertyName(name)]?.isReference) reads.add(name)
+            if (asReference.not() && true == owner.findAllResolvedPropertyOrNull(PropertyName(name))?.isReference) reads.add(name)
         }
         resolver.typeFor(expr, selfType.type())
         return reads.distinct()

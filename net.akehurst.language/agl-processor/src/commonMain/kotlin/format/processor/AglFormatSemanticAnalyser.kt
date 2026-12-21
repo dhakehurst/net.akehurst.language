@@ -60,7 +60,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
 
     companion object {
         fun findFormatSetOrNull(context: SentenceContext, localNamespace: QualifiedName, nameOrQName: PossiblyQualifiedName): FormatSet? =
-            context.findItemsByQualifiedNameConformingTo(nameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
+            context.findItemListByQualifiedName(nameOrQName.asQualifiedName(localNamespace).parts.map { it.value }) { itemTypeName ->
                 true
             }.firstOrNull()?.item as? FormatSet
     }
@@ -124,7 +124,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun typesDomainsOf(context: SentenceContext?): List<TypesDomain> =
-        context?.findItemsConformingTo { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
+        context?.findOwnedItemList { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
 
     /**
      * EP57: the declared type of each parameter of [def], by name. When [report], a parameter declared twice, a default value
@@ -145,7 +145,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
         val pqn = typeRef.possiblyQualifiedName
         val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
-            ?: StdLibDefault.findTypeNamed(pqn)
+            ?: StdLibDefault.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)
         return when (td) {
             null -> {
                 if (report && typesDomains.isNotEmpty()) {
@@ -211,7 +211,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                     val vias = mutableListOf<PossiblyQualifiedName>()
                     checkRuleExpressionTypes(rule, domain, domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)!!, paramTypes, vias)
                     vias.distinct().forEach { via ->
-                        val target = formatDomain.findFirstFormatSetDefinitionByNameOrNull(via)
+                        val target = formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(via)
                             ?: findFormatSetOrNull(context!!, def.namespace.qualifiedName, via)
                         target?.let { checkNeededParameters(typesDomains, def, paramTypes, it, "uses (via)", rule) }
                     }
@@ -227,7 +227,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             domain, td.namespace, exprIssues, strict = true,
             specialValueTypes = paramTypes + mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
             // a type named in the rule ('as T', 'is T', 'T()'): from the rule type's namespace, else found in the types as the rule types are
-            typeLookup = { name -> td.namespace.findTypeNamed(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
+            typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
             otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, vias) }
         )
         resolver.typeFor(rule.formatExpression, td.type(), location)
@@ -281,7 +281,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * when formatting, the rule written first (own rules before extended ones) is used.
      */
     private fun checkOverlappingRules(context: SentenceContext?, def: FormatSet) {
-        val typesDomains = context?.findItemsConformingTo { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
+        val typesDomains = context?.findOwnedItemList { it.value == TypesDomain::class.simpleName }?.mapNotNull { it.item as? TypesDomain } ?: emptyList()
         if (typesDomains.isEmpty()) return
         val ruleTypes = mutableListOf<Pair<TypeDefinition, AglFormatRule>>()
         fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {

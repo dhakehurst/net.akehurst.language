@@ -56,10 +56,10 @@ class test_AsmTransformSemanticAnalyser_unionMembers {
         assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
         val proc = pr.processor!!
 
-        val value = proc.typesDomain.findByQualifiedNameOrNull(QualifiedName("test.Test.Value"))
+        val value = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.Value"))
         assertTrue(value is UnionType, "Value: $value")
         assertEquals(listOf("String", "Group", "Pair"), value.alternatives.map { it.typeName.value })
-        val trr = proc.targetTransformRuleSet.findAllTrRuleForGrammarRuleNamedOrNull(GrammarRuleName("value"))!!
+        val trr = proc.targetTransformRuleSet.findAllRuleForGrammarRuleOrNull(GrammarRuleName("value"))!!
         assertEquals(listOf(0, 0, 0, 1, 2), trr.unionMemberIndexByOption)
 
         listOf("x a", "x 1", "x 'a'", "x [a]", "x (a, b)").forEach { sentence ->
@@ -86,7 +86,7 @@ class test_AsmTransformSemanticAnalyser_unionMembers {
         val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(transform))
         assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
         val proc = pr.processor!!
-        val trr = proc.targetTransformRuleSet.findAllTrRuleForGrammarRuleNamedOrNull(GrammarRuleName("value"))!!
+        val trr = proc.targetTransformRuleSet.findAllRuleForGrammarRuleOrNull(GrammarRuleName("value"))!!
         assertEquals(listOf(0, 0, 0, 1, 2), trr.unionMemberIndexByOption)
         listOf("x a", "x 1", "x 'a'", "x [a]", "x (a, b)").forEach { sentence ->
             val res = proc.process(sentence)

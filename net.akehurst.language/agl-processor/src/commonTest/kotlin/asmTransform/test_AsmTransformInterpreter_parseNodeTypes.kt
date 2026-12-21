@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 class test_AsmTransformInterpreter_parseNodeTypes {
 
     private val ns = AsmTransformInterpreter.parseNodeNamespace
-    private fun type(name: String) = ns.findOwnedTypeNamed(SimpleName(name))!!
+    private fun type(name: String) = ns.findOwnedTypeOrNull(SimpleName(name))!!
 
     @Test
     fun leaf_conformsTo_node() {

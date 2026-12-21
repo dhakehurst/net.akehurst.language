@@ -100,7 +100,7 @@ class test_AsmTransformSemanticAnalyser_unionAlternatives {
         assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
         val proc = pr.processor!!
 
-        val expression = proc.typesDomain.findByQualifiedNameOrNull(QualifiedName("test.Test.Expression"))
+        val expression = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.Expression"))
         assertTrue(expression is UnionType, "Expression: $expression")
         // same positions as the alternatives of the choice rule; 'prefix' and 'call' have no transform rule, so keep their default types
         assertEquals(

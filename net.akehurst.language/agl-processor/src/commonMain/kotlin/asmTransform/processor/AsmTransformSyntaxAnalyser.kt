@@ -227,12 +227,13 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun modifyVariable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         children[0] as String
 
-    // assignmentStatement = propertyName ':=' expression ;
+    // assignmentStatement = '&'? propertyName ':=' expression ;
     private fun assignmentStatement(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): VariableAssignmentStatementDefault {
-        val propName = children[0] as String
-        val expr = children[2] as Expression
+        val isReference = null != children[0]
+        val propName = children[1] as String
+        val expr = children[3] as Expression
         val variable = VariableDefinitionDefault(propName, null) //TODO: variables?
-        return VariableAssignmentStatementDefault(variable, expr)
+        return VariableAssignmentStatementDefault(variable, expr, isReference)
     }
 
     // propertyName = IDENTIFIER ;

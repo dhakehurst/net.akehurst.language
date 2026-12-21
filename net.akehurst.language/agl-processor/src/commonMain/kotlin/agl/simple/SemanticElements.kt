@@ -80,7 +80,7 @@ internal class SemanticElements(
 
     /** the type of element [element]: for an AsmStructure, the type its qualifiedTypeName names (Any if not found) */
     fun typeOf(element: Any): TypeInstance = when (element) {
-        is AsmStructure -> typesDomain.findByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+        is AsmStructure -> typesDomain.findTypeByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
         else -> accessor.typeFor(element, StdLibDefault.AnyType)
     }
 
@@ -150,7 +150,7 @@ internal class SemanticElements(
         val type = typeOf(element)
         val td = type.resolvedDefinitionOrNull ?: return
         val props = _referenceProperties.getOrPut(td) {
-            accessor.allResolvedPropertyOf(type).values.filter { it.isReference && it.isDerived.not() }.map { it.name.value }
+            accessor.allResolvedPropertyOf(type).filter { it.isReference && it.isDerived.not() }.map { it.name.value }
         }
         if (props.isEmpty()) return
         val typed = accessor.typedAs(element, type)
@@ -187,7 +187,7 @@ internal class SemanticElements(
         val type = typeOf(element)
         val td = type.resolvedDefinitionOrNull ?: return emptyList()
         val props = _compositeProperties.getOrPut(td) {
-            accessor.allResolvedPropertyOf(type).values.filter { it.isComposite && it.isDerived.not() && canHoldElement(it.typeInstance) }.map { it.name.value }
+            accessor.allResolvedPropertyOf(type).filter { it.isComposite && it.isDerived.not() && canHoldElement(it.typeInstance) }.map { it.name.value }
         }
         if (props.isEmpty()) return emptyList()
         val typed = accessor.typedAs(element, type)

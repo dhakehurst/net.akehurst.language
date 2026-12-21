@@ -33,7 +33,7 @@ interface M2mTransformDomain : Domain<M2mTransformNamespace, M2mTransformRuleSet
     val allTransformRuleSet: List<M2mTransformRuleSet>
     val allTransformTest: List<M2mTransformTest>
 
-    fun findOrCreateNamespace(qualifiedName: QualifiedName, imports: List<Import>): M2mTransformNamespace
+    fun findNamespaceOrCreate(qualifiedName: QualifiedName, imports: List<Import>): M2mTransformNamespace
     fun findTestDefinitionByQualifiedNameOrNull(qualifiedName: QualifiedName): M2mTransformTest?
 
 }
@@ -281,6 +281,12 @@ interface CollectionTemplateGap {
 interface PropertyTemplate {
     val propertyName: SimpleName
     val rhs: PropertyTemplateRhs
+
+    /**
+     * true for '&p == e' (EP73, David 21 Dec 2026): the template is about the reference of the 'ref' property p (its key: a name or a reference),
+     * false for 'p == e', about its value (for a 'ref' property, the referred object)
+     */
+    val isReference: Boolean
 }
 
 
