@@ -8,12 +8,12 @@ It applies to the ASM of every agl DSL (Base, Grammar, Types, Expressions, AsmTr
 | Id | Principle |
 |----|-----------|
 | KL1 | A collection of owned, named elements is an **ordered `List`**, not a `Map`. Names are unique within the list. The key is a property of the element (e.g. `rule.name`), so a `Map` would only repeat it. Order is kept, so printing (`asString`, formatting) gives back what was written. |
-| KL2 | An element is found by a **find function** (KL7), never by indexing a public `Map` property. |
+| KL2 | An element is found by a **find function** (see Find function names), never by indexing a public `Map` property. |
 | KL3 | An **index** (a `Map` from key to element) is hidden, derived data: private or internal, built from the list, never a property of the API or of the published types. It is optional; add it only where measurements show it is needed. Because it is derived, it must not go stale when the list changes. |
 | KL4 | **Derived lookups** (e.g. all properties of a type including inherited ones, all format rules by type name) follow KL1-KL3 too: the API offers a `List` (e.g. `allProperty`) and/or find functions; any `Map` is only a private cache. |
 | KL5 | Where the key is **not** a property of the value (named arguments, named domain expressions), the collection is a `List` of assignments `name := expression`, as in Expressions `CreateObjectExpression.constructorArguments: List<VariableAssignmentStatement>`. |
 | KL6 | A **dictionary**, i.e. plain key/value data where neither side is an owned named element (`metaInfo: Map<String,String>`, `OptionHolder` options, `EnumType.literalImplementation`, grammar type model rule name to type), stays a `Map`. In expressions and m2m collection templates a `Map` is a `Collection<Pair<K,V>>`, an unordered set of pairs (`first`, `second`). |
-| KL7 | **Uniqueness** of names is checked by the **semantic analyser**, which reports a duplicate as an issue. The syntax analyser / builder does not reject or silently overwrite a duplicate. |
+| KL7 | **Uniqueness** of names is checked by the **semantic analyser**, which reports a duplicate as an issue. The syntax analyser / builder does not reject or silently overwrite a duplicate. Applies to new code now (e.g. the M2M ASM); the existing checks in the syntax analysers of the other DSLs, and the check in `Namespace.addDefinition`, are moved later (David, 21 December 2026). |
 | KL8 | Collection-valued properties have **singular** names (`rule`, `property`, `definition`), and so do function names (no plurals). |
 
 ## Find function names
@@ -59,4 +59,4 @@ Functions that are not lookups by key (e.g. `findInOrCloneTo`) are outside this 
 
 ## Decisions
 
-Agreed with David Akehurst, 19 December 2026: MA1 (thread on m2m over the M2M ASM; KL1-KL3, KL5-KL7), KC1 (KL6), KC2 (KL4), KC3 (find function names).
+Agreed with David Akehurst, 19 December 2026: MA1 (thread on m2m over the M2M ASM; KL1-KL3, KL5-KL7), KC1 (KL6), KC2 (KL4), KC3 (find function names); 21 December 2026: existing duplicate checks stay for now (KL7).

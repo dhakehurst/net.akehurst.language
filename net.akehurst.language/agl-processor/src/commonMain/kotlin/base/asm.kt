@@ -252,7 +252,8 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
     }
 
     override fun addDefinition(value: DT) {
-        // duplicate names are reported by the semantic analyser (2_architecture/keyed-collections.md KL7)
+        // to move to the semantic analysers later (2_architecture/keyed-collections.md KL7)
+        check(null == findOwnedDefinitionOrNull(value.name)) { "namespace '$qualifiedName' already contains a declaration named '${value.name}', cannot add another" }
         (definition as MutableList).add(value)
         if (_definitionIndexSize == definition.size - 1) {
             _definitionIndex.getOrPut(value.name) { value }
