@@ -83,7 +83,7 @@ class test_ReferencePropertyValue {
 
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val interpreter = ExpressionsInterpreterOverTypedObjectCombined(ObjectGraphAccessorMutatorByReflection(processor.typesDomain, issues, LocationMapDefault()))
-        val redType = processor.typesDomain.findByQualifiedNameOrNull(QualifiedName("test.Test.Red"))!!.type()
+        val redType = processor.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.Red"))!!.type()
         val evc = EvaluationContext.ofSelf(interpreter.objectGraph.toTypedObject(red, redType))
 
         // EP37 (David 2026-12-05): 'path', derived from the grammar, is changed by the references definition into 'ref path: Def',

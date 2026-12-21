@@ -401,16 +401,16 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         // S reaches P, so Derived has its own copy of S (EP31 b)
         assertEquals(setOf("S", "P", "D"), derivedNs.ownedTypes.map { it.name.value }.toSet())
         assertEquals(setOf("S", "P", "A", "B", "C"), baseNs.ownedTypes.map { it.name.value }.toSet())
-        val b = baseNs.findOwnedTypeNamed(SimpleName("B")) as DataType
+        val b = baseNs.findOwnedTypeOrNull(SimpleName("B")) as DataType
         assertEquals(listOf("c"), b.property.map { it.name.value })
 
         // Derived.P is a union, because A and B are owned by Base; base types get no supertype from Derived
-        val baseP = baseNs.findOwnedTypeNamed(SimpleName("P")) as DataType
-        val derivedP = derivedNs.findOwnedTypeNamed(SimpleName("P")) as UnionType
+        val baseP = baseNs.findOwnedTypeOrNull(SimpleName("P")) as DataType
+        val derivedP = derivedNs.findOwnedTypeOrNull(SimpleName("P")) as UnionType
         assertEquals(listOf("A", "B", "D"), derivedP.alternatives.map { it.resolvedDefinition.name.value })
         assertEquals(listOf(baseP), b.supertypes.map { it.resolvedDefinition })
         // the alternative owned by Derived is a subtype of the overridden type, so the union conforms to it
-        val d = derivedNs.findOwnedTypeNamed(SimpleName("D")) as DataType
+        val d = derivedNs.findOwnedTypeOrNull(SimpleName("D")) as DataType
         assertEquals(listOf(baseP), d.supertypes.map { it.resolvedDefinition })
         assertTrue(derivedP.conformsTo(baseP))
         assertTrue(b.conformsTo(derivedP))
@@ -439,10 +439,10 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val actual = result.processor!!.typesDomain
         val baseNs = actual.findNamespaceOrNull(QualifiedName("test.Base"))!!
         val derivedNs = actual.findNamespaceOrNull(QualifiedName("test.Derived"))!!
-        val baseP = baseNs.findOwnedTypeNamed(SimpleName("P")) as DataType
-        val derivedP = derivedNs.findOwnedTypeNamed(SimpleName("P")) as DataType
+        val baseP = baseNs.findOwnedTypeOrNull(SimpleName("P")) as DataType
+        val derivedP = derivedNs.findOwnedTypeOrNull(SimpleName("P")) as DataType
         assertEquals(listOf(baseP), derivedP.supertypes.map { it.resolvedDefinition })
-        val d = derivedNs.findOwnedTypeNamed(SimpleName("D")) as DataType
+        val d = derivedNs.findOwnedTypeOrNull(SimpleName("D")) as DataType
         assertEquals(listOf(derivedP), d.supertypes.map { it.resolvedDefinition })
         assertTrue(d.conformsTo(baseP))
     }
@@ -475,13 +475,13 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         assertEquals(setOf("S", "Q", "P", "D"), derivedNs.ownedTypes.map { it.name.value }.toSet())
         assertEquals(setOf("S", "Q", "P", "A", "B"), baseNs.ownedTypes.map { it.name.value }.toSet())
 
-        val baseQ = baseNs.findOwnedTypeNamed(SimpleName("Q")) as DataType
-        val derivedQ = derivedNs.findOwnedTypeNamed(SimpleName("Q")) as DataType
-        val baseP = baseNs.findOwnedTypeNamed(SimpleName("P"))!!
-        val derivedP = derivedNs.findOwnedTypeNamed(SimpleName("P"))!!
+        val baseQ = baseNs.findOwnedTypeOrNull(SimpleName("Q")) as DataType
+        val derivedQ = derivedNs.findOwnedTypeOrNull(SimpleName("Q")) as DataType
+        val baseP = baseNs.findOwnedTypeOrNull(SimpleName("P"))!!
+        val derivedP = derivedNs.findOwnedTypeOrNull(SimpleName("P"))!!
         assertEquals(baseP, baseQ.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName("p"))!!.typeInstance.resolvedDefinition)
         assertEquals(derivedP, derivedQ.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName("p"))!!.typeInstance.resolvedDefinition)
-        val derivedS = derivedNs.findOwnedTypeNamed(SimpleName("S")) as DataType
+        val derivedS = derivedNs.findOwnedTypeOrNull(SimpleName("S")) as DataType
         assertEquals(derivedQ, derivedS.findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName("q"))!!.typeInstance.resolvedDefinition)
         assertTrue(derivedQ.supertypes.isEmpty())
 

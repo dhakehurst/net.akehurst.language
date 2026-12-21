@@ -504,7 +504,7 @@ class test_LanguageDefinitionDefault {
         )
         sut.update(crossReferenceString = cm1)
         assertEquals(cm1, sut.crossReferenceString)
-        assertEquals("R", sut.crossReferenceDomain!!.allDefinitions.get(0).scopeDefinition.values.first().identifiables.get(0).typeDefinition.key.value)
+        assertEquals("R", sut.crossReferenceDomain!!.allDefinitions.get(0).scopeDefinition.first().identifiables.get(0).typeDefinition.key.value)
         assertTrue(sut.crossReferenceDomain!!.allDefinitions.get(0).references.isEmpty())
         val oldCrossReferenceModel = sut.crossReferenceDomain
         val oldProc = sut.processor
@@ -523,7 +523,7 @@ class test_LanguageDefinitionDefault {
         )
         sut.update(crossReferenceString = cm2)
         assertEquals(cm2, sut.crossReferenceString)
-        assertEquals("D", sut.crossReferenceDomain!!.allDefinitions.get(0).scopeDefinition.values.first().identifiables.get(0).typeDefinition.key.value)
+        assertEquals("D", sut.crossReferenceDomain!!.allDefinitions.get(0).scopeDefinition.first().identifiables.get(0).typeDefinition.key.value)
         assertTrue(1 == sut.crossReferenceDomain!!.allDefinitions.get(0).references.size)
 
         assertEquals(cm2, sut.crossReferenceString)
@@ -574,7 +574,7 @@ class test_LanguageDefinitionDefault {
         )
         sut.update(g1,null,null, cm1, null)
         assertEquals(cm1, sut.crossReferenceString)
-        assertEquals("R", sut.crossReferenceDomain!!.allDefinitions.get(0).scopeDefinition.values.first().identifiables.get(0).typeDefinition.key.value)
+        assertEquals("R", sut.crossReferenceDomain!!.allDefinitions.get(0).scopeDefinition.first().identifiables.get(0).typeDefinition.key.value)
         assertTrue(sut.crossReferenceDomain!!.allDefinitions.get(0).references.isEmpty())
     }
 

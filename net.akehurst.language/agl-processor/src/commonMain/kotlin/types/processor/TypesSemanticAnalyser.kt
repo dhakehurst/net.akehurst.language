@@ -233,7 +233,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         val n = ti.qualifiedOrImportedTypeName
                         val self = when {
                             n is SimpleName && typeParams.contains(n) -> emptyList()
-                            null == (completeNs.findTypeNamed(n) ?: complete.findFirstDefinitionByPossiblyQualifiedNameOrNull(n)) -> listOf(n)
+                            null == (completeNs.findVisibleTypeByPossiblyQualifiedNameOrNull(n) ?: complete.findFirstDefinitionByPossiblyQualifiedNameOrNull(n)) -> listOf(n)
                             else -> emptyList()
                         }
                         self + ti.typeArguments.flatMap { notFound(it.type) }

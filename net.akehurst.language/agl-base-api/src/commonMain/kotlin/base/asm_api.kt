@@ -157,7 +157,7 @@ interface Domain<NT : Namespace<DT>, DT : Definition<DT>> : Formatable {
 
     fun findDefinitionByQualifiedNameOrNull(qualifiedName: QualifiedName): DT?
 
-    fun findFirstDefinitionByNameOrNull(simpleName: SimpleName): DT?
+    fun findFirstDefinitionOrNull(simpleName: SimpleName): DT?
 
     fun findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn: PossiblyQualifiedName): DT?
 
@@ -186,14 +186,13 @@ interface Namespace<DT : Definition<DT>> : Formatable {
      */
     val import: List<Import>
 
+    /** ordered, names unique (checked by the semantic analyser), see 2_architecture/keyed-collections.md */
     val definition: List<DT>
-
-    val definitionByName: Map<SimpleName, DT>
 
     fun resolveImports(domain: Domain<Namespace<DT>, DT>)
 
     /** find owned or imported definition **/
-    fun findDefinitionOrNull(simpleName: SimpleName): DT?
+    fun findVisibleDefinitionOrNull(simpleName: SimpleName): DT?
 
     /** find owned definition (not imported) **/
     fun findOwnedDefinitionOrNull(simpleName: SimpleName): DT?

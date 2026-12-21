@@ -121,7 +121,7 @@ class test_ObjectGraphByReflection {
     fun object_getProperty() {
         val og = ObjectGraphAccessorMutatorByReflection(testTypeModel, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
         val obj = TestClass("A", 1, TestClass("B", 2, null))
-        val tp = testTypeModel.findFirstDefinitionByNameOrNull(SimpleName("TestClass"))!!.type()
+        val tp = testTypeModel.findFirstDefinitionOrNull(SimpleName("TestClass"))!!.type()
         val tobj = og.typedAs(obj, tp)
 
         val actual1 = tobj.getProperty("prop1")

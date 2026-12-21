@@ -336,8 +336,8 @@ class NonTerminalDefault(
         }
 
     override fun referencedRuleOrNull(targetGrammar: Grammar): GrammarRule? =
-        this.targetGrammar?.resolved?.findAllResolvedGrammarRule(this.ruleReference)
-            ?: targetGrammar.findAllResolvedGrammarRule(this.ruleReference)
+        this.targetGrammar?.resolved?.findAllGrammarRuleOrNull(this.ruleReference)
+            ?: targetGrammar.findAllGrammarRuleOrNull(this.ruleReference)
 
     override fun referencedRule(targetGrammar: Grammar): GrammarRule {
         return referencedRuleOrNull(targetGrammar)
@@ -364,7 +364,7 @@ class EmbeddedDefault(
     override val embeddedGrammarReference: DefinitionReference<Grammar>
 ) : TangibleItemAbstract(), Embedded {
 
-    val resolvedGrammarRule: GrammarRule? get() = embeddedGrammarReference.resolved?.findAllResolvedGrammarRule(embeddedGoalName)
+    val resolvedGrammarRule: GrammarRule? get() = embeddedGrammarReference.resolved?.findAllGrammarRuleOrNull(embeddedGoalName)
 
     override val allTerminal: Set<Terminal> get() = emptySet()
 
@@ -379,7 +379,7 @@ class EmbeddedDefault(
         get() = resolvedGrammarRule?.rhs?.firstConcatenationRecursive ?: error("Embedded RuleItem is not resolved!")
 
     override fun referencedRule(targetGrammar: Grammar): GrammarRule {
-        return targetGrammar.findAllResolvedGrammarRule(this.embeddedGoalName) ?: error("Grammar GrammarRule '$embeddedGoalName' not found in grammar '${targetGrammar.name}'")
+        return targetGrammar.findAllGrammarRuleOrNull(this.embeddedGoalName) ?: error("Grammar GrammarRule '$embeddedGoalName' not found in grammar '${targetGrammar.name}'")
     }
 
     override fun setOwningRule(rule: GrammarRule, indices: List<Int>) {

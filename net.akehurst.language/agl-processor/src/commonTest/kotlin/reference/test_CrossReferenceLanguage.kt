@@ -64,10 +64,10 @@ class test_CrossReferenceLanguage {
             assertEquals(expected.asString(), actual.asString())
             assertEquals(expected.namespace, result.asm?.namespace)
             assertEquals(expected.allDefinitions, result.asm?.allDefinitions)
-            val expNs = expected.declarationsForNamespace[QualifiedName("test.Test")]!!
-            val actNs = actual.declarationsForNamespace[QualifiedName("test.Test")]!!
+            val expNs = expected.findDeclarationsForNamespaceByQualifiedNameOrNull(QualifiedName("test.Test"))!!
+            val actNs = actual.findDeclarationsForNamespaceByQualifiedNameOrNull(QualifiedName("test.Test"))!!
             assertEquals(expNs.scopeDefinition, actNs.scopeDefinition)
-            assertEquals(expNs.scopeDefinition.flatMap { it.value.identifiables }, actNs.scopeDefinition.flatMap { it.value.identifiables })
+            assertEquals(expNs.scopeDefinition.flatMap { it.identifiables }, actNs.scopeDefinition.flatMap { it.identifiables })
             assertEquals(expNs.references, actNs.references)
         }
 

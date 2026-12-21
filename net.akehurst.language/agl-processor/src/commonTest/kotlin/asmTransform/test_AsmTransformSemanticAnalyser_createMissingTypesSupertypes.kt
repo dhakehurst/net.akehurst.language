@@ -63,7 +63,7 @@ class test_AsmTransformSemanticAnalyser_createMissingTypesSupertypes {
             }
         """.trimIndent()
 
-        fun type(proc: LanguageProcessor<*, *>, qn: String) = proc.typesDomain.findByQualifiedNameOrNull(QualifiedName(qn))
+        fun type(proc: LanguageProcessor<*, *>, qn: String) = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName(qn))
 
         fun check(proc: LanguageProcessor<Asm, *>, sentence: String, expectedType: String) {
             val res = proc.process(sentence)

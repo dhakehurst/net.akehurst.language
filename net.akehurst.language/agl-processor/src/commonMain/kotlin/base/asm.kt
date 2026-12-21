@@ -113,15 +113,15 @@ abstract class DomainAbstract<NT : Namespace<DT>, DT : Definition<DT>>(
 
     override fun findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn: PossiblyQualifiedName): DT? = when(pqn) {
         is QualifiedName -> findDefinitionByQualifiedNameOrNull(pqn)
-        is SimpleName -> findFirstDefinitionByNameOrNull(pqn)
+        is SimpleName -> findFirstDefinitionOrNull(pqn)
     }
 
     override fun findDefinitionByQualifiedNameOrNull(qualifiedName: QualifiedName) =
         _namespace[qualifiedName.front]?.findOwnedDefinitionOrNull(qualifiedName.last)
 
-    override fun findFirstDefinitionByNameOrNull(simpleName: SimpleName): DT? {
+    override fun findFirstDefinitionOrNull(simpleName: SimpleName): DT? {
         for (ns in namespace) {
-            val t = ns.findDefinitionOrNull(simpleName)
+            val t = ns.findVisibleDefinitionOrNull(simpleName)
             if (null != t) {
                 return t
             }
@@ -201,12 +201,16 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
     argImport: List<Import>
 ) : Namespace<DT> {
 
-    override val definition: List<DT> get() = _definition.values.toList()
-
-    override val definitionByName: Map<SimpleName, DT> get() = _definition
+    override val definition: List<DT> = mutableListOf() //order is important
 
     protected val _importedNamespaces = mutableMapOf<QualifiedName, Namespace<DT>?>()
-    protected val _definition = linkedMapOf<SimpleName, DT>() //order is important
+
+    /**
+     * hidden index of [definition] by name (first wins), maintained by [addDefinition] (2_architecture/keyed-collections.md KL3).
+     * Reads never change it, so lookups stay safe for parallel use.
+     */
+    private val _definitionIndex = mutableMapOf<SimpleName, DT>()
+    private var _definitionIndexSize = 0
 
     override val import: List<Import> = argImport.toMutableList()
 
@@ -225,7 +229,7 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
         }
     }
 
-    override fun findDefinitionOrNull(simpleName: SimpleName): DT? =
+    override fun findVisibleDefinitionOrNull(simpleName: SimpleName): DT? =
         findOwnedDefinitionOrNull(simpleName)
             ?: import.firstNotNullOfOrNull {
                 val tns = _importedNamespaces[it.asQualifiedName]
@@ -233,7 +237,10 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
                 tns?.findOwnedDefinitionOrNull(simpleName)
             }
 
-    override fun findOwnedDefinitionOrNull(simpleName: SimpleName): DT? = _definition[simpleName]
+    override fun findOwnedDefinitionOrNull(simpleName: SimpleName): DT? = when (_definitionIndexSize) {
+        definition.size -> _definitionIndex[simpleName]
+        else -> definition.firstOrNull { it.name == simpleName } // list changed other than by addDefinition (e.g. by reflection)
+    }
 
     fun connectionDefinitionOptionHolderParentsToThis() {
         this.definition.forEach { it.options.parent = this.options }
@@ -248,8 +255,13 @@ abstract class NamespaceAbstract<DT : Definition<DT>>(
     }
 
     override fun addDefinition(value: DT) {
-        check(_definition.containsKey(value.name).not()) { "namespace '$qualifiedName' already contains a declaration named '${value.name}', cannot add another" }
-        _definition[value.name] = value
+        // to move to the semantic analysers later (2_architecture/keyed-collections.md KL7)
+        check(null == findOwnedDefinitionOrNull(value.name)) { "namespace '$qualifiedName' already contains a declaration named '${value.name}', cannot add another" }
+        (definition as MutableList).add(value)
+        if (_definitionIndexSize == definition.size - 1) {
+            _definitionIndex.getOrPut(value.name) { value }
+            _definitionIndexSize = definition.size
+        }
         value.options.parent = this.options
     }
 

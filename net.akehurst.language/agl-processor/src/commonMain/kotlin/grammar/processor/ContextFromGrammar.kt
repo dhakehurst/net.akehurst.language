@@ -26,10 +26,10 @@ import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
 
-fun TypesDomain.findTypeForRule(ruleName: GrammarRuleName): TypeInstance? {
+fun TypesDomain.findVisibleTypeForGrammarRuleOrNull(ruleName: GrammarRuleName): TypeInstance? {
     return this.namespace.firstNotNullOfOrNull { ns ->
         when (ns) {
-            is GrammarTypesNamespace -> ns.findTypeForRule(ruleName)
+            is GrammarTypesNamespace -> ns.findVisibleTypeForGrammarRuleOrNull(ruleName)
             else -> null
         }
     }
@@ -46,7 +46,7 @@ fun contextFromGrammar(vararg grammarDomains: GrammarDomain): SentenceContext {
         dom.allDefinitions.forEach { g ->
             val scope = sentenceContext.newScopeForSentence(g.qualifiedName.toString())
             g.allResolvedGrammarRule.forEach {
-                val rType = aglGrammarTypeModel.findTypeForRule(GrammarRuleName("grammarRule")) ?: error("Type not found for rule '${it.name}'")
+                val rType = aglGrammarTypeModel.findVisibleTypeForGrammarRuleOrNull(GrammarRuleName("grammarRule")) ?: error("Type not found for rule '${it.name}'")
                 scope.addToScope(it.name.value, rType.resolvedDefinition.qualifiedName, null, it, false) // the GrammarRule itself (TP6 a)
             }
             // one item per distinct terminal, a TerminalSymbol (TP6 a, David 18 Dec 2026), named by its id ('x' or "x")

@@ -55,7 +55,7 @@ class test_ExpressionsInterpreter_foldRight {
 
         fun accessor(issues: IssueHolder): ObjectGraphAccessorMutator = ObjectGraphAccessorMutatorByReflection(domain, issues, LocationMapDefault())
 
-        fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(owner, og.typesDomain.findByQualifiedNameOrNull("ns.Owner".asQualifiedName)!!.type())
+        fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(owner, og.typesDomain.findTypeByQualifiedNameOrNull("ns.Owner".asQualifiedName)!!.type())
 
         fun check(og: ObjectGraphAccessorMutator, interpreter: ExpressionsInterpreterOverTypedObjectCombined, expression: String, expected: Any, actual: TypedObject) {
             assertTrue(interpreter.issues.errors.isEmpty(), "for '$expression': ${interpreter.issues}")

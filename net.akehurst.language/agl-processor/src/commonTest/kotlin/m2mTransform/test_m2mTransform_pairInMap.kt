@@ -100,7 +100,7 @@ class test_m2mTransform_pairInMap {
         val tgtOg = ObjectGraphAccessorMutatorByReflection(tgtTypes, tgtIssues, LocationMapDefault())
         val ogs = mapOf<SimpleName, ObjectGraphAccessorMutator>(srcTypes.name to srcOg, tgtTypes.name to tgtOg)
         val interp = M2mTransformInterpreterCombined(m2m, ogs, IssueHolder(LanguageProcessorPhase.INTERPRET))
-        val source = mapOf(DomainReference("src") to listOf(srcOg.toTypedObject(Page("T1"), srcTypes.findByQualifiedNameOrNull(QualifiedName("mock.src.Page"))!!.type())))
+        val source = mapOf(DomainReference("src") to listOf(srcOg.toTypedObject(Page("T1"), srcTypes.findTypeByQualifiedNameOrNull(QualifiedName("mock.src.Page"))!!.type())))
         val rs = m2m.allTransformRuleSet.first()
         val res = when (mode) {
             Mode.SYNC -> interp.transform(rs, DomainReference("tgt"), emptyMap(), source)

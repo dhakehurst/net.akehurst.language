@@ -2709,7 +2709,7 @@ class M2mTransformInterpreterCombined(
                     val conArgs = mutableMapOf<String, TypedObject>()
                     objectTemplate.propertyTemplateByName.forEach { (k, v) ->
                         if (possibleConArgNames.contains(k.value)) {
-                            val propType = lhsType.allResolvedProperty[PropertyName(k.value)]?.typeInstance ?: StdLibDefault.AnyType
+                            val propType = lhsType.findAllResolvedPropertyOrNull(PropertyName(k.value))?.typeInstance ?: StdLibDefault.AnyType
                             val (value, mv) = createFromRhs(m2mExecution, evc, propType, v.rhs)
                             matchedVars.putAll(mv)
                             conArgs[k.value] = value
@@ -2835,7 +2835,7 @@ class M2mTransformInterpreterCombined(
                 is DataType -> {
                     val propValues = mutableMapOf<String, TypedObject>()
                     objectTemplate.propertyTemplateByName.forEach { (k, v) ->
-                        val propType = obj.type.allResolvedProperty[PropertyName(k.value)]?.typeInstance ?: StdLibDefault.AnyType
+                        val propType = obj.type.findAllResolvedPropertyOrNull(PropertyName(k.value))?.typeInstance ?: StdLibDefault.AnyType
 
                         // TODO: if property is a constructor arg, it is already set, else it will have no value yet
                         // can we deduce this rather than getting all properties and just checking for nothing

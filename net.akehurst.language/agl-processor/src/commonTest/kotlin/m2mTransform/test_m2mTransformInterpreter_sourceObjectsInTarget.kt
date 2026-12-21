@@ -126,7 +126,7 @@ class test_m2mTransformInterpreter_sourceObjectsInTarget {
         val kgOg = ObjectGraphAccessorMutatorByReflection(kgTypes, kgIssues, LocationMapDefault())
         val ogs = mapOf<SimpleName, ObjectGraphAccessorMutator>(srcTypes.name to srcOg, kgTypes.name to kgOg)
         val interp = M2mTransformInterpreterCombined(m2m, ogs, IssueHolder(LanguageProcessorPhase.INTERPRET))
-        val source = mapOf(DomainReference("src") to listOf(srcOg.toTypedObject(page, srcTypes.findByQualifiedNameOrNull(QualifiedName("mock.src.Page"))!!.type())))
+        val source = mapOf(DomainReference("src") to listOf(srcOg.toTypedObject(page, srcTypes.findTypeByQualifiedNameOrNull(QualifiedName("mock.src.Page"))!!.type())))
         val tgt = m2m.allTransformRuleSet.first()
         val res = when (mode) {
             Mode.SYNC -> interp.transform(tgt, DomainReference("kg"), emptyMap(), source)

@@ -66,9 +66,9 @@ interface SentenceContext{
     fun getScopeForSentenceOrNull(sentenceIdentity: Any?): Scope?
     fun getOrCreateScopeForSentence(sentenceIdentity: Any?): Scope
 
-    fun findItemsByQualifiedNameConformingTo(qname: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
-    fun findItemsNamedConformingTo(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
-    fun findItemsConformingTo(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
+    fun findItemListByQualifiedName(qname: List<String>, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
+    fun findVisibleItemList(name: String, conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
+    fun findOwnedItemList(conformsToFunc: (itemTypeName: QualifiedName) -> Boolean): List<ItemInScope>
 
     fun addToScope(sentenceIdentity: Any?, qualifiedName: List<String>, itemTypeName: QualifiedName, location: InputLocation?, item: Any)
 

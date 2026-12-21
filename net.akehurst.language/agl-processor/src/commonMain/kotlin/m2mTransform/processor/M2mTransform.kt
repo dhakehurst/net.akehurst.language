@@ -41,6 +41,39 @@ import net.akehurst.language.grammar.api.OverrideKind
 import net.akehurst.language.grammar.builder.grammarDomain
 import net.akehurst.language.grammar.processor.contextFromGrammar
 import net.akehurst.language.m2mTransform.api.M2mTransformDomain
+import net.akehurst.language.m2mTransform.asm.ArgumentAssignmentDefault
+import net.akehurst.language.m2mTransform.asm.CollectionTemplateDefault
+import net.akehurst.language.m2mTransform.asm.CollectionTemplateGapDefault
+import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
+import net.akehurst.language.m2mTransform.asm.DomainParameterDefault
+import net.akehurst.language.m2mTransform.asm.DomainSignatureDefault
+import net.akehurst.language.m2mTransform.asm.DomainTemplateDefault
+import net.akehurst.language.m2mTransform.asm.M2MTransformAbstractRuleDefault
+import net.akehurst.language.m2mTransform.asm.M2MTransformMappingDefault
+import net.akehurst.language.m2mTransform.asm.M2MTransformRelationDefault
+import net.akehurst.language.m2mTransform.asm.M2MTransformTableDefault
+import net.akehurst.language.m2mTransform.asm.M2MTransformTestDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformDomainDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformNamespaceDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformRuleReferenceDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformRuleSetDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformTestCaseDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformTestExpectHoldsDefault
+import net.akehurst.language.m2mTransform.asm.M2mTransformTestExpectTargetDefault
+import net.akehurst.language.m2mTransform.asm.ObjectTemplateDefault
+import net.akehurst.language.m2mTransform.asm.PropertyTemplateDefault
+import net.akehurst.language.m2mTransform.asm.PropertyTemplateExpressionDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhenMappingHoldsDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhenMappingHoldsForAllDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhenRelationHoldsDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhenRelationHoldsForAllDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhereCallMappingDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhereCallMappingForAllDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhereCallRelationDefault
+import net.akehurst.language.m2mTransform.asm.RuleWhereCallRelationForAllDefault
+import net.akehurst.language.m2mTransform.asm.TableRowDefault
+import net.akehurst.language.m2mTransform.asm.VariableDefinitionDefault
+import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.builder.crossReferenceDomain
 import net.akehurst.language.style.builder.styleDomain
@@ -344,14 +377,14 @@ grammar $NAME : Base {
             cmp val str row: List<TableRow>
           }
           data M2MTransformTestDefault : M2mTransformTest {
-            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder)
+            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder = OptionHolderDefault() { })
             cmp val str testCase: List<M2mTransformTestCase>
           }
           data M2mTransformDomainDefault : DomainAbstract<M2mTransformNamespace, M2mTransformRuleSet>, M2mTransformDomain {
-            constructor(val str name: SimpleName, options: OptionHolder, namespace: List<M2mTransformNamespace>)
+            constructor(val str name: SimpleName, options: OptionHolder = OptionHolderDefault() { }, namespace: List<M2mTransformNamespace> = List())
           }
           data M2mTransformNamespaceDefault : M2mTransformNamespace, NamespaceAbstract<M2mTransformRuleSet> {
-            constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolderDefault() { }, import: List<Import> = List())
           }
           data M2mTransformRuleAbstract : M2mTransformRule {
             constructor()
@@ -365,7 +398,7 @@ grammar $NAME : Base {
             var str resolved: M2mTransformRule?
           }
           data M2mTransformRuleSetDefault : DefinitionAbstract<M2mTransformRuleSet>, M2mTransformRuleSet {
-            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>>, cmp val str options: OptionHolder)
+            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolderDefault() { })
             cmp val str extends: List<DefinitionReference<M2mTransformRuleSet>>
             val str importTypes: List<Import>
             cmp val str rule: List<M2mTransformRule>
@@ -1143,21 +1176,21 @@ grammar $NAME : Base {
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(CMP, VAL, STR), "typeRef", "TypeReference", false)
                 }
-                value("DomainReference") {
+                value("DomainReference", DomainReference::class) {
                     constructor_ {
                         parameter(setOf(VAL, STR), "value", "String")
                     }
                 }
             }
             namespace("net.akehurst.language.m2mTransform.asm", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.expressions.api", "net.akehurst.language.m2mTransform.api")) {
-                data("ArgumentAssignmentDefault") {
+                data("ArgumentAssignmentDefault", ArgumentAssignmentDefault::class) {
                     supertype("ArgumentAssignment")
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
                     }
                 }
-                data("CollectionTemplateDefault") {
+                data("CollectionTemplateDefault", CollectionTemplateDefault::class) {
                     supertype("CollectionTemplate")
                     constructor_ {
                         parameter(setOf(CMP, VAL, STR), "elements", "List") {
@@ -1169,41 +1202,41 @@ grammar $NAME : Base {
                     }
                     propertyOf(setOf(VAR, STR), "identifier", "SimpleName", true)
                 }
-                data("CollectionTemplateGapDefault") {
+                data("CollectionTemplateGapDefault", CollectionTemplateGapDefault::class) {
                     supertype("CollectionTemplateGap")
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName", true)
                     }
                 }
-                data("DomainAssignmentDefault") {
+                data("DomainAssignmentDefault", DomainAssignmentDefault::class) {
                     supertype("DomainAssignment")
                     constructor_ {
                         parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
                     }
                 }
-                data("DomainParameterDefault") {
+                data("DomainParameterDefault", DomainParameterDefault::class) {
                     supertype("DomainParameter")
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "DomainReference")
                         parameter(setOf(VAL, STR), "typesDomainName", "SimpleName")
                     }
                 }
-                data("DomainSignatureDefault") {
+                data("DomainSignatureDefault", DomainSignatureDefault::class) {
                     supertype("DomainSignature")
                     constructor_ {
                         parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "variable", "VariableDefinition")
                     }
                 }
-                data("DomainTemplateDefault") {
+                data("DomainTemplateDefault", DomainTemplateDefault::class) {
                     supertype("DomainTemplate")
                     constructor_ {
                         parameter(setOf(VAL, STR), "domainRef", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs")
                     }
                 }
-                data("M2MTransformAbstractRuleDefault") {
+                data("M2MTransformAbstractRuleDefault", M2MTransformAbstractRuleDefault::class) {
                     supertype("M2mTransformAbstractRule")
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
@@ -1211,7 +1244,7 @@ grammar $NAME : Base {
                         parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
                 }
-                data("M2MTransformMappingDefault") {
+                data("M2MTransformMappingDefault", M2MTransformMappingDefault::class) {
                     supertype("M2MTransformMapping")
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
@@ -1232,7 +1265,7 @@ grammar $NAME : Base {
                         typeArgument("RuleWhere")
                     }
                 }
-                data("M2MTransformRelationDefault") {
+                data("M2MTransformRelationDefault", M2MTransformRelationDefault::class) {
                     supertype("M2MTransformRelation")
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
@@ -1250,7 +1283,7 @@ grammar $NAME : Base {
                         typeArgument("RuleWhere")
                     }
                 }
-                data("M2MTransformTableDefault") {
+                data("M2MTransformTableDefault", M2MTransformTableDefault::class) {
                     supertype("M2MTransformTable")
                     supertype("M2mTransformRuleAbstract")
                     constructor_ {
@@ -1261,7 +1294,7 @@ grammar $NAME : Base {
                         typeArgument("TableRow")
                     }
                 }
-                data("M2MTransformTestDefault") {
+                data("M2MTransformTestDefault", M2MTransformTestDefault::class) {
                     supertype("M2mTransformTest")
                     constructor_ {
                         parameter(setOf(VAL, STR), "namespace", "M2mTransformNamespace")
@@ -1269,30 +1302,30 @@ grammar $NAME : Base {
                         parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
                             typeArgument("DomainParameter")
                         }
-                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder")
+                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "testCase", "List", false) {
                         typeArgument("M2mTransformTestCase")
                     }
                 }
-                data("M2mTransformDomainDefault") {
+                data("M2mTransformDomainDefault", M2mTransformDomainDefault::class) {
                     supertype("DomainAbstract") { ref("M2mTransformNamespace"); ref("M2mTransformRuleSet") }
                     supertype("M2mTransformDomain")
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName")
-                        parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "namespace", "List") {
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
+                        parameter(setOf(), "namespace", "List", defaultValue = "List()") {
                             typeArgument("M2mTransformNamespace")
                         }
                     }
                 }
-                data("M2mTransformNamespaceDefault") {
+                data("M2mTransformNamespaceDefault", M2mTransformNamespaceDefault::class) {
                     supertype("M2mTransformNamespace")
                     supertype("NamespaceAbstract") { ref("M2mTransformRuleSet") }
                     constructor_ {
                         parameter(setOf(VAL, STR), "qualifiedName", "QualifiedName")
-                        parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "import", "List") {
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
+                        parameter(setOf(), "import", "List", defaultValue = "List()") {
                             typeArgument("Import")
                         }
                     }
@@ -1312,14 +1345,14 @@ grammar $NAME : Base {
                         typeArgument("DomainSignature")
                     }
                 }
-                data("M2mTransformRuleReferenceDefault") {
+                data("M2mTransformRuleReferenceDefault", M2mTransformRuleReferenceDefault::class) {
                     supertype("M2mTransformRuleReference")
                     constructor_ {
                         parameter(setOf(CMP, VAL, STR), "nameOrQName", "PossiblyQualifiedName")
                     }
                     propertyOf(setOf(VAR, STR), "resolved", "M2mTransformRule", true)
                 }
-                data("M2mTransformRuleSetDefault") {
+                data("M2mTransformRuleSetDefault", M2mTransformRuleSetDefault::class) {
                     supertype("DefinitionAbstract") { ref("M2mTransformRuleSet") }
                     supertype("M2mTransformRuleSet")
                     constructor_ {
@@ -1328,10 +1361,10 @@ grammar $NAME : Base {
                         parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
                             typeArgument("DomainParameter")
                         }
-                        parameter(setOf(), "argExtends", "List") {
+                        parameter(setOf(), "argExtends", "List", defaultValue = "List()") {
                             typeArgument("DefinitionReference") { typeArgument("M2mTransformRuleSet") }
                         }
-                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder")
+                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
                         typeArgument("DefinitionReference") { typeArgument("M2mTransformRuleSet") }
@@ -1343,7 +1376,7 @@ grammar $NAME : Base {
                         typeArgument("M2mTransformRule")
                     }
                 }
-                data("M2mTransformTestCaseDefault") {
+                data("M2mTransformTestCaseDefault", M2mTransformTestCaseDefault::class) {
                     supertype("M2mTransformTestCase")
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName")
@@ -1355,7 +1388,7 @@ grammar $NAME : Base {
                         typeArgument("M2mTransformTestExpectation")
                     }
                 }
-                data("M2mTransformTestExpectHoldsDefault") {
+                data("M2mTransformTestExpectHoldsDefault", M2mTransformTestExpectHoldsDefault::class) {
                     supertype("M2mTransformTestExpectHolds")
                     constructor_ {
                         parameter(setOf(VAL, STR), "holds", "Boolean")
@@ -1363,14 +1396,14 @@ grammar $NAME : Base {
                         parameter(setOf(VAL, STR), "direction", "DomainReference", true)
                     }
                 }
-                data("M2mTransformTestExpectTargetDefault") {
+                data("M2mTransformTestExpectTargetDefault", M2mTransformTestExpectTargetDefault::class) {
                     supertype("M2mTransformTestExpectTarget")
                     constructor_ {
                         parameter(setOf(VAL, STR), "domain", "DomainReference")
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
                     }
                 }
-                data("ObjectTemplateDefault") {
+                data("ObjectTemplateDefault", ObjectTemplateDefault::class) {
                     supertype("ObjectTemplate")
                     constructor_ {
                         parameter(setOf(CMP, VAL, STR), "typeRef", "TypeReference")
@@ -1380,14 +1413,14 @@ grammar $NAME : Base {
                     }
                     propertyOf(setOf(VAR, STR), "identifier", "SimpleName", true)
                 }
-                data("PropertyTemplateDefault") {
+                data("PropertyTemplateDefault", PropertyTemplateDefault::class) {
                     supertype("PropertyTemplate")
                     constructor_ {
                         parameter(setOf(VAL, STR), "propertyName", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "rhs", "PropertyTemplateRhs")
                     }
                 }
-                data("PropertyTemplateExpressionDefault") {
+                data("PropertyTemplateExpressionDefault", PropertyTemplateExpressionDefault::class) {
                     supertype("PropertyTemplateExpression")
                     constructor_ {
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
@@ -1407,7 +1440,7 @@ grammar $NAME : Base {
                     }
                     propertyOf(setOf(VAR, STR), "resolved", "M2mTransformRule", true)
                 }
-                data("RuleWhenMappingHoldsDefault") {
+                data("RuleWhenMappingHoldsDefault", RuleWhenMappingHoldsDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhenMappingHolds")
@@ -1421,7 +1454,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("RuleWhenMappingHoldsForAllDefault") {
+                data("RuleWhenMappingHoldsForAllDefault", RuleWhenMappingHoldsForAllDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhenMappingHoldsForAll")
@@ -1435,7 +1468,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("RuleWhenRelationHoldsDefault") {
+                data("RuleWhenRelationHoldsDefault", RuleWhenRelationHoldsDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhenRelationHolds")
@@ -1449,7 +1482,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("RuleWhenRelationHoldsForAllDefault") {
+                data("RuleWhenRelationHoldsForAllDefault", RuleWhenRelationHoldsForAllDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhenRelationHoldsForAll")
@@ -1463,7 +1496,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("RuleWhereCallMappingDefault") {
+                data("RuleWhereCallMappingDefault", RuleWhereCallMappingDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhereCallMapping")
@@ -1477,7 +1510,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("RuleWhereCallMappingForAllDefault") {
+                data("RuleWhereCallMappingForAllDefault", RuleWhereCallMappingForAllDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhereCallMappingForAll")
@@ -1491,7 +1524,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("RuleWhereCallRelationDefault") {
+                data("RuleWhereCallRelationDefault", RuleWhereCallRelationDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhereCallRelation")
@@ -1505,7 +1538,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("RuleWhereCallRelationForAllDefault") {
+                data("RuleWhereCallRelationForAllDefault", RuleWhereCallRelationForAllDefault::class) {
                     supertype("Expression")
                     supertype("RuleCallAbstract")
                     supertype("RuleWhereCallRelationForAll")
@@ -1519,7 +1552,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("TableRowDefault") {
+                data("TableRowDefault", TableRowDefault::class) {
                     supertype("TableRow")
                     constructor_ {
                         parameter(setOf(CMP, VAL, STR), "value", "List") {
@@ -1527,7 +1560,7 @@ grammar $NAME : Base {
                         }
                     }
                 }
-                data("VariableDefinitionDefault") {
+                data("VariableDefinitionDefault", VariableDefinitionDefault::class) {
                     supertype("VariableDefinition")
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName")

@@ -176,7 +176,7 @@ class AsmElementSimpleBuilder(
         val qtn = it.asPossiblyQualifiedName
         when (qtn) {
             is QualifiedName -> {
-                _typesDomain.findByQualifiedNameOrNull(qtn)?.qualifiedName
+                _typesDomain.findTypeByQualifiedNameOrNull(qtn)?.qualifiedName
                     ?: error("Type not found '${qtn.value}'")
             }
 
@@ -217,7 +217,7 @@ class AsmElementSimpleBuilder(
     }
 
     private fun RootExpression.createReferenceLocalToScope(scope: Scope<AsmPath>, element: AsmStructure): String? {
-        val elType = _typeModel.findByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+        val elType = _typeModel.findTypeByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
         val v = _interpreter.evaluateExpression(EvaluationContext.ofSelf(element.toTypedObject(elType)), this)
         return when (v.asmValue) {
             is AsmNothing -> null
@@ -227,7 +227,7 @@ class AsmElementSimpleBuilder(
     }
 
     private fun NavigationExpression.createReferenceLocalToScope(scope: Scope<AsmPath>, element: AsmStructure): String? {
-        val elType = _typeModel.findByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+        val elType = _typeModel.findTypeByQualifiedNameOrNull(element.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
         val res = _interpreter.evaluateExpression(EvaluationContext.ofSelf(element.toTypedObject(elType)), this)
         return when (res.asmValue) {
             is AsmNothing -> null
@@ -253,7 +253,7 @@ class AsmElementSimpleBuilder(
     fun propertyTuple(name: String, tupleTypeId: Int? = null, init: AsmElementSimpleBuilder.() -> Unit): AsmStructure {
         val ns = _typesDomain.findNamespaceOrNull(_elementQualifiedTypeName.front) ?: error("No namespace '${_elementQualifiedTypeName.front.value}'")
         val tt = tupleTypeId?.let {
-            ns.findTupleTypeWithIdOrNull(tupleTypeId)
+            ns.findOwnedTupleTypeByIdOrNull(tupleTypeId)
         } ?: ns.createTupleType()
         return propertyElementExplicitType(name, tt.qualifiedName.value, init)
     }

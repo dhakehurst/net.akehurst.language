@@ -44,7 +44,7 @@ class test_ObjectGraphByReflection_typeCache {
     }
 
     // a new TypeInstance each time, as e.g. typeFor gives
-    private fun typeA() = domain.findByQualifiedNameOrNull("ns.A".asQualifiedName)!!.type()
+    private fun typeA() = domain.findTypeByQualifiedNameOrNull("ns.A".asQualifiedName)!!.type()
 
     @Test
     fun not_cached_outside_a_run() {

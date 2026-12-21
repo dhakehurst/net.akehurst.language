@@ -30,13 +30,8 @@ interface AglFormatDomain : Domain<FormatNamespace, FormatDefinition> {
 
     val defaultWhiteSpace: String
 
-    /**
-     * all format rules indexed by the type name that the rule applies to
-     */
-    val rules: Map<SimpleName, AglFormatRule>
-
-    fun findFirstFunctionDefinitionByNameOrNull(functionName: SimpleName): FormatFunctionDefinition?
-    fun findFirstFormatSetDefinitionByNameOrNull(formatSetName: PossiblyQualifiedName): FormatSet?
+    fun findFirstFunctionOrNull(functionName: SimpleName): FormatFunctionDefinition?
+    fun findFirstFormatSetByPossiblyQualifiedNameOrNull(formatSetName: PossiblyQualifiedName): FormatSet?
 }
 
 interface FormatNamespace : Namespace<FormatDefinition> {

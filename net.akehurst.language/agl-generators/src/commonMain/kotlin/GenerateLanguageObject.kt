@@ -168,7 +168,7 @@ class GenerateLanguageObject {
 
     val formatDomain: AglFormatDomain by lazy {
         val fd = GenerateGrammarDomainBuild.formatDomainFor(GenerateGrammarDomainBuild.generatedFormat + "\n" + languageObjectFormat, inputTypesDomain)
-        (fd.findFirstFunctionDefinitionByNameOrNull(SimpleName("ktRawStr")) as net.akehurst.language.expressions.asm.FunctionDefinitionAbstract).execution =
+        (fd.findFirstFunctionOrNull(SimpleName("ktRawStr")) as net.akehurst.language.expressions.asm.FunctionDefinitionAbstract).execution =
             { args -> kotlinRawStringLiteral(args[0] as String) }
         fd
     }
@@ -210,7 +210,7 @@ class GenerateLanguageObject {
         val issues = IssueHolder(LanguageProcessorPhase.FORMAT)
         val og = ObjectGraphAccessorMutatorByReflection(inputTypesDomain, issues, locationMap)
         val formatter = FormatterOverTypedObject(formatDomain, og)
-        val tp = inputTypesDomain.findFirstDefinitionByNameOrNull(SimpleName("LanguageObjectDefinition"))!!.type()
+        val tp = inputTypesDomain.findFirstDefinitionOrNull(SimpleName("LanguageObjectDefinition"))!!.type()
         val tobj = og.toTypedObject(def, tp)
         val res = formatter.formatSelf(LANGUAGE_OBJECT_FORMAT_SET.asQualifiedName, tobj)
         check(res.issues.errors.isEmpty()) { res.issues.errors.joinToString("\n") }

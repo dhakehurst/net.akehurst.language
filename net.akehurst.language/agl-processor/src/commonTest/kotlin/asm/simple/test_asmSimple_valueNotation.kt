@@ -43,7 +43,7 @@ class test_asmSimple_valueNotation {
     private fun readBack(typesDomain: TypesDomain, self: AsmValue, printed: String): String {
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val interpreter = ExpressionsInterpreterOverTypedObjectCombined(objectGraphSimpleAsm(typesDomain, null, issues, LocationMapDefault()))
-        val selfType = typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)!!
+        val selfType = typesDomain.findTypeByQualifiedNameOrNull(self.qualifiedTypeName)!!
         val evc = EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, selfType.type()))
         val r = interpreter.evaluateStr(evc, printed)
         assertTrue(issues.all.isEmpty(), issues.all.toString())
@@ -138,7 +138,7 @@ class test_asmSimple_valueNotation {
         val root = proc.process(SHAPES_SENTENCE).asm!!.root[0] as AsmValue
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val interpreter = ExpressionsInterpreterOverTypedObjectCombined(objectGraphSimpleAsm(proc.typesDomain, null, issues, LocationMapDefault()))
-        val selfType = proc.typesDomain.findByQualifiedNameOrNull(root.qualifiedTypeName)!!
+        val selfType = proc.typesDomain.findTypeByQualifiedNameOrNull(root.qualifiedTypeName)!!
         interpreter.evaluateStr(EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(root, selfType.type())), "&{ 'global:a' : example.Shapes.Circle }")
         assertTrue(issues.errors.any { it.message.contains("a 'global:' locator is always absolute") }, issues.toString())
     }

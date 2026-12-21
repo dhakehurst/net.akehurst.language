@@ -59,7 +59,7 @@ class test_References_derivedPropertyBecomesReference {
         )
 
         fun property(proc: net.akehurst.language.api.processor.LanguageProcessor<*, *>, type: String, name: String) =
-            (proc.typesDomain.findByQualifiedNameOrNull(QualifiedName(type)) as StructuredType).findOwnedPropertyOrNull(PropertyName(name))!!
+            (proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName(type)) as StructuredType).findOwnedPropertyOrNull(PropertyName(name))!!
     }
 
     @Test

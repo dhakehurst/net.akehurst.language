@@ -79,7 +79,7 @@ class test_KompositeWalker {
         }
 
         val data = null
-        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("String"))!!.type(isNullable = false)
+        val type = reg.findFirstDefinitionOrNull(SimpleName("String"))!!.type(isNullable = false)
         // a null value with a non-nullable type is an error (David 9 Dec 2026)
         val e = assertFailsWith<KompositeException> { sut.walk(WalkInfo(null, ""), data, type) }
         assertEquals("data is null but targetType is not nullable: kotlin.String", e.message)
@@ -105,7 +105,7 @@ class test_KompositeWalker {
         }
 
         val data = null
-        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("String"))!!.type(isNullable = true)
+        val type = reg.findFirstDefinitionOrNull(SimpleName("String"))!!.type(isNullable = true)
         sut.walk(WalkInfo(null, ""), data, type)
 
         val expected = "null:String"
@@ -158,7 +158,7 @@ class test_KompositeWalker {
         }
 
         val data = "Hello"
-        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("String"))!!.type()
+        val type = reg.findFirstDefinitionOrNull(SimpleName("String"))!!.type()
         sut.walk(WalkInfo(null, ""), data, type)
 
         assertEquals("'Hello':String", result)
@@ -219,7 +219,7 @@ class test_KompositeWalker {
         }
 
         val data = "Hello"
-        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
+        val type = reg.findFirstDefinitionOrNull(SimpleName("AValueClass"))!!.type()
         // a plain String is not an AValueClass: the mismatch is an error (David 9 Dec 2026)
         val e = assertFailsWith<KompositeException> { sut.walk(WalkInfo(null, ""), data, type) }
         assertEquals("data of type 'kotlin.String' does not conform to the declared type 'net.akehurst.language.komposite.common.AValueClass'", e.message)
@@ -251,9 +251,9 @@ class test_KompositeWalker {
         }
 
         val lit: Any = EscapedLiteral("a.b")
-        sut.walk(WalkInfo(null, ""), lit, reg.findFirstDefinitionByNameOrNull(SimpleName("EscapedLiteral"))!!.type())
+        sut.walk(WalkInfo(null, ""), lit, reg.findFirstDefinitionOrNull(SimpleName("EscapedLiteral"))!!.type())
         val pat: Any = UnescapedPattern("[a-z]+")
-        sut.walk(WalkInfo(null, ""), pat, reg.findFirstDefinitionByNameOrNull(SimpleName("UnescapedPattern"))!!.type())
+        sut.walk(WalkInfo(null, ""), pat, reg.findFirstDefinitionOrNull(SimpleName("UnescapedPattern"))!!.type())
 
         assertEquals("'a.b':EscapedLiteral;'[a-z]+':UnescapedPattern;", result)
     }
@@ -286,7 +286,7 @@ class test_KompositeWalker {
         }
 
         val data: Any = AValueClass("Hello")
-        val type = reg.findFirstDefinitionByNameOrNull(SimpleName("AValueClass"))!!.type()
+        val type = reg.findFirstDefinitionOrNull(SimpleName("AValueClass"))!!.type()
         sut.walk(WalkInfo(null, ""), data, type)
 
         assertEquals("'Hello':AValueClass", result)

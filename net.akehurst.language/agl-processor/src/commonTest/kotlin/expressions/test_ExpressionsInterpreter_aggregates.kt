@@ -74,7 +74,7 @@ class test_ExpressionsInterpreter_aggregates {
         val owner = Owner(listOf(a1, b1, a2, c1), emptyList(), listOf(1.5, 2.5), listOf(3, 1, 2))
 
         fun accessor(issues: IssueHolder): ObjectGraphAccessorMutator = ObjectGraphAccessorMutatorByReflection(domain, issues, LocationMapDefault())
-        val ownerType get() = domain.findByQualifiedNameOrNull("ns.Owner".asQualifiedName)!!
+        val ownerType get() = domain.findTypeByQualifiedNameOrNull("ns.Owner".asQualifiedName)!!
 
         fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(owner, ownerType.type())
 

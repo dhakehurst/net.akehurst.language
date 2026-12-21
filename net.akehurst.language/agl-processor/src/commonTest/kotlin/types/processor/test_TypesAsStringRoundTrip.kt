@@ -531,9 +531,9 @@ class test_TypesAsStringRoundTrip {
         val res = Agl.registry.agl.types.processor!!.process(text)
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val domain = assertNotNull(res.asm)
-        val a = domain.findByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("test.A")) as StructuredType
-        val b = domain.findByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("other.B"))
-        val c = domain.findByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("test.C"))
+        val a = domain.findTypeByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("test.A")) as StructuredType
+        val b = domain.findTypeByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("other.B"))
+        val c = domain.findTypeByQualifiedNameOrNull(net.akehurst.language.base.api.QualifiedName("test.C"))
         val bType: TypeInstance = a.findOwnedPropertyOrNull(PropertyName("b"))!!.typeInstance
         val cType: TypeInstance = a.findOwnedPropertyOrNull(PropertyName("c"))!!.typeInstance
 

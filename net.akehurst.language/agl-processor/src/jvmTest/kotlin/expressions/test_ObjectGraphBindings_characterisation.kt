@@ -128,7 +128,7 @@ class test_ObjectGraphBindings_characterisation {
 
     private fun str(v: String) = og.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, v)
     private fun int(v: Int) = og.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, v.toLong())
-    private fun type(n: String) = types.findByQualifiedNameOrNull(qn(n))!!.type()
+    private fun type(n: String) = types.findTypeByQualifiedNameOrNull(qn(n))!!.type()
     private fun assertNoIssues() = assertTrue(issues.all.isEmpty(), issues.toString())
 
     // --- creation ---

@@ -59,7 +59,7 @@ internal fun findTransformUnderTest(sentenceContext: SentenceContext, test: M2mT
         is SimpleName -> listOf(test.namespace.qualifiedName.append(pqn)) + test.namespace.import.map { QualifiedName(it.value).append(pqn) }
     }
     return candidates.firstNotNullOfOrNull { qn ->
-        sentenceContext.findItemsByQualifiedNameConformingTo(qn.parts.map { it.value }) { it == M2mTransformTest.transformRuleSetItemTypeName }
+        sentenceContext.findItemListByQualifiedName(qn.parts.map { it.value }) { it == M2mTransformTest.transformRuleSetItemTypeName }
             .firstNotNullOfOrNull { it.item as? M2mTransformRuleSet }
     }
 }

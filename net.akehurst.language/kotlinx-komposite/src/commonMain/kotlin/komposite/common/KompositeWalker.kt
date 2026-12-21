@@ -356,9 +356,9 @@ class KompositeWalker<P : Any?, A : Any?>(
         //must do composites before refs, so refs refer to composites,
         //TODO...do we need to walk the tree twice to really do this correctly?
         // a stored property of a type that cannot hold an object with identity holds a value, it is neither 'cmp' nor 'ref' (TP4, David 18 Dec 2026)
-        val valueProps = dtRes.allResolvedProperty.values.filter { it.holdsValue }
-        val compProps = dtRes.allResolvedProperty.values.filter { it.isComposite }
-        val refProps = dtRes.allResolvedProperty.values.filter { it.isReference }
+        val valueProps = dtRes.allResolvedProperty.filter { it.holdsValue }
+        val compProps = dtRes.allResolvedProperty.filter { it.isComposite }
+        val refProps = dtRes.allResolvedProperty.filter { it.isReference }
 
         valueProps.forEach { prop -> acc = walkProperty(prop, path, infoob, acc, data) }
         compProps.forEach { prop -> acc = walkProperty(prop, path, infoob, acc, data) }
@@ -520,7 +520,7 @@ class KompositeWalker<P : Any?, A : Any?>(
             else -> {
                 val dataKClassName = data::class.simpleName!! //TODO: want qualified name here when JS supports it
                 registry.specialTypeFor(data)
-                    ?: registry.findFirstDefinitionByNameOrNull(SimpleName(dataKClassName))
+                    ?: registry.findFirstDefinitionOrNull(SimpleName(dataKClassName))
                     ?: DatatypeRegistry.KOTLIN_TO_AGL[dataKClassName]?.let { registry.findAglTypeOrNull(QualifiedName(it)) }
                     ?: throw KompositeException("Cannot find a runtimeTypeFor for data object named: ${data::class.simpleName}")
             }

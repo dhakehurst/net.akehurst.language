@@ -170,11 +170,11 @@ open class AglTextDatastore(
                         val td = processor().typesDomain
                         names.map { name ->
                             when {
-                                name.contains('.') -> td.findByQualifiedNameOrNull(QualifiedName(name))
+                                name.contains('.') -> td.findTypeByQualifiedNameOrNull(QualifiedName(name))
                                     ?: error("${AglTextProvider.CONFIG_ITEM_TYPES}: there is no type '$name' in the language's types")
 
                                 else -> {
-                                    val found = td.namespace.mapNotNull { it.findOwnedTypeNamed(SimpleName(name)) }
+                                    val found = td.namespace.mapNotNull { it.findOwnedTypeOrNull(SimpleName(name)) }
                                     when (found.size) {
                                         0 -> error("${AglTextProvider.CONFIG_ITEM_TYPES}: there is no type '$name' in the language's types")
                                         1 -> found[0]
@@ -582,7 +582,7 @@ open class AglTextDatastore(
                 val createsScope = null != crossReferenceDomain && null != id && crossReferenceDomain.isScopeDefinedFor(typesDomain, value.qualifiedTypeName)
                 scopes.addLast(if (createsScope) value.qualifiedTypeName else scopeForTypeName)
 
-                val elType = typesDomain.findByQualifiedNameOrNull(value.qualifiedTypeName) ?: return
+                val elType = typesDomain.findTypeByQualifiedNameOrNull(value.qualifiedTypeName) ?: return
                 if (itemTypes.none { elType == it || elType.conformsTo(it) }) return
                 val parent = items.last()
                 val typeName = value.qualifiedTypeName.last.value
@@ -593,7 +593,7 @@ open class AglTextDatastore(
                     null -> emptyList()
                     else -> p.issues.filter { iss -> iss.location?.let { it.position >= loc.position && it.endPosition <= loc.endPosition } ?: false }
                 }
-                val type = (accessor.typesDomain.findByQualifiedNameOrNull(value.qualifiedTypeName) ?: elType).type()
+                val type = (accessor.typesDomain.findTypeByQualifiedNameOrNull(value.qualifiedTypeName) ?: elType).type()
                 val item = DataItemDefault(
                     parent.item, DataItemIdentity(identity), accessor.typedAs(value, type),
                     provenanceForElement(unitItem, value, elementLocation(loc)),

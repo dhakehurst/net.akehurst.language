@@ -10,6 +10,13 @@ namespace net.akehurst.language.repository
     option: Pair(child[1], with(child[2]) when { child[0] == $nothing -> true else -> with(child[0]) child[1] }) as Pair<String, Any>
     optionValue: child[0] as Any
   }
+  // the embedded expressions: only their text is used (a parameter's default value), so the default transform is enough,
+  // except for the rules that use Base's possiblyQualifiedName (its transform here gives a SimpleName or QualifiedName)
+  asm-transform Expressions : Base {
+    #override-default-transform
+    object: $matchedText as String
+    typeReference: $matchedText as String
+  }
   asm-transform Types : Base {
     #override-default-transform
     import-types net.akehurst.language.base.api
@@ -142,13 +149,15 @@ namespace net.akehurst.language.repository
       in ParameterDeclaration() {
         name := TmParameterName(value := child[1]) { }
         typeInstance := ti
-        defaultValue := $nothing
+        defaultValue := (with(child[4]) when { child[0] == $nothing -> $nothing else -> child[0] }) as String?
         property := (when {
           ch.isEmpty -> $nothing
           else -> PropertyDeclaration() { name := PropertyName(value := child[1]) { }  typeInstance := ti  characteristics := ch + Set('CONSTRUCTOR'.toEnum<PropertyCharacteristic>()) }
         }) as PropertyDeclaration?
       }
     }) as ParameterDeclaration
+    defaultValue: child[1] as String
+    expression: $matchedText as String
     property: PropertyDeclaration() {
       name := PropertyName(value := child[1]) { }
       typeInstance := child[3] as TypeInstance

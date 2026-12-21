@@ -205,12 +205,12 @@ class test_AsmTransform_modifyClause {
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val rs = res.asm!!.allDefinitions.single()
         val grammar = proc.grammarDomain!!.allDefinitions.single()
-        rs.rules.values.forEach { r ->
-            assertSame(grammar.findAllResolvedGrammarRule(r.grammarRule.key), r.grammarRule.resolved, "grammar rule of '${r.grammarRule.key.value}'")
+        rs.rule.forEach { r ->
+            assertSame(grammar.findAllGrammarRuleOrNull(r.grammarRule.key), r.grammarRule.resolved, "grammar rule of '${r.grammarRule.key.value}'")
         }
-        val modifyRule = rs.rules[GrammarRuleName("member")] as ModifyObjectRule
+        val modifyRule = rs.findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("member")) as ModifyObjectRule
         assertEquals("Element", modifyRule.typeDefinition.resolved?.name?.value)
-        val clause = rs.rules[GrammarRuleName("part")]!!.modifyClauses.single()
+        val clause = rs.findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("part"))!!.modifyClauses.single()
         assertEquals("Port", clause.typeDefinition.resolved?.name?.value)
     }
 
@@ -220,7 +220,7 @@ class test_AsmTransform_modifyClause {
         val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES)).processor!!
         val res = AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(proc.grammarDomain!!, proc.baseTypesDomain), AsmTransformString(trf))
         assertTrue(res.allIssues.errors.any { it.message.contains("has no rule 'nosuchrule'") }, res.allIssues.toString())
-        val r = res.asm!!.allDefinitions.single().rules[GrammarRuleName("nosuchrule")]!!
+        val r = res.asm!!.allDefinitions.single().findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("nosuchrule"))!!
         assertEquals(null, r.grammarRule.resolved)
         assertEquals(ResolutionState.FAILED, r.grammarRule.resolution)
     }

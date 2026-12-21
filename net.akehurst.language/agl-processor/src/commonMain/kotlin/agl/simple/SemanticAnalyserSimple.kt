@@ -104,7 +104,7 @@ class SemanticAnalyserSimple(
 
         /** the type of element [self]: an AsmStructure's type is the one its qualifiedTypeName names, any other object's the one [objectGraph] gives (Any if none) */
         internal fun typeOfElement(typesDomain: TypesDomain, objectGraph: ObjectGraphAccessorMutatorCommon, self: Any): TypeInstance = when (self) {
-            is AsmStructure -> typesDomain.findByQualifiedNameOrNull(self.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
+            is AsmStructure -> typesDomain.findTypeByQualifiedNameOrNull(self.qualifiedTypeName)?.type() ?: StdLibDefault.AnyType
             else -> objectGraph.typeFor(self, StdLibDefault.AnyType)
         }
 
@@ -351,7 +351,7 @@ class SemanticAnalyserSimple(
         }
 
     private fun conformingTypeNames(typeName: QualifiedName): List<String> = _conformingTypeNames.getOrPut(typeName) {
-        val def = typesDomain.findByQualifiedNameOrNull(typeName)
+        val def = typesDomain.findTypeByQualifiedNameOrNull(typeName)
         when (def) {
             null -> listOf(typeName.value)
             else -> listOf(typeName.value) + typesDomain.allDefinitions
@@ -428,7 +428,7 @@ class SemanticAnalyserSimple(
      * two deduced identities that are the same are duplicate definitions in a scope, already reported when the scope is built.
      */
     private fun setGlobalIdentities(asm: Asm) {
-        if (crossReferenceDomain.declarationsForNamespace.values.all { it.globalIdentifiable.isEmpty() }) return
+        if (crossReferenceDomain.declarationsForNamespace.all { it.globalIdentifiable.isEmpty() }) return
         val elements = mutableListOf<AsmStructure>()
         val visited = mutableSetOf<AsmStructure>()
         fun walk(v: Any?) {

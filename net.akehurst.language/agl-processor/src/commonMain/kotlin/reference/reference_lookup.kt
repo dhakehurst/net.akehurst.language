@@ -44,7 +44,7 @@ import net.akehurst.language.types.asm.StdLibDefault
  */
 fun TypesDomain.findCrossReferenceTypeOrNull(typesNamespace: TypesNamespace?, imported: List<TypesNamespace>, name: PossiblyQualifiedName): TypeDefinition? =
     when (name) {
-        is QualifiedName -> this.findByQualifiedNameOrNull(name)
+        is QualifiedName -> this.findTypeByQualifiedNameOrNull(name)
         is SimpleName -> {
             val isStd = { qn: QualifiedName -> qn == StdLibDefault.qualifiedName }
             val importedByTypesNamespace = typesNamespace?.import
@@ -53,7 +53,7 @@ fun TypesDomain.findCrossReferenceTypeOrNull(typesNamespace: TypesNamespace?, im
                 ?: emptyList()
             val (importedStd, importedOther) = imported.partition { isStd(it.qualifiedName) }
             (listOfNotNull(typesNamespace) + importedByTypesNamespace + importedOther + importedStd)
-                .firstNotNullOfOrNull { it.findOwnedTypeNamed(name) }
+                .firstNotNullOfOrNull { it.findOwnedTypeOrNull(name) }
         }
     }
 
@@ -108,8 +108,8 @@ class CrossReferenceLookup(
 
     /** the top-level 'import-into-scope' declarations of all namespace blocks */
     val importsIntoScope: List<ScopeImport> by lazy {
-        crossReferenceDomain.declarationsForNamespace.values.flatMap { decl ->
-            decl.scopeDefinition[CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last]?.scopeImports?.filter { it.intoScope } ?: emptyList()
+        crossReferenceDomain.declarationsForNamespace.flatMap { decl ->
+            decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports?.filter { it.intoScope } ?: emptyList()
         }
     }
     private val _distanceCache = mutableMapOf<Pair<TypeDefinition, TypeDefinition>, Int?>()
@@ -119,13 +119,14 @@ class CrossReferenceLookup(
     private val _referencesCache = mutableMapOf<QualifiedName, List<CrossReferenceMatch<ReferenceExpression>>>()
 
     init {
-        for (decl in crossReferenceDomain.declarationsForNamespace.values) {
+        for (decl in crossReferenceDomain.declarationsForNamespace) {
             val typesNamespace = typesDomain.findNamespaceOrNull(decl.namespace.qualifiedName)
             val imported = decl.importedNamespaces.mapNotNull { typesDomain.findNamespaceOrNull(it.asQualifiedName) }
             val nameContext = NameContext(typesNamespace, imported, decl.globalPrefix)
-            decl.scopeDefinition.values.forEach { sd -> sd.scopeImports.forEach { _nameContext[ByIdentity(it)] = nameContext } }
+            decl.scopeDefinition.forEach { sd -> sd.scopeImports.forEach { _nameContext[ByIdentity(it)] = nameContext } }
             decl.references.forEach { ref -> ref.referenceExpressionList.forEach { addNameContext(it, nameContext) } }
-            for ((scopeTypeName, scopeDef) in decl.scopeDefinition) {
+            for (scopeDef in decl.scopeDefinition) {
+                val scopeTypeName = scopeDef.scopeForType.key
                 val ids = scopeDef.identifiables.mapNotNull { id ->
                     resolveTypeOrNull(typesNamespace, imported, id.typeDefinition.key)?.let { ResolvedIdentifiable(it, id) }
                 }
@@ -145,7 +146,7 @@ class CrossReferenceLookup(
     }
 
     fun isScopeDefinedFor(typeQualifiedName: QualifiedName): Boolean = _isScopeCache.getOrPut(typeQualifiedName) {
-        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName)
         when (type) {
             null -> false
             else -> _scopes.any { null != distance(type, it.type) }
@@ -154,13 +155,13 @@ class CrossReferenceLookup(
 
     fun identifyingExpressionFor(scopeForTypeQualifiedName: QualifiedName, typeQualifiedName: QualifiedName): CrossReferenceMatch<Identifiable> =
         _identifyCache.getOrPut(Pair(scopeForTypeQualifiedName, typeQualifiedName)) {
-            val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+            val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName)
             when (type) {
                 null -> CrossReferenceMatch.none()
                 else -> {
                     val scopeType = when (scopeForTypeQualifiedName) {
                         CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME -> null
-                        else -> typesDomain.findByQualifiedNameOrNull(scopeForTypeQualifiedName)
+                        else -> typesDomain.findTypeByQualifiedNameOrNull(scopeForTypeQualifiedName)
                     }
                     val candidates = mutableListOf<Candidate<Identifiable>>()
                     if (null != scopeType) {
@@ -184,7 +185,7 @@ class CrossReferenceLookup(
 
     /** the 'globally-identify' for the type: the nearest declared type that it conforms to wins, equally near different declarations are ambiguous */
     fun globalIdentifyingExpressionFor(typeQualifiedName: QualifiedName): CrossReferenceMatch<GlobalIdentifiable> = _globalCache.getOrPut(typeQualifiedName) {
-        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName)
         when (type) {
             null -> CrossReferenceMatch.none()
             else -> {
@@ -198,7 +199,7 @@ class CrossReferenceLookup(
 
     /** every 'identify' (of any 'scope' block, and top-level) whose declared type the type conforms to */
     fun allIdentifiablesFor(typeQualifiedName: QualifiedName): List<Identifiable> = _allIdentifiablesCache.getOrPut(typeQualifiedName) {
-        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName)
         when (type) {
             null -> emptyList()
             else -> (_scopes.flatMap { it.identifiables } + _everywhere)
@@ -212,7 +213,7 @@ class CrossReferenceLookup(
      * the 'import' and 'inherit' declarations of the scope definitions for the type and its supertypes, nearest first
      */
     fun scopeImportsFor(typeQualifiedName: QualifiedName): List<ScopeImport> = _scopeImportsCache.getOrPut(typeQualifiedName) {
-        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName)
         when (type) {
             null -> emptyList()
             else -> {
@@ -224,7 +225,7 @@ class CrossReferenceLookup(
     }
 
     fun referencesFor(typeQualifiedName: QualifiedName): List<CrossReferenceMatch<ReferenceExpression>> = _referencesCache.getOrPut(typeQualifiedName) {
-        val type = typesDomain.findByQualifiedNameOrNull(typeQualifiedName)
+        val type = typesDomain.findTypeByQualifiedNameOrNull(typeQualifiedName)
         when (type) {
             null -> emptyList()
             else -> {
@@ -264,7 +265,7 @@ class CrossReferenceLookup(
         val ctx = _nameContext[ByIdentity(declaration)]
         return when {
             null != ctx -> resolveTypeOrNull(ctx.typesNamespace, ctx.imported, typeName)
-            typeName is QualifiedName -> typesDomain.findByQualifiedNameOrNull(typeName)
+            typeName is QualifiedName -> typesDomain.findTypeByQualifiedNameOrNull(typeName)
             else -> null
         }
     }

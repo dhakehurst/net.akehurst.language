@@ -50,9 +50,9 @@ class AglStyleCompletionProvider() : CompletionProvider<AglStyleDomain, Sentence
         // private val aglBaseNamespace: GrammarTypeNamespace get() = AglBase.typesModel.findNamespaceOrNull(QualifiedName("net.akehurst.language.base.api")) as GrammarTypeNamespace? ?: error("")
 
         //        private val terminal = aglGrammarNamespace.findTypeUsageForRule("terminal") ?: error("Internal error: type for 'terminal' not found")
-        //private val grammarRule = aglGrammarNamespace.findTypeForRule(GrammarRuleName("grammarRule")) ?: error("Internal error: type for 'grammarRule' not found")
+        //private val grammarRule = aglGrammarNamespace.findVisibleTypeForGrammarRuleOrNull(GrammarRuleName("grammarRule")) ?: error("Internal error: type for 'grammarRule' not found")
         private val grammarRuleTypeDefinition =
-            AglGrammar.typesDomain.findByQualifiedNameOrNull(QualifiedName("net.akehurst.language.grammar.api.GrammarRule")) ?: error("Internal error: type for 'grammarRule' not found")
+            AglGrammar.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("net.akehurst.language.grammar.api.GrammarRule")) ?: error("Internal error: type for 'grammarRule' not found")
 
 //        private val LITERAL = aglStyleNamespace.findTypeUsageForRule("LITERAL") ?: error("Internal error: type for 'LITERAL' not found")
 //        private val PATTERN = aglStyleNamespace.findTypeUsageForRule("PATTERN") ?: error("Internal error: type for 'PATTERN' not found")
@@ -97,7 +97,7 @@ class AglStyleCompletionProvider() : CompletionProvider<AglStyleDomain, Sentence
     private fun styleNameBeforePosition(options: CompletionProviderOptions<SentenceContext>): String? {
         val asm = options.sentenceAsm as? AglStyleDomain ?: return null
         val locationMap = options.sentenceLocationMap ?: return null
-        return asm.allDefinitions.flatMap { it.rules }.flatMap { it.declaration.values }
+        return asm.allDefinitions.flatMap { it.rules }.flatMap { it.declaration }
             .maxByOrNull { locationMap[it]?.position ?: -1 }?.name
     }
 
@@ -134,8 +134,8 @@ class AglStyleCompletionProvider() : CompletionProvider<AglStyleDomain, Sentence
     }
 
     private fun provideForTerminalItem(spine: Spine, nextExpected: RuleItem, options: CompletionProviderOptions<SentenceContext>): List<CompletionItem> {
-//        val itemType = aglStyleNamespace.findTypeForRule(nextExpected.owningRule.name)
-//            ?: aglBaseNamespace.findTypeForRule(nextExpected.owningRule.name)
+//        val itemType = aglStyleNamespace.findVisibleTypeForGrammarRuleOrNull(nextExpected.owningRule.name)
+//            ?: aglBaseNamespace.findVisibleTypeForGrammarRuleOrNull(nextExpected.owningRule.name)
 //            ?: error("Should not be null")
         // A literal terminal (e.g. ':') is shared by all rules that use it, so its owningRule can be any of them (even one in AglBase).
         // Use the rule of the spine, which is the rule that expects it here.
@@ -143,7 +143,7 @@ class AglStyleCompletionProvider() : CompletionProvider<AglStyleDomain, Sentence
             nextExpected is Terminal && nextExpected.isLiteral -> spine.elements.firstOrNull()?.rule?.name ?: nextExpected.owningRule.name
             else -> nextExpected.owningRule.name
         }
-        val itemType = styleTransformRuleSet.findAllTrRuleForGrammarRuleNamedOrNull(ruleName)?.resolvedType
+        val itemType = styleTransformRuleSet.findAllRuleForGrammarRuleOrNull(ruleName)?.resolvedType
             // e.g. a rule from AglBase that has no transform rule in the style rule set
             ?: return CompletionProviderAbstract.provideDefaultForSpine(spine, options)
         // the literals of selectorAndComposition, rule (tagRule, metaRule) and style, with their labels and the '{' snippet,

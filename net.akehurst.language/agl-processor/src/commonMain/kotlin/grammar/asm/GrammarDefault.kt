@@ -76,7 +76,7 @@ class GrammarDefault(
     }
 
     override val defaultGoalRule: GrammarRule
-        get() = options.get<String?>(AglGrammar.OPTION_defaultGoalRule)?.let { findAllResolvedGrammarRule(GrammarRuleName(it)) }
+        get() = options.get<String?>(AglGrammar.OPTION_defaultGoalRule)?.let { findAllGrammarRuleOrNull(GrammarRuleName(it)) }
             ?: this.allResolvedGrammarRule.firstOrNull { it.isSkip.not() }
             ?: error("Could not find default grammar rule or first non skip rule")
 }
@@ -275,7 +275,7 @@ abstract class GrammarAbstract(
         return grammarRule.firstOrNull { it.name == ruleName }
     }
 
-    override fun findAllSuperGrammarRule(ruleName: GrammarRuleName): List<GrammarRule> {
+    override fun findInheritedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> {
         val rules = this.extends.flatMap { it.resolved?.allGrammarRule ?: emptyList() }.toMutableOrderedSet()
         return rules.filter { it.grammar != this && it.name == ruleName }
     }
@@ -283,7 +283,7 @@ abstract class GrammarAbstract(
     override fun findAllGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> =
         this.allGrammarRule.filter { it.name == ruleName }
 
-    override fun findAllResolvedGrammarRule(ruleName: GrammarRuleName): GrammarRule? {
+    override fun findAllGrammarRuleOrNull(ruleName: GrammarRuleName): GrammarRule? {
         val all = this.allResolvedGrammarRule.filter { it.name == ruleName }
         return when {
             all.isEmpty() -> null
@@ -292,7 +292,7 @@ abstract class GrammarAbstract(
         }
     }
 
-    override fun findAllResolvedTerminalRule(terminalPattern: EscapedPattern): Terminal {
+    override fun findAllTerminalByPattern(terminalPattern: EscapedPattern): Terminal {
         val all = this.allResolvedTerminal.filter { it.escapedValue == terminalPattern }
         when {
             all.isEmpty() -> error("$terminalPattern in Grammar(${this.name}).findTerminalRule")

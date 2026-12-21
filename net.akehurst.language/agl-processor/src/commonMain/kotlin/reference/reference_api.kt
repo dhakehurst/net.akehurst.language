@@ -28,7 +28,10 @@ import net.akehurst.kotlinx.utils.ResolvableReference
 
 interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsForNamespace> {
 
-    val declarationsForNamespace: Map<QualifiedName, DeclarationsForNamespace>
+    /** the declarations of each namespace, in namespace order */
+    val declarationsForNamespace: List<DeclarationsForNamespace>
+
+    fun findDeclarationsForNamespaceByQualifiedNameOrNull(namespaceQualifiedName: QualifiedName): DeclarationsForNamespace?
 
     fun isScopeDefinedForName(possiblyQualifiedTypeName: PossiblyQualifiedName): Boolean
     fun referencesForName(possiblyQualifiedTypeName: PossiblyQualifiedName): List<ReferenceExpression>
@@ -126,16 +129,21 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
     val importedNamespaces: List<Import>
 
     /**
-     * typeName -> ScopeDefinition
+     * one per type (the root scope first), see [findOwnedScopeDefinitionForTypeOrNull]
      */
-    val scopeDefinition: Map<PossiblyQualifiedName, ScopeDefinition>
+    val scopeDefinition: List<ScopeDefinition>
+
+    fun findOwnedScopeDefinitionForTypeOrNull(scopeForTypeName: PossiblyQualifiedName): ScopeDefinition? =
+        scopeDefinition.firstOrNull { it.scopeForType.key == scopeForTypeName }
     val references: List<ReferenceDefinition>
 
     /**
      * 'type-group N = A | B | ...': a name for a list of type names, used in 'refers-to'.
      * It is not a type: where it is used it stands for its list.
      */
-    val typeGroups: Map<SimpleName, TypeGroup> get() = emptyMap()
+    val typeGroup: List<TypeGroup> get() = emptyList()
+
+    fun findOwnedTypeGroupOrNull(name: SimpleName): TypeGroup? = typeGroup.firstOrNull { it.name == name }
 
     /**
      * 'global-prefix '$'': a referring name (a qualified name, as a list of parts) whose first part is this prefix

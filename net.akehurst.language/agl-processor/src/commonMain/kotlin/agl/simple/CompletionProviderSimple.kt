@@ -123,7 +123,7 @@ class CompletionProviderSimple(
         }
     }
 
-    fun typeFor(rule: GrammarRule): TypeInstance? = targetNamespace?.findTypeForRule(rule.name)
+    fun typeFor(rule: GrammarRule): TypeInstance? = targetNamespace?.findVisibleTypeForGrammarRuleOrNull(rule.name)
 
 
     /*

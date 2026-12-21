@@ -89,7 +89,7 @@ class ExternalGetterByReflection(
 
     /** by reflection, else (a DataType with no class) an AsmStructure */
     override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
-        val typeDef = typesDomain.findByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
+        val typeDef = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
         return when (val r = reflectionMapping.create(typeDef, constructorArgs)) {
             is Mapped.Handled -> r.value
             Mapped.NotMine -> (asmSimpleMapping.create(typeDef, constructorArgs) as Mapped.Handled).value
@@ -199,12 +199,12 @@ open class ObjectGraphAccessorMutatorByReflection(
         override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance = this@ObjectGraphAccessorMutatorByReflection.typeFor(obj, ifNotFound)
 
         override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
-            val td = typesDomain.findByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
+            val td = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
             return (chain.first { it.create(td, constructorArgs) } as? Mapped.Handled)?.value
         }
 
         override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
-            val td = typesDomain.findByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
+            val td = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
             return (chain.firstSuspend { it.createSuspend(td, constructorArgs) } as? Mapped.Handled)?.value
         }
 
@@ -312,7 +312,7 @@ open class ObjectGraphAccessorMutatorByReflection(
 
     override fun getPropertyAsReference(tobj: TypedObject, propertyName: String): TypedObject {
         val obj = untyped(tobj)
-        val declared = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]
+        val declared = findAllResolvedPropertyOrNull(tobj.type, PropertyName(propertyName))
         // a Kotlin object whose property holds a kotlinx reference: the reference itself
         if (obj !is AsmStructure && obj !is AsmReference && obj !is Reference<*, *> && true == declared?.isReference) {
             val typeDef = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull
@@ -450,6 +450,28 @@ open class ObjectGraphAccessorMutatorByReflection(
         }
 
     // --- Internal ---
+    /**
+     * the default values of the constructor parameters not given (by name) in [given] (MA5, David 2026-12-21):
+     * none if a constructor has exactly the given parameters, else those of the first constructor
+     * whose parameters include all given ones and whose other parameters all have a default value.
+     * A default value is an agl expression, evaluated with no variables.
+     */
+    private fun defaultConstructorArgs(typeDef: TypeDefinition, given: Set<String>): Map<String, TypedObject> {
+        val constructors = when (typeDef) {
+            is DataType -> typeDef.constructors
+            is ValueType -> typeDef.constructors
+            else -> emptyList()
+        }
+        if (constructors.any { c -> c.parameters.size == given.size && c.parameters.all { it.name.value in given } }) return emptyMap()
+        val con = constructors.firstOrNull { c ->
+            val names = c.parameters.map { it.name.value }.toSet()
+            names.containsAll(given) && c.parameters.all { it.name.value in given || null != it.defaultValue }
+        } ?: return emptyMap()
+        return con.parameters.filter { it.name.value !in given }.associate { p ->
+            Pair(p.name.value, ExpressionsInterpreterOverTypedObjectCombined(this).evaluateStr(EvaluationContext.of(emptyMap()), p.defaultValue!!))
+        }
+    }
+
     private inline fun createStructureValueInternal(
         possiblyQualifiedTypeName: PossiblyQualifiedName,
         constructorArgs: Map<String, TypedObject>,
@@ -466,10 +488,11 @@ open class ObjectGraphAccessorMutatorByReflection(
         val obj = when (typeDef) {
             is SingletonType -> typeDef.objectInstance()
             is StructuredType -> {
+                val allArgs = constructorArgs + defaultConstructorArgs(typeDef, constructorArgs.keys)
                 val v = (create(
                     typeDef,
                     // plain values (deep unwrap, as for method and function arguments), e.g. a List argument is not a List<TypedObject>
-                    constructorArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
+                    allArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
                 ) as? Mapped.Handled)?.value
                 when {
                     null == v -> issueErrorReturnNothing(null, "Creating Structure '${typeDef.qualifiedName.value}' results in null, using value \$nothing.")
@@ -527,7 +550,7 @@ open class ObjectGraphAccessorMutatorByReflection(
 
             else -> {
                 //TODO: bit mixed up with External and Primitive Accessors - don't think we need both.
-                val typeProp = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]
+                val typeProp = findAllResolvedPropertyOrNull(tobj.type, PropertyName(propertyName))
                 // a property owned by an association is a link end; its value is not held by the object
                 val linkEnd = if (null == typeProp) typesDomain.findAssociationOwnedEndOrNull(tobj.type, PropertyName(propertyName)) else null
                 val propRes = typeProp ?: linkEnd?.property
@@ -713,7 +736,7 @@ open class ObjectGraphAccessorMutatorByReflection(
 
             else -> {
                 //TODO: bit mixed up with External and Primitive Accessors/Mutators - don't think we need both.
-                val propRes = allResolvedPropertyOf(tobj.type)[PropertyName(propertyName)]
+                val propRes = findAllResolvedPropertyOrNull(tobj.type, PropertyName(propertyName))
                 // a property owned by an association is a link end; its value is not held by the object
                 val linkEnd = if (null == propRes) typesDomain.findAssociationOwnedEndOrNull(tobj.type, PropertyName(propertyName)) else null
                 val r = propRes?.isReference ?: false
@@ -740,7 +763,7 @@ open class ObjectGraphAccessorMutatorByReflection(
         typedExecution: (decl: MethodDefinition, tobj: TypedObject, args: List<TypedObject>) -> TypedObject,
         call: (obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>) -> Mapped<Any?>
     ): TypedObject {
-        val methRes = allResolvedMethodOf(tobj.type)[MethodName(methodName)]
+        val methRes = findAllResolvedMethodOrNull(tobj.type, MethodName(methodName))
         val argIssue = methRes?.let { checkMethodArguments(it, args) }
         return when {
             null != argIssue -> issueErrorReturnNothing(null, argIssue)
@@ -829,7 +852,7 @@ open class ObjectGraphAccessorMutatorByReflection(
      * Null for any other function.
      */
     private fun stdCollectionConstructionOrNull(function: FunctionDefinitionFloating, args: List<TypedObject>): TypedObject? {
-        if (function !== StdFunctionLib.findFirstFunctionNamed(function.name.value)) return null
+        if (function !== StdFunctionLib.findOwnedDeclarationOrNull(function.name.value)) return null
         val collectionType = when (function.name.value) {
             "List" -> StdLibDefault.List
             "Set" -> StdLibDefault.Set

@@ -56,7 +56,7 @@ class test_AglTypes {
 
     @Test
     fun domainTypes() {
-        val td = AglTypes.typesDomain.findFirstDefinitionByNameOrNull(SimpleName("TypesDomain"))
+        val td = AglTypes.typesDomain.findFirstDefinitionOrNull(SimpleName("TypesDomain"))
         assertNotNull(td)
         assertEquals("TypesDomain", td.name.value)
         assertEquals("Domain", td.supertypes[0].typeName.value)

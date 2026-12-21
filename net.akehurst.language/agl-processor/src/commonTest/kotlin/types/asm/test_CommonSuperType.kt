@@ -46,7 +46,7 @@ class test_CommonSuperType {
         }
     }
     private val ns = domain.findNamespaceOrNull(QualifiedName("ns"))!!
-    private fun t(n: String, nullable: Boolean = false): TypeInstance = ns.findOwnedTypeNamed(SimpleName(n))!!.type(emptyList(), nullable)
+    private fun t(n: String, nullable: Boolean = false): TypeInstance = ns.findOwnedTypeOrNull(SimpleName(n))!!.type(emptyList(), nullable)
     private fun list(e: TypeInstance) = StdLibDefault.List.type(listOf(e.asTypeArgument))
     private fun set(e: TypeInstance) = StdLibDefault.Set.type(listOf(e.asTypeArgument))
     private fun collection(e: TypeInstance) = StdLibDefault.Collection.type(listOf(e.asTypeArgument))

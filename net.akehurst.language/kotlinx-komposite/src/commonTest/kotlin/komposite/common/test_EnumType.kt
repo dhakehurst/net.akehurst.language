@@ -41,7 +41,7 @@ class test_EnumType {
         val dt = DatatypeRegistry()
         dt.registerFromAglTypesString(typeModel, emptyMap())
 
-        val et = dt.findFirstDefinitionByNameOrNull(SimpleName("EEEE")) as EnumType
+        val et = dt.findFirstDefinitionOrNull(SimpleName("EEEE")) as EnumType
 
         val actual = et.valueOf("RED")
         assertEquals(EEEE.RED, actual)

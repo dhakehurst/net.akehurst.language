@@ -81,8 +81,8 @@ class test_m2mTransform_mappingDirection {
         /** std functions plus 'ruleText' and 'parseRule' (which reads a property of the target object it is given) */
         class Lib : FunctionLib {
             val own = mutableMapOf<String, FunctionDefinitionFloating>()
-            override val declaration: Map<String, FunctionDefinitionFloating> get() = StdFunctionLib.declaration + own
-            override fun findFirstFunctionNamed(functionName: String) = own[functionName] ?: StdFunctionLib.findFirstFunctionNamed(functionName)
+            override val declaration: List<FunctionDefinitionFloating> get() = StdFunctionLib.declaration + own.values
+            override fun findOwnedDeclarationOrNull(functionName: String) = own[functionName] ?: StdFunctionLib.findOwnedDeclarationOrNull(functionName)
 
             init {
                 own["ruleText"] = CustomFunctionBuilder("ruleText").apply {

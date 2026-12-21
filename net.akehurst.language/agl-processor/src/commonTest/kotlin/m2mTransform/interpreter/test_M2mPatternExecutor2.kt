@@ -276,7 +276,7 @@ class test_M2mPatternExecutor2 {
             object_(null, "test.A") {
             }
         }
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val input = mapOf<String, Any>(
         )
 
@@ -304,7 +304,7 @@ class test_M2mPatternExecutor2 {
             object_("a", "test.A") {}
         }
         //val template = ObjectTemplateDefault(objType, emptyMap()).also { it.setIdentifierValue(SimpleName("a")) }
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val input = mapOf<String, Any>()
 
         val expectedPlan = $$"""
@@ -340,7 +340,7 @@ class test_M2mPatternExecutor2 {
                 property("p3") { expression(null, "r") }
             }
         }
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val input = mapOf<String, Any>(
             "p" to 1,
             "q" to 2,
@@ -389,7 +389,7 @@ class test_M2mPatternExecutor2 {
                 property("p3") { expression(null, "r") }
             }
         }
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val input = mapOf<String, Any>(
             "p" to 1,
             "q" to 2,
@@ -440,7 +440,7 @@ class test_M2mPatternExecutor2 {
                 property("p3") { expression("p", "r") }
             }
         }
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
         val input = mapOf<String, Any>(
             "b" to 2,
         )
@@ -486,7 +486,7 @@ class test_M2mPatternExecutor2 {
                 property("p3") { expression(null, "r") }
             }
         }
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type()
 
         val a = AsmStructureSimple(QualifiedName("test.A")).also {
             it.setProperty(PropertyValueName("p1"), AsmPrimitiveSimple.stdInteger(1))
@@ -557,7 +557,7 @@ class test_M2mPatternExecutor2 {
                 }
             }
         }
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.A2"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.A2"))!!.type()
         val input = mapOf<String, Any>(
             "s" to "strValue",
         )
@@ -661,7 +661,7 @@ class test_M2mPatternExecutor2 {
             }
         }
 
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.State"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.State"))!!.type()
         val input_pd = AsmStructureSimple("test.PartDefinition".asQualifiedName).also {
             it.semanticQualifiedPath = listOf("part-1")
             it.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString("part-1"))
@@ -787,7 +787,7 @@ class test_M2mPatternExecutor2 {
             }
         }
 
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.State"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.State"))!!.type()
         var input_pd: AsmStructure? = null
         asmSimple(types, crossReferenceDomain = crossRefs, sentenceContext = contextAsmSimple()) {
             input_pd = element("PartDefinition") {
@@ -978,7 +978,7 @@ class test_M2mPatternExecutor2 {
             }
         }
 
-        val tgtType = types.findByQualifiedNameOrNull(QualifiedName("test.State"))!!.type()
+        val tgtType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.State"))!!.type()
         var input_pd: AsmStructure? = null
         asmSimple(types, crossReferenceDomain = crossRefs, sentenceContext = contextAsmSimple()) {
             input_pd = element("PartDefinition") {
@@ -1097,7 +1097,7 @@ class test_M2mPatternExecutor2 {
         val typedInput = input.entries.associate { (k, v) -> Pair(k, accessorMutator.toTypedObject(v, StdLibDefault.AnyType)) }
         val evc = EvaluationContext.of(typedInput)
         val sut = M2mPatternExecutor2(issues, accessorMutator, input.keys, emptyList())
-        sut.build(M2mTransformInterpreterHelpers.RESULT, template, types.findByQualifiedNameOrNull(QualifiedName("test.A"))!!.type())
+        sut.build(M2mTransformInterpreterHelpers.RESULT, template, types.findTypeByQualifiedNameOrNull(QualifiedName("test.A"))!!.type())
 
         val ex = assertFailsWith<IllegalStateException> {
             sut.execute(evc, M2mTransformInterpreterHelpers.RESULT)
@@ -1218,7 +1218,7 @@ class test_M2mPatternExecutor2 {
         val evc = EvaluationContext.of(typedInput)
         val sut = M2mPatternExecutor2(issues, accessorMutator, input.keys, emptyList())
 
-        sut.build(M2mTransformInterpreterHelpers.RESULT, template, types.findByQualifiedNameOrNull(QualifiedName("test.StateMachine"))!!.type())
+        sut.build(M2mTransformInterpreterHelpers.RESULT, template, types.findTypeByQualifiedNameOrNull(QualifiedName("test.StateMachine"))!!.type())
         val plan = sut.executionPlan.map { it.description }
         val producerIdx = plan.indexOfFirst { it.contains("pdn := pd.name") }
         val consumerIdx = plan.indexOfFirst { it.contains("sm\$name := pdn") }

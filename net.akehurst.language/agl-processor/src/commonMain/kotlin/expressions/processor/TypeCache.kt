@@ -51,7 +51,7 @@ internal class TypeCache {
     /** a resolved type: its definition (identity), the keys of its type arguments (with their names for named arguments) and nullability */
     private data class Key(val definition: Identity, val typeArguments: List<Any>, val isNullable: Boolean)
 
-    /** TypeInstanceSimple.resolvedDefinitionOrNull is namespace.findTypeNamed(qualifiedOrImportedTypeName) */
+    /** TypeInstanceSimple.resolvedDefinitionOrNull is namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(qualifiedOrImportedTypeName) */
     private data class NameKey(val namespace: Identity, val name: PossiblyQualifiedName)
 
     private val _resolvedDefinition = mutableMapOf<NameKey, TypeDefinition?>()
@@ -68,8 +68,11 @@ internal class TypeCache {
         else -> type.resolvedDefinitionOrNull
     }
 
-    private val _allResolvedProperty = mutableMapOf<Key, Map<PropertyName, PropertyDeclarationResolved>>()
-    private val _allResolvedMethod = mutableMapOf<Key, Map<MethodName, MethodDefinitionResolved>>()
+    /** a derived list with its hidden index by name (2_architecture/keyed-collections.md KL3/KL4) */
+    class Indexed<N, T>(val list: List<T>, val byName: Map<N, T>)
+
+    private val _allResolvedProperty = mutableMapOf<Key, Indexed<PropertyName, PropertyDeclarationResolved>>()
+    private val _allResolvedMethod = mutableMapOf<Key, Indexed<MethodName, MethodDefinitionResolved>>()
 
     /** null if the type, or one of its type arguments, does not resolve */
     private fun keyFor(type: TypeInstance): Key? {
@@ -84,22 +87,25 @@ internal class TypeCache {
         return Key(Identity(def), args, type.isNullable)
     }
 
-    fun allResolvedProperty(type: TypeInstance): Map<PropertyName, PropertyDeclarationResolved> =
+    private fun indexedProperty(type: TypeInstance) = type.allResolvedProperty.let { l -> Indexed(l, l.associateBy { it.name }) }
+    private fun indexedMethod(type: TypeInstance) = type.allResolvedMethod.let { l -> Indexed(l, l.associateBy { it.name }) }
+
+    fun allResolvedProperty(type: TypeInstance): Indexed<PropertyName, PropertyDeclarationResolved> =
         when (val k = keyFor(type)) {
-            null -> type.allResolvedProperty
-            else -> _allResolvedProperty.getOrPut(k) { type.allResolvedProperty }
+            null -> indexedProperty(type)
+            else -> _allResolvedProperty.getOrPut(k) { indexedProperty(type) }
         }
 
-    fun allResolvedMethod(type: TypeInstance): Map<MethodName, MethodDefinitionResolved> =
+    fun allResolvedMethod(type: TypeInstance): Indexed<MethodName, MethodDefinitionResolved> =
         when (val k = keyFor(type)) {
-            null -> type.allResolvedMethod
-            else -> _allResolvedMethod.getOrPut(k) { type.allResolvedMethod }
+            null -> indexedMethod(type)
+            else -> _allResolvedMethod.getOrPut(k) { indexedMethod(type) }
         }
 
     private val _typeByQualifiedName = mutableMapOf<QualifiedName, TypeInstance?>()
 
     /**
-     * the type (without type arguments) of the definition with the given qualified name, from [find] (e.g. typesDomain.findByQualifiedNameOrNull(qn)?.type()).
+     * the type (without type arguments) of the definition with the given qualified name, from [find] (e.g. typesDomain.findTypeByQualifiedNameOrNull(qn)?.type()).
      * The same TypeInstance is given for each lookup of the name in a run (e.g. for each AsmStructure of that type); not found (null) is cached too.
      */
     fun typeByQualifiedNameOrNull(qualifiedName: QualifiedName, find: (QualifiedName) -> TypeInstance?): TypeInstance? = when {

@@ -145,7 +145,11 @@ class StyleMetaRuleBuilder internal constructor(
 
     fun build() = AglStyleMetaRuleDefault(_pattern.escapedFoAgl).also { rule ->
         _declarations.forEach {
-            rule.declaration[it.name] = it
+            val l = rule.declaration as MutableList
+            when (val i = l.indexOfFirst { d -> d.name == it.name }) {
+                -1 -> l.add(it)
+                else -> l[i] = it // last value kept, at the position of the first (as in CSS)
+            }
         }
     }
 }
@@ -167,7 +171,11 @@ class StyleTagRuleBuilder internal constructor(
 
     fun build() = AglStyleTagRuleDefault(_selectors).also { rule ->
         _declarations.forEach {
-            rule.declaration[it.name] = it
+            val l = rule.declaration as MutableList
+            when (val i = l.indexOfFirst { d -> d.name == it.name }) {
+                -1 -> l.add(it)
+                else -> l[i] = it // last value kept, at the position of the first (as in CSS)
+            }
         }
     }
 }

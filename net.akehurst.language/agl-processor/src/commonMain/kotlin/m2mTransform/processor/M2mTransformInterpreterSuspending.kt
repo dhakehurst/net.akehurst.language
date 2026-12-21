@@ -697,7 +697,7 @@ class M2mTransformInterpreterSuspending(
             val obj = tgtObjectGraph.createStructureValue(tplType.qualifiedTypeName, propValues)
             propValues.forEach { (k, v) ->
                 val pn = PropertyName(k)
-                if (true == tplType.allResolvedProperty[pn]?.isReadWrite) {
+                if (true == tplType.findAllResolvedPropertyOrNull(pn)?.isReadWrite) {
                     obj.setPropertySuspend(k, v)
                 }
             }

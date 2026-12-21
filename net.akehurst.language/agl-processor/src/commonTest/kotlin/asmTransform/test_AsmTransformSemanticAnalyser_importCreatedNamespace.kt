@@ -81,7 +81,7 @@ class test_AsmTransformSemanticAnalyser_importCreatedNamespace {
         val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES), transformStr = AsmTransformString(TRANSFORM))
         assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
         val proc = pr.processor!!
-        val target = proc.typesDomain.findByQualifiedNameOrNull(QualifiedName("test.Common.Target"))
+        val target = proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Common.Target"))
         assertTrue(proc.allIssues.errors.isEmpty(), proc.allIssues.toString())
         assertTrue(target is UnionType, "Target: $target")
         assertEquals(
