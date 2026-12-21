@@ -37,7 +37,7 @@ class ZipTestBinaryDatastore(identity: DatastoreIdentity, configuration: Datasto
         namespace("test.zipbinary") {
             data("BinaryFile", implementation = ZipTestBinaryFile::class) {
                 constructor_ {
-                    parameter(setOf(REF, VAL), "bytes", "Binary")
+                    parameter(setOf(VAL), "bytes", "Binary")
                     execution { args -> ZipTestBinaryFile(args[0] as ByteArray) }
                 }
             }

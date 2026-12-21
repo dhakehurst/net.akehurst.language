@@ -105,7 +105,7 @@ class test_CompositionFilesystemText {
             namespace("net.akehurst.datastore.text") {
                 data("ParsableUnit") {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "text", "String")
+                        parameter(setOf(VAL), "text", "String")
                     }
                     propertyOf(setOf(CMP, VAR), "asm", "Any", isNullable = true)
                 }
