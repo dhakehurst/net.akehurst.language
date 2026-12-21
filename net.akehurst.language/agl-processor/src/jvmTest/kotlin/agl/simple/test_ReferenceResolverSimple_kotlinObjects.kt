@@ -68,6 +68,15 @@ class KDep {
     var client: List<Any> = emptyList()
 }
 
+/** TP16: a 'ref' property set by a constructor (no binding): it is given a kotlinx Reference */
+class KUseC(val name: String, val type: Any?)
+
+/** TP16: a 'ref' property that holds the target object itself, read by reflection (no binding lambda): not allowed */
+class KUseObj {
+    var name: String = ""
+    var type: Any? = null
+}
+
 /** a reference that rejects every target (as a reference that checks the type of its target, CN10) */
 class RejectingReference(private val inner: ResolvableReference<List<String>, Any>) : ResolvableReference<List<String>, Any> by inner {
     override var resolved: Any?
@@ -126,6 +135,9 @@ class test_ReferenceResolverSimple_kotlinObjects {
                 var name: String
                 ref var client: List<KPkg>
               }
+              data KUseC : KDecl {
+                constructor(val name: String, ref val type: KPkg?)
+              }
             """.trimIndent()
         )
         val transformStr = AsmTransformString(
@@ -179,6 +191,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
             KotlinxReflect.registerClass("$NS.KPkg", KPkg::class)
             KotlinxReflect.registerClass("$NS.KUse", KUse::class)
             KotlinxReflect.registerClass("$NS.KDep", KDep::class)
+            KotlinxReflect.registerClass("$NS.KUseC", KUseC::class)
         }
 
         val processor = Agl.processorFromStringSimple(
@@ -186,6 +199,22 @@ class test_ReferenceResolverSimple_kotlinObjects {
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
                     bindKUseType(p.typesDomain)
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                }
+                semanticAnalyserResolver { p ->
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                }
+            }
+        ).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+
+        /** TP16: no bindings, KUse.type is set by reflection */
+        val processorReflectionOnly = Agl.processorFromStringSimple(
+            grammarStr, typesStr, transformStr, referenceStr,
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                syntaxAnalyserResolver { p ->
                     ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
                 }
                 semanticAnalyserResolver { p ->
@@ -464,6 +493,54 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertTrue(sr.issues.errors.any { it.message.contains("to 'KPkg': the reference does not accept a 'KPkg'") }, sr.issues.toString())
         assertEquals(null, ref.resolved)
         assertEquals(net.akehurst.kotlinx.utils.ResolutionState.FAILED, ref.resolution)
+    }
+
+    // ---- TP16 (David 21 Dec 2026): a 'ref' property is a kotlinx Reference, or has a binding lambda ----
+
+    @Test
+    fun tp16_reflection_setter__name_given_as_reference__resolved() {
+        val r = processorReflectionOnly.process("pkg A { } use u : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val ref = (unit.decl[1] as KUse).type
+        assertTrue(ref is ResolvableReference<*, *>, "${ref?.let { it::class.simpleName }}")
+        assertEquals(listOf("A"), ref.reference)
+        assertSame(unit.decl[0], ref.resolved)
+    }
+
+    @Test
+    fun tp16_constructor__ref_argument_given_as_reference() {
+        // the constructor of KUseC (types: constructor(val name: String, ref val type: KPkg?)), as the interpreter orders its arguments
+        val td = processor.typesDomain.findByQualifiedNameOrNull(QualifiedName("$NS.KUseC")) as net.akehurst.language.types.api.DataType
+        val con = td.constructors.single()
+        val byName = net.akehurst.language.expressions.processor.orderedConstructorArgs(con, mapOf("name" to "u", "type" to listOf("A")))
+        assertEquals("u", byName[0])
+        val nameRef = byName[1]
+        assertTrue(nameRef is ResolvableReference<*, *>, "${nameRef?.let { it::class.simpleName }}")
+        assertEquals(listOf("A"), nameRef.reference)
+        assertEquals(null, nameRef.resolved)
+        val pkg = KPkg()
+        val objRef = net.akehurst.language.expressions.processor.orderedConstructorArgs(con, mapOf("name" to "u", "type" to pkg))[1]
+        assertTrue(objRef is ResolvableReference<*, *>, "${objRef?.let { it::class.simpleName }}")
+        assertSame(pkg, objRef.resolved)
+    }
+
+    @Test
+    fun tp16_read_directly__object_not_a_reference__error() {
+        val r = processorReflectionOnly.process("pkg A { } use u : A", Agl.options { semanticAnalysis { enabled(false) } })
+        val unit = unitOf(r.asm)
+        (unit.decl[1] as KUse).type = unit.decl[0] // the target held directly, no binding lambda
+        val sr = processorReflectionOnly.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(sr.issues.errors.any { it.message.contains("its value must be a kotlinx Reference") }, sr.issues.toString())
+    }
+
+    @Test
+    fun tp16_read_by_lambda__object_allowed() {
+        val r = processor.process("pkg A { } use u : A", Agl.options { semanticAnalysis { enabled(false) } })
+        val unit = unitOf(r.asm)
+        (unit.decl[1] as KUse).type = unit.decl[0] // the binding lambda (bindKUseType) gives the target itself
+        val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
     }
 
     @Test

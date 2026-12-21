@@ -109,9 +109,69 @@ internal fun orderedConstructorArgs(constructor: ConstructorDefinition?, constru
     null -> constructorArgs.values.toList()
     else -> constructor.parameters.map { p ->
         val arg = constructorArgs[p.name.value]!!
-        if (Unit == arg && p.typeInstance.isNullable) null else arg
+        when {
+            Unit == arg && p.typeInstance.isNullable -> null
+            // TP16: an argument for a 'ref' property is given as a kotlinx Reference
+            true == p.property?.isReference -> refBoundValue(p.typeInstance, true, arg)
+            else -> arg
+        }
     }
 }
+
+/**
+ * TP16 (David 21 Dec 2026): a 'ref' property of a Kotlin object is either a kotlinx Reference (or holder), set directly
+ * (by reflection, a KProperty binding or a constructor), or it has a binding lambda that does the setting/getting.
+ * So agl always gives a 'ref' property a kotlinx Reference, on every path (binding mutator, reflection setter, constructor argument):
+ * a name (String or List<String>) or an AsmReference as an unresolved Reference, an object as a Reference resolved to it (CN4).
+ * A binding lambda converts it to what its class holds. (EP27: the binding's owner may resolve names itself.)
+ * [declaredType] is the declared type of the property; [isReference] whether it is 'ref'.
+ */
+internal fun refBoundValue(declaredType: TypeInstance, isReference: Boolean, value: Any?): Any? {
+    if (!isReference) return value
+    val kind = refValueKind(declaredType)
+    // a 'ref' property declared String holds the name itself
+    if (RefValueKind.NAME == kind) return value
+    // names are turned into references only for a property declared with the referred type; an object always is (CN4)
+    val namesToo = RefValueKind.TARGET == kind
+    // a collection reference property: each name, or '&' copy, is an unresolved kotlinx reference
+    if (declaredType.resolvedDefinitionOrNull is CollectionType) {
+        return when (value) {
+            is OrderedSet<*> -> value.map { boundReference(it, namesToo) }.toOrderedSet()
+            is Set<*> -> value.mapTo(LinkedHashSet()) { boundReference(it, namesToo) }
+            is Collection<*> -> value.map { boundReference(it, namesToo) }
+            else -> value
+        }
+    }
+    return boundReference(value, namesToo)
+}
+
+/**
+ * a name (String or List<String>) or an AsmReference as an unresolved kotlinx reference (if [namesToo]),
+ * an object (not a name, not a reference) as a reference resolved to it (CN4, David 17 Dec 2026: a 'ref' property holds a reference),
+ * anything else unchanged
+ */
+private fun boundReference(value: Any?, namesToo: Boolean): Any? {
+    return when {
+        null == value || Unit == value -> value
+        value is Reference<*, *> && value !is AsmReference -> value
+        value is AsmReference -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(value.reference) else value
+        value is String -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value)) else value
+        value is AsmPrimitive && value.isStdString -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value.value as String)) else value
+        value is List<*> && value.isNotEmpty() && value.all { it is String } ->
+            if (namesToo) @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<List<String>, Any>(value as List<String>) else value
+        isObject(value) -> ReferenceToObject(value)
+        else -> value
+    }
+}
+
+/** an object that can be referred to: not a primitive value, a collection or a map */
+private fun isObject(value: Any): Boolean = when (value) {
+    is String, is Number, is Boolean, is Char, is Enum<*> -> false
+    is Collection<*>, is Map<*, *>, is AsmCollection -> false
+    is AsmPrimitive, is AsmEnumLiteral -> false
+    else -> true
+}
+
 
 /**
  * The std types of plain Kotlin values (Boolean, numbers, String, collections, ...).
@@ -267,9 +327,9 @@ class BuilderBindingMapping(
         val decl = property?.original ?: return Mapped.NotMine
         return when {
             isNothing(value) && hasMutator(decl) -> Mapped.Handled(Unit) // \$nothing = not set: the property keeps its default
-            setByKProperty(obj, decl, boundValue(property, isReference, value)) -> Mapped.Handled(Unit)
+            setByKProperty(obj, decl, refBoundValue(property.typeInstance, isReference || property.isReference, value)) -> Mapped.Handled(Unit)
             null != decl.mutator -> {
-                decl.mutator!!.invoke(obj, boundValue(property, isReference, value))
+                decl.mutator!!.invoke(obj, refBoundValue(property.typeInstance, isReference || property.isReference, value))
                 Mapped.Handled(Unit)
             }
             null != decl.mutatorSuspend -> {
@@ -285,66 +345,15 @@ class BuilderBindingMapping(
         val decl = property?.original ?: return Mapped.NotMine
         return when {
             isNothing(value) && hasMutator(decl) -> Mapped.Handled(Unit) // \$nothing = not set: the property keeps its default
-            setByKProperty(obj, decl, boundValue(property, isReference, value)) -> Mapped.Handled(Unit)
+            setByKProperty(obj, decl, refBoundValue(property.typeInstance, isReference || property.isReference, value)) -> Mapped.Handled(Unit)
             // a property may have only a non-suspend mutator
             null != decl.mutator || null != decl.mutatorSuspend -> {
-                val v = boundValue(property, isReference, value)
+                val v = refBoundValue(property.typeInstance, isReference || property.isReference, value)
                 decl.mutatorSuspend?.invoke(obj, v) ?: decl.mutator?.invoke(obj, v)
                 Mapped.Handled(Unit)
             }
             else -> Mapped.NotMine
         }
-    }
-
-    /**
-     * The value given to the binding of [property] (EP27 for Kotlin objects):
-     * a name (String or List<String>) given to a reference property declared with the referred type is an unresolved kotlinx reference,
-     * as is a reference copied with '&'; the binding's owner resolves it (agl resolves references only in AsmStructures).
-     */
-    private fun boundValue(property: PropertyDeclarationResolved, isReference: Boolean, value: Any?): Any? {
-        if (!isReference && !property.isReference) return value
-        val kind = refValueKind(property.typeInstance)
-        // a 'ref' property declared String holds the name itself
-        if (RefValueKind.NAME == kind) return value
-        // names are turned into references only for a property declared with the referred type; an object always is (CN4)
-        val namesToo = RefValueKind.TARGET == kind
-        // a collection reference property: each name, or '&' copy, is an unresolved kotlinx reference
-        if (property.typeInstance.resolvedDefinitionOrNull is CollectionType) {
-            return when (value) {
-                is OrderedSet<*> -> value.map { boundReference(it, namesToo) }.toOrderedSet()
-                is Set<*> -> value.mapTo(LinkedHashSet()) { boundReference(it, namesToo) }
-                is Collection<*> -> value.map { boundReference(it, namesToo) }
-                else -> value
-            }
-        }
-        return boundReference(value, namesToo)
-    }
-
-    /**
-     * a name (String or List<String>) or an AsmReference as an unresolved kotlinx reference (if [namesToo]),
-     * an object (not a name, not a reference) as a reference resolved to it (CN4, David 17 Dec 2026: a 'ref' property holds a reference),
-     * anything else unchanged
-     */
-    private fun boundReference(value: Any?, namesToo: Boolean): Any? {
-        return when {
-            null == value || Unit == value -> value
-            value is Reference<*, *> && value !is AsmReference -> value
-            value is AsmReference -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(value.reference) else value
-            value is String -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value)) else value
-            value is AsmPrimitive && value.isStdString -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value.value as String)) else value
-            value is List<*> && value.isNotEmpty() && value.all { it is String } ->
-                if (namesToo) @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<List<String>, Any>(value as List<String>) else value
-            isObject(value) -> ReferenceToObject(value)
-            else -> value
-        }
-    }
-
-    /** an object that can be referred to: not a primitive value, a collection or a map */
-    private fun isObject(value: Any): Boolean = when (value) {
-        is String, is Number, is Boolean, is Char, is Enum<*> -> false
-        is Collection<*>, is Map<*, *>, is AsmCollection -> false
-        is AsmPrimitive, is AsmEnumLiteral -> false
-        else -> true
     }
 
     /** \$nothing (Unit, or null) is not given to a mutator: a property given \$nothing is not set, so it keeps its default value */
@@ -823,7 +832,9 @@ class ReflectionMapping(
         is AsmStructure, is AsmReference -> Mapped.NotMine
         else -> {
             try {
-                obj.reflect().setProperty(propertyName, value)
+                // TP16: a 'ref' property set by reflection is a kotlinx Reference
+                val v = property?.let { refBoundValue(it.typeInstance, isReference || it.isReference, value) } ?: value
+                obj.reflect().setProperty(propertyName, v)
             } catch (t: Throwable) {
                 issues.error(null, "Could not set property $propertyName to $value")
             }
