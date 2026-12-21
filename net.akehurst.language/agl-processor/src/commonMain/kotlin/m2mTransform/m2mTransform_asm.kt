@@ -124,11 +124,12 @@ class M2mTransformRuleSetDefault(
     override val namespace: M2mTransformNamespace,
     override val name: SimpleName,
     override val domainParameter: List<DomainParameter>,
-    argExtends: List<M2mTransformRuleSetReference> = emptyList(),
+    extends: List<M2mTransformRuleSetReference> = emptyList(),
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
 ) : M2mTransformRuleSet, DefinitionAbstract<M2mTransformRuleSet>() {
 
-    override val extends: List<M2mTransformRuleSetReference> = argExtends.toMutableList()
+    // the constructor parameter has the property's name, so that an m2m (object template) can give it
+    override val extends: List<M2mTransformRuleSetReference> = extends.toMutableList()
     override val importTypes: List<Import> = mutableListOf()
     override val topRule: List<M2mTransformRule> get() = allRule.filter { it.isTop }
     override val rule: List<M2mTransformRule> = mutableListOf()
