@@ -117,14 +117,14 @@ class test_AsmTransformSemanticAnalyser_valueTypes {
     @Test
     fun names_given_to_ref_collection__no_error() {
         // a collection of written names is stored as references (as a single name, EP27)
-        assertEquals(emptyList(), errors("children.toOrderedSet()", "$GOOD_ITEM  others := (children as List<String>).toOrderedSet()"))
-        assertEquals(emptyList(), errors("children.toOrderedSet()", "$GOOD_ITEM  others := (children as List<List<String>>).toOrderedSet()"))
+        assertEquals(emptyList(), errors("children.toOrderedSet()", "$GOOD_ITEM  &others := (children as List<String>).toOrderedSet()"))
+        assertEquals(emptyList(), errors("children.toOrderedSet()", "$GOOD_ITEM  &others := (children as List<List<String>>).toOrderedSet()"))
     }
 
     @Test
     fun references_given_to_ref_collection__no_error() {
         // '.&others' is a List<Reference<Item>>
-        assertEquals(emptyList(), errors("children.toOrderedSet()", "$GOOD_ITEM  others := ((child[3] as Item).&others).toOrderedSet()"))
+        assertEquals(emptyList(), errors("children.toOrderedSet()", "$GOOD_ITEM  &others := ((child[3] as Item).&others).toOrderedSet()"))
     }
 
     @Test

@@ -158,6 +158,9 @@ interface VariableAssignmentStatement : Expression {
     val variable: VariableDefinition
     val rhs: Expression
 
+    /** '&p := e' sets the reference of the 'ref' property p (the reference itself, or a name of its target), 'p := e' sets its value */
+    val isReference: Boolean
+
     override fun asString(indent: Indent, imports: List<Import>): String
 }
 

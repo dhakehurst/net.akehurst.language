@@ -29,9 +29,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * EP27 (David 2026-12-01): assigning to a reference property ('ref') stores a reference:
+ * EP27 (David 2026-12-01): '&p := e' sets the reference of a reference property ('ref', David 2026-12-18):
  * an assigned name (String or List<String>) gives an unresolved reference with its parts,
- * an assigned reference ('a.&b') is copied. Without '&', 'a.b' is the referred element (\$nothing until resolved).
+ * an assigned reference ('a.&b') is copied. 'p := a.b' gives the referred element (\$nothing until resolved).
  */
 class test_AsmTransform_referenceAssignment {
 
@@ -72,8 +72,8 @@ class test_AsmTransform_referenceAssignment {
               asm-transform Test {
                 import-types test.model
                 unit: Unit() { def := children }
-                def: Def() { name := child[1]  general := $copy }
-                spec: Spec() { general := child[1] }
+                def: Def() { name := child[1]  $copy }
+                spec: Spec() { &general := child[1] }
                 qname: children.filter({ x -> x != '.' }) as List<String>
               }
             """.trimIndent()
@@ -95,8 +95,8 @@ class test_AsmTransform_referenceAssignment {
 
     @Test
     fun assigned_name__unresolved_reference() {
-        // 'spec: Spec() { general := child[1] }' assigns the name parts of 'qname'
-        val d = defs("child[2].&general", "def a : P.A").first()
+        // 'spec: Spec() { &general := child[1] }' assigns the name parts of 'qname'
+        val d = defs("&general := child[2].&general", "def a : P.A").first()
         val general = d.getProperty(PropertyValueName("general"))
         assertTrue(general is AsmReference, general.toString())
         assertEquals(listOf("P", "A"), general.reference)
@@ -105,7 +105,7 @@ class test_AsmTransform_referenceAssignment {
 
     @Test
     fun copy_with_ampersand__copies_the_reference() {
-        val d = defs("child[2].&general", "def a : P.A def b : A").last()
+        val d = defs("&general := child[2].&general", "def a : P.A def b : A").last()
         val general = d.getProperty(PropertyValueName("general"))
         assertTrue(general is AsmReference, general.toString())
         assertEquals(listOf("A"), general.reference)
@@ -114,7 +114,7 @@ class test_AsmTransform_referenceAssignment {
     @Test
     fun copy_without_ampersand__unresolved_is_nothing() {
         // without '&' the value of 'general' is the referred element, \$nothing until resolved, so nothing is referred to
-        val d = defs("child[2].general", "def a : P.A").first()
+        val d = defs("general := child[2].general", "def a : P.A").first()
         assertEquals(false, d.getProperty(PropertyValueName("general")) is AsmReference)
     }
 }

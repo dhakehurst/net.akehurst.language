@@ -21,7 +21,7 @@ namespace net.akehurst.language.repository
     IndexOperation -> "[$[indices sep ', ']]"
     LambdaExpression -> "{ ${when { variables.isEmpty -> '' else -> "${$self via LambdaVars}" }}$expression }"
     StatementBlockExpression -> "${when { assignment.isEmpty -> "${$self via BlockOneLine}" else -> "${$self via BlockMultiLine}" }}"
-    VariableAssignmentStatement -> "$variable := $rhs"
+    VariableAssignmentStatement -> "${when { isReference -> "&" else -> "" }}$variable := $rhs"
     VariableDefinition -> "$name${when { typeRef == $nothing -> '' else -> "${$self via VarType}" }}"
     WithExpression -> "with($withContext) $expression"
     WhenExpression -> "

@@ -69,7 +69,7 @@ class test_AsmTransform_mapValues {
                 rule: Rule() {
                     name := child[0]
                     declaration := (with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>
-                    used := with(child[4]) child[0]
+                    &used := with(child[4]) child[0]
                 }
                 decl: Decl() { name := child[0]  value := child[2] }
                 use: child[1] as String
@@ -168,7 +168,7 @@ class test_AsmTransform_mapValues {
     @Test
     fun map_get_method_is_static_error() {
         // EP63: a Map is indexed by key, 'm[k]'; it has no method 'get'
-        val tr = TRANSFORM.replace("used := with(child[4]) child[0]", "used := ((with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>).get('a')")
+        val tr = TRANSFORM.replace("&used := with(child[4]) child[0]", "used := ((with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>).get('a')")
         val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES)).processor!!
         val res = AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(proc.grammarDomain!!, proc.baseTypesDomain), AsmTransformString(tr))
         assertTrue(res.allIssues.errors.any { it.message.contains("Type 'Map' has no method 'get'") }, res.allIssues.toString())

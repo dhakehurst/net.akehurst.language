@@ -605,7 +605,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
      * EP45 (David 2026-12-08/09): in a rule 'T() { p := e }' or a modify rule, the type of 'e' must conform to the type of property 'p'
      * ('child[i]' and 'children' are typed from the grammar rule, see [setChildTypes]).
      * An ERROR (David 2026-12-11; was a WARNING while the existing transforms were cleaned).
-     * Not checked: a value typed '\$nothing', a name or Reference given to a reference property, copied default rules.
+     * '&p := e' sets the reference of a 'ref' property (a name or a reference), 'p := e' its value (David 2026-12-18, TP14 a).
+     * Not checked: a value typed '\$nothing', copied default rules.
      */
     private fun checkAssignedValueTypes(trs: AsmTransformRuleSet) {
         // no grammar for the rule set (an ERROR reported elsewhere): 'child[i]' cannot be typed, so nothing to check
@@ -638,12 +639,17 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }.forEach {
                     _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), "${it.message} (in the transformation rule for '${trr.grammarRule.key.value}')")
                 }
+                // '&p := e' sets the reference of a 'ref' property, 'p := e' its value (David 2026-12-18, TP14 a)
+                val refIssue = ExpressionTypeResolver.referenceAssignmentIssueOrNull(ass.isReference, vt, pd, typeDecl.name.value)
+                if (null != refIssue) {
+                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), "$refIssue (in the transformation rule for '${trr.grammarRuleName.value}')")
+                    continue
+                }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
                 // nor is a property whose type does not resolve (e.g. a types definition without 'import std'), the types DSL reports that
-                val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || vt.conformsTo(pd.typeInstance)
-                        || (pd.isReference && isNameOrReferenceType(vt))
-                        || (pd.isReference && isCollectionType(pd.typeInstance) && isCollectionType(vt)
-                        && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
+                val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || vt.conformsTo(pd.typeInstance)
+                        // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43)
+                        || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                 if (!ok) {
                     _issues.error(
                         _locationMap?.get(ass) ?: locationOfRuleName(trr),
@@ -728,10 +734,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     }
                     resIssues.clear()
                     val vt = res.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
-                    val ok = vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
-                            || (pd.isReference && isNameOrReferenceType(vt))
-                            || (pd.isReference && isCollectionType(pd.typeInstance) && isCollectionType(vt)
-                            && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
+                    // '&p := e' sets the reference of a 'ref' property, 'p := e' its value (David 2026-12-18, TP14 a)
+                    val refIssue = ExpressionTypeResolver.referenceAssignmentIssueOrNull(ass.isReference, vt, pd, typeDef.name.value)
+                    if (null != refIssue) {
+                        _issues.error(_locationMap?.get(ass) ?: loc, "$refIssue ($rule)")
+                        continue
+                    }
+                    val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
+                            || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                     if (!ok) {
                         _issues.error(
                             _locationMap?.get(ass) ?: loc,

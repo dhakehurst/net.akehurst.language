@@ -70,8 +70,8 @@ class test_ReferenceResolverSimple_enumVisibility {
                 package: Package() { id := child[1]  member := with(child[3]) children as List<Member> }
                 member: child[0] as Member
                 def: Def() { visibility := child[0]  id := child[2] }
-                use: Use() { id := child[1]  type := child[3] }
-                allImport: AllImport() { visibility := child[0]  package := child[2] }
+                use: Use() { id := child[1]  &type := child[3] }
+                allImport: AllImport() { visibility := child[0]  &package := child[2] }
                 vis: child[0].toEnum<VisibilityKind>() as VisibilityKind
             }
             """.trimIndent()

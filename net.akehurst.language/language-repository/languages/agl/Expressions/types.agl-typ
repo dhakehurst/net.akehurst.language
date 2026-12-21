@@ -108,6 +108,7 @@ namespace net.akehurst.language.expressions.api
   data VariableAssignmentStatement : Expression {
     cmp var variable: VariableDefinition
     cmp var rhs: Expression
+    cmp var isReference: Boolean
   }
   data VariableDefinition {
     var name: String
