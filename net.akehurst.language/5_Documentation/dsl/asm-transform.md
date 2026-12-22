@@ -126,6 +126,7 @@ In `r = [x / sep]*` `children` is a `ListSeparated` of `x` and `sep` (`children.
 Inside a concatenation, an optional item, a list, a group or a choice is the parse node of that item, with its own `child`, `children` and `$alternative`,
 typed the same way from its own items (EP51): e.g. in `r = 'a' ( b c )? d`, `child[1].child[0]` is the optional group (or `$nothing`) and `child[1].child[0].child[1]` has the type of `c`.
 `child[i]` of a choice is the common supertype of item i of its alternatives.
+Each rule expression is typed strictly: a property or method its type does not have is an error (EP68, EP54).
 
 #### Alternatives of a choice (EP52)
 

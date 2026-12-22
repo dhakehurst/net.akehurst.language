@@ -78,7 +78,7 @@ class test_FormatSetParameters {
     }
 
     @Test
-    fun undeclared_value_is_warning() {
+    fun undeclared_value_is_error() {
         val res = process(
             $$"""
             namespace test
@@ -87,9 +87,8 @@ class test_FormatSetParameters {
             }
             """
         )
-        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        assertEquals(1, res.allIssues.warnings.size, res.allIssues.toString())
-        assertTrue(res.allIssues.warnings.first().message.contains("'PKG'"), res.allIssues.toString())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("'PKG'"), res.allIssues.toString())
     }
 
     @Test
@@ -102,8 +101,8 @@ class test_FormatSetParameters {
             }
             """
         )
-        assertEquals(1, res.allIssues.warnings.size, res.allIssues.toString())
-        assertTrue(res.allIssues.warnings.first().message.contains("'nope'"), res.allIssues.toString())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("'nope'"), res.allIssues.toString())
     }
 
     @Test

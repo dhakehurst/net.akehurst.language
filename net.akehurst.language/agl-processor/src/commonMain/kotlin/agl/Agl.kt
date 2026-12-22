@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl
 
+import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.completion.processor.completionProviderWithDefinitions
@@ -313,8 +314,13 @@ object Agl {
                     LanguageProcessorResult(proc, res.allIssues)
                 }
             }
-        } catch (e: Throwable) {
-            throw LanguageProcessorException("Unable to create processor for grammarDefinitionStr: ${e.message}", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // EC4 (David 22 Dec 2026): a processor that cannot be built is an error issue of the result, not an exception
+            val issues = IssueHolder(LanguageProcessorPhase.GRAMMAR)
+            issues.error(null, "Unable to create a processor from the grammar definition: ${e::class.simpleName}: ${e.message}")
+            LanguageProcessorResult(null, issues)
         }
     }
 
@@ -429,7 +435,9 @@ object Agl {
         options: FormatOptions<SelfType> = FormatOptionsDefault()
     ): FormatResult {
         val formatter = FormatterOverTypedObject(formatDomain, objectGraph)
-        val formatSetName = formatDomain.allDefinitions.lastOrNull()?.qualifiedName ?: error("No FormatSet found.")
+        // EC3: an issue, not an exception
+        val formatSetName = formatDomain.allDefinitions.lastOrNull()?.qualifiedName
+            ?: return FormatResultDefault(mapOf(FormatResultDefault.DEFAULT to ""), IssueHolder(LanguageProcessorPhase.FORMAT).also { it.error(null, "No format set found in the format domain.") })
         val namedValues = mutableMapOf<String, TypedObject>()
         options.environment.forEach { (k, v) ->
             namedValues[k] = objectGraph.toTypedObject(v, StdLibDefault.AnyType)

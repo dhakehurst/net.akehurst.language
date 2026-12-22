@@ -59,7 +59,7 @@ After `circle c ` the `r` item has the label `radius` and the description `the r
 
 The values are typed when the completion definition is checked (strong typing): `$expected` is a `String`, `$rules` a `List<String>`,
 and in `decorate` the generated item (`$self`, also the root of plain names) has the `String` properties `kind`, `label`, `text` and `description`.
-A value that cannot be typed, or that does not give a `String`, is reported as a warning; when the items are provided, an item whose text gives no `String` is left out, and a decoration value that gives none keeps the generated value.
+A value that cannot be typed, or that does not give a `String`, is an error (EP54). As a safety net at run time, an item whose text gives no `String` is left out, and a decoration value that gives none keeps the generated value.
 
 ## Syntax
 

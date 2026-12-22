@@ -127,8 +127,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
     /**
      * EP54 (strong typing): each value of an item or a decoration is typed statically, as the expressions of the references DSL are (strict).
      * `$expected` is a String, `$rules` a List<String>, and in a decoration `$self` (also the root of names) is the generated item
-     * (kind, label, text, description). A value that is not typable, or does not give a String, is a warning:
-     * when the items are provided, an item whose text gives no String is left out, a decoration value that gives none keeps the generated value.
+     * (kind, label, text, description). A value that is not typable, or does not give a String, is an ERROR (EP54, David 22 Dec 2026; was a warning).
      */
     private fun checkExpressionTypes(rule: CompletionRule) {
         val (selfType, values) = when (val a = rule.action) {
@@ -144,9 +143,9 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         values.forEach { e ->
             exprIssues.clear()
             val t = resolver.typeFor(e, selfType, location)
-            exprIssues.errors.distinctBy { it.message }.forEach { i -> _issues.warn(i.location ?: location, "Completion rule for $forRule: ${i.message}", i.data) }
+            exprIssues.errors.distinctBy { it.message }.forEach { i -> _issues.error(i.location ?: location, "Completion rule for $forRule: ${i.message}", i.data) }
             if (exprIssues.errors.isEmpty() && t.conformsTo(StdLibDefault.String).not()) {
-                _issues.warn(location, "Completion rule for $forRule: the value '${e.asString()}' has type '${t.signature(StdLibDefault, 0)}', it must give a String", null)
+                _issues.error(location, "Completion rule for $forRule: the value '${e.asString()}' has type '${t.signature(StdLibDefault, 0)}', it must give a String", null)
             }
         }
     }
