@@ -701,7 +701,11 @@ class DatastoreCompositionDefault(
                 if (source.isNothing) continue
                 linked = true
                 if (item.issues.errors.isEmpty()) {
-                    paths.forEach { (end, path) -> assign(source, path, data.getPropertySuspend(end.name)) }
+                    // read every end's value first; if a read fails (an ERROR), nothing is assigned for this item
+                    val values = paths.map { (end, path) -> Pair(path, data.getPropertySuspend(end.name)) }
+                    if (readIssues.errors.isEmpty()) {
+                        values.forEach { (path, value) -> assign(source, path, value) }
+                    }
                 }
                 val parent = item.parent
                 val sourceItem = when {
