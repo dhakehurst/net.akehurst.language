@@ -173,7 +173,7 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * one 'scope' block and one 'globally-identify' per type, and one 'type-group' per name, in a namespace
+     * one 'scope' block, one 'in' block and one 'globally-identify' per type, and one 'type-group' per name, in a namespace
      * (checked here, not by the syntax analyser: 2_architecture/keyed-collections.md KL7); the first is used
      */
     private fun checkUniqueNames(asm: CrossReferenceDomain) {
@@ -182,7 +182,9 @@ class ReferencesSemanticAnalyser(
             decl.scopeDefinition.laterDuplicateList { it.scopeForType.key }.forEach {
                 _issues.error(_locationMap?.get(it.scopeForType.key) ?: _locationMap?.get(it), "There is more than one 'scope ${it.scopeForType.key.value} { }' block in namespace '$nsName', only one is allowed for a type", null)
             }
-            // a second 'in' block for a type is reported by the syntax analyser, which keeps both (DN4 open)
+            decl.references.laterDuplicateList { it.inType.key }.forEach {
+                _issues.error(_locationMap?.get(it.inType.key) ?: _locationMap?.get(it), "There is more than one 'in ${it.inType.key.value} { }' block in namespace '$nsName', only one is allowed for a type", null)
+            }
             decl.typeGroup.laterDuplicateList { it.name }.forEach {
                 _issues.error(_locationMap?.get(it), "There is more than one 'type-group ${it.name.value}' in namespace '$nsName'", null)
             }

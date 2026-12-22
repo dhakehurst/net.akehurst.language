@@ -95,9 +95,17 @@ namespace KerML.Core.Features
   data CrossSubsetting : Subsetting {
     ref var str crossedFeature: Feature
     drv crossingFeature: Feature
+    drv source: OrderedSet<Element>
+    drv specific: Type
+    drv subsettingFeature: Feature
   }
   data EndFeatureMembership : FeatureMembership {
     drv ownedMemberFeature: Feature
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data Feature : Type {
     drv owningType: Type?
@@ -129,6 +137,7 @@ namespace KerML.Core.Features
   data FeatureChaining : Relationship {
     ref var str chainingFeature: Feature
     drv featureChained: Feature
+    drv source: OrderedSet<Element>
   }
   data FeatureInverting : Relationship {
     ref var str featureInverted: Feature
@@ -147,6 +156,9 @@ namespace KerML.Core.Features
   data ReferenceSubsetting : Subsetting {
     ref var str referencedFeature: Feature
     drv referencingFeature: Feature
+    drv source: OrderedSet<Element>
+    drv specific: Type
+    drv subsettingFeature: Feature
   }
   data Subsetting : Specialization {
     ref var str subsettedFeature: Feature
@@ -209,6 +221,7 @@ namespace KerML.Core.Types
   data Differencing : Relationship {
     drv typeDifferenced: Type
     ref var str differencingType: Type
+    drv source: OrderedSet<Element>
   }
   data Disjoining : Relationship {
     ref var str typeDisjoined: Type
@@ -219,10 +232,16 @@ namespace KerML.Core.Types
   data FeatureMembership : OwningMembership {
     drv owningType: Type
     drv ownedMemberFeature: Feature
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data Intersecting : Relationship {
     drv typeIntersected: Type
     ref var str intersectingType: Type
+    drv source: OrderedSet<Element>
   }
   data Multiplicity : Feature {
   }
@@ -260,6 +279,7 @@ namespace KerML.Core.Types
   data Unioning : Relationship {
     drv typeUnioned: Type
     ref var str unioningType: Type
+    drv source: OrderedSet<Element>
   }
 namespace KerML.Kernel.Associations
   import std
@@ -309,8 +329,12 @@ namespace KerML.Kernel.Associations
     drv sourceType: Type?
     drv targetType: Set<Type>
     drv associationEnd: Set<Feature>
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data AssociationStructure : Association, Structure {
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace KerML.Kernel.Behaviors
   import std
@@ -361,6 +385,11 @@ namespace KerML.Kernel.Behaviors
   }
   data ParameterMembership : FeatureMembership {
     drv ownedMemberParameter: Feature
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data Step : Feature {
     drv behavior: OrderedSet<Behavior>
@@ -455,6 +484,8 @@ namespace KerML.Kernel.Connectors
   import SysML.Systems.Metadata
   import SysML.Systems.Flows
   data BindingConnector : Connector {
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data Connector : Feature, Relationship {
     drv relatedFeature: List<Feature>
@@ -463,8 +494,12 @@ namespace KerML.Kernel.Connectors
     drv sourceFeature: Feature?
     drv targetFeature: OrderedSet<Feature>
     drv defaultFeaturingType: Type?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data Succession : Connector {
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace KerML.Kernel.DataTypes
   import std
@@ -650,6 +685,11 @@ namespace KerML.Kernel.FeatureValues
     drv value: Expression
     var str isInitial: Boolean?
     var str isDefault: Boolean?
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace KerML.Kernel.Functions
   import std
@@ -714,8 +754,18 @@ namespace KerML.Kernel.Functions
   }
   data ResultExpressionMembership : FeatureMembership {
     drv ownedResultExpression: Expression
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data ReturnParameterMembership : ParameterMembership {
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace KerML.Kernel.Interactions
   import std
@@ -767,14 +817,20 @@ namespace KerML.Kernel.Interactions
     drv flowEnd: OrderedSet<FlowEnd>
     drv payloadFeature: PayloadFeature?
     drv interaction: OrderedSet<Interaction>
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data FlowEnd : Feature {
   }
   data Interaction : Behavior, Association {
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data PayloadFeature : Feature {
   }
   data SuccessionFlow : Succession, Flow {
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace KerML.Kernel.Metadata
   import std
@@ -917,6 +973,11 @@ namespace KerML.Kernel.Packages
   import SysML.Systems.Flows
   data ElementFilterMembership : OwningMembership {
     drv condition: Expression
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data LibraryPackage : Package {
     var str isStandard: Boolean?
@@ -1024,6 +1085,7 @@ namespace KerML.Root.Annotations
     drv owningAnnotatedElement: Element?
     drv owningAnnotatingElement: AnnotatingElement?
     drv ownedAnnotatingElement: AnnotatingElement?
+    drv source: OrderedSet<Element>
   }
   data Comment : AnnotatingElement {
     var str locale: String?
@@ -1204,6 +1266,7 @@ namespace KerML.Root.Namespaces
     var str isRecursive: Boolean?
     var str isImportAll: Boolean?
     drv importedElement: Element
+    drv source: OrderedSet<Element>
   }
   data Membership : Relationship {
     drv memberElementId: String?
@@ -1212,9 +1275,11 @@ namespace KerML.Root.Namespaces
     ref var str memberElement: Element
     var str memberName: String?
     var str visibility: VisibilityKind?
+    drv source: OrderedSet<Element>
   }
   data MembershipImport : Import {
     ref var str importedMembership: Membership
+    drv source: OrderedSet<Element>
   }
   data Namespace : Element {
     drv membership: OrderedSet<Membership>
@@ -1226,12 +1291,18 @@ namespace KerML.Root.Namespaces
   }
   data NamespaceImport : Import {
     ref var str importedNamespace: Namespace
+    drv source: OrderedSet<Element>
   }
   data OwningMembership : Membership {
     drv ownedMemberElement: Element
     drv ownedMemberElementId: String?
     drv ownedMemberShortName: String?
     drv ownedMemberName: String?
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   enum VisibilityKind { private, protected, public }
 namespace SysML.Systems.Actions
@@ -1281,50 +1352,64 @@ namespace SysML.Systems.Actions
     drv receiverArgument: Expression?
     drv payloadParameter: ReferenceUsage
     drv payloadArgument: Expression?
+    drv isVariable: Boolean?
   }
   data ActionDefinition : Behavior, OccurrenceDefinition {
     drv action: OrderedSet<ActionUsage>
   }
   data ActionUsage : Step, OccurrenceUsage {
     drv actionDefinition: OrderedSet<Behavior>
+    drv isVariable: Boolean?
   }
   data AssignmentActionUsage : ActionUsage {
     drv targetArgument: Expression?
     drv valueExpression: Expression?
     drv referent: Feature
+    drv isVariable: Boolean?
   }
   interface ControlNode : ActionUsage {
+    drv isVariable: Boolean?
   }
   data DecisionNode : ControlNode {
+    drv isVariable: Boolean?
   }
   data ForLoopActionUsage : LoopActionUsage {
     drv seqArgument: Expression
     drv loopVariable: ReferenceUsage
+    drv isVariable: Boolean?
   }
   data ForkNode : ControlNode {
+    drv isVariable: Boolean?
   }
   data IfActionUsage : ActionUsage {
     drv elseAction: ActionUsage?
     drv thenAction: ActionUsage
     drv ifArgument: Expression
+    drv isVariable: Boolean?
   }
   data JoinNode : ControlNode {
+    drv isVariable: Boolean?
   }
   interface LoopActionUsage : ActionUsage {
     drv bodyAction: ActionUsage
+    drv isVariable: Boolean?
   }
   data MergeNode : ControlNode {
+    drv isVariable: Boolean?
   }
   data PerformActionUsage : ActionUsage, EventOccurrenceUsage {
     drv performedAction: ActionUsage
+    drv isVariable: Boolean?
   }
   data SendActionUsage : ActionUsage {
     drv receiverArgument: Expression?
     drv payloadArgument: Expression?
     drv senderArgument: Expression?
+    drv isVariable: Boolean?
   }
   data TerminateActionUsage : ActionUsage {
     drv terminatedOccurrenceArgument: Expression?
+    drv isVariable: Boolean?
   }
   data TriggerInvocationExpression : InvocationExpression {
     var str kind: TriggerKind?
@@ -1333,6 +1418,7 @@ namespace SysML.Systems.Actions
   data WhileLoopActionUsage : LoopActionUsage {
     drv whileArgument: Expression
     drv untilArgument: Expression?
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Allocations
   import std
@@ -1379,9 +1465,14 @@ namespace SysML.Systems.Allocations
   import SysML.Systems.Flows
   data AllocationDefinition : ConnectionDefinition {
     drv allocation: OrderedSet<AllocationUsage>
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data AllocationUsage : ConnectionUsage {
     drv allocationDefinition: OrderedSet<AllocationDefinition>
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace SysML.Systems.AnalysisCases
   import std
@@ -1432,6 +1523,7 @@ namespace SysML.Systems.AnalysisCases
   data AnalysisCaseUsage : CaseUsage {
     drv analysisCaseDefinition: AnalysisCaseDefinition?
     drv resultExpression: Expression?
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Attributes
   import std
@@ -1481,6 +1573,7 @@ namespace SysML.Systems.Attributes
   data AttributeUsage : Usage {
     drv attributeDefinition: OrderedSet<DataType>
     drv isReference: Boolean?
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Calculations
   import std
@@ -1530,6 +1623,7 @@ namespace SysML.Systems.Calculations
   }
   data CalculationUsage : Expression, ActionUsage {
     drv calculationDefinition: Function?
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Cases
   import std
@@ -1584,9 +1678,15 @@ namespace SysML.Systems.Cases
     drv caseDefinition: CaseDefinition?
     drv subjectParameter: Usage
     drv actorParameter: OrderedSet<PartUsage>
+    drv isVariable: Boolean?
   }
   data ObjectiveMembership : FeatureMembership {
     drv ownedObjectiveRequirement: RequirementUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace SysML.Systems.Connections
   import std
@@ -1632,17 +1732,31 @@ namespace SysML.Systems.Connections
   import SysML.Systems.Metadata
   import SysML.Systems.Flows
   data BindingConnectorAsUsage : BindingConnector, ConnectorAsUsage {
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data ConnectionDefinition : AssociationStructure, PartDefinition {
     drv connectionEnd: OrderedSet<Usage>
     var str isSufficient: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data ConnectionUsage : ConnectorAsUsage, PartUsage {
     drv connectionDefinition: OrderedSet<AssociationStructure>
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   interface ConnectorAsUsage : Usage, Connector {
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data SuccessionAsUsage : ConnectorAsUsage, Succession {
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace SysML.Systems.Constraints
   import std
@@ -1689,11 +1803,13 @@ namespace SysML.Systems.Constraints
   import SysML.Systems.Flows
   data AssertConstraintUsage : ConstraintUsage, Invariant {
     drv assertedConstraint: ConstraintUsage
+    drv isVariable: Boolean?
   }
   data ConstraintDefinition : OccurrenceDefinition, Predicate {
   }
   data ConstraintUsage : BooleanExpression, OccurrenceUsage {
     drv constraintDefinition: Predicate?
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.DefinitionAndUsage
   import std
@@ -1774,6 +1890,7 @@ namespace SysML.Systems.DefinitionAndUsage
   }
   data ReferenceUsage : Usage {
     drv isReference: Boolean?
+    drv isVariable: Boolean?
   }
   data Usage : Feature {
     drv mayTimeVary: Boolean?
@@ -1813,9 +1930,15 @@ namespace SysML.Systems.DefinitionAndUsage
     drv nestedRendering: OrderedSet<RenderingUsage>
     drv nestedMetadata: OrderedSet<MetadataUsage>
     var str isVariation: Boolean?
+    drv isVariable: Boolean?
   }
   data VariantMembership : OwningMembership {
     drv ownedVariantUsage: Usage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace SysML.Systems.Enumerations
   import std
@@ -1866,6 +1989,7 @@ namespace SysML.Systems.Enumerations
   }
   data EnumerationUsage : AttributeUsage {
     drv enumerationDefinition: EnumerationDefinition
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Flows
   import std
@@ -1912,11 +2036,19 @@ namespace SysML.Systems.Flows
   import SysML.Systems.Metadata
   data FlowDefinition : Interaction, ActionDefinition {
     drv flowEnd: Set<Usage>
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data FlowUsage : ConnectorAsUsage, Flow, ActionUsage {
     drv flowDefinition: OrderedSet<Interaction>
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data SuccessionFlowUsage : SuccessionFlow, FlowUsage {
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace SysML.Systems.Interfaces
   import std
@@ -1963,9 +2095,14 @@ namespace SysML.Systems.Interfaces
   import SysML.Systems.Flows
   data InterfaceDefinition : ConnectionDefinition {
     drv interfaceEnd: OrderedSet<PortUsage>
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data InterfaceUsage : ConnectionUsage {
     drv interfaceDefinition: Set<InterfaceDefinition>
+    drv isVariable: Boolean?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace SysML.Systems.Items
   import std
@@ -2014,6 +2151,7 @@ namespace SysML.Systems.Items
   }
   data ItemUsage : OccurrenceUsage {
     drv itemDefinition: OrderedSet<Structure>
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Metadata
   import std
@@ -2062,6 +2200,7 @@ namespace SysML.Systems.Metadata
   }
   data MetadataUsage : ItemUsage, MetadataFeature {
     drv metadataDefinition: Metaclass?
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Occurrences
   import std
@@ -2109,6 +2248,7 @@ namespace SysML.Systems.Occurrences
   data EventOccurrenceUsage : OccurrenceUsage {
     drv eventOccurrence: OccurrenceUsage
     drv isReference: Boolean?
+    drv isVariable: Boolean?
   }
   data OccurrenceDefinition : Definition, Class {
     var str isIndividual: Boolean?
@@ -2118,6 +2258,7 @@ namespace SysML.Systems.Occurrences
     drv individualDefinition: OccurrenceDefinition?
     var str isIndividual: Boolean?
     var str portionKind: PortionKind?
+    drv isVariable: Boolean?
   }
   enum PortionKind { timeslice, snapshot }
 namespace SysML.Systems.Parts
@@ -2167,6 +2308,7 @@ namespace SysML.Systems.Parts
   }
   data PartUsage : ItemUsage {
     drv partDefinition: OrderedSet<PartDefinition>
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Ports
   import std
@@ -2228,6 +2370,7 @@ namespace SysML.Systems.Ports
   }
   data PortUsage : OccurrenceUsage {
     drv portDefinition: OrderedSet<PortDefinition>
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Requirements
   import std
@@ -2274,22 +2417,38 @@ namespace SysML.Systems.Requirements
   import SysML.Systems.Flows
   data ActorMembership : ParameterMembership {
     drv ownedActorParameter: PartUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data ConcernDefinition : RequirementDefinition {
   }
   data ConcernUsage : RequirementUsage {
     drv concernDefinition: ConcernDefinition?
+    drv isVariable: Boolean?
   }
   data FramedConcernMembership : RequirementConstraintMembership {
     var str kind: RequirementConstraintKind?
     drv ownedConcern: ConcernUsage
     drv referencedConcern: ConcernUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   enum RequirementConstraintKind { assumption, requirement }
   data RequirementConstraintMembership : FeatureMembership {
     var str kind: RequirementConstraintKind?
     drv ownedConstraint: ConstraintUsage
     drv referencedConstraint: ConstraintUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data RequirementDefinition : ConstraintDefinition {
     var str reqId: String?
@@ -2311,16 +2470,28 @@ namespace SysML.Systems.Requirements
     drv framedConcern: OrderedSet<ConcernUsage>
     drv actorParameter: OrderedSet<PartUsage>
     drv stakeholderParameter: OrderedSet<PartUsage>
+    drv isVariable: Boolean?
   }
   data SatisfyRequirementUsage : RequirementUsage, AssertConstraintUsage {
     drv satisfiedRequirement: RequirementUsage
     drv satisfyingFeature: Feature
+    drv isVariable: Boolean?
   }
   data StakeholderMembership : ParameterMembership {
     drv ownedStakeholderParameter: PartUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data SubjectMembership : ParameterMembership {
     drv ownedSubjectParameter: Usage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
 namespace SysML.Systems.States
   import std
@@ -2367,6 +2538,7 @@ namespace SysML.Systems.States
   import SysML.Systems.Flows
   data ExhibitStateUsage : StateUsage, PerformActionUsage {
     drv exhibitedState: StateUsage
+    drv isVariable: Boolean?
   }
   data StateDefinition : ActionDefinition {
     drv state: OrderedSet<StateUsage>
@@ -2379,6 +2551,11 @@ namespace SysML.Systems.States
   data StateSubactionMembership : FeatureMembership {
     var str kind: StateSubactionKind?
     drv action: ActionUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data StateUsage : ActionUsage {
     drv stateDefinition: OrderedSet<Behavior>
@@ -2386,11 +2563,17 @@ namespace SysML.Systems.States
     drv doAction: ActionUsage?
     drv exitAction: ActionUsage?
     var str isParallel: Boolean?
+    drv isVariable: Boolean?
   }
   enum TransitionFeatureKind { trigger, guard, effect }
   data TransitionFeatureMembership : FeatureMembership {
     var str kind: TransitionFeatureKind?
     drv transitionFeature: Step
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data TransitionUsage : ActionUsage {
     drv source: ActionUsage
@@ -2399,6 +2582,7 @@ namespace SysML.Systems.States
     drv guardExpression: Set<Expression>
     drv effectAction: Set<ActionUsage>
     drv succession: Succession
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.UseCases
   import std
@@ -2445,6 +2629,7 @@ namespace SysML.Systems.UseCases
   import SysML.Systems.Flows
   data IncludeUseCaseUsage : UseCaseUsage, PerformActionUsage {
     drv useCaseIncluded: UseCaseUsage
+    drv isVariable: Boolean?
   }
   data UseCaseDefinition : CaseDefinition {
     drv includedUseCase: OrderedSet<UseCaseUsage>
@@ -2452,6 +2637,7 @@ namespace SysML.Systems.UseCases
   data UseCaseUsage : CaseUsage {
     drv useCaseDefinition: UseCaseDefinition?
     drv includedUseCase: OrderedSet<UseCaseUsage>
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.VerificationCases
   import std
@@ -2500,6 +2686,11 @@ namespace SysML.Systems.VerificationCases
     drv ownedRequirement: RequirementUsage
     var str kind: RequirementConstraintKind?
     drv verifiedRequirement: RequirementUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data VerificationCaseDefinition : CaseDefinition {
     drv verifiedRequirement: OrderedSet<RequirementUsage>
@@ -2507,6 +2698,7 @@ namespace SysML.Systems.VerificationCases
   data VerificationCaseUsage : CaseUsage {
     drv verificationCaseDefinition: VerificationCaseDefinition?
     drv verifiedRequirement: OrderedSet<RequirementUsage>
+    drv isVariable: Boolean?
   }
 namespace SysML.Systems.Views
   import std
@@ -2554,16 +2746,20 @@ namespace SysML.Systems.Views
   interface Expose : Import {
     var str visibility: VisibilityKind?
     var str isImportAll: Boolean?
+    drv source: OrderedSet<Element>
   }
   data MembershipExpose : MembershipImport, Expose {
+    drv source: OrderedSet<Element>
   }
   data NamespaceExpose : Expose, NamespaceImport {
+    drv source: OrderedSet<Element>
   }
   data RenderingDefinition : PartDefinition {
     drv rendering: OrderedSet<RenderingUsage>
   }
   data RenderingUsage : PartUsage {
     drv renderingDefinition: RenderingDefinition?
+    drv isVariable: Boolean?
   }
   data ViewDefinition : PartDefinition {
     drv view: OrderedSet<ViewUsage>
@@ -2574,6 +2770,11 @@ namespace SysML.Systems.Views
   data ViewRenderingMembership : FeatureMembership {
     drv ownedRendering: RenderingUsage
     drv referencedRendering: RenderingUsage
+    drv memberElement: Element
+    drv memberName: String?
+    drv memberShortName: String?
+    drv source: OrderedSet<Element>
+    drv target: OrderedSet<Element>
   }
   data ViewUsage : PartUsage {
     drv viewDefinition: ViewDefinition?
@@ -2581,6 +2782,7 @@ namespace SysML.Systems.Views
     drv exposedElement: OrderedSet<Element>
     drv viewRendering: RenderingUsage?
     drv viewCondition: OrderedSet<Expression>
+    drv isVariable: Boolean?
   }
   data ViewpointDefinition : RequirementDefinition {
     drv viewpointStakeholder: OrderedSet<PartUsage>
@@ -2588,4 +2790,5 @@ namespace SysML.Systems.Views
   data ViewpointUsage : RequirementUsage {
     drv viewpointDefinition: ViewpointDefinition?
     drv viewpointStakeholder: OrderedSet<PartUsage>
+    drv isVariable: Boolean?
   }

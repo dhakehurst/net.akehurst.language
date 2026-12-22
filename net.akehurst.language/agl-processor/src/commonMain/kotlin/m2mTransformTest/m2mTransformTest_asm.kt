@@ -64,6 +64,7 @@ class M2mTransformTestDefinitionDefault(
     override fun findOwnedTestCaseOrNull(name: SimpleName): M2mTransformTestCase? = testCase.lastOrNull { it.name == name }
 
     fun addTestCase(value: M2mTransformTestCase) {
+        check(null == this.findOwnedTestCaseOrNull(value.name)) { "transform-test '${qualifiedName}' already contains a test-case named '${value.name}'" }
         (testCase as MutableList).add(value)
     }
 

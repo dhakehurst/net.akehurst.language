@@ -1232,6 +1232,7 @@ abstract class TypeDefinitionSimpleAbstract(
 
     // --- mutable ---
     override fun addTypeParameter(name: TypeParameter) {
+        check(this.typeParameters.none { it.name == name.name }) { "TypeDefinition '${this.qualifiedName}' already has a type parameter named '${name.name}'" }
         (this.typeParameters as MutableList).add(name)
     }
 
@@ -1316,6 +1317,7 @@ abstract class TypeDefinitionSimpleAbstract(
     }
 
     fun addMethod(methodDefinition: MethodDefinition) {
+        check(this.findOwnedMethodOrNull(methodDefinition.name) == null) { "TypeDefinition '${this.qualifiedName}' already owns a method named '${methodDefinition.name}'" }
         this.method.add(methodDefinition)
         //this.method[methodDeclaration.name] = methodDeclaration
     }

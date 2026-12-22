@@ -79,6 +79,7 @@ class M2mTransformNamespaceDefault(
     }
 
     override fun addTestDefinition(value: M2mTransformTest) {
+        check(_testDefinition.containsKey(value.name).not()) { "M2mTransformNamespace '${qualifiedName}' already contains a test definition named '${value.name}'" }
         _testDefinition[value.name] = value
     }
 
@@ -169,6 +170,7 @@ class M2mTransformRuleSetDefault(
     }
 
     override fun addRule(rule: M2mTransformRule) {
+        check(null == this.findOwnedRuleOrNull(rule.name)) { "M2mTransformRuleSet '${qualifiedName}' already contains a rule named '${rule.name}'" }
         (this.rule as MutableList).add(rule)
     }
 
