@@ -16,6 +16,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.withLastStepAsReference
 import net.akehurst.kotlinx.collections.lazyMap
@@ -100,7 +101,10 @@ class FormatterOverTypedObject(
                 fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {
                     if (visited.add(set)) {
                         set.rules.forEach { rl ->
-                            val ti = super.evaluateTypeReference(rl.forTypeName)
+                            // the type as visible from the format's namespace (its imports first), as the semantic analyser finds it
+                            val ti = formatTypeOrNull(listOf(objectGraph.typesDomain), set, rl.forTypeName.typeDefinition.key)
+                                ?.type(rl.forTypeName.typeArguments.map { super.evaluateTypeReference(it).asTypeArgument }, rl.forTypeName.isNullable)
+                                ?: super.evaluateTypeReference(rl.forTypeName)
                             if (result.none { it.first == ti }) result.add(Pair(ti, rl))
                         }
                         set.extends.forEach { ref -> ref.resolved?.let { addRules(it, visited) } }

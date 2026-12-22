@@ -29,6 +29,7 @@ import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.processor.AglBase
 import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.expressions.asm.*
 import net.akehurst.language.grammar.api.Associativity
 import net.akehurst.language.grammar.api.ChoiceIndicator
 import net.akehurst.language.grammar.api.OverrideKind
@@ -181,232 +182,172 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
         namespace net.akehurst.language.expressions.api
           import std
           import net.akehurst.language.base.api
-          interface AssignmentStatement {
-            cmp val str rhs:Expression
-          }
-          interface CastExpression : Expression {
-            
-          }
-          interface CreateObjectExpression : Expression {
-            
-          }
-          interface CreateTupleExpression : Expression {
-            cmp var str propertyAssignments:List<AssignmentStatement>
-          }
-          interface ReferenceLiteralExpression : CreateObjectExpression {
-            val str locator: String
-            cmp val str targetType: TypeReference
-          }
-          interface Expression {
-            
-          }
-          interface GroupExpression : Expression {
-            
-          }
-          interface IndexOperation : NavigationPart {
-            cmp var str indices:List<Expression>
-          }
-          interface InfixExpression : Expression {
-            cmp var str expressions:List<Expression>
-          }
-          interface LambdaExpression : Expression {
-            
-          }
-          interface LiteralExpression : Expression {
-            
-          }
-          interface MethodCall : NavigationPart {
-            cmp var str arguments:List<Expression>
-          }
-          interface NavigationExpression : Expression {
-            cmp var str parts:List<NavigationPart>
-            cmp val str start:Expression
-          }
-          interface NavigationPart {
-            
-          }
-          interface OnExpression : Expression {
-            cmp val str expression:Expression
-          }
-          interface PrefixExpression : Expression {
-            cmp val str expression:Expression
-          }
-          interface PropertyCall : NavigationPart {
-            
-          }
-          interface RootExpression : Expression {
-            
-          }
-          interface TypeReference {
-            
-          }
-          interface TypeTestExpression : Expression {
-            
-          }
-          interface TypeReferenceExpression : Expression {
-            
-          }
-          interface WhenExpression : Expression {
-            cmp var str options:List<WhenOption>
-            cmp val str subject:Expression?
-          }
-          interface WhenOption {
-            cmp val str condition:Expression
-            cmp val str expression:Expression
-          }
-          interface WhenOptionElse {
-            
-          }
-          interface WithExpression : Expression {
-            cmp val str expression:Expression
-            cmp val str withContext:Expression
-          }
-        namespace net.akehurst.language.expressions.asm
-          import net.akehurst.language.expressions.api
-          import std
-          import net.akehurst.language.base.api
           import net.akehurst.language.types.api
-          data AssignmentStatementDefault : AssignmentStatement {
-            constructor(lhsPropertyName: String, rhs: Expression)
-            val str lhsPropertyName: String
-            cmp val str rhs: Expression
-          }
-          data CastExpressionDefault : CastExpression {
-            constructor(expression: Expression, targetType: TypeReference, isSafe: Boolean)
+          data CastExpression : Expression {
+            constructor(expression: Expression, targetType: TypeReference, isSafe: Boolean = false)
             cmp val str expression: Expression
             cmp val str targetType: TypeReference
             val str isSafe: Boolean
           }
-          data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
-            constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List<AssignmentStatement>, typeArguments: List<TypeReference>)
-            cmp var str constructorArguments: List<AssignmentStatement>
-            ref val str possiblyQualifiedTypeName: PossiblyQualifiedName
-            cmp var str propertyAssignments: List<AssignmentStatement>
+          data CreateObjectExpression : Expression {
+            constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List<VariableAssignmentStatement>, typeArguments: List<TypeReference> = List())
+            val str possiblyQualifiedTypeName: PossiblyQualifiedName
+            cmp val str constructorArguments: List<VariableAssignmentStatement>
             cmp val str typeArguments: List<TypeReference>
+            cmp var str propertyAssignments: List<VariableAssignmentStatement>
           }
-          data ReferenceLiteralExpressionDefault : ReferenceLiteralExpression, ExpressionAbstract {
-            constructor(locator: String, targetType: TypeReference)
-            val str locator: String
-            cmp val str targetType: TypeReference
+          data CreateTupleExpression : Expression {
+            constructor(propertyAssignments: List<VariableAssignmentStatement>)
+            cmp val str propertyAssignments: List<VariableAssignmentStatement>
           }
-          data CreateTupleExpressionDefault : CreateTupleExpression, ExpressionAbstract {
-            constructor(propertyAssignments: List<AssignmentStatement>)
-            cmp var str propertyAssignments: List<AssignmentStatement>
+          data FunctionCall : Expression {
+            constructor(possiblyQualifiedName: PossiblyQualifiedName, arguments: List<Expression>)
+            val str possiblyQualifiedName: PossiblyQualifiedName
+            cmp val str arguments: List<Expression>
           }
-          data ExpressionAbstract : Expression {
-            constructor()
-          }
-          data GroupExpressionDefault : GroupExpression {
+          data GroupExpression : Expression {
             constructor(expression: Expression)
             cmp val str expression: Expression
           }
-          data IndexOperationDefault : IndexOperation {
+          data IndexOperation : NavigationPart {
             constructor(indices: List<Expression>)
-            cmp var str indices: List<Expression>
+            cmp val str indices: List<Expression>
           }
-          data InfixExpressionDefault : InfixExpression {
+          data InfixExpression : Expression {
             constructor(expressions: List<Expression>, operators: List<String>)
-            cmp var str expressions: List<Expression>
-            var str operators: List<String>
+            cmp val str expressions: List<Expression>
+            val str operators: List<String>
           }
-          data LambdaExpressionDefault : LambdaExpression {
-            constructor(expression: Expression)
+          data LambdaExpression : Expression {
+            constructor(variables: List<String>, expression: Expression)
+            val str variables: List<String>
             cmp val str expression: Expression
           }
-          data LiteralExpressionDefault : ExpressionAbstract, LiteralExpression {
+          data LiteralExpression : Expression {
             constructor(qualifiedTypeName: QualifiedName, value: Any)
             val str qualifiedTypeName: QualifiedName
             val str value: Any
           }
-          data MethodCallDefault : MethodCall {
-            constructor(methodName: String, arguments: List<Expression>, typeArguments: List<TypeReference>)
-            cmp var str arguments: List<Expression>
+          data MethodCall : NavigationPart {
+            constructor(methodName: String, arguments: List<Expression>, typeArguments: List<TypeReference> = List())
             val str methodName: String
+            cmp val str arguments: List<Expression>
             cmp val str typeArguments: List<TypeReference>
           }
-          data NavigationExpressionDefault : ExpressionAbstract, NavigationExpression {
+          data NavigationExpression : Expression {
             constructor(start: Expression, parts: List<NavigationPart>)
-            cmp var str parts: List<NavigationPart>
             cmp val str start: Expression
+            cmp val str parts: List<NavigationPart>
           }
-          data OnExpressionDefault : ExpressionAbstract, OnExpression {
+          data OnExpression : Expression {
             constructor(expression: Expression)
             cmp val str expression: Expression
-            cmp var str propertyAssignments: List<AssignmentStatement>
+            cmp var str propertyAssignments: List<VariableAssignmentStatement>
           }
-          data PrefixExpressionDefault : PrefixExpression {
+          data PrefixExpression : Expression {
             constructor(operator: String, expression: Expression)
             val str operator: String
             cmp val str expression: Expression
           }
-          data PropertyCallDefault : PropertyCall {
-            constructor(propertyName: String)
+          data PropertyCall : NavigationPart {
+            constructor(propertyName: String, asReference: Boolean = false)
             val str propertyName: String
-          }
-          data RootExpressionDefault : ExpressionAbstract, RootExpression {
-            constructor(name: String, asReference: Boolean)
             val str asReference: Boolean
+          }
+          data ReferenceLiteralExpression : CreateObjectExpression {
+            constructor(locator: String, targetType: TypeReference)
+            val str locator: String
+            cmp val str targetType: TypeReference
+          }
+          data RootExpression : Expression {
+            constructor(name: String, asReference: Boolean = false)
             val str name: String
+            val str asReference: Boolean
           }
-          data TypeReferenceDefault : TypeReference {
+          data StatementBlockExpression : Expression {
+            constructor(assignment: List<VariableAssignmentStatement>, expression: Expression)
+            cmp val str assignment: List<VariableAssignmentStatement>
+            cmp val str expression: Expression
+          }
+          data TernaryConditionExpression : Expression {
+            constructor(condition: Expression, trueExpression: Expression, falseExpression: Expression)
+            cmp val str condition: Expression
+            cmp val str trueExpression: Expression
+            cmp val str falseExpression: Expression
+          }
+          data TypeReference {
             constructor(typeDefinition: TypeDefinition, typeArguments: List<TypeReference>, isNullable: Boolean)
-            val str isNullable: Boolean
             ref val str typeDefinition: TypeDefinition
-            cmp var str typeArguments: List<TypeReference>
+            cmp val str typeArguments: List<TypeReference>
+            val str isNullable: Boolean
           }
-          data TypeTestExpressionDefault : TypeTestExpression {
+          data TypeReferenceExpression : Expression {
+            constructor(targetType: TypeReference)
+            cmp val str targetType: TypeReference
+          }
+          data TypeTestExpression : Expression {
             constructor(expression: Expression, targetType: TypeReference)
             cmp val str expression: Expression
             cmp val str targetType: TypeReference
           }
-          data TypeReferenceExpressionDefault : TypeReferenceExpression {
-            constructor(targetType: TypeReference)
-            cmp val str targetType: TypeReference
+          data VariableAssignmentStatement : Expression {
+            constructor(variable: VariableDefinition, rhs: Expression, isReference: Boolean = false)
+            cmp val str variable: VariableDefinition
+            cmp val str rhs: Expression
+            val str isReference: Boolean
           }
-          data WhenExpressionDefault : ExpressionAbstract, WhenExpression {
-            constructor(options: List<WhenOption>, elseOption: WhenOptionElse, subject: Expression?)
-            cmp val str elseOption: WhenOptionElse
-            cmp var str options: List<WhenOption>
+          data VariableDefinition {
+            constructor(name: String, typeRef: TypeReference?)
+            val str name: String
+            cmp val str typeRef: TypeReference?
+          }
+          data WhenExpression : Expression {
+            constructor(options: List<WhenOption>, elseOption: WhenOptionElse, subject: Expression? = ${'$'}nothing)
             cmp val str subject: Expression?
+            cmp val str options: List<WhenOption>
+            cmp val str elseOption: WhenOptionElse
           }
-          data WhenOptionDefault : WhenOption {
+          data WhenOption {
             constructor(condition: Expression, expression: Expression)
             cmp val str condition: Expression
             cmp val str expression: Expression
           }
-          data WhenOptionElseDefault : WhenOptionElse {
+          data WhenOptionElse {
             constructor(expression: Expression)
             cmp val str expression: Expression
           }
-          data WithExpressionDefault : ExpressionAbstract, WithExpression {
+          data WithExpression : Expression {
             constructor(withContext: Expression, expression: Expression)
-            cmp val str expression: Expression
             cmp val str withContext: Expression
+            cmp val str expression: Expression
+          }
+          interface Expression {
+
+          }
+          interface NavigationPart {
+
           }
     """.trimIndent()
 
     override val kompositeString = """
-        namespace $NAMESPACE_NAME.expressions.api
+        namespace ${NAMESPACE_NAME}.expressions.api
+            interface CreateObjectExpression {
+                cmp constructorArguments
+                cmp typeArguments
+                cmp propertyAssignments
+            }
+            interface ReferenceLiteralExpression {
+                cmp targetType
+            }
+            interface FunctionCall {
+                cmp arguments
+            }
             interface CreateTupleExpression {
                 cmp propertyAssignments
             }
-            interface CreateObjectExpression {
-                cmp arguments
-            }
-            interface WithExpression {
-                cmp withContext
-                cmp expression
-            }
-            interface WhenExpression {
-                cmp options
-                cmp subject
-            }
-            interface WhenOption {
-                cmp condition
-                cmp expression
-            }
             interface OnExpression {
                 cmp expression
+                cmp propertyAssignments
             }
             interface NavigationExpression {
                 cmp start
@@ -414,17 +355,67 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             }
             interface MethodCall {
                 cmp arguments
+                cmp typeArguments
             }
             interface IndexOperation {
                 cmp indices
             }
-            interface AssignmentStatement {
+            interface LambdaExpression {
+                cmp expression
+            }
+            interface StatementBlockExpression {
+                cmp assignment
+                cmp expression
+            }
+            interface VariableAssignmentStatement {
+                cmp variable
                 cmp rhs
+            }
+            interface VariableDefinition {
+                cmp typeRef
+            }
+            interface WithExpression {
+                cmp withContext
+                cmp expression
+            }
+            interface WhenExpression {
+                cmp subject
+                cmp options
+                cmp elseOption
+            }
+            interface WhenOption {
+                cmp condition
+                cmp expression
+            }
+            interface WhenOptionElse {
+                cmp expression
+            }
+            interface TernaryConditionExpression {
+                cmp condition
+                cmp trueExpression
+                cmp falseExpression
             }
             interface InfixExpression {
                 cmp expressions
             }
+            interface CastExpression {
+                cmp expression
+                cmp targetType
+            }
             interface PrefixExpression {
+                cmp expression
+            }
+            interface TypeTestExpression {
+                cmp expression
+                cmp targetType
+            }
+            interface TypeReferenceExpression {
+                cmp targetType
+            }
+            interface TypeReference {
+                cmp typeArguments
+            }
+            interface GroupExpression {
                 cmp expression
             }
         """.trimIndent()
@@ -652,249 +643,21 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
 
     override val typesDomain by lazy {
         typesDomain(NAME, true, AglTypes.typesDomain.namespace) {
-            grammarTypeNamespace("net.akehurst.language.expressions.api", listOf("std", "net.akehurst.language.base.api")) {
-                interface_("WithExpression") {
+            // David 22 Dec 2026 (try-out): one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
+            grammarTypeNamespace("net.akehurst.language.expressions.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.types.api")) {
+                interface_("Expression") {}
+                interface_("NavigationPart") {}
+                data("RootExpression", RootExpressionDefault::class) {
                     supertype("Expression")
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "withContext", "Expression", false)
-                }
-                interface_("WhenOptionElse") {
-
-                }
-                interface_("WhenOption") {
-
-                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                interface_("WhenExpression") {
-                    supertype("Expression")
-                    propertyOf(setOf(VAR, CMP, STR), "options", "List", false) {
-                        typeArgument("WhenOption")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
-                }
-                interface_("TypeTestExpression") {
-                    supertype("Expression")
-                }
-                interface_("TypeReferenceExpression") {
-                    supertype("Expression")
-                }
-                interface_("TypeReference") {
-
-                }
-                interface_("RootExpression") {
-                    supertype("Expression")
-                }
-                interface_("PrefixExpression") {
-                    supertype("Expression")
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                interface_("PropertyCall") {
-                    supertype("NavigationPart")
-                }
-                interface_("OnExpression") {
-                    supertype("Expression")
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                interface_("NavigationPart") {
-
-                }
-                interface_("NavigationExpression") {
-                    supertype("Expression")
-                    propertyOf(setOf(VAR, CMP, STR), "parts", "List", false) {
-                        typeArgument("NavigationPart")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "start", "Expression", false)
-                }
-                interface_("MethodCall") {
-                    supertype("NavigationPart")
-                    propertyOf(setOf(VAR, CMP, STR), "arguments", "List", false) {
-                        typeArgument("Expression")
-                    }
-                }
-                interface_("LiteralExpression") {
-                    supertype("Expression")
-                }
-                interface_("LambdaExpression") {
-                    supertype("Expression")
-                }
-                interface_("InfixExpression") {
-                    supertype("Expression")
-                    propertyOf(setOf(VAR, CMP, STR), "expressions", "List", false) {
-                        typeArgument("Expression")
-                    }
-                }
-                interface_("IndexOperation") {
-                    supertype("NavigationPart")
-                    propertyOf(setOf(VAR, CMP, STR), "indices", "List", false) {
-                        typeArgument("Expression")
-                    }
-                }
-                interface_("GroupExpression") {
-                    supertype("Expression")
-                }
-                interface_("Expression") {
-
-                }
-                interface_("CreateTupleExpression") {
-                    supertype("Expression")
-                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) {
-                        typeArgument("AssignmentStatement")
-                    }
-                }
-                interface_("CreateObjectExpression") {
-                    supertype("Expression")
-                }
-                interface_("CastExpression") {
-                    supertype("Expression")
-                }
-                interface_("ReferenceLiteralExpression") {
-                    supertype("CreateObjectExpression")
-                    propertyOf(setOf(VAL, STR), "locator", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
-                }
-                interface_("AssignmentStatement") {
-
-                    propertyOf(setOf(VAL, CMP, STR), "rhs", "Expression", false)
-                }
-            }
-            namespace("net.akehurst.language.expressions.asm", listOf("net.akehurst.language.expressions.api", "std", "net.akehurst.language.base.api", "net.akehurst.language.types.api")) {
-                data("WithExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("WithExpression")
-                    constructor_ {
-                        parameter(setOf(), "withContext", "Expression")
-                        parameter(setOf(), "expression", "Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "withContext", "Expression", false)
-                }
-                data("WhenOptionElseDefault") {
-                    supertype("WhenOptionElse")
-                    constructor_ {
-                        parameter(setOf(), "expression", "Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                data("WhenOptionDefault") {
-                    supertype("WhenOption")
-                    constructor_ {
-                        parameter(setOf(), "condition", "Expression")
-                        parameter(setOf(), "expression", "Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                data("WhenExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("WhenExpression")
-                    constructor_ {
-                        parameter(setOf(), "options", "List") { typeArgument("WhenOption") }
-                        parameter(setOf(), "elseOption", "WhenOptionElse")
-                        parameter(setOf(), "subject", "Expression", true)
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "elseOption", "WhenOptionElse", false)
-                    propertyOf(setOf(VAR, CMP, STR), "options", "List", false) {
-                        typeArgument("WhenOption")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
-                }
-                data("TypeTestExpressionDefault") {
-                    supertype("TypeTestExpression")
-                    constructor_ {
-                        parameter(setOf(), "expression", "Expression")
-                        parameter(setOf(), "targetType", "TypeReference")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
-                }
-                data("TypeReferenceExpressionDefault") {
-                    supertype("TypeReferenceExpression")
-                    constructor_ {
-                        parameter(setOf(), "targetType", "TypeReference")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
-                }
-                data("TypeReferenceDefault") {
-                    supertype("TypeReference")
-                    constructor_ {
-                        parameter(setOf(), "typeDefinition", "TypeDefinition")
-                        parameter(setOf(), "typeArguments", "List") { typeArgument("TypeReference") }
-                        parameter(setOf(), "isNullable", "Boolean")
-                    }
-                    propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
-                    propertyOf(setOf(VAR, CMP, STR), "typeArguments", "List", false) {
-                        typeArgument("TypeReference")
-                    }
-                }
-                data("RootExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("RootExpression")
                     constructor_ {
                         parameter(setOf(), "name", "String")
-                        parameter(setOf(), "asReference", "Boolean")
+                        parameter(setOf(), "asReference", "Boolean", defaultValue = "false")
                     }
-                    propertyOf(setOf(VAL, STR), "asReference", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "String", false)
+                    propertyOf(setOf(VAL, STR), "asReference", "Boolean", false)
                 }
-                data("PrefixExpressionDefault") {
-                    supertype("PrefixExpression")
-                    constructor_ {
-                        parameter(setOf(), "operator", "String")
-                        parameter(setOf(), "expression", "Expression")
-                    }
-                    propertyOf(setOf(VAL, STR), "operator", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                data("PropertyCallDefault") {
-                    supertype("PropertyCall")
-                    constructor_ {
-                        parameter(setOf(), "propertyName", "String")
-                    }
-                    propertyOf(setOf(VAL, STR), "propertyName", "String", false)
-                }
-                data("OnExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("OnExpression")
-                    constructor_ {
-                        parameter(setOf(), "expression", "Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) {
-                        typeArgument("AssignmentStatement")
-                    }
-                }
-                data("NavigationExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("NavigationExpression")
-                    constructor_ {
-                        parameter(setOf(), "start", "Expression")
-                        parameter(setOf(), "parts", "List") { typeArgument("NavigationPart") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "parts", "List", false) {
-                        typeArgument("NavigationPart")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "start", "Expression", false)
-                }
-                data("MethodCallDefault") {
-                    supertype("MethodCall")
-                    constructor_ {
-                        parameter(setOf(), "methodName", "String")
-                        parameter(setOf(), "arguments", "List") { typeArgument("Expression") }
-                        parameter(setOf(), "typeArguments", "List") { typeArgument("TypeReference") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "arguments", "List", false) {
-                        typeArgument("Expression")
-                    }
-                    propertyOf(setOf(VAL, STR), "methodName", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) {
-                        typeArgument("TypeReference")
-                    }
-                }
-                data("LiteralExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("LiteralExpression")
+                data("LiteralExpression", LiteralExpressionDefault::class) {
+                    supertype("Expression")
                     constructor_ {
                         parameter(setOf(), "qualifiedTypeName", "QualifiedName")
                         parameter(setOf(), "value", "Any")
@@ -902,78 +665,20 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
                     propertyOf(setOf(VAL, STR), "value", "Any", false)
                 }
-                data("LambdaExpressionDefault") {
-                    supertype("LambdaExpression")
-                    constructor_ {
-                        parameter(setOf(), "expression", "Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                data("InfixExpressionDefault") {
-                    supertype("InfixExpression")
-                    constructor_ {
-                        parameter(setOf(), "expressions", "List") { typeArgument("Expression") }
-                        parameter(setOf(), "operators", "List") { typeArgument("String") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "expressions", "List", false) {
-                        typeArgument("Expression")
-                    }
-                    propertyOf(setOf(VAR, STR), "operators", "List", false) {
-                        typeArgument("String")
-                    }
-                }
-                data("IndexOperationDefault") {
-                    supertype("IndexOperation")
-                    constructor_ {
-                        parameter(setOf(), "indices", "List") { typeArgument("Expression") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "indices", "List", false) {
-                        typeArgument("Expression")
-                    }
-                }
-                data("GroupExpressionDefault") {
-                    supertype("GroupExpression")
-                    constructor_ {
-                        parameter(setOf(), "expression", "Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                }
-                data("ExpressionAbstract") {
+                data("CreateObjectExpression", CreateObjectExpressionDefault::class) {
                     supertype("Expression")
-                    constructor_ {}
-                }
-                data("CreateTupleExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("CreateTupleExpression")
-                    constructor_ {
-                        parameter(setOf(), "propertyAssignments", "List") { typeArgument("AssignmentStatement") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) {
-                        typeArgument("AssignmentStatement")
-                    }
-                }
-                data("CreateObjectExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("CreateObjectExpression")
                     constructor_ {
                         parameter(setOf(), "possiblyQualifiedTypeName", "PossiblyQualifiedName")
-                        parameter(setOf(), "constructorArguments", "List") { typeArgument("AssignmentStatement") }
-                        parameter(setOf(), "typeArguments", "List") { typeArgument("TypeReference") }
+                        parameter(setOf(), "constructorArguments", "List") { typeArgument("VariableAssignmentStatement") }
+                        parameter(setOf(), "typeArguments", "List", defaultValue = "List()") { typeArgument("TypeReference") }
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "constructorArguments", "List", false) {
-                        typeArgument("AssignmentStatement")
-                    }
-                    propertyOf(setOf(VAL, REF, STR), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
-                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) {
-                        typeArgument("AssignmentStatement")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) {
-                        typeArgument("TypeReference")
-                    }
+                    propertyOf(setOf(VAL, STR), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "constructorArguments", "List", false) { typeArgument("VariableAssignmentStatement") }
+                    propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) { typeArgument("TypeReference") }
+                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) { typeArgument("VariableAssignmentStatement") }
                 }
-                data("ReferenceLiteralExpressionDefault") {
-                    supertype("ExpressionAbstract")
-                    supertype("ReferenceLiteralExpression")
+                data("ReferenceLiteralExpression", ReferenceLiteralExpressionDefault::class) {
+                    supertype("CreateObjectExpression")
                     constructor_ {
                         parameter(setOf(), "locator", "String")
                         parameter(setOf(), "targetType", "TypeReference")
@@ -981,25 +686,209 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "locator", "String", false)
                     propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
                 }
-                data("CastExpressionDefault") {
-                    supertype("CastExpression")
+                data("FunctionCall", FunctionCallDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "possiblyQualifiedName", "PossiblyQualifiedName")
+                        parameter(setOf(), "arguments", "List") { typeArgument("Expression") }
+                    }
+                    propertyOf(setOf(VAL, STR), "possiblyQualifiedName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "arguments", "List", false) { typeArgument("Expression") }
+                }
+                data("CreateTupleExpression", CreateTupleExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "propertyAssignments", "List") { typeArgument("VariableAssignmentStatement") }
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "propertyAssignments", "List", false) { typeArgument("VariableAssignmentStatement") }
+                }
+                data("OnExpression", OnExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) { typeArgument("VariableAssignmentStatement") }
+                }
+                data("NavigationExpression", NavigationExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "start", "Expression")
+                        parameter(setOf(), "parts", "List") { typeArgument("NavigationPart") }
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "start", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "parts", "List", false) { typeArgument("NavigationPart") }
+                }
+                data("PropertyCall", PropertyCallDefault::class) {
+                    supertype("NavigationPart")
+                    constructor_ {
+                        parameter(setOf(), "propertyName", "String")
+                        parameter(setOf(), "asReference", "Boolean", defaultValue = "false")
+                    }
+                    propertyOf(setOf(VAL, STR), "propertyName", "String", false)
+                    propertyOf(setOf(VAL, STR), "asReference", "Boolean", false)
+                }
+                data("MethodCall", MethodCallDefault::class) {
+                    supertype("NavigationPart")
+                    constructor_ {
+                        parameter(setOf(), "methodName", "String")
+                        parameter(setOf(), "arguments", "List") { typeArgument("Expression") }
+                        parameter(setOf(), "typeArguments", "List", defaultValue = "List()") { typeArgument("TypeReference") }
+                    }
+                    propertyOf(setOf(VAL, STR), "methodName", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "arguments", "List", false) { typeArgument("Expression") }
+                    propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) { typeArgument("TypeReference") }
+                }
+                data("IndexOperation", IndexOperationDefault::class) {
+                    supertype("NavigationPart")
+                    constructor_ {
+                        parameter(setOf(), "indices", "List") { typeArgument("Expression") }
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "indices", "List", false) { typeArgument("Expression") }
+                }
+                data("LambdaExpression", LambdaExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "variables", "List") { typeArgument("String") }
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, STR), "variables", "List", false) { typeArgument("String") }
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                }
+                data("StatementBlockExpression", StatementBlockExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "assignment", "List") { typeArgument("VariableAssignmentStatement") }
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "assignment", "List", false) { typeArgument("VariableAssignmentStatement") }
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                }
+                data("VariableAssignmentStatement", VariableAssignmentStatementDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "variable", "VariableDefinition")
+                        parameter(setOf(), "rhs", "Expression")
+                        parameter(setOf(), "isReference", "Boolean", defaultValue = "false")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "variable", "VariableDefinition", false)
+                    propertyOf(setOf(VAL, CMP, STR), "rhs", "Expression", false)
+                    propertyOf(setOf(VAL, STR), "isReference", "Boolean", false)
+                }
+                data("VariableDefinition", VariableDefinitionDefault::class) {
+                    constructor_ {
+                        parameter(setOf(), "name", "String")
+                        parameter(setOf(), "typeRef", "TypeReference", true)
+                    }
+                    propertyOf(setOf(VAL, STR), "name", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "typeRef", "TypeReference", true)
+                }
+                data("WithExpression", WithExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "withContext", "Expression")
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "withContext", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                }
+                data("WhenExpression", WhenExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "options", "List") { typeArgument("WhenOption") }
+                        parameter(setOf(), "elseOption", "WhenOptionElse")
+                        parameter(setOf(), "subject", "Expression", true, defaultValue = "\$nothing")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
+                    propertyOf(setOf(VAL, CMP, STR), "options", "List", false) { typeArgument("WhenOption") }
+                    propertyOf(setOf(VAL, CMP, STR), "elseOption", "WhenOptionElse", false)
+                }
+                data("WhenOption", WhenOptionDefault::class) {
+                    constructor_ {
+                        parameter(setOf(), "condition", "Expression")
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                }
+                data("WhenOptionElse", WhenOptionElseDefault::class) {
+                    constructor_ {
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                }
+                data("TernaryConditionExpression", TernaryConditionExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "condition", "Expression")
+                        parameter(setOf(), "trueExpression", "Expression")
+                        parameter(setOf(), "falseExpression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "trueExpression", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "falseExpression", "Expression", false)
+                }
+                data("InfixExpression", InfixExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "expressions", "List") { typeArgument("Expression") }
+                        parameter(setOf(), "operators", "List") { typeArgument("String") }
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "expressions", "List", false) { typeArgument("Expression") }
+                    propertyOf(setOf(VAL, STR), "operators", "List", false) { typeArgument("String") }
+                }
+                data("CastExpression", CastExpressionDefault::class) {
+                    supertype("Expression")
                     constructor_ {
                         parameter(setOf(), "expression", "Expression")
                         parameter(setOf(), "targetType", "TypeReference")
-                        parameter(setOf(), "isSafe", "Boolean")
+                        parameter(setOf(), "isSafe", "Boolean", defaultValue = "false")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                     propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
                     propertyOf(setOf(VAL, STR), "isSafe", "Boolean", false)
                 }
-                data("AssignmentStatementDefault") {
-                    supertype("AssignmentStatement")
+                data("PrefixExpression", PrefixExpressionDefault::class) {
+                    supertype("Expression")
                     constructor_ {
-                        parameter(setOf(), "lhsPropertyName", "String")
-                        parameter(setOf(), "rhs", "Expression")
+                        parameter(setOf(), "operator", "String")
+                        parameter(setOf(), "expression", "Expression")
                     }
-                    propertyOf(setOf(VAL, STR), "lhsPropertyName", "String", false)
-                    propertyOf(setOf(VAL, CMP, STR), "rhs", "Expression", false)
+                    propertyOf(setOf(VAL, STR), "operator", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                }
+                data("TypeTestExpression", TypeTestExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "expression", "Expression")
+                        parameter(setOf(), "targetType", "TypeReference")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
+                }
+                data("TypeReferenceExpression", TypeReferenceExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "targetType", "TypeReference")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
+                }
+                data("TypeReference", TypeReferenceDefault::class) {
+                    constructor_ {
+                        parameter(setOf(), "typeDefinition", "TypeDefinition")
+                        parameter(setOf(), "typeArguments", "List") { typeArgument("TypeReference") }
+                        parameter(setOf(), "isNullable", "Boolean")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) { typeArgument("TypeReference") }
+                    propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
+                }
+                data("GroupExpression", GroupExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(), "expression", "Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                 }
             }
         }

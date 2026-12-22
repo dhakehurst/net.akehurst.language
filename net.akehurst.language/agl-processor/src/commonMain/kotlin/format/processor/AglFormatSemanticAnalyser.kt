@@ -210,16 +210,18 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         if (typesDomains.isEmpty()) return // nothing to check against
         for (rule in def.rules) {
             val typeName = rule.forTypeName.typeDefinition.key
-            val domain = typesDomains.firstOrNull { null != it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) }
-            when (domain) {
+            // the type as visible from the format's namespace (its imports first)
+            val ruleType = formatTypeOrNull(typesDomains, def, typeName)
+            val domain = ruleType?.let { rt -> typesDomains.firstOrNull { d -> null != d.findNamespaceOrNull(rt.namespace.qualifiedName) } }
+            when (ruleType) {
                 null -> rule.forTypeName.typeDefinition.resolutionFailed()
-                else -> rule.forTypeName.typeDefinition.resolved = domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)
+                else -> rule.forTypeName.typeDefinition.resolved = ruleType
             }
-            when (domain) {
-                null -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
+            when {
+                null == ruleType || null == domain -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
                 else -> {
                     val vias = mutableListOf<PossiblyQualifiedName>()
-                    checkRuleExpressionTypes(rule, domain, domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)!!, paramTypes, vias)
+                    checkRuleExpressionTypes(rule, domain, ruleType, paramTypes, vias)
                     vias.distinct().forEach { via ->
                         val target = formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(via)
                             ?: findFormatSetOrNull(context!!, def.namespace.qualifiedName, via)
@@ -299,7 +301,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {
             if (visited.add(set)) {
                 set.rules.forEach { rl ->
-                    val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(rl.forTypeName.typeDefinition.key) }
+                    val td = formatTypeOrNull(typesDomains, set, rl.forTypeName.typeDefinition.key)
                     if (null != td && ruleTypes.none { it.first == td }) ruleTypes.add(Pair(td, rl))
                 }
                 set.extends.forEach { ref -> ref.resolved?.let { addRules(it, visited) } }
