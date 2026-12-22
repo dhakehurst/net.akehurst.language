@@ -43,7 +43,7 @@ class test_ExpressionsInterpreter_constructObject {
                     constructor_ {
                         parameter(setOf(), "label", "String")
                         parameter(setOf(), "key", "String")
-                        parameter(setOf(), "labels", "List") // no type arguments
+                        parameter(setOf(), "labels", "List") { typeArgument("Any") }
                         execution { args -> Node(args[0] as String, args[1] as String, args[2] as List<Any>) }
                     }
                 }

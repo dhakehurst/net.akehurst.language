@@ -75,7 +75,7 @@ class test_m2mTransformInterpreter_targetExpressions {
                 data("Node") {
                     constructor_ {
                         parameter(setOf(), "label", "String")
-                        parameter(setOf(), "relationships", "List") // no type arguments, as List made in expressions are List<Any>
+                        parameter(setOf(), "relationships", "List") { typeArgument("Any") }
                         execution { args -> Node(args[0] as String, (args[1] as List<Any>).map { (it as? TypedObject)?.self ?: it }) }
                     }
                 }

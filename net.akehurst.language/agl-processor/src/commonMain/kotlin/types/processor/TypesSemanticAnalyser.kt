@@ -222,6 +222,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          * the grammar namespaces and the types created from the grammar are added; looked up as documented in types.md:
          * own types, imports, then the other namespaces of the domain (std last).
          * A name that is a type parameter of the type it is used in is not a type reference.
+         * A generic type must be given as many type arguments as it has type parameters (EP76).
          * The [locationMap] is that of the types definition. (issue #20)
          */
         fun checkTypeReferencesFound(refs: List<TypeReferenceToCheck>, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
@@ -246,6 +247,30 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     issues.error(
                         locationMap?.get(ref.item) ?: locationMap?.get(ref.owner),
                         "Type '${n.value}' ${ref.usedAs} is not found in namespace '${ref.namespace.value}', its imports, or the other namespaces of the types domain. Is the name misspelled?"
+                    )
+                }
+                // EP76 (David 2026-12-22): a generic type is always given its type arguments, e.g. 'List<String>', never 'List'
+                fun wrongArgumentCount(ti: TypeInstance): List<Triple<PossiblyQualifiedName, Int, Int>> = when (ti) {
+                    is TypeInstanceSimple -> {
+                        val n = ti.qualifiedOrImportedTypeName
+                        val def = when {
+                            n is SimpleName && typeParams.contains(n) -> null
+                            else -> completeNs.findVisibleTypeByPossiblyQualifiedNameOrNull(n) ?: complete.findFirstDefinitionByPossiblyQualifiedNameOrNull(n)
+                        }
+                        val self = when {
+                            null == def -> emptyList()
+                            def.typeParameters.size != ti.typeArguments.size -> listOf(Triple(n, def.typeParameters.size, ti.typeArguments.size))
+                            else -> emptyList()
+                        }
+                        self + ti.typeArguments.flatMap { wrongArgumentCount(it.type) }
+                    }
+
+                    else -> ti.typeArguments.flatMap { wrongArgumentCount(it.type) }
+                }
+                wrongArgumentCount(ref.typeInstance).forEach { (n, expected, given) ->
+                    issues.error(
+                        locationMap?.get(ref.item) ?: locationMap?.get(ref.owner),
+                        "Type '${n.value}' ${ref.usedAs} needs $expected type argument(s), $given given"
                     )
                 }
             }
