@@ -72,11 +72,11 @@ namespace net.akehurst.language.reference.asm
   import net.akehurst.language.expressions.api
   import net.akehurst.language.base.asm
   data CrossReferenceDomainDefault : CrossReferenceDomain, DomainAbstract<CrossReferenceNamespace, DeclarationsForNamespace> {
-    constructor(name: SimpleName, options: OptionHolder, namespace: List)
+    constructor(name: SimpleName, options: OptionHolder, namespace: List<net.akehurst.language.reference.api.CrossReferenceNamespace>)
     cmp val str name: SimpleName
   }
   data CrossReferenceNamespaceDefault : CrossReferenceNamespace, NamespaceAbstract<DeclarationsForNamespace> {
-    constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+    constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
     cmp val str qualifiedName: QualifiedName
   }
   data DeclarationsForNamespaceDefault : DeclarationsForNamespace, DefinitionAbstract<DeclarationsForNamespace> {
@@ -90,7 +90,7 @@ namespace net.akehurst.language.reference.asm
     var str globalPrefix: String?
   }
   data IdentifiableDefault : Identifiable {
-    constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List)
+    constructor(typeName: PossiblyQualifiedName, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List<Expression>)
     cmp val str aliasFor: NavigationExpression?
     cmp val str identifiedBy: Expression
     cmp val str identifiedByAlternatives: List<Expression>
@@ -98,7 +98,7 @@ namespace net.akehurst.language.reference.asm
     cmp val str visibility: Expression?
   }
   data ReferenceDefinitionDefault : ReferenceDefinition {
-    constructor(inTypeName: PossiblyQualifiedName, referenceExpressionList: List)
+    constructor(inTypeName: PossiblyQualifiedName, referenceExpressionList: List<ReferenceExpression>)
     cmp val str inTypeName: PossiblyQualifiedName
     cmp var str referenceExpressionList: List<ReferenceExpression>
   }
@@ -106,14 +106,14 @@ namespace net.akehurst.language.reference.asm
     constructor()
   }
   data ReferenceExpressionCollectionDefault : ReferenceExpressionAbstract, ReferenceExpressionCollection {
-    constructor(expression: Expression, ofTypeAsWritten: List, referenceExpressionList: List, condition: Expression)
+    constructor(expression: Expression, ofTypeAsWritten: List<PossiblyQualifiedName>, referenceExpressionList: List<ReferenceExpressionAbstract>, condition: Expression)
     cmp val str condition: Expression?
     cmp val str expression: Expression
     ref val str ofType: List<PossiblyQualifiedName>
     cmp var str referenceExpressionList: List<ReferenceExpressionAbstract>
   }
   data ReferenceExpressionPropertyDefault : ReferenceExpressionAbstract, ReferenceExpressionProperty {
-    constructor(referringPropertyNavigation: NavigationExpression, refersToTypeNameAsWritten: List, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer)
+    constructor(referringPropertyNavigation: NavigationExpression, refersToTypeNameAsWritten: List<PossiblyQualifiedName>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer)
     val str whenOptionIndex: Integer
     val str fromInherited: Boolean
     cmp val str condition: Expression?
@@ -131,7 +131,7 @@ namespace net.akehurst.language.reference.asm
     cmp val str scopeForTypeName: PossiblyQualifiedName
   }
   data ScopeImportDefault : ScopeImport {
-    constructor(kind: ScopeImportKind, elements: Expression, ofTypeAsWritten: List, target: NavigationExpression, recursive: Expression, visibility: Expression, condition: Expression, named: List, intoScope: Boolean, byPosition: Boolean)
+    constructor(kind: ScopeImportKind, elements: Expression, ofTypeAsWritten: List<PossiblyQualifiedName>, target: NavigationExpression, recursive: Expression, visibility: Expression, condition: Expression, named: List<String>, intoScope: Boolean, byPosition: Boolean)
     val str kind: ScopeImportKind
     cmp val str elements: Expression
     ref val str ofType: List<PossiblyQualifiedName>
@@ -144,7 +144,7 @@ namespace net.akehurst.language.reference.asm
     val str byPosition: Boolean
   }
   data TypeGroupDefault : TypeGroup {
-    constructor(name: SimpleName, typeNames: List)
+    constructor(name: SimpleName, typeNames: List<PossiblyQualifiedName>)
     cmp val str name: SimpleName
     cmp val str typeNames: List<PossiblyQualifiedName>
   }

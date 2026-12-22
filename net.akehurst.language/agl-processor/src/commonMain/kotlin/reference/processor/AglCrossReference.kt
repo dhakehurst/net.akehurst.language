@@ -184,11 +184,11 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           import net.akehurst.language.base.asm
           import net.akehurst.language.types.api
           data CrossReferenceDomainDefault : CrossReferenceDomain, DomainAbstract<CrossReferenceNamespace, DeclarationsForNamespace> {
-            constructor(name: SimpleName, options: OptionHolder, namespace: List)
+            constructor(name: SimpleName, options: OptionHolder, namespace: List<net.akehurst.language.reference.api.CrossReferenceNamespace>)
             val str name: SimpleName
           }
           data CrossReferenceNamespaceDefault : CrossReferenceNamespace, NamespaceAbstract<DeclarationsForNamespace> {
-            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
             val str qualifiedName: QualifiedName
           }
           data DeclarationsForNamespaceDefault : DeclarationsForNamespace, DefinitionAbstract<DeclarationsForNamespace> {
@@ -208,7 +208,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp val str identifiedBy: Expression
           }
           data IdentifiableDefault : Identifiable {
-            constructor(typeDefinition: TypeDefinition, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List, inScope: Expression)
+            constructor(typeDefinition: TypeDefinition, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List<Expression>, inScope: Expression)
             cmp val str aliasFor: NavigationExpression?
             cmp val str inScope: Expression?
             cmp val str identifiedBy: Expression
@@ -217,7 +217,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp val str visibility: Expression?
           }
           data ReferenceDefinitionDefault : ReferenceDefinition {
-            constructor(inType: TypeDefinition, referenceExpressionList: List)
+            constructor(inType: TypeDefinition, referenceExpressionList: List<ReferenceExpression>)
             ref val str inType: TypeDefinition
             cmp var str referenceExpressionList: List<ReferenceExpression>
           }
@@ -225,7 +225,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             constructor()
           }
           data ReferenceExpressionCollectionDefault : ReferenceExpressionAbstract, ReferenceExpressionCollection {
-            constructor(expression: Expression, ofType: List, referenceExpressionList: List, condition: Expression)
+            constructor(expression: Expression, ofType: List<Any>, referenceExpressionList: List<ReferenceExpressionAbstract>, condition: Expression)
             cmp val str condition: Expression?
             cmp val str expression: Expression
             ref val str ofType: List<Any>
@@ -234,7 +234,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str referenceExpressionList: List<ReferenceExpressionAbstract>
           }
           data ReferenceExpressionPropertyDefault : ReferenceExpressionAbstract, ReferenceExpressionProperty {
-            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean)
+            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<Any>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean)
             val str whenOptionIndex: Integer
             val str fromInherited: Boolean
             val str byGlobalIdentifier: Boolean
@@ -253,7 +253,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             ref val str scopeForType: TypeDefinition
           }
           data ScopeImportDefault : ScopeImport {
-            constructor(kind: ScopeImportKind, elements: Expression, ofType: List, target: NavigationExpression, recursive: Expression, visibility: Expression, condition: Expression, named: List, intoScope: Boolean, byPosition: Boolean)
+            constructor(kind: ScopeImportKind, elements: Expression, ofType: List<Any>, target: NavigationExpression, recursive: Expression, visibility: Expression, condition: Expression, named: List<String>, intoScope: Boolean, byPosition: Boolean)
             val str kind: ScopeImportKind
             cmp val str elements: Expression
             ref val str ofType: List<Any>
@@ -268,7 +268,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str byPosition: Boolean
           }
           data TypeGroupDefault : TypeGroup {
-            constructor(name: SimpleName, typeDefinition: List)
+            constructor(name: SimpleName, typeDefinition: List<TypeDefinition>)
             val str name: SimpleName
             ref val str typeDefinition: List<TypeDefinition>
           }
@@ -628,12 +628,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     constructor_ {
                         parameter(setOf(), "kind", "ScopeImportKind")
                         parameter(setOf(), "elements", "Expression")
-                        parameter(setOf(), "ofType", "List")
+                        parameter(setOf(), "ofType", "List") { typeArgument("Any") }
                         parameter(setOf(), "target", "NavigationExpression")
                         parameter(setOf(), "recursive", "Expression")
                         parameter(setOf(), "visibility", "Expression")
                         parameter(setOf(), "condition", "Expression")
-                        parameter(setOf(), "named", "List")
+                        parameter(setOf(), "named", "List") { typeArgument("String") }
                         parameter(setOf(), "intoScope", "Boolean")
                         parameter(setOf(), "byPosition", "Boolean")
                     }
@@ -663,7 +663,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     supertype("ReferenceExpressionProperty")
                     constructor_ {
                         parameter(setOf(), "referringPropertyNavigation", "NavigationExpression")
-                        parameter(setOf(), "refersTo", "List")
+                        parameter(setOf(), "refersTo", "List") { typeArgument("Any") }
                         parameter(setOf(), "fromNavigation", "NavigationExpression")
                         parameter(setOf(), "condition", "Expression")
                         parameter(setOf(), "fromElseNavigation", "NavigationExpression")
@@ -693,8 +693,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     supertype("ReferenceExpressionCollection")
                     constructor_ {
                         parameter(setOf(), "expression", "Expression")
-                        parameter(setOf(), "ofType", "List")
-                        parameter(setOf(), "referenceExpressionList", "List")
+                        parameter(setOf(), "ofType", "List") { typeArgument("Any") }
+                        parameter(setOf(), "referenceExpressionList", "List") { typeArgument("ReferenceExpressionAbstract") }
                         parameter(setOf(), "condition", "Expression")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
@@ -720,7 +720,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     supertype("ReferenceDefinition")
                     constructor_ {
                         parameter(setOf(), "inType", "TypeDefinition")
-                        parameter(setOf(), "referenceExpressionList", "List")
+                        parameter(setOf(), "referenceExpressionList", "List") { typeArgument("ReferenceExpression") }
                     }
                     propertyOf(setOf(VAL, REF, STR), "inType", "TypeDefinition", false)
                     propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
@@ -734,7 +734,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "identifiedBy", "Expression")
                         parameter(setOf(), "visibility", "Expression")
                         parameter(setOf(), "aliasFor", "NavigationExpression")
-                        parameter(setOf(), "identifiedByAlternatives", "List")
+                        parameter(setOf(), "identifiedByAlternatives", "List") { typeArgument("Expression") }
                         parameter(setOf(), "inScope", "Expression")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "aliasFor", "NavigationExpression", true)
@@ -750,7 +750,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     supertype("TypeGroup")
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
-                        parameter(setOf(), "typeDefinition", "List")
+                        parameter(setOf(), "typeDefinition", "List") { typeArgument("TypeDefinition") }
                     }
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false){
@@ -796,7 +796,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     constructor_ {
                         parameter(setOf(), "qualifiedName", "QualifiedName")
                         parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "import", "List")
+                        parameter(setOf(), "import", "List") { typeArgument("Import") }
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
@@ -806,7 +806,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "namespace", "List")
+                        parameter(setOf(), "namespace", "List") { typeArgument("net.akehurst.language.reference.api.CrossReferenceNamespace") }
                     }
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                 }

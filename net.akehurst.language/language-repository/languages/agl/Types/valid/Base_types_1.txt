@@ -50,15 +50,15 @@ namespace net.akehurst.language.base.asm
     constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
   }
   data DomainDefault : DomainAbstract<NamespaceDefault, DefinitionDefault> {
-    constructor(val str name: SimpleName, options: OptionHolder, namespace: List)
+    constructor(val str name: SimpleName, options: OptionHolder, namespace: List<NamespaceDefault>)
   }
   data NamespaceAbstract<DT> : Namespace<DT> {
-    constructor(cmp val str options: OptionHolder, argImport: List)
+    constructor(cmp val str options: OptionHolder, argImport: List<Import>)
     cmp var str _definition: Map<SimpleName, DT>
     var str import: List<Import>
   }
   data NamespaceDefault : NamespaceAbstract<DefinitionDefault> {
-    constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
+    constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
   }
   data OptionHolderDefault : OptionHolder {
     constructor(ref val str parent: OptionHolder, val str options: Map<String, String>)
