@@ -199,7 +199,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * the type of each format rule must be in the types of the language (otherwise formatting fails).
      * EP54 (strong typing): each expression of the rule (a '$name' or '$[list sep ...]' in a template, an embedded expression,
      * a 'when' condition) is typed statically on the rule's type, as the expressions of the references DSL are (strict):
-     * a property or method that the type does not have is a warning, because formatting then gives no text for it.
+     * a property or method that the type does not have is an ERROR (EP54, David 22 Dec 2026; was a warning).
      */
     private fun checkRuleTypes(context: SentenceContext?, formatDomain: AglFormatDomain, def: FormatSet, paramTypes: Map<String, TypeInstance>) {
         val typesDomains = typesDomainsOf(context)
@@ -232,9 +232,11 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
             otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, vias) }
         )
-        resolver.typeFor(rule.formatExpression, td.type(), location)
+        // the rule's type with its type arguments as written (e.g. 'Pair<String, X> -> ...' types 'second' as X)
+        val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()
+        resolver.typeFor(rule.formatExpression, selfType, location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.warn(i.location ?: location, "Format rule for '${rule.forTypeName.possiblyQualifiedName.value}': ${i.message}, so formatting gives no text for it", i.data)
+            _issues.error(i.location ?: location, "Format rule for '${rule.forTypeName.possiblyQualifiedName.value}': ${i.message}", i.data)
         }
     }
 
