@@ -43,6 +43,10 @@ import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asQualifiedName
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
+import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.expressions.processor.reflection
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
 import net.akehurst.language.objectgraph.api.EvaluationContext
@@ -340,8 +344,8 @@ class DatastoreCompositionDefault(
     private sealed class Adapted {
         class Item(val item: DataItem) : Adapted()
 
-        /** the source item cannot be adapted; 'error' (if not null) is added to its issues */
-        class NotAdapted(val error: String?) : Adapted()
+        /** the source item cannot be adapted; 'error' (if not null) is added to its issues, with 'data' (e.g. the exception that caused it) */
+        class NotAdapted(val error: String?, val data: Any? = null) : Adapted()
     }
 
     /**
@@ -379,27 +383,49 @@ class DatastoreCompositionDefault(
             val constructor = dataTypeOrNull(types, connection.targetType)?.constructors
                 ?.firstOrNull { c -> c.parameters.map { it.name.value }.toSet() == ctorEndNames }
             val nullableParams = constructor?.parameters?.filter { it.typeInstance.isNullable }?.map { it.name.value }?.toSet() ?: emptySet()
+            // each end's expression is parsed once, and evaluated on every item
+            val parsedEnds = connection.end.associateWith { end -> runCatching { parseExpression(end.expression) } }
             val adapter: suspend (DataItem) -> Adapted = adapter@{ item ->
-                val evc = EvaluationContext.ofSelf(item.data)
+                // reads made by the evaluation report to the interpreter's per-call holder (see evaluate), so the self is typed by 'am'
+                val self = if (item.data.accessor === am) item.data else am.typedAs(item.data.self, item.data.type)
+                val evc = EvaluationContext.ofSelf(self)
                 val hasErrors = item.issues.errors.isNotEmpty()
                 // evaluate every end before creating anything, so nothing is created or linked for an item that is passed on
-                // the error to add to an item without errors whose end fails to evaluate
+                // the error to add to an item without errors whose end fails to evaluate, and its data (e.g. the exception)
                 var failure: String? = null
-                // the end's value; null if the item is to be passed on (an item with errors: also when it gives nothing)
+                var failureData: Any? = null
+                // warnings raised by the evaluations, added to the adapted item
+                val warnings = mutableListOf<LanguageIssue>()
+                fun cannotBeEvaluated(end: DatastoreConnectionEnd, reason: String, data: Any?) {
+                    if (hasErrors.not()) {
+                        failure = "Connection '${connection.identity}': end '${end.name}' (${end.expression}) cannot be evaluated for this item: $reason"
+                        failureData = data
+                    }
+                }
+                // the end's value; null if the item is to be passed on: the evaluation fails, or raises an ERROR (C22),
+                // or (an item with errors) gives nothing
                 suspend fun evaluate(end: DatastoreConnectionEnd): TypedObject? = try {
-                    interpreter.evaluateStrSuspend(evc, end.expression).takeUnless { hasErrors && it.isNothing }
+                    val result = interpreter.evaluateExpressionWithIssuesSuspend(evc, parsedEnds[end]!!.getOrThrow())
+                    val errors = result.issues.errors
+                    warnings.addAll(result.issues.warnings)
+                    when {
+                        errors.isNotEmpty() -> {
+                            cannotBeEvaluated(end, errors.joinToString("; ") { it.message }, errors.firstNotNullOfOrNull { it.data })
+                            null
+                        }
+
+                        hasErrors && result.value.isNothing -> null
+                        else -> result.value
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    if (hasErrors.not()) {
-                        failure = "Connection '${connection.identity}': end '${end.name}' (${end.expression}) cannot be evaluated for this item: " +
-                            (t.message ?: t::class.simpleName ?: "failed")
-                    }
+                    cannotBeEvaluated(end, t.message ?: t::class.simpleName ?: "failed", t)
                     null
                 }
 
                 val ctorArgs = ctorEnds.associate { end ->
-                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure)
+                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure, failureData)
                     if (value.isNothing && end.name !in nullableParams) {
                         return@adapter Adapted.NotAdapted(
                             "Connection '${connection.identity}': end '${end.name}' (${end.expression}) gives nothing for this item, " +
@@ -409,7 +435,7 @@ class DatastoreCompositionDefault(
                     Pair(end.name, value)
                 }
                 val endObjs = assocEnds.map { end ->
-                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure)
+                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure, failureData)
                     if (value.isNothing) {
                         return@adapter Adapted.NotAdapted(
                             "Connection '${connection.identity}': end '${end.name}' (${end.expression}) gives nothing for this item, " +
@@ -430,7 +456,9 @@ class DatastoreCompositionDefault(
                         identity = DataItemIdentity(connection.identity),
                         data = data,
                         provenance = ConnectionProvenance(connection.source, connection.target, connection.identity),
-                        issues = net.akehurst.kotlinx.issues.ram.IssueHolder(item.issues.all)
+                        issues = net.akehurst.kotlinx.issues.ram.IssueHolder(
+                            item.issues.all + warnings.distinct().map { IssueDefault(IssueKind.WARNING, CompositionIssueLocation(item.qualifiedIdentity), it.message, it.data) }
+                        )
                     )
                 )
             }
@@ -441,13 +469,13 @@ class DatastoreCompositionDefault(
                 item.data.isNothing -> bypass(item)
                 else -> {
                     var notAdapted = false
-                    val errors = mutableListOf<String>()
+                    val errors = mutableListOf<Pair<String, Any?>>()
                     adapters.forEach { adapter ->
                         when (val adapted = adapter.invoke(item)) {
                             is Adapted.Item -> emit(adapted.item)
                             is Adapted.NotAdapted -> {
                                 notAdapted = true
-                                adapted.error?.let { errors.add(it) }
+                                adapted.error?.let { errors.add(Pair(it, adapted.data)) }
                             }
                         }
                     }
@@ -456,7 +484,7 @@ class DatastoreCompositionDefault(
                         bypass(
                             when {
                                 errors.isEmpty() -> item
-                                else -> withIssues(item, net.akehurst.kotlinx.issues.ram.IssueHolder(errors.map { IssueDefault(IssueKind.ERROR, loc, it) }))
+                                else -> withIssues(item, net.akehurst.kotlinx.issues.ram.IssueHolder(errors.map { (msg, data) -> IssueDefault(IssueKind.ERROR, loc, msg, data) }))
                             }
                         )
                     }
@@ -662,20 +690,25 @@ class DatastoreCompositionDefault(
         }
         return input.transform { item ->
             var linked = false
+            // the reads and assignments for this item report to a holder of its own (a front over the item's accessor-mutator),
+            // so that their errors are added to the item written, and to no other
+            val readIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+            val front = (item.data.accessor as? ObjectGraphAccessorMutator)?.withIssues(readIssues)
+            val data = front?.typedAs(item.data.self, item.data.type) ?: item.data
             for ((connection, rev) in reversers) {
                 val (sourceEnd, paths) = rev
-                val source = item.data.getPropertySuspend(sourceEnd.name)
+                val source = data.getPropertySuspend(sourceEnd.name)
                 if (source.isNothing) continue
                 linked = true
                 if (item.issues.errors.isEmpty()) {
-                    paths.forEach { (end, path) -> assign(source, path, item.data.getPropertySuspend(end.name)) }
+                    paths.forEach { (end, path) -> assign(source, path, data.getPropertySuspend(end.name)) }
                 }
                 val parent = item.parent
                 val sourceItem = when {
                     null != parent && parent.data.self == source.self -> parent
-                    else -> DataItemDefault(null, item.identity, source, ConnectionProvenance(connection.source, connection.target, connection.identity))
+                    else -> DataItemDefault(null, item.identity, item.data.accessor.typedAs(source.self, source.type), ConnectionProvenance(connection.source, connection.target, connection.identity))
                 }
-                emit(withIssues(sourceItem, item.issues))
+                emit(withIssues(sourceItem, net.akehurst.kotlinx.issues.ram.IssueHolder(item.issues.all + readIssuesOf(item, readIssues))))
             }
             if (!linked) {
                 notWritten.add(
@@ -703,6 +736,20 @@ class DatastoreCompositionDefault(
             PATH_REGEX.matches(e) -> e.split('.')
             else -> null
         }
+    }
+
+    /** the errors and warnings in [issues], raised while writing [item], as issues of the item */
+    private fun readIssuesOf(item: DataItem, issues: IssueHolder): List<IssueDefault<DataItemIssueLocation>> {
+        val loc: DataItemIssueLocation = CompositionIssueLocation(item.qualifiedIdentity)
+        return issues.errors.map { IssueDefault(IssueKind.ERROR, loc, it.message, it.data) } +
+            issues.warnings.map { IssueDefault(IssueKind.WARNING, loc, it.message, it.data) }
+    }
+
+    /** [expression] parsed by the AGL expressions processor; throws if it has errors */
+    private fun parseExpression(expression: String): Expression {
+        val result = Agl.registry.agl.expressions.processor!!.process(expression)
+        check(result.allIssues.errors.isEmpty()) { result.allIssues.toString() }
+        return result.asm!!
     }
 
     private fun withIssues(item: DataItem, issues: IssueCollection<DataItemIssueLocation>): DataItem = when {
