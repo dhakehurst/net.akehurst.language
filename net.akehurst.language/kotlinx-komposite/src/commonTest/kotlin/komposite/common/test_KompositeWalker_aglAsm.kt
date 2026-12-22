@@ -22,6 +22,8 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.base.processor.AglBase
+import net.akehurst.language.expressions.asm.CreateObjectExpressionDefault
+import net.akehurst.language.expressions.asm.FunctionCallDefault
 import net.akehurst.language.expressions.asm.LiteralExpressionDefault
 import net.akehurst.language.expressions.processor.AglExpressions
 import net.akehurst.language.grammar.processor.AglGrammar
@@ -29,6 +31,7 @@ import net.akehurst.language.reference.asm.TypeGroupDefault
 import net.akehurst.language.reference.processor.AglCrossReference
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.asm.StdLibDefault
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -117,6 +120,17 @@ class test_KompositeWalker_aglAsm {
         val walked = walk(reg, tg)
         assertEquals(listOf("TypeGroupDefault", "ResolvableReferenceDefault", "ResolvableReferenceDefault"), walked.map { it.first.name.value })
         assertEquals(listOf("reference"), walked[1].second)
+        assertConstructorParametersWritten(walked)
+    }
+
+    @Test
+    fun expressions_literal_value_and_names_written() {
+        val reg = registryFor(AglExpressions.typesDomain)
+        val lit = LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, 1L)
+        val expr = FunctionCallDefault(SimpleName("f"), listOf(lit, CreateObjectExpressionDefault(QualifiedName("a.B"), emptyList())))
+        val walked = walk(reg, expr)
+        assertEquals(listOf("FunctionCall", "LiteralExpression", "CreateObjectExpression"), walked.map { it.first.name.value })
+        assertTrue(walked[1].second.contains("value"), walked[1].second.toString())
         assertConstructorParametersWritten(walked)
     }
 }
