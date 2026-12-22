@@ -247,8 +247,20 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
 
         //TODO: use KOTLIN_TO_AGL name mapping
         val qname = cls.simpleName ?: error("class does not have a simple name!")
-        return this.findFirstDefinitionOrNull(SimpleName( qname))
+        return this.findTypeDeclarationByImplementationOrNull(cls)
+            ?: this.findFirstDefinitionOrNull(SimpleName( qname))
     }
+
+    /**
+     * The type whose implementation is exactly [cls]. A type need not have the name of its class,
+     * e.g. agl's own types are named by the Kotlin interface and implemented by its class (OptionHolder, OptionHolderDefault).
+     */
+    fun findTypeDeclarationByImplementationOrNull(cls: KClass<*>): TypeDefinition? =
+        this.allDefinitions.firstOrNull { it.implementation == cls }
+
+    private fun typeDeclarationOf(value: Any): TypeDefinition? =
+        this.findTypeDeclarationByImplementationOrNull(value::class)
+            ?: this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!))
 
     fun findPrimitiveMapperByKClass(cls: KClass<*>): PrimitiveMapper<*, *>? {
         return this._primitiveMappers[cls]
@@ -282,15 +294,15 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
             ?: if (qualifiedName.front == StdLibDefault.qualifiedName) StdLibDefault.findOwnedTypeOrNull(qualifiedName.last) else null
 
     fun isSingleton(value: Any): Boolean {
-        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is SingletonType
+        return this.typeDeclarationOf(value) is SingletonType
     }
 
     fun isPrimitive(value: Any): Boolean {
-        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is PrimitiveType
+        return this.typeDeclarationOf(value) is PrimitiveType
     }
 
     fun isEnum(value: Any): Boolean {
-        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is EnumType
+        return this.typeDeclarationOf(value) is EnumType
     }
 
     fun isCollection(value: Any): Boolean {
@@ -301,12 +313,12 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
             is Map<*, *> -> this.findFirstDefinitionOrNull(SimpleName("Map")) is CollectionType
             is Collection<*> -> this.findFirstDefinitionOrNull(SimpleName("Collection")) is CollectionType
             is Array<*> -> this.findFirstDefinitionOrNull(SimpleName("Array")) is CollectionType
-            else -> this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is CollectionType
+            else -> this.typeDeclarationOf(value) is CollectionType
         }
     }
 
     fun isDatatype(value: Any): Boolean {
-        return this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) is DataType
+        return this.typeDeclarationOf(value) is DataType
     }
 
     fun findCollectionTypeFor(value: Any): CollectionType? {
@@ -317,7 +329,7 @@ class DatatypeRegistry : TypesDomainSimpleAbstract() {
             is Map<*, *> -> this.findFirstDefinitionOrNull(SimpleName("Map")) as CollectionType?
             is Collection<*> -> this.findFirstDefinitionOrNull(SimpleName("Collection")) as CollectionType?
             is Array<*> -> this.findFirstDefinitionOrNull(SimpleName("Array")) as CollectionType?
-            else -> this.findFirstDefinitionOrNull(SimpleName(value::class.simpleName!!)) as CollectionType?
+            else -> this.typeDeclarationOf(value) as CollectionType?
         }
     }
 

@@ -22,6 +22,8 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.base.processor.AglBase
+import net.akehurst.language.expressions.asm.LiteralExpressionDefault
+import net.akehurst.language.expressions.processor.AglExpressions
 import net.akehurst.language.grammar.processor.AglGrammar
 import net.akehurst.language.reference.asm.TypeGroupDefault
 import net.akehurst.language.reference.processor.AglCrossReference
@@ -77,6 +79,14 @@ class test_KompositeWalker_aglAsm {
         assertEquals("OptionHolderDefault", walked[0].first.name.value)
         assertTrue(walked[0].second.contains("ownOptions"), walked[0].second.toString())
         assertConstructorParametersWritten(walked)
+    }
+
+    // the type is named after the Kotlin interface (LiteralExpression), not after its implementation class (LiteralExpressionDefault)
+    @Test
+    fun LiteralExpression_found_by_implementation_class() {
+        val reg = registryFor(AglExpressions.typesDomain)
+        val walked = walk(reg, LiteralExpressionDefault(QualifiedName("std.String"), "x"))
+        assertEquals("LiteralExpression", walked[0].first.name.value)
     }
 
     @Test
