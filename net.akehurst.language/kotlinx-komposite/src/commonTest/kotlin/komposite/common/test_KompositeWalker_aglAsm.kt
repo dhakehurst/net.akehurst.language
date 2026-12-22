@@ -73,10 +73,10 @@ class test_KompositeWalker_aglAsm {
     }
 
     @Test
-    fun OptionHolderDefault_ownOptions_written_and_matches_constructor() {
+    fun OptionHolder_ownOptions_written_and_matches_constructor() {
         val reg = registryFor(AglBase.typesDomain)
         val walked = walk(reg, OptionHolderDefault(null, mapOf("a" to "b")))
-        assertEquals("OptionHolderDefault", walked[0].first.name.value)
+        assertEquals("OptionHolder", walked[0].first.name.value)
         assertTrue(walked[0].second.contains("ownOptions"), walked[0].second.toString())
         assertConstructorParametersWritten(walked)
     }

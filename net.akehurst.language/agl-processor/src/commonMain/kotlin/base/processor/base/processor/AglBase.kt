@@ -96,19 +96,24 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
         namespace net.akehurst.language.base.api
           import std
+          data DefinitionReference<DT> {
+            constructor(localNamespace: Namespace<DT>, reference: PossiblyQualifiedName)
+            val str localNamespace: Namespace<DT>
+            cmp val str reference: PossiblyQualifiedName
+            var str resolved: DT?
+          }
           data Indent {
             constructor(val str value: String, val str increment: String)
+          }
+          data OptionHolder {
+            constructor(var str parent: OptionHolder? = ${'$'}nothing, ownOptions: Map<String, Any> = Map())
+            cmp val str ownOptions: Map<String, Any>
           }
           interface Definition<DT> : Formatable {
             val str namespace:Namespace<DT>
             val str name:SimpleName
             val drv qualifiedName:QualifiedName
             cmp val str options:OptionHolder
-          }
-          interface DefinitionReference<DT> {
-            val str localNamespace:Namespace<DT>
-            cmp val str reference:PossiblyQualifiedName
-            var str resolved:DT?
           }
           interface Domain<NT,DT> : Formatable {
             val str name:SimpleName
@@ -123,10 +128,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             cmp val str options:OptionHolder
             val str import:List<Import>
             cmp val str definition:List<DT>
-          }
-          interface OptionHolder {
-            var str parent:OptionHolder?
-            cmp val str ownOptions:Map<String, Any>
           }
           interface PossiblyQualifiedName {
             val str value:String
@@ -146,9 +147,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
             constructor(cmp val str namespace: Namespace<DefinitionDefault>, val str name: SimpleName, cmp val str options: OptionHolder)
           }
-          data DefinitionReferenceDefault<DT> : DefinitionReference<DT> {
-            constructor(localNamespace: Namespace<DT>, reference: PossiblyQualifiedName)
-          }
           data DomainAbstract<NT,DT> : Domain<NT, DT> {
             constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
           }
@@ -162,9 +160,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           data NamespaceDefault : NamespaceAbstract<DefinitionDefault> {
             constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
-          }
-          data OptionHolderDefault : OptionHolder {
-            constructor(var str parent: OptionHolder? = ${'$'}nothing, ownOptions: Map<String, Any> = Map())
           }
     """.trimIndent()
 
@@ -311,8 +306,14 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 interface_("PossiblyQualifiedName") {
                     propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
-                interface_("OptionHolder") {
-                    propertyOf(setOf(VAR, STR), "parent", "OptionHolder", true)
+                data("OptionHolder", OptionHolderDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAR, STR), "parent", "OptionHolder", true, defaultValue = "\$nothing")
+                        parameter(setOf(), "ownOptions", "Map", false, defaultValue = "Map()") {
+                            typeArgument("String")
+                            typeArgument("Any")
+                        }
+                    }
                     propertyOf(setOf(VAL, CMP, STR), "ownOptions", "Map", false) {
                         typeArgument("String")
                         typeArgument("Any")
@@ -341,8 +342,12 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
                 interface_("Formatable") {
                 }
-                interface_("DefinitionReference") {
+                data("DefinitionReference", DefinitionReferenceDefault::class) {
                     typeParameters("DT")
+                    constructor_ {
+                        parameter(setOf(), "localNamespace", "Namespace") { typeArgument("DT") }
+                        parameter(setOf(), "reference", "PossiblyQualifiedName")
+                    }
                     propertyOf(setOf(VAL, STR), "localNamespace", "Namespace", false) {
                         typeArgument("DT")
                     }
@@ -370,21 +375,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
             }
             namespace("net.akehurst.language.base.asm", listOf("net.akehurst.language.base.api", "std")) {
-                data("OptionHolderDefault", OptionHolderDefault::class) {
-                    supertype("OptionHolder")
-                    constructor_ {
-                        parameter(setOf(VAR, STR), "parent", "OptionHolder", true, defaultValue = "\$nothing")
-                        parameter(setOf(), "ownOptions", "Map", false, defaultValue = "Map()") {
-                            typeArgument("String")
-                            typeArgument("Any")
-                        }
-                    }
-//                    propertyOf(setOf(VAR, STR), "options", "Map", false) {
-//                        typeArgument("String")
-//                        typeArgument("String")
-//                    }
-//                    propertyOf(setOf(VAR, REF, STR), "parent", "OptionHolder", false)
-                }
                 data("NamespaceDefault", NamespaceDefault::class) {
                     supertype("NamespaceAbstract") { ref("DefinitionDefault") }
                     constructor_ {
@@ -444,14 +434,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 //                        typeArgument("DefinitionDefault")
 //                    }
 //                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
-                }
-                data("DefinitionReferenceDefault", DefinitionReferenceDefault::class) {
-                    typeParameters("DT")
-                    supertype("DefinitionReference") { ref("DT") }
-                    constructor_ {
-                        parameter(setOf(), "localNamespace", "Namespace") { typeArgument("DT") }
-                        parameter(setOf(), "reference", "PossiblyQualifiedName")
-                    }
                 }
                 data("DefinitionAbstract") {
                     typeParameters("DT")
