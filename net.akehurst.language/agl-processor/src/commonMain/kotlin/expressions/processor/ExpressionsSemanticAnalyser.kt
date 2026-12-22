@@ -18,6 +18,8 @@
 package net.akehurst.language.expressions.processor
 
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
+import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
+import net.akehurst.language.base.api.Domain
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.ResolvedReference
@@ -52,6 +54,8 @@ class ExpressionsSemanticAnalyser(
         locationMap: LocationMap?,
         options: SemanticAnalysisOptions<SentenceContext>
     ): SemanticAnalysisResult {
+        // the goal 'unit' gives a domain of namespaces of definitions, other goals an expression
+        ((asm as Any) as? Domain<*, *>)?.reportDuplicateDefinitionName(_issues, locationMap)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 

@@ -58,7 +58,7 @@ class test_DatastoreObjectTyping {
         override suspend fun createTypes(): TypesDomain = typesDomain("A", true) {
             namespace("a") {
                 data("Node", Node::class) {
-                    propertyOfWithBinding<Node, List<Node>>(setOf(REF, VAL), "children", "List", accessor = { it.children }) { typeArgument("Node") }
+                    propertyOfWithBinding<Node, List<Node>>(setOf(CMP, VAL), "children", "List", accessor = { it.children }) { typeArgument("Node") }
                 }
                 data("ANode", Node::class) { supertype("Node") }
                 data("AOther", Node::class) { supertype("Node") }
@@ -72,7 +72,7 @@ class test_DatastoreObjectTyping {
         override suspend fun createTypes(): TypesDomain = typesDomain("B", true) {
             namespace("b") {
                 data("Node", Node::class) {
-                    propertyOfWithBinding<Node, List<Node>>(setOf(REF, VAL), "children", "List", accessor = { it.children }) { typeArgument("Node") }
+                    propertyOfWithBinding<Node, List<Node>>(setOf(CMP, VAL), "children", "List", accessor = { it.children }) { typeArgument("Node") }
                 }
                 data("BNode", Node::class) { supertype("Node") }
             }
@@ -85,7 +85,7 @@ class test_DatastoreObjectTyping {
         override suspend fun createTypes(): TypesDomain = typesDomain("C", true) {
             namespace("c") {
                 data("Holder", Holder::class) {
-                    propertyOfWithBinding<Holder, List<Leaf>>(setOf(REF, VAL), "leaves", "List", accessor = { it.leaves }) { typeArgument("Leaf") }
+                    propertyOfWithBinding<Holder, List<Leaf>>(setOf(CMP, VAL), "leaves", "List", accessor = { it.leaves }) { typeArgument("Leaf") }
                 }
                 data("Leaf", Leaf::class)
             }

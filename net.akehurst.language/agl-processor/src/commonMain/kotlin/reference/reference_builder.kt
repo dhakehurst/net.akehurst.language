@@ -99,7 +99,9 @@ class DeclarationsForNamespaceBuilder(
     fun scope(forTypeName: String, init: ScopeDefinitionBuilder.() -> Unit) {
         val b = ScopeDefinitionBuilder(forTypeName.asPossiblyQualifiedName)
         b.init()
-        _scopes.add(b.build())
+        val sd = b.build()
+        check(_scopes.none { it.scopeForTypeName == sd.scopeForTypeName }) { "References for namespace '${namespace.qualifiedName.value}' already contain a scope for type '${sd.scopeForTypeName.value}'" }
+        _scopes.add(sd)
     }
 
     fun reference(inType: String, init: ReferenceDefinitionBuilder.() -> Unit) {

@@ -13,7 +13,7 @@ It applies to the ASM of every agl DSL (Base, Grammar, Types, Expressions, AsmTr
 | KL4 | **Derived lookups** (e.g. all properties of a type including inherited ones, all format rules by type name) follow KL1-KL3 too: the API offers a `List` (e.g. `allProperty`) and/or find functions; any `Map` is only a private cache. |
 | KL5 | Where the key is **not** a property of the value (named arguments, named domain expressions), the collection is a `List` of assignments `name := expression`, as in Expressions `CreateObjectExpression.constructorArguments: List<VariableAssignmentStatement>`. |
 | KL6 | A **dictionary**, i.e. plain key/value data where neither side is an owned named element (`metaInfo: Map<String,String>`, `OptionHolder` options, `EnumType.literalImplementation`, grammar type model rule name to type), stays a `Map`. In expressions and m2m collection templates a `Map` is a `Collection<Pair<K,V>>`, an unordered set of pairs (`first`, `second`). |
-| KL7 | **Uniqueness** of names is checked by the **semantic analyser**, which reports a duplicate as an issue. The syntax analyser / builder does not reject or silently overwrite a duplicate. Applies to new code now (e.g. the M2M ASM); the existing checks in the syntax analysers of the other DSLs, and the check in `Namespace.addDefinition`, are moved later (David, 21 December 2026). |
+| KL7 | **Uniqueness** of names: an `add…` function or builder, used from code, **throws** when given a name its list already has (the standard way for code to report the error). A syntax analyser checks for the duplicate before calling it, reports an issue and keeps the first element. The **semantic analyser** also checks the lists for duplicates and reports each as an issue, so an ASM made in another way (e.g. by a transform) is checked too (David, 21 December 2026, DN2, DN3). |
 | KL8 | Collection-valued properties have **singular** names (`rule`, `property`, `definition`), and so do function names (no plurals). |
 
 ## Find function names
@@ -64,4 +64,4 @@ down through the child scopes.
 
 ## Decisions
 
-Agreed with David Akehurst, 19 December 2026: MA1 (thread on m2m over the M2M ASM; KL1-KL3, KL5-KL7), KC1 (KL6), KC2 (KL4), KC3 (find function names); 21 December 2026: existing duplicate checks stay for now (KL7), KC5 (Scope names), KC6 (unused format domain rule index removed).
+Agreed with David Akehurst, 19 December 2026: MA1 (thread on m2m over the M2M ASM; KL1-KL3, KL5-KL7), KC1 (KL6), KC2 (KL4), KC3 (find function names); 21 December 2026: KL7 as reworded (DN2, DN3), KC5 (Scope names), KC6 (unused format domain rule index removed).

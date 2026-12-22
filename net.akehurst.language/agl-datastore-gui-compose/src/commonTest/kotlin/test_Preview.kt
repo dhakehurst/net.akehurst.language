@@ -45,10 +45,10 @@ class test_Preview {
         val types = typesDomain("people", true) {
             namespace("people") {
                 data("Person") {
-                    propertyOfWithBinding<Person, String>(setOf(REF, VAL), "name", "String", accessor = { it.name })
+                    propertyOfWithBinding<Person, String>(setOf(VAL), "name", "String", accessor = { it.name })
                     propertyOfWithBinding<Person, List<String>>(setOf(CMP, VAL), "tags", "List", accessor = { it.tags }) { typeArgument("String") }
                     propertyOfWithBinding<Person, Person?>(setOf(REF, VAL), "friend", "Person", isNullable = true, accessor = { it.friend })
-                    propertyOfWithBinding<Person, String>(setOf(REF, VAL), "broken", "String", accessor = { error("cannot read") })
+                    propertyOfWithBinding<Person, String>(setOf(VAL), "broken", "String", accessor = { error("cannot read") })
                 }
             }
         }

@@ -154,14 +154,15 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 decl.setScopeDefinition(it)
             }
             referencesOpt?.let {
-                // one 'in' block per type: a second block for the same type is an error
+                // one 'in' block per type: a second block for the same type is an error, the first is kept (DN4)
                 val seen = mutableSetOf<PossiblyQualifiedName>()
                 referencesOpt.forEach {
-                    if (!seen.add(it.inTypeName)) {
+                    if (seen.add(it.inTypeName)) {
+                        decl.references.add(it)
+                    } else {
                         issues.error(locationMap[it.inTypeName], "There is more than one 'in ${it.inTypeName.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                     }
                 }
-                decl.references.addAll(referencesOpt)
             }
             typeGroups.forEach {
                 if (null != decl.findOwnedTypeGroupOrNull(it.name)) {
