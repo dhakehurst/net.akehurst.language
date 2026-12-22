@@ -102,9 +102,9 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
     """.trimIndent()
 
     override val crossReferenceString = """
-        namespace net.akehurst.language.expressions.asm
+        namespace net.akehurst.language.expressions.api
           references {
-            in TypeReferenceDefault {
+            in TypeReference {
               property typeDefinition refers-to TypeDefinition
             }
           }
@@ -205,7 +205,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
     """
 
     override val typesDomain: TypesDomain by lazy {
-        //TODO: the types of the format domain; the expressions types are used for completion (TypeReferenceDefault)
+        //TODO: the types of the format domain; the expressions types are used for completion (TypeReference)
         typesDomain(NAME, true, AglExpressions.typesDomain.namespace) { }
     }
 
@@ -219,8 +219,8 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
                 ruleSet(NAME) {
                     //TODO: the other rules, currently only what completion (of format definitions) needs:
                     // the assignment says which property a type name gives a value to
-                    importTypes("net.akehurst.language.base.api", "net.akehurst.language.expressions.asm")
-                    createObject("typeReference", "TypeReferenceDefault") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[0]") }
+                    importTypes("net.akehurst.language.base.api", "net.akehurst.language.expressions.api")
+                    createObject("typeReference", "TypeReference") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[0]") }
                     transRule("possiblyQualifiedName", "PossiblyQualifiedName", "children")
                 }
             }
@@ -230,8 +230,8 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
     override val crossReferenceDomain: CrossReferenceDomain by lazy {
         crossReferenceDomain(NAME) {
             // TypeDefinition is the type of the types in a context from a types domain (contextFromTypesDomain)
-            declarationsFor("net.akehurst.language.expressions.asm") {
-                reference("TypeReferenceDefault") { property("typeDefinition", listOf("TypeDefinition"), null) }
+            declarationsFor("net.akehurst.language.expressions.api") {
+                reference("TypeReference") { property("typeDefinition", listOf("TypeDefinition"), null) }
             }
         }
     }
