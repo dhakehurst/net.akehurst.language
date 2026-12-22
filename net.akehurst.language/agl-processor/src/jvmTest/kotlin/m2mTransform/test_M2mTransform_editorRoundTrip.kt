@@ -85,11 +85,11 @@ class test_M2mTransform_editorRoundTrip {
             transform EditorToM2m(ed: Ed, m: M2mTransform) {
               top relation DocToDomain {
                 domain ed d: EdDoc { namespace == nsn  name == n  param == ps  block == bs }
-                domain m dom: M2mTransformDomainDefault {
+                domain m dom: M2mTransformDomain {
                   name == SimpleName { value == 'ParsedTransformUnit' }
-                  namespace == [ mns: M2mTransformNamespaceDefault {
+                  namespace == [ mns: M2mTransformNamespace {
                     qualifiedName == QualifiedName { value == nsn }
-                    definition == [ rs: M2mTransformRuleSetDefault {
+                    definition == [ rs: M2mTransformRuleSet {
                       namespace == mns
                       name == SimpleName { value == n }
                       domainParameter == mps
@@ -104,7 +104,7 @@ class test_M2mTransform_editorRoundTrip {
               }
               relation ParamToParam {
                 domain ed p: EdParam { name == n  domain == dn }
-                domain m mp: DomainParameterDefault { name == DomainReference { value == n }  typesDomainName == SimpleName { value == dn } }
+                domain m mp: DomainParameter { name == DomainReference { value == n }  typesDomainName == SimpleName { value == dn } }
               }
               abstract rule BlockToRule(tr: M2mTransformRuleSet) {
                 domain ed b: EdBlock
@@ -120,7 +120,7 @@ class test_M2mTransform_editorRoundTrip {
               }
               relation AbstractRule(tr: M2mTransformRuleSet) : TextToRule, RuleToText {
                 domain ed b: EdAbstract { text == '' name == n }
-                domain m r: M2MTransformAbstractRuleDefault { isTop == false  name == SimpleName { value == n } }
+                domain m r: M2mTransformAbstractRule { isTop == false  name == SimpleName { value == n } }
               }
             }
         """.trimIndent()

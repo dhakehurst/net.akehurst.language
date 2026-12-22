@@ -63,7 +63,7 @@ class test_M2mTransform_createExpressionObjects {
             transform EdToM2m(ed: Ed, m: M2mTransform) {
               top relation TextToLiteral {
                 domain ed x: Text { value == t }
-                domain m e: PropertyTemplateExpressionDefault {
+                domain m e: PropertyTemplateExpression {
                   expression == LiteralExpression {
                     qualifiedTypeName == QualifiedName { value == 'std.String' }
                     value == t
@@ -78,19 +78,19 @@ class test_M2mTransform_createExpressionObjects {
             transform-test T for EdToM2m {
               test-case Holds {
                 domain ed := Text(value := 'Hello') {}
-                domain m := PropertyTemplateExpressionDefault(
+                domain m := PropertyTemplateExpression(
                     expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := 'Hello') { }
                 ) { }
                 expect holds
               }
               test-case ToM2m {
                 domain ed := Text(value := 'Hello') {}
-                expect target m := PropertyTemplateExpressionDefault(
+                expect target m := PropertyTemplateExpression(
                     expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := 'Hello') { }
                 ) { }
               }
               test-case ToEd {
-                domain m := PropertyTemplateExpressionDefault(
+                domain m := PropertyTemplateExpression(
                     expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := 'Hello') { }
                 ) { }
                 expect target ed := Text(value := 'Hello') {}
@@ -109,7 +109,7 @@ class test_M2mTransform_createExpressionObjects {
         val interp = net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined(og)
         val r = interp.evaluateStr(
             net.akehurst.language.objectgraph.api.EvaluationContext.of(emptyMap()),
-            "PropertyTemplateExpressionDefault(expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := 'Hello') { }) { }"
+            "PropertyTemplateExpression(expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := 'Hello') { }) { }"
         )
         assertTrue(issues.errors.isEmpty(), issues.toString())
         val pte = og.untyped(r) as PropertyTemplateExpression

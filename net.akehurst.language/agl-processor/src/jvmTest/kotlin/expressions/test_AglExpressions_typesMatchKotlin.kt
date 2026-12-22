@@ -18,6 +18,7 @@ package net.akehurst.language.expressions.processor
 
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.InterfaceType
+import net.akehurst.language.types.api.ValueType
 import java.io.File
 import java.net.JarURLConnection
 import kotlin.reflect.KClass
@@ -29,7 +30,7 @@ import kotlin.test.assertTrue
 /**
  * The Expressions types are written by hand, one type per Kotlin interface of the api package (David 22 Dec 2026, try-out):
  * an interface that is only a supertype is an interface type, a concrete one is a data type whose implementation is
- * the Kotlin class that implements it.
+ * the Kotlin class that implements it; a value type is its Kotlin value class.
  * Checks that the types and the Kotlin code do not drift apart.
  */
 class test_AglExpressions_typesMatchKotlin {
@@ -66,6 +67,15 @@ class test_AglExpressions_typesMatchKotlin {
             val kinterface = runCatching { Class.forName(qn).kotlin }.getOrNull()
             when {
                 null == kinterface -> problems.add("no Kotlin interface '$qn'")
+                // a value type is the Kotlin (value) class itself
+                td is ValueType -> {
+                    if (td.implementation != kinterface) problems.add("value type '$qn' has implementation ${td.implementation?.simpleName}, not its own class")
+                    td.constructors.forEach { c ->
+                        val names = c.parameters.map { it.name.value }
+                        if (kinterface.constructors.none { kc -> kc.parameters.map { it.name } == names }) problems.add("'$qn' has no Kotlin constructor (${names.joinToString()})")
+                    }
+                }
+
                 kinterface.java.isInterface.not() -> problems.add("'$qn' is not a Kotlin interface")
                 else -> when (td) {
                     is InterfaceType -> if (null != td.implementation) problems.add("interface type '$qn' has an implementation")
