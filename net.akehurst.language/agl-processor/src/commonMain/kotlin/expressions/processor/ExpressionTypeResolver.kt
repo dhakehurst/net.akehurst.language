@@ -9,6 +9,7 @@ import net.akehurst.language.agl.Agl
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.PrefixExpressionDefault
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
@@ -924,9 +925,9 @@ class ExpressionTypeResolver(
         }
         for (arg in this.constructorArguments) {
             val name = arg.variable.name
-            val errorsBefore = issues.errors.size
+            val before = issues.mark()
             val argType = arg.rhs.typeOfExpressionFor(self)
-            if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.errors.size > errorsBefore) continue
+            if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before)) continue
             val param = constructorParameters.firstOrNull { it.name.value == name }
             val pd = param?.property ?: created.findAllResolvedPropertyOrNull(PropertyName(name))
             val expected = param?.typeInstance ?: pd?.typeInstance
@@ -948,13 +949,13 @@ class ExpressionTypeResolver(
             // the value is evaluated where the object is created, so 'e' is typed on 'self'
             for (ass in this.propertyAssignments) {
                 val name = ass.variable.name
-                val errorsBefore = issues.errors.size
+                val before = issues.mark()
                 val rhsType = ass.rhs.typeOfExpressionFor(self)
                 val pd = created.findAllResolvedPropertyOrNull(PropertyName(name))
                 when {
                     null == pd -> issues.error(_location, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
                     // the value could not be typed, already reported
-                    issues.errors.size > errorsBefore -> Unit
+                    issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before) -> Unit
                     // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)
                     null == pd.typeInstance.resolvedDefinitionOrNull -> Unit
                     null != referenceAssignmentIssueOrNull(ass.isReference, rhsType, pd, created.signature(contextNamespace, 0)) ->

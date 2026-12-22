@@ -249,7 +249,7 @@ class ReferenceResolverSimple(
         _referencesHandled.add(value)
         // an element of another sentence (resolved on demand): its containers are needed for '\$container' and '\$owner'
         if (!_containerOf.containsKey(value)) elementOf(elScope.rootScope.ownerItem)?.let { recordContainersOfSentence(it) }
-        val issuesBefore = _issues.size
+        val issuesBefore = _issues.mark()
         _resolving.addLast(value)
         try {
             handleReferencesOf(value, elScope)
@@ -371,7 +371,7 @@ class ReferenceResolverSimple(
     private fun handlePropertyReferenceExpression(refExpr: ReferenceExpressionPropertyDefault, exprContext: ReferenceExpressionContext, self: Any, type: TypeInstance) {
         val done = ReferenceDone(self, refExpr)
         if (_referenceDone.contains(done)) return
-        val issuesBefore = _issues.size
+        val issuesBefore = _issues.mark()
         val unresolvedBefore = _createdUnresolved.size
         handlePropertyReferenceExpressionOnce(refExpr, exprContext, self, type)
         val isFinal = _resolving.size <= 1

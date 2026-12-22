@@ -125,15 +125,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     private inline fun <T> withIssueContext(evc: EvaluationContext, expression: Expression, eval: () -> T): T {
         _evaluationDepth++
-        val sizeBefore = if (1 == _evaluationDepth) issues.size else -1
+        val before = if (1 == _evaluationDepth) issues.mark() else null
         try {
             return eval()
         } finally {
             _evaluationDepth--
-            if (sizeBefore >= 0 && issues.size > sizeBefore) {
+            if (null != before && issues.issuesRaisedSince(before).isNotEmpty()) {
                 val loc = evc.self?.let { self -> locationMap[self.self] }
                 val exprText = expression.asString().replace(Regex("\\s+"), " ").trim().let { if (it.length > 80) it.take(77) + "..." else it }
-                issues.replaceIssuesRaisedSince(sizeBefore) { iss ->
+                issues.replaceIssuesRaisedSince(before) { iss ->
                     iss.copy(location = iss.location ?: loc, message = "${iss.message.trimEnd().removeSuffix(".")}, in the expression '$exprText'")
                 }
             }
