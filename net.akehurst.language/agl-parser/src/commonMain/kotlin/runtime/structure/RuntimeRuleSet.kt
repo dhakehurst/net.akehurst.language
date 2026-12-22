@@ -415,6 +415,8 @@ class RuntimeRuleSet(
         return this.rulesByTag[tag] ?: error("Internal Error: RuntimeRule '${tag}' not found")
     }
 
+    fun findRuntimeRuleOrNull(tag: String): RuntimeRule? = this.rulesByTag[tag]
+
     fun findTerminalRule(tag: String): RuntimeRule {
         return this.terminalByTag[tag]
             ?: error("Terminal RuntimeRule ${tag} not found")

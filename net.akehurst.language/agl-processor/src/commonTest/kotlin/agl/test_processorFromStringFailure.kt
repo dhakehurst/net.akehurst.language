@@ -17,6 +17,11 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.issues.api.IssueCollection
+import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.parser.api.ParseStreamListener
+import net.akehurst.language.sentence.api.Sentence
+import net.akehurst.language.sppt.api.SpptDataNode
 import kotlin.test.Test
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -27,9 +32,18 @@ import kotlin.test.assertTrue
  */
 class test_processorFromStringFailure {
 
+    private val throwingListener = object : ParseStreamListener {
+        override fun start(sentence: Sentence) = error("listener fails")
+        override fun leaf(node: SpptDataNode) {}
+        override fun skip(startPosition: Int, nextInputPosition: Int) {}
+        override fun branch(node: SpptDataNode, numChildren: Int) {}
+        override fun finished(issues: IssueCollection<LanguageIssue>) {}
+        override fun failed(issues: IssueCollection<LanguageIssue>, committedUpTo: Int) {}
+    }
+
     @Test
     fun grammar_processor_fails() {
-        // an unknown goal rule for the grammar of the grammar DSL makes the grammar processor throw
+        // a stream listener (code of the caller) that throws while the grammar definition is parsed
         val res = Agl.processorFromString<Any, Any>(
             """
             namespace test
@@ -37,7 +51,7 @@ class test_processorFromStringFailure {
               S = 'a' ;
             }
             """.trimIndent(),
-            aglOptions = Agl.options { parse { goalRuleName("NoSuchRule") } }
+            aglOptions = Agl.options { parse { streamListener(throwingListener) } }
         )
         assertNull(res.processor, res.issues.toString())
         assertTrue(res.issues.errors.any { it.message.startsWith("Unable to create a processor from the grammar definition") }, res.issues.toString())

@@ -184,6 +184,11 @@ class LeftCornerParser(
         val goalRuleName = options.goalRuleName ?: error("Must define a goal rule in options")
         val cacheSkip = options.cacheSkip
         val issues = IssueHolder(LanguageProcessorPhase.PARSE)
+        // EC7: the goal is an option of the parse call, an unknown one is an error of the result, not an exception
+        if (null == runtimeRuleSet.findRuntimeRuleOrNull(goalRuleName)) {
+            issues.error(null, "Goal rule '$goalRuleName' not found in grammar '${runtimeRuleSet.qualifiedName}'")
+            return ParseResultDefault(null, issues)
+        }
         val rp = createRuntimeParser(sentence, goalRuleName, scanner.newInstance(), automatonKind, cacheSkip, issues, options.interrupt)
         return running(rp) { parse(sentence, options, rp, issues) }
     }
