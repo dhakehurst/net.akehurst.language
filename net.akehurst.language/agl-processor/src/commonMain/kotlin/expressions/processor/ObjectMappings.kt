@@ -419,8 +419,11 @@ class ExternalGetterMapping(
         }
     }
 
-    override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> =
-        Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs))
+    // an ExternalGetterByReflection creates nothing from a suspending source, it is asked as [create], so that a failure is reported, not thrown (A1)
+    override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
+        null -> Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs))
+        else -> create(typeDef, constructorArgs)
+    }
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
         null -> Mapped.Handled(externalGetter.getProperty(obj, propertyName))
@@ -820,12 +823,10 @@ class ReflectionMapping(
         con?.let { execution(it) }?.let { return it }
         val args = orderedConstructorArgs(con, constructorArgs)
         return when (typeDef) {
-            is DataType -> classOrNull(typeDef)?.let { cls -> Mapped.Handled(construct(typeDef, { cls }, *args.toTypedArray())) }
+            is DataType -> classOrNull(typeDef)?.let { cls -> construct(typeDef, { cls }, *args.toTypedArray()) }
                 ?: Mapped.NotMine
 
-            is ValueType -> Mapped.Handled(
-                construct(typeDef, { typeDef.implementation ?: KotlinxReflect.classForName(className(typeDef.qualifiedName)) }, args.first())
-            )
+            is ValueType -> construct(typeDef, { typeDef.implementation ?: KotlinxReflect.classForName(className(typeDef.qualifiedName)) }, args.first())
 
             else -> error("Unsupported subtype of StructuredType: '${typeDef::class.simpleName}'")
         }
@@ -834,13 +835,11 @@ class ReflectionMapping(
     private fun classOrNull(typeDef: TypeDefinition): KClass<*>? =
         typeDef.implementation ?: runCatching { KotlinxReflect.classForName(className(typeDef.qualifiedName)) }.getOrNull()
 
-    private fun construct(typeDef: TypeDefinition, cls: () -> KClass<*>, vararg constructorArgs: Any?): Any {
-        try {
-            return cls().reflect().construct(*constructorArgs)
-        } catch (t: Throwable) {
-            t.printStackTrace()
-            error("Unable to construct ${typeDef.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}")
-        }
+    /** a failure to construct (e.g. arguments that do not fit the constructor) is a failed answer, reported by the accessor-mutator (EH, A1) */
+    private fun construct(typeDef: TypeDefinition, cls: () -> KClass<*>, vararg constructorArgs: Any?): Mapped<Any?> = try {
+        Mapped.Handled(cls().reflect().construct(*constructorArgs))
+    } catch (t: Throwable) {
+        Mapped.Failed("Unable to construct ${typeDef.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}", t)
     }
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (obj) {

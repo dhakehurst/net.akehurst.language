@@ -44,6 +44,7 @@ import net.akehurst.language.objectgraph.api.ExecutionTraceListener
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.asm.StdLibDefault
 
 /**
  * the result of one test case: [failures] says why it failed (empty if it passed)
@@ -196,7 +197,7 @@ object M2mTransformTestRunner {
             val diffs = mutableListOf<String>()
             when {
                 expectedList.size != actualList.size -> diffs.add("expected ${expectedList.size} target object(s) but the transform created ${actualList.size}")
-                else -> expectedList.indices.forEach { i -> diff(if (expectedList.size == 1) "" else "[$i]", expectedList[i], actualList[i], diffs) }
+                else -> expectedList.indices.forEach { i -> diff(if (expectedList.size == 1) "" else "[$i]", expectedList[i], actualList[i], diffs, og, mutableSetOf()) }
             }
             if (diffs.isNotEmpty()) {
                 failures.add("'expect target ${td.value}' failed:\n" + diffs.joinToString(separator = "\n") { "    $it" })
@@ -205,8 +206,13 @@ object M2mTransformTestRunner {
         return M2mTransformTestCaseResult(tc.name, failures, checkResult, transformResults)
     }
 
-    /** the differences between an expected and an actual value, with the path of each */
-    private fun diff(path: String, expected: Any?, actual: Any?, out: MutableList<String>) {
+    /**
+     * the differences between an expected and an actual value, with the path of each.
+     * Objects that are not Asm values (e.g. Kotlin objects, made by reflection) are compared by their type and their stored,
+     * non-reference properties, read through [og] (Kotlin equality would compare identity for most classes);
+     * [visited] holds the pairs already compared, so a cycle (e.g. a back pointer) is not followed again.
+     */
+    private fun diff(path: String, expected: Any?, actual: Any?, out: MutableList<String>, og: ObjectGraphAccessorMutator, visited: MutableSet<Pair<Any, Any>>) {
         val e = expected.let { if (it is AsmReference) it.value ?: it else it }
         val a = actual.let { if (it is AsmReference) it.value ?: it else it }
         val at = path.ifEmpty { "target" }
@@ -215,19 +221,50 @@ object M2mTransformTestRunner {
                 e.qualifiedTypeName != a.qualifiedTypeName -> out.add("$at: expected a '${e.qualifiedTypeName.value}' but was a '${a.qualifiedTypeName.value}'")
                 else -> (e.property.keys + a.property.keys).forEach { pn ->
                     val p = if (path.isEmpty()) pn.value else "$path.${pn.value}"
-                    diff(p, e.property[pn]?.value, a.property[pn]?.value, out)
+                    diff(p, e.property[pn]?.value, a.property[pn]?.value, out, og, visited)
                 }
             }
 
             e is AsmCollection && a is AsmCollection -> when {
                 e.elements.size != a.elements.size -> out.add("$at: expected ${e.elements.size} elements but was ${a.elements.size}")
-                else -> e.elements.zip(a.elements).forEachIndexed { i, (ee, ae) -> diff("$path[$i]", ee, ae, out) }
+                else -> e.elements.zip(a.elements).forEachIndexed { i, (ee, ae) -> diff("$path[$i]", ee, ae, out, og, visited) }
             }
 
             e is AsmValue && a is AsmValue -> if (e.equalToDeep(a).not()) out.add("$at: expected ${show(e)} but was ${show(a)}")
             null == e && a is AsmNothing -> Unit
             null == a && e is AsmNothing -> Unit
-            e != a -> out.add("$at: expected ${show(e)} but was ${show(a)}")
+            e == a -> Unit
+            e is Collection<*> && a is Collection<*> -> when {
+                e.size != a.size -> out.add("$at: expected ${e.size} elements but was ${a.size}")
+                else -> e.zip(a).forEachIndexed { i, (ee, ae) -> diff("$path[$i]", ee, ae, out, og, visited) }
+            }
+
+            null != e && null != a && isKotlinObject(e) && isKotlinObject(a) -> diffObjects(path, at, e, a, out, og, visited)
+            else -> out.add("$at: expected ${show(e)} but was ${show(a)}")
+        }
+    }
+
+    /** not an Asm value, a primitive value or a collection: an object whose properties are compared */
+    private fun isKotlinObject(v: Any): Boolean = when (v) {
+        is AsmValue, is String, is Number, is Boolean, is Char, is Enum<*>, is Collection<*>, is Map<*, *> -> false
+        else -> true
+    }
+
+    private fun diffObjects(path: String, at: String, e: Any, a: Any, out: MutableList<String>, og: ObjectGraphAccessorMutator, visited: MutableSet<Pair<Any, Any>>) {
+        if (visited.any { it.first === e && it.second === a }) return
+        visited.add(Pair(e, a))
+        val et = og.toTypedObject(e, StdLibDefault.AnyType)
+        val ats = og.toTypedObject(a, StdLibDefault.AnyType)
+        when {
+            et.type.qualifiedTypeName != ats.type.qualifiedTypeName ->
+                out.add("$at: expected a '${et.type.qualifiedTypeName.value}' but was a '${ats.type.qualifiedTypeName.value}'")
+
+            et.type.qualifiedTypeName == StdLibDefault.AnyType.qualifiedTypeName -> out.add("$at: expected ${show(e)} but was ${show(a)}") // no type known
+            else -> et.type.allResolvedProperty.filter { it.isStored && it.isReference.not() }.forEach { pd ->
+                val pn = pd.name.value
+                val p = if (path.isEmpty()) pn else "$path.$pn"
+                diff(p, og.untyped(og.getProperty(et, pn)), og.untyped(og.getProperty(ats, pn)), out, og, visited)
+            }
         }
     }
 
