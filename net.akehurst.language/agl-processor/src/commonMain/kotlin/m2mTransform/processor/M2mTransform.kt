@@ -326,8 +326,8 @@ grammar $NAME : Base {
           import std
           import net.akehurst.language.base.api
           import net.akehurst.language.base.asm
-          import net.akehurst.language.expressions.api
           import net.akehurst.language.m2mTransform.api
+          import net.akehurst.language.expressions.api
           data ArgumentAssignmentDefault : ArgumentAssignment {
             constructor(val str name: SimpleName, cmp val str expression: Expression)
           }
@@ -696,7 +696,7 @@ grammar $NAME : Base {
             "
             TableRow -> "values $[value sep ' to ']"
             DomainSignature -> "domain ${domainRef.value} ${variable}"
-            VariableDefinition -> "${name.value}: $typeRef"
+            net.akehurst.language.m2mTransform.api.VariableDefinition -> "${name.value}: $typeRef"
             ObjectTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$typeRef ${$self via M2mPropertyBlock}"
             PropertyTemplateExpression -> "${when { identifier == $nothing -> '' else -> identifier.value + ':' }}$expression"
             PropertyTemplate -> "${when { isReference -> '&' else -> '' }}${propertyName.value} == $rhs"
@@ -708,7 +708,7 @@ grammar $NAME : Base {
             M2mTransformRule -> "${when { parameters.isEmpty -> '' else -> '(' }}$[parameters sep ', ' via M2mTransform]${when { parameters.isEmpty -> '' else -> ')' }}${when { extends.isEmpty -> '' else -> ' : ' }}$[&extends.map({ r -> (r.reference as PossiblyQualifiedName).value }) sep ', ']"
           }
           format M2mPivot {
-            VariableDefinition -> "pivot ${$self via M2mTransform}$EOL"
+            net.akehurst.language.m2mTransform.api.VariableDefinition -> "pivot ${$self via M2mTransform}$EOL"
           }
           format M2mPropertyBlock {
             ObjectTemplate -> "${when { propertyTemplate.isEmpty -> '{ }' else -> "${$self via M2mPropertyLines}" }}"
@@ -1163,7 +1163,8 @@ grammar $NAME : Base {
                     }
                 }
             }
-            namespace("net.akehurst.language.m2mTransform.asm", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.expressions.api", "net.akehurst.language.m2mTransform.api")) {
+            // own api before expressions.api: both define 'VariableDefinition', the first import wins
+            namespace("net.akehurst.language.m2mTransform.asm", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.m2mTransform.api", "net.akehurst.language.expressions.api")) {
                 data("ArgumentAssignmentDefault", ArgumentAssignmentDefault::class) {
                     supertype("ArgumentAssignment")
                     constructor_ {
