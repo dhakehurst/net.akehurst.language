@@ -91,8 +91,8 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
                 cmp var decl: List<KrPkg>
               }
               data KrPkg {
-                cmp var name: String
-                cmp var label: String?
+                var name: String
+                var label: String?
                 ref var other: KrPkg?
                 ref var otherAll: List<KrPkg>
                 cmp var decl: List<KrPkg>
