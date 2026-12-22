@@ -84,7 +84,7 @@ namespace net.akehurst.language.repository
         $[options.ownOptions sep '' via Option]$[import sep '' via Import]$[definition sep $EOL]
     "
     M2mTransformRuleSet -> "
-      transform ${name.value}($[domainParameter sep ', ' via DomainParam])${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.nameOrQName.value }) sep ', '] {
+      transform ${name.value}($[domainParameter sep ', ' via DomainParam])${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.reference.value }) sep ', '] {
         $[options.ownOptions sep '' via Option]$[importTypes sep '' via ImportTypes]$[rule sep $EOL]
       }
     "

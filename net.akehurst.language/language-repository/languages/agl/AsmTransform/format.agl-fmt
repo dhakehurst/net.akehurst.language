@@ -84,7 +84,7 @@ namespace net.akehurst.language.repository
         $[options.ownOptions sep '' via Option]$[import.sortedBy({ i -> i.value }) sep '' via Import]$[definition.sortedBy({ d -> d.name.value }) sep $EOL]
     "
     AsmTransformRuleSet -> "
-      asm-transform ${name.value}${when { extends.isEmpty -> ' ' else -> ' : ' }}$[extends.map({ r -> r.nameOrQName.value }) sep ', ']${when { extends.isEmpty -> '' else -> ' ' }}{
+      asm-transform ${name.value}${when { extends.isEmpty -> ' ' else -> ' : ' }}$[extends.map({ r -> r.reference.value }) sep ', ']${when { extends.isEmpty -> '' else -> ' ' }}{
         $[options.ownOptions sep '' via Option]$[importTypes.sortedBy({ i -> i.value }) sep '' via ImportTypes]$[rules.sortedBy({ p -> p.first.value }) sep $EOL via RuleEntry]
       }
     "

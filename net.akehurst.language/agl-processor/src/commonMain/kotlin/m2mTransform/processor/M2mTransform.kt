@@ -55,9 +55,7 @@ import net.akehurst.language.m2mTransform.asm.M2MTransformTableDefault
 import net.akehurst.language.m2mTransform.asm.M2MTransformTestDefault
 import net.akehurst.language.m2mTransform.asm.M2mTransformDomainDefault
 import net.akehurst.language.m2mTransform.asm.M2mTransformNamespaceDefault
-import net.akehurst.language.m2mTransform.asm.M2mTransformRuleReferenceDefault
 import net.akehurst.language.m2mTransform.asm.M2mTransformRuleSetDefault
-import net.akehurst.language.m2mTransform.asm.M2mTransformRuleSetReferenceDefault
 import net.akehurst.language.m2mTransform.asm.M2mTransformTestCaseDefault
 import net.akehurst.language.m2mTransform.asm.M2mTransformTestExpectHoldsDefault
 import net.akehurst.language.m2mTransform.asm.M2mTransformTestExpectTargetDefault
@@ -228,24 +226,17 @@ grammar $NAME : Base {
             val str isOverride:Boolean
             val str name:SimpleName
             cmp val str parameters:List<VariableDefinition>
-            cmp val str extends:List<M2mTransformRuleReference>
+            ref val str extends:List<M2mTransformRule>
             cmp val str domainSignature:List<DomainSignature>
-          }
-          interface M2mTransformRuleReference {
-            cmp val str nameOrQName:PossiblyQualifiedName
-            var str resolved:M2mTransformRule?
           }
           interface M2mTransformRuleSet : M2MTransformDefinition {
             val str namespace:M2mTransformNamespace
             cmp val str domainParameter:List<DomainParameter>
-            cmp val str extends:List<M2mTransformRuleSetReference>
+            cmp val str extends:List<DefinitionReference<M2mTransformRuleSet>>
             val str importTypes:List<Import>
             cmp val str rule:List<M2mTransformRule>
             val drv topRule:List<M2mTransformRule>
             val drv allRule:List<M2mTransformRule>
-          }
-          interface M2mTransformRuleSetReference : DefinitionReference<M2mTransformRuleSet> {
-    
           }
           interface M2mTransformTest {
             val str namespace:M2mTransformNamespace
@@ -394,23 +385,15 @@ grammar $NAME : Base {
           data M2mTransformRuleAbstract : M2mTransformRule {
             constructor()
             cmp val str parameters: List<VariableDefinition>
-            cmp val str extends: List<M2mTransformRuleReference>
+            ref val str extends: List<M2mTransformRule>
             var str isOverride: Boolean
             cmp val str domainSignature: List<DomainSignature>
           }
-          data M2mTransformRuleReferenceDefault : M2mTransformRuleReference {
-            constructor(cmp val str nameOrQName: PossiblyQualifiedName)
-            var str resolved: M2mTransformRule?
-          }
           data M2mTransformRuleSetDefault : DefinitionAbstract<M2mTransformRuleSet>, M2mTransformRuleSet {
-            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<M2mTransformRuleSetReference> = List(), cmp val str options: OptionHolder = OptionHolderDefault() { })
-            cmp val str extends: List<M2mTransformRuleSetReference>
+            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolderDefault() { })
+            cmp val str extends: List<DefinitionReference<M2mTransformRuleSet>>
             val str importTypes: List<Import>
             cmp val str rule: List<M2mTransformRule>
-          }
-          data M2mTransformRuleSetReferenceDefault : M2mTransformRuleSetReference {
-            constructor(val str localNamespace: M2mTransformNamespace, cmp val str nameOrQName: PossiblyQualifiedName)
-            var str resolved: M2mTransformRuleSet?
           }
           data M2mTransformTestCaseDefault : M2mTransformTestCase {
             constructor(val str name: SimpleName)
@@ -513,11 +496,7 @@ grammar $NAME : Base {
             interface M2mTransformRule {
                 cmp name
                 cmp parameters
-                cmp extends
                 cmp domainSignature
-            }
-            interface M2mTransformRuleReference {
-                cmp nameOrQName
             }
             interface M2mTransformRuleSet {
                 cmp domainParameter
@@ -622,20 +601,13 @@ grammar $NAME : Base {
             }
             class M2mTransformRuleAbstract {
                 cmp parameters
-                cmp extends
                 cmp domainSignature
-            }
-            class M2mTransformRuleReferenceDefault {
-                cmp nameOrQName
             }
             class M2mTransformRuleSetDefault {
                 cmp name
                 cmp extends
                 cmp importTypes
                 cmp rule
-            }
-            class M2mTransformRuleSetReferenceDefault {
-                cmp nameOrQName
             }
             class M2mTransformTestCaseDefault {
                 cmp name
@@ -695,7 +667,7 @@ grammar $NAME : Base {
                 $[options.ownOptions sep '' via M2mOption]$[import sep '' via M2mImport]$[definition sep $EOL]${when { testDefinition.isEmpty -> '' else -> "${$self via M2mTests}" }}
             "
             M2mTransformRuleSet -> "
-              transform ${name.value}($[domainParameter sep ', '])${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.nameOrQName.value }) sep ', '] {
+              transform ${name.value}($[domainParameter sep ', '])${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.reference.value }) sep ', '] {
                 $[options.ownOptions sep '' via M2mOption]$[importTypes sep '' via M2mImportTypes]$[rule sep $EOL]
               }
             "
@@ -733,7 +705,7 @@ grammar $NAME : Base {
             M2mTransformRule -> "${when { isOverride -> 'override ' else -> '' }}"
           }
           format M2mRuleTail {
-            M2mTransformRule -> "${when { parameters.isEmpty -> '' else -> '(' }}$[parameters sep ', ' via M2mTransform]${when { parameters.isEmpty -> '' else -> ')' }}${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.nameOrQName.value }) sep ', ']"
+            M2mTransformRule -> "${when { parameters.isEmpty -> '' else -> '(' }}$[parameters sep ', ' via M2mTransform]${when { parameters.isEmpty -> '' else -> ')' }}${when { extends.isEmpty -> '' else -> ' : ' }}$[&extends.map({ r -> (r.reference as PossiblyQualifiedName).value }) sep ', ']"
           }
           format M2mPivot {
             VariableDefinition -> "pivot ${$self via M2mTransform}$EOL"
@@ -1053,16 +1025,12 @@ grammar $NAME : Base {
                     propertyOf(setOf(CMP, VAL, STR), "parameters", "List", false) {
                         typeArgument("VariableDefinition")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
-                        typeArgument("M2mTransformRuleReference")
+                    propertyOf(setOf(REF, VAL, STR), "extends", "List", false) {
+                        typeArgument("M2mTransformRule")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "domainSignature", "List", false) {
                         typeArgument("DomainSignature")
                     }
-                }
-                interface_("M2mTransformRuleReference") {
-                    propertyOf(setOf(CMP, VAL, STR), "nameOrQName", "PossiblyQualifiedName", false)
-                    propertyOf(setOf(VAR, STR), "resolved", "M2mTransformRule", true)
                 }
                 interface_("M2mTransformRuleSet") {
                     supertype("M2MTransformDefinition")
@@ -1071,7 +1039,7 @@ grammar $NAME : Base {
                         typeArgument("DomainParameter")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
-                        typeArgument("M2mTransformRuleSetReference")
+                        typeArgument("DefinitionReference") { typeArgument("M2mTransformRuleSet") }
                     }
                     propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
@@ -1085,9 +1053,6 @@ grammar $NAME : Base {
                     propertyOf(setOf(VAL, DER), "allRule", "List", false) {
                         typeArgument("M2mTransformRule")
                     }
-                }
-                interface_("M2mTransformRuleSetReference") {
-                    supertype("DefinitionReference") { ref("M2mTransformRuleSet") }
                 }
                 interface_("M2mTransformTest") {
                     propertyOf(setOf(VAL, STR), "namespace", "M2mTransformNamespace", false)
@@ -1353,20 +1318,13 @@ grammar $NAME : Base {
                     propertyOf(setOf(CMP, VAL, STR), "parameters", "List", false) {
                         typeArgument("VariableDefinition")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
-                        typeArgument("M2mTransformRuleReference")
+                    propertyOf(setOf(REF, VAL, STR), "extends", "List", false) {
+                        typeArgument("M2mTransformRule")
                     }
                     propertyOf(setOf(VAR, STR), "isOverride", "Boolean", false)
                     propertyOf(setOf(CMP, VAL, STR), "domainSignature", "List", false) {
                         typeArgument("DomainSignature")
                     }
-                }
-                data("M2mTransformRuleReferenceDefault", M2mTransformRuleReferenceDefault::class) {
-                    supertype("M2mTransformRuleReference")
-                    constructor_ {
-                        parameter(setOf(CMP, VAL, STR), "nameOrQName", "PossiblyQualifiedName")
-                    }
-                    propertyOf(setOf(VAR, STR), "resolved", "M2mTransformRule", true)
                 }
                 data("M2mTransformRuleSetDefault", M2mTransformRuleSetDefault::class) {
                     supertype("DefinitionAbstract") { ref("M2mTransformRuleSet") }
@@ -1378,12 +1336,12 @@ grammar $NAME : Base {
                             typeArgument("DomainParameter")
                         }
                         parameter(setOf(), "argExtends", "List", defaultValue = "List()") {
-                            typeArgument("M2mTransformRuleSetReference")
+                            typeArgument("DefinitionReference") { typeArgument("M2mTransformRuleSet") }
                         }
                         parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
-                        typeArgument("M2mTransformRuleSetReference")
+                        typeArgument("DefinitionReference") { typeArgument("M2mTransformRuleSet") }
                     }
                     propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
@@ -1391,14 +1349,6 @@ grammar $NAME : Base {
                     propertyOf(setOf(CMP, VAL, STR), "rule", "List", false) {
                         typeArgument("M2mTransformRule")
                     }
-                }
-                data("M2mTransformRuleSetReferenceDefault", M2mTransformRuleSetReferenceDefault::class) {
-                    supertype("M2mTransformRuleSetReference")
-                    constructor_ {
-                        parameter(setOf(VAL, STR), "localNamespace", "M2mTransformNamespace")
-                        parameter(setOf(CMP, VAL, STR), "nameOrQName", "PossiblyQualifiedName")
-                    }
-                    propertyOf(setOf(VAR, STR), "resolved", "M2mTransformRuleSet", true)
                 }
                 data("M2mTransformTestCaseDefault", M2mTransformTestCaseDefault::class) {
                     supertype("M2mTransformTestCase")

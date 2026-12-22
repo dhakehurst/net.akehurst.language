@@ -17,6 +17,8 @@
 
 package net.akehurst.language.m2mTransformTest.processor
 
+import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.Import
@@ -41,7 +43,7 @@ import net.akehurst.language.m2mTransformTest.api.M2mTransformTestNamespace
 import net.akehurst.language.m2mTransformTest.asm.M2mTransformTestDefinitionDefault
 import net.akehurst.language.m2mTransformTest.asm.M2mTransformTestDomainDefault
 import net.akehurst.language.m2mTransformTest.asm.M2mTransformTestNamespaceDefault
-import net.akehurst.language.m2mTransformTest.asm.TransformUnderTestReferenceDefault
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sppt.api.SpptDataNodeInfo
 
@@ -109,7 +111,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         val transform = children[3] as PossiblyQualifiedName
         val testCases = children[5] as List<Pair<M2mTransformTestCase, SpptDataNodeInfo>>
         return { ns ->
-            M2mTransformTestDefinitionDefault(ns, name, TransformUnderTestReferenceDefault(transform)).also { def ->
+            M2mTransformTestDefinitionDefault(ns, name, DefinitionReferenceDefault<M2mTransformRuleSet>(ns, transform)).also { def ->
                 setLocationFor(def, nodeInfo, sentence)
                 testCases.forEach { (tc, tcNode) ->
                     when {

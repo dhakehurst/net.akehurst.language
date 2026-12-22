@@ -41,7 +41,7 @@ namespace net.akehurst.language.style.api
   }
   interface StyleSetReference {
     ref val str localNamespace:StyleNamespace
-    cmp val str nameOrQName:PossiblyQualifiedName
+    cmp val str reference:PossiblyQualifiedName
     ref val str resolved:StyleSet?
   }
 namespace net.akehurst.language.style.asm
@@ -79,8 +79,8 @@ namespace net.akehurst.language.style.asm
     cmp var str import: List<Import>
   }
   data StyleSetReferenceDefault : StyleSetReference {
-    constructor(localNamespace: StyleNamespace, nameOrQName: PossiblyQualifiedName)
+    constructor(localNamespace: StyleNamespace, reference: PossiblyQualifiedName)
     ref val str localNamespace: StyleNamespace
-    cmp val str nameOrQName: PossiblyQualifiedName
+    cmp val str reference: PossiblyQualifiedName
     ref var str resolved: StyleSet?
   }

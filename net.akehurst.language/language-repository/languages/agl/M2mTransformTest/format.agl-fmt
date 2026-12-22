@@ -84,7 +84,7 @@ namespace net.akehurst.language.repository
         $[options.ownOptions sep '' via Option]$[import sep '' via Import]$[definition.sortedBy({ d -> d.name.value }) sep $EOL]
     "
     M2mTransformTestDefinition -> "
-      transform-test ${name.value} for ${transform.nameOrQName.value} {
+      transform-test ${name.value} for ${transform.reference.value} {
         $[testCase sep $EOL]
       }
     "

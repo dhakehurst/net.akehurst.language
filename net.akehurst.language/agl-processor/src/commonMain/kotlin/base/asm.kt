@@ -19,6 +19,9 @@ package net.akehurst.language.base.asm
 
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
+import net.akehurst.kotlinx.utils.ResolutionState
+import net.akehurst.kotlinx.utils.referenceEquals
+import net.akehurst.kotlinx.utils.referenceHashCode
 
 class OptionHolderDefault(
     override var parent: OptionHolder? = null,
@@ -127,12 +130,12 @@ abstract class DomainAbstract<NT : Namespace<DT>, DT : Definition<DT>>(
     }
 
     override fun resolveReference(reference: DefinitionReference<DT>): DT? {
-        val res = when (reference.nameOrQName) {
-            is QualifiedName -> findDefinitionByQualifiedNameOrNull(reference.nameOrQName as QualifiedName)
-            is SimpleName -> findDefinitionByQualifiedNameOrNull(reference.nameOrQName.asQualifiedName(reference.localNamespace.qualifiedName))
+        val res = when (reference.reference) {
+            is QualifiedName -> findDefinitionByQualifiedNameOrNull(reference.reference as QualifiedName)
+            is SimpleName -> findDefinitionByQualifiedNameOrNull(reference.reference.asQualifiedName(reference.localNamespace.qualifiedName))
         }
         return if (null != res) {
-            reference.resolveAs(res)
+            reference.resolved = res
             res
         } else {
             null
@@ -339,4 +342,38 @@ class DefinitionDefault(
     // as in the Base grammar: definition = 'definition' IDENTIFIER ;
     override fun asString(indent: Indent, imports: List<Import>): String = "definition ${name.value}"
 
+}
+/**
+ * The one implementation of [DefinitionReference] (TP18): a name as written in [localNamespace], resolved later.
+ * Equal by key ([reference]) like every kotlinx Reference.
+ */
+class DefinitionReferenceDefault<DT : Definition<*>>(
+    override val localNamespace: Namespace<*>,
+    override val reference: PossiblyQualifiedName
+) : DefinitionReference<DT> {
+
+    override var resolved: DT? = null
+        set(value) {
+            field = value
+            resolution = if (null != value) ResolutionState.RESOLVED else ResolutionState.NOT_ATTEMPTED
+        }
+
+    override var resolution: ResolutionState = ResolutionState.NOT_ATTEMPTED
+        private set
+
+    override fun resolutionFailed() {
+        resolved = null
+        resolution = ResolutionState.FAILED
+    }
+
+    override fun resetResolution() {
+        resolved = null
+    }
+
+    override fun cloneTo(ns: Namespace<*>): DefinitionReference<DT> =
+        DefinitionReferenceDefault<DT>(ns, reference).also { clone -> this.resolved?.let { clone.resolved = it } }
+
+    override fun equals(other: Any?): Boolean = referenceEquals(other)
+    override fun hashCode(): Int = referenceHashCode()
+    override fun toString(): String = "DefinitionReference(${reference.value})"
 }

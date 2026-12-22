@@ -27,7 +27,7 @@ fun GrammarDomain.structure(): String {
     for (ns in namespace) {
         sb.appendLine("namespace ${ns.qualifiedName.value} options=${ns.options.ownOptions} import=${ns.import.map { it.value }}")
         for (g in ns.definition) {
-            sb.appendLine("  grammar ${g.name.value} options=${g.options.ownOptions} extends=${g.extends.map { it.nameOrQName.value }}")
+            sb.appendLine("  grammar ${g.name.value} options=${g.options.ownOptions} extends=${g.extends.map { it.reference.value }}")
             for (r in g.grammarRule) {
                 val kind = when (r) {
                     is OverrideRule -> "override(${r.overrideKind})"
@@ -52,8 +52,8 @@ fun GrammarDomain.structure(): String {
 
 fun RuleItem.structure(): String = when (this) {
     is Terminal -> "Terminal(${escapedValue.value}, pattern=$isPattern)"
-    is NonTerminal -> "NonTerminal(${targetGrammar?.nameOrQName?.value}, ${ruleReference.value})"
-    is Embedded -> "Embedded(${embeddedGrammarReference.nameOrQName.value}, ${embeddedGoalName.value})"
+    is NonTerminal -> "NonTerminal(${targetGrammar?.reference?.value}, ${ruleReference.value})"
+    is Embedded -> "Embedded(${embeddedGrammarReference.reference.value}, ${embeddedGoalName.value})"
     is EmptyRule -> "Empty"
     is ChoiceAmbiguous -> "ChoiceAmbiguous(${alternative.joinToString { it.structure() }})"
     is Choice -> "Choice(${alternative.joinToString { it.structure() }})"

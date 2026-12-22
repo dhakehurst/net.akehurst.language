@@ -179,9 +179,9 @@ namespace net.akehurst.language.grammar.asm
     cmp val str qualifiedName: QualifiedName
   }
   data GrammarReferenceDefault : GrammarReference {
-    constructor(localNamespace: Namespace, nameOrQName: PossiblyQualifiedName)
+    constructor(localNamespace: Namespace, reference: PossiblyQualifiedName)
     ref val str localNamespace: Namespace<Grammar>
-    ref val str nameOrQName: PossiblyQualifiedName
+    ref val str reference: PossiblyQualifiedName
     ref var str resolved: Grammar
   }
   data GrammarRuleAbstract : GrammarItemAbstract, GrammarRule {

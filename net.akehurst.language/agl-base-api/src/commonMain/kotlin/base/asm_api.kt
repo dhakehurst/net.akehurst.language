@@ -18,6 +18,7 @@
 package net.akehurst.language.base.api
 
 import net.akehurst.kotlinx.utils.Indent
+import net.akehurst.kotlinx.utils.ResolvableReference
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
 
@@ -206,14 +207,20 @@ interface Namespace<DT : Definition<DT>> : Formatable {
     fun merge(value: Namespace<DT>)
 }
 
-interface DefinitionReference<DT : Definition<DT>> {
-    val localNamespace: Namespace<DT>
-    val nameOrQName: PossiblyQualifiedName
-    var resolved: DT?
+/**
+ * A reference to a definition (a grammar, style set, format set, rule set, ...) by its name as written (TP18, David 21 Dec 2026):
+ * a kotlinx [ResolvableReference] whose key ([reference]) is the name as written, resolved in [localNamespace]
+ * (a simple name in that namespace or through its imports, a qualified name as is).
+ */
+interface DefinitionReference<DT : Definition<*>> : ResolvableReference<PossiblyQualifiedName, DT> {
+    /** the namespace the name is written in, and resolved in (a format set is held in a namespace of format definitions, so its type is not tied to [DT]) */
+    val localNamespace: Namespace<*>
 
-    fun resolveAs(resolved: DT)
+    /** the name as written (a simple or a qualified name); it is the key of this reference */
+    override val reference: PossiblyQualifiedName
 
-    //fun cloneTo(ns: Namespace<DT>): DefinitionReference<DT>
+    /** the same reference (same name, same resolved definition if any) written in [ns] */
+    fun cloneTo(ns: Namespace<*>): DefinitionReference<DT>
 }
 
 interface Definition<DT : Definition<DT>> : Formatable {

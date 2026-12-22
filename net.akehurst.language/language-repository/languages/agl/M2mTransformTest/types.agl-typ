@@ -236,7 +236,7 @@ namespace net.akehurst.language.m2mTransformTest.api
     cmp var definition: List<M2mTransformTestDefinition>
   }
   data TransformUnderTestReference {
-    var nameOrQName: PossiblyQualifiedName
+    var reference: PossiblyQualifiedName
   }
   data M2mTransformTestDefinition : Definition {
     cmp var transform: TransformUnderTestReference

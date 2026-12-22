@@ -68,20 +68,10 @@ class StyleNamespaceDefault(
 
 }
 
-data class StyleSetReferenceDefault(
-    override val localNamespace: StyleNamespace,
-    override val nameOrQName: PossiblyQualifiedName
-) : StyleSetReference {
-    override var resolved: StyleSet? = null
-    override fun resolveAs(resolved: StyleSet) {
-        this.resolved = resolved
-    }
-}
-
 class AglStyleSetDefault(
     override val namespace: StyleNamespace,
     override val name: SimpleName,
-    override val extends: List<StyleSetReference>,
+    override val extends: List<DefinitionReference<StyleSet>>,
     override val options: OptionHolder = OptionHolderDefault(null,emptyMap())
 ) : StyleSet, DefinitionAbstract<StyleSet>() {
 
@@ -109,7 +99,7 @@ class AglStyleSetDefault(
         val sb = StringBuilder()
         val extends = when{
             extends.isEmpty() -> ""
-            else -> extends.joinToString(prefix = " : ", separator = ", ") { it.nameOrQName.value }
+            else -> extends.joinToString(prefix = " : ", separator = ", ") { it.reference.value }
         }
         // T14 (David 2026-12-18): an empty block is written on one line, 'x { }'
         if (importTypes.isEmpty() && rules.isEmpty()) return "styles ${name.value}$extends { }"

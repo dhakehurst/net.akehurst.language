@@ -16,6 +16,8 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.DefinitionReference
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
@@ -116,7 +118,7 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
     fun format(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (ns: FormatNamespace) -> FormatSet {
         val name = SimpleName(children[1] as String)
         val parameters = (children[2] as List<FunctionParameter>?) ?: emptyList()
-        val extendsFunc = (children[3] as List<(ns: FormatNamespace) -> FormatSetReference>?) ?: emptyList()
+        val extendsFunc = (children[3] as List<(ns: FormatNamespace) -> DefinitionReference<FormatSet>>?) ?: emptyList()
         val optionsList = (children[5] as List<Pair<String, Any>>)
         val rules: List<AglFormatRule> = children[6] as List<AglFormatRule>
 
@@ -132,13 +134,13 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         (children[1] as List<Any>).toSeparatedList<Any, FunctionParameter, String>().items
 
     // extends = ':' [possiblyQualifiedName / ',']+ ;
-    fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<(ns: FormatNamespace) -> FormatSetReference> {
+    fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<(ns: FormatNamespace) -> DefinitionReference<FormatSet>> {
         val extendNameList = children[1] as List<PossiblyQualifiedName>
         val sl = extendNameList.toSeparatedList<Any, PossiblyQualifiedName, String>()
         val extended = sl.items.map {
             // need to manually add the Reference as it is not seen by the super class
             { ns: FormatNamespace ->
-                FormatSetReferenceDefault(ns, it).also { setLocationFor(it, nodeInfo, sentence) }
+                DefinitionReferenceDefault<FormatSet>(ns, it).also { setLocationFor(it, nodeInfo, sentence) }
             }
         }
         return extended

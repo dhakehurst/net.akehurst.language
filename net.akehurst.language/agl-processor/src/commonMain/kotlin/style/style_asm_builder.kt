@@ -16,6 +16,8 @@
 
 package net.akehurst.language.style.builder
 
+import net.akehurst.language.base.api.DefinitionReference
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.agl.processor.SemanticAnalysisOptionsDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -83,7 +85,7 @@ class StylesBuilder internal constructor(
     private val _name: SimpleName
 ) {
 
-    private val _extends = mutableListOf<StyleSetReference>()
+    private val _extends = mutableListOf<DefinitionReference<StyleSet>>()
     private val _rules = mutableListOf<AglStyleRule>()
 
     private val _importTypes = mutableListOf<Import>()
@@ -93,7 +95,7 @@ class StylesBuilder internal constructor(
     }
 
     fun extends(styleSetName: String) {
-        _extends.add(StyleSetReferenceDefault(_namespace, styleSetName.asPossiblyQualifiedName))
+        _extends.add(DefinitionReferenceDefault(_namespace, styleSetName.asPossiblyQualifiedName))
     }
 
     fun metaRule(unescapedPattern: String, init: StyleMetaRuleBuilder.() -> Unit) {

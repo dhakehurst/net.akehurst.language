@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.asm
 
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.regex.api.EscapedValue
 import net.akehurst.language.grammar.api.Terminal
 import net.akehurst.language.grammar.api.TerminalSymbol
@@ -80,16 +81,6 @@ class GrammarDefault(
             ?: error("Could not find default grammar rule or first non skip rule")
 }
 
-data class GrammarReferenceDefault(
-    override val localNamespace: Namespace<Grammar>,
-    override val nameOrQName: PossiblyQualifiedName
-) : GrammarReference {
-    override var resolved: Grammar? = null
-    override fun resolveAs(resolved: Grammar) {
-        this.resolved = resolved
-    }
-}
-
 abstract class GrammarAbstract(
     final override val namespace: GrammarNamespace,
     final override val name: SimpleName,
@@ -130,26 +121,26 @@ abstract class GrammarAbstract(
     }
 
     override val selfReference by lazy {
-        GrammarReferenceDefault(this.namespace, this.name).also {
-            it.resolveAs(this)
+        DefinitionReferenceDefault<Grammar>(this.namespace, this.name).also {
+            it.resolved = this
         }
     }
 
     override val qualifiedName: QualifiedName get() = namespace.qualifiedName.append(name)
 
-    override val extends = mutableListOf<GrammarReference>()
+    override val extends = mutableListOf<DefinitionReference<Grammar>>()
 
     override val grammarRule = mutableListOf<GrammarRule>()
     override val preferenceRule = mutableListOf<PreferenceRule>()
 
-    override val allGrammarReferencesInRules: List<GrammarReference> by lazy {
-        val refs: List<GrammarReference> = allGrammarRule.flatMap {
+    override val allGrammarReferencesInRules: List<DefinitionReference<Grammar>> by lazy {
+        val refs: List<DefinitionReference<Grammar>> = allGrammarRule.flatMap {
             when {
                 it is OverrideRule -> {
                     if (it.overriddenRhs is NonTerminal) {
-                        (it.overriddenRhs as NonTerminal).targetGrammar?.let { listOf(it) } ?: emptyList<GrammarReference>()
+                        (it.overriddenRhs as NonTerminal).targetGrammar?.let { listOf(it) } ?: emptyList<DefinitionReference<Grammar>>()
                     } else {
-                        emptyList<GrammarReference>()
+                        emptyList<DefinitionReference<Grammar>>()
                     }
                 }
 
@@ -166,9 +157,16 @@ abstract class GrammarAbstract(
 
     override val extendsResolved: List<Grammar> get() = extends.mapNotNull { it.resolved }
 
-    override val allExtends: OrderedSet<GrammarReference> by lazy {
-        val inherited = extends.flatMap { it.resolved?.allExtends ?: orderedSetOf() }.toOrderedSet()
-        inherited + extends
+    override val allExtends: List<DefinitionReference<Grammar>> by lazy {
+        // references are equal by the name as written (kotlinx rule), and the same name can mean different grammars,
+        // so keep one reference per resolved grammar (by identity), and every unresolved reference
+        val result = mutableListOf<DefinitionReference<Grammar>>()
+        (extends.flatMap { it.resolved?.allExtends ?: emptyList() } + extends).forEach { r ->
+            val target = r.resolved
+            val dup = result.any { it === r || (null != target && it.resolved === target) }
+            if (dup.not()) result.add(r)
+        }
+        result
     }
 
     override val allExtendsResolved: OrderedSet<Grammar>
@@ -318,7 +316,7 @@ abstract class GrammarAbstract(
         sb.append("grammar $name")
         val extendsStr = when {
             extends.isEmpty() -> ""
-            else -> " : ${extends.joinToString(separator = ", ") { it.nameOrQName.toString() }}"
+            else -> " : ${extends.joinToString(separator = ", ") { it.reference.toString() }}"
         }
         sb.append(extendsStr)
         sb.append(" {\n")

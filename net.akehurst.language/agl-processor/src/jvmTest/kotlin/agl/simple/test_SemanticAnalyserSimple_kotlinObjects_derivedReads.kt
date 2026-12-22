@@ -62,6 +62,22 @@ class KrPkg {
         set(@Suppress("UNUSED_PARAMETER") value) {}
 }
 
+class KdUnit {
+    var item: List<Any> = emptyList()
+}
+
+open class KdBase {
+    var name: String = ""
+    open var target: Any? = null
+}
+
+/** redefines the stored 'target' of KdBase with a derived one: it computes an object (as omg's OwningMembership.memberElement) */
+class KdOwning : KdBase() {
+    override var target: Any?
+        get() = this
+        set(@Suppress("UNUSED_PARAMETER") value) {}
+}
+
 /**
  * Semantic analysis of Kotlin objects reads only what it needs: the names that identify elements, the referring properties
  * of the references definition and what contains elements. A property it does not need is not read, so a property that the
@@ -128,6 +144,9 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
         init {
             KotlinxReflect.registerClass("$NS.KrUnit", KrUnit::class)
             KotlinxReflect.registerClass("$NS.KrPkg", KrPkg::class)
+            KotlinxReflect.registerClass("$NS.KdUnit", KdUnit::class)
+            KotlinxReflect.registerClass("$NS.KdBase", KdBase::class)
+            KotlinxReflect.registerClass("$NS.KdOwning", KdOwning::class)
         }
 
         val processor = Agl.processorFromStringSimple(
@@ -154,6 +173,73 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
             (td.findOwnedPropertyOrNull(PropertyName("otherAll")) as PropertyDeclarationAbstract).accessor = { (it as KrPkg).otherAll }
         }
 
+        val processorDerivedRef = Agl.processorFromStringSimple(
+            GrammarString(
+                """
+                namespace $NS
+                grammar TestD {
+                  skip leaf WS = "\s+" ;
+                  unit = item* ;
+                  item = base | owning ;
+                  base = 'b' ID ;
+                  owning = 'o' ID ;
+                  leaf ID = "[A-Za-z_][A-Za-z0-9_]*" ;
+                }
+                """.trimIndent()
+            ),
+            TypesString(
+                """
+                namespace $NS
+                  import std
+                  data KdUnit {
+                    cmp var item: List<KdBase>
+                  }
+                  data KdBase {
+                    var name: String
+                    ref var target: KdBase?
+                  }
+                  data KdOwning : KdBase {
+                    drv target: KdBase?
+                  }
+                """.trimIndent()
+            ),
+            AsmTransformString(
+                """
+                namespace $NS
+                asm-transform TestD {
+                  import-types $NS
+                  ID: ${'$'}self as String
+                  item: child[0] as KdBase
+                  base: KdBase() { name := child[1] as String }
+                  owning: KdOwning() { name := child[1] as String }
+                  unit: KdUnit() { item := children as List<KdBase> }
+                }
+                """.trimIndent()
+            ),
+            CrossReferenceString(
+                """
+                namespace $NS
+                  identify KdBase by name
+                  references {
+                    in KdBase { property target refers-to KdBase }
+                  }
+                """.trimIndent()
+            ),
+            configurationBase = Agl.configuration(Agl.configurationSimple()) {
+                syntaxAnalyserResolver { p ->
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.TestD"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                }
+                semanticAnalyserResolver { p ->
+                    val td = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KdOwning")) as StructuredType
+                    (td.findOwnedPropertyOrNull(PropertyName("target")) as PropertyDeclarationAbstract).accessor = { (it as KdOwning).target }
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                }
+            }
+        ).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+
         fun process(sentence: String) = processor.process(sentence, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
     }
 
@@ -168,5 +254,13 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
         // B is contained in A (through 'decl'): the duplicate in A's scope is found
         val r = process("pkg A { pkg B { } pkg B { } }")
         assertEquals(1, r.allIssues.errors.count { it.message.contains("already exists in scope") }, r.allIssues.toString())
+    }
+
+    @Test
+    fun referring_property_derived_in_the_elements_type__not_resolved() {
+        // KdOwning redeclares the stored reference 'target' of KdBase derived: its computed value is not a name to resolve
+        val r = processorDerivedRef.process("b a o x", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        assertTrue(r.asm!!.root.single() is KdUnit)
     }
 }
