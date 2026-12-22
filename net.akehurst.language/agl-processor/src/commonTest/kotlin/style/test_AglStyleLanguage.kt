@@ -24,7 +24,7 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.style.api.AglStyleMetaRule
-import net.akehurst.language.style.api.AglStyleSelectorKind
+import net.akehurst.language.style.api.AglStyleTerminalSelector
 import net.akehurst.language.style.api.AglStyleTagRule
 import net.akehurst.language.style.api.AglStyleValueLiteral
 import net.akehurst.language.style.api.AglStyleValueToken
@@ -145,7 +145,7 @@ class test_AglStyleLanguage {
         assertEquals(1, result.asm!!.allDefinitions.size)
         assertEquals(1, result.asm!!.allDefinitions[0].rules.size)
         val actual_0_0 = result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
-        assertEquals("ID", actual_0_0.selector.first().value)
+        assertEquals("ID", actual_0_0.selector.first().asString())
         assertEquals(2, actual_0_0.declaration.size)
     }
 
@@ -192,7 +192,7 @@ class test_AglStyleLanguage {
         assertEquals(1, result.asm!!.allDefinitions.size)
         assertEquals(1, result.asm!!.allDefinitions[0].rules.size)
         val actual_0_0 = result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule
-        assertEquals(AglStyleSelectorKind.PATTERN, actual_0_0.selector[0].kind)
+        assertEquals(true, (actual_0_0.selector[0] as AglStyleTerminalSelector).isPattern)
     }
 
     @Test
@@ -405,7 +405,7 @@ class test_AglStyleLanguage {
             result.allIssues.errors.toList()
         )
         assertEquals(1, result.asm!!.allDefinitions.size)
-        assertEquals("ID", (result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule).selector[0].value)
+        assertEquals("ID", (result.asm!!.allDefinitions[0].rules[0] as AglStyleTagRule).selector[0].asString())
     }
 
     // SD2: a declaration repeated in one rule gives a warning, the last value is used

@@ -17,6 +17,8 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.processor.AglTypes
+import net.akehurst.language.grammar.processor.AglGrammar
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
 import net.akehurst.language.agl.simple.contextAsmSimpleWithAsmPath
@@ -59,6 +61,8 @@ class test_AglExpressions {
     fun process_typesString_EQ_typesModel() {
         val res = Agl.registry.agl.types.processor!!.process(
             AglBase.typesString + "\n" +
+                    AglGrammar.typesString + "\n" +
+                    AglTypes.typesString + "\n" +
                     AglExpressions.typesString,
             Agl.options {
                 semanticAnalysis {

@@ -201,10 +201,11 @@ class ReferenceResolverSimple(
                         lastScope
                     }
 
-                    else -> TODO()
+                    // EC5: an issue, not TODO(); the enclosing scope is used
+                    else -> parentScope.also { raiseError(value, "The identifying value '$refInParent' of '${inTypeName}' element is not a String or a list of Strings, the enclosing scope is used") }
                 }
 
-                else -> TODO()
+                else -> parentScope.also { raiseError(value, "The identifying value '$refInParent' of '${inTypeName}' element is not a String or a list of Strings, the enclosing scope is used") }
             }
         }
         return elScope
@@ -1447,13 +1448,13 @@ class ReferenceResolverSimple(
     /** 'el' conforms to one of the 'of-type' types of the import/inherit declaration (if it has any), and its condition (if any) holds for 'el' */
     private fun isSelectedBy(si: ScopeImport, el: Any): Boolean {
         val conforms = when {
-            si.ofType.isEmpty() -> true
+            si.ofTypeName.isEmpty() -> true
             else -> {
                 val elTypeName = _elements.typeNameOf(el)
                 // the types do not change while references are resolved, so whether a type conforms to the 'of-type' types is kept (see _ofTypeConforms)
                 _ofTypeConforms.getOrPut(si) { mutableMapOf() }.getOrPut(elTypeName) {
                     val elType = typesDomain.findTypeByQualifiedNameOrNull(elTypeName)
-                    null != elType && si.ofType.any { tn -> crossReferenceDomain.findTypeNamedIn(typesDomain, si, tn)?.let { elType.conformsTo(it) } ?: false }
+                    null != elType && si.ofTypeName.any { tn -> crossReferenceDomain.findTypeNamedIn(typesDomain, si, tn)?.let { elType.conformsTo(it) } ?: false }
                 }
             }
         }
@@ -1468,7 +1469,7 @@ class ReferenceResolverSimple(
      */
     private fun importsIntoScopeOf(ownerEl: Any): List<Pair<ScopeImport, Any>> {
         // (a declaration whose type is not found selects nothing; the semantic analysis of the references reports it)
-        val intos = crossReferenceDomain.importsIntoScope(typesDomain).filter { si -> si.ofType.any { crossReferenceDomain.findTypeNamedIn(typesDomain, si, it) != null } }
+        val intos = crossReferenceDomain.importsIntoScope(typesDomain).filter { si -> si.ofTypeName.any { crossReferenceDomain.findTypeNamedIn(typesDomain, si, it) != null } }
         if (intos.isEmpty()) return emptyList()
         return _importsIntoScopeOf.getOrPut(ownerEl) {
             val result = mutableListOf<Pair<ScopeImport, Any>>()
@@ -1721,8 +1722,8 @@ class ReferenceResolverSimple(
             // the type of the element itself, the collection's element type may be a supertype or union of it
             val elActualType = el.actualType(elType)
             val selected = when {
-                refExpr.ofType.isEmpty() -> true
-                else -> refExpr.ofType.any { elActualType.conformsToType(refExpr, it) } // else el is filtered out by the 'of-type'
+                refExpr.ofTypeName.isEmpty() -> true
+                else -> refExpr.ofTypeName.any { elActualType.conformsToType(refExpr, it) } // else el is filtered out by the 'of-type'
             }
             if (selected && forallConditionHolds(refExpr, el, elActualType)) {
                 val elStr = _elements.elementOrNull(el)
@@ -1770,7 +1771,9 @@ class ReferenceResolverSimple(
      */
     private class ReferringProperty(val owner: Any, val propertyName: String, val asmProperty: AsmStructureProperty?, val index: Int? = null)
 
-    private fun createReference(source: Any, referringProperty: ReferringProperty, found: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
+    /** [referringProperty] null: the referring property could not be found, the error is already reported, nothing is created (EC5) */
+    private fun createReference(source: Any, referringProperty: ReferringProperty?, found: Any?, lookedUpName: List<String>, dependsOnFailed: Boolean = false) {
+        if (null == referringProperty) return
         _propertiesChanged++ // a referring property now holds a reference
         val ap = referringProperty.asmProperty
         val index = referringProperty.index
@@ -1886,7 +1889,7 @@ class ReferenceResolverSimple(
         val target = ref.resolved ?: return
         if (null == index && _elements.isElement(self)) _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = target
         _stateChanges++ // as for a resolved createReference: a 'from' navigation through this property may now find the target
-        val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
+        val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index) ?: return // EC5: already reported
         resolvedReferences.add(
             ResolvedReference(
                 source = self,
@@ -1919,35 +1922,39 @@ class ReferenceResolverSimple(
         typesDomain.findTypeByQualifiedNameOrNull(self.qualifiedTypeName)
             ?: error("Type '${self.qualifiedTypeName}' not found in types domain '${this.name}'")
 
-    private fun NavigationExpression.propertyFor(root: Any, type: TypeInstance, index: Int? = null): ReferringProperty {
+    /**
+     * the referring property at the end of this navigation from [root], or null with an error (EC5: an issue, not an exception)
+     * when the navigation reaches no object that holds the property (e.g. a '$nothing' or unset value on the way)
+     */
+    private fun NavigationExpression.propertyFor(root: Any, type: TypeInstance, index: Int? = null): ReferringProperty? {
         val rootEl = (root as? TypedObject)?.self ?: root
+        val notFound = { why: String -> null.also { raiseError(root, "Cannot find the referring property '$this' of '${type.typeName.value}': $why, the reference is not created") } }
         return when {
-            rootEl is AsmNothing -> error("Cannot navigate '$this' from '$root' value")
+            rootEl is AsmNothing -> notFound("the element is '\$nothing'")
             this.parts.isEmpty() -> {
                 val exp = this.start
                 val pn = when (exp) {
                     is RootExpression -> exp.name
                     is PropertyCall -> exp.propertyName
-                    else -> error("Unsupoorted")
+                    else -> return notFound("a referring property path must be a property name or a navigation")
                 }
                 when {
-                    rootEl is AsmStructure -> ReferringProperty(rootEl, pn, rootEl.property[PropertyValueName(pn)] ?: error("Cannot navigate '$this' from null value"), index)
+                    rootEl is AsmStructure -> rootEl.property[PropertyValueName(pn)]?.let { ReferringProperty(rootEl, pn, it, index) } ?: notFound("the element has no property '$pn'")
                     _elements.isElement(rootEl) -> ReferringProperty(rootEl, pn, null, index)
-                    else -> error("Cannot navigate '$this' from null value")
+                    else -> notFound("the value is not an element")
                 }
             }
 
             else -> {
-                //val exprEval = ExpressionsInterpreterOverTypedObject(typeModel)
                 val selfType = type
                 val front = NavigationExpressionDefault(this.start, this.parts.dropLast(1))
                 val evc = EvaluationContext(null, mapOf(RootExpressionDefault.SELF.name to _interpreter.objectGraph.typedAs(root, selfType)))
                 val v = evaluateReferring(evc, front).self
                 val lastProp = (this.parts.last() as PropertyCall).propertyName
                 when {
-                    v is AsmStructure -> ReferringProperty(v, lastProp, v.property[PropertyValueName(lastProp)] ?: error("Cannot navigate '$this' from null value"), index)
+                    v is AsmStructure -> v.property[PropertyValueName(lastProp)]?.let { ReferringProperty(v, lastProp, it, index) } ?: notFound("'$front' has no property '$lastProp'")
                     _elements.isElement(v) -> ReferringProperty(v!!, lastProp, null, index)
-                    else -> error("Cannot navigate '$this' from null value")
+                    else -> notFound("'$front' is not an element")
                 }
             }
         }

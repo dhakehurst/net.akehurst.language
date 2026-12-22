@@ -54,14 +54,14 @@ class test_AsmTransformSemanticAnalyser_valueTypes {
                 cmp var item: OrderedSet<Item>
               }
               data Item {
-                cmp var name: String
-                cmp var kind: Kind?
+                var name: String
+                var kind: Kind?
                 cmp var part: Part?
                 cmp var other: Item?
                 ref var others: OrderedSet<Item>
               }
               data Part {
-                cmp var name: String
+                var name: String
                 ref var item: Item?
               }
         """.trimIndent()

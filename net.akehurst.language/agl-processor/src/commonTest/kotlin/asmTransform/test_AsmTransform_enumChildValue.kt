@@ -49,7 +49,7 @@ class test_AsmTransform_enumChildValue {
               import std
               enum Kind { MEMBERS, ELEMENT }
               data Unit { cmp var item: List<Item> }
-              data Item { cmp var name: String  cmp var kind: Kind?  cmp var kl: List<Kind>?  cmp var ks: Set<Kind>? }
+              data Item { var name: String  var kind: Kind?  var kl: List<Kind>?  var ks: Set<Kind>? }
         """.trimIndent()
 
         val EXPECTED = """

@@ -46,7 +46,7 @@ class test_ExternalGetterByReflection {
         val types = typesDomain("Test", true) {
             namespace("test.nonexistent") {
                 data("Thing") {
-                    propertyOf(setOf(REF, VAL), "name", "String")
+                    propertyOf(setOf(VAL), "name", "String")
                 }
             }
         }

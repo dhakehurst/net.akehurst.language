@@ -34,7 +34,7 @@ namespace net.akehurst.language.repository
     MethodDefinition -> "fun ${name.value}($[parameters sep ', ']): $returnType"
     ParameterDeclaration -> "${name.value}: $typeInstance"
     TypeInstanceSimple -> "${qualifiedOrImportedTypeName.value}${when { typeArguments.isEmpty -> '' else -> "<$[typeArguments sep ', ']>" }}${when { isNullable -> '?' else -> '' }}"
-    TypeArgumentNamed -> "${name.value}: $type"
+    TypeArgumentNamed -> "${when { characteristics.filter({ c -> c == PropertyCharacteristic.COMPOSITE }).isEmpty -> '' else -> 'cmp ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.REFERENCE }).isEmpty -> '' else -> 'ref ' }}${name.value}: $type"
     TypeArgument -> "$type"
   }
   format Literals {

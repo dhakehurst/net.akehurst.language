@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.processor.AglTypes
 import net.akehurst.language.completion.builder.completionDomain
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.agl.format.builder.formatDomain
@@ -193,8 +194,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp var str propertyAssignments:List<AssignmentStatement>
           }
           interface ReferenceLiteralExpression : CreateObjectExpression {
-            ref val str locator: String
-            ref val str targetType: TypeReference
+            val str locator: String
+            cmp val str targetType: TypeReference
           }
           interface Expression {
             
@@ -264,28 +265,29 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           import net.akehurst.language.expressions.api
           import std
           import net.akehurst.language.base.api
+          import net.akehurst.language.types.api
           data AssignmentStatementDefault : AssignmentStatement {
             constructor(lhsPropertyName: String, rhs: Expression)
-            ref val str lhsPropertyName: String
+            val str lhsPropertyName: String
             cmp val str rhs: Expression
           }
           data CastExpressionDefault : CastExpression {
             constructor(expression: Expression, targetType: TypeReference, isSafe: Boolean)
-            ref val str expression: Expression
-            ref val str targetType: TypeReference
-            ref val str isSafe: Boolean
+            cmp val str expression: Expression
+            cmp val str targetType: TypeReference
+            val str isSafe: Boolean
           }
           data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
             constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List, typeArguments: List)
-            ref var str constructorArguments: List<AssignmentStatement>
+            cmp var str constructorArguments: List<AssignmentStatement>
             ref val str possiblyQualifiedTypeName: PossiblyQualifiedName
-            ref var str propertyAssignments: List<AssignmentStatement>
-            ref val str typeArguments: List<TypeReference>
+            cmp var str propertyAssignments: List<AssignmentStatement>
+            cmp val str typeArguments: List<TypeReference>
           }
           data ReferenceLiteralExpressionDefault : ReferenceLiteralExpression, ExpressionAbstract {
             constructor(locator: String, targetType: TypeReference)
-            ref val str locator: String
-            ref val str targetType: TypeReference
+            val str locator: String
+            cmp val str targetType: TypeReference
           }
           data CreateTupleExpressionDefault : CreateTupleExpression, ExpressionAbstract {
             constructor(propertyAssignments: List)
@@ -296,7 +298,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
           data GroupExpressionDefault : GroupExpression {
             constructor(expression: Expression)
-            ref val str expression: Expression
+            cmp val str expression: Expression
           }
           data IndexOperationDefault : IndexOperation {
             constructor(indices: List)
@@ -305,22 +307,22 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           data InfixExpressionDefault : InfixExpression {
             constructor(expressions: List, operators: List)
             cmp var str expressions: List<Expression>
-            ref var str operators: List<String>
+            var str operators: List<String>
           }
           data LambdaExpressionDefault : LambdaExpression {
             constructor(expression: Expression)
-            ref val str expression: Expression
+            cmp val str expression: Expression
           }
           data LiteralExpressionDefault : ExpressionAbstract, LiteralExpression {
             constructor(qualifiedTypeName: QualifiedName, value: Any)
-            cmp val str qualifiedTypeName: QualifiedName
-            ref val str value: Any
+            val str qualifiedTypeName: QualifiedName
+            val str value: Any
           }
           data MethodCallDefault : MethodCall {
             constructor(methodName: String, arguments: List, typeArguments: List)
             cmp var str arguments: List<Expression>
-            ref val str methodName: String
-            ref val str typeArguments: List<TypeReference>
+            val str methodName: String
+            cmp val str typeArguments: List<TypeReference>
           }
           data NavigationExpressionDefault : ExpressionAbstract, NavigationExpression {
             constructor(start: Expression, parts: List)
@@ -330,40 +332,40 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           data OnExpressionDefault : ExpressionAbstract, OnExpression {
             constructor(expression: Expression)
             cmp val str expression: Expression
-            ref var str propertyAssignments: List<AssignmentStatement>
+            cmp var str propertyAssignments: List<AssignmentStatement>
           }
           data PrefixExpressionDefault : PrefixExpression {
             constructor(operator: String, expression: Expression)
-            ref val str operator: String
+            val str operator: String
             cmp val str expression: Expression
           }
           data PropertyCallDefault : PropertyCall {
             constructor(propertyName: String)
-            ref val str propertyName: String
+            val str propertyName: String
           }
           data RootExpressionDefault : ExpressionAbstract, RootExpression {
             constructor(name: String, asReference: Boolean)
-            ref val str asReference: Boolean
-            ref val str name: String
+            val str asReference: Boolean
+            val str name: String
           }
           data TypeReferenceDefault : TypeReference {
-            constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List, isNullable: Boolean)
-            ref val str isNullable: Boolean
-            ref val str possiblyQualifiedName: PossiblyQualifiedName
-            ref var str typeArguments: List<TypeReference>
+            constructor(typeDefinition: TypeDefinition, typeArguments: List, isNullable: Boolean)
+            val str isNullable: Boolean
+            ref val str typeDefinition: TypeDefinition
+            cmp var str typeArguments: List<TypeReference>
           }
           data TypeTestExpressionDefault : TypeTestExpression {
             constructor(expression: Expression, targetType: TypeReference)
-            ref val str expression: Expression
-            ref val str targetType: TypeReference
+            cmp val str expression: Expression
+            cmp val str targetType: TypeReference
           }
           data TypeReferenceExpressionDefault : TypeReferenceExpression {
             constructor(targetType: TypeReference)
-            ref val str targetType: TypeReference
+            cmp val str targetType: TypeReference
           }
           data WhenExpressionDefault : ExpressionAbstract, WhenExpression {
             constructor(options: List, elseOption: WhenOptionElse, subject: Expression?)
-            ref val str elseOption: WhenOptionElse
+            cmp val str elseOption: WhenOptionElse
             cmp var str options: List<WhenOption>
             cmp val str subject: Expression?
           }
@@ -374,7 +376,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
           data WhenOptionElseDefault : WhenOptionElse {
             constructor(expression: Expression)
-            ref val str expression: Expression
+            cmp val str expression: Expression
           }
           data WithExpressionDefault : ExpressionAbstract, WithExpression {
             constructor(withContext: Expression, expression: Expression)
@@ -649,7 +651,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
     }
 
     override val typesDomain by lazy {
-        typesDomain(NAME, true, AglBase.typesDomain.namespace) {
+        typesDomain(NAME, true, AglTypes.typesDomain.namespace) {
             grammarTypeNamespace("net.akehurst.language.expressions.api", listOf("std", "net.akehurst.language.base.api")) {
                 interface_("WithExpression") {
                     supertype("Expression")
@@ -748,15 +750,15 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                 }
                 interface_("ReferenceLiteralExpression") {
                     supertype("CreateObjectExpression")
-                    propertyOf(setOf(VAL, REF, STR), "locator", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
+                    propertyOf(setOf(VAL, STR), "locator", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
                 }
                 interface_("AssignmentStatement") {
 
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "Expression", false)
                 }
             }
-            namespace("net.akehurst.language.expressions.asm", listOf("net.akehurst.language.expressions.api", "std", "net.akehurst.language.base.api")) {
+            namespace("net.akehurst.language.expressions.asm", listOf("net.akehurst.language.expressions.api", "std", "net.akehurst.language.base.api", "net.akehurst.language.types.api")) {
                 data("WithExpressionDefault") {
                     supertype("ExpressionAbstract")
                     supertype("WithExpression")
@@ -772,7 +774,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "expression", "Expression")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                 }
                 data("WhenOptionDefault") {
                     supertype("WhenOption")
@@ -791,7 +793,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "elseOption", "WhenOptionElse")
                         parameter(setOf(), "subject", "Expression", true)
                     }
-                    propertyOf(setOf(VAL, REF, STR), "elseOption", "WhenOptionElse", false)
+                    propertyOf(setOf(VAL, CMP, STR), "elseOption", "WhenOptionElse", false)
                     propertyOf(setOf(VAR, CMP, STR), "options", "List", false) {
                         typeArgument("WhenOption")
                     }
@@ -803,26 +805,26 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "expression", "Expression")
                         parameter(setOf(), "targetType", "TypeReference")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
                 }
                 data("TypeReferenceExpressionDefault") {
                     supertype("TypeReferenceExpression")
                     constructor_ {
                         parameter(setOf(), "targetType", "TypeReference")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
                 }
                 data("TypeReferenceDefault") {
                     supertype("TypeReference")
                     constructor_ {
-                        parameter(setOf(), "possiblyQualifiedName", "PossiblyQualifiedName")
+                        parameter(setOf(), "typeDefinition", "TypeDefinition")
                         parameter(setOf(), "typeArguments", "List")
                         parameter(setOf(), "isNullable", "Boolean")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "isNullable", "Boolean", false)
-                    propertyOf(setOf(VAL, REF, STR), "possiblyQualifiedName", "PossiblyQualifiedName", false)
-                    propertyOf(setOf(VAR, REF, STR), "typeArguments", "List", false) {
+                    propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAR, CMP, STR), "typeArguments", "List", false) {
                         typeArgument("TypeReference")
                     }
                 }
@@ -833,8 +835,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "name", "String")
                         parameter(setOf(), "asReference", "Boolean")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "asReference", "Boolean", false)
-                    propertyOf(setOf(VAL, REF, STR), "name", "String", false)
+                    propertyOf(setOf(VAL, STR), "asReference", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "name", "String", false)
                 }
                 data("PrefixExpressionDefault") {
                     supertype("PrefixExpression")
@@ -842,7 +844,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "operator", "String")
                         parameter(setOf(), "expression", "Expression")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "operator", "String", false)
+                    propertyOf(setOf(VAL, STR), "operator", "String", false)
                     propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                 }
                 data("PropertyCallDefault") {
@@ -850,7 +852,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "propertyName", "String")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "propertyName", "String", false)
+                    propertyOf(setOf(VAL, STR), "propertyName", "String", false)
                 }
                 data("OnExpressionDefault") {
                     supertype("ExpressionAbstract")
@@ -859,7 +861,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "expression", "Expression")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAR, REF, STR), "propertyAssignments", "List", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) {
                         typeArgument("AssignmentStatement")
                     }
                 }
@@ -885,8 +887,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "arguments", "List", false) {
                         typeArgument("Expression")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "methodName", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "typeArguments", "List", false) {
+                    propertyOf(setOf(VAL, STR), "methodName", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) {
                         typeArgument("TypeReference")
                     }
                 }
@@ -897,15 +899,15 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "qualifiedTypeName", "QualifiedName")
                         parameter(setOf(), "value", "Any")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
-                    propertyOf(setOf(VAL, REF, STR), "value", "Any", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "value", "Any", false)
                 }
                 data("LambdaExpressionDefault") {
                     supertype("LambdaExpression")
                     constructor_ {
                         parameter(setOf(), "expression", "Expression")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                 }
                 data("InfixExpressionDefault") {
                     supertype("InfixExpression")
@@ -916,7 +918,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAR, CMP, STR), "expressions", "List", false) {
                         typeArgument("Expression")
                     }
-                    propertyOf(setOf(VAR, REF, STR), "operators", "List", false) {
+                    propertyOf(setOf(VAR, STR), "operators", "List", false) {
                         typeArgument("String")
                     }
                 }
@@ -934,7 +936,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "expression", "Expression")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                 }
                 data("ExpressionAbstract") {
                     supertype("Expression")
@@ -958,14 +960,14 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "constructorArguments", "List")
                         parameter(setOf(), "typeArguments", "List")
                     }
-                    propertyOf(setOf(VAR, REF, STR), "constructorArguments", "List", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "constructorArguments", "List", false) {
                         typeArgument("AssignmentStatement")
                     }
                     propertyOf(setOf(VAL, REF, STR), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
-                    propertyOf(setOf(VAR, REF, STR), "propertyAssignments", "List", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) {
                         typeArgument("AssignmentStatement")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "typeArguments", "List", false) {
+                    propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) {
                         typeArgument("TypeReference")
                     }
                 }
@@ -976,8 +978,8 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "locator", "String")
                         parameter(setOf(), "targetType", "TypeReference")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "locator", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
+                    propertyOf(setOf(VAL, STR), "locator", "String", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
                 }
                 data("CastExpressionDefault") {
                     supertype("CastExpression")
@@ -986,9 +988,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "targetType", "TypeReference")
                         parameter(setOf(), "isSafe", "Boolean")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAL, REF, STR), "targetType", "TypeReference", false)
-                    propertyOf(setOf(VAL, REF, STR), "isSafe", "Boolean", false)
+                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
+                    propertyOf(setOf(VAL, STR), "isSafe", "Boolean", false)
                 }
                 data("AssignmentStatementDefault") {
                     supertype("AssignmentStatement")
@@ -996,7 +998,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "lhsPropertyName", "String")
                         parameter(setOf(), "rhs", "Expression")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "lhsPropertyName", "String", false)
+                    propertyOf(setOf(VAL, STR), "lhsPropertyName", "String", false)
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "Expression", false)
                 }
             }

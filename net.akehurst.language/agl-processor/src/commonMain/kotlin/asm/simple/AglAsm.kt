@@ -100,26 +100,26 @@ interface AsmListSeparated {
                     supertype("AsmValueAbstract")
                     supertype("AsmStructure")
                     constructor_ {
-                        parameter(setOf(VAL, CMP), "qualifiedTypeName", "QualifiedName")
+                        parameter(setOf(VAL), "qualifiedTypeName", "QualifiedName")
                         // identity is not serialised, so a deserialised structure gets a generated identity when first used
                         parameter(setOf(), "identity", "Any", true)
                     }
-                    propertyOf(setOf(VAR, REF, STR), "parsePath", "String", false)
-                    propertyOf(setOf(VAR, CMP, STR), "semanticQualifiedPath", "List", true) { typeArgument("String") }
-                    propertyOf(setOf(VAR, CMP, STR), "semanticScopePath", "List", true) { typeArgument("String") }
+                    propertyOf(setOf(VAR, STR), "parsePath", "String", false)
+                    propertyOf(setOf(VAR, STR), "semanticQualifiedPath", "List", true) { typeArgument("String") }
+                    propertyOf(setOf(VAR, STR), "semanticScopePath", "List", true) { typeArgument("String") }
                     propertyOf(setOf(VAR, CMP, STR), "property", "Map", false){
                         typeArgument("PropertyValueName")
                         typeArgument("AsmStructureProperty")
                     }
-                    //propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
+                    //propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
                 }
                 data("AsmStructurePropertySimple") {
                     supertype("AsmStructureProperty")
                     constructor_ {
-                        parameter(setOf(VAL, CMP), "name", "PropertyValueName")
+                        parameter(setOf(VAL), "name", "PropertyValueName")
                         parameter(setOf(VAL, CMP), "value", "AsmValue")
                     }
-                    //propertyOf(setOf(VAL, CMP, STR), "name", "PropertyValueName", false)
+                    //propertyOf(setOf(VAL, STR), "name", "PropertyValueName", false)
                    // propertyOf(setOf(VAR, CMP, STR), "value", "AsmValue", false)
                 }
                 data("AsmSimpleKt") {
@@ -143,37 +143,37 @@ interface AsmListSeparated {
                     supertype("AsmValueAbstract")
                     supertype("AsmReference")
                     constructor_ {
-                        parameter(setOf(VAL, CMP), "reference", "List") { typeArgument("String") }
+                        parameter(setOf(VAL), "reference", "List") { typeArgument("String") }
                         parameter(setOf(VAR, REF), "value", "AsmStructure", true)
                         parameter(setOf(VAL, CMP), "written", "Any")
                     }
-                    //propertyOf(setOf(VAL, REF, STR), "reference", "String", false)
+                    //propertyOf(setOf(VAL, STR), "reference", "String", false)
                     //propertyOf(setOf(VAR, REF, STR), "value", "AsmStructure", false)
                 }
                 data("AsmPrimitiveSimple") {
                     supertype("AsmValueAbstract")
                     supertype("AsmPrimitive")
                     constructor_ {
-                        parameter(setOf(VAL, CMP), "qualifiedTypeName", "QualifiedName")
+                        parameter(setOf(VAL), "qualifiedTypeName", "QualifiedName")
                         parameter(setOf(VAL, REF), "value", "Any")
                     }
-                    //propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
+                    //propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
                     //propertyOf(setOf(VAL, REF, STR), "value", "Any", false)
                 }
                 data("AsmEnumLiteralSimple") {
                     supertype("AsmValueAbstract")
                     supertype("AsmEnumLiteral")
                     constructor_ {
-                        parameter(setOf(VAL, CMP), "qualifiedTypeName", "QualifiedName")
-                        parameter(setOf(VAL, CMP), "literal", "String")
+                        parameter(setOf(VAL), "qualifiedTypeName", "QualifiedName")
+                        parameter(setOf(VAL), "literal", "String")
                     }
                 }
                 data("AsmPathSimple") {
                     supertype("AsmPath")
                     constructor_ {
-                        parameter(setOf(VAL, REF), "value", "String")
+                        parameter(setOf(VAL), "value", "String")
                     }
-                   // propertyOf(setOf(VAL, REF, STR), "value", "String", false)
+                   // propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
                 data("AsmListSimple") {
                     supertype("AsmValueAbstract")
@@ -216,7 +216,7 @@ interface AsmListSeparated {
 //                        typeArgument("AsmValue")
 //                        typeArgument("AsmValue")
 //                    }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedTypeName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
                 }
                 data("AsmAnySimple") {
                     supertype("AsmValueAbstract")

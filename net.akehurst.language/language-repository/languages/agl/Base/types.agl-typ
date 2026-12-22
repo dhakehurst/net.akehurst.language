@@ -14,19 +14,19 @@ namespace net.akehurst.language.base.api
     cmp var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
     cmp var namespace: List<Namespace>
   }
   data Namespace : Formatable {
-    cmp var qualifiedName: QualifiedName
+    var qualifiedName: QualifiedName
     cmp var options: OptionHolder
-    cmp var import: List<Import>
+    var import: List<Import>
     cmp var definition: List<Definition>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm

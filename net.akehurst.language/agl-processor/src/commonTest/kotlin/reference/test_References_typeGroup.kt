@@ -17,6 +17,8 @@
 
 package net.akehurst.language.agl.language.reference
 
+import net.akehurst.language.reference.api.TypeGroup
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
 import net.akehurst.language.agl.simple.contextAsmSimple
@@ -90,7 +92,8 @@ class test_References_typeGroup {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(REFS))
         val re = res.asm!!.namespace[0].definition[0].references[0].referenceExpressionList[0] as ReferenceExpressionPropertyDefault
         assertEquals(listOf("Def", "Block"), re.refersToTypeName.map { it.value })
-        assertEquals(listOf("Named"), re.refersToTypeNameAsWritten.map { it.value })
+        assertEquals(listOf("Named"), re.refersTo.map { it.key.value })
+        assertEquals("Named", (re.refersTo.single().resolved as TypeGroup).name.value)
     }
 
     @Test

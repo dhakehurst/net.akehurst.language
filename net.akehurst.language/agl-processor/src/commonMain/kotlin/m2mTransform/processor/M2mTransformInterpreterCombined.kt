@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.AsmValue
@@ -201,6 +202,9 @@ class M2mTransformInterpreterCombined(
         is M2mTransformAbstractRule -> Unit // an abstract rule is never applied itself, only the rules that extend it
         else -> m2mExecution.evaluationStep(TraceStepKind.RULE, rule, ruleArguments, { ruleText(rule) }) {
             when {
+                // EC3: a rule whose domain types are not resolved is reported and not run (it cannot create or match objects)
+                hasUnresolvedDomainType(rule) -> Unit
+
                 m2mExecution.checkOnly -> when (rule) {
                     is M2MTransformRelation -> checkRelationOwn(m2mExecution, rule, source, ruleArguments)
                     is M2MTransformMapping -> checkMappingOwn(m2mExecution, rule, source, ruleArguments)
@@ -461,6 +465,9 @@ class M2mTransformInterpreterCombined(
         is M2mTransformAbstractRule -> Unit // an abstract rule is never applied itself, only the rules that extend it
         else -> m2mExecution.evaluationStep(TraceStepKind.RULE, rule, ruleArguments, { ruleText(rule) }) {
             when {
+                // EC3: a rule whose domain types are not resolved is reported and not run (it cannot create or match objects)
+                hasUnresolvedDomainType(rule) -> Unit
+
                 m2mExecution.checkOnly -> when (rule) {
                     is M2MTransformRelation -> checkRelationOwnSuspend(m2mExecution, rule, source, ruleArguments)
                     is M2MTransformMapping -> checkMappingOwnSuspend(m2mExecution, rule, source, ruleArguments)
@@ -648,6 +655,15 @@ class M2mTransformInterpreterCombined(
             null -> ExpressionsInterpreterOverTypedObjectCombined(og, null, others, traceListener)
             else -> TargetExpressionsInterpreter(og, others, traceListener, targetValueCheck)
         }
+    }
+
+    /** true, with an error for each, when a domain of [rule] has a type that is not resolved (e.g. the transform text had errors) */
+    private fun hasUnresolvedDomainType(rule: M2mTransformRule): Boolean {
+        val unresolved = rule.domainSignature.filter { null == it.variable.type }
+        unresolved.forEach {
+            issues.error(null, "In ${ruleText(rule)}, the type '${it.variable.typeRef.typeDefinition.key.value}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
+        }
+        return unresolved.isNotEmpty()
     }
 
     private fun ruleText(rule: M2mTransformRule): String = when (rule) {
@@ -2698,7 +2714,9 @@ class M2mTransformInterpreterCombined(
     ): Pair<TypedObject, Map<String, TypedObject>> {
         val tplType = objectTemplate.type
         if (null == tplType) {
-            error("Cannot construct object for ObjectTemplate type not resolved")
+            // EC3: an issue, not an exception; the object is not created
+            issues.error(null, "Cannot create an object for the template of type '${objectTemplate.typeRef.typeDefinition.key.value}': the type is not resolved.")
+            return Pair(m2mExecution.targetAccessorMutator.nothing(), emptyMap())
         } else {
             val decl = tplType.resolvedDefinition
             return when (decl) {
@@ -2725,7 +2743,11 @@ class M2mTransformInterpreterCombined(
                     Pair(o, mv)
                 }
 
-                else -> error("Cannot construct object of type ${tplType.qualifiedTypeName.value}")
+                else -> {
+                    // EC3: an issue, not an exception; the object is not created
+                    issues.error(null, "Cannot create an object of type '${tplType.qualifiedTypeName.value}' from a template: only data and value types can be created.")
+                    Pair(m2mExecution.targetAccessorMutator.nothing(), emptyMap())
+                }
             }
         }
     }
@@ -2775,13 +2797,11 @@ class M2mTransformInterpreterCombined(
                         Pair(col, mv)
                     }
 
-                    1 == matches.size -> {
-                        val matched = matches.first()
-                        matched.matchedVariables
-                        TODO()
+                    // EC3: not supported yet, an issue rather than TODO(); the existing collection is kept as it is
+                    else -> {
+                        issues.error(null, "Matching the template of collection '${collectionTemplate.identifier?.value}' against the elements of the existing collection is not supported yet.")
+                        Pair(existing, emptyMap())
                     }
-
-                    else -> TODO("not sue what to do here yet")
                 }
             }
         }
@@ -2831,7 +2851,8 @@ class M2mTransformInterpreterCombined(
     ) {
         val tplType = objectTemplate.type
         if (null == tplType) {
-            error("Cannot setPropertiesFromObjectTemplate type not resolved")
+            // EC3: an issue, not an exception; no properties are set
+            issues.error(null, "Cannot set the properties of the template of type '${objectTemplate.typeRef.typeDefinition.key.value}': the type is not resolved.")
         } else {
             val decl = tplType.resolvedDefinition
             return when (decl) {
@@ -2888,7 +2909,8 @@ class M2mTransformInterpreterCombined(
                     }
                 }
 
-                else -> TODO("How to identify a collection template element?")
+                // EC3: not supported yet, an issue rather than TODO(); the element is skipped
+                else -> issues.error(null, "Setting the properties of an unnamed element of a collection template is not supported yet; name the element.")
             }
         }
     }

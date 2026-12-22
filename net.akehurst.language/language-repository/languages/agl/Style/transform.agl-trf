@@ -47,18 +47,16 @@ namespace net.akehurst.language.repository
       else -> List(child[0])
     }) as List<AglStyleSelector>
     selectorAndComposition: children.items as List<AglStyleSelector>
-    selectorSingle: (when {
-      $alternative == 4 -> child[0]
-      else -> AglStyleSelector(
-        value := child[0],
-        kind := (when {
-          $alternative == 0 -> 'LITERAL'
-          $alternative == 1 -> 'PATTERN'
-          $alternative == 2 -> 'RULE_NAME'
-          else -> 'SPECIAL'
-        }).toEnum<AglStyleSelectorKind>()
-      ) { }
-    }) as AglStyleSelector
+    selectorSingle: child[0] as AglStyleSelector
+    terminalSelector: AglStyleSelector(
+      value := child[0],
+      kind := (when {
+        $alternative == 0 -> 'LITERAL'
+        else -> 'PATTERN'
+      }).toEnum<AglStyleSelectorKind>()
+    ) { }
+    ruleSelector: AglStyleSelector(value := child[0], kind := 'RULE_NAME'.toEnum<AglStyleSelectorKind>()) { }
+    specialSelector: AglStyleSelector(value := child[0], kind := 'SPECIAL'.toEnum<AglStyleSelectorKind>()) { }
     semanticSelector: AglStyleSelector(
       value := child[0] + ' ' + child[1].value,
       kind := (when {

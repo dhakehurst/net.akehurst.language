@@ -44,7 +44,7 @@ class test_ReferenceValueProperties {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("Classifier") {
-                    propertyOf(setOf(CMP, VAL), "name", "String", true)
+                    propertyOf(setOf(VAL), "name", "String", true)
                     propertyOf(setOf(REF, VAL), "general", "Classifier", true)
                 }
             }

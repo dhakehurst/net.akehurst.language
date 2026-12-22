@@ -29,6 +29,7 @@ import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.types.processor.AglTypes
 import net.akehurst.language.base.processor.AglBase
 import net.akehurst.language.grammar.api.OverrideKind
 import net.akehurst.language.grammar.builder.grammarDomain
@@ -66,7 +67,10 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                  | selectorSingle
                  ; //TODO
                 selectorAndComposition = [selectorSingle /',']2+ ;
-                selectorSingle = LITERAL | PATTERN | IDENTIFIER | SPECIAL_IDENTIFIER | semanticSelector ;
+                selectorSingle = terminalSelector | ruleSelector | specialSelector | semanticSelector ;
+                terminalSelector = LITERAL | PATTERN ;
+                ruleSelector = IDENTIFIER ;
+                specialSelector = SPECIAL_IDENTIFIER ;
                 semanticSelector = semanticKind possiblyQualifiedName ;
                 semanticKind = 'type' | 'identify' | 'refers-to' ;
                 leaf LITERAL = "${CommonRegexPatterns.LITERAL.escapedFoAgl.value}" ;
@@ -84,38 +88,54 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           import std
           import net.akehurst.language.base.api
           import net.akehurst.language.regex.api
+          import net.akehurst.language.grammar.api
+          import net.akehurst.language.types.api
           data AglStyleDeclaration {
             constructor(name: String, value: AglStyleValue)
-            ref val str name: String
+            val str name: String
             cmp val str value: AglStyleValue
           }
           interface AglStyleValue {
-            ref val str asWritten: String
-            ref val str unescaped: String
+            val str asWritten: String
+            val str unescaped: String
           }
           data AglStyleValueLiteral : AglStyleValue {
             constructor(asWritten: String, unescaped: String)
-            ref val str asWritten: String
-            ref val str unescaped: String
+            val str asWritten: String
+            val str unescaped: String
           }
           data AglStyleValueToken : AglStyleValue {
             constructor(asWritten: String)
-            ref val str asWritten: String
-            ref val str unescaped: String
+            val str asWritten: String
+            val str unescaped: String
           }
-          data AglStyleSelector {
-            constructor(value: String, kind: AglStyleSelectorKind)
-            ref val str value: String
-            ref val str kind: AglStyleSelectorKind
-            ref var str resolvedTypeName: QualifiedName?
-            ref val str matchTag: String
+          interface AglStyleSelector {
+            val str matchTag: String
           }
-          enum AglStyleSelectorKind { SPECIAL, LITERAL, PATTERN, RULE_NAME, TYPE, IDENTIFY, REFERS_TO }
+          data AglStyleRuleSelector : AglStyleSelector {
+            constructor(grammarRule: GrammarRule)
+            ref val str grammarRule: GrammarRule
+          }
+          data AglStyleTerminalSelector : AglStyleSelector {
+            constructor(terminalSymbol: TerminalSymbol)
+            ref val str terminalSymbol: TerminalSymbol
+            val str isPattern: Boolean
+          }
+          enum AglStyleSemanticKind { TYPE, IDENTIFY, REFERS_TO }
+          data AglStyleSemanticSelector : AglStyleSelector {
+            constructor(kind: AglStyleSemanticKind, typeDefinition: TypeDefinition)
+            val str kind: AglStyleSemanticKind
+            ref val str typeDefinition: TypeDefinition
+          }
+          data AglStyleSpecialSelector : AglStyleSelector {
+            constructor(value: String)
+            val str value: String
+          }
           interface AglStyleDomain : Domain<StyleNamespace, StyleSet> {
             
           }
           interface AglStyleMetaRule : AglStyleRule {
-            cmp val str pattern:EscapedPattern
+            val str pattern:EscapedPattern
           }
           interface AglStyleRule : Formatable {
             cmp val str declaration:List<AglStyleDeclaration>
@@ -129,7 +149,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           interface StyleSet : Definition<StyleSet> {
             ref val str namespace:StyleNamespace
             cmp val str extends:List<StyleSetReference>
-            cmp val str importTypes:List<Import>
+            val str importTypes:List<Import>
             cmp val str rules:List<AglStyleRule>
             ref val str metaRules:List<AglStyleMetaRule>
             ref val str tagRules:List<AglStyleTagRule>
@@ -148,20 +168,20 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           import net.akehurst.language.regex.api
           data AglStyleDomainDefault : AglStyleDomain, DomainAbstract<StyleNamespace, StyleSet> {
             constructor(name: SimpleName, options: OptionHolder, namespace: List)
-            cmp val str name: SimpleName
+            val str name: SimpleName
             cmp val str namespace: List<StyleNamespace>
           }
           data AglStyleMetaRuleDefault : AglStyleMetaRule {
             constructor(pattern: EscapedPattern)
-            cmp val str pattern: EscapedPattern
+            val str pattern: EscapedPattern
             cmp val str declaration: List<AglStyleDeclaration>
           }
           data AglStyleSetDefault : DefinitionAbstract<StyleSet>, StyleSet {
             constructor(namespace: StyleNamespace, name: SimpleName, extends: List, options: OptionHolder)
             ref val str namespace: StyleNamespace
-            cmp val str name: SimpleName
+            val str name: SimpleName
             cmp val str extends: List<StyleSetReference>
-            cmp val str importTypes: List<Import>
+            val str importTypes: List<Import>
             cmp val str rules: List<AglStyleRule>
           }
           data AglStyleTagRuleDefault : AglStyleTagRule {
@@ -171,8 +191,8 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           }
           data StyleNamespaceDefault : NamespaceAbstract<StyleSet>, StyleNamespace {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
-            cmp val str qualifiedName: QualifiedName
-            cmp var str import: List<Import>
+            val str qualifiedName: QualifiedName
+            var str import: List<Import>
           }
           data StyleSetReferenceDefault : StyleSetReference {
             constructor(localNamespace: StyleNamespace, nameOrQName: PossiblyQualifiedName)
@@ -202,8 +222,11 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
     override val crossReferenceString = """
         namespace ${NAMESPACE_NAME}.style.api
           references {
-            in AglStyleSelector {
-              property value refers-to GrammarRule | LITERAL | PATTERN
+            in AglStyleRuleSelector {
+              property grammarRule refers-to GrammarRule
+            }
+            in AglStyleTerminalSelector {
+              property terminalSymbol refers-to TerminalSymbol
             }
           }
     """.trimIndent()
@@ -310,12 +333,17 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     }
                     separatedList("selectorAndComposition", 2, -1) { ref("selectorSingle"); lit(",") }
                     choice("selectorSingle") {
-                        ref("LITERAL")
-                        ref("PATTERN")
-                        ref("IDENTIFIER")
-                        ref("SPECIAL_IDENTIFIER")
+                        ref("terminalSelector")
+                        ref("ruleSelector")
+                        ref("specialSelector")
                         ref("semanticSelector")
                     }
+                    choice("terminalSelector") {
+                        ref("LITERAL")
+                        ref("PATTERN")
+                    }
+                    concatenation("ruleSelector") { ref("IDENTIFIER") }
+                    concatenation("specialSelector") { ref("SPECIAL_IDENTIFIER") }
                     concatenation("semanticSelector") {
                         ref("semanticKind"); ref("possiblyQualifiedName")
                     }
@@ -346,10 +374,12 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
 
     /** implemented as kotlin classes (style_asm_api.kt, style_asm.kt); these types must match them (test_AglStyle_typesDomain) **/
     override val typesDomain by lazy {
-        val regexNs = AglGrammar.typesDomain.findNamespaceOrNull(QualifiedName("net.akehurst.language.regex.api"))!!
-        typesDomain(NAME, true, AglBase.typesDomain.namespace + regexNs) {
-            grammarTypeNamespace("net.akehurst.language.style.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.regex.api")) {
-                enum("AglStyleSelectorKind", listOf("SPECIAL", "LITERAL", "PATTERN", "RULE_NAME", "TYPE", "IDENTIFY", "REFERS_TO"))
+        typesDomain(NAME, true, AglTypes.typesDomain.namespace) {
+            grammarTypeNamespace(
+                "net.akehurst.language.style.api",
+                listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.regex.api", "net.akehurst.language.grammar.api", "net.akehurst.language.types.api")
+            ) {
+                enum("AglStyleSemanticKind", listOf("TYPE", "IDENTIFY", "REFERS_TO"))
                 interface_("AglStyleDomain") {
                     supertype("Domain") { ref("StyleNamespace"); ref("StyleSet") }
                 }
@@ -370,7 +400,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, CMP, STR), "extends", "List", false) {
                         typeArgument("StyleSetReference")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "importTypes", "List", false) {
+                    propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "rules", "List", false) {
@@ -394,7 +424,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                 }
                 interface_("AglStyleMetaRule") {
                     supertype("AglStyleRule")
-                    propertyOf(setOf(VAL, CMP, STR), "pattern", "EscapedPattern", false)
+                    propertyOf(setOf(VAL, STR), "pattern", "EscapedPattern", false)
                 }
                 interface_("AglStyleTagRule") {
                     supertype("AglStyleRule")
@@ -402,27 +432,51 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         typeArgument("AglStyleSelector")
                     }
                 }
-                data("AglStyleSelector") {
+                interface_("AglStyleSelector") {
+                    propertyOf(setOf(VAL, STR), "matchTag", "String", false)
+                }
+                data("AglStyleRuleSelector") {
+                    supertype("AglStyleSelector")
+                    constructor_ {
+                        parameter(setOf(), "grammarRule", "GrammarRule")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "grammarRule", "GrammarRule", false)
+                }
+                data("AglStyleTerminalSelector") {
+                    supertype("AglStyleSelector")
+                    constructor_ {
+                        parameter(setOf(), "terminalSymbol", "TerminalSymbol")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "terminalSymbol", "TerminalSymbol", false)
+                    propertyOf(setOf(VAL, STR), "isPattern", "Boolean", false)
+                }
+                data("AglStyleSemanticSelector") {
+                    supertype("AglStyleSelector")
+                    constructor_ {
+                        parameter(setOf(), "kind", "AglStyleSemanticKind")
+                        parameter(setOf(), "typeDefinition", "TypeDefinition")
+                    }
+                    propertyOf(setOf(VAL, STR), "kind", "AglStyleSemanticKind", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                }
+                data("AglStyleSpecialSelector") {
+                    supertype("AglStyleSelector")
                     constructor_ {
                         parameter(setOf(), "value", "String")
-                        parameter(setOf(), "kind", "AglStyleSelectorKind")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "value", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "kind", "AglStyleSelectorKind", false)
-                    propertyOf(setOf(VAR, REF, STR), "resolvedTypeName", "QualifiedName", true)
-                    propertyOf(setOf(VAL, REF, STR), "matchTag", "String", false)
+                    propertyOf(setOf(VAL, STR), "value", "String", false)
                 }
                 data("AglStyleDeclaration") {
                     constructor_ {
                         parameter(setOf(), "name", "String")
                         parameter(setOf(), "value", "AglStyleValue")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "name", "String", false)
+                    propertyOf(setOf(VAL, STR), "name", "String", false)
                     propertyOf(setOf(VAL, CMP, STR), "value", "AglStyleValue", false)
                 }
                 interface_("AglStyleValue") {
-                    propertyOf(setOf(VAL, REF, STR), "asWritten", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "unescaped", "String", false)
+                    propertyOf(setOf(VAL, STR), "asWritten", "String", false)
+                    propertyOf(setOf(VAL, STR), "unescaped", "String", false)
                 }
                 data("AglStyleValueLiteral") {
                     supertype("AglStyleValue")
@@ -430,16 +484,16 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "asWritten", "String")
                         parameter(setOf(), "unescaped", "String")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "asWritten", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "unescaped", "String", false)
+                    propertyOf(setOf(VAL, STR), "asWritten", "String", false)
+                    propertyOf(setOf(VAL, STR), "unescaped", "String", false)
                 }
                 data("AglStyleValueToken") {
                     supertype("AglStyleValue")
                     constructor_ {
                         parameter(setOf(), "asWritten", "String")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "asWritten", "String", false)
-                    propertyOf(setOf(VAL, REF, STR), "unescaped", "String", false)
+                    propertyOf(setOf(VAL, STR), "asWritten", "String", false)
+                    propertyOf(setOf(VAL, STR), "unescaped", "String", false)
                 }
             }
             namespace("net.akehurst.language.style.asm", listOf("net.akehurst.language.style.api", "std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.regex.api")) {
@@ -461,8 +515,8 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "import", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "qualifiedName", "QualifiedName", false)
-                    propertyOf(setOf(VAR, CMP, STR), "import", "List", false) {
+                    propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
+                    propertyOf(setOf(VAR, STR), "import", "List", false) {
                         typeArgument("Import")
                     }
                 }
@@ -476,11 +530,11 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                     }
                     propertyOf(setOf(VAL, REF, STR), "namespace", "StyleNamespace", false)
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "extends", "List", false) {
                         typeArgument("StyleSetReference")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "importTypes", "List", false) {
+                    propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "rules", "List", false) {
@@ -492,7 +546,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "pattern", "EscapedPattern")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "pattern", "EscapedPattern", false)
+                    propertyOf(setOf(VAL, STR), "pattern", "EscapedPattern", false)
                     propertyOf(setOf(VAL, CMP, STR), "declaration", "List", false) {
                         typeArgument("AglStyleDeclaration")
                     }
@@ -517,7 +571,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                         parameter(setOf(), "namespace", "List")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "namespace", "List", false) {
                         typeArgument("StyleNamespace")
                     }
@@ -541,11 +595,12 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     createObject("tagRule", "AglStyleTagRule") { /* custom SyntaxAnalyser */ }
                     transToListOf("selectorExpression", "AglStyleSelector", $$"/* custom SyntaxAnalyser */ $nothing")
                     transToListOf("selectorAndComposition", "AglStyleSelector", $$"/* custom SyntaxAnalyser */ $nothing")
-                    createObject("selectorSingle", "AglStyleSelector") {
-                        /* custom SyntaxAnalyser, the assignment says which property the leaf gives a value to (used for completion) */
-                        assignment("value", "child[0]")
-                    }
-                    createObject("semanticSelector", "AglStyleSelector") { /* custom SyntaxAnalyser */ }
+                    transRule("selectorSingle", "AglStyleSelector", "child[0]")
+                    /* custom SyntaxAnalyser, the assignments say which property the leaf gives a value to (used for completion) */
+                    createObject("terminalSelector", "AglStyleTerminalSelector") { assignment("terminalSymbol", "child[0]") }
+                    createObject("ruleSelector", "AglStyleRuleSelector") { assignment("grammarRule", "child[0]") }
+                    createObject("specialSelector", "AglStyleSpecialSelector") { assignment("value", "child[0]") }
+                    createObject("semanticSelector", "AglStyleSemanticSelector") { /* custom SyntaxAnalyser */ }
                     leafStringRule("semanticKind")
                     createObject("style", "AglStyleDeclaration") { /* custom SyntaxAnalyser */ }
                     createObject("styleValue", "AglStyleValue") { /* custom SyntaxAnalyser */ }
@@ -565,10 +620,13 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
 
     override val crossReferenceDomain by lazy {
         crossReferenceDomain(NAME) {
-            // GrammarRule, LITERAL and PATTERN are the types of the items in a context from a grammar (contextFromGrammar)
+            // GrammarRule and TerminalSymbol are the types of the items in a context from a grammar (contextFromGrammar)
             declarationsFor("${NAMESPACE_NAME}.style.api") {
-                reference("AglStyleSelector") {
-                    property("value", listOf("GrammarRule", "LITERAL", "PATTERN"), null)
+                reference("AglStyleRuleSelector") {
+                    property("grammarRule", listOf("GrammarRule"), null)
+                }
+                reference("AglStyleTerminalSelector") {
+                    property("terminalSymbol", listOf("TerminalSymbol"), null)
                 }
             }
         }

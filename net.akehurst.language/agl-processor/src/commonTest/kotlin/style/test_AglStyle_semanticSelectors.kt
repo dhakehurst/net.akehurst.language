@@ -19,7 +19,6 @@ package net.akehurst.language.agl.grammar.style
 
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.style.api.AglStyleSelector
-import net.akehurst.language.style.api.AglStyleSelectorKind
 import net.akehurst.language.style.api.AglStyleTagRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,11 +30,14 @@ import kotlin.test.assertTrue
  */
 class test_AglStyle_semanticSelectors {
 
-    private fun selectorsOf(rule: String): List<AglStyleSelector> {
+    /** each selector as '<class>(<as written>)' */
+    private fun selectorsOf(rule: String): List<String> {
         val res = Agl.registry.agl.style.processor!!.process("namespace n\nstyles X {\n  $rule\n}")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        return (res.asm!!.allDefinitions.single().rules.single() as AglStyleTagRule).selector
+        return (res.asm!!.allDefinitions.single().rules.single() as AglStyleTagRule).selector.map { desc(it) }
     }
+
+    private fun desc(sel: AglStyleSelector) = "${sel::class.simpleName}(${sel.asString()})"
 
     private fun roundTrip(rule: String) {
         val res = Agl.registry.agl.style.processor!!.process("namespace n\nstyles X {\n  $rule\n}")
@@ -46,34 +48,34 @@ class test_AglStyle_semanticSelectors {
     }
 
     @Test
-    fun type() = assertEquals(listOf(AglStyleSelector("type Definition", AglStyleSelectorKind.TYPE)), selectorsOf("type Definition { foreground: blue; }"))
+    fun type() = assertEquals(listOf("AglStyleSemanticSelector(type Definition)"), selectorsOf("type Definition { foreground: blue; }"))
 
     @Test
-    fun identify_qualified() = assertEquals(listOf(AglStyleSelector("identify a.b.PartDefinition", AglStyleSelectorKind.IDENTIFY)), selectorsOf("identify a.b.PartDefinition { font-weight: bold; }"))
+    fun identify_qualified() = assertEquals(listOf("AglStyleSemanticSelector(identify a.b.PartDefinition)"), selectorsOf("identify a.b.PartDefinition { font-weight: bold; }"))
 
     @Test
-    fun refers_to() = assertEquals(listOf(AglStyleSelector("refers-to Definition", AglStyleSelectorKind.REFERS_TO)), selectorsOf("refers-to Definition { foreground: green; }"))
+    fun refers_to() = assertEquals(listOf("AglStyleSemanticSelector(refers-to Definition)"), selectorsOf("refers-to Definition { foreground: green; }"))
 
     @Test
     fun keywords_alone_are_rule_names() = assertEquals(
         listOf(
-            AglStyleSelector("type", AglStyleSelectorKind.RULE_NAME),
-            AglStyleSelector("identify", AglStyleSelectorKind.RULE_NAME)
+            "AglStyleRuleSelector(type)",
+            "AglStyleRuleSelector(identify)"
         ),
         // EP48: 'refers-to' alone is not a rule name (identifiers have no '-')
         selectorsOf("type, identify { foreground: red; }")
     )
 
     @Test
-    fun type_named_like_a_keyword() = assertEquals(listOf(AglStyleSelector("type type", AglStyleSelectorKind.TYPE)), selectorsOf("type type { foreground: red; }"))
+    fun type_named_like_a_keyword() = assertEquals(listOf("AglStyleSemanticSelector(type type)"), selectorsOf("type type { foreground: red; }"))
 
     @Test
     fun mixed_list() = assertEquals(
         listOf(
-            AglStyleSelector("refers-to Def", AglStyleSelectorKind.REFERS_TO),
-            AglStyleSelector("type", AglStyleSelectorKind.RULE_NAME),
-            AglStyleSelector("NAME", AglStyleSelectorKind.RULE_NAME),
-            AglStyleSelector("'if'", AglStyleSelectorKind.LITERAL)
+            "AglStyleSemanticSelector(refers-to Def)",
+            "AglStyleRuleSelector(type)",
+            "AglStyleRuleSelector(NAME)",
+            "AglStyleTerminalSelector('if')"
         ),
         selectorsOf("refers-to Def, type, NAME, 'if' { foreground: red; }")
     )

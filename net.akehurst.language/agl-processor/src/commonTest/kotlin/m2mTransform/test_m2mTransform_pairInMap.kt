@@ -49,7 +49,7 @@ class test_m2mTransform_pairInMap {
         val srcTypes = typesDomain("Source", true) {
             namespace("mock.src") {
                 data("Page") {
-                    propertyOf(setOf(VAL, CMP, STR), "title", "String")
+                    propertyOf(setOf(VAL, STR), "title", "String")
                 }
             }
         }

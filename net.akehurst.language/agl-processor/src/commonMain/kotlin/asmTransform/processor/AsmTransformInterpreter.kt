@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asmTransform.api.AsmTransformationRule
@@ -63,6 +64,8 @@ class AsmTransformInterpreter(
         val LIST_OF_ANY = StdLibDefault.List.type(listOf(StdLibDefault.AnyType.nullable().asTypeArgument))
         val SLIST_OF_ANY = StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument))
         val CMP_STR_MEM = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED)
+        // a value (path, alternative, leaf text): neither 'cmp' nor 'ref'
+        val STR_MEM = setOf(PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED)
 
         val parseNodeTypesDomain = typesDomain("ParseNodes", true) {
             namespace("parse") {
@@ -111,9 +114,9 @@ class AsmTransformInterpreter(
             it.typeTuple(args)
         }*/
         /*.also {
-            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, CMP_STR_MEM)
-            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, CMP_STR_MEM)
-            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, CMP_STR_MEM)
+            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, STR_MEM)
+            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, STR_MEM)
+            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, STR_MEM)
             it.appendPropertyStored(CHILDREN, LIST_OF_ANY, CMP_STR_MEM)
             it.appendPropertyStored(CHILD, LIST_OF_ANY, CMP_STR_MEM)
         }*/
@@ -130,9 +133,9 @@ class AsmTransformInterpreter(
         it.typeTuple(args)
     }*/
         /*.also {
-            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, CMP_STR_MEM)
-            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, CMP_STR_MEM)
-            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, CMP_STR_MEM)
+            it.appendPropertyStored(PATH, SimpleTypeModelStdLib.String, STR_MEM)
+            it.appendPropertyStored(ALTERNATIVE, SimpleTypeModelStdLib.Integer, STR_MEM)
+            it.appendPropertyStored(LEAF, SimpleTypeModelStdLib.String, STR_MEM)
             it.appendPropertyStored(CHILDREN, SLIST_OF_ANY, CMP_STR_MEM)
             it.appendPropertyStored(CHILD, SLIST_OF_ANY, CMP_STR_MEM)
         }*/
@@ -173,10 +176,10 @@ class AsmTransformInterpreter(
     private fun executeModifyClause(evc: EvaluationContext, result: TypedObject, clause: ModifyClause) {
         val evcR = evc.child(mapOf(RESULT to result))
         val target = evaluateSelfStatement(evcR, clause.target)
-        val typeDef = exprInterpreter.typeLookup?.invoke(clause.possiblyQualifiedTypeName)
-            ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(clause.possiblyQualifiedTypeName)
+        val typeDef = exprInterpreter.typeLookup?.invoke(clause.typeDefinition.key)
+            ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(clause.typeDefinition.key)
         if (null == typeDef) {
-            issues.error(null, "Type not found ${clause.possiblyQualifiedTypeName.value}, in '$clause'")
+            issues.error(null, "Type not found ${clause.typeDefinition.key.value}, in '$clause'")
             return
         }
         val t = typeDef.type()

@@ -53,7 +53,7 @@ class test_Expressions_enumLiteral {
               import std
               enum Kind { alpha, beta, when, in, out }
               data Thing {
-                cmp var k: Kind?
+                var k: Kind?
               }
         """.trimIndent()
 

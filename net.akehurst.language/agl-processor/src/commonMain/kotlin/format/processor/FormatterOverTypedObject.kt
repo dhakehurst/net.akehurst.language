@@ -168,6 +168,11 @@ class FormatterOverTypedObject(
         if (evc.namedValues.contains(EOL_NAME).not()) {
             evc.setNamedValue(EOL_NAME, objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, "\n"))
         }
+        // EC3: an unknown format set is an issue, not an exception; nothing is formatted
+        if (null == formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(formatSetName)) {
+            issueError(null, "Format set '${formatSetName.value}' cannot be found")
+            return@withLock FormatResultDefault(_output + Pair(FormatResultDefault.DEFAULT, ""), issues)
+        }
         checkParameterValues(formatSetName, evc)
         val str = formatEvc(formatSetName, evc)
         FormatResultDefault(_output + Pair(FormatResultDefault.DEFAULT, str), issues)
@@ -391,7 +396,7 @@ class FormatterOverTypedObject(
 
             is StructuredType -> {
                 val containedProps = self.type.resolvedDefinition.allProperty
-                    .filter { pdecl -> pdecl.isComposite || pdecl.isPrimitive }
+                    .filter { pdecl -> pdecl.isComposite || pdecl.isPrimitive || pdecl.holdsValue }
                 when {
                     containedProps.isNotEmpty() -> containedProps.map { pdecl ->
                         val propValue = self.getProperty(pdecl.name.value)
@@ -705,7 +710,8 @@ class FormatterOverTypedObject(
                     }
                 }
 
-                else -> error("Conditions/Options in a when expression must result in a Boolean value: '${opt.condition}'")
+                // EC3: an issue, not an exception; the option is not used
+                else -> issueError(opt.condition, "Conditions/Options in a when expression must result in a Boolean value: '${opt.condition}'")
             }
         }
         return ""
@@ -762,7 +768,7 @@ class FormatterOverTypedObject(
         return when (func) {
             null -> {
                 val decl = objectGraph.functionLib.findOwnedDeclarationOrNull(expression.possiblyQualifiedName.value)
-                    ?: error("Function named '${expression.possiblyQualifiedName.value}' not found.")
+                    ?: return issueErrorReturnNothing(expression, "Function named '${expression.possiblyQualifiedName.value}' not found.") // EC3
                 objectGraph.callFunction(decl, argValues) { tr -> evaluateTypeReference(tr) }
             }
 

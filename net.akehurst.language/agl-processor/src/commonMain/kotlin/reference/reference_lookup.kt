@@ -17,6 +17,7 @@
 
 package net.akehurst.language.reference.asm
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
@@ -125,9 +126,9 @@ class CrossReferenceLookup(
             decl.scopeDefinition.forEach { sd -> sd.scopeImports.forEach { _nameContext[ByIdentity(it)] = nameContext } }
             decl.references.forEach { ref -> ref.referenceExpressionList.forEach { addNameContext(it, nameContext) } }
             for (scopeDef in decl.scopeDefinition) {
-                val scopeTypeName = scopeDef.scopeForTypeName
+                val scopeTypeName = scopeDef.scopeForType.key
                 val ids = scopeDef.identifiables.mapNotNull { id ->
-                    resolveTypeOrNull(typesNamespace, imported, id.typeName)?.let { ResolvedIdentifiable(it, id) }
+                    resolveTypeOrNull(typesNamespace, imported, id.typeDefinition.key)?.let { ResolvedIdentifiable(it, id) }
                 }
                 if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last == scopeTypeName) {
                     _everywhere.addAll(ids)
@@ -136,10 +137,10 @@ class CrossReferenceLookup(
                 }
             }
             for (gid in decl.globalIdentifiable) {
-                resolveTypeOrNull(typesNamespace, imported, gid.typeName)?.let { _global.add(Pair(it, gid)) }
+                resolveTypeOrNull(typesNamespace, imported, gid.typeDefinition.key)?.let { _global.add(Pair(it, gid)) }
             }
             for (ref in decl.references) {
-                resolveTypeOrNull(typesNamespace, imported, ref.inTypeName)?.let { _references.add(ResolvedReferenceDefinition(it, ref)) }
+                resolveTypeOrNull(typesNamespace, imported, ref.inType.key)?.let { _references.add(ResolvedReferenceDefinition(it, ref)) }
             }
         }
     }
@@ -243,7 +244,7 @@ class CrossReferenceLookup(
 
     private fun keyFor(re: ReferenceExpression): String = when (re) {
         is ReferenceExpressionProperty -> "property " + re.referringPropertyNavigation.asString()
-        is ReferenceExpressionCollection -> "forall " + re.expression.asString() + " " + re.ofType.joinToString(" | ") { it.value } + (re.condition?.let { " when " + it.asString() } ?: "")
+        is ReferenceExpressionCollection -> "forall " + re.expression.asString() + " " + re.ofTypeName.joinToString(" | ") { it.value } + (re.condition?.let { " when " + it.asString() } ?: "")
         else -> re.asString()
     }
 

@@ -356,9 +356,9 @@ class test_M2mPatternExecutor {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    propertyOf(setOf(REF, VAR), "p1", "String")
-                    propertyOf(setOf(REF, VAR), "p2", "String")
-                    propertyOf(setOf(REF, VAR), "p3", "String")
+                    propertyOf(setOf(VAR), "p1", "String")
+                    propertyOf(setOf(VAR), "p2", "String")
+                    propertyOf(setOf(VAR), "p3", "String")
                 }
             }
         }
@@ -408,9 +408,9 @@ class test_M2mPatternExecutor {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    constructor_ { parameter(setOf(REF, VAL), "p1", "Integer") }
-                    propertyOf(setOf(REF, VAR), "p2", "Integer")
-                    propertyOf(setOf(REF, VAR), "p3", "Integer")
+                    constructor_ { parameter(setOf(VAL), "p1", "Integer") }
+                    propertyOf(setOf(VAR), "p2", "Integer")
+                    propertyOf(setOf(VAR), "p3", "Integer")
                 }
             }
         }
@@ -459,9 +459,9 @@ class test_M2mPatternExecutor {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    constructor_ { parameter(setOf(REF, VAL), "p1", "Integer") }
-                    propertyOf(setOf(REF, VAR), "p2", "Integer")
-                    propertyOf(setOf(REF, VAR), "p3", "Integer")
+                    constructor_ { parameter(setOf(VAL), "p1", "Integer") }
+                    propertyOf(setOf(VAR), "p2", "Integer")
+                    propertyOf(setOf(VAR), "p3", "Integer")
                 }
             }
         }
@@ -513,9 +513,9 @@ class test_M2mPatternExecutor {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    constructor_ { parameter(setOf(REF, VAL), "p1", "Integer") }
-                    propertyOf(setOf(REF, VAR), "p2", "Integer")
-                    propertyOf(setOf(REF, VAR), "p3", "Integer")
+                    constructor_ { parameter(setOf(VAL), "p1", "Integer") }
+                    propertyOf(setOf(VAR), "p2", "Integer")
+                    propertyOf(setOf(VAR), "p3", "Integer")
                 }
             }
         }

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -145,9 +146,13 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
-        val pqn = typeRef.possiblyQualifiedName
+        val pqn = typeRef.typeDefinition.key
         val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
             ?: StdLibDefault.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)
+        if (report) when (td) {
+            null -> typeRef.typeDefinition.resolutionFailed()
+            else -> typeRef.typeDefinition.resolved = td
+        }
         return when (td) {
             null -> {
                 if (report && typesDomains.isNotEmpty()) {
@@ -199,14 +204,18 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * the type of each format rule must be in the types of the language (otherwise formatting fails).
      * EP54 (strong typing): each expression of the rule (a '$name' or '$[list sep ...]' in a template, an embedded expression,
      * a 'when' condition) is typed statically on the rule's type, as the expressions of the references DSL are (strict):
-     * a property or method that the type does not have is a warning, because formatting then gives no text for it.
+     * a property or method that the type does not have is an ERROR (EP54, David 22 Dec 2026; was a warning).
      */
     private fun checkRuleTypes(context: SentenceContext?, formatDomain: AglFormatDomain, def: FormatSet, paramTypes: Map<String, TypeInstance>) {
         val typesDomains = typesDomainsOf(context)
         if (typesDomains.isEmpty()) return // nothing to check against
         for (rule in def.rules) {
-            val typeName = rule.forTypeName.possiblyQualifiedName
+            val typeName = rule.forTypeName.typeDefinition.key
             val domain = typesDomains.firstOrNull { null != it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) }
+            when (domain) {
+                null -> rule.forTypeName.typeDefinition.resolutionFailed()
+                else -> rule.forTypeName.typeDefinition.resolved = domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName)
+            }
             when (domain) {
                 null -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
                 else -> {
@@ -232,9 +241,11 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
             otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, vias) }
         )
-        resolver.typeFor(rule.formatExpression, td.type(), location)
+        // the rule's type with its type arguments as written (e.g. 'Pair<String, X> -> ...' types 'second' as X)
+        val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()
+        resolver.typeFor(rule.formatExpression, selfType, location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.warn(i.location ?: location, "Format rule for '${rule.forTypeName.possiblyQualifiedName.value}': ${i.message}, so formatting gives no text for it", i.data)
+            _issues.error(i.location ?: location, "Format rule for '${rule.forTypeName.typeDefinition.key.value}': ${i.message}", i.data)
         }
     }
 
@@ -289,7 +300,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {
             if (visited.add(set)) {
                 set.rules.forEach { rl ->
-                    val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(rl.forTypeName.possiblyQualifiedName) }
+                    val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(rl.forTypeName.typeDefinition.key) }
                     if (null != td && ruleTypes.none { it.first == td }) ruleTypes.add(Pair(td, rl))
                 }
                 set.extends.forEach { ref -> ref.resolved?.let { addRules(it, visited) } }

@@ -26,7 +26,6 @@ import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -81,9 +80,17 @@ class test_ExpressionsInterpreter_constructObject {
     private suspend fun byPosition_namesDoNotMatch(mode: Mode) =
         assertEquals(expected, eval(mode, "Node(x := 'l', y := 'k', z := List('a')) {}"))
 
+    // EC3 (David 22 Dec 2026): an issue, not an exception; the value is '$nothing'
     private suspend fun noArguments_noZeroParameterConstructor(mode: Mode) {
-        val e = assertFailsWith<IllegalStateException> { eval(mode, "Node() { label := 'l' }") }
-        assertTrue(e.message!!.contains("has no declared constructor with 0 parameters"), e.message)
+        val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val og = ObjectGraphAccessorMutatorByReflection(tm, issues, LocationMapDefault())
+        val evc = EvaluationContext.of(emptyMap())
+        val actual = when (mode) {
+            Mode.OLD, Mode.SYNC -> ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStr(evc, "Node() { label := 'l' }")
+            Mode.SUSPEND -> ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStrSuspend(evc, "Node() { label := 'l' }")
+        }
+        assertTrue(og.isNothing(actual), actual.toString())
+        assertTrue(issues.errors.any { it.message.contains("has no declared constructor with 0 parameters") }, issues.toString())
     }
 
     @Test

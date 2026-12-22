@@ -42,6 +42,8 @@ internal data class TypeRefInfo(
     val isNullable: Boolean,
     /** the name of this, when it is a named type argument (of a tuple type) */
     val argName: String? = null,
+    /** 'cmp'/'ref' of a named type argument (a tuple field, TP5 b) */
+    val argCharacteristics: Set<PropertyCharacteristic> = emptySet(),
     /** true if a type argument list is given, even if it is empty ('<>') */
     val hasTypeArgumentList: Boolean = args.isNotEmpty()
 ) {
@@ -54,7 +56,7 @@ internal data class TypeRefInfo(
 
     fun toTypeInstance(contextType: TypeDefinition): TypeInstance = when {
         isTupleType -> {
-            val targs = args.map { TypeArgumentNamedSimple(PropertyName(it.argName!!), it.toTypeInstance(contextType)) }
+            val targs = args.map { TypeArgumentNamedSimple(PropertyName(it.argName!!), it.toTypeInstance(contextType), it.argCharacteristics) }
             contextType.namespace.createTupleTypeInstance(targs, isNullable)
         }
 
@@ -486,14 +488,14 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
 
     // typeArgument = typeArgumentName? typeReference ;
     private fun typeArgument(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
-        val argName = children[0] as String?
+        val argName = children[0] as Pair<PropertyCharacteristic?, String>?
         val typeRef = children[1] as TypeRefInfo
-        return typeRef.copy(argName = argName)
+        return typeRef.copy(argName = argName?.second, argCharacteristics = setOfNotNull(argName?.first))
     }
 
-    // typeArgumentName = name ':' ;
-    private fun typeArgumentName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
-        children[0] as String
+    // typeArgumentName = cmp_ref? name ':' ;
+    private fun typeArgumentName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<PropertyCharacteristic?, String> =
+        Pair(children[0] as PropertyCharacteristic?, children[1] as String)
 
     // override possiblyQualifiedName = [name / '.']+ ;
     private fun possiblyQualifiedName(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PossiblyQualifiedName =

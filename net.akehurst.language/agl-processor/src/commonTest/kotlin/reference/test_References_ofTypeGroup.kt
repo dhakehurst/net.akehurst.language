@@ -16,6 +16,8 @@
  */
 package net.akehurst.language.agl.language.reference
 
+import net.akehurst.language.reference.api.TypeGroup
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
 import net.akehurst.language.agl.simple.contextAsmSimple
@@ -98,12 +100,15 @@ class test_References_ofTypeGroup {
     fun group_expanded() {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs("AB")))
         val decl = res.asm!!.namespace[0].definition[0]
-        val si = decl.scopeDefinition.first { it.scopeForTypeName.value == "Pkg" }.scopeImports[0] as ScopeImportDefault
-        assertEquals(listOf("A", "B"), si.ofType.map { it.value })
-        assertEquals(listOf("AB"), si.ofTypeAsWritten.map { it.value })
-        val fa = decl.references.first { it.inTypeName.value == "Pkg" }.referenceExpressionList[0] as ReferenceExpressionCollectionDefault
-        assertEquals(listOf("A", "B"), fa.ofType.map { it.value })
-        assertEquals(listOf("AB"), fa.ofTypeAsWritten.map { it.value })
+        val si = decl.scopeDefinition.first { it.scopeForType.key.value == "Pkg" }.scopeImports[0] as ScopeImportDefault
+        assertEquals(listOf("A", "B"), si.ofTypeName.map { it.value })
+        assertEquals(listOf("AB"), si.ofType.map { it.key.value })
+        val fa = decl.references.first { it.inType.key.value == "Pkg" }.referenceExpressionList[0] as ReferenceExpressionCollectionDefault
+        assertEquals(listOf("A", "B"), fa.ofTypeName.map { it.value })
+        assertEquals(listOf("AB"), fa.ofType.map { it.key.value })
+        // the written names refer to the type-group, whose members refer to the types
+        val group = fa.ofType.single().resolved as TypeGroup
+        assertEquals(listOf("A", "B"), group.typeDefinition.map { it.resolved?.name?.value })
     }
 
     @Test

@@ -53,6 +53,7 @@ fun grammarTypeModel(
     val (ns,assocBuilders) = b.build()
     model.addNamespace(ns)
     model.resolveImports()
+    finaliseBuilderComposite(model)
     return model
 }
 

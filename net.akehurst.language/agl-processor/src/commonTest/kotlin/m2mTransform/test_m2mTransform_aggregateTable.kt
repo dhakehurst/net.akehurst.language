@@ -57,9 +57,9 @@ class test_m2mTransform_aggregateTable {
                     propertyOf(setOf(VAL, CMP, STR), "items", "List") { typeArgument("Item") }
                 }
                 data("Item") {
-                    propertyOf(setOf(VAL, CMP, STR), "category", "String")
-                    propertyOf(setOf(VAL, CMP, STR), "amount", "Integer")
-                    propertyOf(setOf(VAL, CMP, STR), "price", "Real")
+                    propertyOf(setOf(VAL, STR), "category", "String")
+                    propertyOf(setOf(VAL, STR), "amount", "Integer")
+                    propertyOf(setOf(VAL, STR), "price", "Real")
                 }
             }
         }

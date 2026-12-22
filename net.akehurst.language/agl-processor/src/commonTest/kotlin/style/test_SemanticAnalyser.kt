@@ -298,7 +298,7 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertTrue(actual.allIssues.isEmpty(), actual.allIssues.toString())
         val test = actual.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.Test"))!!
-        assertEquals(listOf("A", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().value })
+        assertEquals(listOf("A", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().asString() })
     }
 
     @Test
@@ -315,7 +315,7 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertTrue(actual.allIssues.isEmpty(), actual.allIssues.toString())
         val test = actual.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.Test"))!!
-        assertEquals(listOf("A", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().value })
+        assertEquals(listOf("A", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().asString() })
     }
 
     @Test
@@ -333,7 +333,7 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertTrue(actual.allIssues.isEmpty(), actual.allIssues.toString())
         val test = actual.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.Test"))!!
-        assertEquals(listOf("A", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().value })
+        assertEquals(listOf("A", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().asString() })
     }
 
     @Test
@@ -353,7 +353,7 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertTrue(actual.allIssues.isEmpty(), actual.allIssues.toString())
         val test = actual.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.Test"))!!
-        assertEquals(listOf("A", "S", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().value })
+        assertEquals(listOf("A", "S", "B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().asString() })
     }
 
     @Test
@@ -379,7 +379,7 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertEquals(listOf("StyleSet 'test.Test' extends itself (via 'Test')"), actual.allIssues.errors.map { it.message })
         val test = actual.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.Test"))!!
-        assertEquals(listOf("B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().value })
+        assertEquals(listOf("B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().asString() })
     }
 
     @Test
@@ -396,7 +396,7 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertEquals(listOf("StyleSet 'test.Test' extends itself (via 'Base')"), actual.allIssues.errors.map { it.message })
         val test = actual.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.Test"))!!
-        assertEquals(listOf("B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().value })
+        assertEquals(listOf("B"), test.allRules.filterIsInstance<AglStyleTagRule>().map { it.selector.first().asString() })
     }
 
     // each name of an 'extends' has its own location

@@ -2,19 +2,19 @@ namespace net.akehurst.language.regex.api
   import std
   data EscapedLiteral : EscapedValue {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   data EscapedPattern : EscapedValue {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   data UnescapedLiteral : UnescapedValue {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   data UnescapedPattern : UnescapedValue {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   interface EscapedValue {
     
@@ -27,7 +27,7 @@ namespace net.akehurst.language.grammar.api
   import net.akehurst.language.base.api
   data GrammarRuleName : PublicValueType {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   enum Associativity { LEFT, RIGHT }
   enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
@@ -202,9 +202,9 @@ namespace net.akehurst.language.grammar.asm
   data NormalRuleDefault : GrammarRuleAbstract, NormalRule {
     constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
     ref val str grammar: Grammar
-    ref val str isLeaf: Boolean
-    ref val str isOverride: Boolean
-    ref val str isSkip: Boolean
+    val str isLeaf: Boolean
+    val str isOverride: Boolean
+    val str isSkip: Boolean
     cmp val str name: GrammarRuleName
     cmp var str rhs: RuleItem
   }
@@ -215,19 +215,19 @@ namespace net.akehurst.language.grammar.asm
   data OverrideRuleDefault : GrammarRuleAbstract, OverrideRule {
     constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean, overrideKind: OverrideKind)
     ref val str grammar: Grammar
-    ref val str isLeaf: Boolean
-    ref val str isOverride: Boolean
-    ref val str isSkip: Boolean
+    val str isLeaf: Boolean
+    val str isOverride: Boolean
+    val str isSkip: Boolean
     cmp val str name: GrammarRuleName
     cmp var str overriddenRhs: RuleItem
-    ref val str overrideKind: OverrideKind
+    val str overrideKind: OverrideKind
     cmp val str rhs: RuleItem
   }
   data PreferenceOptionDefault : PreferenceOption {
     constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List, associativity: Associativity)
-    ref val str associativity: Associativity
-    ref val str choiceIndicator: ChoiceIndicator
-    ref val str choiceNumber: Integer
+    val str associativity: Associativity
+    val str choiceIndicator: ChoiceIndicator
+    val str choiceNumber: Integer
     ref var str onTerminals: List<SimpleItem>
     ref val str spine: Spine
   }
@@ -239,13 +239,13 @@ namespace net.akehurst.language.grammar.asm
   }
   data RuleItemAbstract : RuleItem {
     constructor()
-    ref var str index: List<Integer>
+    var str index: List<Integer>
   }
   data SeparatedListDefault : ListOfItemsAbstract, SeparatedList {
     constructor(min: Integer, max: Integer, item: RuleItem, separator: RuleItem)
     cmp val str item: RuleItem
-    ref val str max: Integer
-    ref val str min: Integer
+    val str max: Integer
+    val str min: Integer
     cmp val str separator: RuleItem
   }
   data SimpleItemAbstract : ConcatenationItemAbstract, SimpleItem {
@@ -254,8 +254,8 @@ namespace net.akehurst.language.grammar.asm
   data SimpleListDefault : ListOfItemsAbstract, SimpleList {
     constructor(min: Integer, max: Integer, item: RuleItem)
     cmp val str item: RuleItem
-    ref val str max: Integer
-    ref val str min: Integer
+    val str max: Integer
+    val str min: Integer
   }
   data SpineDefault : Spine {
     constructor(parts: List)
@@ -267,6 +267,6 @@ namespace net.akehurst.language.grammar.asm
   data TerminalDefault : TangibleItemAbstract, Terminal {
     constructor(escapedValue: EscapedValue, isPattern: Boolean)
     cmp val str escapedValue: EscapedValue
-    ref val str id: String
-    ref val str isPattern: Boolean
+    val str id: String
+    val str isPattern: Boolean
   }

@@ -215,6 +215,18 @@ interface TypeInstance {
     val isCollection: Boolean
 
     /**
+     * true if a value of this type can be, or contain, an object with identity (an instance of a data or interface type),
+     * i.e. a property of this type may (and should) say whether it owns ('cmp') or refers to ('ref') such objects (TP4/TP5, David 18 Dec 2026).
+     *  - primitive, enum, value and singleton types: false (values, no identity)
+     *  - tuple types: false (each tuple field says 'cmp'/'ref' itself)
+     *  - collection types: if any type argument can
+     *  - union types: if any alternative can (or if it has no alternatives yet)
+     *  - Any, a type parameter, or an unresolved type: true
+     *  - Nothing: false
+     */
+    val canHoldObject: Boolean
+
+    /**
      * {derived} type is resolved via the namespace
      */
     val resolvedDefinition: TypeDefinition
@@ -260,6 +272,14 @@ interface TypeInstance {
 
 interface TypeArgumentNamed : TypeArgument {
     val name: PropertyName
+
+    /**
+     * a tuple field owns ([PropertyCharacteristic.COMPOSITE]) or refers to ([PropertyCharacteristic.REFERENCE]) the objects it holds (TP5 b, David 18 Dec 2026),
+     * empty when the field's type cannot hold an object with identity (see [TypeInstance.canHoldObject])
+     */
+    val characteristics: Set<PropertyCharacteristic>
+    val isComposite: Boolean get() = characteristics.contains(PropertyCharacteristic.COMPOSITE)
+    val isReference: Boolean get() = characteristics.contains(PropertyCharacteristic.REFERENCE)
 
     override fun findInOrCloneTo(other: TypesDomain): TypeArgumentNamed
 }
@@ -513,6 +533,12 @@ interface PropertyDeclaration {
 
     fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration
 }
+
+/**
+ * a stored property whose type cannot hold an object with identity: it holds a value,
+ * which is neither owned ('cmp') nor referred to ('ref') (TP4, David 18 Dec 2026)
+ */
+val PropertyDeclaration.holdsValue: Boolean get() = isComposite.not() && isReference.not() && isStored && typeInstance.canHoldObject.not()
 
 interface PropertyDeclarationResolved : PropertyDeclaration {
     val original: PropertyDeclaration

@@ -18,6 +18,7 @@
 package net.akehurst.language.completion.processor
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.base.api.key
 import net.akehurst.language.api.processor.CompletionItem
 import net.akehurst.language.api.processor.CompletionItemKind
 import net.akehurst.language.api.processor.CompletionString
@@ -27,6 +28,7 @@ import net.akehurst.language.completion.asm.AglCompletionDomainDefault
 import net.akehurst.language.completion.builder.completionDomain
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.LiteralExpression
+import net.akehurst.language.issues.api.LanguageIssueKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -95,7 +97,7 @@ $rules
 
         val add = rules[0]
         assertEquals(null, add.context)
-        assertEquals("item", add.forItem)
+        assertEquals("item", add.forItem.key)
         val addItem = (add.action as CompletionActionAdd).items.single()
         assertEquals(CompletionItemKind.SEGMENT, addItem.kind)
         assertEquals("an A", str(addItem.label))
@@ -103,7 +105,7 @@ $rules
         assertEquals("the A", str(addItem.description))
 
         val replace = rules[1]
-        assertEquals("S", replace.context)
+        assertEquals("S", replace.context?.key?.value)
         val replaceItems = (replace.action as CompletionActionReplace).items
         assertEquals(listOf(CompletionItemKind.LITERAL, CompletionItemKind.SEGMENT), replaceItems.map { it.kind })
         assertEquals(listOf("B", null), replaceItems.map { str(it.label) }) // no label: the same as the text
@@ -256,7 +258,7 @@ $rules
         )
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val rules = res.asm!!.allCompletionRules
-        assertEquals(listOf(";", "a", "'", "item"), rules.map { it.forItem })
+        assertEquals(listOf(";", "a", "'", "item"), rules.map { it.forItem.key })
         assertEquals(listOf(true, true, true, false), rules.map { it.forLiteral })
         assertEquals("in S 'a' -> hide", rules[1].toString())
         assertEquals("'\\'' -> hide", rules[2].toString())
@@ -365,25 +367,26 @@ $rules
 
     @Test
     fun add_with_expression_that_is_not_a_string() {
-        // the text does not give a String, so the item is left out
-        assertItems(
-            items(null, "start "),
-            items(completion("item -> add [ CompletionItem() { text := \$rules } ]"), "start ")
-        )
+        // EP54 (David 22 Dec 2026): a text that does not give a String is an ERROR of the completion definition (it was a warning, the item was left out)
+        val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), completionStr = CompletionString(completion("item -> add [ CompletionItem() { text := \$rules } ]"))).processor!!
+        val result = proc.expectedItemsAt("start ", "start ".length, Agl.options { })
+        val issues = result.issues.all + proc.allIssues.all
+        assertTrue(issues.any { it.kind == LanguageIssueKind.ERROR && it.message.contains("must give a String") }, issues.toString())
     }
 
-    // EP54 (strong typing): the values are typed statically, an untypable value or one that is not a String is a warning
-    private fun valueWarnings(rules: String): List<String> {
+    // EP54 (strong typing): the values are typed statically, an untypable value or one that is not a String is an ERROR
+    /** EP54 (David 22 Dec 2026): the strict typing issues of values are ERRORs (they were warnings) */
+    private fun valueErrors(rules: String): List<String> {
         val res = parse(completion(rules))
-        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        return res.allIssues.warnings.map { it.message }
+        assertTrue(res.allIssues.warnings.isEmpty(), res.allIssues.toString())
+        return res.allIssues.errors.map { it.message }
     }
 
     @Test
-    fun value_types_ok_no_warning() {
+    fun value_types_ok_no_error() {
         assertEquals(
             emptyList(),
-            valueWarnings(
+            valueErrors(
                 $$"""
                 item -> add [ CompletionItem() { text := $expected + ' here' description := $rules.first } ]
                 item -> decorate { label := 'the ' + label description := $self.text + ' in ' + $rules.first }
@@ -393,22 +396,22 @@ $rules
     }
 
     @Test
-    fun value_not_a_string_is_warning() {
-        val w = valueWarnings("item -> add [ CompletionItem() { text := \$rules } ]")
+    fun value_not_a_string_is_error() {
+        val w = valueErrors("item -> add [ CompletionItem() { text := \$rules } ]")
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("must give a String"), w[0])
     }
 
     @Test
-    fun value_unknown_name_is_warning() {
-        val w = valueWarnings("item -> add [ CompletionItem() { text := label } ]")
+    fun value_unknown_name_is_error() {
+        val w = valueErrors("item -> add [ CompletionItem() { text := label } ]")
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'label'"), w[0])
     }
 
     @Test
-    fun decorate_unknown_item_property_is_warning() {
-        val w = valueWarnings("item -> decorate { label := \$self.colour }")
+    fun decorate_unknown_item_property_is_error() {
+        val w = valueErrors("item -> decorate { label := \$self.colour }")
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'colour'"), w[0])
     }

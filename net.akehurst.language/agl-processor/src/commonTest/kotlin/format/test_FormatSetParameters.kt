@@ -16,6 +16,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.FormatOptionsDefault
 import net.akehurst.language.api.processor.FormatString
@@ -57,7 +58,10 @@ class test_FormatSetParameters {
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val fs = res.asm!!.findDefinitionByQualifiedNameOrNull(QualifiedName("test.F")) as FormatSet
         assertEquals(listOf("PKG", "EXCLUDE"), fs.parameters.map { it.name })
-        assertEquals("List", fs.parameters[1].typeRef.possiblyQualifiedName.value)
+        assertEquals("List", fs.parameters[1].typeRef.typeDefinition.key.value)
+        // TP6 (a): the type reference refers to the type definition, resolved by semantic analysis
+        assertEquals("List", fs.parameters[1].typeRef.typeDefinition.resolved?.name?.value)
+        assertEquals("Item", fs.rules.single().forTypeName.typeDefinition.resolved?.name?.value)
     }
 
     @Test
@@ -74,7 +78,7 @@ class test_FormatSetParameters {
     }
 
     @Test
-    fun undeclared_value_is_warning() {
+    fun undeclared_value_is_error() {
         val res = process(
             $$"""
             namespace test
@@ -83,9 +87,8 @@ class test_FormatSetParameters {
             }
             """
         )
-        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        assertEquals(1, res.allIssues.warnings.size, res.allIssues.toString())
-        assertTrue(res.allIssues.warnings.first().message.contains("'PKG'"), res.allIssues.toString())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("'PKG'"), res.allIssues.toString())
     }
 
     @Test
@@ -98,8 +101,8 @@ class test_FormatSetParameters {
             }
             """
         )
-        assertEquals(1, res.allIssues.warnings.size, res.allIssues.toString())
-        assertTrue(res.allIssues.warnings.first().message.contains("'nope'"), res.allIssues.toString())
+        assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
+        assertTrue(res.allIssues.errors.first().message.contains("'nope'"), res.allIssues.toString())
     }
 
     @Test
