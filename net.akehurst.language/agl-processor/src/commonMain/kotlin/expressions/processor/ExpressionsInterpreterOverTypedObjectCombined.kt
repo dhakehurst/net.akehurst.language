@@ -381,11 +381,14 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * For 'is' and 'as' the preferred one is the types domain of the object tested or cast.
      */
     fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance {
-        //TODO: issues rather than exceptions!
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
         val decl = typeLookup?.invoke(typeReference.possiblyQualifiedName)
             ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.possiblyQualifiedName) }
-            ?: error("Type not found ${typeReference.possiblyQualifiedName}")
+            ?: run {
+                // EC3: an issue, not an exception; evaluation goes on with 'Any'
+                issueError(typeReference, "Type not found ${typeReference.possiblyQualifiedName.value}, using 'Any'")
+                return StdLibDefault.AnyType.resolvedDefinition.type(emptyList(), typeReference.isNullable)
+            }
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
         return decl.type(targs, typeReference.isNullable)
     }
@@ -833,8 +836,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             expression.isNothing -> objectGraph.nothing()
             expression.isSelf -> {
                 //_issues.error(null, "evaluation of 'self' only works if self is a String, got an object of type '${self::class.simpleName}'")
+                // EC3: an issue, not an exception
                 evc.self
-                    ?: error("No '\$self' value defined in Evaluation Context: $evc")
+                    ?: issueErrorReturnNothing(expression, "No '\$self' value is defined, using value '\$nothing'")
             }
 
             expression.name.startsWith("\$") -> {
@@ -842,7 +846,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val name = expression.name
                 evc.getOrInParent(name)
                     ?: evc.self?.let { evaluatePropertyNameInternal(it, PropertyName(name), expression.asReference, getProperty) }
-                    ?: error($$"Evaluation Context does not contain special value '$$name' and there is no '$self' object with that property name")
+                    ?: issueErrorReturnNothing(expression, $$"Evaluation Context does not contain special value '$$name' and there is no '$self' object with that property name, using value '$nothing'") // EC3
             }
 
             else -> evc.getOrInParent(expression.name)
@@ -1308,7 +1312,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
             is DataType, is ValueType -> {
                 val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
-                val constructorArgs = constructorArgumentsFor(typeDef, expression.constructorArguments.map { it.variable.name }, args)
+                val constructorArgs = constructorArgumentsFor(expression, typeDef, expression.constructorArguments.map { it.variable.name }, args)
+                    ?: return objectGraph.nothing() // EC3: the issue is already reported
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
                 createStructureValue(typeDef.qualifiedName, constructorArgs)
             }
@@ -1324,7 +1329,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * With no arguments: a declared 0 parameter constructor is required, unless the type declares no constructors.
      * A parameter with a default value may be left out (MA5); the object graph gives it its default value.
      */
-    private fun constructorArgumentsFor(typeDef: TypeDefinition, argNames: List<String>, args: List<TypedObject>): Map<String, TypedObject> {
+    private fun constructorArgumentsFor(expression: CreateObjectExpression, typeDef: TypeDefinition, argNames: List<String>, args: List<TypedObject>): Map<String, TypedObject>? {
         val constructors = when (typeDef) {
             is DataType -> typeDef.constructors
             is ValueType -> typeDef.constructors
@@ -1334,7 +1339,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when {
             args.isEmpty() -> when {
                 constructors.isEmpty() || constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> emptyMap()
-                else -> error("Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}")
+                else -> null.also { issueError(expression, "Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}") } // EC3
             }
 
             else -> {
@@ -1351,9 +1356,14 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                             cons.parameters.size >= args.size
                                     && cons.parameters.zip(args).all { (p, a) -> constructorArgumentConforms(a.type, p.typeInstance) }
                                     && cons.parameters.drop(args.size).all { null != it.defaultValue }
-                        } ?: error(
-                            "Constructor not found for '${typeDef.qualifiedName.value}' with arguments (${argNames.zip(args).joinToString { (n, a) -> "$n: ${a.type.signature(null, 0)}" }}), declared constructors are: ${declared()}"
-                        )
+                        } ?: run {
+                            // EC3: an issue, not an exception
+                            issueError(
+                                expression,
+                                "Constructor not found for '${typeDef.qualifiedName.value}' with arguments (${argNames.zip(args).joinToString { (n, a) -> "$n: ${a.type.signature(null, 0)}" }}), declared constructors are: ${declared()}"
+                            )
+                            return null
+                        }
                         byPosition.parameters.mapIndexed { idx, pd -> Pair(pd.name.value, args[idx]) }.toMap()
                     }
                 }
