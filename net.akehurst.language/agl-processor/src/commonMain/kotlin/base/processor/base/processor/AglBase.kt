@@ -96,6 +96,15 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
         namespace net.akehurst.language.base.api
           import std
+          data BaseDefinition : Definition<BaseDefinition> {
+            constructor(cmp val str namespace: Namespace<BaseDefinition>, val str name: SimpleName, cmp val str options: OptionHolder = OptionHolder() { })
+          }
+          data BaseDomain : Domain<BaseNamespace, BaseDefinition> {
+            constructor(val str name: SimpleName, options: OptionHolder, namespace: List<BaseNamespace> = List())
+          }
+          data BaseNamespace : Namespace<BaseDefinition> {
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
+          }
           data DefinitionReference<DT> {
             constructor(localNamespace: Namespace<DT>, reference: PossiblyQualifiedName)
             val str localNamespace: Namespace<DT>
@@ -144,22 +153,13 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           data DefinitionAbstract<DT> : Definition<DT> {
             constructor()
           }
-          data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
-            constructor(cmp val str namespace: Namespace<DefinitionDefault>, val str name: SimpleName, cmp val str options: OptionHolder)
-          }
           data DomainAbstract<NT,DT> : Domain<NT, DT> {
             constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
-          }
-          data DomainDefault : DomainAbstract<NamespaceDefault, DefinitionDefault> {
-            constructor(val str name: SimpleName, options: OptionHolder, namespace: List<NamespaceDefault>)
           }
           data NamespaceAbstract<DT> : Namespace<DT> {
             constructor(cmp val str options: OptionHolder, argImport: List<Import>)
             cmp val str definition: List<DT>
             var str import: List<Import>
-          }
-          data NamespaceDefault : NamespaceAbstract<DefinitionDefault> {
-            constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
           }
     """.trimIndent()
 
@@ -276,6 +276,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
     /** implemented as kotlin classes **/
     override val typesDomain: TypesDomain by lazy {
         //TODO: NamespaceAbstract.definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
+        // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
         typesDomain(NAME, true, listOf(StdLibDefault)) {
             grammarTypeNamespace("net.akehurst.language.base.api", listOf("std")) {
                 value("SimpleName", SimpleName::class) {
@@ -365,6 +366,30 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
+                data("BaseDomain", DomainDefault::class) {
+                    supertype("Domain") { ref("BaseNamespace"); ref("BaseDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL), "name", "SimpleName")
+                        parameter(setOf(), "options", "OptionHolder")
+                        parameter(setOf(), "namespace", "List", defaultValue = "List()") { typeArgument("BaseNamespace") }
+                    }
+                }
+                data("BaseNamespace", NamespaceDefault::class) {
+                    supertype("Namespace") { ref("BaseDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL), "qualifiedName", "QualifiedName")
+                        parameter(setOf(), "options", "OptionHolder")
+                        parameter(setOf(), "import", "List") { typeArgument("Import") }
+                    }
+                }
+                data("BaseDefinition", DefinitionDefault::class) {
+                    supertype("Definition") { ref("BaseDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, CMP), "namespace", "Namespace") { typeArgument("BaseDefinition") }
+                        parameter(setOf(VAL), "name", "SimpleName")
+                        parameter(setOf(VAL, CMP), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                    }
+                }
                 data("Indent") {
                     constructor_ {
                         parameter(setOf(VAL), "value", "String")
@@ -375,15 +400,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
             }
             namespace("net.akehurst.language.base.asm", listOf("net.akehurst.language.base.api", "std")) {
-                data("NamespaceDefault", NamespaceDefault::class) {
-                    supertype("NamespaceAbstract") { ref("DefinitionDefault") }
-                    constructor_ {
-                        parameter(setOf(VAL), "qualifiedName", "QualifiedName")
-                        parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "import", "List") { typeArgument("Import") }
-                    }
-                    //propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
-                }
                 data("NamespaceAbstract") {
                     typeParameters("DT")
                     supertype("Namespace") { ref("DT") }
@@ -399,15 +415,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     }
                     //propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
-                data("DomainDefault", DomainDefault::class) {
-                    supertype("DomainAbstract") { ref("NamespaceDefault"); ref("DefinitionDefault") }
-                    constructor_ {
-                        parameter(setOf(VAL), "name", "SimpleName")
-                        parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "namespace", "List") { typeArgument("NamespaceDefault") }
-                    }
-                    //propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                }
                 data("DomainAbstract") {
                     typeParameters("NT", "DT")
                     supertype("Domain") { ref("NT"); ref("DT") }
@@ -419,19 +426,6 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     }
 //                    propertyOf(setOf(VAR, CMP, STR), "namespace", "List", false) {
 //                        typeArgument("NT")
-//                    }
-//                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
-                }
-                data("DefinitionDefault", DefinitionDefault::class) {
-                    supertype("DefinitionAbstract") { ref("DefinitionDefault") }
-                    constructor_ {
-                        parameter(setOf(VAL, CMP), "namespace", "Namespace") { typeArgument("DefinitionDefault") }
-                        parameter(setOf(VAL), "name", "SimpleName")
-                        parameter(setOf(VAL, CMP), "options", "OptionHolder")
-                    }
-//                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-//                    propertyOf(setOf(VAL, REF, STR), "namespace", "Namespace", false) {
-//                        typeArgument("DefinitionDefault")
 //                    }
 //                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }

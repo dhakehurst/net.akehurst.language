@@ -19,9 +19,9 @@ class test_AglBase {
         val actual = AglBase.typesDomain
 
         assertNotNull(actual)
-        val ns = actual.findFirstDefinitionOrNull(SimpleName("NamespaceDefault"))
+        val ns = actual.findFirstDefinitionOrNull(SimpleName("BaseNamespace"))
         assertNotNull(ns)
-        assertEquals("net.akehurst.language.base.asm.NamespaceDefault",ns.qualifiedName.value)
+        assertEquals("net.akehurst.language.base.api.BaseNamespace",ns.qualifiedName.value)
         val ns__def = ns.findAllPropertyOrNull(PropertyName("definition"))
         assertNotNull(ns__def)
 
@@ -39,7 +39,7 @@ class test_AglBase {
         assertNotNull(resProp)
         assertEquals("List",resProp.typeInstance.typeName.value)
         assertEquals(1, resProp.typeInstance.typeArguments.size)
-        assertEquals("DefinitionDefault",resProp.typeInstance.typeArguments[0].type.typeName.value)
+        assertEquals("BaseDefinition",resProp.typeInstance.typeArguments[0].type.typeName.value)
     }
 
 
