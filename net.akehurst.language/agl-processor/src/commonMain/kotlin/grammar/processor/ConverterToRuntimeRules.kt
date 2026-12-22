@@ -320,7 +320,7 @@ internal class ConverterToRuntimeRules(
                 val choiceKind = when (grammarRuleItem) {
                     is ChoiceLongest -> RuntimeRuleChoiceKind.LONGEST_PRIORITY
                     is ChoiceAmbiguous -> RuntimeRuleChoiceKind.AMBIGUOUS
-                    else -> throw RuntimeException("unsupported")
+                    else -> error("Internal Error: choice kind '${grammarRuleItem::class.simpleName}' not handled")
                 }
                 RuntimeRuleRhsChoice(rule, choiceKind, items)
             }
