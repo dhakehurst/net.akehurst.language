@@ -155,6 +155,13 @@ grammar Doc {
 | `override item +=\| 'b' ;` | add an alternative to the inherited rule |
 | `override item == Y.item ;` | the rule is inherited via two bases (a diamond): use the one from base `Y` |
 
+A non-terminal refers to its rule by name, and the name is looked up in the grammar being built, not in the grammar
+where the non-terminal is written (late binding, like a virtual method). So in `Ext` above, the `item` used by a rule
+inherited from `Base` is `Ext`'s overriding `item`, while building `Base` itself gives `Base`'s `item`.
+For the same reason, `NonTerminal.ruleReference` in the grammar model is a plain `GrammarRuleName`, not a `ref`: it has no
+single target (TP19). It is the one by-name reference in agl's models that is not a `ref`;
+`NonTerminal.referencedRule(grammar)` gives the rule for a given grammar being built.
+
 The default goal rule is the first rule written in the target grammar, so after an override it is often
 necessary to set it with `#defaultGoalRule`:
 
