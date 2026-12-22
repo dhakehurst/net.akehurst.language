@@ -26,6 +26,9 @@ import net.akehurst.language.types.api.MethodName
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeParameterSimple
 import net.akehurst.language.types.builder.typesDomain
+import net.akehurst.language.asmTransform.builder.asmTransform
+import net.akehurst.language.grammar.builder.grammar
+import net.akehurst.language.reference.builder.crossReferenceDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -34,6 +37,7 @@ import kotlin.test.assertTrue
 /**
  * EC1 (David 22 Dec 2026): add functions used from code throw on a duplicate name (std Kotlin way);
  * processors check before adding and report an issue, keeping the first.
+ * EC2 (David 22 Dec 2026): builders used from code throw on a duplicate too.
  */
 class test_addThrowsOnDuplicateName {
 
@@ -156,5 +160,44 @@ class test_addThrowsOnDuplicateName {
         )
         val messages = res.allIssues.errors.map { it.message }
         assertTrue(messages.any { it == "namespace 'test' already contains a transform-test named 'Test'." }, messages.toString())
+    }
+
+    // --- builders throw (EC2) ---
+
+    @Test
+    fun grammar_builder_duplicate_rule_throws() {
+        assertFailsWith<IllegalStateException> {
+            grammar("test", "G") {
+                concatenation("S") { lit("a") }
+                concatenation("S") { lit("b") }
+            }
+        }
+    }
+
+    @Test
+    fun reference_builder_duplicate_scope_throws() {
+        assertFailsWith<IllegalStateException> {
+            crossReferenceDomain("Test") {
+                declarationsFor("test") {
+                    scope("A") { }
+                    scope("A") { }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun asmTransform_builder_duplicate_rule_throws() {
+        val types = typesDomain("test", true) { namespace("ns") { data("A") {} } }
+        assertFailsWith<IllegalStateException> {
+            asmTransform("test", types, false) {
+                namespace("ns") {
+                    ruleSet("T") {
+                        leafStringRule("a")
+                        leafStringRule("a")
+                    }
+                }
+            }
+        }
     }
 }

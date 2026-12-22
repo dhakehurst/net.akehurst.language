@@ -141,6 +141,12 @@ class AsmTransformRuleSetBuilder internal constructor(
         }
     }
 
+    /** adds [tr]; a builder used from code throws when the rule set already has a rule for the same grammar rule (EC2) */
+    private fun addRule(tr: AsmTransformationRule) {
+        check(_rules.none { it.grammarRuleName == tr.grammarRuleName }) { "Transform rule set '${namespace.qualifiedName.value}.${name.value}' already contains a rule for grammar rule '${tr.grammarRuleName.value}'" }
+        _rules.add(tr)
+    }
+
     fun expression(expressionStr: String): Expression {
         val res = Agl.registry.agl.expressions.processor!!.process(expressionStr)
         check(res.allIssues.isEmpty()) { res.allIssues.toString() }
@@ -151,7 +157,7 @@ class AsmTransformRuleSetBuilder internal constructor(
         val qt = resolveType(GrammarRuleName(grammarRuleName), typeName)
         val tr = AsmTransformationRuleDefault(expression)
         tr.grammarRuleName = GrammarRuleName(grammarRuleName)
-        _rules.add(tr)
+        addRule(tr)
         tr.resolveTypeAs(qt.type())
         /*
         if (createTypes) {
@@ -180,7 +186,7 @@ class AsmTransformRuleSetBuilder internal constructor(
         val tr = AsmTransformationRuleDefault(RootExpressionDefault.SELF) //("leaf"))
         tr.grammarRuleName = GrammarRuleName(grammarRuleName)
         tr.resolveTypeAs(StdLibDefault.String)
-        _rules.add(tr)
+        addRule(tr)
     }
 
     fun transRule(grammarRuleName: String, typeName: String, expressionStr: String) {
@@ -192,7 +198,7 @@ class AsmTransformRuleSetBuilder internal constructor(
         )
         tr.grammarRuleName = GrammarRuleName(grammarRuleName)
         tr.resolveTypeAs(StdLibDefault.String)
-        _rules.add(tr)
+        addRule(tr)
     }
 
     fun transToListOf(grammarRuleName: String, elementTypeName: String, expressionStr: String) {
@@ -205,7 +211,7 @@ class AsmTransformRuleSetBuilder internal constructor(
         )
         tr.grammarRuleName = GrammarRuleName(grammarRuleName)
         tr.resolveTypeAs(StdLibDefault.String)
-        _rules.add(tr)
+        addRule(tr)
     }
 
     fun child0StringRule(grammarRuleName: String) = transRule(grammarRuleName, "String", "child[0]")
@@ -226,7 +232,7 @@ class AsmTransformRuleSetBuilder internal constructor(
             subtypes.forEach { ut.addAlternative(it) }
         }
         tr.resolveTypeAs(t.type())
-        _rules.add(tr)
+        addRule(tr)
     }
 
     fun createObject(grammarRuleName: String, typeName: String, modifyStatements: AssignmentBuilder.() -> Unit = {}) {

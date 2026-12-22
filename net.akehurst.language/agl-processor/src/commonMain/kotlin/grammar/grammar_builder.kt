@@ -165,10 +165,16 @@ class GrammarBuilder(
 //        return terminal(value, true)
 //    }
 
+    /** adds [gr] to the grammar; a builder used from code throws when the grammar already has a rule with its name (EC1, EC2) */
+    private fun addRule(gr: GrammarRule) {
+        check(_grammar.grammarRule.none { it.name == gr.name }) { "Grammar '${_grammar.qualifiedName.value}' already contains a rule named '${gr.name.value}'" }
+        _grammar.grammarRule.add(gr)
+    }
+
     fun empty(grammarRuleName: String, overrideKind: OverrideKind? = null, isSkip: Boolean = false, isLeaf: Boolean = false) {
         val rhs = EmptyRuleDefault()
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
-        _grammar.grammarRule.add(gr)
+        addRule(gr)
     }
 
     fun choice(grammarRuleName: String, overrideKind: OverrideKind? = null, isSkip: Boolean = false, isLeaf: Boolean = false, init: ChoiceItemBuilder.() -> Unit) {
@@ -177,7 +183,7 @@ class GrammarBuilder(
         val items = ib.build()
         val rhs = ChoiceLongestDefault(items)
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
-        _grammar.grammarRule.add(gr)
+        addRule(gr)
     }
 
     /** a rule whose rhs is an ambiguous choice (alternatives separated by '||') **/
@@ -187,7 +193,7 @@ class GrammarBuilder(
         val items = ib.build()
         val rhs = ChoiceAmbiguousDefault(items)
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
-        _grammar.grammarRule.add(gr)
+        addRule(gr)
     }
 
     fun concatenation(grammarRuleName: String, overrideKind: OverrideKind? = null, isSkip: Boolean = false, isLeaf: Boolean = false, init: ConcatenationItemBuilder.() -> Unit) {
@@ -197,7 +203,7 @@ class GrammarBuilder(
         // reduced as the grammar parser does, e.g. a single item is the rhs itself
         val rhs = ConcatenationDefault(items).reduced()
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
-        _grammar.grammarRule.add(gr)
+        addRule(gr)
     }
 
     fun optional(grammarRuleName: String, overrideKind: OverrideKind? = null, isSkip: Boolean = false, isLeaf: Boolean = false, init: SimpleItemsBuilder.() -> Unit) {
@@ -211,7 +217,7 @@ class GrammarBuilder(
         }
         val rhs = OptionalItemDefault(items[0])
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
-        _grammar.grammarRule.add(gr)
+        addRule(gr)
     }
 
     fun list(grammarRuleName: String, min: Int, max: Int, overrideKind: OverrideKind? = null, isSkip: Boolean = false, isLeaf: Boolean = false, init: SimpleItemsBuilder.() -> Unit) {
@@ -225,7 +231,7 @@ class GrammarBuilder(
         }
         val rhs = SimpleListDefault(min, max, items[0])
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
-        _grammar.grammarRule.add(gr)
+        addRule(gr)
     }
 
     fun separatedList(grammarRuleName: String, min: Int, max: Int, overrideKind: OverrideKind? = null, isSkip: Boolean = false, isLeaf: Boolean = false, init: SimpleItemsBuilder.() -> Unit) {
@@ -240,7 +246,7 @@ class GrammarBuilder(
         }
         val rhs = SeparatedListDefault(min, max, items[0], items[1])
         val gr = createRule(GrammarRuleName(grammarRuleName), overrideKind, isSkip, isLeaf, rhs)
-        _grammar.grammarRule.add(gr)
+        addRule(gr)
     }
 
     fun preference(itemReference: String, init: PreferenceRuleBuilder.() -> Unit) {
