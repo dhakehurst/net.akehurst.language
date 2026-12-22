@@ -24,7 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** EP54 (strong typing): the expressions of a format rule are typed statically on the rule's type, an untypable one is a warning */
+/** EP54 (strong typing): the expressions of a format rule are typed statically on the rule's type, an untypable one is an ERROR (EP54) */
 class test_FormatExpressionTypes {
 
     private val types = typesDomain("Test", true) {
@@ -40,48 +40,49 @@ class test_FormatExpressionTypes {
         }
     }
 
-    private fun warnings(rules: String): List<String> {
+    /** EP54 (David 22 Dec 2026): the strict typing issues are ERRORs (they were warnings); no warnings are expected */
+    private fun typeErrors(rules: String): List<String> {
         val res = FormatDomainDefault.fromString(contextFromTypesDomain(types), FormatString("namespace test\nformat T {\n$rules\n}"))
-        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-        return res.allIssues.warnings.map { it.message }
+        assertTrue(res.allIssues.warnings.isEmpty(), res.allIssues.toString())
+        return res.allIssues.errors.map { it.message }
     }
 
     @Test
     fun known_properties_no_warning() {
-        assertEquals(emptyList(), warnings($$"""Base -> "$name $[items sep ', '] ${name.size}$EOL" """))
+        assertEquals(emptyList(), typeErrors($$"""Base -> "$name $[items sep ', '] ${name.size}$EOL" """))
     }
 
     @Test
     fun unknown_property_in_template() {
-        val w = warnings($$"""Base -> "$nme" """)
+        val w = typeErrors($$"""Base -> "$nme" """)
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'nme'") && w[0].contains("'Base'"), w[0])
     }
 
     @Test
     fun unknown_list_in_template() {
-        val w = warnings($$"""Base -> "$[itms sep ', ']" """)
+        val w = typeErrors($$"""Base -> "$[itms sep ', ']" """)
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'itms'"), w[0])
     }
 
     @Test
     fun unknown_property_in_embedded_expression() {
-        val w = warnings($$"""Base -> "${name.nope}" """)
+        val w = typeErrors($$"""Base -> "${name.nope}" """)
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'nope'"), w[0])
     }
 
     @Test
     fun property_of_subtype_only_needs_cast() {
-        assertEquals(1, warnings($$"""Base -> "$extra" """).size)
-        assertEquals(emptyList(), warnings($$"""Base -> "${($self as Sub).extra}" """))
-        assertEquals(emptyList(), warnings($$"""Sub -> "$extra $name" """))
+        assertEquals(1, typeErrors($$"""Base -> "$extra" """).size)
+        assertEquals(emptyList(), typeErrors($$"""Base -> "${($self as Sub).extra}" """))
+        assertEquals(emptyList(), typeErrors($$"""Sub -> "$extra $name" """))
     }
 
     @Test
     fun unknown_property_in_when_condition() {
-        val w = warnings($$"""Base -> when { flag -> "a" else -> "b" }""")
+        val w = typeErrors($$"""Base -> when { flag -> "a" else -> "b" }""")
         assertEquals(1, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'flag'"), w[0])
     }
@@ -89,16 +90,25 @@ class test_FormatExpressionTypes {
     @Test
     fun template_nested_in_when() {
         // a template in a 'when' option is a String, its expressions are typed (was an exception)
-        assertEquals(emptyList(), warnings($$"""Base -> when { name == 'x' -> "a ${name}" else -> "b" }"""))
-        val w = warnings($$"""Base -> when { name == 'x' -> "a ${nme}" else -> "b $[itms sep ',']" }""")
+        assertEquals(emptyList(), typeErrors($$"""Base -> when { name == 'x' -> "a ${name}" else -> "b" }"""))
+        val w = typeErrors($$"""Base -> when { name == 'x' -> "a ${nme}" else -> "b $[itms sep ',']" }""")
         assertEquals(2, w.size, w.joinToString("\n"))
         assertTrue(w[0].contains("'nme'") && w[1].contains("'itms'"), w.joinToString("\n"))
     }
 
     @Test
     fun template_nested_in_ternary() {
-        assertEquals(emptyList(), warnings($$"""Base -> name == 'x' ? "a $name" : "b" """))
-        assertEquals(1, warnings($$"""Base -> name == 'x' ? "a $nme" : "b" """).size)
+        assertEquals(emptyList(), typeErrors($$"""Base -> name == 'x' ? "a $name" : "b" """))
+        assertEquals(1, typeErrors($$"""Base -> name == 'x' ? "a $nme" : "b" """).size)
+    }
+
+    @Test
+    fun rule_type_arguments_type_the_expressions() {
+        // the rule's type arguments as written: 'second' is a 'Base' (was 'Any', a false 'no property' issue)
+        assertEquals(emptyList(), typeErrors($$"""Pair<String, Base> -> "${first} ${second.name}" """))
+        val w = typeErrors($$"""Pair<String, Base> -> "${second.nme}" """)
+        assertEquals(1, w.size, w.joinToString("\n"))
+        assertTrue(w[0].contains("'nme'"), w[0])
     }
 
 }

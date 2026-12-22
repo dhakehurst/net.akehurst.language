@@ -55,7 +55,7 @@ class test_AsmTransformSemanticAnalyser_strictTyping {
     }
 
     @Test
-    fun unknown_property_on_child__warning() {
+    fun unknown_property_on_child__error() {
         val (errors, warnings) = transformIssues(
             """
             #create-missing-types
@@ -66,8 +66,9 @@ class test_AsmTransformSemanticAnalyser_strictTyping {
             }
             """
         )
-        assertEquals(emptyList(), errors)
-        assertEquals(listOf("Type 'String' has no property 'unknown' (in the transformation rule for 'circle')"), warnings)
+        // EP54 (David 22 Dec 2026): an ERROR (was a warning)
+        assertEquals(listOf("Type 'String' has no property 'unknown' (in the transformation rule for 'circle')"), errors)
+        assertEquals(emptyList(), warnings)
     }
 
     @Test

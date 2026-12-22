@@ -454,11 +454,12 @@ class test_ProvidedTransform {
                     #override-default-transform
                     namespace test
                       asm-transform Test {
-                        S: tuple { v := child[0].child[0].child }
+                        S: tuple { v := child[0].child[0].size }
                       }
                 """.trimIndent()
                 )
-                // 'x': child[0].child[0] is $nothing, getting 'child' on it gives a warning and $nothing
+                // 'x': child[0].child[0] (the optional 'a') is $nothing, getting 'size' on it gives a warning and $nothing
+                // (statically typed, EP54: an expression that does not type is an ERROR of the transform definition)
                 sentencePass("x") {
                     expectedAsm {
                         tuple {
