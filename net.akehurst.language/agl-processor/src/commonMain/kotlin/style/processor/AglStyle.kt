@@ -172,7 +172,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             cmp val str declaration: List<AglStyleDeclaration>
           }
           data AglStyleSetDefault : DefinitionAbstract<StyleSet>, StyleSet {
-            constructor(namespace: StyleNamespace, name: SimpleName, extends: List<StyleSetReference>, options: OptionHolder)
+            constructor(namespace: StyleNamespace, name: SimpleName, extends: List<DefinitionReference<StyleSet>>, options: OptionHolder)
             ref val str namespace: StyleNamespace
             val str name: SimpleName
             cmp val str extends: List<DefinitionReference<StyleSet>>
@@ -500,7 +500,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "namespace", "StyleNamespace")
                         parameter(setOf(), "name", "SimpleName")
-                        parameter(setOf(), "extends", "List") { typeArgument("StyleSetReference") }
+                        parameter(setOf(), "extends", "List") { typeArgument("DefinitionReference") { typeArgument("StyleSet") } }
                         parameter(setOf(), "options", "OptionHolder")
                     }
                     propertyOf(setOf(VAL, REF, STR), "namespace", "StyleNamespace", false)
