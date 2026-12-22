@@ -150,29 +150,29 @@ open class ZipDatastore(
             namespace("zip") {
                 data("ZipArchive", implementation = ZipArchive::class) {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "bytes", "Binary")
+                        parameter(setOf(VAL), "bytes", "Binary")
                         execution { args -> ZipArchive(args[0] as ByteArray) }
                     }
                 }
                 data("ZipEntry", implementation = ZipEntry::class) {
-                    propertyOfWithBinding<ZipEntry, String>(setOf(REF, VAL), "name", "String", accessor = { it.name })
-                    propertyOfWithBinding<ZipEntry, String>(setOf(REF, VAL), "path", "String", accessor = { it.path })
-                    propertyOfWithBinding<ZipEntry, String>(setOf(REF, VAL), "extension", "String", accessor = { it.extension })
-                    propertyOfWithBinding<ZipEntry, Boolean>(setOf(REF, VAL), "isDirectory", "Boolean", accessor = { it.isDirectory })
-                    propertyOfWithBinding<ZipEntry, Long>(setOf(REF, VAL), "size", "Integer", accessor = { it.size })
-                    propertyOfWithBinding<ZipEntry, Long>(setOf(REF, VAL), "compressedSize", "Integer", accessor = { it.compressedSize })
-                    propertyOfWithBinding<ZipEntry, Instant?>(setOf(REF, VAL), "lastModified", "Timestamp", isNullable = true, accessor = { it.lastModified })
-                    propertyOfWithBinding<ZipEntry, Long>(setOf(REF, VAL), "crc32", "Integer", accessor = { it.crc32 })
+                    propertyOfWithBinding<ZipEntry, String>(setOf(VAL), "name", "String", accessor = { it.name })
+                    propertyOfWithBinding<ZipEntry, String>(setOf(VAL), "path", "String", accessor = { it.path })
+                    propertyOfWithBinding<ZipEntry, String>(setOf(VAL), "extension", "String", accessor = { it.extension })
+                    propertyOfWithBinding<ZipEntry, Boolean>(setOf(VAL), "isDirectory", "Boolean", accessor = { it.isDirectory })
+                    propertyOfWithBinding<ZipEntry, Long>(setOf(VAL), "size", "Integer", accessor = { it.size })
+                    propertyOfWithBinding<ZipEntry, Long>(setOf(VAL), "compressedSize", "Integer", accessor = { it.compressedSize })
+                    propertyOfWithBinding<ZipEntry, Instant?>(setOf(VAL), "lastModified", "Timestamp", isNullable = true, accessor = { it.lastModified })
+                    propertyOfWithBinding<ZipEntry, Long>(setOf(VAL), "crc32", "Integer", accessor = { it.crc32 })
                     propertyOfWithBinding<ZipEntry, ZipArchive>(setOf(REF, VAL), "archive", "ZipArchive", accessor = { it.archive })
-                    propertyOfWithBinding<ZipEntry, ZipEntryContent>(setOf(REF, VAL), "content", "ZipEntryContent", accessor = { it.content })
+                    propertyOfWithBinding<ZipEntry, ZipEntryContent>(setOf(CMP, VAL), "content", "ZipEntryContent", accessor = { it.content })
                 }
                 data("ZipEntryContent", implementation = ZipEntryContent::class) {
                     propertyOfWithBinding<ZipEntryContent, String>(
-                        setOf(REF, VAL), "asString", "String", isNullable = true,
+                        setOf(VAL), "asString", "String", isNullable = true,
                         accessorSuspend = { it.asString() }
                     )
                     propertyOfWithBinding<ZipEntryContent, ByteArray>(
-                        setOf(REF, VAL), "asBinary", "Binary", isNullable = true,
+                        setOf(VAL), "asBinary", "Binary", isNullable = true,
                         accessorSuspend = { it.asBinary() }
                     )
                 }

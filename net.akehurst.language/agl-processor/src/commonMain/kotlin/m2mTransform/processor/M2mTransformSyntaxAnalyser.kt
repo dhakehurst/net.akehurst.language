@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.agl.semanticAnalyser.locationOfElement
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.Import
@@ -119,7 +120,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val nsName = pqn.asQualifiedName(null)
         val options = children[2] as List<Pair<String, String>>
         val imports = children[3] as List<Import>
-        val transformBuilders = children[4] as List<(M2mTransformNamespaceDefault) -> M2mTransformRuleSet>
+        val transformBuilders = children[4] as List<(M2mTransformNamespaceDefault) -> M2mTransformRuleSet?>
 
         val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, target.node)) { optHolder, imps ->
             M2mTransformNamespaceDefault(nsName, optHolder, imps)
@@ -129,7 +130,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     }
 
     //  transform = 'transform' IDENTIFIER '(' domainParams ')' extends? '{' option* typeImport* transformRule* '} ;
-    private fun transform(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (M2mTransformNamespace) -> M2mTransformRuleSet {
+    private fun transform(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (M2mTransformNamespace) -> M2mTransformRuleSet? {
         val name = SimpleName(children[1] as String)
         val domParams = children[3] as List<Pair<String, SimpleName>>
         // 'extends' gives rule references, a transform extends other transforms, so only the names are used
@@ -140,11 +141,30 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
 
         val optHolder = OptionHolderDefault(null, options.toMap())
         return { namespace ->
-            val extendRefs = extends.map { M2mTransformRuleSetReferenceDefault(namespace, it) }
-            val asm = M2mTransformRuleSetDefault(namespace, name, domParams.map { DomainParameterDefault(DomainReference(it.first), it.second) }, extendRefs, optHolder)
-            typeImports.forEach { asm.addImportType(it) }
-            rules.forEach { asm.addRule(it) }
-            asm.also { setLocationFor(it, nodeInfo, sentence) }
+            when {
+                // the add functions throw on a duplicate name, so it is checked here and reported (2_architecture/keyed-collections.md KL7); the first is kept
+                null != namespace.findOwnedDefinitionOrNull(name) -> {
+                    issues.error(locationForNode(sentence, nodeInfo.node), "namespace '${namespace.qualifiedName.value}' already contains a transform named '${name.value}'.")
+                    null
+                }
+
+                else -> {
+                    val extendRefs = extends.map { M2mTransformRuleSetReferenceDefault(namespace, it) }
+                    val asm = M2mTransformRuleSetDefault(namespace, name, domParams.map { DomainParameterDefault(DomainReference(it.first), it.second) }, extendRefs, optHolder)
+                    typeImports.forEach { asm.addImportType(it) }
+                    rules.forEach { rule ->
+                        when {
+                            null != asm.findOwnedRuleOrNull(rule.name) -> issues.error(
+                                locationMap.locationOfElement(rule, rules) ?: locationForNode(sentence, nodeInfo.node),
+                                "Rule '${rule.name.value}' is defined more than once in transform '${name.value}'."
+                            )
+
+                            else -> asm.addRule(rule)
+                        }
+                    }
+                    asm.also { setLocationFor(it, nodeInfo, sentence) }
+                }
+            }
         }
     }
 
@@ -514,7 +534,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val nsName = pqn.asQualifiedName(null)
         val options = children[2] as List<Pair<String, String>>
         val imports = children[3] as List<Import>
-        val transformBuilders = children[4] as List<(M2mTransformNamespaceDefault) -> M2mTransformTest>
+        val transformBuilders = children[4] as List<(M2mTransformNamespaceDefault) -> M2mTransformTest?>
 
         val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
             M2mTransformNamespaceDefault(nsName, optHolder, imps)
@@ -526,12 +546,16 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     // transformTest = 'transform-test' IDENTIFIER '(' domainParams ')' '{'
     //    testCase*
     // '}' ;
-    private fun transformTest(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (M2mTransformNamespaceDefault) -> M2mTransformTest {
+    private fun transformTest(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (M2mTransformNamespaceDefault) -> M2mTransformTest? {
         val id = children[1] as String
         val domParams = children[3] as List<Pair<String, SimpleName>>
         val testCases = children[6] as List<M2mTransformTestCase>
         return { namespace ->
-            M2MTransformTestDefault(
+            // addTestDefinition throws on a duplicate name, so it is checked here and reported; the first is kept
+            if (null != namespace.findOwnedTestDefinitionOrNull(SimpleName(id))) {
+                issues.error(locationForNode(sentence, nodeInfo.node), "namespace '${namespace.qualifiedName.value}' already contains a transform-test named '$id'.")
+                null
+            } else M2MTransformTestDefault(
                 namespace = namespace,
                 name = SimpleName(id),
                 domainParameter = domParams.map { DomainParameterDefault(DomainReference(it.first), it.second) }

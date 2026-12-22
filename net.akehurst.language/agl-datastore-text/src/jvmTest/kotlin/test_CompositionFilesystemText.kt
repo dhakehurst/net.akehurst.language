@@ -84,7 +84,7 @@ class test_CompositionFilesystemText {
         val expected = typesDomain("",true) {
             namespace("filesystem") {
                 data("FileSystemObjectHandle") {
-                    propertyOf(setOf(REF, VAL), "name", "String")
+                    propertyOf(setOf(VAL), "name", "String")
                 }
                 data("DirectoryHandle") {
                     supertype("FileSystemObjectHandle")
@@ -94,18 +94,18 @@ class test_CompositionFilesystemText {
                     constructor_ {
                         parameter(emptySet(), "path", "String")
                     }
-                    propertyOf(setOf(REF, VAL), "extension", "String")
-                    propertyOf(setOf(REF, VAL), "content", "FileContent")
+                    propertyOf(setOf(VAL), "extension", "String")
+                    propertyOf(setOf(CMP, VAL), "content", "FileContent")
                 }
                 data("FileContent") {
-                    propertyOf(setOf(REF, VAR), "asString", "String")
-                    propertyOf(setOf(REF, VAL), "asBinary", "Binary")
+                    propertyOf(setOf(VAR), "asString", "String")
+                    propertyOf(setOf(VAL), "asBinary", "Binary")
                 }
             }
             namespace("net.akehurst.datastore.text") {
                 data("ParsableUnit") {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "text", "String")
+                        parameter(setOf(VAL), "text", "String")
                     }
                     propertyOf(setOf(CMP, VAR), "asm", "Any", isNullable = true)
                 }

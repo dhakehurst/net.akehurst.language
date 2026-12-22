@@ -33,7 +33,7 @@ class BinaryTestDatastore(identity: DatastoreIdentity, configuration: DatastoreC
         namespace("test.binary") {
             data("BinaryFile", implementation = BinaryFile::class) {
                 constructor_ {
-                    parameter(setOf(REF, VAL), "bytes", "Binary")
+                    parameter(setOf(VAL), "bytes", "Binary")
                     execution { args -> BinaryFile(args[0] as ByteArray) }
                 }
             }
