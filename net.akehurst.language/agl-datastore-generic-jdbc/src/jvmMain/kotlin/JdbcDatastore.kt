@@ -1,6 +1,7 @@
 package net.akehurst.datastore.generic.jdbc
 
 import kotlinx.coroutines.Dispatchers
+import net.akehurst.kotlinx.utils.Reference
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -272,11 +273,15 @@ open class JdbcDatastore(
 
     // --- setting association ends ---
 
-    /** a value given to an association end: a row (possibly a TypedObject of one), or null / nothing */
+    /**
+     * a value given to an association end: a row (possibly a TypedObject of one, or a kotlinx Reference resolved to one,
+     * as agl gives a 'ref' property's mutator (TP16)), or null / nothing / an unresolved reference
+     */
     private fun rowOrNull(value: Any?): JdbcRow? = when (value) {
         null -> null
         is JdbcRow -> value
         is TypedObject -> rowOrNull(value.self)
+        is Reference<*, *> -> rowOrNull(value.resolved)
         else -> null
     }
 
