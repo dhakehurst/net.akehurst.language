@@ -64,7 +64,7 @@ class SyntaxAnalyserSimple(
     IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS).let { issues ->
         ObjectGraphAccessorMutatorByReflection(
             typesDomain, issues, LocationMapDefault(),
-            mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, issues, LocationMapDefault())
+            mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, LocationMapDefault())
         )
     }
     //ObjectGraphAccessorMutatorAsmSimple(typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS),LocationMapDefault()) //TODO: what locationMap to use here

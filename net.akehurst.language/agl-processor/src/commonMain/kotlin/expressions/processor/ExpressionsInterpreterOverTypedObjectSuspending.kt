@@ -124,7 +124,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
         val result = funcDefinition?.let {
             objectGraph.callFunction(funcDefinition, argValues) { tr -> evaluateTypeReference(tr) }
         } ?: run {
-            issueErrorReturnNothing(null, "No function named '${funcName}' was declared, using value \$nothing.")
+            issueErrorReturnNothing(null, "No function named '${funcName}' was declared.")
             objectGraph.nothing()
         }
         return result

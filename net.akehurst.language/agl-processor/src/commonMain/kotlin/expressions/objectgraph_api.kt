@@ -26,6 +26,8 @@ import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.issues.api.IssueCollection
+import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.types.api.*
 
 interface TypedObject {
@@ -135,6 +137,17 @@ class EvaluationContext private constructor(
     }
 }
 
+/**
+ * The value of an evaluation and the issues raised by that evaluation, and only those (A3, 22 Dec 2026),
+ * see ExpressionsInterpreterOverTypedObjectCombined.evaluateStrWithIssues
+ */
+class EvaluationResult(
+    val value: TypedObject,
+    val issues: IssueCollection<LanguageIssue>
+) {
+    override fun toString(): String = "EvaluationResult(value=$value, issues=$issues)"
+}
+
 interface ObjectGraph {
     val nodes: Set<TypedObject>
     val edges: Set<ObjectGraphEdge>
@@ -234,6 +247,14 @@ interface FunctionLib {
 interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
     val externalGetter: ExternalGetter
     val functionLib: FunctionLib
+
+    /**
+     * A new front of this accessor-mutator that reports to [issues] (A2, 22 Dec 2026): it shares everything else
+     * (types, mappings, association link store, location map, created structures), so links made through it are the same links.
+     * Each TypedObject a front makes reports to that front; re-type an existing object with `front.toTypedObject(obj.self, obj.type)`.
+     * Used for the issues of one call: a holder per call, so that concurrent calls do not see each other's issues.
+     */
+    fun withIssues(issues: IssueHolder): ObjectGraphAccessorMutator
 
     /**
      * Start of a run (an expression evaluation or an m2m transformation) during which the types do not change,

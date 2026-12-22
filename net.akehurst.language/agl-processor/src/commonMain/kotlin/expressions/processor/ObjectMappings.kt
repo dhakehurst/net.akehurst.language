@@ -54,6 +54,8 @@ import kotlin.reflect.KFunction
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.objectgraph.api.ExternalGetter
 import net.akehurst.language.objectgraph.api.Mapped
+import net.akehurst.language.objectgraph.api.MappedIssue
+import net.akehurst.language.objectgraph.api.first
 import net.akehurst.language.objectgraph.api.ObjectMapping
 import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.types.api.AssociationEnd
@@ -252,24 +254,22 @@ class AsmStructureTypeMapping(
  * property accessors and mutators, and untyped method executions.
  * A property with an accessor is handled even if the accessor gives null (the value is then not set).
  * A suspending call uses the suspend binding, else the sync one; a sync call with only a suspend binding
- * is handled with [nothingWithError] (an issue, and \$nothing as value) (D11).
+ * fails (an error, and \$nothing as value) (D11).
  * A property binding applies only to Kotlin objects (D8): for an AsmStructure (or AsmReference) the next mapping is asked,
  * which reads or writes its stored value.
  */
-class BuilderBindingMapping(
-    private val nothingWithError: (message: String) -> Any?
-) : ObjectMapping {
+class BuilderBindingMapping : ObjectMapping {
 
     private fun isAsm(obj: Any) = obj is AsmStructure || obj is AsmReference
 
     private fun suspendOnly(what: String, owner: String) =
-        nothingWithError("$what of '$owner' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing.")
+        Mapped.Failed("$what of '$owner' has only a suspend binding, it cannot be used by a non-suspending call.")
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs) ?: return Mapped.NotMine
         return when {
             null != con.execution -> Mapped.Handled(con.execution!!.invoke(orderedConstructorArgs(con, constructorArgs)))
-            null != con.executionSuspend -> Mapped.Handled(suspendOnly("Constructor", typeDef.qualifiedName.value))
+            null != con.executionSuspend -> suspendOnly("Constructor", typeDef.qualifiedName.value)
             else -> Mapped.NotMine
         }
     }
@@ -288,7 +288,7 @@ class BuilderBindingMapping(
         val decl = method?.original ?: return Mapped.NotMine
         return when {
             null != decl.execution -> Mapped.Handled(decl.execution!!.invoke(obj, args))
-            null != decl.executionSuspend || null != decl.executionTypedSuspend -> Mapped.Handled(suspendOnly("Method '$methodName'", typeDef?.qualifiedName?.value ?: ""))
+            null != decl.executionSuspend || null != decl.executionTypedSuspend -> suspendOnly("Method '$methodName'", typeDef?.qualifiedName?.value ?: "")
             else -> Mapped.NotMine
         }
     }
@@ -309,7 +309,7 @@ class BuilderBindingMapping(
         val decl = property?.original ?: return Mapped.NotMine
         return when {
             null != decl.accessor -> Mapped.Handled(decl.accessor!!.invoke(obj))
-            null != decl.accessorSuspend -> Mapped.Handled(suspendOnly("Property '$propertyName'", typeDef?.qualifiedName?.value ?: ""))
+            null != decl.accessorSuspend -> suspendOnly("Property '$propertyName'", typeDef?.qualifiedName?.value ?: "")
             else -> Mapped.NotMine
         }
     }
@@ -333,10 +333,8 @@ class BuilderBindingMapping(
                 decl.mutator!!.invoke(obj, refBoundValue(property.typeInstance, isReference || property.isReference, value))
                 Mapped.Handled(Unit)
             }
-            null != decl.mutatorSuspend -> {
-                nothingWithError("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' has only a suspend binding, it cannot be set by a non-suspending call.")
-                Mapped.Handled(Unit)
-            }
+            null != decl.mutatorSuspend ->
+                Mapped.Failed("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' has only a suspend binding, it cannot be set by a non-suspending call.")
             else -> Mapped.NotMine
         }
     }
@@ -402,25 +400,53 @@ class ExternalGetterMapping(
     val externalGetter: ExternalGetter
 ) : ObjectMapping {
 
-    override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = Mapped.Handled(externalGetter.typeFor(obj, ifNotFound))
+    /** an ExternalGetterByReflection is asked through its mappings, so that their issues (and failures) are given to the accessor-mutator (A1) */
+    private val byReflection = externalGetter as? ExternalGetterByReflection
 
-    override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> =
-        Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs))
+    override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = when (byReflection) {
+        null -> Mapped.Handled(externalGetter.typeFor(obj, ifNotFound))
+        else -> when (val r = byReflection.mappingPolicy.first { it.typeOf(obj, ifNotFound) }) {
+            Mapped.NotMine -> Mapped.Handled(ifNotFound, listOf(MappedIssue.warning("ExternalGetterByReflection cannot get type for ${obj::class.simpleName}, using '${ifNotFound.typeName.value}'")))
+            else -> r
+        }
+    }
+
+    override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
+        null -> Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs))
+        else -> when (val r = byReflection.reflectionMapping.create(typeDef, constructorArgs)) {
+            Mapped.NotMine -> byReflection.asmSimpleMapping.create(typeDef, constructorArgs)
+            else -> r
+        }
+    }
 
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> =
         Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs))
 
-    override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> =
-        Mapped.Handled(externalGetter.getProperty(obj, propertyName))
+    override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
+        null -> Mapped.Handled(externalGetter.getProperty(obj, propertyName))
+        else -> when (val r = byReflection.mappingPolicy.first { it.getProperty(obj, null, null, propertyName) }) {
+            Mapped.NotMine -> Mapped.Handled(null)
+            else -> r
+        }
+    }
 
-    override suspend fun getPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> =
-        Mapped.Handled(externalGetter.getPropertySuspend(obj, propertyName))
+    override suspend fun getPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
+        null -> Mapped.Handled(externalGetter.getPropertySuspend(obj, propertyName))
+        else -> getProperty(obj, typeDef, property, propertyName)
+    }
 
-    override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> =
-        Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, value))
+    override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> = when (byReflection) {
+        null -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, value))
+        else -> when (val r = byReflection.mappingPolicy.first { it.setProperty(obj, null, null, propertyName, isReference, value) }) {
+            Mapped.NotMine -> Mapped.Handled(Unit)
+            else -> r
+        }
+    }
 
-    override suspend fun setPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> =
-        Mapped.Handled(externalGetter.setPropertySuspend(obj, propertyName, isReference, value))
+    override suspend fun setPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> = when (byReflection) {
+        null -> Mapped.Handled(externalGetter.setPropertySuspend(obj, propertyName, isReference, value))
+        else -> setProperty(obj, typeDef, property, propertyName, isReference, value)
+    }
 
     // the ExternalGetter holds the links (as before S6)
     override fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.Handled(externalGetter.getLinkEnd(association, end, obj))
@@ -436,22 +462,22 @@ class ExternalGetterMapping(
  * The policy of an accessor-mutator made with an [externalGetter] (as before S6):
  * the ExternalGetter, then reflection for method calls on Kotlin objects (the ExternalGetter handles every other request).
  */
-fun ObjectMappingPolicy.Companion.ofExternalGetter(typesDomain: TypesDomain, issues: IssueHolder, externalGetter: ExternalGetter): ObjectMappingPolicy =
-    ObjectMappingPolicy(listOf(ExternalGetterMapping(externalGetter), ReflectionMapping(typesDomain, issues)))
+fun ObjectMappingPolicy.Companion.ofExternalGetter(typesDomain: TypesDomain, externalGetter: ExternalGetter): ObjectMappingPolicy =
+    ObjectMappingPolicy(listOf(ExternalGetterMapping(externalGetter), ReflectionMapping(typesDomain)))
 
 /**
  * AsmStructures only (D9 default for the analysers, asm_builder and FormatterOverAsmSimple, R24): every structure created is an AsmStructure,
  * given the identity found with [crossReferenceDomain] (if any); std values are Kotlin values (R25).
  */
-fun ObjectMappingPolicy.Companion.asmSimple(typesDomain: TypesDomain, crossReferenceDomain: CrossReferenceDomain?, issues: IssueHolder, locationMap: LocationMap): ObjectMappingPolicy =
-    ObjectMappingPolicy(listOf(AsmSimpleMapping(typesDomain, crossReferenceDomain, issues, locationMap)))
+fun ObjectMappingPolicy.Companion.asmSimple(typesDomain: TypesDomain, crossReferenceDomain: CrossReferenceDomain?, locationMap: LocationMap): ObjectMappingPolicy =
+    ObjectMappingPolicy(listOf(AsmSimpleMapping(typesDomain, crossReferenceDomain, locationMap)))
 
 /**
  * Kotlin objects by reflection, with AsmStructures for types that have no class (D9 default for formatters over Kotlin objects,
  * completion, generators and m2m targets); [packageRules] as for [ReflectionMapping] (D3).
  */
-fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, issues: IssueHolder, packageRules: List<Pair<String, String>> = emptyList()): ObjectMappingPolicy =
-    ObjectMappingPolicy(listOf(ReflectionMapping(typesDomain, issues, packageRules), AsmSimpleMapping(typesDomain)))
+fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, packageRules: List<Pair<String, String>> = emptyList()): ObjectMappingPolicy =
+    ObjectMappingPolicy(listOf(ReflectionMapping(typesDomain, packageRules), AsmSimpleMapping(typesDomain)))
 
 /**
  * Objects that are AsmStructures (D8, R23): their type by name, their stored property values, and new AsmStructures.
@@ -468,14 +494,14 @@ class AsmSimpleMapping(
      * its local identities are evaluated when it is constructed, its global identity when it is given a container
      */
     val crossReferenceDomain: CrossReferenceDomain? = null,
-    val issues: IssueHolder = IssueHolder(LanguageProcessorPhase.INTERPRET),
     val locationMap: LocationMap = LocationMapDefault()
 ) : ObjectMapping {
 
     // evaluates identifying expressions, over AsmStructures without identities
     private val _interpreter by lazy {
         ExpressionsInterpreterOverTypedObjectCombined(
-            ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, ObjectMappingPolicy(listOf(AsmSimpleMapping(typesDomain, null, issues, locationMap))))
+            // its issues are not kept here: each evaluation gets its own (see ScopedIdentities)
+            ObjectGraphAccessorMutatorByReflection(typesDomain, IssueHolder(LanguageProcessorPhase.INTERPRET), locationMap, ObjectMappingPolicy(listOf(AsmSimpleMapping(typesDomain, null, locationMap))))
         )
     }
 
@@ -500,7 +526,7 @@ class AsmSimpleMapping(
     }
 
     /** the identities of the AsmStructures created by this mapping (only if a [crossReferenceDomain] is given) */
-    private val _identities by lazy { crossReferenceDomain?.let { ScopedIdentities(typesDomain, it, _interpreter, issues) } }
+    private val _identities by lazy { crossReferenceDomain?.let { ScopedIdentities(typesDomain, it, _interpreter) } }
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val obj = AsmStructureSimple(typeDef.qualifiedName)
@@ -518,11 +544,12 @@ class AsmSimpleMapping(
             }
             obj.setProperty(PropertyValueName(k), value)
         }
+        val issues = mutableListOf<MappedIssue>()
         _identities?.let { ids ->
-            ids.constructed(obj)
-            contained.forEach { ids.contained(obj, it) }
+            ids.constructed(obj, issues)
+            contained.forEach { ids.contained(obj, it, issues) }
         }
-        return Mapped.Handled(obj)
+        return Mapped.Handled(obj, issues)
     }
 
     /** owner type and property name -> how the text of a reference generated for that property is computed from its target (I5) */
@@ -561,8 +588,9 @@ class AsmSimpleMapping(
     }
 
     override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> {
-        _identities?.complete(roots)
-        return Mapped.Handled(Unit)
+        val issues = mutableListOf<MappedIssue>()
+        _identities?.complete(roots, issues)
+        return Mapped.Handled(Unit, issues)
     }
 
     // TODO #84 a derived property of an AsmStructure is not computed (only stored values are read)
@@ -658,11 +686,10 @@ class AsmSimpleMapping(
         // N2: 'Reference<T>() { locator := 'scope:/a/b' }' (the value notation of a reference) sets the locator of the reference
         if (obj is AsmReferenceSimple && REFERENCE_PROPERTY_LOCATOR == propertyName) {
             val text = (value as? AsmPrimitive)?.value as? String ?: value as? String
-            ReferenceLocator.parse(text ?: "").fold(
-                onSuccess = { obj.setLocator(it) },
-                onFailure = { issues.error(null, it.message ?: "Invalid reference locator '$text'") }
+            return ReferenceLocator.parse(text ?: "").fold(
+                onSuccess = { obj.setLocator(it); Mapped.Handled(Unit) },
+                onFailure = { Mapped.Failed(it.message ?: "Invalid reference locator '$text'", it) }
             )
-            return Mapped.Handled(Unit)
         }
         val target = when (obj) {
             is AsmStructure -> obj
@@ -684,8 +711,9 @@ class AsmSimpleMapping(
             else -> v
         }
         target.setProperty(PropertyValueName(propertyName), v2)
-        if (isRef.not()) _identities?.contained(target, v2)
-        return Mapped.Handled(Unit)
+        val issues = mutableListOf<MappedIssue>()
+        if (isRef.not()) _identities?.contained(target, v2, issues)
+        return Mapped.Handled(Unit, issues)
     }
 }
 
@@ -699,11 +727,8 @@ class AsmSimpleMapping(
  */
 class ReflectionMapping(
     val typesDomain: TypesDomain,
-    val issues: IssueHolder,
     /** pairs of (types namespace, Kotlin package): the classes of the types in a namespace are in the package (D3) */
-    val packageRules: List<Pair<String, String>> = emptyList(),
-    /** reports [message] as an error and gives the \$nothing value (Unit, as the accessor-mutator types it) */
-    private val nothingWithError: (message: String) -> Any? = { message -> issues.error(null, message); Unit }
+    val packageRules: List<Pair<String, String>> = emptyList()
 ) : ObjectMapping {
 
     /**
@@ -728,15 +753,17 @@ class ReflectionMapping(
 
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> {
         if (obj is AsmStructure || obj is AsmReference) return Mapped.NotMine
-        val td = _typeByClass[obj::class] ?: typeForByClass(obj)?.also { _typeByClass = _typeByClass + Pair(obj::class, it) }
-        return td?.let { Mapped.Handled(it.type()) } ?: Mapped.NotMine
+        _typeByClass[obj::class]?.let { return Mapped.Handled(it.type()) }
+        val warnings = mutableListOf<MappedIssue>()
+        val td = typeForByClass(obj, warnings)?.also { _typeByClass = _typeByClass + Pair(obj::class, it) }
+        return td?.let { Mapped.Handled(it.type(), warnings) } ?: Mapped.NotMine
     }
 
     // match by declared implementation class first, as simple names can be the same in different namespaces
-    private fun typeForByClass(obj: Any): TypeDefinition? =
+    private fun typeForByClass(obj: Any, warnings: MutableList<MappedIssue>): TypeDefinition? =
         mostSpecificTypeByImplementation(obj)
             ?: typeByQualifiedClassName(obj)
-            ?: typeBySimpleName(obj)
+            ?: typeBySimpleName(obj, warnings)
 
     /**
      * Finds a type whose 'implementation' class the object is an instance of
@@ -756,11 +783,11 @@ class ReflectionMapping(
         return typesDomain.findTypeByQualifiedNameOrNull(QualifiedName(typeName(cn)))
     }
 
-    private fun typeBySimpleName(obj: Any): TypeDefinition? {
+    private fun typeBySimpleName(obj: Any, warnings: MutableList<MappedIssue>): TypeDefinition? {
         val sn = obj::class.simpleName ?: return null
         val all = typesDomain.allDefinitions.filter { it.name == SimpleName(sn) }
         if (all.size > 1) {
-            issues.warn(null, "Type of an object of class '$sn' is found by its simple name, which several types have (${all.joinToString { it.qualifiedName.value }}), using '${all.first().qualifiedName.value}'")
+            warnings.add(MappedIssue.warning("Type of an object of class '$sn' is found by its simple name, which several types have (${all.joinToString { it.qualifiedName.value }}), using '${all.first().qualifiedName.value}'"))
         }
         return all.firstOrNull()
     }
@@ -773,9 +800,8 @@ class ReflectionMapping(
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = createWith(typeDef, constructorArgs) { con ->
         when {
             null != con.execution -> Mapped.Handled(con.execution!!.invoke(orderedConstructorArgs(con, constructorArgs)))
-            null != con.executionSuspend -> Mapped.Handled(
-                nothingWithError("Constructor of '${typeDef.qualifiedName.value}' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing.")
-            )
+            null != con.executionSuspend ->
+                Mapped.Failed("Constructor of '${typeDef.qualifiedName.value}' has only a suspend binding, it cannot be used by a non-suspending call.")
             else -> null
         }
     }
@@ -823,8 +849,7 @@ class ReflectionMapping(
         else -> try {
             Mapped.Handled(obj.reflect().getProperty(propertyName))
         } catch (t: Throwable) {
-            issues.error(null, "Unable to evaluate property '$propertyName': ${t.message}")
-            Mapped.Handled(null)
+            Mapped.Failed("Unable to evaluate property '$propertyName': ${t.message}", t)
         }
     }
 
@@ -837,8 +862,7 @@ class ReflectionMapping(
             val reflect = obj.reflect()
             val set = runCatching { reflect.setProperty(propertyName, v) }.isSuccess
                     || setContentOfCollection(reflect, propertyName, v)
-            if (set.not()) issues.error(null, "Could not set property $propertyName to $value")
-            Mapped.Handled(Unit)
+            if (set) Mapped.Handled(Unit) else Mapped.Failed("Could not set property $propertyName to $value")
         }
     }
 
@@ -889,9 +913,8 @@ class ReflectionMapping(
     override fun callMethod(obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>): Mapped<Any?> {
         val fns = memberFunctions(obj, methodName) ?: return Mapped.NotMine
         return when {
-            fns.all { it.isSuspend() } -> Mapped.Handled(
-                nothingWithError("Method '$methodName' of '${obj::class.simpleName}' is a suspend function, it cannot be used by a non-suspending call, using value \$nothing.")
-            )
+            fns.all { it.isSuspend() } ->
+                Mapped.Failed("Method '$methodName' of '${obj::class.simpleName}' is a suspend function, it cannot be used by a non-suspending call.")
             else -> Mapped.Handled(obj.reflect().call(methodName, *args.toTypedArray()))
         }
     }
@@ -926,9 +949,20 @@ class ReflectionMapping(
 internal class ScopedIdentities(
     val typesDomain: TypesDomain,
     val crossReferenceDomain: CrossReferenceDomain,
-    val interpreter: ExpressionsInterpreterOverTypedObjectCombined,
-    val issues: IssueHolder
+    val interpreter: ExpressionsInterpreterOverTypedObjectCombined
 ) {
+    /**
+     * the result of [evaluate] with an interpreter that has issues of its own (A1): its errors and warnings are added to [report]
+     * unless [keep] is false for the result (an 'identify' that does not apply gives no value, and its issues are not wanted);
+     * with no [report] (an identity computed later, e.g. the text of a generated reference) they are not kept
+     */
+    private fun <T> evaluating(report: MutableList<MappedIssue>?, keep: (T) -> Boolean = { true }, evaluate: (ExpressionsInterpreterOverTypedObjectCombined) -> T): T {
+        val holder = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val result = evaluate(interpreter.withIssues(holder))
+        if (null != report && keep(result)) holder.forEach { report.add(MappedIssue(it.kind, it.message, it.data)) }
+        return result
+    }
+
     private class Local(val values: Map<String, Any>)
 
     /** the local identities of each structure, by the text of the 'identify' declaration */
@@ -962,74 +996,73 @@ internal class ScopedIdentities(
         val gid = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull ?: return null
         return when {
             el in _declared -> el.semanticQualifiedPath
-            else -> SemanticAnalyserSimple.globalIdentityOf(interpreter, gid, el).getOrNull()
+            else -> evaluating(null) { SemanticAnalyserSimple.globalIdentityOf(it, gid, el).getOrNull() }
         }
     }
 
     /** [obj] is constructed: its local identities, and its global identity as if in the root scope */
-    fun constructed(obj: AsmStructure) {
+    fun constructed(obj: AsmStructure, report: MutableList<MappedIssue>) {
         val identifiables = crossReferenceDomain.allIdentifiablesFor(typesDomain, obj.qualifiedTypeName)
-        val values = localIdentitiesOf(obj, identifiables)
+        val values = localIdentitiesOf(obj, report, identifiables)
         _local[obj] = Local(values)
         if (identifiables.isNotEmpty() && values.isEmpty()) {
-            issues.error(null, "'${obj.qualifiedTypeName.value}' has no identity after construction: none of its identifying expressions (${identifiables.joinToString { keyOf(it) }}) has a value.")
+            report.add(MappedIssue.error("'${obj.qualifiedTypeName.value}' has no identity after construction: none of its identifying expressions (${identifiables.joinToString { keyOf(it) }}) has a value."))
         }
-        updateFrom(obj)
+        updateFrom(obj, report)
     }
 
     /**
      * the value of each 'identify' that can apply to [obj] (by the text of its declaration).
      * An 'identify' for another scope often has no value for the structure (e.g. a property it does not have): no issues for one without a value.
      */
-    private fun localIdentitiesOf(obj: AsmStructure, identifiables: List<Identifiable> = crossReferenceDomain.allIdentifiablesFor(typesDomain, obj.qualifiedTypeName)): Map<String, Any> {
-        val evIssues = interpreter.objectGraph.issues
+    private fun localIdentitiesOf(
+        obj: AsmStructure,
+        report: MutableList<MappedIssue>?,
+        identifiables: List<Identifiable> = crossReferenceDomain.allIdentifiablesFor(typesDomain, obj.qualifiedTypeName)
+    ): Map<String, Any> {
         return identifiables.mapNotNull { id ->
-            val v = evIssues.dropIssuesRaisedIf(LanguageIssueKind.ERROR, {
-                evIssues.dropIssuesRaisedIf(LanguageIssueKind.WARNING, { SemanticAnalyserSimple.identifyingValueOfIdentifiable(interpreter, id, obj) }) { it == null }
-            }) { it == null }
+            val v = evaluating(report, { it != null }) { SemanticAnalyserSimple.identifyingValueOfIdentifiable(it, id, obj) }
             v?.let { Pair(keyOf(id), it) }
         }.toMap()
     }
 
     /** [value] (a structure, or a collection or map of them) is set in a composite property of [container] */
-    fun contained(container: AsmStructure, value: Any?) {
+    fun contained(container: AsmStructure, value: Any?, report: MutableList<MappedIssue>) {
         structuresIn(value).forEach { el ->
             _container[el] = container
-            updateFrom(el)
+            updateFrom(el, report)
         }
     }
 
     /** the structures reached from [roots] are complete: their identities are set again from the roots, and duplicates are reported */
-    fun complete(roots: List<Any>) {
+    fun complete(roots: List<Any>, report: MutableList<MappedIssue>) {
         _anonymousName.clear()
         _anonymousCount.clear()
         val seen = mutableMapOf<List<String>, MutableList<AsmStructure>>()
         roots.filterIsInstance<AsmStructure>().forEach { root ->
             _container.remove(root)
-            walk(root) { el -> el.semanticQualifiedPath?.let { seen.getOrPut(it) { mutableListOf() }.add(el) } }
+            walk(root, report) { el -> el.semanticQualifiedPath?.let { seen.getOrPut(it) { mutableListOf() }.add(el) } }
         }
         // 'globally-identify': an ambiguous declaration is reported once the graph is complete. No value is not an error (I11, David 15 Dec 2026,
         // replaces GI5): the object keeps its deduced identity, or none; it is an error only where a global identity is needed
         visitedAll(roots).forEach { el ->
             val match = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName)
-            if (match.isAmbiguous) issues.error(
-                null,
-                "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally-identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
+            if (match.isAmbiguous) report.add(
+                MappedIssue.error("The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally-identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}")
             )
         }
         // I11: a global identity is needed for the target of a reference generated by global identity (I5)
         _generatedByGlobalIdentity.forEach { ref ->
             val t = ref.resolved
-            if (null != t && null == declaredGlobalIdentityOf(t)) issues.error(
-                null,
-                "'${t.qualifiedTypeName.value}' has no global identity ('globally-identify'), but a reference to it is 'by global-identifier'."
+            if (null != t && null == declaredGlobalIdentityOf(t)) report.add(
+                MappedIssue.error("'${t.qualifiedTypeName.value}' has no global identity ('globally-identify'), but a reference to it is 'by global-identifier'.")
             )
         }
         // duplicates: deduced identities of conforming types (as duplicate definitions in a scope), and a declared identity that is any other identity (GI6)
         seen.forEach { (path, els) ->
             els.forEachIndexed { i, el ->
                 val earlier = els.subList(0, i).firstOrNull { other -> el in _declared || other in _declared || conforms(other, el) || conforms(el, other) }
-                if (null != earlier) issues.error(null, "'${el.qualifiedTypeName.value}' has the same identity ${path.joinToString(prefix = "[", postfix = "]")} as another '${earlier.qualifiedTypeName.value}'.")
+                if (null != earlier) report.add(MappedIssue.error("'${el.qualifiedTypeName.value}' has the same identity ${path.joinToString(prefix = "[", postfix = "]")} as another '${earlier.qualifiedTypeName.value}'."))
             }
         }
     }
@@ -1043,13 +1076,13 @@ internal class ScopedIdentities(
         return visited.toList()
     }
 
-    private fun walk(el: AsmStructure, visited: MutableSet<AsmStructure> = mutableSetOf(), visit: (AsmStructure) -> Unit) {
+    private fun walk(el: AsmStructure, report: MutableList<MappedIssue>, visited: MutableSet<AsmStructure> = mutableSetOf(), visit: (AsmStructure) -> Unit) {
         if (visited.add(el).not()) return
-        updateOne(el)
+        updateOne(el, report)
         visit(el)
         el.children.filterIsInstance<AsmStructure>().forEach { ch ->
             _container[ch] = el
-            walk(ch, visited, visit)
+            walk(ch, report, visited, visit)
         }
     }
 
@@ -1067,16 +1100,16 @@ internal class ScopedIdentities(
     }
 
     /** sets the global identity of [el], then of the structures it contains */
-    private fun updateFrom(el: AsmStructure, visited: MutableSet<AsmStructure> = mutableSetOf()) {
+    private fun updateFrom(el: AsmStructure, report: MutableList<MappedIssue>, visited: MutableSet<AsmStructure> = mutableSetOf()) {
         if (visited.add(el).not()) return
-        updateOne(el)
+        updateOne(el, report)
         el.children.filterIsInstance<AsmStructure>().forEach { ch ->
             _container[ch] = el
-            updateFrom(ch, visited)
+            updateFrom(ch, report, visited)
         }
     }
 
-    private fun updateOne(el: AsmStructure) {
+    private fun updateOne(el: AsmStructure, report: MutableList<MappedIssue>) {
         // the innermost container whose type defines a scope owns the scope 'el' is in, none: the root scope
         var owner = _container[el]
         while (null != owner && crossReferenceDomain.isScopeDefinedFor(typesDomain, owner.qualifiedTypeName).not()) owner = _container[owner]
@@ -1099,8 +1132,8 @@ internal class ScopedIdentities(
         val scopeType = owner?.qualifiedTypeName ?: CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME
         val match = crossReferenceDomain.identifyingExpressionFor(typesDomain, scopeType, el.qualifiedTypeName).singleOrNull
         // a structure not constructed here (e.g. from a parsed sentence, given to the transform) is complete: its local identities are evaluated when first needed
-        val local = match?.let { _local.getOrPut(el) { Local(localIdentitiesOf(el)) }.values[keyOf(it)] }
-        val inScope = match?.let { SemanticAnalyserSimple.inScopePathFor(interpreter, crossReferenceDomain, scopeType, el) } ?: emptyList()
+        val local = match?.let { _local.getOrPut(el) { Local(localIdentitiesOf(el, report)) }.values[keyOf(it)] }
+        val inScope = match?.let { evaluating(report) { SemanticAnalyserSimple.inScopePathFor(it, crossReferenceDomain, scopeType, el) } } ?: emptyList()
         val deduced = when (local) {
             is String -> scopePath + inScope + local
             is List<*> -> scopePath + inScope + local.map { it as String }
@@ -1112,10 +1145,7 @@ internal class ScopedIdentities(
         // constructed or contained (it often needs the containment), no value yet: the deduced identity, the error is given by 'complete'
         val gid = crossReferenceDomain.globalIdentifyingExpressionFor(typesDomain, el.qualifiedTypeName).singleOrNull
         val declared = gid?.let { g ->
-            val evIssues = interpreter.objectGraph.issues
-            evIssues.dropIssuesRaisedIf(LanguageIssueKind.ERROR, {
-                evIssues.dropIssuesRaisedIf(LanguageIssueKind.WARNING, { SemanticAnalyserSimple.globalIdentityOf(interpreter, g, el).getOrNull() }) { it == null }
-            }) { it == null }
+            evaluating(report, { it != null }) { SemanticAnalyserSimple.globalIdentityOf(it, g, el).getOrNull() }
         }
         if (null != declared) _declared.add(el) else _declared.remove(el)
         el.semanticQualifiedPath = declared ?: deduced

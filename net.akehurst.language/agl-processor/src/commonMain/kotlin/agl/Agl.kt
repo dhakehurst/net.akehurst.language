@@ -482,7 +482,7 @@ object Agl {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.FORMAT)
         val objectGraph = ObjectGraphAccessorMutatorByReflection(
             typesDomain, issueHolder, options.locationMap ?: LocationMapDefault(),
-            mappingPolicy ?: ObjectMappingPolicy.reflection(typesDomain, issueHolder)
+            mappingPolicy ?: ObjectMappingPolicy.reflection(typesDomain)
         )
         return formatWithTemplate(template, typesDomain, objectGraph, self, options)
     }

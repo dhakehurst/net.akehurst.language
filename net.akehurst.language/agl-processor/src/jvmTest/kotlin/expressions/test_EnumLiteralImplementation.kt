@@ -50,7 +50,7 @@ class test_EnumLiteralImplementation {
         val td = domain()
         val et = td.findFirstDefinitionOrNull(SimpleName("Direction")) as EnumType
         val issues = IssueHolder(LanguageProcessorPhase.ALL)
-        val og = ObjectGraphAccessorMutatorByReflection(td, issues, LocationMapDefault(), ExternalGetterByReflection(td, issues, emptyList()))
+        val og = ObjectGraphAccessorMutatorByReflection(td, issues, LocationMapDefault(), ExternalGetterByReflection(td, emptyList()))
         assertEquals(Direction.in_, og.createEnumValue(et, "in").self)
         assertEquals(Direction.out, og.createEnumValue(et, "out").self)
         assertTrue(issues.errors.isEmpty(), issues.toString())

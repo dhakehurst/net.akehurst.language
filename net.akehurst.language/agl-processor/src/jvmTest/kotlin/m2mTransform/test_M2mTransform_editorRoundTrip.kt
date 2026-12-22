@@ -153,7 +153,7 @@ class test_M2mTransform_editorRoundTrip {
         val lib = Lib()
         val ogEd = objectGraphSimpleAsm(ED, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault(), null, lib)
         val issM = IssueHolder(LanguageProcessorPhase.INTERPRET)
-        val ogM = ObjectGraphAccessorMutatorByReflection(M2M, issM, LocationMapDefault(), ObjectMappingPolicy.reflection(M2M, issM), lib)
+        val ogM = ObjectGraphAccessorMutatorByReflection(M2M, issM, LocationMapDefault(), ObjectMappingPolicy.reflection(M2M), lib)
         return Pair(ogEd, ogM)
     }
 

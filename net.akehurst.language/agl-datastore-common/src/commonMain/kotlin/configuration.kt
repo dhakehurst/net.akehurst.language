@@ -237,7 +237,7 @@ class DatastoreCompositionDefault(
             issues = issues,
             locationMap = LocationMapDefault(),
             // the own mappings of each part (e.g. a typing), in part order, then reflection and AsmSimple over the composed types
-            mappingPolicy = ObjectMappingPolicy(datastore.values.flatMap { it.mappingPolicy().mappings } + ObjectMappingPolicy.reflection(types, issues).mappings),
+            mappingPolicy = ObjectMappingPolicy(datastore.values.flatMap { it.mappingPolicy().mappings } + ObjectMappingPolicy.reflection(types).mappings),
         )
     }
 

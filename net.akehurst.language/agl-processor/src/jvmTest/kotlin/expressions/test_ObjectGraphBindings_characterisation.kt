@@ -226,7 +226,7 @@ class test_ObjectGraphBindings_characterisation {
         val v = og.getProperty(c, "count")
         assertTrue(og.isNothing(v))
         assertEquals(
-            listOf("Property 'count' of 'test.model.Counter' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing."),
+            listOf("Property 'count' of 'test.model.Counter' has only a suspend binding, it cannot be used by a non-suspending call."),
             issues.errors.map { it.message })
     }
 

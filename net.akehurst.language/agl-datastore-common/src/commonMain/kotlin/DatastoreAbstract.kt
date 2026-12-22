@@ -91,7 +91,7 @@ abstract class DatastoreAbstract(
             typesDomain = types,
             issues = accessorMutatorIssues,
             locationMap = LocationMapDefault(),
-            mappingPolicy = ObjectMappingPolicy(mappingPolicy.mappings + ObjectMappingPolicy.reflection(types, accessorMutatorIssues).mappings),
+            mappingPolicy = ObjectMappingPolicy(mappingPolicy.mappings + ObjectMappingPolicy.reflection(types).mappings),
         )
 
     private var _isOpen = false

@@ -66,7 +66,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
             val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
             val actual = interpreter.evaluateStr(EvaluationContext.ofSelf(og.typedAs(self, st)), expression)
             assertEquals(expected, og.untyped(actual))
-            assertEquals(expectedIssues, interpreter.issues.all.toList())
+            assertEquals(expectedIssues, interpreter.issues.all.toList().map { it.copy(data = causeName(it.data)) })
         }
 
 
@@ -188,7 +188,9 @@ class test_ExpressionsInterpreterCombined_ByReflection {
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
                 null,
-                "Unable to evaluate property 'prop2': Property 'prop2' not found on class 'TestObj', in the expression 'prop2'"
+                "Unable to evaluate property 'prop2': Property 'prop2' not found on class 'TestObj', in the expression 'prop2'",
+                // A4: the cause of a failed read is the issue's data (compared by its class)
+                "IllegalStateException"
             )
         )
         test_fail(tm, self, "ns.TestObj", "prop2", Unit, expectedIssues)
@@ -289,7 +291,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
             LanguageIssue(
                 LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
                 null,
-                "In getFromListWithIndex argument index '4' out of range, using value \$nothing, in the expression 'propList[4]'"
+                "In getFromListWithIndex argument index '4' out of range, in the expression 'propList[4]'"
             )
         )
         test_fail(tm, self, "ns.TestObj", "propList[4]", Unit, expectedIssues)
@@ -351,3 +353,6 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         test(tm, self, "ns.TestObj", "propListA.map({it -> it.prop1})", expected)
     }
 }
+
+/** an exception (the cause of a failed read, A4) by its class name, as exceptions are not equal to each other */
+private fun causeName(data: Any?): Any? = (data as? Throwable)?.let { it::class.simpleName } ?: data

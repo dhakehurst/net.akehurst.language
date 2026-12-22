@@ -27,8 +27,6 @@ import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.base.api.QualifiedName
-import net.akehurst.language.issues.api.LanguageProcessorPhase
-import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.expressions.processor.reflection
 import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.types.api.PropertyName
@@ -154,10 +152,10 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
                     bindDerived(p.typesDomain)
-                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
                 semanticAnalyserResolver { p ->
-                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
             }
         ).let {
@@ -227,12 +225,12 @@ class test_SemanticAnalyserSimple_kotlinObjects_derivedReads {
             ),
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
-                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.TestD"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.TestD"), ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
                 semanticAnalyserResolver { p ->
                     val td = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KdOwning")) as StructuredType
                     (td.findOwnedPropertyOrNull(PropertyName("target")) as PropertyDeclarationAbstract).accessor = { (it as KdOwning).target }
-                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
             }
         ).let {
