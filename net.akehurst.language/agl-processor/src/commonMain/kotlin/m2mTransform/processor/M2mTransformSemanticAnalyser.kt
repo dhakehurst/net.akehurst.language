@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -107,9 +108,9 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             val k = v.name
                         // resolve extends references
                         v.extends.forEach { e ->
-                            when (val r = def.findAllRuleOrNull(e.nameOrQName.simpleName)) { //TODO: support qnames !
-                                null -> _issues.error(locationMap?.get(def), "Rule '${e.nameOrQName.value}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
-                                else -> e.resolveAs(r)
+                            when (val r = def.findAllRuleOrNull(e.reference.simpleName)) { //TODO: support qnames !
+                                null -> _issues.error(locationMap?.get(def), "Rule '${e.reference.value}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
+                                else -> e.resolved = r
                             }
                         }
                         v.domainSignatureByDomain.forEach { (dr, dv) ->
@@ -558,7 +559,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      */
     private fun resolveTransformExtends(asm: M2mTransformDomain, def: M2mTransformRuleSet, sentenceContext: SentenceContext) {
         def.extends.forEach { ref ->
-            val name = ref.nameOrQName
+            val name = ref.reference
             val all = asm.allTransformRuleSet
             val found = when (name) {
                 is QualifiedName -> all.firstOrNull { it.qualifiedName == name }
@@ -567,7 +568,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             } ?: findTransformInContext(sentenceContext, def, name)
             when (found) {
                 null -> _issues.error(null, "Transform '${name.value}' extended by transform '${def.name.value}' not found, neither in the text nor in the sentence context.")
-                else -> ref.resolveAs(found)
+                else -> ref.resolved = found
             }
         }
     }

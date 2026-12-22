@@ -74,7 +74,7 @@ internal class ConverterToRuntimeRules(
 
     fun resolveEmbedded(embeddedConverters: Map<Grammar, RuntimeRuleSet>) {
         _embeddedRules.forEach { (ebd,rule) ->
-            val embeddedGrammar = ebd.embeddedGrammarReference.resolved ?: error("embedded grammar reference '${ebd.embeddedGrammarReference.nameOrQName.value}' not resolved")
+            val embeddedGrammar = ebd.embeddedGrammarReference.resolved ?: error("embedded grammar reference '${ebd.embeddedGrammarReference.reference.value}' not resolved")
             val embeddedGoalRuleName = ebd.embeddedGoalName.value
             val embeddedRuntimeRuleSet = embeddedConverters[embeddedGrammar] ?: error("Embedded ConverterToRuntimeRules not found for grammar '${embeddedGrammar.qualifiedName.value}'")
             val embeddedStartRuntimeRule = embeddedRuntimeRuleSet.findRuntimeRule(embeddedGoalRuleName)

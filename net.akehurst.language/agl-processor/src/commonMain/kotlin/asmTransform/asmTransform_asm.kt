@@ -109,7 +109,7 @@ class AsmTransformNamespaceDefault(
     import: List<Import> = mutableListOf()
 ) : AsmTransformNamespace, NamespaceAbstract<AsmTransformRuleSet>(options,import) {
 
-    override fun createOwnedTransformRuleSet(name: SimpleName, extends: List<AsmTransformRuleSetReference>, options: OptionHolder): AsmTransformRuleSet = AsmTransformRuleSetDefault(
+    override fun createOwnedTransformRuleSet(name: SimpleName, extends: List<DefinitionReference<AsmTransformRuleSet>>, options: OptionHolder): AsmTransformRuleSet = AsmTransformRuleSetDefault(
         namespace = this,
         name = name,
         argExtends = extends,
@@ -137,32 +137,15 @@ class AsmTransformNamespaceDefault(
     }
 }
 
-data class AsmTransformRuleSetReferenceDefault(
-    override val localNamespace: AsmTransformNamespace,
-    override val nameOrQName: PossiblyQualifiedName
-) : AsmTransformRuleSetReference {
-    override var resolved: AsmTransformRuleSet? = null
-    override fun resolveAs(resolved: AsmTransformRuleSet) {
-        this.resolved = resolved
-    }
-
-    override fun cloneTo(ns: AsmTransformNamespace): AsmTransformRuleSetReference {
-        return AsmTransformRuleSetReferenceDefault(ns, nameOrQName).also {
-            val resolved = this.resolved
-            if (null!=resolved) it.resolveAs(resolved)
-        }
-    }
-}
-
 class AsmTransformRuleSetDefault(
     override val namespace: AsmTransformNamespace,
     override val name: SimpleName,
-    argExtends: List<AsmTransformRuleSetReference> = emptyList(),
+    argExtends: List<DefinitionReference<AsmTransformRuleSet>> = emptyList(),
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
     _rules: List<AsmTransformationRule>
 ) : AsmTransformRuleSet, DefinitionAbstract<AsmTransformRuleSet>() {
 
-    override val extends: List<AsmTransformRuleSetReference> = argExtends.toMutableList() //clone the list so it can be modified
+    override val extends: List<DefinitionReference<AsmTransformRuleSet>> = argExtends.toMutableList() //clone the list so it can be modified
 
     override val importTypes: List<Import> = mutableListOf()
 
@@ -206,7 +189,7 @@ class AsmTransformRuleSetDefault(
         return rrs
     }
 
-    fun addExtends(other:AsmTransformRuleSetReference) {
+    fun addExtends(other:DefinitionReference<AsmTransformRuleSet>) {
         (this.extends as MutableList).add(other)
     }
 
@@ -226,8 +209,8 @@ class AsmTransformRuleSetDefault(
             else -> {
                 val refsStr = extends.map {
                     when {
-                        it.localNamespace == this.namespace -> it.nameOrQName.simpleName.value
-                        else -> it.nameOrQName.value
+                        it.localNamespace == this.namespace -> it.reference.simpleName.value
+                        else -> it.reference.value
                     }
                 }
                 " : ${refsStr.joinToString(separator = ", ") { it }}" //TODO import affect!

@@ -622,8 +622,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     }
                     else -> {
                         val obj = untyped(tobj)
-                        // a kotlinx reference (e.g. held by a Kotlin object, EP27): the properties of std Reference
-                        if (obj is Reference<*, *> && obj !is AsmReference) {
+                        // a kotlinx reference (e.g. held by a Kotlin object, EP27): the properties of std Reference;
+                        // other properties of an object that is also a Reference (e.g. a DefinitionReference, TP18) are read from the object as declared in its type
+                        val isStdReferenceProperty = propertyName == REFERENCE_PROPERTY_REFERENCE || propertyName == REFERENCE_PROPERTY_VALUE || propertyName == REFERENCE_PROPERTY_LOCATOR
+                        if (obj is Reference<*, *> && obj !is AsmReference && (isStdReferenceProperty || null == typeProp)) {
                             return when (propertyName) {
                                 REFERENCE_PROPERTY_REFERENCE -> obj.reference?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
                                 REFERENCE_PROPERTY_VALUE -> obj.resolved?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()

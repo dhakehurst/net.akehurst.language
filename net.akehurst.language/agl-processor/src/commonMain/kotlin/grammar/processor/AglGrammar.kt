@@ -146,13 +146,13 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             
           }
           interface Embedded : TangibleItem {
-            cmp val str embeddedGrammarReference:GrammarReference
+            cmp val str embeddedGrammarReference:DefinitionReference<Grammar>
           }
           interface EmptyRule : TangibleItem {
             
           }
           interface Grammar : Definition<Grammar> {
-            cmp var str extends:List<GrammarReference>
+            cmp var str extends:List<DefinitionReference<Grammar>>
             cmp var str grammarRule:List<GrammarRule>
             cmp var str preferenceRule:List<PreferenceRule>
           }
@@ -165,9 +165,6 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           interface GrammarNamespace : Namespace<Grammar> {
             
           }
-          interface GrammarReference {
-            
-          }
           interface GrammarRule : GrammarItem {
             cmp val str rhs:RuleItem
           }
@@ -178,7 +175,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             cmp val str item:RuleItem
           }
           interface NonTerminal : TangibleItem {
-            cmp val str targetGrammar:GrammarReference?
+            cmp val str targetGrammar:DefinitionReference<Grammar>?
           }
           interface NormalRule : GrammarRule {
             
@@ -246,16 +243,16 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor()
           }
           data EmbeddedDefault : Embedded, TangibleItemAbstract {
-            constructor(embeddedGoalName: GrammarRuleName, embeddedGrammarReference: GrammarReference)
+            constructor(embeddedGoalName: GrammarRuleName, embeddedGrammarReference: DefinitionReference<Grammar>)
             val str embeddedGoalName: GrammarRuleName
-            cmp val str embeddedGrammarReference: GrammarReference
+            cmp val str embeddedGrammarReference: DefinitionReference<Grammar>
           }
           data EmptyRuleDefault : EmptyRule, TangibleItemAbstract {
             constructor()
           }
           data GrammarAbstract : Grammar {
             constructor(namespace: GrammarNamespace, name: SimpleName, options: OptionHolder)
-            cmp var str extends: List<GrammarReference>
+            cmp var str extends: List<DefinitionReference<Grammar>>
             cmp var str grammarRule: List<GrammarRule>
             val str name: SimpleName
             ref val str namespace: GrammarNamespace
@@ -279,12 +276,6 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
             val str qualifiedName: QualifiedName
           }
-          data GrammarReferenceDefault : GrammarReference {
-            constructor(localNamespace: Namespace, nameOrQName: PossiblyQualifiedName)
-            ref val str localNamespace: Namespace<Grammar>
-            ref val str nameOrQName: PossiblyQualifiedName
-            ref var str resolved: Grammar
-          }
           data GrammarRuleAbstract : GrammarItemAbstract, GrammarRule {
             constructor()
           }
@@ -296,9 +287,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor()
           }
           data NonTerminalDefault : NonTerminal, TangibleItemAbstract {
-            constructor(targetGrammar: GrammarReference?, ruleReference: GrammarRuleName)
+            constructor(targetGrammar: DefinitionReference<Grammar>?, ruleReference: GrammarRuleName)
             val str ruleReference: GrammarRuleName
-            cmp val str targetGrammar: GrammarReference?
+            cmp val str targetGrammar: DefinitionReference<Grammar>?
           }
           data NormalRuleDefault : GrammarRuleAbstract, NormalRule {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
@@ -675,7 +666,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 }
                 interface_("NonTerminal") {
                     supertype("TangibleItem")
-                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "GrammarReference", true)
+                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "DefinitionReference", true) { typeArgument("Grammar") }
                 }
                 interface_("ListOfItems") {
                     supertype("ConcatenationItem")
@@ -689,9 +680,6 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("GrammarItem")
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
                 }
-                interface_("GrammarReference") {
-
-                }
                 interface_("GrammarNamespace") {
                     supertype("Namespace") { ref("Grammar") }
                 }
@@ -704,7 +692,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 interface_("Grammar") {
                     supertype("Definition") { ref("Grammar") }
                     propertyOf(setOf(VAR, CMP, STR), "extends", "List", false) {
-                        typeArgument("GrammarReference")
+                        typeArgument("DefinitionReference") { typeArgument("Grammar") }
                     }
                     propertyOf(setOf(VAR, CMP, STR), "grammarRule", "List", false) {
                         typeArgument("GrammarRule")
@@ -718,7 +706,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 }
                 interface_("Embedded") {
                     supertype("TangibleItem")
-                    propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "GrammarReference", false)
+                    propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "DefinitionReference", false) { typeArgument("Grammar") }
                 }
                 interface_("ConcatenationItem") {
                     supertype("RuleItem")
@@ -884,11 +872,11 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("TangibleItemAbstract")
                     supertype("NonTerminal")
                     constructor_ {
-                        parameter(setOf(), "targetGrammar", "GrammarReference", true)
+                        parameter(setOf(), "targetGrammar", "DefinitionReference", true) { typeArgument("Grammar") }
                         parameter(setOf(), "ruleReference", "GrammarRuleName")
                     }
                     propertyOf(setOf(VAL, STR), "ruleReference", "GrammarRuleName", false)
-                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "GrammarReference", true)
+                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "DefinitionReference", true) { typeArgument("Grammar") }
                 }
                 data("ListOfItemsAbstract") {
                     supertype("ConcatenationItemAbstract")
@@ -907,18 +895,6 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("GrammarItemAbstract")
                     supertype("GrammarRule")
                     constructor_ {}
-                }
-                data("GrammarReferenceDefault") {
-                    supertype("GrammarReference")
-                    constructor_ {
-                        parameter(setOf(), "localNamespace", "Namespace")
-                        parameter(setOf(), "nameOrQName", "PossiblyQualifiedName")
-                    }
-                    propertyOf(setOf(VAL, REF, STR), "localNamespace", "Namespace", false) {
-                        typeArgument("Grammar")
-                    }
-                    propertyOf(setOf(VAL, REF, STR), "nameOrQName", "PossiblyQualifiedName", false)
-                    propertyOf(setOf(VAR, REF, STR), "resolved", "Grammar", false)
                 }
                 data("GrammarNamespaceDefault") {
                     supertype("GrammarNamespace")
@@ -963,7 +939,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "options", "OptionHolder")
                     }
                     propertyOf(setOf(VAR, CMP, STR), "extends", "List", false) {
-                        typeArgument("GrammarReference")
+                        typeArgument("DefinitionReference") { typeArgument("Grammar") }
                     }
                     propertyOf(setOf(VAR, CMP, STR), "grammarRule", "List", false) {
                         typeArgument("GrammarRule")
@@ -985,10 +961,10 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("Embedded")
                     constructor_ {
                         parameter(setOf(), "embeddedGoalName", "GrammarRuleName")
-                        parameter(setOf(), "embeddedGrammarReference", "GrammarReference")
+                        parameter(setOf(), "embeddedGrammarReference", "DefinitionReference") { typeArgument("Grammar") }
                     }
                     propertyOf(setOf(VAL, STR), "embeddedGoalName", "GrammarRuleName", false)
-                    propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "GrammarReference", false)
+                    propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "DefinitionReference", false) { typeArgument("Grammar") }
                 }
                 data("ConcatenationItemAbstract") {
                     supertype("RuleItemAbstract")
@@ -1073,7 +1049,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                             """
                             GrammarReference {
                                 localNamespace := ???
-                                nameOrQName := child[0]
+                                reference := child[0]
                             }
                             """.trimIndent()
                         )
@@ -1142,7 +1118,7 @@ namespace net.akehurst.language.Grammar {
       extends.isEmpty -> ''
       else -> ': ${extends.join(',')} '
     }
-    GrammarReference -> nameOrQName
+    DefinitionReference -> reference
     GrammarOption -> '#$name: $value'
     GrammarRule -> '${isOverride?'override ':''}${isSkip?'skip ':''}${isLeaf?'leaf ':''}$name = $rhs ;'
     PreferenceRule -> ''

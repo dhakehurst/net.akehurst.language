@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.asm
 
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.regex.api.EscapedValue
 
@@ -305,7 +306,7 @@ class TerminalDefault(
 }
 
 class NonTerminalDefault(
-    override val targetGrammar: GrammarReference?,
+    override val targetGrammar: DefinitionReference<Grammar>?,
     override val ruleReference: GrammarRuleName
 ) : TangibleItemAbstract(), NonTerminal {
 
@@ -354,13 +355,13 @@ class NonTerminalDefault(
 
     override fun toString(): String = when (targetGrammar) {
         null -> ruleReference.value
-        else -> "${targetGrammar.nameOrQName}.${ruleReference.value}"
+        else -> "${targetGrammar.reference}.${ruleReference.value}"
     }
 }
 
 class EmbeddedDefault(
     override val embeddedGoalName: GrammarRuleName,
-    override val embeddedGrammarReference: GrammarReference
+    override val embeddedGrammarReference: DefinitionReference<Grammar>
 ) : TangibleItemAbstract(), Embedded {
 
     val resolvedGrammarRule: GrammarRule? get() = embeddedGrammarReference.resolved?.findAllGrammarRuleOrNull(embeddedGoalName)
@@ -390,7 +391,7 @@ class EmbeddedDefault(
         error("subitem ${index} not found")
     }
 
-    override fun toString(): String = "${embeddedGrammarReference.nameOrQName}::$embeddedGoalName"
+    override fun toString(): String = "${embeddedGrammarReference.reference}::$embeddedGoalName"
 }
 
 sealed class ListOfItemsAbstract(

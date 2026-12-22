@@ -42,13 +42,6 @@ interface GrammarItem : Formatable {
     val grammar: Grammar
 }
 
-interface GrammarReference {
-    val localNamespace: Namespace<Grammar>
-    val nameOrQName: PossiblyQualifiedName
-    val resolved: Grammar?
-    fun resolveAs(resolved: Grammar)
-}
-
 /**
  *
  * The definition of a Grammar. A grammar defines a list of rules and may be defined to extend a number of other Grammars.
@@ -56,12 +49,12 @@ interface GrammarReference {
  */
 interface Grammar : Definition<Grammar> {
 
-    val selfReference: GrammarReference
+    val selfReference: DefinitionReference<Grammar>
 
     /**
      * the List of grammar references directly extended by this one (non-transitive)
      */
-    val extends: List<GrammarReference>
+    val extends: List<DefinitionReference<Grammar>>
 
     val extendsResolved: List<Grammar>
 
@@ -70,12 +63,12 @@ interface Grammar : Definition<Grammar> {
     val grammarRule: List<GrammarRule>
     val preferenceRule: List<PreferenceRule>
 
-    val allGrammarReferencesInRules: List<GrammarReference>
+    val allGrammarReferencesInRules: List<DefinitionReference<Grammar>>
 
     /**
-     * the OrderedSet of grammars references extended by this one or those it extends (transitive)
+     * the references to grammars extended by this one or those it extends (transitive), one per resolved grammar
      */
-    val allExtends: OrderedSet<GrammarReference>
+    val allExtends: List<DefinitionReference<Grammar>>
 
     /**
      * the OrderedSet of grammars extended by this one or those it extends (transitive)
@@ -339,7 +332,7 @@ interface TerminalSymbol {
 
 interface NonTerminal : TangibleItem {
     val ruleReference: GrammarRuleName
-    val targetGrammar: GrammarReference?
+    val targetGrammar: DefinitionReference<Grammar>?
     fun referencedRuleOrNull(targetGrammar: Grammar): GrammarRule?
     fun referencedRule(targetGrammar: Grammar): GrammarRule
 }
@@ -354,7 +347,7 @@ interface Embedded : TangibleItem {
     /**
      * The Grammar to embed
      */
-    val embeddedGrammarReference: GrammarReference
+    val embeddedGrammarReference: DefinitionReference<Grammar>
 
     fun referencedRule(targetGrammar: Grammar): GrammarRule
 }

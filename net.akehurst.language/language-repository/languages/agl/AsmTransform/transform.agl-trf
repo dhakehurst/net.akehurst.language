@@ -187,7 +187,7 @@ namespace net.akehurst.language.repository
       importTypes := with(child[5]) children as List<Import>
       rules := (with(child[6]) children as List<AsmTransformationRule>).map({ r -> Pair(r.grammarRuleName, r) }).asMap as Map<GrammarRuleName, AsmTransformationRule>
     }
-    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> AsmTransformRuleSetReference() { nameOrQName := n } }) as List<AsmTransformRuleSetReference>
+    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> AsmTransformRuleSetReference() { reference := n } }) as List<AsmTransformRuleSetReference>
     typeImport: Import(value := child[1].value) { }
     transformRule: child[2] as AsmTransformationRule
     modify ($result) { r: AsmTransformationRule -> grammarRuleName := child[0] as GrammarRuleName  modifyClauses := with(child[3]) children as List<ModifyClause> }

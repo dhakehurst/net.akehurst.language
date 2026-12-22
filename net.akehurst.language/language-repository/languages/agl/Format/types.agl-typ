@@ -206,7 +206,7 @@ namespace net.akehurst.language.formatter.api
   }
   data FormatSetReference {
     ref var localNamespace: FormatNamespace
-    var nameOrQName: PossiblyQualifiedName
+    var reference: PossiblyQualifiedName
   }
   data FormatDefinition : Definition { }
   data FormatFunctionDefinition : FormatDefinition {

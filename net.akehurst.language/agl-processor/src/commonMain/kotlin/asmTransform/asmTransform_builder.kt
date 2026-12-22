@@ -17,6 +17,8 @@
 
 package net.akehurst.language.asmTransform.builder
 
+import net.akehurst.language.base.api.DefinitionReference
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.agl.Agl
@@ -106,7 +108,7 @@ class AsmTransformRuleSetBuilder internal constructor(
 ) {
 
     private val _importTypes = mutableListOf<Import>()
-    private val _extends = mutableListOf<AsmTransformRuleSetReference>()
+    private val _extends = mutableListOf<DefinitionReference<AsmTransformRuleSet>>()
     private val _rules = mutableListOf<AsmTransformationRule>()
     private val defaultTypeNamespaceQualifiedName = namespace.qualifiedName.append(name)
 
@@ -176,7 +178,7 @@ class AsmTransformRuleSetBuilder internal constructor(
 
     fun extends(vararg list: String) {
         list.forEach {
-            _extends.add(AsmTransformRuleSetReferenceDefault(namespace, it.asPossiblyQualifiedName))
+            _extends.add(DefinitionReferenceDefault(namespace, it.asPossiblyQualifiedName))
         }
     }
 

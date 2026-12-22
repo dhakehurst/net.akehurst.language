@@ -799,7 +799,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                         }
 
                         is NonTerminal -> Expansion(item, item.ruleReference.value, "<${item.ruleReference.value}>")
-                        is Embedded -> Expansion(item, null, "<${item.embeddedGrammarReference.nameOrQName.simpleName.value}::${item.embeddedGoalName.value}>")
+                        is Embedded -> Expansion(item, null, "<${item.embeddedGrammarReference.reference.simpleName.value}::${item.embeddedGoalName.value}>")
                         else -> error("Unsupported subtype of TangibleItem: ${item::class.simpleName}")
                     }
 

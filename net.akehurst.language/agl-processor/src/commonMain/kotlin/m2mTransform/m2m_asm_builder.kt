@@ -16,6 +16,10 @@
 
 package net.akehurst.language.m2mTransform.builder
 
+import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.kotlinx.utils.ResolvableReference
+import net.akehurst.language.base.api.DefinitionReference
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.SemanticAnalysisOptionsDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -97,12 +101,12 @@ class RuleSetBuilder internal constructor(
     private val _name: SimpleName
 ) {
 
-    private val _extends = mutableListOf<M2mTransformRuleSetReference>()
+    private val _extends = mutableListOf<DefinitionReference<M2mTransformRuleSet>>()
     private val _domainParams = mutableMapOf<DomainReference, SimpleName>()
     private val _rules = mutableListOf<M2mTransformRule>()
 
     fun extends(ruleSetName: String) {
-        _extends.add(M2mTransformRuleSetReferenceDefault(_namespace, ruleSetName.asPossiblyQualifiedName))
+        _extends.add(DefinitionReferenceDefault(_namespace, ruleSetName.asPossiblyQualifiedName))
     }
 
     fun domainParameter(domainReference: String, domainName: String) {
@@ -142,7 +146,7 @@ class M2MTransformTableBuilder internal constructor(
 ) {
     private var _isTop: Boolean = false
     private val _parameters = mutableListOf<VariableDefinition>()
-    private val _extends = mutableListOf<M2mTransformRuleReference>()
+    private val _extends = mutableListOf<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>()
     private val _sigDomains = mutableListOf<DomainSignature>()
     private val _values = mutableListOf<List<Expression>>()
 

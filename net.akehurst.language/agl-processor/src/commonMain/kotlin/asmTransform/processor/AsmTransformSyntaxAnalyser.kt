@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
@@ -141,7 +142,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
 
         val optHolder = OptionHolderDefault(null, options.toMap())
         return { namespace ->
-            val extendRefs = extends.map { AsmTransformRuleSetReferenceDefault(namespace, it) }
+            val extendRefs = extends.map { DefinitionReferenceDefault<AsmTransformRuleSet>(namespace, it) }
             // only one rule for a grammar rule (AT-Q4): the first is used, each further one is an error
             val firstRules = rules.distinctBy { it.grammarRule.key }
             rules.filter { r -> firstRules.none { it === r } }.forEach { dup ->

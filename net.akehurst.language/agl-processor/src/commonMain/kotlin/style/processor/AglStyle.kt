@@ -148,17 +148,12 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           }
           interface StyleSet : Definition<StyleSet> {
             ref val str namespace:StyleNamespace
-            cmp val str extends:List<StyleSetReference>
+            cmp val str extends:List<DefinitionReference<StyleSet>>
             val str importTypes:List<Import>
             cmp val str rules:List<AglStyleRule>
             ref val str metaRules:List<AglStyleMetaRule>
             ref val str tagRules:List<AglStyleTagRule>
             ref val str allRules:List<AglStyleRule>
-          }
-          interface StyleSetReference {
-            ref val str localNamespace:StyleNamespace
-            cmp val str nameOrQName:PossiblyQualifiedName
-            ref val str resolved:StyleSet?
           }
         namespace net.akehurst.language.style.asm
           import net.akehurst.language.style.api
@@ -180,7 +175,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             constructor(namespace: StyleNamespace, name: SimpleName, extends: List, options: OptionHolder)
             ref val str namespace: StyleNamespace
             val str name: SimpleName
-            cmp val str extends: List<StyleSetReference>
+            cmp val str extends: List<DefinitionReference<StyleSet>>
             val str importTypes: List<Import>
             cmp val str rules: List<AglStyleRule>
           }
@@ -193,12 +188,6 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
             val str qualifiedName: QualifiedName
             var str import: List<Import>
-          }
-          data StyleSetReferenceDefault : StyleSetReference {
-            constructor(localNamespace: StyleNamespace, nameOrQName: PossiblyQualifiedName)
-            ref val str localNamespace: StyleNamespace
-            cmp val str nameOrQName: PossiblyQualifiedName
-            ref var str resolved: StyleSet?
           }
     """.trimIndent()
 
@@ -389,16 +378,11 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         typeArgument("StyleSet")
                     }
                 }
-                interface_("StyleSetReference") {
-                    propertyOf(setOf(VAL, REF, STR), "localNamespace", "StyleNamespace", false)
-                    propertyOf(setOf(VAL, CMP, STR), "nameOrQName", "PossiblyQualifiedName", false)
-                    propertyOf(setOf(VAL, REF, STR), "resolved", "StyleSet", true)
-                }
                 interface_("StyleSet") {
                     supertype("Definition") { ref("StyleSet") }
                     propertyOf(setOf(VAL, REF, STR), "namespace", "StyleNamespace", false)
                     propertyOf(setOf(VAL, CMP, STR), "extends", "List", false) {
-                        typeArgument("StyleSetReference")
+                        typeArgument("DefinitionReference") { typeArgument("StyleSet") }
                     }
                     propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
@@ -497,16 +481,6 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                 }
             }
             namespace("net.akehurst.language.style.asm", listOf("net.akehurst.language.style.api", "std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.regex.api")) {
-                data("StyleSetReferenceDefault") {
-                    supertype("StyleSetReference")
-                    constructor_ {
-                        parameter(setOf(), "localNamespace", "StyleNamespace")
-                        parameter(setOf(), "nameOrQName", "PossiblyQualifiedName")
-                    }
-                    propertyOf(setOf(VAL, REF, STR), "localNamespace", "StyleNamespace", false)
-                    propertyOf(setOf(VAL, CMP, STR), "nameOrQName", "PossiblyQualifiedName", false)
-                    propertyOf(setOf(VAR, REF, STR), "resolved", "StyleSet", true)
-                }
                 data("StyleNamespaceDefault") {
                     supertype("StyleNamespace")
                     supertype("NamespaceAbstract") { ref("net.akehurst.language.style.api.StyleSet") }
@@ -532,7 +506,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, REF, STR), "namespace", "StyleNamespace", false)
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "extends", "List", false) {
-                        typeArgument("StyleSetReference")
+                        typeArgument("DefinitionReference") { typeArgument("StyleSet") }
                     }
                     propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
                         typeArgument("Import")
@@ -589,7 +563,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     createObject("namespace", "StyleNamespace") { /* custom SyntaxAnalyser */ }
                     createObject("styleSet", "StyleSet") { /* custom SyntaxAnalyser */ }
                     createObject("typeImport", "Import") { /* custom SyntaxAnalyser */ }
-                    transToListOf("extends", "StyleSetReference", $$"/* custom SyntaxAnalyser */ $nothing")
+                    transToListOf("extends", "DefinitionReference", $$"/* custom SyntaxAnalyser */ $nothing")
                     createObject("rule", "AglStyleRule") { /* custom SyntaxAnalyser */ }
                     createObject("metaRule", "AglStyleMetaRule") { /* custom SyntaxAnalyser */ }
                     createObject("tagRule", "AglStyleTagRule") { /* custom SyntaxAnalyser */ }

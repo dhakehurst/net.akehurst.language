@@ -35,17 +35,9 @@ interface StyleNamespace : Namespace<StyleSet> {
     val styleSet: List<StyleSet>
 }
 
-interface StyleSetReference {
-    val localNamespace: StyleNamespace
-    val nameOrQName: PossiblyQualifiedName
-    val resolved: StyleSet?
-
-    fun resolveAs(resolved: StyleSet)
-}
-
 interface StyleSet : Definition<StyleSet> {
     override val namespace: StyleNamespace
-    val extends: List<StyleSetReference>
+    val extends: List<DefinitionReference<StyleSet>>
     /** 'import-types ns': namespaces of types that semantic selectors can name with a simple name */
     val importTypes: List<Import>
     val rules : List<AglStyleRule>

@@ -207,7 +207,7 @@ namespace net.akehurst.language.repository
       rules := with(child[6]) children as List<AglFormatRule>
     }
     formatParameters: ((with(child[1]) children as ListSeparated<Any, FunctionParameter, String>).items) as List<FunctionParameter>
-    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> FormatSetReference() { nameOrQName := n } }) as List<FormatSetReference>
+    extends: ((with(child[1]) children as ListSeparated<Any, PossiblyQualifiedName, String>).items as List<PossiblyQualifiedName>).map({ n -> FormatSetReference() { reference := n } }) as List<FormatSetReference>
     formatRule: AglFormatRule() {
       forTypeName := child[0] as TypeReference
       formatExpression := child[2] as Expression

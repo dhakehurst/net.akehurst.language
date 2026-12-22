@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.processor
 
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.base.api.*
@@ -133,7 +134,7 @@ internal class AglGrammarSyntaxAnalyser(
     private fun grammar(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (GrammarNamespace) -> Grammar {
         //val namespace = _localStore["namespace"] as GrammarNamespace
         val name = SimpleName(children[1] as String)
-        val extends = (children[2] as ((GrammarNamespace) -> List<GrammarReference>)?) ?: { emptyList() }
+        val extends = (children[2] as ((GrammarNamespace) -> List<DefinitionReference<Grammar>>)?) ?: { emptyList() }
         val options = (children[4] as List<Pair<String, String>>)
         val rules = children[5] as List<Pair<Boolean, (Grammar) -> GrammarItem>>
 
@@ -155,13 +156,13 @@ internal class AglGrammarSyntaxAnalyser(
     }
 
     // extends = 'extends' [possiblyQualifiedName / ',']+ ;
-    private fun extends(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (GrammarNamespace) -> List<GrammarReference> {
+    private fun extends(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (GrammarNamespace) -> List<DefinitionReference<Grammar>> {
         //val localNamespace = _localStore["namespace"] as Namespace<Grammar>
         val extendNameList = children[1] as List<PossiblyQualifiedName>
         val sl = extendNameList.toSeparatedList<Any, PossiblyQualifiedName, String>()
         return { localNamespace ->
             sl.items.map {
-                GrammarReferenceDefault(localNamespace, it).also { setLocationFor(it, target, sentence) }
+                DefinitionReferenceDefault<Grammar>(localNamespace, it).also { setLocationFor(it, target, sentence) }
             }
         }
     }
@@ -397,7 +398,7 @@ internal class AglGrammarSyntaxAnalyser(
                     val localNamespace = grm.namespace
                     val nonTerminalRef = GrammarRuleName(pqn.last.value)
                     val grammarRef = pqn.front.asPossiblyQualified
-                    val gr = GrammarReferenceDefault(localNamespace, grammarRef).also { setLocationFor(it, target, sentence) }
+                    val gr = DefinitionReferenceDefault<Grammar>(localNamespace, grammarRef).also { setLocationFor(it, target, sentence) }
                     val nt = NonTerminalDefault(gr, nonTerminalRef)//.also { this.locationMap[it] = target.node.locationIn(sentence) }
                     nt
                 }
@@ -415,7 +416,7 @@ internal class AglGrammarSyntaxAnalyser(
         val embeddedStartRuleRef = children[2] as (Grammar) -> NonTerminal
         return { grm ->
             val namespace = grm.namespace
-            val embeddedGrammarRef = GrammarReferenceDefault(namespace, embeddedGrammarStr).also { setLocationFor(it, target, sentence) }
+            val embeddedGrammarRef = DefinitionReferenceDefault<Grammar>(namespace, embeddedGrammarStr).also { setLocationFor(it, target, sentence) }
             EmbeddedDefault(embeddedStartRuleRef.invoke(grm).ruleReference, embeddedGrammarRef)
                 .also { setLocationFor(it, target, sentence) }
         }

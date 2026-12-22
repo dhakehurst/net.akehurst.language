@@ -52,7 +52,7 @@ namespace net.akehurst.language.grammar.api
   }
   data GrammarReference {
     ref var localNamespace: Namespace
-    var nameOrQName: PossiblyQualifiedName
+    var reference: PossiblyQualifiedName
   }
   data Grammar : Definition {
     cmp var extends: List<GrammarReference>

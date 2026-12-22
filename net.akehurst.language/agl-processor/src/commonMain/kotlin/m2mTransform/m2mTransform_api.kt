@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.api
 
+import net.akehurst.kotlinx.utils.ResolvableReference
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
 
@@ -56,11 +57,6 @@ interface M2mTransformNamespace : Namespace<M2mTransformRuleSet> {
  */
 interface M2MTransformDefinition : Definition<M2mTransformRuleSet>
 
-interface M2mTransformRuleSetReference : DefinitionReference<M2mTransformRuleSet> {
-    override fun resolveAs(resolved: M2mTransformRuleSet)
-    fun cloneTo(ns: M2mTransformNamespace): M2mTransformRuleSetReference
-}
-
 // JvmExposeBoxed on the constructor only, so Java can create it (on the class it breaks interface dispatch in Kotlin 2.4.10)
 @OptIn(ExperimentalStdlibApi::class)
 @JvmInline
@@ -72,7 +68,7 @@ interface M2mTransformRuleSet : M2MTransformDefinition {
     /** the domain parameters, in the order written; names are unique */
     val domainParameter: List<DomainParameter>
     val domainParameterResolved: Map<DomainReference, TypesDomain>
-    val extends: List<M2mTransformRuleSetReference>
+    val extends: List<DefinitionReference<M2mTransformRuleSet>>
 
     /**
      * Types in these namespaces can be referenced non-qualified
@@ -114,13 +110,6 @@ interface DomainParameter {
     val typesDomainName: SimpleName
 }
 
-interface M2mTransformRuleReference {
-    val nameOrQName: PossiblyQualifiedName
-    var resolved: M2mTransformRule?
-
-    fun resolveAs(resolved: M2mTransformRule)
-}
-
 /** asString gives the rule in the M2mTransform language */
 interface M2mTransformRule : Formatable {
     val isTop: Boolean
@@ -129,7 +118,8 @@ interface M2mTransformRule : Formatable {
     val isOverride: Boolean
     val name: SimpleName
     val parameters: List<VariableDefinition>
-    val extends: List<M2mTransformRuleReference>
+    /** the rules this rule extends, by name as written (TP6 a: a reference is typed by its target, its key is the name), resolved in the owning rule set */
+    val extends: List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>
 
     /** the domain signatures, in the order written; domains are unique */
     val domainSignature: List<DomainSignature>

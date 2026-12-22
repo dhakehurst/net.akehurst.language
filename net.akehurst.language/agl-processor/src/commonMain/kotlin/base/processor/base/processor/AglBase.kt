@@ -31,6 +31,7 @@ import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.*
 import net.akehurst.language.base.asm.DefinitionDefault
+import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.asm.DomainDefault
 import net.akehurst.language.base.asm.NamespaceDefault
 import net.akehurst.language.base.asm.OptionHolderDefault
@@ -99,7 +100,8 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             cmp val str options:OptionHolder
           }
           interface DefinitionReference<DT> {
-            cmp val str nameOrQName:PossiblyQualifiedName
+            val str localNamespace:Namespace<DT>
+            cmp val str reference:PossiblyQualifiedName
             var str resolved:DT?
           }
           interface Domain<NT,DT> : Formatable {
@@ -137,6 +139,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
             constructor(cmp val str namespace: Namespace, val str name: SimpleName, cmp val str options: OptionHolder)
+          }
+          data DefinitionReferenceDefault<DT> : DefinitionReference<DT> {
+            constructor(localNamespace: Namespace, reference: PossiblyQualifiedName)
           }
           data DomainAbstract<NT,DT> : Domain<NT, DT> {
             constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
@@ -332,7 +337,10 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
                 interface_("DefinitionReference") {
                     typeParameters("DT")
-                    propertyOf(setOf(VAL, CMP, STR), "nameOrQName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, STR), "localNamespace", "Namespace", false) {
+                        typeArgument("DT")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "reference", "PossiblyQualifiedName", false)
                     propertyOf(setOf(VAR, STR), "resolved", "DT", true)
 
                 }
@@ -430,6 +438,14 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
 //                        typeArgument("DefinitionDefault")
 //                    }
 //                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
+                }
+                data("DefinitionReferenceDefault", DefinitionReferenceDefault::class) {
+                    typeParameters("DT")
+                    supertype("DefinitionReference") { ref("DT") }
+                    constructor_ {
+                        parameter(setOf(), "localNamespace", "Namespace")
+                        parameter(setOf(), "reference", "PossiblyQualifiedName")
+                    }
                 }
                 data("DefinitionAbstract") {
                     typeParameters("DT")

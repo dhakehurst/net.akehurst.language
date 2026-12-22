@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransformTest.asm
 
+import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.OptionHolder
@@ -49,21 +50,10 @@ class M2mTransformTestNamespaceDefault(
     import: List<Import> = emptyList()
 ) : M2mTransformTestNamespace, NamespaceAbstract<M2mTransformTestDefinition>(options, import)
 
-class TransformUnderTestReferenceDefault(
-    override val nameOrQName: PossiblyQualifiedName
-) : TransformUnderTestReference {
-    override var resolved: M2mTransformRuleSet? = null
-        private set
-
-    override fun resolveAs(resolved: M2mTransformRuleSet) {
-        this.resolved = resolved
-    }
-}
-
 class M2mTransformTestDefinitionDefault(
     override val namespace: M2mTransformTestNamespace,
     override val name: SimpleName,
-    override val transform: TransformUnderTestReference,
+    override val transform: DefinitionReference<M2mTransformRuleSet>,
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
 ) : M2mTransformTestDefinition, DefinitionAbstract<M2mTransformTestDefinition>() {
 
@@ -80,7 +70,7 @@ class M2mTransformTestDefinitionDefault(
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
-        sb.append("transform-test ${name.value} for ${transform.nameOrQName.value} {\n")
+        sb.append("transform-test ${name.value} for ${transform.reference.value} {\n")
         val tcIndent = indent.inc
         val dIndent = tcIndent.inc
         testCase.forEach { tc ->
