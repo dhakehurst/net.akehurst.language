@@ -395,6 +395,9 @@ class ReferenceResolverSimple(
         // 'property' navigation 'refers-to' typeReferences from? ;
         //check referred to item exists
         // resolve reference & convert property value to reference
+        // a referring property that is derived in the element's own type (e.g. Membership.memberElement in an OwningMembership,
+        // where the metamodel redefines it with the derived ownedMemberElement) holds no name: nothing to resolve (omg 22 Dec 2026)
+        if (isDerivedReferringProperty(self, refExpr)) return
         // an unset referring property (e.g. an optional reference that the sentence does not give) has nothing to resolve: no error
         when (isUnsetReferringProperty(self, refExpr)) {
             true -> return
@@ -590,6 +593,19 @@ class ReferenceResolverSimple(
             }
             else -> null
         }
+    }
+
+    /**
+     * true if the referring navigation is a single property of [self] that the type of [self] declares derived ('drv'),
+     * also when a supertype declares it stored (a type may redeclare an inherited property derived, DP2): its value is computed, not a name
+     */
+    private fun isDerivedReferringProperty(self: Any, refExpr: ReferenceExpressionPropertyDefault): Boolean {
+        val path = refExpr.referringPropertyPath
+        val start = path.start
+        if (path.parts.isNotEmpty() || start !is RootExpression || start.name.startsWith("$")) return false
+        val declared = _accessor.typeFor(self, StdLibDefault.AnyType).resolvedDefinitionOrNull
+            ?.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName(start.name)) ?: return false
+        return declared.isDerived
     }
 
     /**
