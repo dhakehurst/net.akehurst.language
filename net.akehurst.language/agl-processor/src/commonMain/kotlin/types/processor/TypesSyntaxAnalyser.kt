@@ -230,7 +230,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val body = children[4] as Pair<List<((StructuredType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
         return { namespace: TypesNamespace ->
             CollectionTypeSimple(namespace, name).also { td ->
-                tParams.forEach { td.addTypeParameter(it) }
+                tParams.forEach { addTypeParameterOrReport(td, it, nodeInfo, sentence) }
                 supertypes.forEach { td.addSupertype(createTypeInstance(namespace, td, it)) }
                 body?.first?.forEach { it.invoke(td).also { p -> setResolvers(p.typeInstance, td) } }
                 body?.second?.forEach { it.invoke(td) }
@@ -263,7 +263,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val methods = body?.second ?: emptyList()
         return { namespace: TypesNamespace ->
             InterfaceTypeSimple(namespace, name).also { ift ->
-                tParams.forEach { tp -> ift.addTypeParameter(TypeParameterSimple(SimpleName((tp))) )}
+                tParams.forEach { tp -> addTypeParameterOrReport(ift, TypeParameterSimple(SimpleName(tp)), nodeInfo, sentence) }
                 supertypes.forEach { st ->
                     val ti = createTypeInstance(namespace, ift, st)
                     ift.addSupertype(ti)
@@ -298,7 +298,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
 
         return { ns: TypesNamespace ->
             val dt = DataTypeSimple(ns, name)
-            tParams.forEach { tp -> dt.addTypeParameter(TypeParameterSimple(SimpleName((tp))) )}
+            tParams.forEach { tp -> addTypeParameterOrReport(dt, TypeParameterSimple(SimpleName(tp)), nodeInfo, sentence) }
             supertypes.forEach {
                 val ti = createTypeInstance(ns,dt,it)
                 dt.addSupertype(ti)
@@ -391,6 +391,18 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 characteristics.contains(PropertyCharacteristic.DERIVED) -> owner.appendPropertyDerived(name, typeInstance, "", "")
                 else -> owner.appendPropertyStored(name, typeInstance, characteristics)
             }.also { setLocationFor(it, nodeInfo, sentence) }
+        }
+    }
+
+    /** adds [tp] to [owner], or reports an error when [owner] already has a type parameter with its name (the first is kept) */
+    private fun addTypeParameterOrReport(owner: TypeDefinition, tp: TypeParameter, nodeInfo: SpptDataNodeInfo, sentence: Sentence) {
+        when {
+            owner.typeParameters.any { it.name == tp.name } -> issues.error(
+                locationForNode(sentence, nodeInfo.node),
+                "Type parameter '${tp.name.value}' of '${owner.qualifiedName.value}' is already declared"
+            )
+
+            else -> owner.addTypeParameter(tp)
         }
     }
 
