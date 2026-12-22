@@ -109,10 +109,14 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
 
     private val sa get() = saStack[saStack.lastIndex]
 
+    /** > 0 inside an embedded tree that has no syntax analyser (EC6): its nodes are not used, the embedded part is '$nothing' */
+    private var skipDepth = 0
+
     override fun start(sentence: Sentence) {
         this.sentence = sentence
         result = null
         saStack.clear()
+        skipDepth = 0
         stack.clear()
         structures.clear()
         locations.clear()
@@ -127,6 +131,7 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
     }
 
     override fun leaf(node: SpptDataNode) {
+        if (skipDepth > 0) return
         val info = NodeInfo(node, 0)
         val value = sa.createValueFromLeaf(sentence, info)
         stack.add(Item(info, value, PathCell(node.rule.tag)))
@@ -137,6 +142,7 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
     }
 
     override fun branch(node: SpptDataNode, numChildren: Int) {
+        if (skipDepth > 0) return
         val children = pop(numChildren)
         val cell = PathCell(node.rule.tag)
         val isList = node.rule.isList
@@ -172,9 +178,15 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
     override fun beginEmbedded(node: SpptDataNode) {
         val embeddedRhs = (node.rule as RuntimeRule).rhs as RuntimeRuleRhsEmbedded
         val embGrmName = embeddedRhs.embeddedRuntimeRuleSet.qualifiedName
-        @Suppress("UNCHECKED_CAST")
-        val embSyntaxAnalyser = syntaxAnalyser.embeddedSyntaxAnalyser[QualifiedName(embGrmName)] as SyntaxAnalyserFromAsmTransformAbstract<AsmType, AsmValueType>?
-            ?: error("Embedded SyntaxAnalyser not found for '$embGrmName' in SyntaxAnalyser using TrRuleSet '${syntaxAnalyser.relevantTrRuleSet}'")
+        if (skipDepth > 0) {
+            skipDepth++
+            return
+        }
+        val embSyntaxAnalyser = syntaxAnalyser.embeddedSyntaxAnalyserOrIssue(QualifiedName(embGrmName), sentence.locationForNode(node))
+        if (null == embSyntaxAnalyser) {
+            skipDepth = 1
+            return
+        }
         // the same asm is used for embedded trees (as in walkTree)
         embSyntaxAnalyser.setAsm(syntaxAnalyser.asmOrNull ?: syntaxAnalyser.constructAsm())
         saStack.add(embSyntaxAnalyser)
@@ -182,6 +194,11 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
     }
 
     override fun endEmbedded(node: SpptDataNode) {
+        if (skipDepth > 0) {
+            skipDepth--
+            if (0 == skipDepth) stack.add(Item(NodeInfo(node, 1), syntaxAnalyser.objectGraph.nothing(), PathCell(node.rule.tag)))
+            return
+        }
         // the embedded root; walkTree adds it as an asm root and removes it again, so it is just used as the value here
         val root = pop(1)[0]
         saStack.removeAt(saStack.lastIndex)

@@ -98,6 +98,21 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
     }
 
     abstract fun constructAsm(): AsmType
+
+    /**
+     * the syntax analyser for the embedded grammar [embGrmName], or null with an error issue when the asm-transform has no rule set
+     * for it (EC6: an issue of the sentence, not an exception); the embedded part of the sentence is then '$nothing'
+     */
+    @Suppress("UNCHECKED_CAST")
+    internal fun embeddedSyntaxAnalyserOrIssue(embGrmName: QualifiedName, location: InputLocation?): SyntaxAnalyserFromAsmTransformAbstract<AsmType, AsmValueType>? {
+        val hasRuleSet = null != asmTransform.findNamespaceOrNull(embGrmName.front)?.findVisibleDefinitionOrNull(embGrmName.last)
+        return when {
+            hasRuleSet -> embeddedSyntaxAnalyser[embGrmName] as SyntaxAnalyserFromAsmTransformAbstract<AsmType, AsmValueType>?
+                ?: error("Embedded SyntaxAnalyser not found for '${embGrmName.value}' in SyntaxAnalyser using TrRuleSet '${relevantTrRuleSet}'")
+
+            else -> null.also { issues.error(location, "No asm-transform rule set for the embedded grammar '${embGrmName.value}', the embedded part is '\$nothing'") }
+        }
+    }
     abstract fun rootList(asm: AsmType): List<AsmValueType>
     abstract fun addAsmRoot(asm: AsmType, rootValue: AsmValueType): Boolean
     abstract fun removeAsmRoot(asm: AsmType, rootValue: AsmValueType): Boolean
@@ -155,7 +170,11 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
         val stack = mutableStackOf<ChildData>()
         val walker = object : SpptWalker {
             var isRoot = true
+
+            /** > 0 inside an embedded tree that has no syntax analyser (EC6): its nodes are not used, the embedded part is '$nothing' */
+            var skipDepth = 0
             override fun beginTree() {
+                if (skipDepth > 0) return // the embedded tree of a skipped embedded node (EC6)
                 // use same asm for all embedded trees
                 // otherwise need to combine and adjust indexes
                 // faster to use same asm in first place
@@ -164,6 +183,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
             override fun endTree() {
+                if (skipDepth > 0) return // the embedded tree of a skipped embedded node (EC6)
                 val root = stack.pop()
                 syntaxAnalyserStack.peek().addAsmRoot(asm, root.value!!.self as AsmValueType)
                 //do not pop the asm, leave it here, so it can be retrieved when wanted.
@@ -171,12 +191,14 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
             override fun leaf(nodeInfo: SpptDataNodeInfo) {
+                if (skipDepth > 0) return
                 // leaf transforms to either String or null if leaf is EmptyLeaf
                 val value = syntaxAnalyserStack.peek().createValueFromLeaf(sentence, nodeInfo)
                 stack.push(ChildData(nodeInfo, value))
             }
 
             override fun beginBranch(nodeInfo: SpptDataNodeInfo) {
+                if (skipDepth > 0) return
                 val parentDownData = downStack.peekOrNull()
 //                val p = when {
 //                    downStack.isEmpty -> AsmPathSimple.ROOT + (asmFactory.rootList(asm).size).toString()
@@ -199,6 +221,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
             override fun endBranch(nodeInfo: SpptDataNodeInfo) {
+                if (skipDepth > 0) return
                 val opt = nodeInfo.alt.option
                 val numChildren = nodeInfo.numChildrenAlternatives[opt]!!
                 val adjChildren = stack.pop(numChildren)
@@ -218,9 +241,16 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 val embeddedRhs = (nodeInfo.node.rule as RuntimeRule).rhs as RuntimeRuleRhsEmbedded
                 val embRuleName = embeddedRhs.embeddedStartRule.tag
                 val embGrmName = embeddedRhs.embeddedRuntimeRuleSet.qualifiedName
-                val embSyntaxAnalyser = embeddedSyntaxAnalyser[QualifiedName(embGrmName)] as SyntaxAnalyserFromAsmTransformAbstract<*, *>?
-                    ?: error("Embedded SyntaxAnalyser not found for '$embGrmName' in SyntaxAnalyser using TrRuleSet '${relevantTrRuleSet}'")
-                syntaxAnalyserStack.push(embSyntaxAnalyser as SyntaxAnalyserFromAsmTransformAbstract<AsmType, AsmValueType>)
+                if (skipDepth > 0) {
+                    skipDepth++
+                    return
+                }
+                val embSyntaxAnalyser = embeddedSyntaxAnalyserOrIssue(QualifiedName(embGrmName), sentence.locationForNode(nodeInfo.node))
+                if (null == embSyntaxAnalyser) {
+                    skipDepth = 1
+                    return
+                }
+                syntaxAnalyserStack.push(embSyntaxAnalyser)
                 val parentPath = when {
                     isRoot -> AsmPathSimple.ROOT + (rootList(asm).size).toString()
                     else -> downStack.peek().path
@@ -236,6 +266,11 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
             override fun endEmbedded(nodeInfo: SpptDataNodeInfo) {
+                if (skipDepth > 0) {
+                    skipDepth--
+                    if (0 == skipDepth) stack.push(ChildData(nodeInfo, objectGraph.nothing()))
+                    return
+                }
                 val embSyntaxAnalyser = syntaxAnalyserStack.pop()
                 val embeddedAsm = embSyntaxAnalyser._asm!!
                 downStack.pop()
