@@ -715,8 +715,14 @@ open class ExpressionsInterpreterOverTypedObject(
      * conformsTo is covariant in the type arguments,
      * in addition, if either type has no type arguments (e.g. parameter type 'List'), only the type definitions are compared
      */
+    /**
+     * EP77 (David 2026-12-22): a collection argument is matched on its collection type only (e.g. List with List),
+     * not on its element types: a collection created in an expression does not know its element type at run time (E8),
+     * the element types are checked statically.
+     */
     private fun constructorArgumentConforms(argType: TypeInstance, paramType: TypeInstance): Boolean = when {
         argType.conformsTo(paramType) -> true
+        argType.resolvedDefinition is CollectionType && paramType.resolvedDefinition is CollectionType -> argType.resolvedDefinition.conformsTo(paramType.resolvedDefinition)
         argType.typeArguments.isEmpty() || paramType.typeArguments.isEmpty() -> argType.resolvedDefinition.conformsTo(paramType.resolvedDefinition)
         else -> false
     }
