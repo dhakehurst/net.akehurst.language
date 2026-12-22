@@ -42,7 +42,7 @@ class test_ExpressionsInterpreter_foldRight {
         val domain = typesDomain("test", true) {
             namespace("ns") {
                 data("Item", Item::class) {
-                    propertyOfWithBinding<Item, String>(setOf(VAL, CMP, STR), "name", "String", false, accessor = Item::name)
+                    propertyOfWithBinding<Item, String>(setOf(VAL, STR), "name", "String", false, accessor = Item::name)
                 }
                 data("Owner", Owner::class) {
                     propertyOfWithBinding<Owner, List<Item>>(setOf(VAL, CMP, STR), "items", "List", false, accessor = Owner::items) { typeArgument("Item") }

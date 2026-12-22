@@ -44,7 +44,7 @@ class test_ExpressionsInterpreter_orderedSet {
         val domain = typesDomain("test", true) {
             namespace("ns") {
                 data("Item", Item::class) {
-                    propertyOfWithBinding<Item, String>(setOf(VAL, CMP, STR), "name", "String", false, accessor = Item::name)
+                    propertyOfWithBinding<Item, String>(setOf(VAL, STR), "name", "String", false, accessor = Item::name)
                 }
                 data("Owner", Owner::class) {
                     propertyOfWithBinding<Owner, OrderedSet<Item>>(setOf(VAL, CMP, STR), "items", "OrderedSet", false, accessor = Owner::items) { typeArgument("Item") }

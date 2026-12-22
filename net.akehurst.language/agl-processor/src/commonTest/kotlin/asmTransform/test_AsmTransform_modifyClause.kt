@@ -16,6 +16,11 @@
  */
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.kotlinx.utils.ResolutionState
+import net.akehurst.language.base.api.key
+import net.akehurst.language.asmTransform.api.ModifyObjectRule
+import net.akehurst.language.grammar.api.GrammarRuleName
+import kotlin.test.assertSame
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.contextFromGrammarAndTypesDomain
 import net.akehurst.language.api.processor.AsmTransformString
@@ -54,8 +59,8 @@ class test_AsmTransform_modifyClause {
                 cmp var member: List<Element>
               }
               data Element {
-                cmp var name: String
-                cmp var isComposite: Boolean?
+                var name: String
+                var isComposite: Boolean?
                 cmp var member: List<Element>
                 drv isReference: Boolean?
               }
@@ -189,5 +194,34 @@ class test_AsmTransform_modifyClause {
             AsmTransformString(str)
         )
         assertEquals(str, res2.asm!!.asString())
+    }
+
+    @Test
+    fun references_to_grammar_rules_and_types__resolved() {
+        // TP6 (a), TP7 (David 18 Dec 2026): a rule refers to its grammar rule, a modify rule/clause to its type, by the name as written
+        val trf = transform(PART_CLAUSE, ATTR_CLAUSE).replace("member: child[0] as Element", "member: { m: Element -> name := m.name + '!' }")
+        val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES)).processor!!
+        val res = AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(proc.grammarDomain!!, proc.baseTypesDomain), AsmTransformString(trf))
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        val rs = res.asm!!.allDefinitions.single()
+        val grammar = proc.grammarDomain!!.allDefinitions.single()
+        rs.rule.forEach { r ->
+            assertSame(grammar.findAllGrammarRuleOrNull(r.grammarRule.key), r.grammarRule.resolved, "grammar rule of '${r.grammarRule.key.value}'")
+        }
+        val modifyRule = rs.findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("member")) as ModifyObjectRule
+        assertEquals("Element", modifyRule.typeDefinition.resolved?.name?.value)
+        val clause = rs.findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("part"))!!.modifyClauses.single()
+        assertEquals("Port", clause.typeDefinition.resolved?.name?.value)
+    }
+
+    @Test
+    fun unknown_grammar_rule__reference_failed() {
+        val trf = transform(PART_CLAUSE, ATTR_CLAUSE).replace("member: child[0] as Element", "member: child[0] as Element\n    nosuchrule: child[0] as Element")
+        val proc = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(TYPES)).processor!!
+        val res = AsmTransformDomainDefault.fromString(contextFromGrammarAndTypesDomain(proc.grammarDomain!!, proc.baseTypesDomain), AsmTransformString(trf))
+        assertTrue(res.allIssues.errors.any { it.message.contains("has no rule 'nosuchrule'") }, res.allIssues.toString())
+        val r = res.asm!!.allDefinitions.single().findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("nosuchrule"))!!
+        assertEquals(null, r.grammarRule.resolved)
+        assertEquals(ResolutionState.FAILED, r.grammarRule.resolution)
     }
 }

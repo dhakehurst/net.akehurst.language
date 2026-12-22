@@ -185,13 +185,13 @@ namespace net.akehurst.language.repository
     }
     typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeArgument, String>).items) as List<TypeArgument>
     typeArgument: ({
-      n := (with(child[0]) child[0]) as String?
+      n := (with(child[0]) child[0]) as Pair<String, Set<PropertyCharacteristic>>?
       in when {
         n == $nothing -> TypeArgument() { type := child[1] as TypeInstance }
-        else -> TypeArgumentNamed() { name := PropertyName(value := n) { }  type := child[1] as TypeInstance }
+        else -> TypeArgumentNamed() { name := PropertyName(value := n.first) { }  characteristics := n.second  type := child[1] as TypeInstance }
       }
     }) as TypeArgument
-    typeArgumentName: child[0] as String
+    typeArgumentName: Pair(child[1] as String, List(with(child[0]) child[0]).filter({ c -> c != $nothing }).toSet() as Set<PropertyCharacteristic>) as Pair<String, Set<PropertyCharacteristic>>
     name: child[0] as String
     association: TypesAssociation() { end := List(child[2], child[3]) as List<AssociationEnd> }
     associationEnd: ({

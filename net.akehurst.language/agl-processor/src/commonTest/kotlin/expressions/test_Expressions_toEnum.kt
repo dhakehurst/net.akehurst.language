@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
@@ -54,7 +55,7 @@ class test_Expressions_toEnum {
               import std
               enum Kind { alpha, beta }
               data Thing {
-                cmp var k: Kind?
+                var k: Kind?
               }
         """.trimIndent()
 
@@ -78,7 +79,7 @@ class test_Expressions_toEnum {
         val nav = assertIs<NavigationExpression>(r.asm)
         val mc = assertIs<MethodCall>(nav.parts.single())
         assertEquals("toEnum", mc.methodName)
-        assertEquals("a.B", mc.typeArguments.single().possiblyQualifiedName.value)
+        assertEquals("a.B", mc.typeArguments.single().typeDefinition.key.value)
         assertEquals("x.toEnum<a.B>()", r.asm!!.asString())
     }
 

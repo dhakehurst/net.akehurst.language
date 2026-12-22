@@ -17,6 +17,11 @@
 
 package net.akehurst.language.completion.asm
 
+import net.akehurst.language.base.api.key
+import net.akehurst.language.grammar.api.GrammarRuleName
+import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.processor.unquoteAglString
 import net.akehurst.language.base.asm.optionsAsString
 import net.akehurst.kotlinx.utils.Indent
@@ -94,11 +99,16 @@ class CompletionSetDefault(
 }
 
 class CompletionRuleDefault(
-    override val context: String?,
-    override val forItem: String,
+    override val context: ResolvableReference<GrammarRuleName, GrammarRule>?,
+    override val forItem: ResolvableReference<String, Any>,
     override val action: CompletionAction,
     override val forLiteral: Boolean = false
 ) : CompletionRule {
+
+    /** a rule whose [context] and [forItem] are references, not yet resolved, by the names as written */
+    constructor(context: String?, forItem: String, action: CompletionAction, forLiteral: Boolean = false)
+            : this(context?.let { ResolvableReferenceDefault(GrammarRuleName(it)) }, ResolvableReferenceDefault(forItem), action, forLiteral)
+
     companion object {
         /** the literal [text] quoted as in the completion language, e.g. `'{'` */
         fun quoteLiteral(text: String): String = "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
@@ -108,8 +118,8 @@ class CompletionRuleDefault(
     }
 
     fun asString(indent: Indent): String {
-        val ctx = context?.let { "in $it " } ?: ""
-        val item = if (forLiteral) quoteLiteral(forItem) else forItem
+        val ctx = context?.let { "in ${it.key.value} " } ?: ""
+        val item = if (forLiteral) quoteLiteral(forItem.key) else forItem.key
         val act = when (action) {
             is CompletionActionAdd -> "add ${itemsAsString(action.items, indent)}"
             is CompletionActionReplace -> "replace ${itemsAsString(action.items, indent)}"

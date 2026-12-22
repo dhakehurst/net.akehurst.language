@@ -51,12 +51,12 @@ class test_AsmTransformSemanticAnalyser_typeNames {
             namespace test.model
               import std
               data Item {
-                cmp var name: String
+                var name: String
                 cmp var other: Item?
                 cmp var p: Part?
               }
               data Part {
-                cmp var name: String
+                var name: String
               }
         """.trimIndent()
 

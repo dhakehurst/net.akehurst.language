@@ -57,13 +57,13 @@ class test_m2mTransformInterpreter_sourceObjectsInTarget {
         val srcTypes = typesDomain("Source", true) {
             namespace("mock.src") {
                 data("Page", Page::class) {
-                    propertyOf(setOf(VAL, CMP, STR), "name", "String")
+                    propertyOf(setOf(VAL, STR), "name", "String")
                     propertyOf(setOf(VAL, CMP, STR), "labels", "List") { typeArgument("String") }
                     propertyOf(setOf(VAL, CMP, STR), "links", "List") { typeArgument("Link") }
                 }
                 data("Link", Link::class) {
-                    propertyOf(setOf(VAL, CMP, STR), "role", "String")
-                    propertyOf(setOf(VAL, CMP, STR), "targetId", "String")
+                    propertyOf(setOf(VAL, STR), "role", "String")
+                    propertyOf(setOf(VAL, STR), "targetId", "String")
                 }
             }
         }

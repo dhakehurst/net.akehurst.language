@@ -4,15 +4,15 @@ namespace net.akehurst.language.style.api
   import net.akehurst.language.regex.api
   data AglStyleDeclaration {
     constructor(name: String, value: String)
-    ref val str name: String
-    ref val str value: String
+    val str name: String
+    val str value: String
   }
   data AglStyleSelector {
     constructor(value: String, kind: AglStyleSelectorKind)
-    ref val str value: String
-    ref val str kind: AglStyleSelectorKind
+    val str value: String
+    val str kind: AglStyleSelectorKind
     ref var str resolvedTypeName: QualifiedName?
-    ref val str matchTag: String
+    val str matchTag: String
   }
   enum AglStyleSelectorKind { SPECIAL, LITERAL, PATTERN, RULE_NAME, TYPE, IDENTIFY, REFERS_TO }
   interface AglStyleDomain : Domain<StyleNamespace, StyleSet> {

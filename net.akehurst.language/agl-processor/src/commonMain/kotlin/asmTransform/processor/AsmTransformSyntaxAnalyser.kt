@@ -17,6 +17,8 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.base.api.key
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
@@ -141,11 +143,11 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         return { namespace ->
             val extendRefs = extends.map { AsmTransformRuleSetReferenceDefault(namespace, it) }
             // only one rule for a grammar rule (AT-Q4): the first is used, each further one is an error
-            val firstRules = rules.distinctBy { it.grammarRuleName }
+            val firstRules = rules.distinctBy { it.grammarRule.key }
             rules.filter { r -> firstRules.none { it === r } }.forEach { dup ->
                 issues.error(
                     locationMap.getPropertyLocation(dup, "grammarRuleName"),
-                    "Rule '${dup.grammarRuleName.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
+                    "Rule '${dup.grammarRule.key.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
                 )
             }
             val asm = AsmTransformRuleSetDefault(namespace, name, extendRefs, optHolder, firstRules)
@@ -174,7 +176,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         val grammarRuleName = children[0] as GrammarRuleName
         val trRule = children[2] as AsmTransformationRule
         val clauses = children[3] as List<ModifyClause>
-        trRule.grammarRuleName = grammarRuleName
+        trRule.grammarRule = ResolvableReferenceDefault(grammarRuleName)
         clauses.forEach {
             when (trRule) {
                 is AsmTransformationRuleDefault -> trRule.addModifyClause(it)

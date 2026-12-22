@@ -36,8 +36,8 @@ class AglStyleDomainDefault(
 
     companion object {
         //not sure if this should be here or in grammar object
-         val KEYWORD_STYLE_ID = AglStyleSelector("\$keyword", AglStyleSelectorKind.SPECIAL)
-         val NO_STYLE_ID = AglStyleSelector("\$nostyle",AglStyleSelectorKind.SPECIAL)
+         val KEYWORD_STYLE_ID = AglStyleSpecialSelector("\$keyword")
+         val NO_STYLE_ID = AglStyleSpecialSelector("\$nostyle")
 
         //val DEFAULT_NO_STYLE = AglStyleTagRuleDefault(
         //    listOf(AglStyleSelector(NO_STYLE_ID, AglStyleSelectorKind.SPECIAL))
@@ -168,7 +168,7 @@ data class AglStyleTagRuleDefault(
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
-        val sel = this.selector.joinToString { it.value }
+        val sel = this.selector.joinToString { it.asString() }
         if (declaration.isEmpty()) return "$sel { }" // T14: an empty block on one line
         sb.append("$sel {\n")
         val newIndent = indent.inc

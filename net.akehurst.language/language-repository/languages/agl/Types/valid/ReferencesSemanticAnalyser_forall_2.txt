@@ -6,9 +6,9 @@ namespace test.Test
     cmp things: List<Thing>
   }
   data Item {
-    ref str id: String
+    str id: String
   }
   interface Thing
   data Named : Thing {
-    ref str id: String
+    str id: String
   }

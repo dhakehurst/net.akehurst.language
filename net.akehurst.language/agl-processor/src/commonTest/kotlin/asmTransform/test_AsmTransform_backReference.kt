@@ -50,11 +50,11 @@ class test_AsmTransform_backReference {
             namespace test.model
               import std
               data Owner {
-                cmp var name: String
+                var name: String
                 cmp var item: List<Item>
               }
               data Item {
-                cmp var name: String
+                var name: String
                 ref var owner: Owner?
               }
         """.trimIndent()

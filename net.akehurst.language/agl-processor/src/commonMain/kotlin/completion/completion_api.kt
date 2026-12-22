@@ -17,6 +17,9 @@
 
 package net.akehurst.language.completion.api
 
+import net.akehurst.language.grammar.api.GrammarRuleName
+import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.api.processor.CompletionItemKind
 import net.akehurst.language.base.api.Definition
 import net.akehurst.language.base.api.Domain
@@ -49,11 +52,17 @@ interface CompletionSet : CompletionDefinition {
  * `in <context> <forItem> -> <action>`, where forItem is a rule name or a literal, e.g. `'{'`
  */
 interface CompletionRule {
-    /** name of a rule that must enclose the position (at any level), null if the rule applies anywhere */
-    val context: String?
+    /**
+     * the rule that must enclose the position (at any level), null if the rule applies anywhere;
+     * a reference to the GrammarRule by its name as written (TP6 a, TP7)
+     */
+    val context: ResolvableReference<GrammarRuleName, GrammarRule>?
 
-    /** name of the grammar rule (or leaf) that is expected next, or the text of the literal when [forLiteral] */
-    val forItem: String
+    /**
+     * the item expected next: a reference, by the text as written, to the GrammarRule (or leaf) with that name,
+     * or, when [forLiteral], to the literal (a TerminalSymbol) with that text (TP6 a, David 18 Dec 2026)
+     */
+    val forItem: ResolvableReference<String, Any>
 
     /** true when [forItem] is a literal (quoted in the completion language): the rule is for every expected literal with that text */
     val forLiteral: Boolean

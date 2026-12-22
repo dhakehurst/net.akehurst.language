@@ -219,7 +219,7 @@ class test_Dot_SyntaxAnalyser {
                 // port = ':' ID (':' compass_pt)? | ':' compass_pt ;
                 unionFor("port", "Port") {
                     tupleType {
-                        typeRef("id", "ID", false)
+                        typeRef("id", "ID", false, setOf(PropertyCharacteristic.COMPOSITE))
                         tupleType("\$group", true) {
                             typeRef("compass_pt", "std.String", false)
                         }

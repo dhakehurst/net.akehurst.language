@@ -51,13 +51,13 @@ class test_ExpressionsInterpreter_reflection {
         fun domain(kotlin: Boolean) = typesDomain("test", true) {
             namespace("ns") {
                 interface_("Item", if (kotlin) Item::class else null) {
-                    if (kotlin) propertyOfWithBinding<Item, String>(setOf(VAL, CMP, STR), "name", "String", false, accessor = Item::name)
-                    else propertyOf(setOf(VAL, CMP, STR), "name", "String", false)
+                    if (kotlin) propertyOfWithBinding<Item, String>(setOf(VAL, STR), "name", "String", false, accessor = Item::name)
+                    else propertyOf(setOf(VAL, STR), "name", "String", false)
                 }
                 data("Circle", if (kotlin) Circle::class else null) {
                     supertype("Item")
-                    if (kotlin) propertyOfWithBinding<Circle, Long>(setOf(VAL, CMP, STR), "radius", "Integer", false, accessor = Circle::radius)
-                    else propertyOf(setOf(VAL, CMP, STR), "radius", "Integer", false)
+                    if (kotlin) propertyOfWithBinding<Circle, Long>(setOf(VAL, STR), "radius", "Integer", false, accessor = Circle::radius)
+                    else propertyOf(setOf(VAL, STR), "radius", "Integer", false)
                 }
                 data("Square", if (kotlin) Square::class else null) {
                     supertype("Item")
@@ -67,7 +67,7 @@ class test_ExpressionsInterpreter_reflection {
                     else propertyOf(setOf(VAL, CMP, STR), "items", "List", false) { typeArgument("Item") }
                 }
                 data("Type") {
-                    propertyOf(setOf(VAL, CMP, STR), "label", "String", false)
+                    propertyOf(setOf(VAL, STR), "label", "String", false)
                 }
             }
         }
@@ -135,7 +135,7 @@ class test_ExpressionsInterpreter_reflection {
             $$"items[0].$type.findPropertyByName('radius').type.isPrimitive" to true,
             $$"items[0].$type.findPropertyByName('radius').owner.name" to "Circle",
             $$"items[0].$type.findPropertyByName('name').owner.name" to "Item",
-            $$"items[0].$type.findPropertyByName('radius').isComposite" to true,
+            $$"items[0].$type.findPropertyByName('radius').isComposite" to false,
             $$"items[0].$type.findPropertyByName('radius').isReference" to false,
             $$"items[0].$type.findPropertyByName('radius').isReadOnly" to true,
             $$"items[0].$type.findPropertyByName('radius').isDerived" to false,
@@ -218,7 +218,7 @@ class test_ExpressionsInterpreter_reflection {
         val tm = typesDomain("test", true) {
             namespace("lang.core") {
                 interface_("Type") {
-                    propertyOf(setOf(VAL, CMP, STR), "ownedRelationship", "String", false)
+                    propertyOf(setOf(VAL, STR), "ownedRelationship", "String", false)
                 }
             }
             namespace("lang.features", listOf("std", "lang.core")) {

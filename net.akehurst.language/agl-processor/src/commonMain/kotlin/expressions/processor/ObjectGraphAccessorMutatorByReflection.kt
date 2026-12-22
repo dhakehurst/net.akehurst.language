@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import kotlin.reflect.KProperty
 import net.akehurst.kotlinx.utils.Reference
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.collections.OrderedSet
@@ -329,11 +330,19 @@ open class ObjectGraphAccessorMutatorByReflection(
             }
             notAReference(obj, declared, propertyName, raw)?.let { return it }
             // CN6: a collection of references: the references themselves, in a collection of the declared kind
+            // (a target held directly, TP12, as a reference resolved to it)
             val collType = declared.typeInstance.resolvedDefinitionOrNull
             if (raw is Collection<*> && collType is CollectionType) {
                 val elRefType = referenceTypeFor(declared.typeInstance.typeArguments.firstOrNull()?.type)
-                return toTypedObject(raw, collType.type(listOf(elRefType.asTypeArgument)))
+                val refs = when (raw) {
+                    is OrderedSet<*> -> raw.map { referenceToHeld(it) }.toOrderedSet()
+                    is Set<*> -> raw.mapTo(LinkedHashSet()) { referenceToHeld(it) }
+                    else -> raw.map { referenceToHeld(it) }
+                }
+                return toTypedObject(refs, collType.type(listOf(elRefType.asTypeArgument)))
             }
+            // TP12: a target held directly, as a reference resolved to it
+            if (null != raw) return toTypedObject(referenceToHeld(raw)!!, referenceTypeFor(declared.typeInstance))
         }
         // a reference itself ('a.&b.&c'): its own properties, as without '&'
         if (obj !is AsmStructure) return getProperty(tobj, propertyName)
@@ -657,23 +666,50 @@ open class ObjectGraphAccessorMutatorByReflection(
     }
 
     /**
-     * A property declared 'ref' of a Kotlin object holds a kotlinx Reference (a collection of them for a collection property),
-     * read as the resolved value by 'x.p' and as the reference itself by 'x.&p' (David 17 Dec 2026).
-     * If its accessor gives any other non-null value: an ERROR, the value is \$nothing; otherwise null.
-     * null (an unset reference) is not an error.
+     * TP12 (David 18 Dec 2026): a property declared 'ref' of a Kotlin object is not owned by it.
+     * TP16 (David 21 Dec 2026): it is either a kotlinx Reference (or holder; a collection of these for a collection property), read directly
+     * (by reflection or a KProperty binding), or it has a binding lambda that does the getting, which may give the target object itself.
+     * A Reference reads as its resolved value by 'x.p' and as itself by 'x.&p' (David 17 Dec 2026).
+     * If the value is not of that form (read directly: not a Reference; by a lambda: neither a Reference nor of the declared type): an ERROR,
+     * the value is \$nothing; otherwise null. null (an unset reference) is not an error.
      */
     private fun notAReference(obj: Any, declared: PropertyDeclaration, propertyName: String, raw: Any?): TypedObject? {
         if (null == raw || declared.isReference.not()) return null
         if (obj is AsmStructure || obj is AsmReference || obj is Reference<*, *> || obj is Map<*, *>) return null
+        val isCollection = declared.typeInstance.resolvedDefinitionOrNull is CollectionType
+        val targetType = if (isCollection) declared.typeInstance.typeArguments.firstOrNull()?.type else declared.typeInstance
+        val byLambda = hasAccessorLambda(declared)
+        val ok: (Any) -> Boolean = { v -> v is Reference<*, *> || (byLambda && isTargetOf(v, targetType)) }
         val bad = when {
             raw is Reference<*, *> -> null
-            declared.typeInstance.resolvedDefinitionOrNull is CollectionType && raw is Iterable<*> -> raw.firstOrNull { null != it && it !is Reference<*, *> }
-            else -> raw
+            isCollection && raw is Iterable<*> -> raw.firstOrNull { null != it && ok(it).not() }
+            else -> raw.takeUnless(ok)
         } ?: return null
+        val tn = targetType?.signature(null, 0) ?: "Any"
+        val expected = if (byLambda) "a '$tn' or a kotlinx Reference to one" else "a kotlinx Reference to a '$tn' (or a binding lambda that gives the '$tn')"
         return issueErrorReturnNothing(
             null,
-            "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref', its value must be a kotlinx Reference, got '${bad::class.simpleName}', using value \$nothing."
+            "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref' to '$tn', its value must be $expected, got '${bad::class.simpleName}', using value \$nothing."
         )
+    }
+
+    /** TP16: true if [declared] is read by a binding lambda (not a KProperty, which reads the Kotlin property directly) */
+    private fun hasAccessorLambda(declared: PropertyDeclaration): Boolean {
+        val original = (declared as? PropertyDeclarationResolved)?.original ?: declared
+        val acc = original.accessor ?: original.accessorSuspend
+        return null != acc && acc !is KProperty<*>
+    }
+
+    /** true if [value] (not a Reference) can be the target of a 'ref' property declared with [targetType] (no declared type: anything can) */
+    private fun isTargetOf(value: Any, targetType: TypeInstance?): Boolean = when {
+        null == targetType -> true
+        else -> typeFor(value, StdLibDefault.NothingType).conformsTo(targetType)
+    }
+
+    /** the reference for 'x.&p' of a 'ref' property that holds its target directly: a reference resolved to it (TP12) */
+    private fun referenceToHeld(value: Any?): Any? = when (value) {
+        null, is Reference<*, *> -> value
+        else -> ReferenceToObject(value)
     }
 
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */

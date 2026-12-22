@@ -327,9 +327,9 @@ class test_M2mPatternExecutorCombined {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    propertyOf(setOf(REF, VAR), "p1", "String")
-                    propertyOf(setOf(REF, VAR), "p2", "String")
-                    propertyOf(setOf(REF, VAR), "p3", "String")
+                    propertyOf(setOf(VAR), "p1", "String")
+                    propertyOf(setOf(VAR), "p2", "String")
+                    propertyOf(setOf(VAR), "p3", "String")
                 }
             }
         }
@@ -376,9 +376,9 @@ class test_M2mPatternExecutorCombined {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    constructor_ { parameter(setOf(REF, VAL), "p1", "Integer") }
-                    propertyOf(setOf(REF, VAR), "p2", "Integer")
-                    propertyOf(setOf(REF, VAR), "p3", "Integer")
+                    constructor_ { parameter(setOf(VAL), "p1", "Integer") }
+                    propertyOf(setOf(VAR), "p2", "Integer")
+                    propertyOf(setOf(VAR), "p3", "Integer")
                 }
             }
         }
@@ -427,9 +427,9 @@ class test_M2mPatternExecutorCombined {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    constructor_ { parameter(setOf(REF, VAL), "p1", "Integer") }
-                    propertyOf(setOf(REF, VAR), "p2", "Integer")
-                    propertyOf(setOf(REF, VAR), "p3", "Integer")
+                    constructor_ { parameter(setOf(VAL), "p1", "Integer") }
+                    propertyOf(setOf(VAR), "p2", "Integer")
+                    propertyOf(setOf(VAR), "p3", "Integer")
                 }
             }
         }
@@ -474,9 +474,9 @@ class test_M2mPatternExecutorCombined {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    constructor_ { parameter(setOf(REF, VAL), "p1", "Integer") }
-                    propertyOf(setOf(REF, VAR), "p2", "Integer")
-                    propertyOf(setOf(REF, VAR), "p3", "Integer")
+                    constructor_ { parameter(setOf(VAL), "p1", "Integer") }
+                    propertyOf(setOf(VAR), "p2", "Integer")
+                    propertyOf(setOf(VAR), "p3", "Integer")
                 }
             }
         }
@@ -529,12 +529,12 @@ class test_M2mPatternExecutorCombined {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A2") {
-                    constructor_ { parameter(setOf(REF, VAL), "id", "String") }
+                    constructor_ { parameter(setOf(VAL), "id", "String") }
                     propertyOf(setOf(CMP, VAR), "b", "B2")
                 }
                 data("B2") {
                     propertyOf(setOf(REF, VAR), "owner", "A2")
-                    propertyOf(setOf(CMP, VAR), "prop", "String")
+                    propertyOf(setOf(VAR), "prop", "String")
                 }
             }
         }
@@ -603,22 +603,22 @@ class test_M2mPatternExecutorCombined {
             namespace("test") {
                 data("PartDefinition") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAR), "metaData", "MetaData")
-                    propertyOf(setOf(CMP, VAL), "documentation", "String")
+                    propertyOf(setOf(VAL), "documentation", "String")
                     propertyOf(setOf(CMP, VAL), "observableStateMachine", "StateMachine")
                 }
                 data("StateMachine") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAL), "owner", "PartDefinition")
                     propertyOf(setOf(CMP, VAL), "state", "List") { typeArgument("State") }
                 }
                 data("State") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAR), "machine", "StateMachine")
                 }
@@ -729,22 +729,22 @@ class test_M2mPatternExecutorCombined {
             namespace("test") {
                 data("PartDefinition") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAR), "metaData", "MetaData")
-                    propertyOf(setOf(CMP, VAL), "documentation", "String")
+                    propertyOf(setOf(VAL), "documentation", "String")
                     propertyOf(setOf(CMP, VAL), "observableStateMachine", "StateMachine")
                 }
                 data("StateMachine") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAL), "owner", "PartDefinition")
                     propertyOf(setOf(CMP, VAL), "state", "List") { typeArgument("State") }
                 }
                 data("State") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAR), "machine", "StateMachine")
                 }
@@ -880,15 +880,15 @@ class test_M2mPatternExecutorCombined {
             namespace("test") {
                 data("PartDefinition") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAR), "metaData", "MetaData")
-                    propertyOf(setOf(CMP, VAL), "documentation", "String")
+                    propertyOf(setOf(VAL), "documentation", "String")
                     propertyOf(setOf(CMP, VAL), "observableStateMachine", "StateMachine")
                 }
                 data("StateMachine") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAL), "owner", "PartDefinition")
                     propertyOf(setOf(CMP, VAL), "state", "List") { typeArgument("State") }
@@ -896,7 +896,7 @@ class test_M2mPatternExecutorCombined {
                 }
                 data("State") {
                     constructor_ {
-                        parameter(setOf(CMP, VAL), "name", "String")
+                        parameter(setOf(VAL), "name", "String")
                     }
                     propertyOf(setOf(REF, VAR), "machine", "StateMachine")
                 }
@@ -904,7 +904,7 @@ class test_M2mPatternExecutorCombined {
                     propertyOf(setOf(REF, VAR), "machine", "StateMachine")
                     propertyOf(setOf(REF, VAR), "source", "State")
                     propertyOf(setOf(REF, VAR), "target", "State")
-                    propertyOf(setOf(CMP, VAL), "label", "String")
+                    propertyOf(setOf(VAL), "label", "String")
                 }
             }
         }
@@ -1073,8 +1073,8 @@ class test_M2mPatternExecutorCombined {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("A") {
-                    propertyOf(setOf(REF, VAR), "p1", "Integer")
-                    propertyOf(setOf(REF, VAR), "p2", "Integer")
+                    propertyOf(setOf(VAR), "p1", "Integer")
+                    propertyOf(setOf(VAR), "p2", "Integer")
                 }
             }
         }
@@ -1186,10 +1186,10 @@ class test_M2mPatternExecutorCombined {
         val types = typesDomain("Test", true) {
             namespace("test") {
                 data("PartDefinition") {
-                    constructor_ { parameter(setOf(CMP, VAL), "name", "String") }
+                    constructor_ { parameter(setOf(VAL), "name", "String") }
                 }
                 data("StateMachine") {
-                    constructor_ { parameter(setOf(CMP, VAL), "name", "String") }
+                    constructor_ { parameter(setOf(VAL), "name", "String") }
                     propertyOf(setOf(REF, VAL), "owner", "PartDefinition")
                 }
             }

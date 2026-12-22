@@ -79,6 +79,7 @@ import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.processor.TypesSemanticAnalyser
 import net.akehurst.language.types.processor.TypeReferenceToCheck
+import net.akehurst.language.types.processor.CompositeReferenceToCheck
 import net.akehurst.language.types.builder.typesDomain
 
 internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : Any>(
@@ -136,11 +137,15 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
 
     // the types definition as parsed (with its locations), its type references are checked once the transform domain has added the types from the grammar
     private var _typesDefinition: Triple<TypesDomain, List<TypeReferenceToCheck>, LocationMap?>? = null
+    private var _typesDefinitionCompositeReference: List<CompositeReferenceToCheck> = emptyList()
 
     override val baseTypesDomain: TypesDomain by lazy {
         val res = configuration.typesResolver?.invoke(this)
         res?.let { addDefinitionIssues("types definition", res.allIssues) }
-        res?.asm?.let { _typesDefinition = Triple(it, TypesSemanticAnalyser.typeReferencesIn(it), res.syntaxAnalysis?.locationMap) }
+        res?.asm?.let {
+            _typesDefinition = Triple(it, TypesSemanticAnalyser.typeReferencesIn(it), res.syntaxAnalysis?.locationMap)
+            _typesDefinitionCompositeReference = TypesSemanticAnalyser.compositeReferenceIn(it)
+        }
         res?.asm?.let { td -> GrammarTypesNamespaceSimple.withGrammarNamespaces(td, this.grammarDomain.allDefinitions.map { it.qualifiedName }) }
             ?: typesDomain((this.targetGrammar?.name ?: this.grammarDomain.name).value, true) {}
     }
@@ -170,6 +175,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             if (null != complete) {
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkImportsFound(definition, locMap, complete))
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap))
             }
         }
         td

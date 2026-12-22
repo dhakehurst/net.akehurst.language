@@ -64,13 +64,14 @@ class test_AglCompletionCompletionProvider {
         val expected = listOf(
             CompletionItem(CompletionItemKind.REFERRED, "GrammarRule", "S"),
             CompletionItem(CompletionItemKind.REFERRED, "GrammarRule", "B"),
+            CompletionItem(CompletionItemKind.REFERRED, "TerminalSymbol", "'a'"),
+            CompletionItem(CompletionItemKind.REFERRED, "TerminalSymbol", "'b'"),
             CompletionItem(CompletionItemKind.SEGMENT, "completionRule", "<completionRule>"),
             CompletionItem(CompletionItemKind.SEGMENT, "forItem", "<forItem>"),
             CompletionItem(CompletionItemKind.SEGMENT, "option", "<option>"),
             CompletionItem(CompletionItemKind.LITERAL, "'#'", "#"),
             CompletionItem(CompletionItemKind.LITERAL, "'in'", "in"),
             CompletionItem(CompletionItemKind.LITERAL, "'}'", "}"),
-            CompletionItem(CompletionItemKind.PATTERN, "STRING", "<STRING>"),
         )
         test(sentence, sentence.length, expected)
     }
@@ -93,8 +94,9 @@ class test_AglCompletionCompletionProvider {
         val expected = listOf(
             CompletionItem(CompletionItemKind.REFERRED, "GrammarRule", "S"),
             CompletionItem(CompletionItemKind.REFERRED, "GrammarRule", "B"),
+            CompletionItem(CompletionItemKind.REFERRED, "TerminalSymbol", "'a'"),
+            CompletionItem(CompletionItemKind.REFERRED, "TerminalSymbol", "'b'"),
             CompletionItem(CompletionItemKind.SEGMENT, "forItem", "<forItem>"),
-            CompletionItem(CompletionItemKind.PATTERN, "STRING", "<STRING>"),
         )
         test(sentence, sentence.length, expected)
     }
@@ -118,12 +120,7 @@ class test_AglCompletionCompletionProvider {
     @Test
     fun crossReferenceString_same_as_crossReferenceDomain() {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(AglCompletion.typesDomain), CrossReferenceString(AglCompletion.crossReferenceString))
-        // GrammarRule is not a type of the AglCompletion types domain (it is the type of items in a context from a grammar), so that is the only error
-        assertEquals(
-            listOf("For references in 'CompletionRule', referred to type 'GrammarRule' not found"),
-            res.allIssues.errors.map { it.message }.distinct(),
-            res.allIssues.toString()
-        )
+        assertEquals(emptyList(), res.allIssues.errors.map { it.message }.distinct(), res.allIssues.toString())
         assertEquals(AglCompletion.crossReferenceDomain.asString(), res.asm!!.asString())
     }
 }

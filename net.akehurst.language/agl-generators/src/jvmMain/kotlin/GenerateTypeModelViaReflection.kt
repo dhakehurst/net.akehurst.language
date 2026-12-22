@@ -361,7 +361,7 @@ class GenerateTypeModelViaReflection(
         }
     }
 
-    private fun addStoredProperty(ns: TypesNamespaceSimple, type: TypeDefinition, mp: KProperty1<*, *>, comp_ref: PropertyCharacteristic) {
+    private fun addStoredProperty(ns: TypesNamespaceSimple, type: TypeDefinition, mp: KProperty1<*, *>, comp_ref: PropertyCharacteristic?) {
         when (type) {
             is StructuredType -> {
                 val pn = PropertyName(mp.name)
@@ -373,7 +373,7 @@ class GenerateTypeModelViaReflection(
                     else -> PropertyCharacteristic.READ_ONLY // if stored and read only, must be identity
                 }
 
-                val chrs = setOf(vv, comp_ref)
+                val chrs = setOfNotNull(vv, comp_ref)
                 type.appendPropertyStored(pn, ti, chrs)
             }
 
@@ -382,9 +382,9 @@ class GenerateTypeModelViaReflection(
     }
 
     /**
-     * returns COMPOSITE or REFERENCE and whether the property is explicitly marked as composite
+     * returns COMPOSITE or REFERENCE (or null for a value, which is neither) and whether the property is explicitly marked as composite
      */
-    private fun kompOrRefFor(kclass: KClass<*>, mp: KProperty1<*, *>): Pair<PropertyCharacteristic, Boolean> {
+    private fun kompOrRefFor(kclass: KClass<*>, mp: KProperty1<*, *>): Pair<PropertyCharacteristic?, Boolean> {
         val overrideKomposite = kclass.allSupertypes.any {
             val clz = it.classifier
             when (clz) {
@@ -400,14 +400,15 @@ class GenerateTypeModelViaReflection(
         }
     }
 
-    private fun autoDetectKompOrRefFor(type: KType): PropertyCharacteristic {
+    // primitive, value, enum and tuple types hold values, which are neither composite nor reference (TP4/TP5, David 18 Dec 2026)
+    private fun autoDetectKompOrRefFor(type: KType): PropertyCharacteristic? {
         val kind = typeModelKindFor(type)
         return when {
             null == kind -> PropertyCharacteristic.REFERENCE
-            PrimitiveType::class.isSuperclassOf(kind) -> PropertyCharacteristic.REFERENCE
-            ValueType::class.isSuperclassOf(kind) -> PropertyCharacteristic.COMPOSITE
-            EnumType::class.isSuperclassOf(kind) -> PropertyCharacteristic.REFERENCE
-            TupleType::class.isSuperclassOf(kind) -> PropertyCharacteristic.COMPOSITE // Think this can't happen anyhow
+            PrimitiveType::class.isSuperclassOf(kind) -> null
+            ValueType::class.isSuperclassOf(kind) -> null
+            EnumType::class.isSuperclassOf(kind) -> null
+            TupleType::class.isSuperclassOf(kind) -> null // Think this can't happen anyhow
             UnionType::class.isSuperclassOf(kind) -> PropertyCharacteristic.COMPOSITE // Think this can't happen anyhow
             CollectionType::class.isSuperclassOf(kind) -> {
                 val arg = type.arguments.last()

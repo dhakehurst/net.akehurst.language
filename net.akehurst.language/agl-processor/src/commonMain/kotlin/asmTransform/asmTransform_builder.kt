@@ -17,6 +17,8 @@
 
 package net.akehurst.language.asmTransform.builder
 
+import net.akehurst.language.base.api.key
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.asmTransform.api.*
 import net.akehurst.language.asmTransform.asm.*
@@ -143,7 +145,7 @@ class AsmTransformRuleSetBuilder internal constructor(
 
     /** adds [tr]; a builder used from code throws when the rule set already has a rule for the same grammar rule (EC2) */
     private fun addRule(tr: AsmTransformationRule) {
-        check(_rules.none { it.grammarRuleName == tr.grammarRuleName }) { "Transform rule set '${namespace.qualifiedName.value}.${name.value}' already contains a rule for grammar rule '${tr.grammarRuleName.value}'" }
+        check(_rules.none { it.grammarRule.key == tr.grammarRule.key }) { "Transform rule set '${namespace.qualifiedName.value}.${name.value}' already contains a rule for grammar rule '${tr.grammarRule.key.value}'" }
         _rules.add(tr)
     }
 
@@ -156,7 +158,7 @@ class AsmTransformRuleSetBuilder internal constructor(
     private fun trRule(grammarRuleName: String, typeName: String, expression: Expression) {
         val qt = resolveType(GrammarRuleName(grammarRuleName), typeName)
         val tr = AsmTransformationRuleDefault(expression)
-        tr.grammarRuleName = GrammarRuleName(grammarRuleName)
+        tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName))
         addRule(tr)
         tr.resolveTypeAs(qt.type())
         /*
@@ -184,7 +186,7 @@ class AsmTransformRuleSetBuilder internal constructor(
 
     fun leafStringRule(grammarRuleName: String) {
         val tr = AsmTransformationRuleDefault(RootExpressionDefault.SELF) //("leaf"))
-        tr.grammarRuleName = GrammarRuleName(grammarRuleName)
+        tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName))
         tr.resolveTypeAs(StdLibDefault.String)
         addRule(tr)
     }
@@ -196,7 +198,7 @@ class AsmTransformRuleSetBuilder internal constructor(
             type = typeDef.type(),
             expression = expression
         )
-        tr.grammarRuleName = GrammarRuleName(grammarRuleName)
+        tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName))
         tr.resolveTypeAs(StdLibDefault.String)
         addRule(tr)
     }
@@ -209,7 +211,7 @@ class AsmTransformRuleSetBuilder internal constructor(
             type = listType,
             expression = expression
         )
-        tr.grammarRuleName = GrammarRuleName(grammarRuleName)
+        tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName))
         tr.resolveTypeAs(StdLibDefault.String)
         addRule(tr)
     }
@@ -227,7 +229,7 @@ class AsmTransformRuleSetBuilder internal constructor(
         val subtypes = b.build()
         val expr = expression(expressionStr)
         val tr = AsmTransformationRuleDefault(expr)
-        tr.grammarRuleName = GrammarRuleName(grammarRuleName)
+        tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName))
         val t = ns.findOwnedUnionTypeOrCreate(SimpleName(typeName)) { ut ->
             subtypes.forEach { ut.addAlternative(it) }
         }

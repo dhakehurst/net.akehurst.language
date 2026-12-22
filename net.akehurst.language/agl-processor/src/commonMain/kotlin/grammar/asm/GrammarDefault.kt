@@ -16,6 +16,9 @@
 
 package net.akehurst.language.grammar.asm
 
+import net.akehurst.language.regex.api.EscapedValue
+import net.akehurst.language.grammar.api.Terminal
+import net.akehurst.language.grammar.api.TerminalSymbol
 import net.akehurst.language.base.asm.optionsAsString
 import net.akehurst.kotlinx.collections.*
 import net.akehurst.language.base.api.*
@@ -240,6 +243,14 @@ abstract class GrammarAbstract(
         }.toSet()
     }
 
+    override val allResolvedTerminalSymbol: List<TerminalSymbol> by lazy {
+        this.allResolvedTerminal.groupBy { it.id }.map { (id, occ) -> TerminalSymbolDefault(this, id, occ.first().isPattern, occ.first().escapedValue, occ) }
+    }
+
+    private val _terminalSymbolById: Map<String, TerminalSymbol> by lazy { allResolvedTerminalSymbol.associateBy { it.id } }
+
+    override fun findAllResolvedTerminalSymbolOrNull(id: String): TerminalSymbol? = _terminalSymbolById[id]
+
     override val allResolvedSkipTerminal: Set<Terminal> by lazy {
         this.allResolvedGrammarRule
             .filter { it.isSkip }
@@ -331,4 +342,17 @@ abstract class GrammarAbstract(
 
 
 
+}
+
+/** see [TerminalSymbol] */
+class TerminalSymbolDefault(
+    override val grammar: Grammar,
+    override val id: String,
+    override val isPattern: Boolean,
+    override val escapedValue: EscapedValue,
+    override val occurrence: List<Terminal>
+) : TerminalSymbol {
+    override fun equals(other: Any?): Boolean = other is TerminalSymbol && other.grammar == grammar && other.id == id
+    override fun hashCode(): Int = id.hashCode()
+    override fun toString(): String = id
 }

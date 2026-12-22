@@ -83,14 +83,14 @@ namespace net.akehurst.language.expressions.asm
   import net.akehurst.language.base.api
   data AssignmentStatementDefault : AssignmentStatement {
     constructor(lhsPropertyName: String, rhs: Expression)
-    ref val str lhsPropertyName: String
+    val str lhsPropertyName: String
     cmp val str rhs: Expression
   }
   data CastExpressionDefault : CastExpression {
     constructor(expression: Expression, targetType: TypeReference, isSafe: Boolean)
     ref val str expression: Expression
     ref val str targetType: TypeReference
-    ref val str isSafe: Boolean
+    val str isSafe: Boolean
   }
   data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
     constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List)
@@ -116,7 +116,7 @@ namespace net.akehurst.language.expressions.asm
   data InfixExpressionDefault : InfixExpression {
     constructor(expressions: List, operators: List)
     cmp var str expressions: List<Expression>
-    ref var str operators: List<String>
+    var str operators: List<String>
   }
   data LambdaExpressionDefault : LambdaExpression {
     constructor(expression: Expression)
@@ -130,7 +130,7 @@ namespace net.akehurst.language.expressions.asm
   data MethodCallDefault : MethodCall {
     constructor(methodName: String, arguments: List, typeArguments: List)
     cmp var str arguments: List<Expression>
-    ref val str methodName: String
+    val str methodName: String
     ref val str typeArguments: List<TypeReference>
   }
   data NavigationExpressionDefault : ExpressionAbstract, NavigationExpression {
@@ -145,21 +145,21 @@ namespace net.akehurst.language.expressions.asm
   }
   data PrefixExpressionDefault : PrefixExpression {
     constructor(operator: String, expression: Expression)
-    ref val str operator: String
+    val str operator: String
     cmp val str expression: Expression
   }
   data PropertyCallDefault : PropertyCall {
     constructor(propertyName: String)
-    ref val str propertyName: String
+    val str propertyName: String
   }
   data RootExpressionDefault : ExpressionAbstract, RootExpression {
     constructor(name: String, asReference: Boolean)
-    ref val str asReference: Boolean
-    ref val str name: String
+    val str asReference: Boolean
+    val str name: String
   }
   data TypeReferenceDefault : TypeReference {
     constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List, isNullable: Boolean)
-    ref val str isNullable: Boolean
+    val str isNullable: Boolean
     ref val str possiblyQualifiedName: PossiblyQualifiedName
     ref var str typeArguments: List<TypeReference>
   }

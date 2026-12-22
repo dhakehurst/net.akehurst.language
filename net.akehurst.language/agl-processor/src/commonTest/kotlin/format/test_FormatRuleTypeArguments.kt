@@ -46,12 +46,12 @@ class test_FormatRuleTypeArguments {
             namespace test.model
               import std
               data Rule {
-                cmp var name: String
+                var name: String
                 cmp var declaration: Map<String, Decl>
               }
               data Decl {
-                cmp var name: String
-                cmp var value: String
+                var name: String
+                var value: String
               }
         """.trimIndent()
         val TRANSFORM = """

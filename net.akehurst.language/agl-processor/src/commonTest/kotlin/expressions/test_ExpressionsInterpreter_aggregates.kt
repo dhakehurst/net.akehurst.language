@@ -47,13 +47,13 @@ class test_ExpressionsInterpreter_aggregates {
         val domain = typesDomain("test", true) {
             namespace("ns") {
                 data("Item", Item::class) {
-                    propertyOfWithBinding<Item, String>(setOf(VAL, CMP, STR), "name", "String", false, accessor = Item::name)
-                    propertyOfWithBinding<Item, String>(setOf(VAL, CMP, STR), "category", "String", false, accessor = Item::category)
-                    propertyOfWithBinding<Item, Long>(setOf(VAL, CMP, STR), "amount", "Integer", false, accessor = Item::amount)
-                    propertyOfWithBinding<Item, Double>(setOf(VAL, CMP, STR), "price", "Real", false, accessor = Item::price)
-                    propertyOfWithBinding<Item, Long?>(setOf(VAL, CMP, STR), "opt", "Integer", true, accessor = Item::opt)
-                    propertyOfWithBinding<Item, Instant>(setOf(VAL, CMP, STR), "date", "Timestamp", false, accessor = Item::date)
-                    propertyOfWithBinding<Item, Boolean>(setOf(VAL, CMP, STR), "flag", "Boolean", false, accessor = Item::flag)
+                    propertyOfWithBinding<Item, String>(setOf(VAL, STR), "name", "String", false, accessor = Item::name)
+                    propertyOfWithBinding<Item, String>(setOf(VAL, STR), "category", "String", false, accessor = Item::category)
+                    propertyOfWithBinding<Item, Long>(setOf(VAL, STR), "amount", "Integer", false, accessor = Item::amount)
+                    propertyOfWithBinding<Item, Double>(setOf(VAL, STR), "price", "Real", false, accessor = Item::price)
+                    propertyOfWithBinding<Item, Long?>(setOf(VAL, STR), "opt", "Integer", true, accessor = Item::opt)
+                    propertyOfWithBinding<Item, Instant>(setOf(VAL, STR), "date", "Timestamp", false, accessor = Item::date)
+                    propertyOfWithBinding<Item, Boolean>(setOf(VAL, STR), "flag", "Boolean", false, accessor = Item::flag)
                 }
                 data("Owner", Owner::class) {
                     propertyOfWithBinding<Owner, List<Item>>(setOf(VAL, CMP, STR), "items", "List", false, accessor = Owner::items) { typeArgument("Item") }

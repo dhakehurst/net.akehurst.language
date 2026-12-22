@@ -108,10 +108,10 @@ class test_References_derivedPropertyBecomesReference {
               import std
               data Unit { cmp item: List<Item> }
               data Item {}
-              data A : Item { cmp str id: String }
-              data B : Item { cmp str id: String }
-              data Use : Item { cmp str id: String }
-              data One : Item { cmp str id: String }
+              data A : Item { str id: String }
+              data B : Item { str id: String }
+              data Use : Item { str id: String }
+              data One : Item { str id: String }
             """.trimIndent()
         )
         val proc = res.processor!!
@@ -180,9 +180,9 @@ class test_References_derivedPropertyBecomesReference {
                   import std
                   data Unit { cmp item: List<Item> }
                   data Item {}
-                  data A : Item { cmp str id: String }
-                  data B : Item { cmp str id: String }
-                  data One : Item { cmp str id: String }
+                  data A : Item { str id: String }
+                  data B : Item { str id: String }
+                  data One : Item { str id: String }
                   data Usage : Item { ref target: A }
                 """.trimIndent()
             ),

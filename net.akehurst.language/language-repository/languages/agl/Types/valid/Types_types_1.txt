@@ -3,15 +3,15 @@ namespace net.akehurst.language.types.api
   import net.akehurst.language.base.api
   data MethodName : PublicValueType {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   data PropertyName : PublicValueType {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   data TmParameterName : PublicValueType {
     constructor(value: String)
-    ref val str value: String
+    val str value: String
   }
   enum PropertyCharacteristic { REFERENCE, COMPOSITE, READ_ONLY, READ_WRITE, STORED, DERIVED, PRIMITIVE, CONSTRUCTOR, IDENTITY }
   interface CollectionType : StructuredType {
@@ -119,7 +119,7 @@ namespace net.akehurst.language.types.asm
   }
   data EnumTypeSimple : EnumType, TypeDefinitionSimpleAbstract {
     constructor(namespace: TypesNamespace, name: SimpleName, literals: List)
-    ref var str literals: List<String>
+    var str literals: List<String>
     cmp val str name: SimpleName
     ref val str namespace: TypesNamespace
   }
@@ -134,8 +134,8 @@ namespace net.akehurst.language.types.asm
   }
   data MethodDefinitionDerivedSimple : MethodDefinitionAbstract, MethodDefinitionDerived {
     constructor(owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String, body: String)
-    ref val str body: String
-    ref val str description: String
+    val str body: String
+    val str description: String
     cmp val str name: MethodName
     ref val str owner: TypeDefinition
     cmp var str parameters: List<ParameterDeclaration>
@@ -143,7 +143,7 @@ namespace net.akehurst.language.types.asm
   }
   data MethodDefinitionPrimitiveSimple : MethodDefinitionAbstract, MethodDefinitionPrimitive {
     constructor(owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String)
-    ref val str description: String
+    val str description: String
     cmp val str name: MethodName
     ref val str owner: TypeDefinition
     cmp var str parameters: List<ParameterDeclaration>
@@ -151,7 +151,7 @@ namespace net.akehurst.language.types.asm
   }
   data MethodDefinitionResolvedSimple : MethodDefinitionAbstract, MethodDefinitionResolved {
     constructor(original: MethodDefinition, owner: TypeDefinition, name: MethodName, parameters: List, returnType: TypeInstance, description: String)
-    ref val str description: String
+    val str description: String
     cmp val str name: MethodName
     ref val str original: MethodDefinition
     ref val str owner: TypeDefinition
@@ -160,7 +160,7 @@ namespace net.akehurst.language.types.asm
   }
   data ParameterDefinitionSimple : ParameterDeclaration {
     constructor(name: TmParameterName, typeInstance: TypeInstance, defaultValue: String, property: PropertyDeclaration)
-    ref val str defaultValue: String
+    val str defaultValue: String
     cmp val str name: TmParameterName
     ref val str property: PropertyDeclaration?
     cmp val str typeInstance: TypeInstance
@@ -172,27 +172,27 @@ namespace net.akehurst.language.types.asm
   }
   data PropertyDeclarationAbstract : PropertyDeclaration {
     constructor()
-    cmp var str metaInfo: Map<String, String>
+    var str metaInfo: Map<String, String>
   }
   data PropertyDeclarationDerived : PropertyDeclarationAbstract {
     constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String, expression: String)
-    ref val str description: String
-    ref val str expression: String
+    val str description: String
+    val str expression: String
     cmp val str name: PropertyName
     ref val str owner: TypeDefinition
     cmp val str typeInstance: TypeInstance
   }
   data PropertyDeclarationPrimitive : PropertyDeclarationAbstract {
     constructor(owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, description: String)
-    ref val str description: String
+    val str description: String
     cmp val str name: PropertyName
     ref val str owner: TypeDefinition
     cmp val str typeInstance: TypeInstance
   }
   data PropertyDeclarationResolvedSimple : PropertyDeclarationAbstract, PropertyDeclarationResolved {
     constructor(original: PropertyDeclaration, owner: TypeDefinition, name: PropertyName, typeInstance: TypeInstance, characteristics: Set, description: String)
-    ref var str characteristics: Set<PropertyCharacteristic>
-    ref val str description: String
+    var str characteristics: Set<PropertyCharacteristic>
+    val str description: String
     cmp val str name: PropertyName
     ref val str original: PropertyDeclaration
     ref val str owner: TypeDefinition
@@ -200,8 +200,8 @@ namespace net.akehurst.language.types.asm
   }
   data PropertyDeclarationStored : PropertyDeclarationAbstract {
     constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set)
-    ref var str characteristics: Set<PropertyCharacteristic>
-    ref val str description: String
+    var str characteristics: Set<PropertyCharacteristic>
+    val str description: String
     cmp val str name: PropertyName
     ref val str owner: StructuredType
     cmp val str typeInstance: TypeInstance
@@ -221,7 +221,7 @@ namespace net.akehurst.language.types.asm
   }
   data TupleTypeInstanceSimple : TupleTypeInstance, TypeInstanceAbstract {
     constructor(namespace: TypesNamespace, typeArguments: List, isNullable: Boolean)
-    ref val str isNullable: Boolean
+    val str isNullable: Boolean
     ref val str namespace: TypesNamespace
     ref val str resolvedDefinition: TypeDefinition
     cmp var str typeArguments: List<TypeArgumentNamed>
@@ -230,7 +230,7 @@ namespace net.akehurst.language.types.asm
     constructor(namespace: TypesNamespace, name: SimpleName)
     cmp val str name: SimpleName
     ref val str namespace: TypesNamespace
-    ref var str typeParameters: List<TypeParameterMultiple>
+    var str typeParameters: List<TypeParameterMultiple>
   }
   data TypeArgumentNamedSimple : TypeArgumentNamed {
     constructor(name: PropertyName, type: TypeInstance)
@@ -243,7 +243,7 @@ namespace net.akehurst.language.types.asm
   }
   data TypeDefinitionSimpleAbstract : TypeDefinition {
     constructor(options: OptionHolder)
-    cmp var str metaInfo: Map<String, String>
+    var str metaInfo: Map<String, String>
     ref var str method: List<MethodDefinition>
     cmp val str options: OptionHolder
     cmp var str property: List<PropertyDeclaration>
@@ -257,7 +257,7 @@ namespace net.akehurst.language.types.asm
   data TypeInstanceSimple : TypeInstanceAbstract {
     constructor(contextQualifiedTypeName: QualifiedName, namespace: TypesNamespace, qualifiedOrImportedTypeName: PossiblyQualifiedName, typeArguments: List, isNullable: Boolean)
     cmp val str contextQualifiedTypeName: QualifiedName
-    ref val str isNullable: Boolean
+    val str isNullable: Boolean
     ref val str namespace: TypesNamespace
     cmp val str qualifiedOrImportedTypeName: PossiblyQualifiedName
     cmp var str typeArguments: List<TypeArgument>
@@ -265,7 +265,7 @@ namespace net.akehurst.language.types.asm
   data TypeParameterReference : TypeInstance, TypeInstanceAbstract {
     constructor(context: TypeDefinition, typeParameterName: SimpleName, isNullable: Boolean)
     ref val str context: TypeDefinition
-    ref val str isNullable: Boolean
+    val str isNullable: Boolean
     ref val str resolvedDefinitionOrNull: TypeDefinition
     cmp var str typeArguments: List<TypeArgument>
     cmp val str typeParameterName: SimpleName

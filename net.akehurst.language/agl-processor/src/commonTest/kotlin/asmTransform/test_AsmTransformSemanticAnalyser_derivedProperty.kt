@@ -45,8 +45,8 @@ class test_AsmTransformSemanticAnalyser_derivedProperty {
             namespace test.model
               import std
               data Usage {
-                cmp var str name: String?
-                cmp var str isComposite: Boolean?
+                var str name: String?
+                var str isComposite: Boolean?
                 drv isReference: Boolean?
               }
               data Holder {

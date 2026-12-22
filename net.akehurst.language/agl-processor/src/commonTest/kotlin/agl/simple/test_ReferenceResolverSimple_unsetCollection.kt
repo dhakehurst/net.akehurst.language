@@ -51,7 +51,7 @@ class test_ReferenceResolverSimple_unsetCollection {
             namespace test.Test
               import std
               data Unit { cmp var items: List<Def> }
-              data Def { var name: String?  ref var general: Def  cmp var tags: List<String>  cmp var marks: Set<String>  cmp var ordered: OrderedSet<String> }
+              data Def { var name: String?  ref var general: Def  var tags: List<String>  var marks: Set<String>  var ordered: OrderedSet<String> }
             """.trimIndent()
         )
         val transformStr = AsmTransformString(

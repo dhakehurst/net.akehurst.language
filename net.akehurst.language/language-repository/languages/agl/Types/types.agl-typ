@@ -14,17 +14,17 @@ namespace net.akehurst.language.base.api
     cmp var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
   data Namespace : Formatable {
-    cmp var qualifiedName: QualifiedName
+    var qualifiedName: QualifiedName
     cmp var options: OptionHolder
-    cmp var import: List<Import>
+    var import: List<Import>
   }
   data Definition : Formatable {
     ref var namespace: Namespace
-    cmp var name: SimpleName
+    var name: SimpleName
     cmp var options: OptionHolder
   }
 namespace net.akehurst.language.base.asm
@@ -50,27 +50,28 @@ namespace net.akehurst.language.types.api
     cmp var end: List<AssociationEnd>
   }
   data AssociationEnd {
-    cmp var endName: PropertyName
+    var endName: PropertyName
     ref var endType: DataType
-    cmp var isNullable: Boolean
-    cmp var collectionTypeName: PossiblyQualifiedName?
-    cmp var characteristics: Set<PropertyCharacteristic>
-    cmp var navigable: Boolean
-    cmp var ownedByAssociation: Boolean
+    var isNullable: Boolean
+    var collectionTypeName: PossiblyQualifiedName?
+    var characteristics: Set<PropertyCharacteristic>
+    var navigable: Boolean
+    var ownedByAssociation: Boolean
   }
   data TypeParameter {
-    cmp var name: SimpleName
+    var name: SimpleName
   }
   data TypeArgument {
     cmp var type: TypeInstance
   }
   data TypeArgumentNamed : TypeArgument {
-    cmp var name: PropertyName
+    var name: PropertyName
+    var characteristics: Set<PropertyCharacteristic>
   }
   data TypeInstance {
     ref var namespace: TypesNamespace
     cmp var typeArguments: List<TypeArgument>
-    cmp var isNullable: Boolean
+    var isNullable: Boolean
   }
   data TypeDefinition : Definition {
     cmp var supertypes: List<TypeInstance>
@@ -81,7 +82,7 @@ namespace net.akehurst.language.types.api
   data SingletonType : TypeDefinition { }
   data PrimitiveType : TypeDefinition { }
   data EnumType : TypeDefinition {
-    cmp var literals: List<String>
+    var literals: List<String>
   }
   data StructuredType : TypeDefinition { }
   data ValueType : StructuredType {
@@ -97,13 +98,13 @@ namespace net.akehurst.language.types.api
   data CollectionType : StructuredType { }
   data PropertyDeclaration {
     ref var owner: TypeDefinition
-    cmp var name: PropertyName
+    var name: PropertyName
     cmp var typeInstance: TypeInstance
-    cmp var characteristics: Set<PropertyCharacteristic>
+    var characteristics: Set<PropertyCharacteristic>
   }
   data MethodDefinition {
     ref var owner: TypeDefinition
-    cmp var name: MethodName
+    var name: MethodName
     cmp var parameters: List<ParameterDeclaration>
     cmp var returnType: TypeInstance
   }
@@ -112,9 +113,9 @@ namespace net.akehurst.language.types.api
     cmp var parameters: List<ParameterDeclaration>
   }
   data ParameterDeclaration {
-    cmp var name: TmParameterName
+    var name: TmParameterName
     cmp var typeInstance: TypeInstance
-    cmp var defaultValue: String?
+    var defaultValue: String?
     ref var property: PropertyDeclaration?
   }
 namespace net.akehurst.language.types.asm
@@ -128,7 +129,7 @@ namespace net.akehurst.language.types.asm
   data TypeArgumentSimple : TypeArgument { }
   data TypeArgumentNamedSimple : TypeArgumentNamed { }
   data TypeInstanceSimple : TypeInstance {
-    cmp var qualifiedOrImportedTypeName: PossiblyQualifiedName
+    var qualifiedOrImportedTypeName: PossiblyQualifiedName
   }
   data SingletonTypeSimple : SingletonType { }
   data PrimitiveTypeSimple : PrimitiveType { }

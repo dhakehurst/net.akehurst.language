@@ -69,28 +69,28 @@ class test_LanguageObject_typesString {
     fun AglGrammar_typesString_EQ_typesDomain() = check(AglGrammar, AglBase)
 
     @Test
-    fun AglExpressions_typesString_EQ_typesDomain() = check(AglExpressions, AglBase)
+    fun AglExpressions_typesString_EQ_typesDomain() = check(AglExpressions, AglBase, AglGrammar, AglTypes)
 
     @Test
     fun AglTypes_typesString_EQ_typesDomain() = check(AglTypes, AglBase, AglGrammar)
 
     @Test
-    fun AglStyle_typesString_EQ_typesDomain() = check(AglStyle, AglBase, AglGrammar)
+    fun AglStyle_typesString_EQ_typesDomain() = check(AglStyle, AglBase, AglGrammar, AglTypes)
 
     @Test
-    fun AglCrossReference_typesString_EQ_typesDomain() = check(AglCrossReference, AglBase, AglExpressions)
+    fun AglCrossReference_typesString_EQ_typesDomain() = check(AglCrossReference, AglBase, AglGrammar, AglTypes, AglExpressions)
 
     @Test
-    fun AglFormat_typesString_EQ_typesDomain() = check(AglFormat, AglBase, AglExpressions)
+    fun AglFormat_typesString_EQ_typesDomain() = check(AglFormat, AglBase, AglGrammar, AglTypes, AglExpressions)
 
     @Test
-    fun AglCompletion_typesString_EQ_typesDomain() = check(AglCompletion, AglBase)
+    fun AglCompletion_typesString_EQ_typesDomain() = check(AglCompletion, AglBase, AglGrammar)
 
     @Test
-    fun AsmTransform_typesString_EQ_typesDomain() = check(AsmTransform, AglBase)
+    fun AsmTransform_typesString_EQ_typesDomain() = check(AsmTransform, AglBase, AglGrammar, AglTypes)
 
     @Test
-    fun M2mTransform_typesString_EQ_typesDomain() = check(M2mTransform, AglBase, AglExpressions)
+    fun M2mTransform_typesString_EQ_typesDomain() = check(M2mTransform, AglBase, AglGrammar, AglTypes, AglExpressions)
 
     @Test
     fun M2mTransformTest_typesString_EQ_typesDomain() = check(M2mTransformTest, AglBase)

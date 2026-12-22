@@ -129,6 +129,15 @@ interface Grammar : Definition<Grammar> {
     val allResolvedTerminal: Set<Terminal>
 
     /**
+     * one [TerminalSymbol] for each distinct terminal (by [Terminal.id]) in this grammar and those that this grammar extends,
+     * the terminal as a definition, not one of its occurrences (TP6 a, David 18 Dec 2026)
+     */
+    val allResolvedTerminalSymbol: List<TerminalSymbol>
+
+    /** the [TerminalSymbol] with the given id ('x' for a literal, "x" for a pattern), null if this grammar has no such terminal */
+    fun findAllResolvedTerminalSymbolOrNull(id: String): TerminalSymbol?
+
+    /**
      * the Set of all terminals that are part of skip rules in this grammar and those that this grammar extends
      */
     val allResolvedSkipTerminal: Set<Terminal>
@@ -309,6 +318,23 @@ interface Terminal : TangibleItem {
      * with characters special to AGL (i.e. ") not escaped
      */
     val unescapedValue: UnescapedValue
+}
+
+/**
+ * A terminal of a grammar as a definition: one for each distinct terminal (literal or pattern) of the grammar,
+ * whereas a [Terminal] is one occurrence of it in the right-hand side of a rule.
+ * Referred to by other languages (style, completion) by [id].
+ */
+interface TerminalSymbol {
+    val grammar: Grammar
+
+    /** the value enclosed in '' (a literal) or "" (a pattern), as [Terminal.id] */
+    val id: String
+    val isPattern: Boolean
+    val escapedValue: EscapedValue
+
+    /** the occurrences of the terminal in the rules of [grammar] (and those it extends) */
+    val occurrence: List<Terminal>
 }
 
 interface NonTerminal : TangibleItem {

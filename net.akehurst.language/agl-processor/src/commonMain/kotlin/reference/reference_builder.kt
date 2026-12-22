@@ -16,6 +16,7 @@
 
 package net.akehurst.language.reference.builder
 
+import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.PossiblyQualifiedName
@@ -100,7 +101,7 @@ class DeclarationsForNamespaceBuilder(
         val b = ScopeDefinitionBuilder(forTypeName.asPossiblyQualifiedName)
         b.init()
         val sd = b.build()
-        check(_scopes.none { it.scopeForTypeName == sd.scopeForTypeName }) { "References for namespace '${namespace.qualifiedName.value}' already contain a scope for type '${sd.scopeForTypeName.value}'" }
+        check(_scopes.none { it.scopeForType.key == sd.scopeForType.key }) { "References for namespace '${namespace.qualifiedName.value}' already contain a scope for type '${sd.scopeForType.key.value}'" }
         _scopes.add(sd)
     }
 
@@ -166,7 +167,7 @@ class ReferenceDefinitionBuilder(
             fromResult.asm?.let { if (it is NavigationExpression) it else null } ?: error("Navigation not created from given fromExpressionStr")
         }
 
-        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }, fromNav, byGlobalIdentifier = byGlobalIdentifier))
+        _refExpressionList.add(ReferenceExpressionPropertyDefault(refPropNav, refersToTypes.map { it.asPossiblyQualifiedName }.asTypeOrGroupReferences(), fromNav, byGlobalIdentifier = byGlobalIdentifier))
     }
 
     fun collection() {

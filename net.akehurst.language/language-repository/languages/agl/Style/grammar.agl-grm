@@ -39,7 +39,10 @@ namespace net.akehurst.language.repository
          | selectorSingle
          ; //TODO
         selectorAndComposition = [selectorSingle /',']2+ ;
-        selectorSingle = LITERAL | PATTERN | IDENTIFIER | SPECIAL_IDENTIFIER | semanticSelector ;
+        selectorSingle = terminalSelector | ruleSelector | specialSelector | semanticSelector ;
+        terminalSelector = LITERAL | PATTERN ;
+        ruleSelector = IDENTIFIER ;
+        specialSelector = SPECIAL_IDENTIFIER ;
         semanticSelector = semanticKind possiblyQualifiedName ;
         semanticKind = 'type' | 'identify' | 'refers-to' ;
         leaf LITERAL = "'(\\\\|\\'|[^'\\])+'" ;
