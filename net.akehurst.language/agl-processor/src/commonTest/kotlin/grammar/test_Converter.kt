@@ -246,7 +246,7 @@ class test_Converter {
         @Test
         fun choicePriorityLiteralRule() {
             // S = 'a' < 'b' < 'c' ;
-            val gb = GrammarBuilderDefault(NamespaceDefault("test"), "test")
+            val gb = GrammarBuilderDefault(BaseNamespaceDefault("test"), "test")
             gb.rule("S").choiceLongest(
                 gb.concatenation(gb.terminalLiteral("a")),
                 gb.concatenation(gb.terminalLiteral("b")),
@@ -275,7 +275,7 @@ class test_Converter {
             // a = 'a' ;
             // b = 'b' ;
             // c = 'c' ;
-            val gb = GrammarBuilderDefault(NamespaceDefault("test"), "test")
+            val gb = GrammarBuilderDefault(BaseNamespaceDefault("test"), "test")
             gb.rule("a").concatenation(gb.terminalLiteral("a"))
             gb.rule("b").concatenation(gb.terminalLiteral("b"))
             gb.rule("c").concatenation(gb.terminalLiteral("c"))

@@ -30,10 +30,10 @@ import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.*
-import net.akehurst.language.base.asm.DefinitionDefault
+import net.akehurst.language.base.asm.BaseDefinitionDefault
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
-import net.akehurst.language.base.asm.DomainDefault
-import net.akehurst.language.base.asm.NamespaceDefault
+import net.akehurst.language.base.asm.BaseDomainDefault
+import net.akehurst.language.base.asm.BaseNamespaceDefault
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.formatter.api.AglFormatDomain
@@ -366,7 +366,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                 }
-                data("BaseDomain", DomainDefault::class) {
+                data("BaseDomain", BaseDomainDefault::class) {
                     supertype("Domain") { ref("BaseNamespace"); ref("BaseDefinition") }
                     constructor_ {
                         parameter(setOf(VAL), "name", "SimpleName")
@@ -374,7 +374,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         parameter(setOf(), "namespace", "List", defaultValue = "List()") { typeArgument("BaseNamespace") }
                     }
                 }
-                data("BaseNamespace", NamespaceDefault::class) {
+                data("BaseNamespace", BaseNamespaceDefault::class) {
                     supertype("Namespace") { ref("BaseDefinition") }
                     constructor_ {
                         parameter(setOf(VAL), "qualifiedName", "QualifiedName")
@@ -382,7 +382,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         parameter(setOf(), "import", "List") { typeArgument("Import") }
                     }
                 }
-                data("BaseDefinition", DefinitionDefault::class) {
+                data("BaseDefinition", BaseDefinitionDefault::class) {
                     supertype("Definition") { ref("BaseDefinition") }
                     constructor_ {
                         parameter(setOf(VAL, CMP), "namespace", "Namespace") { typeArgument("BaseDefinition") }

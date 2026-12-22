@@ -320,7 +320,7 @@ abstract class DefinitionAbstract<DT : Definition<DT>> : Definition<DT> {
     }
 }
 
-class DomainDefault(
+class BaseDomainDefault(
     override val name: SimpleName,
     options: OptionHolder,
     namespace: List<BaseNamespace> = emptyList()
@@ -328,7 +328,7 @@ class DomainDefault(
 
 }
 
-class NamespaceDefault(
+class BaseNamespaceDefault(
     override val qualifiedName: QualifiedName,
     options: OptionHolder,
     import: List<Import>
@@ -336,7 +336,7 @@ class NamespaceDefault(
 
 }
 
-class DefinitionDefault(
+class BaseDefinitionDefault(
     override val namespace: Namespace<BaseDefinition>,
     override val name: SimpleName,
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
