@@ -35,6 +35,7 @@ import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.asm.DomainDefault
 import net.akehurst.language.base.asm.NamespaceDefault
 import net.akehurst.language.base.asm.OptionHolderDefault
+import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
@@ -88,6 +89,11 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
       """.trimIndent()
 
     override val typesString: String = """
+        namespace net.akehurst.kotlinx.utils
+          import std
+          data ResolvableReferenceDefault {
+            constructor(cmp val str reference: Any, resolved: Any? = ${'$'}nothing)
+          }
         namespace net.akehurst.language.base.api
           import std
           data Indent {
@@ -158,7 +164,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List)
           }
           data OptionHolderDefault : OptionHolder {
-            constructor(var str parent: OptionHolder? = ${'$'}nothing, val str options: Map<String, Any> = Map())
+            constructor(var str parent: OptionHolder? = ${'$'}nothing, ownOptions: Map<String, Any> = Map())
           }
     """.trimIndent()
 
@@ -368,7 +374,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     supertype("OptionHolder")
                     constructor_ {
                         parameter(setOf(VAR, STR), "parent", "OptionHolder", true, defaultValue = "\$nothing")
-                        parameter(setOf(VAL, STR), "options", "Map", false, defaultValue = "Map()") {
+                        parameter(setOf(), "ownOptions", "Map", false, defaultValue = "Map()") {
                             typeArgument("String")
                             typeArgument("Any")
                         }
@@ -451,6 +457,15 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     typeParameters("DT")
                     supertype("Definition") { ref("DT") }
                     constructor_ {}
+                }
+            }
+            // the kotlinx reference held by a 'ref' property of agl's own ASMs (TP16); written with its key, read back unresolved
+            namespace("net.akehurst.kotlinx.utils", listOf("std")) {
+                data("ResolvableReferenceDefault", ResolvableReferenceDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "reference", "Any", false)
+                        parameter(setOf(), "resolved", "Any", true, defaultValue = "\$nothing")
+                    }
                 }
             }
         }
