@@ -271,7 +271,7 @@ class SemanticAnalyserSimple(
     private val _conformingTypeNames = mutableMapOf<QualifiedName, List<String>>()
 
     private val _accessor by lazy {
-        ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _issues, _locationMap))
+        ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _locationMap))
     }
     private val _interpreter by lazy {
         ExpressionsInterpreterOverTypedObjectCombined(_accessor)

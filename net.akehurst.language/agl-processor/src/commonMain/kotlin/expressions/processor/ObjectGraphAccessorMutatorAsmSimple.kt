@@ -54,11 +54,12 @@ class ExternalGetterAsmSimple(
     val locationMap: LocationMap,
 ) : ExternalGetter {
 
-    val asmSimpleMapping = AsmSimpleMapping(typesDomain, crossReferenceDomain, issues, locationMap)
+    val asmSimpleMapping = AsmSimpleMapping(typesDomain, crossReferenceDomain, locationMap)
 
     override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance =
         when (val r = asmSimpleMapping.typeOf(obj, ifNotFound)) {
             is Mapped.Handled -> r.value
+            is Mapped.Failed -> ifNotFound // typeOf does not fail
             Mapped.NotMine -> when {
                 obj is AsmStructure || obj is AsmReference -> null
                 else -> typesDomain.findFirstDefinitionOrNull(SimpleName(obj::class.simpleName!!))?.type() //TODO: use qualified name when kotlin-common supports it
@@ -73,19 +74,32 @@ class ExternalGetterAsmSimple(
         return when (typeDef) {
             // no type: a structure with the arguments as they are
             null -> AsmStructureSimple(qualifiedName).also { obj -> constructorArgs.forEach { (k, v) -> obj.setProperty(PropertyValueName(k), v) } }
-            else -> (asmSimpleMapping.create(typeDef, constructorArgs) as Mapped.Handled).value
+            else -> handled(asmSimpleMapping.create(typeDef, constructorArgs))
         }
     }
 
     // not an ASM object (e.g. Unit): null, the caller gives a warning and uses $nothing
     override fun getProperty(obj: Any, propertyName: String): Any? =
-        (asmSimpleMapping.getProperty(obj, null, null, propertyName) as? Mapped.Handled)?.value
+        when (val r = asmSimpleMapping.getProperty(obj, null, null, propertyName)) {
+            Mapped.NotMine -> null
+            else -> handled(r)
+        }
 
     override fun setProperty(obj: Any, propertyName: String, isReference: Boolean, value: Any?) {
-        when (asmSimpleMapping.setProperty(obj, null, null, propertyName, isReference, value)) {
-            is Mapped.Handled -> Unit
+        when (val r = asmSimpleMapping.setProperty(obj, null, null, propertyName, isReference, value)) {
             Mapped.NotMine -> TODO()
+            else -> handled(r)
         }
+    }
+
+    /** the value of a handled answer, its issues reported to [issues]; a failed answer is thrown, an accessor-mutator reports it as an ERROR (BT2) */
+    private fun <T> handled(r: Mapped<T>): T = when (r) {
+        is Mapped.Handled -> {
+            r.issues.forEach { issues.raise(it.kind, null, it.message, it.data) }
+            r.value
+        }
+        is Mapped.Failed -> throw IllegalStateException(r.message, r.cause)
+        Mapped.NotMine -> error("not handled")
     }
 
     override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? = createStructure(qualifiedName, constructorArgs)

@@ -29,6 +29,8 @@ import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.objectgraph.api.*
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.asm.api.AsmStructure
@@ -136,6 +138,64 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 }
             }
         }
+    }
+
+    // --- issues per evaluation (A3, 22 Dec 2026) ---
+
+    /**
+     * An interpreter like this one over [objectGraph] (e.g. a front of this one's object graph, see [withIssues]).
+     * A subclass that adds behaviour should override this to make an interpreter of its own class.
+     */
+    protected open fun forObjectGraph(objectGraph: ObjectGraphAccessorMutator): ExpressionsInterpreterOverTypedObjectCombined {
+        val refIsValue = this.referenceOfOtherPropertyIsValue
+        val copy = object : ExpressionsInterpreterOverTypedObjectCombined(objectGraph, customFunctions, otherTypesDomains, traceListener) {
+            override val referenceOfOtherPropertyIsValue: Boolean = refIsValue
+        }
+        copy.typeLookup = this.typeLookup
+        return copy
+    }
+
+    /**
+     * An interpreter like this one over a front of its object graph that reports to [issues] (A2, A3):
+     * the issues it raises, and those of the reads it makes, go to [issues] only. Its per-call state (e.g. the depth of nested evaluations) is its own.
+     */
+    fun withIssues(issues: IssueHolder): ExpressionsInterpreterOverTypedObjectCombined = forObjectGraph(objectGraph.withIssues(issues))
+
+    /** [evc] with the values typed by this interpreter's object graph re-typed by [front], so that reads on them report to the front */
+    private fun retypedFor(front: ObjectGraphAccessorMutator, evc: EvaluationContext): EvaluationContext =
+        EvaluationContext.of(
+            evc.namedValues.mapValues { (_, v) ->
+                when {
+                    v is TypedLambda -> v
+                    v.accessor === objectGraph -> front.typedAs(v.self, v.type)
+                    else -> v
+                }
+            },
+            evc.parent?.let { retypedFor(front, it) }
+        )
+
+    /** the value of [expression] and the issues raised by this evaluation, and only those (A3) */
+    fun evaluateStrWithIssues(evc: EvaluationContext, expression: String): EvaluationResult =
+        evaluateExpressionWithIssues(evc, parseExpression(expression))
+
+    /** as [evaluateStrWithIssues], for an expression parsed once (e.g. evaluated on many objects) */
+    fun evaluateExpressionWithIssues(evc: EvaluationContext, expression: Expression): EvaluationResult {
+        val holder = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val call = withIssues(holder)
+        val value = call.evaluateExpression(retypedFor(call.objectGraph, evc), expression)
+        return EvaluationResult(value, holder)
+    }
+
+    /** as [evaluateStrWithIssues], suspending */
+    suspend fun evaluateStrWithIssuesSuspend(evc: EvaluationContext, expression: String): EvaluationResult =
+        evaluateExpressionWithIssuesSuspend(evc, parseExpression(expression))
+
+    /** as [evaluateExpressionWithIssues], suspending */
+    suspend fun evaluateExpressionWithIssuesSuspend(evc: EvaluationContext, expression: Expression): EvaluationResult {
+        val holder = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val call = withIssues(holder)
+        val value = call.evaluateExpressionSuspend(retypedFor(call.objectGraph, evc), expression)
+        return EvaluationResult(value, holder)
     }
 
     private fun expressionStep(evc: EvaluationContext, expression: Expression) =
@@ -667,7 +727,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.valueOf(rhs) as Long
                 when (rhsv) {
                     0L -> {
-                        issues.warn(null, "Division by zero, using value \$nothing") // EP12: out of domain
+                        issues.warn(null, "Division by zero") // EP12: out of domain
                         objectGraph.nothing()
                     }
 
@@ -721,7 +781,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.untyped(rhs) as Long
                 when (rhsv) {
                     0L -> {
-                        issues.warn(null, "Division by zero (in '%'), using value \$nothing") // EP12: out of domain
+                        issues.warn(null, "Division by zero (in '%')") // EP12: out of domain
                         objectGraph.nothing()
                     }
 
@@ -795,7 +855,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 when {
                     lhsv.endsWith(rhsv) -> objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv.substring(0, lhsv.length - rhsv.length))
                     else -> {
-                        issues.warn(null, "'$rhsv' is not a suffix of '$lhsv', using value \$nothing") // EP12: out of domain
+                        issues.warn(null, "'$rhsv' is not a suffix of '$lhsv'") // EP12: out of domain
                         objectGraph.nothing()
                     }
                 }
@@ -839,7 +899,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 //_issues.error(null, "evaluation of 'self' only works if self is a String, got an object of type '${self::class.simpleName}'")
                 // EC3: an issue, not an exception
                 evc.self
-                    ?: issueErrorReturnNothing(expression, "No '\$self' value is defined, using value '\$nothing'")
+                    ?: issueErrorReturnNothing(expression, "No '\$self' value is defined")
             }
 
             expression.name.startsWith("\$") -> {
@@ -847,13 +907,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val name = expression.name
                 evc.getOrInParent(name)
                     ?: evc.self?.let { evaluatePropertyNameInternal(it, PropertyName(name), expression.asReference, getProperty) }
-                    ?: issueErrorReturnNothing(expression, $$"Evaluation Context does not contain special value '$$name' and there is no '$self' object with that property name, using value '$nothing'") // EC3
+                    ?: issueErrorReturnNothing(expression, $$"Evaluation Context does not contain special value '$$name' and there is no '$self' object with that property name") // EC3
             }
 
             else -> evc.getOrInParent(expression.name)
                 ?: evc.self?.let { evaluatePropertyNameInternal(it, PropertyName(expression.name), expression.asReference, getProperty) }
                 ?: let {
-                    issues.warn(null, $$"Evaluation Context does not contain root expression '$${expression.name}' and there is no '$self' object with that property name, using value '$nothing'")
+                    issues.warn(null, $$"Evaluation Context does not contain root expression '$${expression.name}' and there is no '$self' object with that property name")
                     objectGraph.nothing()
                 }
         }
@@ -874,7 +934,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val result = funcDefinition?.let {
             callFunction(funcDefinition, argValues) { tr -> evaluateTypeReference(tr) }
         } ?: run {
-            issueErrorReturnNothing(null, "No function named '${funcName}' was declared, using value \$nothing.")
+            issueErrorReturnNothing(null, "No function named '${funcName}' was declared.")
             objectGraph.nothing()
         }
         return result
@@ -983,7 +1043,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 return when {
                     p.propertyName in td.literals -> Pair(objectGraph.createEnumValue(td, p.propertyName), i + 1)
                     else -> {
-                        issues.error(null, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}', using value \$nothing")
+                        issues.error(null, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}'")
                         Pair(objectGraph.nothing(), i + 1)
                     }
                 }
@@ -1011,17 +1071,17 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val name = objectGraph.valueOf(obj)
         return when {
             null == enumType -> {
-                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeDefinition.key.value}' is not, using value \$nothing")
+                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeDefinition.key.value}' is not")
                 objectGraph.nothing()
             }
 
             name !is String -> {
-                issues.error(null, "'$METHOD_TO_ENUM' is a method of String, not of '${obj.type.typeName.value}', using value \$nothing")
+                issues.error(null, "'$METHOD_TO_ENUM' is a method of String, not of '${obj.type.typeName.value}'")
                 objectGraph.nothing()
             }
 
             name !in enumType.literals -> {
-                issues.warn(null, "Enum type '${enumType.name.value}' has no literal '$name', using value \$nothing") // EP12: out of domain
+                issues.warn(null, "Enum type '${enumType.name.value}' has no literal '$name'") // EP12: out of domain
                 objectGraph.nothing()
             }
 
@@ -1240,7 +1300,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             valueConformsTo(exprResult, tgtType) -> objectGraph.cast(exprResult, tgtType)
             expression.isSafe -> objectGraph.nothing()
             else -> {
-                issueWarn(expression, "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}', using value \$nothing")
+                issueWarn(expression, "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}'")
                 objectGraph.nothing()
             }
         }

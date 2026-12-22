@@ -59,7 +59,7 @@ class test_FormatByReflection_mappingPolicy {
 
     @Test
     fun given_policy_is_used() {
-        val policy = ObjectMappingPolicy(listOf(ValuesMapping) + ObjectMappingPolicy.reflection(types, IssueHolder()).mappings)
+        val policy = ObjectMappingPolicy(listOf(ValuesMapping) + ObjectMappingPolicy.reflection(types).mappings)
         val res = Agl.formatByReflection(template, types, TestObject(mapOf("label" to "from-mapping")), mappingPolicy = policy)
         assertEquals("from-mapping", res.sentence, res.issues.toString())
     }

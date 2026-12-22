@@ -103,7 +103,7 @@ open class ExpressionsInterpreterOverTypedObject(
             else -> evc.getOrInParent(expression.name)
                 ?: evc.self?.let { evaluatePropertyName(it, PropertyName(expression.name)) }
                 ?: let {
-                    issues.warn(null, $$"Evaluation Context does not contain root expression '$${expression.name}' and there is no '$self' object with that property name, using value '$nothing'")
+                    issues.warn(null, $$"Evaluation Context does not contain root expression '$${expression.name}' and there is no '$self' object with that property name")
                     objectGraph.nothing()
                 }
         }
@@ -129,7 +129,7 @@ open class ExpressionsInterpreterOverTypedObject(
         val result = funcDefinition?.let {
             objectGraph.callFunction(funcDefinition, argValues) { tr -> evaluateTypeReference(tr) }
         } ?: run {
-            issueErrorReturnNothing(null, "No function named '${funcName}' was declared, using value \$nothing.")
+            issueErrorReturnNothing(null, "No function named '${funcName}' was declared.")
             objectGraph.nothing()
         }
         return result

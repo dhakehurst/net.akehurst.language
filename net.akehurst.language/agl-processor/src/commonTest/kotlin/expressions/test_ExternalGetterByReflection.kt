@@ -54,7 +54,7 @@ class test_ExternalGetterByReflection {
 
     @Test
     fun createStructure_falls_back_to_AsmStructure() {
-        val sut = ExternalGetterByReflection(types, IssueHolder(LanguageProcessorPhase.INTERPRET))
+        val sut = ExternalGetterByReflection(types)
 
         val actual = sut.createStructure("test.nonexistent.Thing".asQualifiedName, mapOf("name" to "fred"))
 
@@ -65,7 +65,7 @@ class test_ExternalGetterByReflection {
 
     @Test
     fun typeFor_AsmStructure() {
-        val sut = ExternalGetterByReflection(types, IssueHolder(LanguageProcessorPhase.INTERPRET))
+        val sut = ExternalGetterByReflection(types)
         val obj = AsmStructureSimple("test.nonexistent.Thing".asQualifiedName)
 
         val actual = sut.typeFor(obj, StdLibDefault.AnyType)
@@ -75,7 +75,7 @@ class test_ExternalGetterByReflection {
 
     @Test
     fun typeFor_by_implementation_class_picks_most_specific() {
-        val sut = ExternalGetterByReflection(implTypes, IssueHolder(LanguageProcessorPhase.INTERPRET))
+        val sut = ExternalGetterByReflection(implTypes)
 
         val actual = sut.typeFor(Dog(), StdLibDefault.AnyType)
 
@@ -84,7 +84,7 @@ class test_ExternalGetterByReflection {
 
     @Test
     fun typeFor_implementation_class_before_simple_name() {
-        val sut = ExternalGetterByReflection(sameNameTypes, IssueHolder(LanguageProcessorPhase.INTERPRET))
+        val sut = ExternalGetterByReflection(sameNameTypes)
 
         val actual = sut.typeFor(Item(), StdLibDefault.AnyType)
 
@@ -93,7 +93,7 @@ class test_ExternalGetterByReflection {
 
     @Test
     fun typeFor_no_matching_implementation_class() {
-        val sut = ExternalGetterByReflection(implTypes, IssueHolder(LanguageProcessorPhase.INTERPRET))
+        val sut = ExternalGetterByReflection(implTypes)
 
         val actual = sut.typeFor(Rock(), StdLibDefault.AnyType)
 
@@ -102,7 +102,7 @@ class test_ExternalGetterByReflection {
 
     @Test
     fun setProperty_on_empty_AsmStructure() {
-        val sut = ExternalGetterByReflection(types, IssueHolder(LanguageProcessorPhase.INTERPRET))
+        val sut = ExternalGetterByReflection(types)
         val obj = AsmStructureSimple("test.nonexistent.Thing".asQualifiedName)
 
         sut.setProperty(obj, "name", false, "fred")

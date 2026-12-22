@@ -32,6 +32,7 @@ import net.akehurst.language.asm.simple.AsmStructureSimple
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
+import net.akehurst.language.agl.util.ReentrantLockCommon
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.types.api.*
@@ -124,32 +125,90 @@ data class ObjectGraphEdgeAny(
     override val property: PropertyDeclaration
 ) : ObjectGraphEdge
 
-abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureType : Any>(
+/**
+ * What the fronts of one object graph share (A2, 22 Dec 2026): the types, the location map and the structures created.
+ * Each front ([ObjectGraphAccessorMutatorCommonByReflectionAbstract]) has its own issues and its own per-call state.
+ */
+class ObjectGraphSharedState<StructureType : Any>(
     typesDomain: TypesDomain,
-    override val issues: IssueHolder,
-    override val locationMap: LocationMap
-) : ObjectGraphAccessorMutator {
+    val locationMap: LocationMap
+) {
+    private val _lock = ReentrantLockCommon()
 
-    override var typesDomain: TypesDomain = typesDomain
+    /** counts changes of [typesDomain], so that a front knows its cached type lookups are no longer valid */
+    var typesVersion: Int = 0
+        private set
+
+    var typesDomain: TypesDomain = typesDomain
         set(value) {
             field = value
-            // the types changed, cached lookups are no longer valid
-            if (null != _typeCache) _typeCache = TypeCache()
+            typesVersion++
         }
 
-    // --- type lookups cached for a run, see beginTypeCache ---
+    val createdStructuresByType = mutableMapOf<TypeInstance, List<StructureType>>()
+
+    fun addCreatedStructure(type: TypeInstance, obj: StructureType) = _lock.withLock {
+        val list = createdStructuresByType[type]
+        if (null == list) {
+            createdStructuresByType[type] = mutableListOf(obj)
+        } else {
+            (list as MutableList).add(obj)
+        }
+    }
+
+    fun clearCreatedStructures() = _lock.withLock { createdStructuresByType.clear() }
+}
+
+/**
+ * A front of an object graph (A2, 22 Dec 2026): it owns [issues], and the state of its own calls (e.g. its type lookups cached for a run);
+ * the rest, [sharedState], is shared by all the fronts made with [withIssues].
+ */
+abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureType : Any>(
+    protected val sharedState: ObjectGraphSharedState<StructureType>,
+    override val issues: IssueHolder
+) : ObjectGraphAccessorMutator {
+
+    constructor(typesDomain: TypesDomain, issues: IssueHolder, locationMap: LocationMap) : this(ObjectGraphSharedState(typesDomain, locationMap), issues)
+
+    override val locationMap: LocationMap get() = sharedState.locationMap
+
+    override var typesDomain: TypesDomain
+        get() = sharedState.typesDomain
+        set(value) {
+            // the types changed, cached lookups are no longer valid (checked by each front, see [typeCache])
+            sharedState.typesDomain = value
+        }
+
+    // --- type lookups cached for a run, see beginTypeCache; per front, as a TypeCache is not safe for use by several threads ---
     private var _typeCacheDepth = 0
-    private var _typeCache: TypeCache? = null
+    private var _typeCacheOrNull: TypeCache? = null
+    private var _typeCacheVersion = 0
+
+    /** the type lookups cached for the current run of this front, null if not in a run */
+    private val _typeCache: TypeCache?
+        get() {
+            val tc = _typeCacheOrNull ?: return null
+            return when (_typeCacheVersion) {
+                sharedState.typesVersion -> tc
+                else -> TypeCache().also {
+                    _typeCacheOrNull = it
+                    _typeCacheVersion = sharedState.typesVersion
+                }
+            }
+        }
 
     override fun beginTypeCache() {
-        if (0 == _typeCacheDepth) _typeCache = TypeCache()
+        if (0 == _typeCacheDepth) {
+            _typeCacheOrNull = TypeCache()
+            _typeCacheVersion = sharedState.typesVersion
+        }
         _typeCacheDepth++
     }
 
     override fun endTypeCache() {
         if (0 < _typeCacheDepth) {
             _typeCacheDepth--
-            if (0 == _typeCacheDepth) _typeCache = null
+            if (0 == _typeCacheDepth) _typeCacheOrNull = null
         }
     }
 
@@ -188,19 +247,19 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             else -> tc.allResolvedMethod(type).byName[name]
         }
 
-    override val createdStructuresByType = mutableMapOf<TypeInstance, List<StructureType>>()
+    override val createdStructuresByType: Map<TypeInstance, List<StructureType>> get() = sharedState.createdStructuresByType
 
     override fun clearCreatedStructures() {
-        createdStructuresByType.clear()
+        sharedState.clearCreatedStructures()
     }
 
-    fun issueError(obj: Any?, message: String) {
+    fun issueError(obj: Any?, message: String, data: Any? = null) {
         val loc = obj?.let { locationMap[obj] }
-        issues.error(loc, message)
+        issues.error(loc, message, data)
     }
 
-    fun issueErrorReturnNothing(obj: Any?, message: String): TypedObject {
-        issueError(obj, message)
+    fun issueErrorReturnNothing(obj: Any?, message: String, data: Any? = null): TypedObject {
+        issueError(obj, message, data)
         return nothing()
     }
 
@@ -474,7 +533,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             is List<*> -> {
                 val el = self.getOrNull(index.toInt())
                 when (el) {
-                    null -> issueWarningReturnNothing(null, "In getFromListWithIndex argument index '$index' out of range, using value \$nothing") // EP12: out of domain
+                    null -> issueWarningReturnNothing(null, "In getFromListWithIndex argument index '$index' out of range") // EP12: out of domain
 
                     else -> toTypedObject(el, StdLibDefault.AnyType)
                 }
@@ -552,13 +611,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
     }
 
     protected fun addCreatedStructure(type: TypeInstance, obj: StructureType) {
-        var list = this.createdStructuresByType[type]
-        if (null == list) {
-            list = mutableListOf(obj)
-            this.createdStructuresByType[type] = list
-        } else {
-            (list as MutableList).add(obj)
-        }
+        sharedState.addCreatedStructure(type, obj)
     }
 
     override fun getCompositeGraphFrom(resultGraphIdentity: String, roots: List<TypedObject>): ObjectGraph {

@@ -202,10 +202,10 @@ class test_ReferenceResolverSimple_kotlinObjects {
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
                     bindKUseType(p.typesDomain)
-                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
                 semanticAnalyserResolver { p ->
-                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
             }
         ).let {
@@ -218,10 +218,10 @@ class test_ReferenceResolverSimple_kotlinObjects {
             grammarStr, typesStr, transformStr, referenceStr,
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
-                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
                 semanticAnalyserResolver { p ->
-                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
             }
         ).let {
@@ -257,10 +257,10 @@ class test_ReferenceResolverSimple_kotlinObjects {
                     val td = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
                     val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
                     pd.accessor = { ((it as KUse).type as? ResolvableReference<*, *>)?.reference }
-                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
                 semanticAnalyserResolver { p ->
-                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
             }
         ).let {
@@ -281,10 +281,10 @@ class test_ReferenceResolverSimple_kotlinObjects {
                     val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
                     @Suppress("UNCHECKED_CAST")
                     pd.mutator = { self, v -> (self as KUse).type = (v as? ResolvableReference<List<String>, Any>)?.let { RejectingReference(it) } ?: v }
-                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
                 semanticAnalyserResolver { p ->
-                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
             }
         ).let {
@@ -298,10 +298,10 @@ class test_ReferenceResolverSimple_kotlinObjects {
             configurationBase = Agl.configuration(Agl.configurationSimple()) {
                 syntaxAnalyserResolver { p ->
                     bindKUseType(p.typesDomain)
-                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SYNTAX_ANALYSIS))))
+                    ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
                 semanticAnalyserResolver { p ->
-                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))))
+                    ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
                 }
             }
         ).let {
@@ -424,7 +424,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val unit = unitOf(r.asm)
         val b = (unit.decl[0] as KPkg).decl[0]
         val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
-            processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))
+            processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processor.typesDomain)
         )
         val use = unit.decl[1] as KUse
         og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(b, og.typeFor(b, net.akehurst.language.types.asm.StdLibDefault.AnyType)))
@@ -600,7 +600,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<List<String>, Any>(listOf("A"))
         val (unit, _) = withHolder(holder)
         val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
-            processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))
+            processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processor.typesDomain)
         )
         val use = unit.decl[1] as KUse
         val tu = og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType))
@@ -697,7 +697,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val dep = unit.decl[1] as KDep
         val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
             processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(),
-            ObjectMappingPolicy.reflection(processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS))
+            ObjectMappingPolicy.reflection(processor.typesDomain)
         )
         val typed = og.toTypedObject(dep, og.typeFor(dep, net.akehurst.language.types.asm.StdLibDefault.AnyType))
         val targets = assertIs<List<*>>(og.getProperty(typed, "client").self).map { (it as? net.akehurst.language.objectgraph.api.TypedObject)?.self ?: it }

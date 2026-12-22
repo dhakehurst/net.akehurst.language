@@ -264,7 +264,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             val locationMap = _formatDefinition?.syntaxAnalysis?.locationMap ?: LocationMapDefault()
             FormatterOverTypedObject(
                 it,
-                ObjectGraphAccessorMutatorByReflection(typesDomain, this.allIssues, locationMap, ObjectMappingPolicy.reflection(typesDomain, this.allIssues))
+                ObjectGraphAccessorMutatorByReflection(typesDomain, this.allIssues, locationMap, ObjectMappingPolicy.reflection(typesDomain))
             )
         }
     }

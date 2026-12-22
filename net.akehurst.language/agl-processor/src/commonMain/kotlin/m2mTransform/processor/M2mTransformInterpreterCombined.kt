@@ -36,6 +36,7 @@ import net.akehurst.language.expressions.api.VariableAssignmentStatement
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.objectgraph.api.TypedLambda
 import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
 import net.akehurst.language.m2mTransform.api.*
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.RESULT
@@ -203,7 +204,7 @@ class M2mTransformInterpreterCombined(
         else -> m2mExecution.evaluationStep(TraceStepKind.RULE, rule, ruleArguments, { ruleText(rule) }) {
             when {
                 // EC3: a rule whose domain types are not resolved is reported and not run (it cannot create or match objects)
-                hasUnresolvedDomainType(rule) -> Unit
+                hasUnresolvedDomainType(m2mExecution, rule) -> Unit
 
                 m2mExecution.checkOnly -> when (rule) {
                     is M2MTransformRelation -> checkRelationOwn(m2mExecution, rule, source, ruleArguments)
@@ -466,7 +467,7 @@ class M2mTransformInterpreterCombined(
         else -> m2mExecution.evaluationStep(TraceStepKind.RULE, rule, ruleArguments, { ruleText(rule) }) {
             when {
                 // EC3: a rule whose domain types are not resolved is reported and not run (it cannot create or match objects)
-                hasUnresolvedDomainType(rule) -> Unit
+                hasUnresolvedDomainType(m2mExecution, rule) -> Unit
 
                 m2mExecution.checkOnly -> when (rule) {
                     is M2MTransformRelation -> checkRelationOwnSuspend(m2mExecution, rule, source, ruleArguments)
@@ -650,7 +651,8 @@ class M2mTransformInterpreterCombined(
      * With [targetValueCheck] (for expressions on the target side), each value given to a created object is checked to hold no source objects (D13)
      */
     private fun interpreter(og: ObjectGraphAccessorMutator, targetValueCheck: TargetValueCheck? = null): ExpressionsInterpreterOverTypedObjectCombined {
-        val others = domainAccessorMutatorByDomainName.values.filter { it !== og }.map { it.typesDomain }
+        // og may be a front (A5) of one of the accessor-mutators: compared by its types
+        val others = domainAccessorMutatorByDomainName.values.filter { it !== og && it.typesDomain !== og.typesDomain }.map { it.typesDomain }
         return when (targetValueCheck) {
             null -> ExpressionsInterpreterOverTypedObjectCombined(og, null, others, traceListener)
             else -> TargetExpressionsInterpreter(og, others, traceListener, targetValueCheck)
@@ -658,10 +660,10 @@ class M2mTransformInterpreterCombined(
     }
 
     /** true, with an error for each, when a domain of [rule] has a type that is not resolved (e.g. the transform text had errors) */
-    private fun hasUnresolvedDomainType(rule: M2mTransformRule): Boolean {
+    private fun hasUnresolvedDomainType(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean {
         val unresolved = rule.domainSignature.filter { null == it.variable.type }
         unresolved.forEach {
-            issues.error(null, "In ${ruleText(rule)}, the type '${it.variable.typeRef.typeDefinition.key.value}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
+            m2mExecution.issues.error(null, "In ${ruleText(rule)}, the type '${it.variable.typeRef.typeDefinition.key.value}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
         }
         return unresolved.isNotEmpty()
     }
@@ -739,7 +741,7 @@ class M2mTransformInterpreterCombined(
         val initExes = listOf(recordMapping) + whereSteps
         val executor = M2mPatternExecutorCombined(
             m2mExecution.issues, m2mExecution.targetAccessorMutator, initVars, initExes,
-            domainAccessorMutatorByDomainName.values.filter { it !== m2mExecution.targetAccessorMutator }.map { it.typesDomain },
+            domainAccessorMutatorByDomainName.values.filter { it !== m2mExecution.targetAccessorMutator && it.typesDomain !== m2mExecution.targetAccessorMutator.typesDomain }.map { it.typesDomain },
             traceListener,
             m2mExecution.targetValueCheck
         )
@@ -932,6 +934,45 @@ class M2mTransformInterpreterCombined(
     // --- Internal, shared by both APIs ---
     // ===================================================================================
 
+    /**
+     * The holders and accessor-mutator fronts of one transform or check call (A5, 22 Dec 2026): the call runs over fronts of the accessor-mutators,
+     * each reporting to a holder of its own, and the transform's own issues go to [issues], so that two calls at the same time do not mix their issues.
+     * At the end ([finish]) the call's issues are the result, and they are also added to the long-lived holders, as before.
+     */
+    private inner class CallIssues {
+        val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+
+        // one front for each accessor-mutator (two domains may have the same one)
+        private val bases = domainAccessorMutatorByDomainName.values.fold(mutableListOf<ObjectGraphAccessorMutator>()) { acc, am -> if (acc.none { it === am }) acc.add(am); acc }
+        private val holders = bases.map { IssueHolder(LanguageProcessorPhase.INTERPRET) }
+        private val fronts = bases.mapIndexed { i, am -> am.withIssues(holders[i]) }
+
+        fun frontOf(am: ObjectGraphAccessorMutator): ObjectGraphAccessorMutator = fronts[bases.indexOfFirst { it === am }]
+
+        val allFronts: List<ObjectGraphAccessorMutator> get() = fronts
+
+        /** [obj] typed by one of the accessor-mutators of the transform, re-typed by its front, so that reads on it report to the front */
+        fun retyped(obj: TypedObject): TypedObject = when {
+            obj is TypedLambda -> obj
+            else -> when (val i = bases.indexOfFirst { it === obj.accessor }) {
+                -1 -> obj
+                else -> fronts[i].typedAs(obj.self, obj.type)
+            }
+        }
+
+        fun retyped(objs: Map<DomainReference, List<TypedObject>>): Map<DomainReference, List<TypedObject>> = objs.mapValues { (_, l) -> l.map { retyped(it) } }
+
+        /** the issues of this call (those of the transform, then those of each accessor-mutator), also added to the long-lived holders */
+        fun finish(): IssueHolder {
+            val all = IssueHolder(LanguageProcessorPhase.INTERPRET)
+            all.addAllFrom(issues)
+            holders.forEach { all.addAllFrom(it) }
+            this@M2mTransformInterpreterCombined.issues.addAllFrom(issues)
+            bases.forEachIndexed { i, am -> am.issues.addAllFrom(holders[i]) }
+            return all
+        }
+    }
+
     private fun checkNotSupported(m2mExecution: M2mTransformExecution, rule: M2mTransformRule) {
         //TODO: checking a mapping (MT-Q30 a) or a table
         m2mExecution.errorIssue("Checking rule '${rule.name.value}' is not supported, only relations can be checked.")
@@ -944,16 +985,15 @@ class M2mTransformInterpreterCombined(
         ruleArguments: Map<String, TypedObject>,
         executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
     ): M2mCheckResult {
+        // as transformInternal: only the issues of this call are in the result (MT16), the call runs over fronts (A5)
+        val call = CallIssues()
+        val issues = call.issues
         val domainAccessorMutator = ruleSet.domainParameterByName.entries.associate { (k, v) ->
-            Pair(k, domainAccessorMutatorByDomainName[v] ?: error("Domain ObjectGraph not found for domain $k"))
+            Pair(k, call.frontOf(domainAccessorMutatorByDomainName[v] ?: error("Domain ObjectGraph not found for domain $k")))
         }
-        // as transformInternal: only the issues of this call are in the result (MT16)
-        val issuesBefore = issues.all.toSet()
-        val accessorIssuesBefore = domainAccessorMutatorByDomainName.mapValues { (_, am) -> am.issues.all.toSet() }
-        issues.clear()
-        domainAccessorMutatorByDomainName.values.forEach { it.issues.clear() }
         // a domain that is not given has no objects
-        val allGraphs = ruleSet.domainParameter.map { it.name }.toSet().associateWith { domainGraphs[it] ?: emptyList() }
+        val allGraphs = call.retyped(ruleSet.domainParameter.map { it.name }.toSet().associateWith { domainGraphs[it] ?: emptyList() })
+        @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val ruleChecks = mutableListOf<M2mRuleCheck>()
         directions.forEach { direction ->
             when {
@@ -969,7 +1009,7 @@ class M2mTransformInterpreterCombined(
                         }
                     }
                     m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, ruleSet, ruleArguments, { "check '${ruleSet.qualifiedName.value}' direction '${direction.value}'" }) {
-                        domainAccessorMutatorByDomainName.values.withTypeCache {
+                        call.allFronts.withTypeCache {
                             topRules.forEach { rule -> executeRule(m2mExecution, rule, allGraphs, ruleArguments) }
                         }
                     }
@@ -987,12 +1027,7 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
-        val allIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
-        allIssues.addAll(issues.all)
-        domainAccessorMutatorByDomainName.values.forEach { am -> allIssues.addAll(am.issues.all) }
-        issues.addAll(issuesBefore)
-        domainAccessorMutatorByDomainName.forEach { (dn, am) -> am.issues.addAll(accessorIssuesBefore[dn] ?: emptySet()) }
-        return M2mCheckResult(allIssues, ruleChecks)
+        return M2mCheckResult(call.finish(), ruleChecks)
     }
 
     /**
@@ -1645,21 +1680,19 @@ class M2mTransformInterpreterCombined(
         domainGraphs: Map<DomainReference, List<TypedObject>>,
         executeRule: (m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, List<TypedObject>>, ruleArguments: Map<String, TypedObject>) -> Unit
     ): M2MTransformResult {
+        // issues raised before this call (earlier transforms on the same interpreter or accessor-mutators) are not part of this result (MT16):
+        // the call runs over fronts of the accessor-mutators, each with a holder of its own, so two calls at the same time do not mix their issues (A5)
+        val call = CallIssues()
+        val issues = call.issues
         val domainAccessorMutator = targetTransform.domainParameterByName.entries.associate { (k, v) ->
-            Pair(k, domainAccessorMutatorByDomainName[v] ?: error("Domain ObjectGraph not found for domain $k"))
+            Pair(k, call.frontOf(domainAccessorMutatorByDomainName[v] ?: error("Domain ObjectGraph not found for domain $k")))
         }
-        // issues raised before this call (earlier transforms on the same interpreter or accessor-mutators) are not part of this result.
-        // The holders are sets, an issue equal to an earlier one would not be stored again, so they are emptied for this call
-        // and the earlier issues are put back at the end (MT16).
-        //TODO: two transforms running at the same time on the same interpreter or accessor-mutator mix up each other's issues
-        val issuesBefore = issues.all.toSet()
-        val accessorIssuesBefore = domainAccessorMutatorByDomainName.mapValues { (_, am) -> am.issues.all.toSet() }
-        issues.clear()
-        domainAccessorMutatorByDomainName.values.forEach { it.issues.clear() }
+        @Suppress("NAME_SHADOWING") val domainGraphs = call.retyped(domainGraphs)
+        @Suppress("NAME_SHADOWING") val ruleArguments = ruleArguments.mapValues { (_, v) -> call.retyped(v) }
         val m2mExecution = M2mTransformExecution(targetTransform, targetDomainRef, domainAccessorMutator, issues, traceListener)
         m2mExecution.evaluationStep(TraceStepKind.TRANSFORM, targetTransform, ruleArguments, { "transform '${targetTransform.qualifiedName.value}' to domain '${targetDomainRef.value}'" }) {
             // the types do not change during a transform, so type lookups are cached
-            domainAccessorMutatorByDomainName.values.withTypeCache {
+            call.allFronts.withTypeCache {
                 when {
                     targetTransform.topRule.isEmpty() -> m2mExecution.errorIssue("No conforming top rule found for target domain '${targetDomainRef.value}'")
                     else -> targetTransform.topRule.forEach { topRule ->
@@ -1670,13 +1703,7 @@ class M2mTransformInterpreterCombined(
         }
         // ID1: the created objects are complete, so what depends on the whole target graph is finished (e.g. identities given by scopes)
         m2mExecution.targetAccessorMutator.objectGraphComplete(M2MTransformResult(IssueHolder(LanguageProcessorPhase.INTERPRET), m2mExecution.records, targetDomainRef).targets)
-        val allIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
-        // first collect from every holder, then put back (a holder can be shared by the interpreter and accessor-mutators)
-        allIssues.addAll(issues.all)
-        domainAccessorMutatorByDomainName.values.forEach { am -> allIssues.addAll(am.issues.all) }
-        issues.addAll(issuesBefore)
-        domainAccessorMutatorByDomainName.forEach { (dn, am) -> am.issues.addAll(accessorIssuesBefore[dn] ?: emptySet()) }
-        return M2MTransformResult(allIssues, m2mExecution.records, targetDomainRef)
+        return M2MTransformResult(call.finish(), m2mExecution.records, targetDomainRef)
     }
 
     /**

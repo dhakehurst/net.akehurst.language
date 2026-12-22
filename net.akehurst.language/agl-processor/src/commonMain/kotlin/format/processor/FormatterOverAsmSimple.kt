@@ -43,7 +43,7 @@ class FormatterOverAsmSimple(
 
     private val _formatter = FormatterOverTypedObject(
         formatDomain,
-        ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, issues, locationMap))
+        ObjectGraphAccessorMutatorByReflection(typesDomain, issues, locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, locationMap))
     )
 
     // the object graph (with its issues and location map) is shared by all calls, so one format at a time

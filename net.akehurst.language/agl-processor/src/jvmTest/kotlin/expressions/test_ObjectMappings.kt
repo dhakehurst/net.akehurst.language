@@ -130,7 +130,7 @@ class test_ObjectMappings {
     private fun str(og: ObjectGraphAccessorMutatorByReflection, v: String) = og.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, v)
 
     private fun ogWithRules(vararg rules: Pair<String, String>) =
-        ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault(), ExternalGetterByReflection(types, issues, rules.toList()))
+        ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault(), ExternalGetterByReflection(types, rules.toList()))
 
     // --- D1 ---
 
@@ -181,7 +181,7 @@ class test_ObjectMappings {
         // before S3 the accessor was called with the AsmStructure, a ClassCastException
         assertTrue(asm.isNothing(asm.getProperty(p, "shout")))
         // the AsmStructure has no stored value for it, reported as for any property with no value
-        assertEquals(listOf("Executing property 'shout' on 'Person' results in null, using value \$nothing."), issues.errors.map { it.message })
+        assertEquals(listOf("Executing property 'shout' on 'Person' results in null."), issues.errors.map { it.message })
     }
 
     @Test
@@ -232,7 +232,7 @@ class test_ObjectMappings {
         val b = og.createStructureValue(QualifiedName("test.c.Box"), mapOf("content" to str(og, "toys")))
         assertTrue(og.isNothing(b))
         assertEquals(
-            listOf("Constructor of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing."),
+            listOf("Constructor of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call."),
             issues.errors.map { it.message })
     }
 
@@ -247,7 +247,7 @@ class test_ObjectMappings {
         assertEquals("L", (b.self as Box).label)
         assertEquals(
             listOf(
-                "Property 'label' of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing.",
+                "Property 'label' of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call.",
                 "Property 'label' of 'test.c.Box' has only a suspend binding, it cannot be set by a non-suspending call."
             ),
             issues.errors.map { it.message })
@@ -354,7 +354,7 @@ class test_ObjectMappings {
         val og = ogWithRules()
         assertTrue(og.isNothing(og.executeMethod(person(og), "helloLater", listOf(str(og, "bob")))))
         assertEquals(
-            listOf("Method 'helloLater' of 'Person' is a suspend function, it cannot be used by a non-suspending call, using value \$nothing."),
+            listOf("Method 'helloLater' of 'Person' is a suspend function, it cannot be used by a non-suspending call."),
             issues.errors.map { it.message })
     }
 
@@ -366,7 +366,7 @@ class test_ObjectMappings {
         assertTrue(issues.all.isEmpty(), issues.toString())
         assertTrue(og.isNothing(og.executeMethod(b, "describe", emptyList())))
         assertEquals(
-            listOf("Method 'describe' of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call, using value \$nothing."),
+            listOf("Method 'describe' of 'test.c.Box' has only a suspend binding, it cannot be used by a non-suspending call."),
             issues.errors.map { it.message })
     }
 

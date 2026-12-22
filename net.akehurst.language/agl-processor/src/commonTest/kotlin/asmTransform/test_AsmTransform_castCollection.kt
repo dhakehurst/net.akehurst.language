@@ -81,7 +81,7 @@ class test_AsmTransform_castCollection {
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val warnings = res.allIssues.warnings.map { it.message }
         assertEquals(1, warnings.size, warnings.toString())
-        assertTrue(warnings[0].startsWith("Cannot cast a value of type 'std.List<std.Any>' to 'std.List<std.String>', using value \$nothing"), warnings[0])
+        assertTrue(warnings[0].startsWith("Cannot cast a value of type 'std.List<std.Any>' to 'std.List<std.String>'"), warnings[0])
         assertTrue(res.asm!!.asString().contains("parts := \$nothing"), res.asm!!.asString())
     }
 

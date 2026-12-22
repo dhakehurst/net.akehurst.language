@@ -80,7 +80,7 @@ class test_ExpressionsInterpreter_mappedObjectsInCollections {
         link(a, "other", d)
         val p = Host("P", mutableMapOf("item" to a))
         val issues = IssueHolder()
-        val policy = ObjectMappingPolicy(listOf(hostMapping) + ObjectMappingPolicy.reflection(types, issues).mappings)
+        val policy = ObjectMappingPolicy(listOf(hostMapping) + ObjectMappingPolicy.reflection(types).mappings)
         val og = ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault(), policy)
         // the interpreter's own accessor-mutator does not know the host objects, only the one 'self' was typed by does
         val interpreter = ExpressionsInterpreterOverTypedObjectCombined(ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault()))

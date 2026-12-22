@@ -19,6 +19,7 @@ package net.akehurst.language.expressions.processor.valcollection
 
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.processor.ReflectionMapping
+import net.akehurst.language.objectgraph.api.Mapped
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.builder.typesDomain
@@ -39,46 +40,46 @@ class Holder {
  */
 class test_ReflectionMapping_valCollection {
 
-    private val issues = IssueHolder(LanguageProcessorPhase.ALL)
-    private val mapping = ReflectionMapping(typesDomain("Test", true) {}, issues)
+    private val mapping = ReflectionMapping(typesDomain("Test", true) {})
 
     @Test
     fun val_mutable_list_gets_content() {
         val h = Holder()
-        mapping.setProperty(h, null, null, "item", false, listOf("a", "b"))
+        val r = mapping.setProperty(h, null, null, "item", false, listOf("a", "b"))
         assertEquals(listOf("a", "b"), h.item)
-        assertTrue(issues.isEmpty(), issues.toString())
+        assertEquals(Mapped.Handled(Unit), r)
     }
 
     @Test
     fun val_mutable_map_gets_entries_of_a_map() {
         val h = Holder()
-        mapping.setProperty(h, null, null, "entry", false, mapOf("a" to 1))
+        val r = mapping.setProperty(h, null, null, "entry", false, mapOf("a" to 1))
         assertEquals(mapOf("a" to 1), h.entry)
-        assertTrue(issues.isEmpty(), issues.toString())
+        assertEquals(Mapped.Handled(Unit), r)
     }
 
     @Test
     fun val_mutable_map_gets_pairs_of_a_collection() {
         val h = Holder()
-        mapping.setProperty(h, null, null, "entry", false, listOf(Pair("a", 1), Pair("b", 2)))
+        val r = mapping.setProperty(h, null, null, "entry", false, listOf(Pair("a", 1), Pair("b", 2)))
         assertEquals(mapOf("a" to 1, "b" to 2), h.entry)
-        assertTrue(issues.isEmpty(), issues.toString())
+        assertEquals(Mapped.Handled(Unit), r)
     }
 
     @Test
     fun var_is_set() {
         val h = Holder()
-        mapping.setProperty(h, null, null, "name", false, "n")
+        val r = mapping.setProperty(h, null, null, "name", false, "n")
         assertEquals("n", h.name)
-        assertTrue(issues.isEmpty(), issues.toString())
+        assertEquals(Mapped.Handled(Unit), r)
     }
 
     @Test
     fun val_immutable_list_is_an_error() {
         val h = Holder()
-        mapping.setProperty(h, null, null, "fixed", false, listOf("a"))
+        // A1: a mapping holds no issues, it answers that the request failed
+        val r = mapping.setProperty(h, null, null, "fixed", false, listOf("a"))
         assertEquals(listOf("fixed"), h.fixed)
-        assertTrue(issues.errors.any { it.message == "Could not set property fixed to [a]" }, issues.toString())
+        assertEquals(Mapped.Failed("Could not set property fixed to [a]"), r)
     }
 }

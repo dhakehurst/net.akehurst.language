@@ -17,6 +17,7 @@
 
 package net.akehurst.language.objectgraph.api
 
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.types.api.AssociationEnd
 import net.akehurst.language.types.api.MethodDefinitionResolved
 import net.akehurst.language.types.api.PropertyDeclarationResolved
@@ -29,19 +30,42 @@ import net.akehurst.language.types.api.TypesAssociation
  * or it is not this mapping's, and the next mapping of the [ObjectMappingPolicy] is asked.
  */
 sealed interface Mapped<out T> {
-    data class Handled<out T>(val value: T) : Mapped<T>
+    /**
+     * handled, with [value]; [issues] are issues found while handling it (e.g. a warning, or an error about an identity),
+     * which the accessor-mutator that asked reports to its own issues (A1)
+     */
+    data class Handled<out T>(val value: T, val issues: List<MappedIssue> = emptyList()) : Mapped<T>
+
     data object NotMine : Mapped<Nothing>
+
+    /**
+     * the request is this mapping's, but it failed: the accessor-mutator that asked reports [message] as an ERROR,
+     * with [cause] (if any) as the issue's data, and uses the value \$nothing (A1, 22 Dec 2026)
+     */
+    data class Failed(val message: String, val cause: Throwable? = null) : Mapped<Nothing>
+}
+
+/** an issue found by an [ObjectMapping] while it handled a request, see [Mapped.Handled.issues] */
+data class MappedIssue(
+    val kind: LanguageIssueKind,
+    val message: String,
+    val data: Any? = null
+) {
+    companion object {
+        fun error(message: String, data: Any? = null) = MappedIssue(LanguageIssueKind.ERROR, message, data)
+        fun warning(message: String, data: Any? = null) = MappedIssue(LanguageIssueKind.WARNING, message, data)
+    }
 }
 
 /**
  * One step of an [ObjectMappingPolicy]: maps the types of a TypesDomain to objects, e.g. to Kotlin classes,
  * by reflection, or to AsmStructures (mapping redesign, D9).
- * Each operation answers [Mapped.Handled] or [Mapped.NotMine], so that the next mapping is asked; none throws.
+ * Each operation answers [Mapped.Handled], [Mapped.Failed] or [Mapped.NotMine] (then the next mapping is asked); none throws.
+ * A mapping holds no issues: it gives them in its answer, and the accessor-mutator that asked reports them (A1).
  * The default of each operation is [Mapped.NotMine], a mapping implements only the operations it handles.
  * The suspend variants default to the sync ones.
  *
- * Values are untyped (plain objects), as they are held by the objects; a handled value may already be a TypedObject
- * (e.g. \$nothing, when the mapping reported an issue).
+ * Values are untyped (plain objects), as they are held by the objects; a handled value may already be a TypedObject.
  * Typed method executions (on TypedObjects) are called by the accessor-mutator before the mappings are asked.
  */
 interface ObjectMapping {
@@ -110,11 +134,11 @@ class ObjectMappingPolicy(
 // first/firstSuspend are extension functions (not members) so that ObjectMappingPolicy can be exported to JS:
 // inline functions with generic lambda parameters are not exportable (JA2, David 2026-12-09)
 
-/** the first handled answer of [request] asked of each mapping in order, or [Mapped.NotMine] if no mapping handles it */
+/** the first answer of [request] asked of each mapping in order that is not [Mapped.NotMine] (handled or failed), or [Mapped.NotMine] if no mapping handles it */
 inline fun <T> ObjectMappingPolicy.first(request: (mapping: ObjectMapping) -> Mapped<T>): Mapped<T> {
     for (m in mappings) {
         val r = request(m)
-        if (r is Mapped.Handled) return r
+        if (r !is Mapped.NotMine) return r
     }
     return Mapped.NotMine
 }
@@ -123,7 +147,7 @@ inline fun <T> ObjectMappingPolicy.first(request: (mapping: ObjectMapping) -> Ma
 suspend inline fun <T> ObjectMappingPolicy.firstSuspend(request: suspend (mapping: ObjectMapping) -> Mapped<T>): Mapped<T> {
     for (m in mappings) {
         val r = request(m)
-        if (r is Mapped.Handled) return r
+        if (r !is Mapped.NotMine) return r
     }
     return Mapped.NotMine
 }
