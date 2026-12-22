@@ -294,4 +294,18 @@ class test_AglTextDatastore_itemTypes {
         val e = assertFailsWith<IllegalStateException> { read(sut, "a" to textA) }
         assertTrue(e.message!!.contains("Nope"), e.message)
     }
+
+    /** the 'identify' expression is evaluated with the special values of semantic analysis ('$container', '$owner', '$root'), so the identity is the same */
+    @Test
+    fun identity_from_an_identify_expression_that_uses_container() = runTest {
+        val xref = """
+            namespace test.Reqs
+                identify Requirement by (${'$'}container as? Section).text
+        """.trimIndent()
+        val sut = sut(listOf("Requirement"), crossReferenceText = xref)
+        val actual = read(sut, "s" to textSections)
+
+        assertEquals(listOf("s", "s/Requirement:'first'"), ids(actual))
+        actual.forEach { assertTrue(it.issues.isEmpty(), it.issues.toString()) }
+    }
 }
