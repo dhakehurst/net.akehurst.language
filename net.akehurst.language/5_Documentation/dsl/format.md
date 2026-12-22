@@ -57,8 +57,9 @@ A rule type written without type arguments for a type that has type parameters, 
 a rule with type arguments, e.g. `Pair<String, Decl> -> "..."`, is more specific and wins where both match.
 `format B : A { }` extends format set `A`.
 
-The expressions of a rule (`$prop`, `${expr}`, `$[list sep ...]`, `when` conditions) are typed on the rule's type, as in the other DSLs (strong typing).
-A property or method the type does not have is reported as a warning, because formatting then gives no text for it.
+The expressions of a rule (`$prop`, `${expr}`, `$[list sep ...]`, `when` conditions) are typed on the rule's type, with its type arguments as written
+(in `Pair<String, Decl> -> "${second.name}"`, `second` is a `Decl`), as in the other DSLs (strong typing).
+A property or method the type does not have is an error (EP54).
 A property that only a subtype has needs a rule for that subtype, or a cast: `${($self as Sub).extra}`.
 `$EOL` is a String; a property named `EOL` is written `${EOL}`.
 
@@ -74,7 +75,7 @@ format Java(TARGET_PACKAGE: String, EXCLUDE_PACKAGE: List<String>) : Base {
 
 The caller gives the values in `FormatOptions.environment`, by name.
 In the rules each parameter is a value of its declared type (`${TARGET_PACKAGE}` or `$TARGET_PACKAGE`).
-A name that is neither a parameter nor a property of the rule's type is a warning.
+A name that is neither a parameter nor a property of the rule's type is an error.
 A parameter declared twice, an unknown parameter type and a default value (`p: T = e`) are errors.
 
 Formatting with a format set also formats with the sets it extends and the sets it uses `via`, with the same values.

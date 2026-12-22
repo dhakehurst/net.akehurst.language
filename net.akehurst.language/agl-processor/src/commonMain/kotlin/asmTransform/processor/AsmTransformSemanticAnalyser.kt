@@ -653,7 +653,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
     /**
      * EP68 (David 2026-12-18): each rule expression is also typed strictly (e.g. a property or method the type does not have);
-     * the issues found are WARNINGs for now (none in the SysML/KerML transforms, EP69-EP72), to become ERRORs later.
+     * the issues found are ERRORs (EP54, David 22 Dec 2026; were WARNINGs while the SysML/KerML transforms were cleaned, EP69-EP72).
      * An issue already reported as an ERROR (see [checkAssignedValueTypes]) is not repeated.
      */
     private fun checkRuleExpressionsStrict(trs: AsmTransformRuleSet) {
@@ -674,7 +674,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             res.typeFor(trr.expression, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
             resIssues.errors.map { "${it.message} (in the transformation rule for '${trr.grammarRuleName.value}')" }.distinct()
                 .filter { it !in reported }
-                .forEach { _issues.warn(locationOfRuleName(trr), it) }
+                .forEach { _issues.error(locationOfRuleName(trr), it) }
         }
     }
 
