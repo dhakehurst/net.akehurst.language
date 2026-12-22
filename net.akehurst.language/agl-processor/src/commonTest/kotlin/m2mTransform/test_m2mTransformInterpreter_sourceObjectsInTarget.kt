@@ -73,7 +73,7 @@ class test_m2mTransformInterpreter_sourceObjectsInTarget {
                 data("Node") {
                     constructor_ {
                         parameter(setOf(), "label", "String")
-                        parameter(setOf(), "relationships", "List") // no type arguments, so any list is accepted
+                        parameter(setOf(), "relationships", "List") { typeArgument("Any") }
                         execution { args -> Node(args[0] as String, (args[1] as List<Any>).map { (it as? TypedObject)?.self ?: it }) }
                     }
                 }

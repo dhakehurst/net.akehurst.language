@@ -1,6 +1,9 @@
 package net.akehurst.datastore.gui.compose
 
 import net.akehurst.datastore.api.DataItem
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 import net.akehurst.language.objectgraph.api.TypedObject
 
 /** The result of a preview run by the host application: the first items read through the chain up to a part. */
@@ -87,7 +90,14 @@ object PreviewReader {
         }
         return names.map { name ->
             val v = try {
-                valueOf(obj.getPropertySuspend(name))
+                // read through a front with a holder of its own, so that a failed read (an ERROR and nothing) shows as an Error with its reason
+                val readIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+                val front = (obj.accessor as? ObjectGraphAccessorMutator)?.withIssues(readIssues)
+                val value = (front?.typedAs(obj.self, obj.type) ?: obj).getPropertySuspend(name)
+                when {
+                    readIssues.errors.isNotEmpty() -> PreviewValue.Error(readIssues.errors.joinToString("; ") { it.message })
+                    else -> valueOf(value)
+                }
             } catch (ex: kotlin.coroutines.cancellation.CancellationException) {
                 throw ex
             } catch (ex: Throwable) {

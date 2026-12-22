@@ -126,19 +126,19 @@ namespace net.akehurst.language.grammar.asm
   import net.akehurst.language.base.asm
   import net.akehurst.language.regex.api
   data ChoiceAbstract : Choice, RuleItemAbstract {
-    constructor(alternative: List)
+    constructor(alternative: List<RuleItem>)
     cmp var str alternative: List<RuleItem>
   }
   data ChoiceAmbiguousDefault : ChoiceAbstract, ChoiceAmbiguous {
-    constructor(alternative: List)
+    constructor(alternative: List<RuleItem>)
     cmp var str alternative: List<RuleItem>
   }
   data ChoiceLongestDefault : ChoiceAbstract, ChoiceLongest {
-    constructor(alternative: List)
+    constructor(alternative: List<RuleItem>)
     cmp var str alternative: List<RuleItem>
   }
   data ConcatenationDefault : Concatenation, RuleItemAbstract {
-    constructor(items: List)
+    constructor(items: List<RuleItem>)
     cmp var str items: List<RuleItem>
   }
   data ConcatenationItemAbstract : ConcatenationItem, RuleItemAbstract {
@@ -168,14 +168,14 @@ namespace net.akehurst.language.grammar.asm
     
   }
   data GrammarDomainDefault : DomainAbstract<GrammarNamespace, Grammar>, GrammarDomain {
-    constructor(name: SimpleName, options: OptionHolder, namespace: List)
+    constructor(name: SimpleName, options: OptionHolder, namespace: List<net.akehurst.language.grammar.api.GrammarNamespace>)
     cmp val str name: SimpleName
   }
   data GrammarItemAbstract : GrammarItem {
     constructor()
   }
   data GrammarNamespaceDefault : GrammarNamespace, NamespaceAbstract<Grammar> {
-    constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+    constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
     cmp val str qualifiedName: QualifiedName
   }
   data GrammarReferenceDefault : GrammarReference {
@@ -224,7 +224,7 @@ namespace net.akehurst.language.grammar.asm
     cmp val str rhs: RuleItem
   }
   data PreferenceOptionDefault : PreferenceOption {
-    constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List, associativity: Associativity)
+    constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List<SimpleItem>, associativity: Associativity)
     val str associativity: Associativity
     val str choiceIndicator: ChoiceIndicator
     val str choiceNumber: Integer
@@ -232,7 +232,7 @@ namespace net.akehurst.language.grammar.asm
     ref val str spine: Spine
   }
   data PreferenceRuleDefault : GrammarItemAbstract, PreferenceRule {
-    constructor(grammar: Grammar, forItem: SimpleItem, optionList: List)
+    constructor(grammar: Grammar, forItem: SimpleItem, optionList: List<PreferenceOption>)
     ref val str forItem: SimpleItem
     ref val str grammar: Grammar
     cmp var str optionList: List<PreferenceOption>
@@ -258,7 +258,7 @@ namespace net.akehurst.language.grammar.asm
     val str min: Integer
   }
   data SpineDefault : Spine {
-    constructor(parts: List)
+    constructor(parts: List<NonTerminal>)
     ref var str parts: List<NonTerminal>
   }
   data TangibleItemAbstract : SimpleItemAbstract, TangibleItem {
