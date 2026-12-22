@@ -31,10 +31,19 @@ operator fun IssueCollection<LanguageIssue>.plus(other: IssueCollection<Language
 }
 
 /**
- * A mutable collection of issues, in the order they are raised.
- * Safe for use from several threads or coroutines at once (A6, 22 Dec 2026): every read works on a snapshot.
- * An issue raised twice is held twice, so that a size taken before an action is the position of the first issue the action raised
- * (see [hasIssuesRaisedSince], [replaceIssuesRaisedSince]); [all] holds each issue once.
+ * What an [IssueHolder] held, and how many issues of each kind had been raised to it, at one point (see [IssueHolder.mark]).
+ * Used to find the issues raised by an action without relying on the number of issues held (identical issues are merged).
+ */
+class IssueMark internal constructor(
+    internal val held: Set<LanguageIssue>,
+    internal val raised: IntArray
+)
+
+/**
+ * A mutable set of issues, in the order first raised; an issue identical to one already held is merged with it.
+ * Safe for use from several threads or coroutines at once (A6, 22 Dec 2026): every read works on a copy.
+ * To find the issues an action raised, take a [mark] before it (see [hasIssuesRaisedSince], [replaceIssuesRaisedSince]);
+ * the issues raised by other threads or coroutines in the meantime are included.
  */
 class IssueHolder(
     private val defaultPhase: LanguageProcessorPhase = LanguageProcessorPhase.ALL,
@@ -42,15 +51,17 @@ class IssueHolder(
 ) : IssueCollection<LanguageIssue> {
 
     private val _lock = ReentrantLockCommon()
-    private val _issues = issues.toMutableList()
+    private val _issues = issues.toCollection(LinkedHashSet())
+
+    // the number of issues of each kind raised to this holder (also those merged with one already held), never reset
+    private val _raised = IntArray(LanguageIssueKind.entries.size)
 
     private inline fun <T> locked(crossinline block: () -> T): T = _lock.withLock { block() }
 
-    /** a copy of the issues, in the order raised */
-    private fun snapshot(): List<LanguageIssue> = locked { _issues.toList() }
+    /** a copy of the issues, in the order first raised */
+    private fun snapshot(): Set<LanguageIssue> = locked { _issues.toCollection(LinkedHashSet()) }
 
-    /** each issue once, in the order first raised */
-    override val all: Set<LanguageIssue> get() = snapshot().toCollection(LinkedHashSet())
+    override val all: Set<LanguageIssue> get() = snapshot()
     override val errors: List<LanguageIssue> get() = snapshot().filter { it.kind == LanguageIssueKind.ERROR }
     override val warnings: List<LanguageIssue> get() = snapshot().filter { it.kind == LanguageIssueKind.WARNING }
     override val informations: List<LanguageIssue> get() = snapshot().filter { it.kind == LanguageIssueKind.INFORMATION }
@@ -61,7 +72,10 @@ class IssueHolder(
 
     fun raise(kind: LanguageIssueKind, phase: LanguageProcessorPhase, location: InputLocation?, message: String, data: Any? = null) {
         val issue = LanguageIssue(kind, phase, location, message, data)
-        locked { _issues.add(issue) }
+        locked {
+            _issues.add(issue)
+            _raised[kind.ordinal]++
+        }
     }
 
     /** raises an issue in the default phase of this holder */
@@ -79,26 +93,29 @@ class IssueHolder(
 
     fun addAll(issues: Iterable<LanguageIssue>) {
         val list = issues.toList()
-        locked { this._issues.addAll(list) }
+        locked {
+            for (issue in list) {
+                _issues.add(issue)
+                _raised[issue.kind.ordinal]++
+            }
+        }
     }
 
     fun addAllFrom(other: IssueCollection<LanguageIssue>) {
-        // every issue of an IssueHolder, also one held twice
-        val list = when (other) {
-            is IssueHolder -> other.snapshot()
-            else -> other.toList()
-        }
-        this.addAll(list)
+        this.addAll(other.all)
     }
+
+    /** what this holder holds now, and how many issues of each kind have been raised to it */
+    fun mark(): IssueMark = locked { IssueMark(_issues.toSet(), _raised.copyOf()) }
 
     /**
      * runs 'action'; if 'drop' is true for its result, the issues of kind 'kind' that 'action' raised are removed again
      * (issues that were already held before are kept)
      */
     fun <T> dropIssuesRaisedIf(kind: LanguageIssueKind, action: () -> T, drop: (result: T) -> Boolean): T {
-        val sizeBefore = size
+        val before = mark()
         val result = action()
-        if (drop(result)) dropIssuesRaisedSince(kind, sizeBefore)
+        if (drop(result)) dropIssuesRaisedSince(kind, before)
         return result
     }
 
@@ -107,45 +124,30 @@ class IssueHolder(
      * For callers that cannot use 'dropIssuesRaisedIf', e.g. because the action suspends.
      */
     fun dropIssuesRaisedSince(kind: LanguageIssueKind, before: Set<LanguageIssue>) {
-        locked {
-            if (_issues.size > before.size) {
-                _issues.removeAll { it.kind == kind && it !in before }
-            }
-        }
+        locked { _issues.removeAll { it.kind == kind && it !in before } }
     }
 
-    /** true if an issue of kind 'kind' was raised since the holder had [sizeBefore] issues (the issues are kept in the order raised) */
-    fun hasIssuesRaisedSince(kind: LanguageIssueKind, sizeBefore: Int): Boolean = locked {
-        _issues.size > sizeBefore && _issues.subList(maxOf(0, sizeBefore), _issues.size).any { it.kind == kind }
+    /** true if an issue of kind 'kind' was raised since [mark] was taken, also one merged with an issue already held */
+    fun hasIssuesRaisedSince(kind: LanguageIssueKind, mark: IssueMark): Boolean = locked {
+        _raised[kind.ordinal] > mark.raised[kind.ordinal]
     }
 
-    /** removes the issues of kind 'kind' raised since the holder had [sizeBefore] issues (the issues are kept in the order raised) */
-    fun dropIssuesRaisedSince(kind: LanguageIssueKind, sizeBefore: Int) {
-        locked {
-            if (_issues.size > sizeBefore) {
-                val from = maxOf(0, sizeBefore)
-                val kept = _issues.subList(from, _issues.size).filter { it.kind != kind }
-                while (_issues.size > from) _issues.removeAt(_issues.size - 1)
-                _issues.addAll(kept)
-            }
-        }
-    }
+    /** removes the issues of kind 'kind' held now that were not held when [mark] was taken */
+    fun dropIssuesRaisedSince(kind: LanguageIssueKind, mark: IssueMark) = dropIssuesRaisedSince(kind, mark.held)
 
-    /** the issues raised since the holder had [sizeBefore] issues (the issues are kept in the order raised) */
-    fun issuesRaisedSince(sizeBefore: Int): List<LanguageIssue> = locked {
-        if (sizeBefore < 0 || _issues.size <= sizeBefore) emptyList() else _issues.subList(sizeBefore, _issues.size).toList()
-    }
+    /** the issues held now that were not held when [mark] was taken, in the order first raised */
+    fun issuesRaisedSince(mark: IssueMark): List<LanguageIssue> = locked { _issues.filter { it !in mark.held } }
 
     /**
-     * replaces each issue raised since the holder had [sizeBefore] issues (the issues are kept in the order raised)
-     * by [transform] of it, e.g. to give it a location or more context. Nothing is done if the holder is smaller (e.g. it was cleared).
+     * replaces each issue held now that was not held when [mark] was taken by [transform] of it, e.g. to give it a location or more context
+     * (an issue the transformed one is identical to is merged with it). The order of the issues is kept.
      */
-    fun replaceIssuesRaisedSince(sizeBefore: Int, transform: (LanguageIssue) -> LanguageIssue) {
+    fun replaceIssuesRaisedSince(mark: IssueMark, transform: (LanguageIssue) -> LanguageIssue) {
         locked {
-            if (sizeBefore >= 0 && _issues.size > sizeBefore) {
-                for (i in sizeBefore until _issues.size) {
-                    _issues[i] = transform(_issues[i])
-                }
+            if (_issues.any { it !in mark.held }) {
+                val all = _issues.toList()
+                _issues.clear()
+                all.mapTo(_issues) { if (it in mark.held) it else transform(it) }
             }
         }
     }

@@ -25,6 +25,7 @@ import net.akehurst.language.api.processor.SemanticAnalysisOptions
 import net.akehurst.language.api.processor.SemanticAnalysisResult
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.agl.m2mTransform.processor.interpreter.TargetValueTypes
@@ -150,11 +151,11 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                 v.where.forEach { w ->
                                     resolveRuleCall(def, k, "where", w, locationMap)
                                 }
-                                val errorsBefore = _issues.errors.size
+                                val before = _issues.mark()
                                 checkVariablesBound(def, v)
                                 if (v is M2MTransformMapping) checkAssignedTypes(def, v)
                                 // a rule with errors already reported for its variables or values is not also typed strictly (no double reports)
-                                if (_issues.errors.size == errorsBefore) strictlyTyped += Pair(def, v)
+                                if (!_issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before)) strictlyTyped += Pair(def, v)
                             }
                         }
                     }

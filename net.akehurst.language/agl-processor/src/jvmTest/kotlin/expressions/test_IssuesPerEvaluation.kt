@@ -35,6 +35,7 @@ import net.akehurst.language.types.builder.typesDomain
 import net.akehurst.language.expressions.processor.reflection
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -46,7 +47,7 @@ class Source(val name: String) {
 /**
  * Proposal "per-evaluation issues for object-graph reads", Part A (22 Dec 2026):
  * a front of an accessor-mutator (withIssues) reports to its own holder (A2), an evaluation can give its own issues (A3),
- * the cause of a failed read is the issue's data and messages have no ", using value \$nothing" (A4), IssueHolder keeps duplicates (A6).
+ * the cause of a failed read is the issue's data and messages have no ", using value \$nothing" (A4), IssueHolder merges identical issues and is safe for concurrent use (A6).
  */
 class test_IssuesPerEvaluation {
 
@@ -166,24 +167,29 @@ class test_IssuesPerEvaluation {
     }
 
     @Test
-    fun issueHolder__keeps_duplicates_in_order() {
+    fun issueHolder__merges_identical_issues_and_marks_count_raises() {
         val h = IssueHolder(LanguageProcessorPhase.INTERPRET)
         h.error(null, "e")
         h.warn(null, "w")
+        val mark = h.mark()
         h.error(null, "e")
-        assertEquals(3, h.size)
-        assertEquals(listOf("e", "w", "e"), h.map { it.message })
-        assertEquals(2, h.errors.size)
-        // 'all' holds each issue once
-        assertEquals(2, h.all.size)
-        assertTrue(h.hasIssuesRaisedSince(LanguageIssueKind.ERROR, 2))
+        // the identical issue is merged, but it was raised
+        assertEquals(listOf("e", "w"), h.map { it.message })
+        assertTrue(h.hasIssuesRaisedSince(LanguageIssueKind.ERROR, mark))
+        assertFalse(h.hasIssuesRaisedSince(LanguageIssueKind.WARNING, mark))
+        assertEquals(emptyList(), h.issuesRaisedSince(mark))
+        h.error(null, "e2")
+        h.replaceIssuesRaisedSince(mark) { it.copy(message = it.message + "!") }
+        assertEquals(listOf("e", "w", "e2!"), h.map { it.message })
+        h.dropIssuesRaisedSince(LanguageIssueKind.ERROR, mark)
+        assertEquals(listOf("e", "w"), h.map { it.message })
     }
 
     @Test
     fun issueHolder__concurrent_raises_are_all_kept() = runBlocking {
         val h = IssueHolder(LanguageProcessorPhase.INTERPRET)
         (1..8).map { t ->
-            async(Dispatchers.Default) { repeat(1000) { h.error(null, "t$t") } }
+            async(Dispatchers.Default) { repeat(1000) { i -> h.error(null, "t$t-$i") } }
         }.awaitAll()
         assertEquals(8000, h.size)
     }
