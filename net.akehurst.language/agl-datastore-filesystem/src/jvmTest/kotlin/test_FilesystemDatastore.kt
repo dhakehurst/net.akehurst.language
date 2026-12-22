@@ -12,6 +12,8 @@ import net.akehurst.datastore.common.DatastoreProviderRegistryDefault
 import net.akehurst.datastore.common.accessConfiguration
 import net.akehurst.datastore.common.datastoreConfiguration
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
+import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.api.processor.FormatString
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.builder.asmSimple
@@ -66,7 +68,7 @@ class test_FilesystemDatastore {
         val expected = typesDomain("Filesystem", true) {
             namespace("filesystem") {
                 data("FileSystemObjectHandle") {
-                    propertyOf(setOf(REF, VAL), "name", "String")
+                    propertyOf(setOf(VAL), "name", "String")
                 }
                 data("DirectoryHandle") {
                     supertype("FileSystemObjectHandle")
@@ -76,12 +78,12 @@ class test_FilesystemDatastore {
                     constructor_ {
                         parameter(emptySet(), "path", "String")
                     }
-                    propertyOf(setOf(REF, VAL), "extension", "String")
-                    propertyOf(setOf(REF, VAL), "content", "FileContent")
+                    propertyOf(setOf(VAL), "extension", "String")
+                    propertyOf(setOf(CMP, VAL), "content", "FileContent")
                 }
                 data("FileContent") {
-                    propertyOf(setOf(REF, VAR), "asString", "String")
-                    propertyOf(setOf(REF, VAL), "asBinary", "Binary")
+                    propertyOf(setOf(VAR), "asString", "String")
+                    propertyOf(setOf(VAL), "asBinary", "Binary")
                 }
             }
         }
@@ -135,6 +137,26 @@ class test_FilesystemDatastore {
         val expected = "FileHandle { name = 'test.txt' }"
 
         assertEquals(expected, actualAsString)
+    }
+
+    /** TP4: 'content' and 'asString' are not 'ref', so the expression gives the file's text (not $nothing) */
+    @Test
+    fun content_asString_expression_gives_the_file_text() = runTest {
+        tempDir.resolve("t.txt").toFile().writeText("hello world")
+        val dscfg = datastoreConfiguration(FilesystemProvider.IDENTITY) {
+            argument(FilesystemProvider.CONFIG_FS_ROOT, tempDir.absolutePathString())
+        }
+        val sut = FilesystemProvider().provide(DatastoreIdentity("test"), dscfg)
+        val og = sut.accessorMutator()
+        sut.open()
+        val item = readFile(sut, "t.txt")
+        val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
+        val actual = interpreter.evaluateStrSuspend(EvaluationContext.ofSelf(item.data), "content.asString")
+        sut.close()
+
+        assertTrue(interpreter.issues.isEmpty(), interpreter.issues.toString())
+        assertTrue(item.issues.isEmpty(), item.issues.toString())
+        assertEquals("hello world", actual.self)
     }
 
     private suspend fun readFile(sut: net.akehurst.datastore.api.Datastore, name: String) =

@@ -265,7 +265,7 @@ open class AglTextDatastore(
             namespace("net.akehurst.datastore.text") {
                 data("ParsableUnit", implementation = ParsableUnit::class) {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "text", "String")
+                        parameter(setOf(VAL), "text", "String")
                         execution { args -> ParsableUnit(args[0] as String) }
                     }
                     propertyOfWithBinding<ParsableUnit, Any?>(setOf(CMP, VAR), "asm", "Any", isNullable = true,

@@ -228,7 +228,7 @@ open class JdbcDatastore(
                         constructor_ {
                             t.columns.forEach { col ->
                                 parameter<JdbcRow, Any?>(
-                                    setOf(REF, VAR), col.name, col.stdType, col.isNullable,
+                                    setOf(VAR), col.name, col.stdType, col.isNullable,
                                     accessor = { it.values[col.name] },
                                     mutator = { row, v -> row[col.name] = v }
                                 )
