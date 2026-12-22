@@ -109,6 +109,7 @@ class ExpressionTypeResolver(
          * may be given either way. Null also when the value is to be checked against the property type as usual ('p := e', no 'ref' issue).
          * [op] is the operator written in the messages: ':=' for an assignment, '==' for an m2m property template (EP73, the same rule).
          */
+        // TODO #87 type-checked key type K for ref properties (K is String or List<String> for now)
         fun referenceAssignmentIssueOrNull(isReference: Boolean, valueType: TypeInstance, pd: PropertyDeclaration, ownerName: String, op: String = ":="): String? {
             val name = pd.name.value
             val derived = "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR]
