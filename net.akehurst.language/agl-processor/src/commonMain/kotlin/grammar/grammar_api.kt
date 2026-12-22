@@ -331,6 +331,11 @@ interface TerminalSymbol {
 }
 
 interface NonTerminal : TangibleItem {
+    /**
+     * the name of the referenced rule. It is deliberately a name and not a reference (TP19): the rule is looked up in the
+     * grammar being built (late binding), so with an extending grammar that overrides the rule there is no single target.
+     * Use [referencedRule] with the grammar being built.
+     */
     val ruleReference: GrammarRuleName
     val targetGrammar: DefinitionReference<Grammar>?
     fun referencedRuleOrNull(targetGrammar: Grammar): GrammarRule?

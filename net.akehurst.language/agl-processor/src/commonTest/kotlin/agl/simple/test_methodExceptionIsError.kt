@@ -21,6 +21,7 @@ import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -58,8 +59,9 @@ class test_methodExceptionIsError {
         val result = pr.processor!!.process("section { req a } section { }", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertNotNull(result.asm, result.allIssues.toString())
         val errors = result.allIssues.errors
-        // the identifying expression is evaluated more than once by the semantic analysis, each evaluation reports it
-        assertTrue(errors.isNotEmpty(), result.allIssues.toString())
+        // the identifying expression is evaluated more than once by the semantic analysis; the issues are identical
+        // (the exceptions in their data have the same class and message), so they are merged into one
+        assertEquals(1, errors.size, result.allIssues.toString())
         errors.forEach {
             // the exception's own message differs between platforms
             assertTrue(it.message.startsWith("Calling method 'get' on 'List' failed: IndexOutOfBoundsException: "), it.message)
