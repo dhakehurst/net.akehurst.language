@@ -20,6 +20,7 @@ import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.regex.api.EscapedLiteral
 import net.akehurst.language.regex.api.UnescapedPattern
+import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.js.ExperimentalJsExport
@@ -34,6 +35,11 @@ import net.akehurst.kotlinx.komposite.api.KompositeException
 //@JsExport
 data class A(
     val prop1: String = "hello"
+)
+
+data class B(
+    val name: List<String> = listOf("x", "y"),
+    val metaInfo: Map<String, String> = mapOf("k" to "v")
 )
 
 @JvmInline
@@ -537,6 +543,49 @@ class test_KompositeWalker {
         sut.walk(WalkInfo("", ""), data, null)
 
         val expected = "A { prop1 = 'hello' }"
+        assertEquals(expected, result)
+    }
+
+    @Test
+    fun walk_object_value_collection_properties_without_cmp_or_ref() {
+        // List<String> and Map<String,String> cannot hold an object with identity, so the properties are neither 'cmp' nor 'ref' (TP4); they are walked by value
+        val reg = DatatypeRegistry()
+        val tm = typesDomain("Test", true) {
+            namespace("net.akehurst.kotlinx.komposite.common", imports = listOf(StdLibDefault.qualifiedName.value)) {
+                data("B") {
+                    propertyListType("name", false) { ref("String") }
+                    propertyOf(setOf(PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED), "metaInfo", "Map") {
+                        typeArgument("String")
+                        typeArgument("String")
+                    }
+                }
+            }
+        }
+        reg.registerFromTypeModel(tm, emptyMap())
+        val bProps = tm.findFirstDefinitionOrNull(SimpleName("B"))!!.let { it as net.akehurst.language.types.api.StructuredType }.property
+        bProps.forEach {
+            assertEquals(false, it.isComposite, "${it.name} isComposite")
+            assertEquals(false, it.isReference, "${it.name} isReference")
+        }
+
+        var result = ""
+        val sut = kompositeWalker<String, String>(reg) {
+            objectBegin { path, info, obj, datatype -> result += "${datatype.name} { "; info }
+            objectEnd { path, info, obj, datatype -> result += " }"; info }
+            propertyBegin { path, info, property -> result += "${property.name} = "; info }
+            propertyEnd { path, info, property -> result += "; "; info }
+            collBegin { path, info, coll, type, et -> result += "["; info }
+            collSeparate { path, info, coll, type, prev, et -> result += ", "; info }
+            collEnd { path, info, coll, type, et -> result += "]"; info }
+            mapBegin { path, info, map, type, et, vt -> result += "{"; info }
+            mapEntryValueBegin { path, info, entry, et, vt -> result += "="; info }
+            mapEnd { path, info, map, type, et, vt -> result += "}"; info }
+            primitive { path, info, value, type, m -> result += "'${value}'"; info }
+        }
+
+        sut.walk(WalkInfo("", ""), B(), null)
+
+        val expected = "B { name = ['x', 'y']; metaInfo = {'k'='v'};  }"
         assertEquals(expected, result)
     }
 
