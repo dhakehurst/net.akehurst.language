@@ -429,7 +429,9 @@ object Agl {
         options: FormatOptions<SelfType> = FormatOptionsDefault()
     ): FormatResult {
         val formatter = FormatterOverTypedObject(formatDomain, objectGraph)
-        val formatSetName = formatDomain.allDefinitions.lastOrNull()?.qualifiedName ?: error("No FormatSet found.")
+        // EC3: an issue, not an exception
+        val formatSetName = formatDomain.allDefinitions.lastOrNull()?.qualifiedName
+            ?: return FormatResultDefault(mapOf(FormatResultDefault.DEFAULT to ""), IssueHolder(LanguageProcessorPhase.FORMAT).also { it.error(null, "No format set found in the format domain.") })
         val namedValues = mutableMapOf<String, TypedObject>()
         options.environment.forEach { (k, v) ->
             namedValues[k] = objectGraph.toTypedObject(v, StdLibDefault.AnyType)
