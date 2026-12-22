@@ -93,13 +93,13 @@ namespace net.akehurst.language.expressions.asm
     val str isSafe: Boolean
   }
   data CreateObjectExpressionDefault : CreateObjectExpression, ExpressionAbstract {
-    constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List)
+    constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List<AssignmentStatement>)
     ref var str constructorArguments: List<AssignmentStatement>
     ref val str possiblyQualifiedTypeName: PossiblyQualifiedName
     ref var str propertyAssignments: List<AssignmentStatement>
   }
   data CreateTupleExpressionDefault : CreateTupleExpression, ExpressionAbstract {
-    constructor(propertyAssignments: List)
+    constructor(propertyAssignments: List<AssignmentStatement>)
     cmp var str propertyAssignments: List<AssignmentStatement>
   }
   data ExpressionAbstract : Expression {
@@ -110,11 +110,11 @@ namespace net.akehurst.language.expressions.asm
     ref val str expression: Expression
   }
   data IndexOperationDefault : IndexOperation {
-    constructor(indices: List)
+    constructor(indices: List<Expression>)
     cmp var str indices: List<Expression>
   }
   data InfixExpressionDefault : InfixExpression {
-    constructor(expressions: List, operators: List)
+    constructor(expressions: List<Expression>, operators: List<String>)
     cmp var str expressions: List<Expression>
     var str operators: List<String>
   }
@@ -128,13 +128,13 @@ namespace net.akehurst.language.expressions.asm
     ref val str value: Any
   }
   data MethodCallDefault : MethodCall {
-    constructor(methodName: String, arguments: List, typeArguments: List)
+    constructor(methodName: String, arguments: List<Expression>, typeArguments: List<TypeReference>)
     cmp var str arguments: List<Expression>
     val str methodName: String
     ref val str typeArguments: List<TypeReference>
   }
   data NavigationExpressionDefault : ExpressionAbstract, NavigationExpression {
-    constructor(start: Expression, parts: List)
+    constructor(start: Expression, parts: List<NavigationPart>)
     cmp var str parts: List<NavigationPart>
     cmp val str start: Expression
   }
@@ -158,7 +158,7 @@ namespace net.akehurst.language.expressions.asm
     val str name: String
   }
   data TypeReferenceDefault : TypeReference {
-    constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List, isNullable: Boolean)
+    constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List<TypeReference>, isNullable: Boolean)
     val str isNullable: Boolean
     ref val str possiblyQualifiedName: PossiblyQualifiedName
     ref var str typeArguments: List<TypeReference>
@@ -173,7 +173,7 @@ namespace net.akehurst.language.expressions.asm
     ref val str targetType: TypeReference
   }
   data WhenExpressionDefault : ExpressionAbstract, WhenExpression {
-    constructor(options: List, elseOption: WhenOptionElse, subject: Expression?)
+    constructor(options: List<WhenOption>, elseOption: WhenOptionElse, subject: Expression?)
     ref val str elseOption: WhenOptionElse
     cmp var str options: List<WhenOption>
     cmp val str subject: Expression?

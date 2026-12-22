@@ -23,12 +23,16 @@ import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.kotlinx.utils.referenceEquals
 import net.akehurst.kotlinx.utils.referenceHashCode
 
+/**
+ * [parent] is neither cmp nor ref, so it is not serialised; the namespace, domain or definition that holds this sets it.
+ * The constructor parameter is named [ownOptions], the stored property it is read back from (e.g. when deserialised).
+ */
 class OptionHolderDefault(
     override var parent: OptionHolder? = null,
-    options: Map<String, Any> = emptyMap()
+    ownOptions: Map<String, Any> = emptyMap()
 ) : OptionHolder {
 
-    private val _options = LinkedHashMap(options)
+    private val _options = LinkedHashMap(ownOptions)
 
     val options: Map<String, Any> get() = _options
 

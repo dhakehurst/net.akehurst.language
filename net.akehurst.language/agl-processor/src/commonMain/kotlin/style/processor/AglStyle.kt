@@ -162,7 +162,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           import net.akehurst.language.base.asm
           import net.akehurst.language.regex.api
           data AglStyleDomainDefault : AglStyleDomain, DomainAbstract<StyleNamespace, StyleSet> {
-            constructor(name: SimpleName, options: OptionHolder, namespace: List)
+            constructor(name: SimpleName, options: OptionHolder, namespace: List<StyleNamespace>)
             val str name: SimpleName
             cmp val str namespace: List<StyleNamespace>
           }
@@ -172,7 +172,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             cmp val str declaration: List<AglStyleDeclaration>
           }
           data AglStyleSetDefault : DefinitionAbstract<StyleSet>, StyleSet {
-            constructor(namespace: StyleNamespace, name: SimpleName, extends: List, options: OptionHolder)
+            constructor(namespace: StyleNamespace, name: SimpleName, extends: List<DefinitionReference<StyleSet>>, options: OptionHolder)
             ref val str namespace: StyleNamespace
             val str name: SimpleName
             cmp val str extends: List<DefinitionReference<StyleSet>>
@@ -180,12 +180,12 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             cmp val str rules: List<AglStyleRule>
           }
           data AglStyleTagRuleDefault : AglStyleTagRule {
-            constructor(selector: List)
+            constructor(selector: List<AglStyleSelector>)
             cmp val str selector: List<AglStyleSelector>
             cmp val str declaration: List<AglStyleDeclaration>
           }
           data StyleNamespaceDefault : NamespaceAbstract<StyleSet>, StyleNamespace {
-            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
             val str qualifiedName: QualifiedName
             var str import: List<Import>
           }
@@ -487,7 +487,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "qualifiedName", "QualifiedName")
                         parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "import", "List")
+                        parameter(setOf(), "import", "List") { typeArgument("Import") }
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(VAR, STR), "import", "List", false) {
@@ -500,7 +500,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "namespace", "StyleNamespace")
                         parameter(setOf(), "name", "SimpleName")
-                        parameter(setOf(), "extends", "List")
+                        parameter(setOf(), "extends", "List") { typeArgument("DefinitionReference") { typeArgument("StyleSet") } }
                         parameter(setOf(), "options", "OptionHolder")
                     }
                     propertyOf(setOf(VAL, REF, STR), "namespace", "StyleNamespace", false)
@@ -528,7 +528,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                 data("AglStyleTagRuleDefault") {
                     supertype("AglStyleTagRule")
                     constructor_ {
-                        parameter(setOf(), "selector", "List")
+                        parameter(setOf(), "selector", "List") { typeArgument("AglStyleSelector") }
                     }
                     propertyOf(setOf(VAL, CMP, STR), "selector", "List", false) {
                         typeArgument("AglStyleSelector")
@@ -543,7 +543,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "namespace", "List")
+                        parameter(setOf(), "namespace", "List") { typeArgument("StyleNamespace") }
                     }
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                     propertyOf(setOf(VAL, CMP, STR), "namespace", "List", false) {
