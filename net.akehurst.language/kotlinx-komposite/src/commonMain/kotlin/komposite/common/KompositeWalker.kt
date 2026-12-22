@@ -304,6 +304,12 @@ class KompositeWalker<P : Any?, A : Any?>(
         return this.singleton(path, info, data, targetType)
     }
 
+    /**
+     * a property that is neither 'cmp' nor 'ref' because its type cannot hold an object with identity
+     * (TP4, David 18 Dec 2026), e.g. List<String>, Map<String,String>, List<Import>, is walked by value, as if composite
+     */
+    private val PropertyDeclarationResolved.walksByValue: Boolean get() = isComposite.not() && isReference.not() && typeInstance.canHoldObject.not()
+
     protected fun walkPropertyValue(owningProperty: PropertyDeclarationResolved, path: List<String>, info: WalkInfo<P, A>, data: Any?): WalkInfo<P, A> {
         // PrimitiveType, ValueType and EnumType are always walked as if they were composite - the value is the 'reference'
         val propValType = owningProperty.typeInstance
@@ -320,6 +326,8 @@ class KompositeWalker<P : Any?, A : Any?>(
                     rdt is EnumType -> walkEnum(path, info, data, rdt)
                     owningProperty.isComposite -> walkValueWithType(owningProperty, path, info, data, propValType)
                     owningProperty.isReference -> walkReference(owningProperty, path, info, data)
+                    // neither 'cmp' nor 'ref': the property's type cannot hold an object with identity (e.g. List<String>, Map<String,String>), walk it by value
+                    owningProperty.walksByValue -> walkValueWithType(owningProperty, path, info, data, propValType)
                     else -> throw KompositeException("Don't know how to walk property $owningProperty = $data")
                 }
             }
@@ -429,6 +437,7 @@ class KompositeWalker<P : Any?, A : Any?>(
                     rdt is EnumType -> walkEnum(path, info, data, rdt )
                     null == owningProperty || owningProperty.isComposite -> walkValueWithType(owningProperty, path, info, data, elementType)
                     owningProperty.isReference -> walkReference(owningProperty, path, info, data)
+                    owningProperty.walksByValue -> walkValueWithType(owningProperty, path, info, data, elementType)
                     else -> throw KompositeException("Don't know how to walk Collection element $owningProperty[${path.last()}] = $data")
                 }
             }
@@ -481,6 +490,7 @@ class KompositeWalker<P : Any?, A : Any?>(
             registry.isSpecial(value) -> walkValueWithType(owningProperty, path, info, value, entryValType)
             null == owningProperty || owningProperty.isComposite -> walkValueWithType(owningProperty, path, info, value, entryValType)
             owningProperty.isReference -> walkReference(owningProperty, path, info, value)
+            owningProperty.walksByValue -> walkValueWithType(owningProperty, path, info, value, entryValType)
             else -> throw KompositeException("Don't know how to walk Map value $owningProperty[${path.last()}] = $value")
         }
     }
