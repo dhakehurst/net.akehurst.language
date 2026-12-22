@@ -60,14 +60,14 @@ class test_CompositionEditorState {
         val fsTypes = typesDomain("fs", true) {
             namespace("fs") {
                 data("FileHandle") {
-                    propertyOf(setOf(REF, VAL), "name", "String")
+                    propertyOf(setOf(VAL), "name", "String")
                 }
             }
         }
         val txtTypes = typesDomain("txt", true) {
             namespace("txt") {
                 data("ParsableUnit") {
-                    propertyOf(setOf(REF, VAL), "text", "String")
+                    propertyOf(setOf(VAL), "text", "String")
                 }
             }
         }
@@ -75,15 +75,15 @@ class test_CompositionEditorState {
         val spTypes = typesDomain("sp", true) {
             namespace("microsoft.sharepoint") {
                 data("SourceFile") {
-                    propertyOf(setOf(REF, VAL), "name", "String")
+                    propertyOf(setOf(VAL), "name", "String")
                     propertyOf(setOf(CMP, VAL), "content", "FileContent")
                 }
                 data("FileContent") {
-                    propertyOf(setOf(REF, VAL), "asBytes", "Binary")
-                    propertyOf(setOf(REF, VAL), "asText", "String")
+                    propertyOf(setOf(VAL), "asBytes", "Binary")
+                    propertyOf(setOf(VAL), "asText", "String")
                 }
                 data("Folder") {
-                    propertyOf(setOf(REF, VAL), "name", "String")
+                    propertyOf(setOf(VAL), "name", "String")
                 }
             }
         }
@@ -100,14 +100,14 @@ class test_CompositionEditorState {
                         parameter(setOf(REF, VAL), "bytes", "Any")
                     }
                     constructor_ {
-                        parameter(setOf(REF, VAL), "title", "String")
+                        parameter(setOf(VAL), "title", "String")
                         parameter(setOf(REF, VAL), "bytes", "Any")
                     }
                 }
                 data("Report") {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "title", "String")
-                        parameter(setOf(REF, VAL), "bytes", "Binary")
+                        parameter(setOf(VAL), "title", "String")
+                        parameter(setOf(VAL), "bytes", "Binary")
                     }
                 }
             }

@@ -56,9 +56,9 @@ class test_DatastoreCompositionErrorItem {
         override suspend fun createTypes(): TypesDomain = typesDomain("Src", true) {
             namespace("src") {
                 data("Source", implementation = Source::class) {
-                    propertyOfWithBinding<Source, String>(setOf(REF, VAL), "text", "String", accessor = { it.text })
-                    propertyOfWithBinding<Source, String?>(setOf(REF, VAL), "note", "String", isNullable = true, accessor = { it.note })
-                    propertyOfWithBinding<Source, String>(setOf(REF, VAL), "broken", "String", accessor = { it.broken })
+                    propertyOfWithBinding<Source, String>(setOf(VAL), "text", "String", accessor = { it.text })
+                    propertyOfWithBinding<Source, String?>(setOf(VAL), "note", "String", isNullable = true, accessor = { it.note })
+                    propertyOfWithBinding<Source, String>(setOf(VAL), "broken", "String", accessor = { it.broken })
                     propertyOfWithBinding<Source, Source?>(setOf(REF, VAL), "partner", "Source", isNullable = true, accessor = { it.partner })
                 }
             }
@@ -84,13 +84,13 @@ class test_DatastoreCompositionErrorItem {
             namespace("tgt") {
                 data("Target", implementation = Target::class) {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "text", "String")
+                        parameter(setOf(VAL), "text", "String")
                         execution { args -> Target(args[0] as String) }
                     }
                 }
                 data("OptionalTarget", implementation = OptionalTarget::class) {
                     constructor_ {
-                        parameter(setOf(REF, VAL), "text", "String", nullable = true)
+                        parameter(setOf(VAL), "text", "String", nullable = true)
                         execution { args -> OptionalTarget(args[0] as String?) }
                     }
                 }
