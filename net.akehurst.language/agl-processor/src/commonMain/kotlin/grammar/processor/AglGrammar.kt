@@ -362,6 +362,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             val str id: String
             val str isPattern: Boolean
           }
+          data TerminalSymbolDefault : TerminalSymbol {
+            constructor(ref val str grammar: Grammar, val str id: String, val str isPattern: Boolean, cmp val str escapedValue: EscapedValue, ref val str occurrence: List<Terminal>)
+          }
     """.trimIndent()
 
     override val kompositeString = """
@@ -741,6 +744,16 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, CMP, STR), "escapedValue", "EscapedValue", false)
                     propertyOf(setOf(VAL, STR), "id", "String", false)
                     propertyOf(setOf(VAL, STR), "isPattern", "Boolean", false)
+                }
+                data("TerminalSymbolDefault") {
+                    supertype("TerminalSymbol")
+                    constructor_ {
+                        parameter(setOf(VAL, REF, STR), "grammar", "Grammar")
+                        parameter(setOf(VAL, STR), "id", "String")
+                        parameter(setOf(VAL, STR), "isPattern", "Boolean")
+                        parameter(setOf(VAL, CMP, STR), "escapedValue", "EscapedValue")
+                        parameter(setOf(VAL, REF, STR), "occurrence", "List") { typeArgument("Terminal") }
+                    }
                 }
                 data("TangibleItemAbstract") {
                     supertype("SimpleItemAbstract")

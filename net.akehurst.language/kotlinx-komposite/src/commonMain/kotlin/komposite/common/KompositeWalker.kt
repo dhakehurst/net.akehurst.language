@@ -17,6 +17,7 @@
 package net.akehurst.kotlinx.komposite.common
 
 import net.akehurst.kotlinx.komposite.api.KompositeException
+import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.language.expressions.processor.get
 import net.akehurst.language.base.api.PublicValueType
 import net.akehurst.language.base.api.QualifiedName
@@ -501,6 +502,8 @@ class KompositeWalker<P : Any?, A : Any?>(
             null == propValue -> walkNull(path, info, propValType)
             registry.isSpecial(propValue) -> walkValueWithType(owningProperty, path, info, propValue, propValType)
             registry.isCollection(propValue) -> walkCollection(owningProperty, path, info, propValue, propValType)
+            // a 'ref' property holds a kotlinx Reference (TP16), whose target is found by its key; the Reference (and so its key) is walked by value
+            propValue is Reference<*, *> -> walkValue(owningProperty, path, info, propValue, null)
             null != lookup && null != registry.lookupKeyFor(propValue) -> {
                 val lk = registry.lookupKeyFor(propValue)!!
                 lookup.invoke(path, info, propValue, lk.first, lk.second)

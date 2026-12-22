@@ -826,13 +826,22 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     ): TypedObject {
         val methRes = findAllResolvedMethodOrNull(tobj.type, MethodName(methodName))
         val argIssue = methRes?.let { checkMethodArguments(it, args) }
-        return when {
-            null != argIssue -> issueErrorReturnNothing(null, argIssue)
-            // typed values are passed as they are, and the result is not re-typed
-            null != methRes && hasTypedExecution(methRes.original) -> typedExecution(methRes.original, tobj, args)
-            else -> executeMethodUntypedInternal(tobj, methRes, methodName, args, call)
+        return try {
+            when {
+                null != argIssue -> issueErrorReturnNothing(null, argIssue)
+                // typed values are passed as they are, and the result is not re-typed
+                null != methRes && hasTypedExecution(methRes.original) -> typedExecution(methRes.original, tobj, args)
+                else -> executeMethodUntypedInternal(tobj, methRes, methodName, args, call)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // as BT2 for a property read: an exception from the method (e.g. a std-lib List.get out of range) is an ERROR, the value is \$nothing
+            issueErrorReturnNothing(null, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
         }
     }
+
+    private fun typeNameForIssue(tobj: TypedObject): String = tobj.self.let { if (it is AsmStructure) it.typeName.value else tobj.type.typeName.value }
 
     /**
      * null if 'args' fit the parameters of 'meth' (count, and a lambda where a Lambda is declared),
@@ -942,18 +951,33 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         stdCollectionConstructionOrNull(function, args)?.let { return it }
         val arguments = args.map { untyped(it) }
         val returnType = function.returnTypeReference?.let { typeReferenceResolver.invoke(it) } ?: StdLibDefault.AnyType
+        check(null != function.execution || null != function.executionSuspend) { "Function '${function.name.value}' has no execution." }
+        return try {
+            callFunctionExecution(function, arguments, returnType, functionExecution)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // as for a method: an exception from the function is an ERROR, the value is \$nothing
+            issueErrorReturnNothing(null, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)
+        }
+    }
+
+    private inline fun callFunctionExecution(
+        function: FunctionDefinitionFloating,
+        arguments: List<Any?>,
+        returnType: TypeInstance,
+        functionExecution: (decl: FunctionDefinitionFloating, args: List<*>) -> Any?
+    ): TypedObject {
         return when {
             (null != function.execution) -> {
                 val value = functionExecution.invoke(function, arguments)
                 value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, "Executing function '${function.name.value}' results in null.")
             }
 
-            (null != function.executionSuspend) -> {
+            else -> { // executionSuspend, checked by the caller
                 val value = functionExecution.invoke(function, arguments)
                 value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, "Executing function '${function.name.value}' results in null.")
             }
-
-            else -> error("Function '${function.name.value}' has no execution.")
         }
     }
 }
