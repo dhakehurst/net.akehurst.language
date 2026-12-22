@@ -51,7 +51,7 @@ namespace net.akehurst.language.style.asm
   import net.akehurst.language.base.asm
   import net.akehurst.language.regex.api
   data AglStyleDomainDefault : AglStyleDomain, DomainAbstract<StyleNamespace, StyleSet> {
-    constructor(name: SimpleName, options: OptionHolder, namespace: List)
+    constructor(name: SimpleName, options: OptionHolder, namespace: List<StyleNamespace>)
     cmp val str name: SimpleName
     cmp val str namespace: List<StyleNamespace>
   }
@@ -61,7 +61,7 @@ namespace net.akehurst.language.style.asm
     cmp var str declaration: Map<String, AglStyleDeclaration>
   }
   data AglStyleSetDefault : DefinitionAbstract<StyleSet>, StyleSet {
-    constructor(namespace: StyleNamespace, name: SimpleName, extends: List, options: OptionHolder)
+    constructor(namespace: StyleNamespace, name: SimpleName, extends: List<StyleSetReference>, options: OptionHolder)
     ref val str namespace: StyleNamespace
     cmp val str name: SimpleName
     cmp val str extends: List<StyleSetReference>
@@ -69,12 +69,12 @@ namespace net.akehurst.language.style.asm
     cmp val str rules: List<AglStyleRule>
   }
   data AglStyleTagRuleDefault : AglStyleTagRule {
-    constructor(selector: List)
+    constructor(selector: List<AglStyleSelector>)
     cmp val str selector: List<AglStyleSelector>
     cmp var str declaration: Map<String, AglStyleDeclaration>
   }
   data StyleNamespaceDefault : NamespaceAbstract<StyleSet>, StyleNamespace {
-    constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+    constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
     cmp val str qualifiedName: QualifiedName
     cmp var str import: List<Import>
   }

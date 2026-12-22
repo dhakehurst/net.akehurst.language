@@ -227,19 +227,19 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           import net.akehurst.language.base.asm
           import net.akehurst.language.regex.api
           data ChoiceAbstract : Choice, RuleItemAbstract {
-            constructor(alternative: List)
+            constructor(alternative: List<RuleItem>)
             cmp var str alternative: List<RuleItem>
           }
           data ChoiceAmbiguousDefault : ChoiceAbstract, ChoiceAmbiguous {
-            constructor(alternative: List)
+            constructor(alternative: List<RuleItem>)
             cmp var str alternative: List<RuleItem>
           }
           data ChoiceLongestDefault : ChoiceAbstract, ChoiceLongest {
-            constructor(alternative: List)
+            constructor(alternative: List<RuleItem>)
             cmp var str alternative: List<RuleItem>
           }
           data ConcatenationDefault : Concatenation, RuleItemAbstract {
-            constructor(items: List)
+            constructor(items: List<RuleItem>)
             cmp var str items: List<RuleItem>
           }
           data ConcatenationItemAbstract : ConcatenationItem, RuleItemAbstract {
@@ -269,14 +269,14 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             
           }
           data GrammarDomainDefault : DomainAbstract<GrammarNamespace, Grammar>, GrammarDomain {
-            constructor(name: SimpleName, options: OptionHolder, namespace: List)
+            constructor(name: SimpleName, options: OptionHolder, namespace: List<net.akehurst.language.grammar.api.GrammarNamespace>)
             val str name: SimpleName
           }
           data GrammarItemAbstract : GrammarItem {
             constructor()
           }
           data GrammarNamespaceDefault : GrammarNamespace, NamespaceAbstract<Grammar> {
-            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List)
+            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
             val str qualifiedName: QualifiedName
           }
           data GrammarReferenceDefault : GrammarReference {
@@ -325,7 +325,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             cmp val str rhs: RuleItem
           }
           data PreferenceOptionDefault : PreferenceOption {
-            constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List, associativity: Associativity)
+            constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List<SimpleItem>, associativity: Associativity)
             val str associativity: Associativity
             val str choiceIndicator: ChoiceIndicator
             val str choiceNumber: Integer
@@ -333,7 +333,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             ref val str spine: Spine
           }
           data PreferenceRuleDefault : GrammarItemAbstract, PreferenceRule {
-            constructor(grammar: Grammar, forItem: SimpleItem, optionList: List)
+            constructor(grammar: Grammar, forItem: SimpleItem, optionList: List<PreferenceOption>)
             ref val str forItem: SimpleItem
             ref val str grammar: Grammar
             cmp var str optionList: List<PreferenceOption>
@@ -359,7 +359,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             val str min: Integer
           }
           data SpineDefault : Spine {
-            constructor(parts: List)
+            constructor(parts: List<NonTerminal>)
             ref var str parts: List<NonTerminal>
           }
           data TangibleItemAbstract : SimpleItemAbstract, TangibleItem {
@@ -762,7 +762,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 data("SpineDefault") {
                     supertype("Spine")
                     constructor_ {
-                        parameter(setOf(), "parts", "List")
+                        parameter(setOf(), "parts", "List") { typeArgument("NonTerminal") }
                     }
                     propertyOf(setOf(VAR, REF, STR), "parts", "List", false) {
                         typeArgument("NonTerminal")
@@ -812,7 +812,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "grammar", "Grammar")
                         parameter(setOf(), "forItem", "SimpleItem")
-                        parameter(setOf(), "optionList", "List")
+                        parameter(setOf(), "optionList", "List") { typeArgument("PreferenceOption") }
                     }
                     propertyOf(setOf(VAL, REF, STR), "forItem", "SimpleItem", false)
                     propertyOf(setOf(VAL, REF, STR), "grammar", "Grammar", false)
@@ -826,7 +826,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "spine", "Spine")
                         parameter(setOf(), "choiceIndicator", "ChoiceIndicator")
                         parameter(setOf(), "choiceNumber", "Integer")
-                        parameter(setOf(), "onTerminals", "List")
+                        parameter(setOf(), "onTerminals", "List") { typeArgument("SimpleItem") }
                         parameter(setOf(), "associativity", "Associativity")
                     }
                     propertyOf(setOf(VAL, STR), "associativity", "Associativity", false)
@@ -926,7 +926,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "qualifiedName", "QualifiedName")
                         parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "import", "List")
+                        parameter(setOf(), "import", "List") { typeArgument("Import") }
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
@@ -936,7 +936,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "namespace", "List")
+                        parameter(setOf(), "namespace", "List") { typeArgument("net.akehurst.language.grammar.api.GrammarNamespace") }
                     }
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                 }
@@ -999,7 +999,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("RuleItemAbstract")
                     supertype("Concatenation")
                     constructor_ {
-                        parameter(setOf(), "items", "List")
+                        parameter(setOf(), "items", "List") { typeArgument("RuleItem") }
                     }
                     propertyOf(setOf(VAR, CMP, STR), "items", "List", false) {
                         typeArgument("RuleItem")
@@ -1009,7 +1009,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("ChoiceAbstract")
                     supertype("ChoiceLongest")
                     constructor_ {
-                        parameter(setOf(), "alternative", "List")
+                        parameter(setOf(), "alternative", "List") { typeArgument("RuleItem") }
                     }
                     propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
                         typeArgument("RuleItem")
@@ -1019,7 +1019,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("ChoiceAbstract")
                     supertype("ChoiceAmbiguous")
                     constructor_ {
-                        parameter(setOf(), "alternative", "List")
+                        parameter(setOf(), "alternative", "List") { typeArgument("RuleItem") }
                     }
                     propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
                         typeArgument("RuleItem")
@@ -1029,7 +1029,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     supertype("RuleItemAbstract")
                     supertype("Choice")
                     constructor_ {
-                        parameter(setOf(), "alternative", "List")
+                        parameter(setOf(), "alternative", "List") { typeArgument("RuleItem") }
                     }
                     propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
                         typeArgument("RuleItem")
