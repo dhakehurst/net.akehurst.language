@@ -34,7 +34,37 @@ data class LanguageIssue(
     val location: InputLocation?,
     val message: String,
     val data: Any? = null //Set<String> for PARSE
-)
+) {
+    // An exception held as data (e.g. the cause of a failed evaluation) is compared by its class and message, not by the instance,
+    // so the same failure raised by evaluating the same expression again is an identical issue (David 22 Dec 2026)
+    override fun equals(other: Any?): Boolean = when {
+        this === other -> true
+        other !is LanguageIssue -> false
+        else -> kind == other.kind && phase == other.phase && location == other.location && message == other.message && dataEquals(data, other.data)
+    }
+
+    override fun hashCode(): Int {
+        var result = kind.hashCode()
+        result = 31 * result + phase.hashCode()
+        result = 31 * result + (location?.hashCode() ?: 0)
+        result = 31 * result + message.hashCode()
+        result = 31 * result + dataHashCode(data)
+        return result
+    }
+
+    private companion object {
+        fun dataEquals(a: Any?, b: Any?): Boolean = when {
+            a is Throwable && b is Throwable -> a::class == b::class && a.message == b.message
+            else -> a == b
+        }
+
+        fun dataHashCode(d: Any?): Int = when (d) {
+            null -> 0
+            is Throwable -> 31 * d::class.hashCode() + (d.message?.hashCode() ?: 0)
+            else -> d.hashCode()
+        }
+    }
+}
 
 interface IssueCollection<T : Any> : Collection<T> {
     val all: Set<T>
