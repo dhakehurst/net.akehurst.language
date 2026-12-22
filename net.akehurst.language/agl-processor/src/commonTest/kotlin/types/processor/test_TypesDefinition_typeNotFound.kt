@@ -113,4 +113,36 @@ class test_TypesDefinition_typeNotFound {
         assertEquals(3, loc.line)
     }
 
+    // EP76 (David 2026-12-22): collections (and every generic type) always have their type arguments
+    @Test
+    fun generic_type_without_type_arguments__error() {
+        val errs = typeErrors(
+            """
+            namespace test.Test
+              import std
+              data Person { friend: List  tags: Map<String> }
+              data Box<T> { content: T }
+              data Holder { box: Box  boxes: List<Box> }
+            """.trimIndent()
+        )
+        assertEquals(4, errs.size, errs.joinToString("\n"))
+        assertTrue(errs.any { it.contains("'List'") && it.contains("property 'friend'") && it.contains("needs 1 type argument(s), 0 given") }, errs.joinToString("\n"))
+        assertTrue(errs.any { it.contains("'Map'") && it.contains("property 'tags'") && it.contains("needs 2 type argument(s), 1 given") }, errs.joinToString("\n"))
+        assertTrue(errs.any { it.contains("'Box'") && it.contains("property 'box'") }, errs.joinToString("\n"))
+        assertTrue(errs.any { it.contains("'Box'") && it.contains("property 'boxes'") }, errs.joinToString("\n"))
+    }
+
+    @Test
+    fun type_arguments_on_non_generic_type__error() {
+        val errs = typeErrors(
+            """
+            namespace test.Test
+              import std
+              data Person { name: String<Integer> }
+            """.trimIndent()
+        )
+        assertEquals(1, errs.size, errs.joinToString("\n"))
+        assertTrue(errs[0].contains("'String'") && errs[0].contains("needs 0 type argument(s), 1 given"), errs[0])
+    }
+
 }

@@ -70,13 +70,13 @@ class test_m2mTransform_aggregateTable {
             namespace("mock.tbl") {
                 data("Table") {
                     constructor_ {
-                        parameter(setOf(), "row", "List") // no type arguments, as List made in expressions are List<Any>
+                        parameter(setOf(), "row", "List") { typeArgument("Row") }
                         execution { args -> Table((args[0] as List<Any>).map { untyped(it) as Row }) }
                     }
                 }
                 data("Row") {
                     constructor_ {
-                        parameter(setOf(), "cell", "List")
+                        parameter(setOf(), "cell", "List") { typeArgument("Any", true) }
                         execution { args -> Row((args[0] as List<Any?>).map { untyped(it) }) }
                     }
                 }

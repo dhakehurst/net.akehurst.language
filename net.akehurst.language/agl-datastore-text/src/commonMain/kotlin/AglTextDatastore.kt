@@ -376,8 +376,9 @@ open class AglTextDatastore(
      */
     private fun relevant(issues: Iterable<LanguageIssue>) = issues.filter { it.kind != LanguageIssueKind.INFORMATION }
 
-    private fun toItemIssues(issues: Iterable<LanguageIssue>) =
-        issues.map { IssueDefault<DataItemIssueLocation>(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location), it.message, it.data) }
+    /** [issues] as item issues; an issue with no location gets [defaultLocation] */
+    private fun toItemIssues(issues: Iterable<LanguageIssue>, defaultLocation: InputLocation? = null) =
+        issues.map { IssueDefault<DataItemIssueLocation>(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location ?: defaultLocation), it.message, it.data) }
 
     /** a unit being read */
     private class Parsed(
@@ -546,12 +547,33 @@ open class AglTextDatastore(
         val accessor = unitItem.data.accessor
         val sentence = SentenceDefault(p.unit.text, p.sentenceIdentity)
 
-        fun identifyingValue(scopeForTypeName: QualifiedName, el: AsmStructure): String? = when {
-            null == crossReferenceDomain || null == interpreter -> null
-            else -> when (val v = SemanticAnalyserSimple.identifyingValueInFor(interpreter, crossReferenceDomain, scopeForTypeName, el)) {
-                is String -> v
-                is List<*> -> v.takeIf { it.isNotEmpty() }?.joinToString(".")
-                else -> null
+        /**
+         * the element's identifying value, and the issues raised while evaluating its 'identify' expression
+         * (evaluated with a holder of its own, so that a failure goes on the element's item and to no other)
+         */
+        // as ScopeCreator: the special values '$container', '$owner' and '$root' of the element being visited,
+        // so that an 'identify' expression gives the same value as in semantic analysis
+        val containers = ArrayDeque<AsmStructure>()
+        val scopeOwners = ArrayDeque<Any>().apply { addLast(root) }
+        fun specialValuesFor(el: Any): Map<String, Any?> = mapOf(
+            "\$container" to containers.lastOrNull { it !== el },
+            "\$owner" to scopeOwners.last(),
+            "\$root" to root
+        )
+
+        fun identifyingValue(scopeForTypeName: QualifiedName, el: AsmStructure): Pair<String?, List<LanguageIssue>> = when {
+            null == crossReferenceDomain || null == interpreter -> Pair(null, emptyList())
+            else -> {
+                val evalIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+                val v = SemanticAnalyserSimple.identifyingValueInFor(
+                    interpreter.withIssues(evalIssues), crossReferenceDomain, scopeForTypeName, el, ::specialValuesFor
+                ) { msg -> evalIssues.error(null, msg) }
+                val id = when (v) {
+                    is String -> v
+                    is List<*> -> v.takeIf { it.isNotEmpty() }?.joinToString(".")
+                    else -> null
+                }
+                Pair(id, evalIssues.errors + evalIssues.warnings)
             }
         }
 
@@ -578,9 +600,11 @@ open class AglTextDatastore(
 
             override fun beforeStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
                 val scopeForTypeName = scopes.last()
-                val id = identifyingValue(scopeForTypeName, value)
+                val (id, idIssues) = identifyingValue(scopeForTypeName, value)
                 val createsScope = null != crossReferenceDomain && null != id && crossReferenceDomain.isScopeDefinedFor(typesDomain, value.qualifiedTypeName)
                 scopes.addLast(if (createsScope) value.qualifiedTypeName else scopeForTypeName)
+                scopeOwners.addLast(if (createsScope) value else scopeOwners.last())
+                containers.addLast(value)
 
                 val elType = typesDomain.findTypeByQualifiedNameOrNull(value.qualifiedTypeName) ?: return
                 if (itemTypes.none { elType == it || elType.conformsTo(it) }) return
@@ -597,7 +621,8 @@ open class AglTextDatastore(
                 val item = DataItemDefault(
                     parent.item, DataItemIdentity(identity), accessor.typedAs(value, type),
                     provenanceForElement(unitItem, value, elementLocation(loc)),
-                    net.akehurst.kotlinx.issues.ram.IssueHolder(toItemIssues(issues))
+                    // the issues of evaluating the identity: e.g. an ERROR if the 'identify' expression failed, so the identity is the index
+                    net.akehurst.kotlinx.issues.ram.IssueHolder(toItemIssues(issues) + toItemIssues(idIssues, loc))
                 )
                 result.add(item)
                 items.addLast(ItemFrame(value, item))
@@ -605,6 +630,8 @@ open class AglTextDatastore(
 
             override fun afterStructure(owningProperty: AsmStructureProperty?, value: AsmStructure) {
                 scopes.removeLast()
+                scopeOwners.removeLast()
+                containers.removeLast()
                 if (items.last().element === value) items.removeLast()
             }
         })

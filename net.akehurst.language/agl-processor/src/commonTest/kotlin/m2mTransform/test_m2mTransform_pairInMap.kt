@@ -59,7 +59,7 @@ class test_m2mTransform_pairInMap {
                 data("Item") {
                     constructor_ {
                         parameter(setOf(), "name", "String")
-                        parameter(setOf(), "props", "Map")
+                        parameter(setOf(), "props", "Map") { typeArgument("String"); typeArgument("Any") }
                         execution { args -> Item(args[0] as String, args[1] as Map<String, Any>) }
                     }
                 }

@@ -138,10 +138,10 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor()
           }
           data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
-            constructor(cmp val str namespace: Namespace, val str name: SimpleName, cmp val str options: OptionHolder)
+            constructor(cmp val str namespace: Namespace<DefinitionDefault>, val str name: SimpleName, cmp val str options: OptionHolder)
           }
           data DefinitionReferenceDefault<DT> : DefinitionReference<DT> {
-            constructor(localNamespace: Namespace, reference: PossiblyQualifiedName)
+            constructor(localNamespace: Namespace<DT>, reference: PossiblyQualifiedName)
           }
           data DomainAbstract<NT,DT> : Domain<NT, DT> {
             constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
@@ -429,7 +429,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 data("DefinitionDefault", DefinitionDefault::class) {
                     supertype("DefinitionAbstract") { ref("DefinitionDefault") }
                     constructor_ {
-                        parameter(setOf(VAL, CMP), "namespace", "Namespace")
+                        parameter(setOf(VAL, CMP), "namespace", "Namespace") { typeArgument("DefinitionDefault") }
                         parameter(setOf(VAL), "name", "SimpleName")
                         parameter(setOf(VAL, CMP), "options", "OptionHolder")
                     }
@@ -443,7 +443,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     typeParameters("DT")
                     supertype("DefinitionReference") { ref("DT") }
                     constructor_ {
-                        parameter(setOf(), "localNamespace", "Namespace")
+                        parameter(setOf(), "localNamespace", "Namespace") { typeArgument("DT") }
                         parameter(setOf(), "reference", "PossiblyQualifiedName")
                     }
                 }

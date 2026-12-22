@@ -225,9 +225,14 @@ class test_DatastoreCompositionErrorItem {
 
         assertEquals(listOf("a", "b"), actual.map { it.identity.value })
         assertEquals(
-            listOf("Connection 'target': end 'text' (broken) cannot be evaluated for this item: broken for A"),
+            listOf(
+                "Connection 'target': end 'text' (broken) cannot be evaluated for this item: " +
+                    "Reading property 'broken' of 'Source' failed: IllegalStateException: broken for A, in the expression 'broken'"
+            ),
             actual[0].issues.errors.map { it.message }
         )
+        // the exception that made the read fail is the issue's data (proposal A4)
+        assertTrue(actual[0].issues.errors[0].data is IllegalStateException, "${actual[0].issues.errors[0].data}")
         assertEquals(1, actual[1].issues.errors.size)
         assertTrue(sut.target!!.received.isEmpty())
     }

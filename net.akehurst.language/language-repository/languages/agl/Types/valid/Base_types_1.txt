@@ -44,7 +44,7 @@ namespace net.akehurst.language.base.asm
     constructor()
   }
   data DefinitionDefault : DefinitionAbstract<DefinitionDefault> {
-    constructor(cmp val str namespace: Namespace, val str name: SimpleName, cmp val str options: OptionHolder)
+    constructor(cmp val str namespace: Namespace<DefinitionDefault>, val str name: SimpleName, cmp val str options: OptionHolder)
   }
   data DomainAbstract<NT,DT> : Domain<NT, DT> {
     constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
