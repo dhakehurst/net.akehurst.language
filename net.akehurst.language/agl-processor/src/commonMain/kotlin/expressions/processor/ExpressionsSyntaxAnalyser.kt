@@ -24,6 +24,7 @@ import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.api.asSimpleName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.base.processor.BaseSyntaxAnalyser
 import net.akehurst.kotlinx.collections.toSeparatedList
@@ -49,6 +50,8 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::rootExpression)
         super.register(this::literalExpression)
         super.register(this::navigationExpression)
+        super.register(this::typeLiteral)
+        super.register(this::typeLiteralSuffix)
         super.register(this::navigationRoot)
         super.register(this::navigationPartList)
         super.register(this::navigationPart)
@@ -180,10 +183,44 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun unquoteString(text: String): String = unquoteAglString(text)
 
     // navigation = navigationRoot navigationPartList ;
-    private fun navigationExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): NavigationExpressionDefault {
+    private fun navigationExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression {
         val navigationRoot = children[0] as Expression
         val parts = children[1] as List<NavigationPart>
-        return NavigationExpressionDefault(navigationRoot, parts)
+        return typeLiteralNavigationOrNull(navigationRoot, parts) ?: NavigationExpressionDefault(navigationRoot, parts)
+    }
+
+    /**
+     * RQ4 (David 23 Dec 2026): 'a.b.T.\$self' (a name, then property calls without '&') is the type literal of 'a.b.T',
+     * followed by the rest of the navigation if there is one; null if [root] and [parts] do not start that way.
+     * Whether 'a' is a variable or a property instead (an ERROR, RQ7) is checked by the type resolver.
+     */
+    private fun typeLiteralNavigationOrNull(root: Expression, parts: List<NavigationPart>): Expression? {
+        if (root !is RootExpression || root.asReference || root.name.startsWith("\$")) return null
+        val selfIndex = parts.indexOfFirst { it is PropertyCall && PropertyCallDefault.SELF == it.propertyName }
+        if (selfIndex < 0) return null
+        val nameParts = parts.subList(0, selfIndex)
+        if (nameParts.any { it !is PropertyCall || it.asReference || it.propertyName.startsWith("\$") }) return null
+        if ((parts[selfIndex] as PropertyCall).asReference) return null
+        val name = (listOf(root.name) + nameParts.map { (it as PropertyCall).propertyName }).joinToString(".")
+        val literal = TypeLiteralExpressionDefault(TypeReferenceDefault(name.asPossiblyQualifiedName, emptyList(), false))
+        val rest = parts.subList(selfIndex + 1, parts.size)
+        return when {
+            rest.isEmpty() -> literal
+            else -> NavigationExpressionDefault(literal, rest)
+        }
+    }
+
+    // typeLiteral = possiblyQualifiedName typeLiteralSuffix '.' '\$self' ;
+    private fun typeLiteral(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeLiteralExpression {
+        val pqn = children[0] as PossiblyQualifiedName
+        val (targs, isNullable) = children[1] as Pair<List<TypeReference>, Boolean>
+        return TypeLiteralExpressionDefault(TypeReferenceDefault(pqn, targs, isNullable))
+    }
+
+    // typeLiteralSuffix = typeArgumentList '?'? | '?' ;
+    private fun typeLiteralSuffix(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<List<TypeReference>, Boolean> = when (nodeInfo.alt.option.asIndex) {
+        0 -> Pair(children[0] as List<TypeReference>, null != children[1])
+        else -> Pair(emptyList(), true)
     }
 
     // navigationRoot = root | literal | functionCall | group;

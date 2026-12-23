@@ -145,7 +145,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
-        val pqn = typeRef.typeDefinition.key
+        val pqn = typeRef.typeName
         val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
             ?: StdLibDefault.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)
         if (report) when (td) {
@@ -209,7 +209,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val typesDomains = typesDomainsOf(context)
         if (typesDomains.isEmpty()) return // nothing to check against
         for (rule in def.rules) {
-            val typeName = rule.forTypeName.typeDefinition.key
+            val typeName = rule.forTypeName.typeName
             // the type as visible from the format's namespace (its imports first)
             val ruleType = formatTypeOrNull(typesDomains, def, typeName)
             val domain = ruleType?.let { rt -> typesDomains.firstOrNull { d -> null != d.findNamespaceOrNull(rt.namespace.qualifiedName) } }
@@ -246,7 +246,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()
         resolver.typeFor(rule.formatExpression, selfType, location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.error(i.location ?: location, "Format rule for '${rule.forTypeName.typeDefinition.key.value}': ${i.message}", i.data)
+            _issues.error(i.location ?: location, "Format rule for '${rule.forTypeName.typeName.value}': ${i.message}", i.data)
         }
     }
 
@@ -301,7 +301,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {
             if (visited.add(set)) {
                 set.rules.forEach { rl ->
-                    val td = formatTypeOrNull(typesDomains, set, rl.forTypeName.typeDefinition.key)
+                    val td = formatTypeOrNull(typesDomains, set, rl.forTypeName.typeName)
                     if (null != td && ruleTypes.none { it.first == td }) ruleTypes.add(Pair(td, rl))
                 }
                 set.extends.forEach { ref -> ref.resolved?.let { addRules(it, visited) } }

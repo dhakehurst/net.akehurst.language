@@ -17,6 +17,7 @@
 package net.akehurst.kotlinx.komposite.common
 
 import net.akehurst.language.asm.simple.AglAsm
+import net.akehurst.language.asmTransform.processor.AsmTransform
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.BaseDefinitionDefault
@@ -33,6 +34,8 @@ import net.akehurst.language.scope.processor.AglScope
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.processor.AglTypes
+import net.akehurst.language.format.processor.AglFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -44,7 +47,7 @@ import kotlin.test.assertTrue
  * a parameter of its first constructor or be read-write, otherwise its value is lost on a round trip.
  * A property whose value the Kotlin class computes is derived, not stored.
  */
-// AglFormat, AglCompletion and M2mTransformTest have no data types of their own (yet)
+// AglCompletion and M2mTransformTest have no data types of their own (yet)
 class test_StoredPropertiesReadBack {
 
     /**
@@ -98,6 +101,15 @@ class test_StoredPropertiesReadBack {
 
     @Test
     fun AglStyle() = check(AglStyle.typesDomain, "net.akehurst.language.style.")
+
+    @Test
+    fun AsmTransform() = check(AsmTransform.typesDomain, "net.akehurst.language.asmTransform.")
+
+    @Test
+    fun AglTypes() = check(AglTypes.typesDomain, "net.akehurst.language.types.")
+
+    @Test
+    fun AglFormat() = check(AglFormat.typesDomain, "net.akehurst.language.formatter.")
 
     @Test
     fun owned_collection_declared_var_is_set_by_replacing_its_content() {

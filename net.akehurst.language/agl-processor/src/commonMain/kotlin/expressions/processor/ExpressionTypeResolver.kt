@@ -3,6 +3,7 @@ package net.akehurst.language.expressions.processor
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
+import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
 import net.akehurst.language.agl.Agl
@@ -89,6 +90,12 @@ class ExpressionTypeResolver(
     var indexedRootTypes: Map<String, (Int) -> TypeInstance?> = emptyMap()
 
     companion object {
+        /** RQ5: the property of 'std.Type' that gives its type definition */
+        const val STD_TYPE_DEFINITION = "definition"
+        val TYPE_DEFINITION_QUALIFIED_NAME = net.akehurst.language.base.api.QualifiedName("net.akehurst.language.types.api.TypeDefinition")
+        /** RQ4: the std function that looks a type up by a name given as data */
+        const val FUNCTION_TYPE_NAMED = "typeNamed"
+
         /** the data of the issue for a 'k' in 'when (X.\$alternative) { k -> ... }' that is not an alternative of X (EP52) */
         const val NOT_AN_ALTERNATIVE = "notAnAlternative"
         /** data of the ERROR for 'toEnum' called on a value that is already an enum (reported also by resolvers with their own issue holder) */
@@ -185,6 +192,7 @@ class ExpressionTypeResolver(
         is InfixExpression -> this.typeOfInfixExpressionFor(self)
         is PrefixExpression -> this.typeOfPrefixExpressionFor(self)
         is CastExpression -> this.typeOfCastExpressionFor(self)
+        is TypeLiteralExpression -> this.typeOfTypeLiteralFor(self)
         is TypeTestExpression -> {
             if (strict) this.expression.typeOfExpressionFor(self) // for its issues
             StdLibDefault.Boolean
@@ -479,10 +487,32 @@ class ExpressionTypeResolver(
     private fun PropertyCall.typeOfPropertyCallValueFor(self: TypeInstance?): TypeInstance = when {
         // the special property '.\$type' of every value
         PropertyCallDefault.TYPE == this.propertyName && null != self -> StdLibDefault.Type.type()
+        // RQ7 (David 23 Dec 2026): '.\$self' follows a type name only ('T.\$self'); after a value it is an ERROR
+        PropertyCallDefault.SELF == this.propertyName && null != self -> {
+            issues.error(_location, "'.\$self' follows a type name, here it follows a value of type '${self.signature(contextNamespace, 0)}'")
+            StdLibDefault.NothingType
+        }
+        // RQ5 (David 23 Dec 2026): 'std.Type.definition' is a TypeDefinition where that type is visible
+        STD_TYPE_DEFINITION == this.propertyName && null != self && self.resolvedDefinitionOrNull == StdLibDefault.Type -> typeDefinitionTypeOrError(self.isNullable)
         strict && specialValueTypes.containsKey(this.propertyName) -> specialValueTypes[this.propertyName]!!
         strict && null != self -> propertyTypeOrNull(self, this.propertyName) ?: unknownProperty(self, this.propertyName)
         else -> self?.let { tuplePropertyTypeOrNull(it, this.propertyName) }
             ?: self?.findAllResolvedPropertyOrNull(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
+    }
+
+    /**
+     * RQ5: the type of 'std.Type.definition', net.akehurst.language.types.api.TypeDefinition where it is visible from the context, else an ERROR
+     */
+    private fun typeDefinitionTypeOrError(nullable: Boolean): TypeInstance {
+        // a qualified name: found in the context, else directly in the types domain
+        val td = lookupTypeDefinitionOrNull(TYPE_DEFINITION_QUALIFIED_NAME) ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(TYPE_DEFINITION_QUALIFIED_NAME)
+        return when (td) {
+            null -> {
+                issues.error(_location, "'.$STD_TYPE_DEFINITION' needs the type '${TYPE_DEFINITION_QUALIFIED_NAME.value}', which is not visible here")
+                StdLibDefault.NothingType
+            }
+            else -> td.type(emptyList(), nullable)
+        }
     }
 
     /** the type of the named type argument [name] of a tuple type, null if [type] is not a tuple type or has no such argument */
@@ -930,12 +960,19 @@ class ExpressionTypeResolver(
             val argType = arg.rhs.typeOfExpressionFor(self)
             if (checkCreatedObjectProperties.not() || created == StdLibDefault.NothingType || issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before)) continue
             val param = constructorParameters.firstOrNull { it.name.value == name }
-            val pd = param?.property ?: created.findAllResolvedPropertyOrNull(PropertyName(name))
+            // RQ2 (David 23 Dec 2026): a parameter with val/var/cmp/ref defines its property; a plain parameter is only an argument,
+            // it is not linked to a property of the same name
+            val pd = when (param) {
+                null -> created.findAllResolvedPropertyOrNull(PropertyName(name))
+                else -> param.property
+            }
             val expected = param?.typeInstance ?: pd?.typeInstance
             val owner = created.signature(contextNamespace, 0)
             when {
                 null == expected -> issues.error(_location, "Type '$owner' has no constructor parameter or property '$name'")
                 null == expected.resolvedDefinitionOrNull -> Unit
+                null != param && null == pd && arg.isReference ->
+                    issues.error(_location, "'&$name := ...': constructor parameter '$name' of '$owner' does not define a 'ref' property, '&' sets the reference of a 'ref' property, use '$name := ...'")
                 null != pd && null != referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner) ->
                     issues.error(_location, referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner)!!)
                 arg.isReference -> Unit
@@ -992,6 +1029,44 @@ class ExpressionTypeResolver(
 
     // a lambda is typed where it is an argument of a method call (its parameter types come from the method), see typeOfMethodCallStrict
     fun LambdaExpression.typeOfLambdaExpressionFor(self: TypeInstance): TypeInstance = StdLibDefault.AnyType
+
+    /**
+     * RQ4 (David 23 Dec 2026): 'T.\$self' is the type T, a 'std.Type', T looked up as for 'as T' (RP3);
+     * RQ7/RP4: a root name that is a variable or a property of self is an ERROR (it is not a type name), as is an unknown type.
+     */
+    fun TypeLiteralExpression.typeOfTypeLiteralFor(self: TypeInstance): TypeInstance {
+        val first = this.targetType.typeName.value.substringBefore('.')
+        val shadowedBy = when {
+            null != variableTypeOrNull(first) || rootTypes.containsKey(first) -> "a variable"
+            self.resolvedDefinitionOrNull is StructuredType && null != self.findAllResolvedPropertyOrNull(PropertyName(first)) -> "a property of '${self.signature(contextNamespace, 0)}'"
+            else -> null
+        }
+        if (null != shadowedBy) {
+            issues.error(_location, "'$this': '$first' is $shadowedBy, not a type name, '.\$self' follows a type name")
+            return StdLibDefault.NothingType
+        }
+        resolvedOrIssue(this.targetType.typeOfTypeReference()) ?: return StdLibDefault.NothingType
+        return StdLibDefault.Type.type()
+    }
+
+    /**
+     * RQ4 (David 23 Dec 2026): 'typeNamed(name)' looks a type up by a name given as data, it gives a 'std.Type?' ('\$nothing' if not found).
+     * A STRING literal argument is checked statically: it must be a type reference that is found, the type is then 'std.Type'.
+     */
+    private fun FunctionCall.typeOfTypeNamed(argTypes: List<TypeInstance>): TypeInstance {
+        if (1 != argTypes.size || argTypes[0].conformsTo(StdLibDefault.String).not()) {
+            issues.error(_location, "'$FUNCTION_TYPE_NAMED' takes one argument of type 'String'")
+            return StdLibDefault.Type.type().nullable()
+        }
+        val lit = this.arguments[0] as? LiteralExpression
+        val text = lit?.value as? String ?: return StdLibDefault.Type.type().nullable()
+        val tr = typeReferenceFromStringOrNull(text) ?: run {
+            issues.error(_location, "'$FUNCTION_TYPE_NAMED(\'$text\')': '$text' is not a type reference")
+            return StdLibDefault.NothingType
+        }
+        resolvedOrIssue(tr.typeOfTypeReference()) ?: return StdLibDefault.NothingType
+        return StdLibDefault.Type.type()
+    }
 
     fun CastExpression.typeOfCastExpressionFor(self: TypeInstance): TypeInstance {
         if (strict) {
@@ -1078,6 +1153,7 @@ class ExpressionTypeResolver(
                     else -> StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
                 }
             }
+            FUNCTION_TYPE_NAMED -> this.typeOfTypeNamed(argTypes)
             "Pair" -> when (argTypes.size) {
                 2 -> StdLibDefault.Pair.type(listOf(argTypes[0].asTypeArgument, argTypes[1].asTypeArgument))
                 else -> StdLibDefault.Pair.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
@@ -1088,17 +1164,17 @@ class ExpressionTypeResolver(
     }
 
     fun TypeReference.typeOfTypeReference(): TypeInstance {
-        val td = typeLookup?.invoke(this.typeDefinition.key)
+        val td = typeLookup?.invoke(this.typeName)
         if (null != td) {
             return td.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }, this.isNullable)
         }
         // not found by typeLookup: an unresolved type instance (not checked further), the user of the resolver reports the name
         val targs = this.typeArguments.map {
             val argTArgs = it.typeArguments.map { it.typeOfTypeReference().asTypeArgument }
-            contextNamespace.createTypeInstance(null, it.typeDefinition.key, argTArgs, it.isNullable)
+            contextNamespace.createTypeInstance(null, it.typeName, argTArgs, it.isNullable)
                 .asTypeArgument
         }
-        return contextNamespace.createTypeInstance(null, this.typeDefinition.key, targs, this.isNullable)
+        return contextNamespace.createTypeInstance(null, this.typeName, targs, this.isNullable)
 
     }
 

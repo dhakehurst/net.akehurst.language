@@ -53,3 +53,11 @@ Neither an expression (`TypeReference(&typeDefinition := 'Paragraph', ...)`) nor
 Of the options considered (one key form made by agl; a key type deduced from the target's identity property; a key type
 stated on the property, `ref by K val p: P`), the first was chosen, with a named type: `ReferenceKey`.
 `PublicValueType` (the interface by which a value class gives its value without reflection) moves to kotlinx-utils as well.
+
+## Implemented
+
+RQ1 to RQ7 are implemented: the `TypeReference` constructor declares its `ref` parameter (RQ2), the interpreter honours `&` on
+constructor arguments (RQ3), and `T.$self`, `typeNamed` and `std.Type.definition` are in the expression language (RQ4 to RQ7,
+see `5_Documentation/dsl/expressions.md`, Reflection). Until RQ10 is implemented, a key that agl makes from a written name is
+still a `List<String>`; `TypeReference.typeName` reads such a key as the name parts joined by `.`.
+RQ10 to RQ12 wait for `ReferenceKey` and `PublicValueType` in kotlinx-utils.

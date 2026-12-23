@@ -117,6 +117,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `with(e) expr` | evaluate `expr` with `e` as the current object |
 | `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `e as? T` is the same but gives no warning, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing`. At run time a collection, Map or Pair may not say what its type arguments are (e.g. a Map created as `Map<Any, Any>`); `as` and `is` then look into the value (NC6, EP56): the elements of `C<T>`, the entries of `Map<K, V>`, `first`/`second` of `Pair<F, S>`, the items, separators and elements of `ListSeparated<E, I, S>`, recursively. A value whose run-time type already conforms is not looked into |
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
+| `T(a := e, &r := name) { ... }` | create an object with constructor arguments, matched by name; `&r := e` gives the reference for a parameter that defines a `ref` property: a written name or a reference, as `&p := e` in the block (RQ3); `&` on a parameter that defines no `ref` property is an error (RQ2) |
 | `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
 | `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { locator := 'scope:a/b' }` |
@@ -127,6 +128,8 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `{ x := e ... in expr }` | block with local variables; `x: T := e` declares the type of `x`, and the type of `e` must conform to `T`, otherwise it is an error (no implied cast, write `e as T` to narrow, EP41). Expressions do not modify anything: each `x := e` defines a variable of the block, also when `x` is a property of `$self`; the variable then shadows the property in the block (a WARNING), `$self.x` is the property (EP42). Properties are set only on new objects (`T() { p := e }`) and by the transform DSLs |
 | `$nothing` | no value |
 | `e.$type` | the runtime type of `e`, see [Reflection](#reflection) |
+| `T.$self`, `a.b.T.$self`, `List<String>.$self` | the type `T` itself (a type literal), see [Reflection](#reflection) |
+| `typeNamed('a.b.T')` | the type named by a `String`, `$nothing` if there is none, see [Reflection](#reflection) |
 
 When an expression has no value it is `$nothing`. If the operation is not defined for the types of its operands
 (e.g. `1 and true`, an unknown type name, a non-Boolean condition) that is an error;
@@ -137,7 +140,7 @@ A property that is not set reads as `$nothing` if it is nullable, and as an empt
 (`List`, `Set`, `OrderedSet`, `Map`), e.g. a metamodel property of multiplicity 0..* that the sentence gives no elements for
 (see `test_ReferenceResolverSimple_unsetCollection`); reading any other unset property is an error.
 
-Special names: `$self` (current object), `$nothing`, `.$type` (of every value); in [asm-transform](asm-transform.md) also `child`, `children`,
+Special names: `$self` (current object), `$nothing`, `.$type` (of every value), `T.$self` (a type); in [asm-transform](asm-transform.md) also `child`, `children`,
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
 
 Keywords (`and as else fun in is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
@@ -192,6 +195,7 @@ namespace std
     val drv isCollection: Boolean
     val drv isData: Boolean
     val drv isInterface: Boolean
+    val drv definition: Any?                        // the type definition, see below
     fun findPropertyByName(name: String): Property?  // $nothing if there is none
     fun conformsTo(other: Type): Boolean
   }
@@ -213,6 +217,23 @@ The same works in [m2m transforms](m2m-transform.md), on source and target objec
 A type name is found in the language's own namespaces before `std`, so a language with its own `Type` (e.g. KerML)
 writes `std.Type` for the reflection type.
 The examples are tested in `agl-processor/src/commonTest/kotlin/expressions/test_ExpressionsInterpreter_reflection.kt`.
+
+A type itself, not the type of a value, is written as a type literal `T.$self` (2_architecture/references-and-keys.md RQ4):
+`String.$self`, `a.b.T.$self`, `List<String>.$self`, `T?.$self`. Its value is the `Type` of `T`, and it is checked statically:
+the type is looked up as for `e as T`, and an unknown type is an error. The type literal can be followed by a navigation,
+e.g. `List<String>.$self.typeArgument[0].name`. As for enum literals, a name that is a variable or a property of the current object
+is not a type name: `x.$self` where `x` is a variable or property is an error, as is `.$self` after any other value (e.g. `'abc'.$self`).
+
+`typeNamed(name)` finds the type named by a `String` given as data, e.g. `typeNamed('List<String>')`, looked up as for `e as T`;
+it gives `$nothing` if there is no such type, so its type is `Type?`. When the argument is a STRING literal it is checked statically:
+it must be a type reference of a type that is found (an error otherwise), and the type is then `Type`.
+
+`definition` is the type definition of a type, an object of `net.akehurst.language.types.api.TypeDefinition`.
+Where the types of the expression include that type (e.g. in an m2m transform to or from agl's own DSLs) it is typed `TypeDefinition`,
+elsewhere using it is an error. It is how an object that refers to a type definition is made from a type, e.g.
+`TypeReference(typeDefinition := ed.Paragraph.$self.definition, typeArguments := List() as List<TypeReference>, isNullable := false) { }`.
+These are tested in `test_Expressions_typeLiteral.kt` and, for the application case, in
+`agl-processor/src/jvmTest/kotlin/m2mTransform/test_M2mTransform_refConstructorParameter.kt`.
 
 ## References
 

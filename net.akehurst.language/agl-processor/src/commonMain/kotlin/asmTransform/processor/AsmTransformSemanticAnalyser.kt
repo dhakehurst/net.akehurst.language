@@ -809,7 +809,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
             fun typeRef(tr: TypeReference?) {
                 if (null == tr) return
-                report(tr.typeDefinition.key)
+                report(tr.typeName)
                 tr.typeArguments.forEach { typeRef(it) }
             }
 
@@ -1353,7 +1353,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         }
 
                         expr is CreateTupleExpression -> StdLibDefault.TupleType.qualifiedName
-                        expr is CastExpression -> expr.targetType.typeDefinition.key
+                        expr is CastExpression -> expr.targetType.typeName
                         else -> null // error issue given in typeFor
                     }
                     exprPqn?.let { findOrCloneFromDefaultTypeForTransformRule(exprPqn, trs, trr) }
