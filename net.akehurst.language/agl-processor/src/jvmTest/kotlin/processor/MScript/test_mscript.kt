@@ -36,137 +36,107 @@ class test_mscript {
     fun mscript_typeModel() {
         val actual = sut.typesDomain
         val expected = grammarTypeModel("com.yakindu.modelviewer.parser.MScript", "Mscript") {
+            // script = statementList ;
             dataFor("script", "Script") {
-                // script = statementList ;
-                propertyListSeparatedTypeOf("statementList", "Line", "String", false)
+                propertyListSeparatedType("statementList", false) { ref("Line"); ref("String") }
             }
+            // statementList = [line / EOL]* ;  the separator is a leaf, so the separators are kept
             dataFor("statementList", "StatementList") {
-                // statementList = [line / "\R"]* ;
-                propertyListSeparatedTypeOf("line", "Line", "String", false)
+                propertyListSeparatedType("line", false) { ref("Line"); ref("String") }
             }
+            // line = [statement / ';']* ';'? ;
             dataFor("line", "Line") {
-                // line = [statement / ';']* ';'? ;
-                propertyListSeparatedTypeOf("statement", "Statement", "String", false)
+                propertyListTypeOf("statement", "Statement", false)
             }
+            // statement = conditional | assignment | expressionStatement ;  all alternatives have 'expression' (EP22)
             dataFor("statement", "Statement") {
-                // statement
-                //   = conditional
-                //   | assignment
-                //   | expressionStatement
-                //   //TODO: others
-                //   ;
                 subtypes("Conditional", "Assignment", "ExpressionStatement")
-            }
-            dataFor("conditional", "Conditional") {
-                // conditional = 'if' expression 'then' statementList 'else' statementList 'end' ;
                 propertyDataTypeOf("expression", "Expression", false)
-                propertyListSeparatedTypeOf("statementList", "Line", "String", false)
-                propertyListSeparatedTypeOf("statementList2", "Line", "String", false)
             }
+            // assignment = lhs '=' expression ;
             dataFor("assignment", "Assignment") {
-                supertype("Statement")
-                // assignment = rootVariable '=' expression ;
-                propertyOf(setOf(CMP), "lhs", "Lhs")
+                supertypes("Statement")
+                propertyDataTypeOf("lhs", "Lhs", false)
                 propertyDataTypeOf("expression", "Expression", false)
             }
-            dataFor("", "ExpressionStatement") {
-                // expressionStatement = expression ;
+            // lhs = rootVariable | matrix ;
+            dataFor("lhs", "Lhs") {
+                subtypes("RootVariable", "Matrix")
+            }
+            // conditional = 'if' expression 'then' statementList 'else' statementList 'end' ;
+            dataFor("conditional", "Conditional") {
+                supertypes("Statement")
+                propertyDataTypeOf("expression", "Expression", false)
+                propertyListSeparatedType("statementList", false) { ref("Line"); ref("String") }
+                propertyListSeparatedType("statementList2", false) { ref("Line"); ref("String") }
+            }
+            // expressionStatement = expression ;
+            dataFor("expressionStatement", "ExpressionStatement") {
+                supertypes("Statement")
                 propertyDataTypeOf("expression", "Expression", false)
             }
-            dataFor("", "Expression") {
-                // expression
-                //   = rootVariable
-                //   | literalExpression
-                //   | matrix
-                //   | functionCallOrIndex
-                //   | prefixExpression
-                //   | infixExpression
-                //   | groupExpression
-                //   ;
+            // expression = rootVariable | literalExpression | matrix | functionCallOrIndex | prefixExpression | infixExpression | groupExpression ;
+            dataFor("expression", "Expression") {
+                supertypes("Argument")
                 subtypes("RootVariable", "LiteralExpression", "Matrix", "FunctionCallOrIndex", "PrefixExpression", "InfixExpression", "GroupExpression")
             }
-            dataFor("", "GroupExpression") {
-                // groupExpression = '(' expression ')' ;
-                //superType("expression")
+            // groupExpression = '(' expression ')' ;
+            dataFor("groupExpression", "GroupExpression") {
+                supertypes("Expression")
                 propertyDataTypeOf("expression", "Expression", false)
             }
-            dataFor("", "FunctionCallOrIndex") {
-                // functionCall = NAME '(' argumentList ')' ;
-                //superType("expression")
+            // functionCallOrIndex = NAME '(' argumentList ')' ;
+            dataFor("functionCallOrIndex", "FunctionCallOrIndex") {
+                supertypes("Expression")
                 propertyPrimitiveType("name", "String", false)
-                propertyListSeparatedTypeOf("argumentList", "Argument", "String", false)
+                propertyListTypeOf("argumentList", "Argument", false)
             }
-            dataFor("", "ArgumentList") {
-                // argumentList = [ argument / ',' ]* ;
-                propertyOf(setOf(CMP),"argument","List") {typeArgument("Argument")}
-                //propertyListSeparatedTypeOf("argument", "Argument", "String", false)
+            // argumentList = [ argument / ',' ]* ;
+            dataFor("argumentList", "ArgumentList") {
+                propertyListTypeOf("argument", "Argument", false)
             }
-            dataFor("", "Argument") {
-                // argument = expression | colonOperator ;
+            // argument = expression | colonOperator ;
+            dataFor("argument", "Argument") {
                 subtypes("Expression", "ColonOperator")
             }
-            dataFor("", "PrefixExpression") {
-                // prefixExpression = prefixOperator expression ;
+            // prefixExpression = prefixOperator expression ;
+            dataFor("prefixExpression", "PrefixExpression") {
+                supertypes("Expression")
                 propertyPrimitiveType("prefixOperator", "String", false)
                 propertyDataTypeOf("expression", "Expression", false)
             }
-            stringTypeFor("PrefixOperator")
-            //elementType("prefixOperator") {
-            // prefixOperator = '.\'' | '.^' | '\'' | '^' | '+' | '-' | '~' ;
-            //    propertyUnnamedPrimitiveType(StringType, false, 0)
-            //}
-            dataFor("", "InfixExpression") {
-                // infixExpression =  [ expression / infixOperator ]2+ ;
-                propertyListSeparatedTypeOf("expression", "Expression", "String", false)
+            // infixExpression = [ expression / infixOperator ]2+ ;  the operators are kept
+            dataFor("infixExpression", "InfixExpression") {
+                supertypes("Expression")
+                propertyListSeparatedType("expression", false) { ref("Expression"); ref("String") }
             }
-            stringTypeFor("InfixOperator")
-            //elementType("infixOperator") {
-            // infixOperator
-            //        = '.*' | '*' | './' | '/' | '.\\' | '\\' | '+' | '-'    // arithmetic
-            //        | '==' | '~=' | '>' | '>=' | '<' | '<='                 // relational
-            //        | '&' | '|' | '&&' | '||' | '~'                         // logical
-            //        | ':'                                                   // vector creation
-            //        ;
-            //    propertyUnnamedPrimitiveType(StringType, false, 0)
-            //}
-            dataFor("", "ColonOperator") {
-                supertype("Argument")
+            // colonOperator = COLON ;
+            dataFor("colonOperator", "ColonOperator") {
+                supertypes("Argument")
                 propertyPrimitiveType("colon", "String", false)
             }
-            dataFor("", "Matrix") {
-                // matrix = '['  [row / ';']*  ']' ; //strictly speaking ',' and ';' are operators in mscript for array concatination!
-                propertyListSeparatedTypeOf("row", "Row", "String", false)
+            // matrix = '[' [row / ';']* ']' ;
+            dataFor("matrix", "Matrix") {
+                supertypes("Expression", "Lhs")
+                propertyListTypeOf("row", "Row", false)
             }
-            dataFor("", "Row") {
-                // row = expression (','? expression)* ;
-                propertyDataTypeOf("expression", "Expression", false)
-                propertyListOfTupleType("\$group", false) {
-                    typeRef(Grammar2TransformRuleSet.UNNAMED_PRIMITIVE_PROPERTY_NAME.value, "String", true)
-                    typeRef("expression", "Expression", false)
-                }
+            // row = [expression / rowSep ]+ ;  the separator is a rule, so the separators are kept
+            dataFor("row", "Row") {
+                propertyListSeparatedType("expression", false) { ref("Expression"); ref("RowSep") }
             }
-            dataFor("", "LiteralExpression") {
+            // rowSep = ','? ;
+            dataFor("rowSep", "RowSep") {
+            }
+            // literalExpression = literalValue ;
+            dataFor("literalExpression", "LiteralExpression") {
+                supertypes("Expression")
                 propertyPrimitiveType("literalValue", "String", false)
             }
-            stringTypeFor("LiteralValue")
-            //elementType("literalValue") {
-            //    literal
-            //      = BOOLEAN
-            //      | number
-            //      | SINGLE_QUOTE_STRING
-            //      | DOUBLE_QUOTE_STRING
-            //      ;
-            //    propertyUnnamedPrimitiveType(PrimitiveType.ANY, false, 0)
-            //}
-            dataFor("", "RootVariable") {
-                // rootVariable = NAME ;
+            // rootVariable = NAME ;
+            dataFor("rootVariable", "RootVariable") {
+                supertypes("Expression", "Lhs")
                 propertyPrimitiveType("name", "String", false)
             }
-            stringTypeFor("Number")
-            //elementType("number") {
-            // number = INTEGER | REAL ;
-            //    propertyUnnamedPrimitiveType(StringType, false, 0)
-            //}
         }
         assertEquals(expected.asString(), actual.asString())
         GrammarTypeModelTest.tmAssertEquals(expected, actual)
