@@ -72,6 +72,17 @@ internal class LanguageDefinitionDefault<AsmType : Any, ContextType : Any>(
         val oldFormatStr = this.formatString
         val oldCompletionStr = this.completionString
 
+        // a null argument means 'unchanged'; when every given value equals the current one, nothing changes,
+        // so the processor is kept and no observer is notified
+        val changed = (null != grammarString && grammarString != oldGrammarStr)
+                || (null != typesString && typesString != oldTypesStr)
+                || (null != asmTransformString && asmTransformString != oldTransformStr)
+                || (null != crossReferenceString && crossReferenceString != oldCrossReferenceStr)
+                || (null != styleString && styleString != oldStyleStr)
+                || (null != formatString && formatString != oldFormatStr)
+                || (null != completionString && completionString != oldCompletionStr)
+        if (changed.not()) return
+
         val newConfig = Agl.configuration(base = this.configuration) {
             grammarString?.let { grammarString(it) }
             typesString?.let { typesString(it) }
