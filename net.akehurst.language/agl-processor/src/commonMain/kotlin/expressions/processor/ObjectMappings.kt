@@ -17,7 +17,6 @@
 
 package net.akehurst.language.expressions.processor
 
-import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.asm.api.AsmCollection
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.kotlinx.collections.ListSeparated
@@ -82,6 +81,7 @@ import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import kotlin.reflect.KMutableProperty1
+import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.reflect.isSuspend
 import kotlin.time.Instant
 
@@ -327,37 +327,64 @@ class BuilderBindingMapping : ObjectMapping {
     override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> {
         if (isAsm(obj)) return Mapped.NotMine
         val decl = property?.original ?: return Mapped.NotMine
+        if (!hasMutator(decl)) return Mapped.NotMine
+        nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
+        val v = refBoundValue(property.typeInstance, isReference || property.isReference, nothingAsNull(value))
         return when {
-            isNothing(value) && hasMutator(decl) -> Mapped.Handled(Unit) // \$nothing = not set: the property keeps its default
-            setByKProperty(obj, decl, refBoundValue(property.typeInstance, isReference || property.isReference, value)) -> Mapped.Handled(Unit)
-            null != decl.mutator -> {
-                decl.mutator!!.invoke(obj, refBoundValue(property.typeInstance, isReference || property.isReference, value))
-                Mapped.Handled(Unit)
-            }
-            null != decl.mutatorSuspend ->
+            null == decl.mutator && null != decl.mutatorSuspend && !isKMutable(decl) ->
                 Mapped.Failed("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' has only a suspend binding, it cannot be set by a non-suspending call.")
-            else -> Mapped.NotMine
+
+            else -> mutated(typeDef, propertyName) {
+                if (!setByKProperty(obj, decl, v)) decl.mutator!!.invoke(obj, v)
+            }
         }
     }
 
     override suspend fun setPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> {
         if (isAsm(obj)) return Mapped.NotMine
         val decl = property?.original ?: return Mapped.NotMine
-        return when {
-            isNothing(value) && hasMutator(decl) -> Mapped.Handled(Unit) // \$nothing = not set: the property keeps its default
-            setByKProperty(obj, decl, refBoundValue(property.typeInstance, isReference || property.isReference, value)) -> Mapped.Handled(Unit)
-            // a property may have only a non-suspend mutator
-            null != decl.mutator || null != decl.mutatorSuspend -> {
-                val v = refBoundValue(property.typeInstance, isReference || property.isReference, value)
-                decl.mutatorSuspend?.invoke(obj, v) ?: decl.mutator?.invoke(obj, v)
-                Mapped.Handled(Unit)
+        if (!hasMutator(decl)) return Mapped.NotMine
+        nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
+        val v = refBoundValue(property.typeInstance, isReference || property.isReference, nothingAsNull(value))
+        return try {
+            when {
+                setByKProperty(obj, decl, v) -> Unit
+                // a property may have only a non-suspend mutator
+                else -> decl.mutatorSuspend?.invoke(obj, v) ?: decl.mutator?.invoke(obj, v)
             }
-            else -> Mapped.NotMine
+            Mapped.Handled(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            mutatorFailed(typeDef, propertyName, e)
         }
     }
 
-    /** \$nothing (Unit, or null) is not given to a mutator: a property given \$nothing is not set, so it keeps its default value */
-    private fun isNothing(value: Any?) = null == value || Unit == value
+    /** \$nothing arrives as Unit (see nothing()); a mutator is given null for it, the binding decides what null means (David 23 Dec 2026) */
+    private fun nothingAsNull(value: Any?): Any? = if (Unit == value) null else value
+
+    /** \$nothing (Unit, or null) for a property whose declared type is not nullable: an ERROR, the mutator is not called (David 23 Dec 2026) */
+    private fun nothingForNonNullable(typeDef: TypeDefinition?, property: PropertyDeclarationResolved, propertyName: String, value: Any?): Mapped<Unit>? = when {
+        (null == value || Unit == value) && !property.typeInstance.isNullable ->
+            Mapped.Failed("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' is not nullable, it cannot be set to \$nothing.")
+
+        else -> null
+    }
+
+    /** an exception from a bound mutator is an ERROR (as BT2 for accessors), the exception is the issue's data */
+    private inline fun mutated(typeDef: TypeDefinition?, propertyName: String, mutate: () -> Unit): Mapped<Unit> = try {
+        mutate()
+        Mapped.Handled(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        mutatorFailed(typeDef, propertyName, e)
+    }
+
+    private fun mutatorFailed(typeDef: TypeDefinition?, propertyName: String, e: Exception): Mapped<Unit> =
+        Mapped.Failed("Setting property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' failed: ${e::class.simpleName}: ${e.message}.", e)
+
+    private fun isKMutable(decl: PropertyDeclaration) = decl.accessor is KMutableProperty1<*, *> || decl.accessorSuspend is KMutableProperty1<*, *>
 
     private fun hasMutator(decl: PropertyDeclaration) =
         null != decl.mutator || null != decl.mutatorSuspend || decl.accessor is KMutableProperty1<*, *> || decl.accessorSuspend is KMutableProperty1<*, *>

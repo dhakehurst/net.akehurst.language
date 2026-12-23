@@ -90,7 +90,7 @@ class test_KompositeWalker_aglAsm {
     }
 
     @Test
-    fun TerminalSymbolDefault_has_a_definition() {
+    fun TerminalSymbol_has_a_definition() {
         val res = Agl.registry.agl.grammar.processor!!.process(
             """
             namespace test
@@ -105,7 +105,7 @@ class test_KompositeWalker_aglAsm {
         val ts = g.allResolvedTerminalSymbol.first { it.id == "'a'" }
         val reg = registryFor(AglGrammar.typesDomain)
         val walked = walk(reg, ts)
-        assertEquals("TerminalSymbolDefault", walked[0].first.name.value)
+        assertEquals("TerminalSymbol", walked[0].first.name.value)
         assertEquals(listOf("id", "isPattern", "escapedValue", "grammar", "occurrence"), walked[0].second)
         assertConstructorParametersWritten(walked)
     }
@@ -115,7 +115,7 @@ class test_KompositeWalker_aglAsm {
         val reg = registryFor(AglCrossReference.typesDomain)
         val tg = TypeGroupDefault(SimpleName("g"), listOf(ResolvableReferenceDefault(QualifiedName("a.B")), ResolvableReferenceDefault(SimpleName("C"))))
         val walked = walk(reg, tg)
-        assertEquals(listOf("TypeGroupDefault", "ResolvableReferenceDefault", "ResolvableReferenceDefault"), walked.map { it.first.name.value })
+        assertEquals(listOf("TypeGroup", "ResolvableReferenceDefault", "ResolvableReferenceDefault"), walked.map { it.first.name.value })
         assertEquals(listOf("reference"), walked[1].second)
         assertConstructorParametersWritten(walked)
     }
