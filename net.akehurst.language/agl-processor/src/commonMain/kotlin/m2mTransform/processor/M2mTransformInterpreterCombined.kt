@@ -2950,6 +2950,12 @@ private class TargetExpressionsInterpreter(
     traceListener: ExecutionTraceListener?,
     val targetValueCheck: TargetValueCheck
 ) : ExpressionsInterpreterOverTypedObjectCombined(objectGraph, null, otherTypesDomains, traceListener) {
+    // a front of the object graph keeps the check of the values given to created objects (A3)
+    override fun forObjectGraph(objectGraph: ObjectGraphAccessorMutator): TargetExpressionsInterpreter =
+        TargetExpressionsInterpreter(objectGraph, otherTypesDomains, traceListener, targetValueCheck).also { it.typeLookup = this.typeLookup }
+
+    override fun withIssues(issues: IssueHolder): TargetExpressionsInterpreter = forObjectGraph(objectGraph.withIssues(issues))
+
     override fun valueForCreatedObject(valueExpression: Expression, value: TypedObject, createdOrExpression: Any, propertyName: String) {
         val typeName = when (createdOrExpression) {
             is CreateObjectExpression -> createdOrExpression.possiblyQualifiedTypeName.value

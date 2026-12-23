@@ -159,15 +159,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * An interpreter like this one over a front of its object graph that reports to [issues] (A2, A3):
      * the issues it raises, and those of the reads it makes, go to [issues] only. Its per-call state (e.g. the depth of nested evaluations) is its own.
      */
-    fun withIssues(issues: IssueHolder): ExpressionsInterpreterOverTypedObjectCombined = forObjectGraph(objectGraph.withIssues(issues))
+    open fun withIssues(issues: IssueHolder): ExpressionsInterpreterOverTypedObjectCombined = forObjectGraph(objectGraph.withIssues(issues))
 
-    /** [evc] with the values typed by this interpreter's object graph re-typed by [front], so that reads on them report to the front */
+    /** [evc] with the values typed by this interpreter's object graph, or by another front of it, re-typed by [front], so that reads on them report to the front */
     private fun retypedFor(front: ObjectGraphAccessorMutator, evc: EvaluationContext): EvaluationContext =
         EvaluationContext.of(
             evc.namedValues.mapValues { (_, v) ->
                 when {
                     v is TypedLambda -> v
-                    v.accessor === objectGraph -> front.typedAs(v.self, v.type)
+                    v.accessor === front -> v
+                    front.isFrontOfSameGraph(v.accessor) -> front.typedAs(v.self, v.type)
                     else -> v
                 }
             },

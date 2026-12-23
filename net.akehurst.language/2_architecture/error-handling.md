@@ -22,6 +22,7 @@ Every special exception class in agl, and why it passes EH4.
 | Class | Module | Why it is special |
 |-------|--------|-------------------|
 | `PartialCommitException` | agl-datastore-api | A composition's commit failed after some of its datastores had committed. The caller must handle it differently from a failed commit (nothing committed): the committed changes cannot be undone, so data may have to be repaired, or the user told what was saved. It names the datastores that committed and those that were rolled back. Two-phase commit managers report the same case with a special type (JTA `HeuristicMixedException`). |
+| `KompositeException` | kotlinx-komposite | Registering datatypes from a types string (`DatatypeRegistry.registerFromAglTypesString`) that has errors: the caller needs the issues of that string (property `issues`) to show or fix them. Extends `RuntimeException`, the closest standard type (agreed by David, 23 December 2026). |
 
 ## Sources
 

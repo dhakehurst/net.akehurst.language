@@ -54,6 +54,16 @@ class FormatterOverTypedObject(
     // the referring side of references: '&p' gives the reference of a 'ref' property, the value of any other
     override val referenceOfOtherPropertyIsValue: Boolean get() = true
 
+    /**
+     * A formatter like this one over [objectGraph], e.g. a front with an IssueHolder of its own (A3):
+     * the issues of a format with it, and of the reads it makes, go to that front's holder only (see [withIssues]).
+     */
+    override fun forObjectGraph(objectGraph: ObjectGraphAccessorMutator): FormatterOverTypedObject =
+        FormatterOverTypedObject(formatDomain, objectGraph).also { it.typeLookup = this.typeLookup }
+
+    /** a formatter like this one that reports to [issues] (its [FormatResult]s hold those issues) */
+    override fun withIssues(issues: IssueHolder): FormatterOverTypedObject = forObjectGraph(objectGraph.withIssues(issues))
+
     companion object {
         const val EVC_FORMAT_SET_NAME = "§EVC_FORMAT_SET_NAME"
         const val EOL_NAME = $$"$EOL"
