@@ -25,6 +25,7 @@ import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.types.asm.StdLibDefault
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 
 class test_TypesBuilder {
@@ -91,7 +92,10 @@ class test_TypesBuilder {
         val interpret = ExpressionsInterpreterOverTypedObjectCombined(ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault()))
 
         val actual = interpret.evaluateStr(EvaluationContext.ofSelf(interpret.objectGraph.toTypedObject(DataClass("id1"), StdLibDefault.AnyType)),$$"$self.derProp")
-        assertEquals("Hello World!", actual.self)
+        // no accessor and no Kotlin property 'derProp': the read is reported as an ERROR and gives \$nothing (BT2)
+        assertEquals(Unit, actual.self)
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().message.contains("Property 'derProp' not found on class 'DataClass'"), issues.toString())
     }
 
     @Test
@@ -123,6 +127,6 @@ class test_TypesBuilder {
         val interpret = ExpressionsInterpreterOverTypedObjectCombined(ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault()))
 
         val actual = interpret.evaluateStr(EvaluationContext.ofSelf(interpret.objectGraph.toTypedObject(DataClass("id1"), StdLibDefault.AnyType)),$$"$self.derProp")
-        assertEquals("Hello World!", actual.self)
+        assertEquals("id1", actual.self)
     }
 }
