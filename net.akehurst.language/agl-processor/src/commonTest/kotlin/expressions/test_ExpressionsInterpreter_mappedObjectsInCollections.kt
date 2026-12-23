@@ -33,7 +33,8 @@ import kotlin.test.assertTrue
 
 /**
  * Objects whose type and properties only a mapping of the policy knows (reflection cannot read them)
- * (and the interpreter's own accessor-mutator does not know) keep their type when put into a collection by 'List(..)', 'Set(..)', 'OrderedSet(..)', 'Bag(..)' or '+' (David 18 Dec 2026).
+ * (and the interpreter's own accessor-mutator does not know) keep their type when put into a collection by 'List(..)', 'Set(..)', 'OrderedSet(..)', 'Bag(..)' or '+' (David 18 Dec 2026),
+ * and the properties of a collection that give its elements ('first', 'last', 'front', 'back', Map 'keys' and 'values') keep them typed (David 23 Dec 2026).
  */
 class test_ExpressionsInterpreter_mappedObjectsInCollections {
 
@@ -121,4 +122,30 @@ class test_ExpressionsInterpreter_mappedObjectsInCollections {
 
     @Test
     fun list_function_plus_list__map() = check("AB", "(List(item) + item.next).map({ r -> r.name }).join")
+    // David 23 Dec 2026: the value lists of 'groupBy' (and 'first' etc.) of a List made by 'List(..)' hold the typed elements
+
+    @Test
+    fun navigation__groupBy_values() = check("B", "item.next.groupBy({ x -> x.name }).values.map({ g -> g.first.name }).join")
+
+    @Test
+    fun list_function__groupBy_keys() = check("A", "List(item).groupBy({ x -> x.name }).keys.toList().join")
+
+    @Test
+    fun list_function__groupBy_values() = check("A", "List(item, item).groupBy({ x -> x.name }).values.map({ g -> g.first.name }).join")
+
+    @Test
+    fun list_function__transitiveClosure_groupBy_values() =
+        check("A1B1C1", "List(item).transitiveClosure({ x -> x.next }).groupBy({ x -> x.name }).values.map({ g -> g.first.name + g.size }).join")
+
+    @Test
+    fun list_function__first_last() = check("AB", "List(item, item.next.first).first.name + List(item, item.next.first).last.name")
+
+    @Test
+    fun list_function__front_back() = check("AB", "List(item, item.next.first).front.map({ x -> x.name }).join + List(item, item.next.first).back.map({ x -> x.name }).join")
+
+    @Test
+    fun orderedSet_function__first() = check("A", "OrderedSet(item).first.name")
+
+    @Test
+    fun list_function__join_of_names() = check("A", "List(item.name).join")
 }
