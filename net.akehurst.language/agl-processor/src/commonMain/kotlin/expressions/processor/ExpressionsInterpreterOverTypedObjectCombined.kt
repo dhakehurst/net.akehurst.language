@@ -19,6 +19,7 @@ package net.akehurst.language.expressions.processor
 
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmEnumLiteral
+import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -242,6 +243,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is PrefixExpression -> this.evaluatePrefix(evc, expression)
                     is CastExpression -> this.evaluateCast(evc, expression)
                     is TypeTestExpression -> this.evaluateTypeTest(evc, expression)
+                    is TypeLiteralExpression -> this.evaluateTypeLiteral(expression)
                     is GroupExpression -> this.evaluateGroup(evc, expression)
                     is StatementBlockExpression -> this.evaluateStatementBlockExpression(evc, expression)
                     else -> error("Subtype of Expression not handled in evaluateExpression '${expression::class.simpleName}'")
@@ -350,6 +352,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     is PrefixExpression -> this.evaluatePrefixSuspend(evc, expression)
                     is CastExpression -> this.evaluateCastSuspend(evc, expression)
                     is TypeTestExpression -> this.evaluateTypeTestSuspend(evc, expression)
+                    is TypeLiteralExpression -> this.evaluateTypeLiteral(expression)
                     is GroupExpression -> this.evaluateGroupSuspend(evc, expression)
                     is StatementBlockExpression -> this.evaluateStatementBlockExpressionSuspend(evc, expression)
                     else -> error("Subtype of Expression not handled in evaluateExpressionSuspend '${expression::class.simpleName}'")
@@ -444,11 +447,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance {
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = typeLookup?.invoke(typeReference.typeDefinition.key)
-            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeDefinition.key) }
+        val decl = typeLookup?.invoke(typeReference.typeName)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
             ?: run {
                 // EC3: an issue, not an exception; evaluation goes on with 'Any'
-                issueError(typeReference, "Type not found ${typeReference.typeDefinition.key.value}, using 'Any'")
+                issueError(typeReference, "Type not found ${typeReference.typeName.value}, using 'Any'")
                 return StdLibDefault.AnyType.resolvedDefinition.type(emptyList(), typeReference.isNullable)
             }
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
@@ -458,8 +461,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
     protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
         val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = typeLookup?.invoke(typeReference.typeDefinition.key)
-            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeDefinition.key) }
+        val decl = typeLookup?.invoke(typeReference.typeName)
+            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
             ?: return null
         val targs = typeReference.typeArguments.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain)?.asTypeArgument ?: return null }
         return decl.type(targs, typeReference.isNullable)
@@ -932,6 +935,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val funcName = expression.possiblyQualifiedName.value
         val funcDefinition = customFunctions?.findOwnedDeclarationOrNull(funcName)
             ?: objectGraph.functionLib.findOwnedDeclarationOrNull(funcName)
+        // RQ4: 'typeNamed' needs the types domains of the evaluation, so the interpreter evaluates it
+        if (null == customFunctions?.findOwnedDeclarationOrNull(funcName) && ExpressionTypeResolver.FUNCTION_TYPE_NAMED == funcName) {
+            return evaluateTypeNamed(expression, argValues)
+        }
         val result = funcDefinition?.let {
             callFunction(funcDefinition, argValues) { tr -> evaluateTypeReference(tr) }
         } ?: run {
@@ -955,6 +962,24 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * found from the object itself by its own accessor-mutator, not the type it was cast to or declared as.
      * The type of 'obj' is kept when it has the same definition, so that type arguments (e.g. of a List) are kept.
      */
+    /** RQ4 (David 23 Dec 2026): 'T.\$self' is the type T, a 'std.Type' (T looked up as for 'as T') */
+    private fun evaluateTypeLiteral(expression: TypeLiteralExpression): TypedObject =
+        objectGraph.typedAs(evaluateTypeReference(expression.targetType), StdLibDefault.Type.type())
+
+    /** RQ4 (David 23 Dec 2026): 'typeNamed(name)', the type named by [name] (looked up as for 'as T'), '\$nothing' with a WARNING if there is none */
+    private fun evaluateTypeNamed(expression: FunctionCall, args: List<TypedObject>): TypedObject {
+        val text = args.singleOrNull()?.self as? String
+        val tr = text?.let { typeReferenceFromStringOrNull(it) }
+        val ti = tr?.let { evaluateTypeReferenceOrNull(it, null) }
+        return when (ti) {
+            null -> {
+                issueWarn(expression, "'${ExpressionTypeResolver.FUNCTION_TYPE_NAMED}': no type named '${text ?: args.singleOrNull()?.self}', the value is '\$nothing'")
+                objectGraph.nothing()
+            }
+            else -> objectGraph.typedAs(ti, StdLibDefault.Type.type())
+        }
+    }
+
     private fun evaluateRuntimeTypeOf(obj: TypedObject): TypedObject = when {
         objectGraph.isNothing(obj) -> {
             // EP25 (David 2026-11-30): \$nothing propagates through navigation with no issue
@@ -1072,7 +1097,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val name = objectGraph.valueOf(obj)
         return when {
             null == enumType -> {
-                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeDefinition.key.value}' is not")
+                issues.error(null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeName.value}' is not")
                 objectGraph.nothing()
             }
 
@@ -1290,7 +1315,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeDefinition.key.value}")
+            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeName.value}")
         // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning.
         // 'e as? T' gives $nothing with no warning, for a cast that is expected to fail for some values (e.g. a choice of alternatives)
         return when {
@@ -1315,7 +1340,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeDefinition.key.value}")
+            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeName.value}")
         // EP56: the same check as 'as' (looking into collections, Maps, Pairs whose run-time type arguments are not precise)
         val res = exprResult.type.conformsTo(tgtType) || (objectGraph.isNothing(exprResult).not() && valueConformsTo(exprResult, tgtType))
         return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, res)
@@ -1374,7 +1399,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
             is DataType, is ValueType -> {
                 val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
-                val constructorArgs = constructorArgumentsFor(expression, typeDef, expression.constructorArguments.map { it.variable.name }, args)
+                val constructorArgs = constructorArgumentsFor(expression, typeDef, expression.constructorArguments.map { it.variable.name }, args, expression.constructorArguments.map { it.isReference })
                     ?: return objectGraph.nothing() // EC3: the issue is already reported
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
                 createStructureValue(typeDef.qualifiedName, constructorArgs)
@@ -1391,7 +1416,24 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * With no arguments: a declared 0 parameter constructor is required, unless the type declares no constructors.
      * A parameter with a default value may be left out (MA5); the object graph gives it its default value.
      */
-    private fun constructorArgumentsFor(expression: CreateObjectExpression, typeDef: TypeDefinition, argNames: List<String>, args: List<TypedObject>): Map<String, TypedObject>? {
+    private fun constructorArgumentsFor(
+        expression: CreateObjectExpression,
+        typeDef: TypeDefinition,
+        argNames: List<String>,
+        args: List<TypedObject>,
+        argIsReference: List<Boolean> = argNames.map { false }
+    ): Map<String, TypedObject>? {
+        // RQ3 (David 23 Dec 2026): '&p := e' for a parameter that defines a 'ref' property gives its reference (a name or a reference),
+        // so e need not conform to the property type; as the type resolver checks it (referenceAssignmentIssueOrNull)
+        val isRefByName = argNames.zip(argIsReference).toMap()
+        val conforms = { a: TypedObject, p: net.akehurst.language.types.api.ParameterDeclaration ->
+            val pd = p.property
+            when {
+                true == isRefByName[p.name.value] && null != pd && pd.isReference ->
+                    null == ExpressionTypeResolver.referenceAssignmentIssueOrNull(true, a.type, pd, typeDef.qualifiedName.value)
+                else -> constructorArgumentConforms(a.type, p.typeInstance)
+            }
+        }
         val constructors = when (typeDef) {
             is DataType -> typeDef.constructors
             is ValueType -> typeDef.constructors
@@ -1408,7 +1450,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val argsByName = argNames.zip(args).toMap()
                 val byName = constructors.firstOrNull { cons ->
                     argsByName.keys.all { n -> cons.parameters.any { it.name.value == n } } && cons.parameters.all { p ->
-                        argsByName[p.name.value]?.let { a -> constructorArgumentConforms(a.type, p.typeInstance) } ?: (null != p.defaultValue)
+                        argsByName[p.name.value]?.let { a -> conforms(a, p) } ?: (null != p.defaultValue)
                     }
                 }
                 when {
@@ -1416,7 +1458,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     else -> {
                         val byPosition = constructors.firstOrNull { cons ->
                             cons.parameters.size >= args.size
-                                    && cons.parameters.zip(args).all { (p, a) -> constructorArgumentConforms(a.type, p.typeInstance) }
+                                    && cons.parameters.zip(args).all { (p, a) -> conforms(a, p) }
                                     && cons.parameters.drop(args.size).all { null != it.defaultValue }
                         } ?: run {
                             // EC3: an issue, not an exception

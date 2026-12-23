@@ -348,6 +348,8 @@ data class PropertyCallDefault(
     companion object {
         /** the special property '.\$type' of every value: its runtime type, a value of type 'std.Type' */
         const val TYPE = "\$type"
+        /** RQ4 (David 23 Dec 2026): 'T.\$self' is the type T itself (a TypeLiteralExpression); after anything else it is an ERROR (RQ7) */
+        const val SELF = "\$self"
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -606,6 +608,47 @@ class TypeReferenceExpressionDefault(
     override fun toString(): String = "$targetType"
 }
 
+/**
+ * RQ4 (David 23 Dec 2026): the type reference written in [text] ('a.b.T', 'List<String>', 'T?'), as 'typeNamed' reads it;
+ * null if [text] is not a type reference.
+ */
+fun typeReferenceFromStringOrNull(text: String): TypeReference? {
+    var pos = 0
+    fun skipWs() { while (pos < text.length && text[pos].isWhitespace()) pos++ }
+    fun identifierOrNull(): String? {
+        skipWs()
+        val start = pos
+        if (pos < text.length && (text[pos].isLetter() || '_' == text[pos])) pos++ else return null
+        while (pos < text.length && (text[pos].isLetterOrDigit() || '_' == text[pos])) pos++
+        return text.substring(start, pos)
+    }
+    fun accept(c: Char): Boolean {
+        skipWs()
+        return if (pos < text.length && c == text[pos]) { pos++; true } else false
+    }
+    fun typeReferenceOrNull(): TypeReference? {
+        val names = mutableListOf(identifierOrNull() ?: return null)
+        while (accept('.')) names.add(identifierOrNull() ?: return null)
+        val targs = mutableListOf<TypeReference>()
+        if (accept('<')) {
+            do { targs.add(typeReferenceOrNull() ?: return null) } while (accept(','))
+            if (accept('>').not()) return null
+        }
+        val isNullable = accept('?')
+        return TypeReferenceDefault(names.joinToString(".").asPossiblyQualifiedName, targs, isNullable)
+    }
+    val tr = typeReferenceOrNull()
+    skipWs()
+    return if (text.length == pos) tr else null
+}
+
+class TypeLiteralExpressionDefault(
+    override val targetType: TypeReference
+) : TypeLiteralExpression {
+    override fun asString(indent: Indent, imports: List<Import>): String = "${targetType.asString(indent, imports)}.${PropertyCallDefault.SELF}"
+    override fun toString(): String = "$targetType.${PropertyCallDefault.SELF}"
+}
+
 class TypeTestExpressionDefault(
     override val expression: Expression,
     override val targetType: TypeReference
@@ -633,7 +676,12 @@ data class TypeReferenceDefault(
 
     override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
         val issues = mutableListOf<LanguageIssue>()
-        val td = tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeDefinition.key)
+        // a written name is looked up; a reference that is already resolved (e.g. made from the type definition itself) keeps its target
+        val writtenName = (typeDefinition as net.akehurst.kotlinx.utils.Reference<*, *>).reference is PossiblyQualifiedName
+        val td = when {
+            writtenName -> tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeName)
+            else -> typeDefinition.resolved ?: tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeName)
+        }
         val targs = typeArguments.mapNotNull {
             issues .addAll(it.resolveTypes(tm))
             it.type?.asTypeArgument
@@ -641,7 +689,7 @@ data class TypeReferenceDefault(
 
         if (null == td) {
             typeDefinition.resolutionFailed()
-            val msg = "Type '${this.typeDefinition.key.value}' not found in TypesDomain '${tm.name.value}'."
+            val msg = "Type '${this.typeName.value}' not found in TypesDomain '${tm.name.value}'."
             issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, msg, null))
         } else {
             typeDefinition.resolved = td
@@ -652,8 +700,8 @@ data class TypeReferenceDefault(
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val tn = when {
-            imports.any { it.asQualifiedName.value == typeDefinition.key.value } -> typeDefinition.key.simpleName.value
-            else -> typeDefinition.key.value
+            imports.any { it.asQualifiedName.value == typeName.value } -> typeName.simpleName.value
+            else -> typeName.value
         }
         val targs = when {
             typeArguments.isEmpty() -> ""
@@ -663,7 +711,7 @@ data class TypeReferenceDefault(
         return "$tn$targs$nullable"
     }
 
-    override fun toString(): String = "${typeDefinition.key.value}: $typeArguments ${if (isNullable) "?" else ""}"
+    override fun toString(): String = "${typeName.value}: $typeArguments ${if (isNullable) "?" else ""}"
 }
 
 class GroupExpressionDefault(
@@ -700,6 +748,7 @@ object ExpressionExt {
             is TernaryConditionExpression -> this.condition.freeVariables + this.trueExpression.freeVariables + this.falseExpression.freeVariables
             is TypeTestExpression -> this.expression.freeVariables
             is TypeReferenceExpression -> emptyList()
+            is TypeLiteralExpression -> emptyList()
             is VariableAssignmentStatement -> this.rhs.freeVariables
             is WithExpression -> this.withContext.freeVariables + this.expression.freeVariables
             is WhenExpression -> (this.subject?.freeVariables ?: emptyList()) + this.options.flatMap { it.condition.freeVariables + it.expression.freeVariables } + this.elseOption.expression.freeVariables

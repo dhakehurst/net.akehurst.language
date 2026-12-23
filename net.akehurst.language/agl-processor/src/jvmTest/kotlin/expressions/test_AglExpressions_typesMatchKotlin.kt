@@ -39,7 +39,7 @@ class test_AglExpressions_typesMatchKotlin {
         const val API = "net.akehurst.language.expressions.api"
 
         /** interfaces of the api package that are not part of an expression (the functions of an expressions domain), not given types (yet) */
-        val NOT_TYPED = setOf("ExpressionsDomain", "ExpressionsNamespace", "FunctionDefinitionFloating", "FunctionDefinition", "FunctionParameter")
+        val NOT_TYPED = setOf("ExpressionsDomain", "ExpressionsNamespace", "FunctionDefinitionFloating", "FunctionDefinition")
 
         /** the interfaces of the Kotlin package [pkg] (from the class files on the classpath) */
         fun interfacesOfPackage(pkg: String): List<KClass<*>> {

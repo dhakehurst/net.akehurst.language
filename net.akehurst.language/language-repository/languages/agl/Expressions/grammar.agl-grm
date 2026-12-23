@@ -51,6 +51,7 @@ namespace net.akehurst.language.repository
       | lambda
       | group
       | block
+      | typeLiteral
       ;
     rootExpression = '&'? propertyReference ;
     literalExpression = literal ;
@@ -61,6 +62,7 @@ namespace net.akehurst.language.repository
      | literalExpression
      | functionCall
      | group
+     | typeLiteral
     ;
     navigationPart
      = propertyCall
@@ -126,6 +128,10 @@ namespace net.akehurst.language.repository
     indexOperation = '[' indexList ']' ;
     indexList = [expression / ',']+ ;
     
+    // RQ4 (David 23 Dec 2026): 'T.$self' is a type literal; a plain 'a.b.T.$self' is parsed as a navigation and changed by
+    // the syntax analyser, this rule gives the forms a navigation cannot have: 'List<String>.$self', 'T?.$self'
+    typeLiteral = possiblyQualifiedName typeLiteralSuffix '.' '$self' ;
+    typeLiteralSuffix = typeArgumentList '?'? | '?' ;
     typeReference = possiblyQualifiedName typeArgumentList? '?'?;
     typeArgumentList = '<' [ typeReference / ',']+ '>' ;
     
