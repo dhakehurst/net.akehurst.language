@@ -341,6 +341,7 @@ abstract class StructuredTypeBuilder(
         mutator: ((self: T, value: V?) -> Unit)? = null,
         accessorSuspend: (suspend (self: T) -> V?)? = null,
         mutatorSuspend: (suspend (self: T, value: V?) -> Unit)? = null,
+        kotlinHoldsReference: Boolean = false,
         init: TypeArgumentBuilder.() -> Unit = {}
     ): PropertyDeclaration {
         val tab = TypeArgumentBuilder(_structuredType, _namespace)
@@ -353,6 +354,7 @@ abstract class StructuredTypeBuilder(
             (it as PropertyDeclarationStored).mutator = mutator as ((self: Any, value: Any?) -> Unit)?
             (it as PropertyDeclarationStored).accessorSuspend = accessorSuspend as (suspend (self: Any) -> Any?)?
             (it as PropertyDeclarationStored).mutatorSuspend = mutatorSuspend as (suspend (self: Any, value:Any?) -> Unit)?
+            setKotlinHoldsReference(it, kotlinHoldsReference)
         }
     }
 
@@ -361,11 +363,13 @@ abstract class StructuredTypeBuilder(
         propertyName: String,
         typeName: String,
         isNullable: Boolean = false,
+        kotlinHoldsReference: Boolean = false,
         init: TypeArgumentBuilder.() -> Unit = {}
     ): PropertyDeclaration = propertyOfWithBinding<Any,Any>(
         characteristics, propertyName, typeName, isNullable,
         null,null,null,null,
-        init
+        kotlinHoldsReference = kotlinHoldsReference,
+        init = init
     )
 
     fun <T : Any, V> propertyPrimitive(
@@ -877,6 +881,7 @@ class ConstructorBuilder(
         accessor: ((self: T) -> V)? = null,
         mutator: ((self: T, value: V) -> Unit)? = null,
         defaultValue: String? = null,
+        kotlinHoldsReference: Boolean = false,
         typeArguments: TypeArgumentBuilder.() -> Unit = {}
     ) {
         val tab = TypeArgumentBuilder(_type, _namespace)
@@ -902,13 +907,18 @@ class ConstructorBuilder(
                 else -> null
             }
         }
+        when {
+            null != prop -> setKotlinHoldsReference(prop, kotlinHoldsReference)
+            kotlinHoldsReference -> error("Parameter '$name' of '${_type.name.value}': kotlinHoldsReference is only for a parameter that defines a 'ref' property")
+        }
         _paramList.add(ParameterDefinitionSimple(TmParameterName(name), ti, defaultValue, prop))
     }
     /** [defaultValue] (an agl expression) is used when an object is created without this argument */
     fun parameter(
         characteristic: Set<PropertyCharacteristic>, name: String, typeName: String, nullable: Boolean = false, defaultValue: String? = null,
+        kotlinHoldsReference: Boolean = false,
         typeArguments: TypeArgumentBuilder.() -> Unit = {}
-    ) = parameter<Any,Any>(characteristic,name, typeName, nullable,null,null,defaultValue,typeArguments)
+    ) = parameter<Any,Any>(characteristic,name, typeName, nullable,null,null,defaultValue, kotlinHoldsReference, typeArguments)
 
     fun execution(value: (args: List<*>) -> Any?) {
         _execution = value
@@ -1206,4 +1216,15 @@ class MethodParameterBuilder(
             (it as MethodDefinitionAbstract).executionTypedSuspend = _executionTypedSuspend
         }
     }
+}
+
+/**
+ * sets the Kotlin binding's [PropertyDeclaration.kotlinHoldsReference] of [property]: only a 'ref' property may hold a Reference;
+ * a property set by several constructors keeps the setting once given
+ */
+internal fun setKotlinHoldsReference(property: PropertyDeclaration, kotlinHoldsReference: Boolean) {
+    val pd = property as? PropertyDeclarationStored ?: return
+    if (kotlinHoldsReference.not()) return
+    if (pd.isReference.not()) error("Property '${pd.owner.name.value}.${pd.name.value}': kotlinHoldsReference is only for a 'ref' property")
+    pd.kotlinHoldsReference = true
 }
