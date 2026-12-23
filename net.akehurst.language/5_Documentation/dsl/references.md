@@ -120,12 +120,19 @@ Scopes are built and references resolved in the same way over Kotlin objects (ma
 The containment of a Kotlin object is given by the composite (`cmp`) properties of its type, so every type needs a types definition.
 A reference is the kotlinx `ResolvableReference` that the referring property holds (a name given to a bound reference property becomes one); the resolver sets its target and its resolution state.
 
-A `ref` property of a Kotlin class is one of two kinds:
-- it holds a kotlinx `Reference` (or a `ReferenceHolder`; an `AsmReference` is also a kotlinx `Reference`), and agl sets and reads it directly, by reflection, a `KProperty` binding or a constructor argument;
-- or it has a binding lambda (accessor/mutator) that converts to and from whatever the class stores (for example the target object itself).
+`ref` means only that the target is not owned; it says nothing about how a Kotlin class stores the value.
+That is part of the Kotlin binding: `kotlinHoldsReference` on `parameter`, `propertyOf` and `propertyOfWithBinding` of the types builder
+(only for a `ref` property):
+- `false`, the default: the Kotlin class holds the target object itself;
+- `true`: it holds a kotlinx `Reference` (or a `ReferenceHolder`; an `AsmReference` is also a kotlinx `Reference`), or a collection of them.
 
-agl always gives a `ref` property a kotlinx `Reference`, in both cases: a name becomes an unresolved reference, an object a reference already resolved to it.
-A value read directly that is not a `Reference` is an error; a binding lambda may give the target object itself.
+agl gives a `ref` property its value in that form on every path (binding mutator, `KProperty` binding, reflection setter, constructor argument):
+with `true`, a name becomes an unresolved reference and an object a reference already resolved to it;
+with `false`, an object (or a reference resolved to one) is given as the object, and a name, which has no object yet, as an unresolved reference.
+A binding lambda gets and gives the value in the form the setting says.
+On reading, a `Reference` reads as its target by `x.p` and as itself by `x.&p`; a target object as itself by `x.p` and as a reference resolved to it by `x.&p`.
+A value that is neither a `Reference` nor of the declared type is an error.
+Types written in a types definition file have no Kotlin binding, so they use the default.
 The semantic analyser must be given the same `ObjectMappingPolicy` as the syntax analyser. The scope paths of Kotlin objects are kept in the sentence context (`SentenceContext.elementScopePaths`), not in the objects.
 
 ## Imports, inheritance, visibility, aliases

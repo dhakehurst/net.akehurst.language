@@ -73,7 +73,7 @@ class test_ObjectGraphBindings_characterisation {
                     propertyOf(setOf(VAL, STR), "name", "String")
                     propertyOf(setOf(VAR, STR), "age", "Integer")
                     propertyOfWithBinding<Person, String>(setOf(VAL, DER), "shout", "String", accessor = { p -> p.name.uppercase() })
-                    propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Any", isNullable = true,
+                    propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Any", isNullable = true, kotlinHoldsReference = true,
                         accessor = { p -> p.friend }, mutator = { p, v -> p.friend = v })
                     methodPrimitive("greet", "String") {
                         parameter("other", "String")
