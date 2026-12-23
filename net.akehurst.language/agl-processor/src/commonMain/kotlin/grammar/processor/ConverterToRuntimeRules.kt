@@ -69,6 +69,8 @@ internal class ConverterToRuntimeRules(
     // index by terminal id, i.e. 'x' for a literal and "x" for a pattern, so that a literal and a pattern with the same text are different rules
     private val _terminalRules = mutableMapOf<String, RuntimeRule>()
     private val _embeddedRules = mutableMapOf<Embedded, RuntimeRule>()
+    // the pseudo rule of an embedded item, by embedded grammar and goal: all items that embed the same grammar and goal share one rule (David 23 Dec 2026)
+    private val _embeddedPseudoRules = mutableMapOf<Pair<String, String>, RuntimeRule>()
     private val _originalRuleItem: MutableMap<Pair<Int, Int>, RuleItem> = mutableMapOf()
     private val _pseudoRuleNameGenerator by lazy { PseudoRuleNames(grammar) }
 
@@ -394,10 +396,13 @@ internal class ConverterToRuntimeRules(
     }
 
     private fun createRuleForRuleItemEmbedded(target: Embedded, arg: String): RuntimeRule {
-        val existing = this.findEmbedded(target)
+        val grammarKey = target.embeddedGrammarReference.resolved?.qualifiedName?.value ?: target.embeddedGrammarReference.reference.value
+        val key = Pair(grammarKey, target.embeddedGoalName.value)
+        val existing = this.findEmbedded(target) ?: _embeddedPseudoRules[key]
         return if (null == existing) {
             val embeddedRule = this.embeddedRule(null, target, false)
             this.recordOriginalRuleItem(embeddedRule, target)
+            _embeddedPseudoRules[key] = embeddedRule
             embeddedRule
         } else {
             existing
