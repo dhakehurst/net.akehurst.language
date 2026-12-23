@@ -77,12 +77,12 @@ namespace net.akehurst.language.sysML
         }
         ClassificationExpression: OperatorExpression() {
             ownedRelationship := ((when { child[0].child[0] != $nothing -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when (child[1].$alternative) { 0 -> List(child[1].child[1]).filter({ y -> y != $nothing }) else -> List() } + when (child[1].$alternative) { 1 -> List(child[1].child[1]).filter({ y -> y != $nothing }) else -> List() } + List(child[2]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            operator := (when (child[1].$alternative) { 1 -> child[1].child[0] else -> when (child[1].$alternative) { 0 -> child[1].child[0] else -> $nothing } }) as String
+            operator := (when (child[1].$alternative) { 1 -> child[1].child[0] else -> when (child[1].$alternative) { 0 -> child[1].child[0] else -> $nothing } }) as String?
         }
         CastOperator: child[0] as String
         MetaclassificationExpression: OperatorExpression() {
             ownedRelationship := ((List(child[0]).filter({ y -> y != $nothing }) + when (child[1].$alternative) { 0 -> List(child[1].child[1]).filter({ y -> y != $nothing }) else -> List() } + when (child[1].$alternative) { 1 -> List(child[1].child[1]).filter({ y -> y != $nothing }) else -> List() } + List(child[2]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            operator := (when (child[1].$alternative) { 1 -> child[1].child[0] else -> when (child[1].$alternative) { 0 -> child[1].child[0] else -> $nothing } }) as String
+            operator := (when (child[1].$alternative) { 1 -> child[1].child[0] else -> when (child[1].$alternative) { 0 -> child[1].child[0] else -> $nothing } }) as String?
         }
         ArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -327,8 +327,8 @@ namespace net.akehurst.language.sysML
         import-types SysML.Systems.Views
 
         Identification: tuple {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1] else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0] else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1] else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0] else -> $nothing }) as String?
         }
         RelationshipBody: tuple {
             ownedRelationship := ((when ($alternative) { 1 -> child[1].children.map({ x1 -> x1 }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -348,21 +348,21 @@ namespace net.akehurst.language.sysML
         }
         AnnotatingElement: child[0] as Any
         Comment: Comment() {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[0].child[0] != $nothing and child[0].child[0].child[2].child[0] != $nothing -> List(child[0].child[0].child[2].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } + when { child[0].child[0] != $nothing and child[0].child[0].child[2].child[0] != $nothing -> when { child[0].child[0].child[2].child[0].child[2].children.map({ x1 -> x1.child[1] }).filter({ y -> y != $nothing }) == $nothing -> List() else -> child[0].child[0].child[2].child[0].child[2].children.map({ x1 -> x1.child[1] }).filter({ y -> y != $nothing }) } else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            locale := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1] else -> $nothing }) as String
+            locale := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1] else -> $nothing }) as String?
             body := (child[2]) as String
         }
         Documentation: Documentation() {
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
-            locale := (when { child[2].child[0] != $nothing -> child[2].child[0].child[1] else -> $nothing }) as String
+            locale := (when { child[2].child[0] != $nothing -> child[2].child[0].child[1] else -> $nothing }) as String?
             body := (child[3]) as String
         }
         TextualRepresentation: TextualRepresentation() {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredName else -> $nothing }) as String?
             language := (child[2]) as String
             body := (child[3]) as String
         }
@@ -375,8 +375,8 @@ namespace net.akehurst.language.sysML
         }
         AliasMember: Membership() {
             visibility := child[0].visibility
-            memberShortName := (when { child[2].child[0] != $nothing -> child[2].child[0].child[1] else -> $nothing }) as String
-            memberName := (when { child[3].child[0] != $nothing -> child[3].child[0] else -> $nothing }) as String
+            memberShortName := (when { child[2].child[0] != $nothing -> child[2].child[0].child[1] else -> $nothing }) as String?
+            memberName := (when { child[3].child[0] != $nothing -> child[3].child[0] else -> $nothing }) as String?
             &memberElement := (child[5]) as List<String>
             ownedRelationship := ((child[6].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -385,7 +385,7 @@ namespace net.akehurst.language.sysML
                 &importedMembership := child[3].&importedMembership
                 isRecursive := (child[3].isRecursive) as Boolean
                 visibility := (when { child[0].child[0] != $nothing -> child[0].child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
-                isImportAll := ((child[2].child[0] != $nothing)) as Boolean
+                isImportAll := ((child[2].child[0] != $nothing)) as Boolean?
                 ownedRelationship := ((child[4].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             }
             child[3] is NamespaceImport -> NamespaceImport() {
@@ -393,7 +393,7 @@ namespace net.akehurst.language.sysML
                 isRecursive := (child[3].isRecursive) as Boolean
                 ownedRelatedElement := ((child[3].ownedRelatedElement).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
                 visibility := (when { child[0].child[0] != $nothing -> child[0].child[0] else -> $nothing }).toEnum<KerML.Root.Namespaces.VisibilityKind>()
-                isImportAll := ((child[2].child[0] != $nothing)) as Boolean
+                isImportAll := ((child[2].child[0] != $nothing)) as Boolean?
                 ownedRelationship := ((child[4].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             }
             else -> $nothing
@@ -401,12 +401,12 @@ namespace net.akehurst.language.sysML
         ImportDeclaration: child[0] as Any
         MembershipImport: MembershipImport() {
             &importedMembership := (child[0]) as List<String>
-            isRecursive := (when { child[1].child[0] != $nothing -> (child[1].child[0].child[1] != $nothing) else -> $nothing }) as Boolean
+            isRecursive := (when { child[1].child[0] != $nothing -> (child[1].child[0].child[1] != $nothing) else -> $nothing }) as Boolean?
             ownedRelatedElement := ((List()).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         NamespaceImport: NamespaceImport() {
             &importedNamespace := (when ($alternative) { 0 -> child[0] else -> $nothing }) as List<String>
-            isRecursive := (when ($alternative) { 0 -> when { child[3].child[0] != $nothing -> (child[3].child[0].child[1] != $nothing) else -> $nothing } else -> $nothing }) as Boolean
+            isRecursive := (when ($alternative) { 0 -> when { child[3].child[0] != $nothing -> (child[3].child[0].child[1] != $nothing) else -> $nothing } else -> $nothing }) as Boolean?
             ownedRelatedElement := ((when ($alternative) { 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         FilterPackage: Package() {
@@ -439,13 +439,13 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         FeatureSpecializationPart: Feature() {
             ownedRelationship := ((when ($alternative) { 0 -> child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> child[2].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } + when ($alternative) { 1 -> child[0].ownedRelationship else -> List() } + when ($alternative) { 1 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 1 -> child[0].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when ($alternative) { 1 -> child[0].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
+            isOrdered := (when ($alternative) { 1 -> child[0].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> child[0].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
         }
         MultiplicityPart: Feature() {
             ownedRelationship := ((when ($alternative) { 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 1 -> when { child[0].child[0] != $nothing -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 1 -> when (child[1].$alternative) { 1 -> (child[1].child[1].child[0] != $nothing) else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> (child[1].child[0] != $nothing) else -> $nothing } else -> $nothing } } else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> (child[1].child[0] != $nothing) else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when ($alternative) { 1 -> when (child[1].$alternative) { 1 -> false else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> when { child[1].child[1].child[0] != $nothing -> false else -> $nothing } else -> $nothing } else -> $nothing } } else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> when { child[1].child[1].child[0] != $nothing -> false else -> $nothing } else -> $nothing } else -> $nothing } }) as Boolean
+            isOrdered := (when ($alternative) { 1 -> when (child[1].$alternative) { 1 -> (child[1].child[1].child[0] != $nothing) else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> (child[1].child[0] != $nothing) else -> $nothing } else -> $nothing } } else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> (child[1].child[0] != $nothing) else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> when (child[1].$alternative) { 1 -> false else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> when { child[1].child[1].child[0] != $nothing -> false else -> $nothing } else -> $nothing } else -> $nothing } } else -> when ($alternative) { 1 -> when (child[1].$alternative) { 0 -> when { child[1].child[1].child[0] != $nothing -> false else -> $nothing } else -> $nothing } else -> $nothing } }) as Boolean?
         }
         FeatureSpecialization: child[0] as Any
         Typings: Feature() {
@@ -509,7 +509,7 @@ namespace net.akehurst.language.sysML
         }
         ConnectorEnd: ReferenceUsage() {
             ownedRelationship := ((when { child[0].child[0] != $nothing -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + List(child[2]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0] else -> $nothing }) as String
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0] else -> $nothing }) as String?
             isEnd := true
             isComposite := false
         }
@@ -556,23 +556,23 @@ namespace net.akehurst.language.sysML
             ownedRelationship := ((child[1].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         FlowDeclaration: FlowUsage() {
-            declaredShortName := (when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 0 -> child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 0 -> child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when ($alternative) { 0 -> child[0].ownedRelationship else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> when { child[2].child[0] != $nothing -> List(child[2].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 0 -> when { child[3].child[0] != $nothing -> List(child[3].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 0 -> when { child[3].child[0] != $nothing -> List(child[3].child[0].child[3]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 1 -> List(child[2]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 0 -> child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when ($alternative) { 0 -> child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when ($alternative) { 0 -> child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when ($alternative) { 0 -> child[0].isUnique else -> $nothing }) as Boolean?
         }
         PayloadFeature: Feature() {
-            declaredShortName := (when ($alternative) { 0 -> when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing } else -> $nothing }) as String
-            declaredName := (when ($alternative) { 0 -> when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing } else -> $nothing }) as String
+            declaredShortName := (when ($alternative) { 0 -> when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing } else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 0 -> when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing } else -> $nothing }) as String?
             ownedRelationship := ((when ($alternative) { 0 -> child[1].ownedRelationship else -> List() } + when ($alternative) { 0 -> when { child[2].child[0] != $nothing -> when { child[2].child[0].ownedRelationship == $nothing -> List() else -> child[2].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 1 -> when { child[1].child[0] != $nothing -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 2 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 2 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 0 -> child[1].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when ($alternative) { 0 -> child[1].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when ($alternative) { 0 -> child[1].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when ($alternative) { 0 -> child[1].isUnique else -> $nothing }) as Boolean?
         }
         PayloadFeatureSpecializationPart: Feature() {
             ownedRelationship := ((when ($alternative) { 0 -> child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> child[2].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } + when ($alternative) { 1 -> child[0].ownedRelationship else -> List() } + when ($alternative) { 1 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 1 -> child[0].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when ($alternative) { 1 -> child[0].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
+            isOrdered := (when ($alternative) { 1 -> child[0].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> child[0].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
         }
         FlowEndMember: EndFeatureMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -596,8 +596,8 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         FeatureValue: FeatureValue() {
-            isInitial := (when (child[0].$alternative) { 2 -> when { child[0].child[1].child[0] != $nothing -> when (child[0].child[1].child[0].$alternative) { 1 -> (child[0].child[1].child[0].child[0] != $nothing) else -> when (child[0].$alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing } } else -> when (child[0].$alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing } } else -> when (child[0].$alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing } }) as Boolean
-            isDefault := (when (child[0].$alternative) { 2 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean
+            isInitial := (when (child[0].$alternative) { 2 -> when { child[0].child[1].child[0] != $nothing -> when (child[0].child[1].child[0].$alternative) { 1 -> (child[0].child[1].child[0].child[0] != $nothing) else -> when (child[0].$alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing } } else -> when (child[0].$alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing } } else -> when (child[0].$alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing } }) as Boolean?
+            isDefault := (when (child[0].$alternative) { 2 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean?
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         MultiplicityRange: MultiplicityRange() {
@@ -625,7 +625,7 @@ namespace net.akehurst.language.sysML
         }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         LibraryPackage: LibraryPackage() {
-            isStandard := ((child[0].child[0] != $nothing)) as Boolean
+            isStandard := ((child[0].child[0] != $nothing)) as Boolean?
             ownedRelationship := ((child[2].children.map({ x1 -> x1 }) + child[4].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[3].declaredShortName) as String
             declaredName := (child[3].declaredName) as String
@@ -683,8 +683,8 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         DefinitionPrefix: Definition() {
-            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
-            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean
+            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean?
+            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean?
             ownedRelationship := ((child[1].children.flatMap({ x1 -> x1.ownedRelationship })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         Definition: Definition() {
@@ -729,10 +729,10 @@ namespace net.akehurst.language.sysML
         }
         RefPrefix: Usage() {
             direction := (when { child[0].child[0] != $nothing -> child[0].child[0] else -> $nothing }).toEnum<KerML.Core.Types.FeatureDirectionKind>()
-            isDerived := ((child[1].child[0] != $nothing)) as Boolean
-            isAbstract := (when { child[2].child[0] != $nothing -> when (child[2].child[0].$alternative) { 0 -> (child[2].child[0].child[0] != $nothing) else -> $nothing } else -> $nothing }) as Boolean
-            isVariation := (when { child[2].child[0] != $nothing -> when (child[2].child[0].$alternative) { 1 -> (child[2].child[0].child[0] != $nothing) else -> $nothing } else -> $nothing }) as Boolean
-            isConstant := ((child[3].child[0] != $nothing)) as Boolean
+            isDerived := ((child[1].child[0] != $nothing)) as Boolean?
+            isAbstract := (when { child[2].child[0] != $nothing -> when (child[2].child[0].$alternative) { 0 -> (child[2].child[0].child[0] != $nothing) else -> $nothing } else -> $nothing }) as Boolean?
+            isVariation := (when { child[2].child[0] != $nothing -> when (child[2].child[0].$alternative) { 1 -> (child[2].child[0].child[0] != $nothing) else -> $nothing } else -> $nothing }) as Boolean?
+            isConstant := ((child[3].child[0] != $nothing)) as Boolean?
         }
         BasicUsagePrefix: Usage() {
             direction := child[0].direction
@@ -740,12 +740,12 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := ((when { (child[1].child[0] != $nothing) -> false else -> $nothing })) as Boolean
+            isComposite := ((when { (child[1].child[0] != $nothing) -> false else -> $nothing })) as Boolean?
             isEnd := $nothing
             ownedRelationship := ((List()).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         EndUsagePrefix: Usage() {
-            isEnd := ((child[0] != $nothing)) as Boolean
+            isEnd := ((child[0] != $nothing)) as Boolean?
             ownedRelationship := ((when { child[1].child[0] != $nothing -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             direction := $nothing
             isAbstract := $nothing
@@ -779,8 +779,8 @@ namespace net.akehurst.language.sysML
             declaredShortName := (child[0].declaredShortName) as String
             declaredName := (child[0].declaredName) as String
             ownedRelationship := ((when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean?
         }
         UsageCompletion: Usage() {
             ownedRelationship := ((when { child[0].child[0] != $nothing -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + child[1].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -789,7 +789,7 @@ namespace net.akehurst.language.sysML
             ownedRelationship := ((child[0].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         DefaultReferenceUsage: ReferenceUsage() {
-            isEnd := ((child[0].child[0] != $nothing)) as Boolean
+            isEnd := ((child[0].child[0] != $nothing)) as Boolean?
             direction := child[1].direction
             isDerived := (child[1].isDerived) as Boolean
             isAbstract := (child[1].isAbstract) as Boolean
@@ -805,13 +805,13 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         ReferenceUsage: ReferenceUsage() {
-            isEnd := (when (child[0].$alternative) { 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean
+            isEnd := (when (child[0].$alternative) { 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean?
             ownedRelationship := ((when (child[0].$alternative) { 0 -> child[0].child[0].ownedRelationship else -> List() } + child[2].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             direction := when (child[0].$alternative) { 1 -> child[0].child[0].direction else -> $nothing }
-            isDerived := (when (child[0].$alternative) { 1 -> child[0].child[0].isDerived else -> $nothing }) as Boolean
-            isAbstract := (when (child[0].$alternative) { 1 -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
-            isVariation := (when (child[0].$alternative) { 1 -> child[0].child[0].isVariation else -> $nothing }) as Boolean
-            isConstant := (when (child[0].$alternative) { 1 -> child[0].child[0].isConstant else -> $nothing }) as Boolean
+            isDerived := (when (child[0].$alternative) { 1 -> child[0].child[0].isDerived else -> $nothing }) as Boolean?
+            isAbstract := (when (child[0].$alternative) { 1 -> child[0].child[0].isAbstract else -> $nothing }) as Boolean?
+            isVariation := (when (child[0].$alternative) { 1 -> child[0].child[0].isVariation else -> $nothing }) as Boolean?
+            isConstant := (when (child[0].$alternative) { 1 -> child[0].child[0].isConstant else -> $nothing }) as Boolean?
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
             isOrdered := (child[2].isOrdered) as Boolean
@@ -900,9 +900,9 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         OccurrenceDefinitionPrefix: OccurrenceDefinition() {
-            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
-            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean
-            isIndividual := (when { child[1].child[0] != $nothing -> (child[1].child[0].child[0] != $nothing) else -> $nothing }) as Boolean
+            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean?
+            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean?
+            isIndividual := (when { child[1].child[0] != $nothing -> (child[1].child[0].child[0] != $nothing) else -> $nothing }) as Boolean?
             ownedRelationship := ((when { child[1].child[0] != $nothing -> List(child[1].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } + child[2].children.flatMap({ x1 -> x1.ownedRelationship })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         OccurrenceDefinition: OccurrenceDefinition() {
@@ -916,9 +916,9 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         IndividualDefinition: OccurrenceDefinition() {
-            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
-            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean
-            isIndividual := ((child[1] != $nothing)) as Boolean
+            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean?
+            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean?
+            isIndividual := ((child[1] != $nothing)) as Boolean?
             ownedRelationship := ((child[2].children.flatMap({ x1 -> x1.ownedRelationship }) + child[4].ownedRelationship + List(child[5]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[4].declaredShortName) as String
             declaredName := (child[4].declaredName) as String
@@ -930,17 +930,17 @@ namespace net.akehurst.language.sysML
         }
         EmptyMultiplicity: Multiplicity() { }
         OccurrenceUsagePrefix: OccurrenceUsage() {
-            isEnd := (when (child[0].$alternative) { 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean
+            isEnd := (when (child[0].$alternative) { 0 -> child[0].child[0].isEnd else -> $nothing }) as Boolean?
             ownedRelationship := ((when (child[0].$alternative) { 0 -> child[0].child[0].ownedRelationship else -> List() } + child[1].children.flatMap({ x1 -> x1.ownedRelationship })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             direction := when (child[0].$alternative) { 1 -> child[0].child[0].direction else -> $nothing }
-            isDerived := (when (child[0].$alternative) { 1 -> child[0].child[0].isDerived else -> $nothing }) as Boolean
-            isAbstract := (when (child[0].$alternative) { 1 -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
-            isVariation := (when (child[0].$alternative) { 1 -> child[0].child[0].isVariation else -> $nothing }) as Boolean
-            isConstant := (when (child[0].$alternative) { 1 -> child[0].child[0].isConstant else -> $nothing }) as Boolean
-            isComposite := (when (child[0].$alternative) { 1 -> child[0].child[0].isComposite else -> $nothing }) as Boolean
-            isIndividual := (when (child[0].$alternative) { 1 -> (child[0].child[1].child[0] != $nothing) else -> $nothing }) as Boolean
+            isDerived := (when (child[0].$alternative) { 1 -> child[0].child[0].isDerived else -> $nothing }) as Boolean?
+            isAbstract := (when (child[0].$alternative) { 1 -> child[0].child[0].isAbstract else -> $nothing }) as Boolean?
+            isVariation := (when (child[0].$alternative) { 1 -> child[0].child[0].isVariation else -> $nothing }) as Boolean?
+            isConstant := (when (child[0].$alternative) { 1 -> child[0].child[0].isConstant else -> $nothing }) as Boolean?
+            isComposite := (when (child[0].$alternative) { 1 -> child[0].child[0].isComposite else -> $nothing }) as Boolean?
+            isIndividual := (when (child[0].$alternative) { 1 -> (child[0].child[1].child[0] != $nothing) else -> $nothing }) as Boolean?
             portionKind := (when (child[0].$alternative) { 1 -> when { child[0].child[2].child[0] != $nothing -> child[0].child[2].child[0] else -> $nothing } else -> $nothing }).toEnum<SysML.Systems.Occurrences.PortionKind>()
-            isPortion := (when (child[0].$alternative) { 1 -> when { child[0].child[2].child[0] != $nothing -> true else -> $nothing } else -> $nothing }) as Boolean
+            isPortion := (when (child[0].$alternative) { 1 -> when { child[0].child[2].child[0] != $nothing -> true else -> $nothing } else -> $nothing }) as Boolean?
         }
         OccurrenceUsage: OccurrenceUsage() {
             isEnd := (child[0].isEnd) as Boolean
@@ -950,7 +950,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -967,8 +967,8 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false else -> true }) as Boolean
-            isIndividual := ((child[1] != $nothing)) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false else -> true }) as Boolean?
+            isIndividual := ((child[1] != $nothing)) as Boolean?
             ownedRelationship := ((child[2].children.flatMap({ x1 -> x1.ownedRelationship }) + child[3].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[3].declaredShortName) as String
             declaredName := (child[3].declaredName) as String
@@ -983,8 +983,8 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false else -> true }) as Boolean
-            isIndividual := ((child[1].child[0] != $nothing)) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false else -> true }) as Boolean?
+            isIndividual := ((child[1].child[0] != $nothing)) as Boolean?
             portionKind := (child[2]).toEnum<SysML.Systems.Occurrences.PortionKind>()
             ownedRelationship := ((child[3].children.flatMap({ x1 -> x1.ownedRelationship }) + child[4].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[4].declaredShortName) as String
@@ -1007,10 +1007,10 @@ namespace net.akehurst.language.sysML
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            isOrdered := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } } else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } } else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].declaredShortName else -> $nothing } else -> $nothing }) as String
-            declaredName := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].declaredName else -> $nothing } else -> $nothing }) as String
+            isOrdered := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } } else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } } else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].declaredShortName else -> $nothing } else -> $nothing }) as String?
+            declaredName := (when (child[2].$alternative) { 1 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].declaredName else -> $nothing } else -> $nothing }) as String?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -1050,7 +1050,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1079,7 +1079,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1117,7 +1117,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1150,14 +1150,14 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            declaredShortName := (when (child[1].$alternative) { 0 -> child[1].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when (child[1].$alternative) { 0 -> child[1].child[1].declaredName else -> $nothing }) as String
-            isOrdered := (when (child[1].$alternative) { 0 -> child[1].child[1].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when (child[1].$alternative) { 0 -> child[1].child[1].isUnique else -> $nothing }) as Boolean
+            declaredShortName := (when (child[1].$alternative) { 0 -> child[1].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when (child[1].$alternative) { 0 -> child[1].child[1].declaredName else -> $nothing }) as String?
+            isOrdered := (when (child[1].$alternative) { 0 -> child[1].child[1].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when (child[1].$alternative) { 0 -> child[1].child[1].isUnique else -> $nothing }) as Boolean?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -1176,11 +1176,11 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
-            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredName else -> $nothing }) as String
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isUnique else -> $nothing }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
+            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredName else -> $nothing }) as String?
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isUnique else -> $nothing }) as Boolean?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -1192,11 +1192,11 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
-            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredName else -> $nothing }) as String
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isUnique else -> $nothing }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
+            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].declaredName else -> $nothing }) as String?
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].child[1].isUnique else -> $nothing }) as Boolean?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -1227,13 +1227,13 @@ namespace net.akehurst.language.sysML
         }
         InterfaceOccurrenceUsageElement: child[0] as Any
         DefaultInterfaceEnd: PortUsage() {
-            isEnd := ((child[0] != $nothing)) as Boolean
+            isEnd := ((child[0] != $nothing)) as Boolean?
             declaredShortName := (child[1].declaredShortName) as String
             declaredName := (child[1].declaredName) as String
             ownedRelationship := ((child[1].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isOrdered := (child[1].isOrdered) as Boolean
             isUnique := (child[1].isUnique) as Boolean
-            isComposite := (when { (child[0] != $nothing) == true -> false else -> true }) as Boolean
+            isComposite := (when { (child[0] != $nothing) == true -> false else -> true }) as Boolean?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { u: Usage -> isComposite := when { u is PortUsage -> u.isComposite else -> false } }
@@ -1245,7 +1245,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1257,11 +1257,11 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         InterfaceUsageDeclaration: (when { $alternative == 1 -> child[0] else -> InterfaceUsage() {
-            declaredShortName := (when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 0 -> child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 0 -> child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when ($alternative) { 0 -> child[0].ownedRelationship else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> when { child[2].child[0] != $nothing -> when { child[2].child[0].child[1].ownedRelationship == $nothing -> List() else -> child[2].child[0].child[1].ownedRelationship } else -> List() } else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 0 -> child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when ($alternative) { 0 -> child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when ($alternative) { 0 -> child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when ($alternative) { 0 -> child[0].isUnique else -> $nothing }) as Boolean?
         } }) as Any
         InterfacePart: child[0] as Any
         BinaryInterfacePart: InterfaceUsage() {
@@ -1283,7 +1283,7 @@ namespace net.akehurst.language.sysML
         }
         InterfaceEnd: PortUsage() {
             ownedRelationship := ((when { child[0].child[0] != $nothing -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + List(child[2]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0] else -> $nothing }) as String
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0] else -> $nothing }) as String?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -1306,7 +1306,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1318,11 +1318,11 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         AllocationUsageDeclaration: AllocationUsage() {
-            declaredShortName := (when ($alternative) { 0 -> child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 0 -> child[1].declaredName else -> $nothing }) as String
+            declaredShortName := (when ($alternative) { 0 -> child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 0 -> child[1].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when ($alternative) { 0 -> child[1].ownedRelationship else -> List() } + when ($alternative) { 0 -> when { child[2].child[0] != $nothing -> when { child[2].child[0].child[1].ownedRelationship == $nothing -> List() else -> child[2].child[0].child[1].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 1 -> child[1].ownedRelationship else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 0 -> child[1].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when ($alternative) { 0 -> child[1].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when ($alternative) { 0 -> child[1].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when ($alternative) { 0 -> child[1].isUnique else -> $nothing }) as Boolean?
         }
         FlowDefinition: FlowDefinition() {
             isAbstract := (child[0].isAbstract) as Boolean
@@ -1339,10 +1339,10 @@ namespace net.akehurst.language.sysML
             ownedRelationship := ((child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             direction := child[0].direction
             isDerived := (child[0].isDerived) as Boolean
-            isAbstract := (when { true != $nothing -> true else -> when { child[0].isAbstract != $nothing -> child[0].isAbstract else -> $nothing } }) as Boolean
+            isAbstract := (when { true != $nothing -> true else -> when { child[0].isAbstract != $nothing -> child[0].isAbstract else -> $nothing } }) as Boolean?
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1354,11 +1354,11 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         MessageDeclaration: FlowUsage() {
-            declaredShortName := (when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 0 -> child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 0 -> child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when ($alternative) { 0 -> child[0].ownedRelationship else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> when { child[2].child[0] != $nothing -> List(child[2].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 0 -> when { child[3].child[0] != $nothing -> List(child[3].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 0 -> when { child[3].child[0] != $nothing -> List(child[3].child[0].child[3]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 1 -> List(child[2]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 0 -> child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when ($alternative) { 0 -> child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when ($alternative) { 0 -> child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when ($alternative) { 0 -> child[0].isUnique else -> $nothing }) as Boolean?
         }
         MessageEventMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -1377,7 +1377,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1396,7 +1396,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1470,7 +1470,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1509,18 +1509,18 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         PerformActionUsageDeclaration: PerformActionUsage() {
             ownedRelationship := ((when (child[0].$alternative) { 0 -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when (child[0].$alternative) { 0 -> when { child[0].child[1].child[0] != $nothing -> when { child[0].child[1].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when (child[0].$alternative) { 1 -> child[0].child[1].ownedRelationship else -> List() } + when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when (child[0].$alternative) { 1 -> child[0].child[1].isOrdered else -> when (child[0].$alternative) { 0 -> when { child[0].child[1].child[0] != $nothing -> child[0].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when (child[0].$alternative) { 1 -> child[0].child[1].isUnique else -> when (child[0].$alternative) { 0 -> when { child[0].child[1].child[0] != $nothing -> child[0].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when (child[0].$alternative) { 1 -> child[0].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when (child[0].$alternative) { 1 -> child[0].child[1].declaredName else -> $nothing }) as String
+            isOrdered := (when (child[0].$alternative) { 1 -> child[0].child[1].isOrdered else -> when (child[0].$alternative) { 0 -> when { child[0].child[1].child[0] != $nothing -> child[0].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when (child[0].$alternative) { 1 -> child[0].child[1].isUnique else -> when (child[0].$alternative) { 0 -> when { child[0].child[1].child[0] != $nothing -> child[0].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when (child[0].$alternative) { 1 -> child[0].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when (child[0].$alternative) { 1 -> child[0].child[1].declaredName else -> $nothing }) as String?
         }
         ActionNode: child[0] as Any
         ActionNodeUsageDeclaration: ActionUsage() {
-            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean?
         }
         ActionNodePrefix: ActionUsage() {
             isEnd := (child[0].isEnd) as Boolean
@@ -1534,10 +1534,10 @@ namespace net.akehurst.language.sysML
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean
+            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String?
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean?
         }
         ControlNode: child[0] as Any
         ControlNodePrefix: OccurrenceUsage() {
@@ -1546,9 +1546,9 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isIndividual := ((child[1].child[0] != $nothing)) as Boolean
+            isIndividual := ((child[1].child[0] != $nothing)) as Boolean?
             portionKind := (when { child[2].child[0] != $nothing -> child[2].child[0] else -> $nothing }).toEnum<SysML.Systems.Occurrences.PortionKind>()
-            isPortion := (when { child[2].child[0] != $nothing -> true else -> $nothing }) as Boolean
+            isPortion := (when { child[2].child[0] != $nothing -> true else -> $nothing }) as Boolean?
             ownedRelationship := ((child[3].children.flatMap({ x1 -> x1.ownedRelationship })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         MergeNode: MergeNode() {
@@ -1561,7 +1561,7 @@ namespace net.akehurst.language.sysML
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := ((child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isComposite := ((child[1] != $nothing)) as Boolean
+            isComposite := ((child[1] != $nothing)) as Boolean?
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
             isOrdered := (child[2].isOrdered) as Boolean
@@ -1579,7 +1579,7 @@ namespace net.akehurst.language.sysML
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := ((child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isComposite := ((child[1] != $nothing)) as Boolean
+            isComposite := ((child[1] != $nothing)) as Boolean?
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
             isOrdered := (child[2].isOrdered) as Boolean
@@ -1597,7 +1597,7 @@ namespace net.akehurst.language.sysML
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := ((child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isComposite := ((child[1] != $nothing)) as Boolean
+            isComposite := ((child[1] != $nothing)) as Boolean?
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
             isOrdered := (child[2].isOrdered) as Boolean
@@ -1615,7 +1615,7 @@ namespace net.akehurst.language.sysML
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
             ownedRelationship := ((child[0].ownedRelationship + child[2].ownedRelationship + child[3].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isComposite := ((child[1] != $nothing)) as Boolean
+            isComposite := ((child[1] != $nothing)) as Boolean?
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
             isOrdered := (child[2].isOrdered) as Boolean
@@ -1631,7 +1631,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1643,11 +1643,11 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         AcceptNodeDeclaration: AcceptActionUsage() {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[0].child[0] != $nothing -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + child[2].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean?
         }
         AcceptParameterPart: AcceptActionUsage() {
             ownedRelationship := ((List(child[0]).filter({ y -> y != $nothing }) + when { child[1].child[0] != $nothing -> List(child[1].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -1656,11 +1656,11 @@ namespace net.akehurst.language.sysML
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         PayloadParameter: ReferenceUsage() {
-            declaredShortName := (when ($alternative) { 1 -> child[0].declaredShortName else -> when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing } }) as String
-            declaredName := (when ($alternative) { 1 -> child[0].declaredName else -> when ($alternative) { 0 -> child[0].declaredName else -> $nothing } }) as String
+            declaredShortName := (when ($alternative) { 1 -> child[0].declaredShortName else -> when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing } }) as String?
+            declaredName := (when ($alternative) { 1 -> child[0].declaredName else -> when ($alternative) { 0 -> child[0].declaredName else -> $nothing } }) as String?
             ownedRelationship := ((when ($alternative) { 0 -> child[0].ownedRelationship else -> List() } + when ($alternative) { 1 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 1 -> child[2].ownedRelationship else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 1 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> when ($alternative) { 0 -> child[0].isOrdered else -> $nothing } } else -> when ($alternative) { 0 -> child[0].isOrdered else -> $nothing } }) as Boolean
-            isUnique := (when ($alternative) { 1 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> when ($alternative) { 0 -> child[0].isUnique else -> $nothing } } else -> when ($alternative) { 0 -> child[0].isUnique else -> $nothing } }) as Boolean
+            isOrdered := (when ($alternative) { 1 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> when ($alternative) { 0 -> child[0].isOrdered else -> $nothing } } else -> when ($alternative) { 0 -> child[0].isOrdered else -> $nothing } }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> when ($alternative) { 0 -> child[0].isUnique else -> $nothing } } else -> when ($alternative) { 0 -> child[0].isUnique else -> $nothing } }) as Boolean?
             isComposite := false
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -1683,23 +1683,23 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean
+            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String?
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         SendNodeDeclaration: SendActionUsage() {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[0].child[0] != $nothing -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + List(child[2]).filter({ y -> y != $nothing }) + when { child[3].child[0] != $nothing -> when { child[3].child[0].ownedRelationship == $nothing -> List() else -> child[3].child[0].ownedRelationship } else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean?
         }
         SenderReceiverPart: SendActionUsage() {
             ownedRelationship := ((when ($alternative) { 0 -> List(child[1]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 0 -> when { child[2].child[0] != $nothing -> List(child[2].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } else -> List() } + when ($alternative) { 1 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 1 -> List(child[2]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -1730,7 +1730,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1742,11 +1742,11 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         AssignmentNodeDeclaration: ActionUsage() {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[0].child[0] != $nothing -> when { child[0].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].ownedRelationship } else -> List() } + List(child[2]).filter({ y -> y != $nothing }) + List(child[3]).filter({ y -> y != $nothing }) + List(child[5]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean?
         }
         AssignmentTargetMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -1768,14 +1768,14 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean
+            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].declaredName else -> $nothing }) as String?
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing }) as Boolean?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -1787,7 +1787,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1805,11 +1805,11 @@ namespace net.akehurst.language.sysML
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         ActionBodyParameter: ActionUsage() {
-            declaredShortName := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> when { child[0].child[0].child[1].child[0].ownedRelationship == $nothing -> List() else -> child[0].child[0].child[1].child[0].ownedRelationship } else -> List() } + child[2].children.flatMap({ x1 -> x1.ownedRelationship })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].isUnique else -> $nothing }) as Boolean?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -1825,7 +1825,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1844,7 +1844,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -1884,11 +1884,11 @@ namespace net.akehurst.language.sysML
             ownedRelationship := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         GuardedSuccession: TransitionUsage() {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[0].child[0] != $nothing -> when { child[0].child[0].child[1].ownedRelationship == $nothing -> List() else -> child[0].child[0].child[1].ownedRelationship } else -> List() } + List(child[2]).filter({ y -> y != $nothing }) + List(child[3]).filter({ y -> y != $nothing }) + List(child[5]).filter({ y -> y != $nothing }) + child[6].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].child[1].isUnique else -> $nothing }) as Boolean?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -1905,7 +1905,7 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         StateDefBody: StateDefinition() {
-            isParallel := (when ($alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean
+            isParallel := (when ($alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean?
             ownedRelationship := ((when ($alternative) { 1 -> child[2].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         StateBodyItem: (when { $alternative == 0 -> child[0] else -> Type() {
@@ -1990,7 +1990,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2003,7 +2003,7 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         StateUsageBody: StateUsage() {
-            isParallel := (when ($alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean
+            isParallel := (when ($alternative) { 1 -> (child[0].child[0] != $nothing) else -> $nothing }) as Boolean?
             ownedRelationship := ((when ($alternative) { 1 -> child[2].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         ExhibitStateUsage: ExhibitStateUsage() {
@@ -2018,20 +2018,20 @@ namespace net.akehurst.language.sysML
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            isOrdered := (when (child[2].$alternative) { 1 -> child[2].child[1].isOrdered else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when (child[2].$alternative) { 1 -> child[2].child[1].isUnique else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when (child[2].$alternative) { 1 -> child[2].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when (child[2].$alternative) { 1 -> child[2].child[1].declaredName else -> $nothing }) as String
+            isOrdered := (when (child[2].$alternative) { 1 -> child[2].child[1].isOrdered else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when (child[2].$alternative) { 1 -> child[2].child[1].isUnique else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when (child[2].$alternative) { 1 -> child[2].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when (child[2].$alternative) { 1 -> child[2].child[1].declaredName else -> $nothing }) as String?
             isParallel := (child[4].isParallel) as Boolean
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         TransitionUsage: TransitionUsage() {
-            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := ((when { child[1].child[0] != $nothing -> when { child[1].child[0].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].child[0].ownedRelationship } else -> List() } + List(child[2]).filter({ y -> y != $nothing }) + List(child[3]).filter({ y -> y != $nothing }) + when { child[4].child[0] != $nothing -> List(child[4].child[0].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { child[4].child[0] != $nothing -> List(child[4].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() } + when { child[5].child[0] != $nothing -> List(child[5].child[0]).filter({ y -> y != $nothing }) else -> List() } + when { child[6].child[0] != $nothing -> List(child[6].child[0]).filter({ y -> y != $nothing }) else -> List() } + List(child[8]).filter({ y -> y != $nothing }) + child[9].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[1].child[0] != $nothing -> child[1].child[0].child[0].isUnique else -> $nothing }) as Boolean?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -2123,7 +2123,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2163,7 +2163,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2182,15 +2182,15 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            isNegated := ((child[2].child[0] != $nothing)) as Boolean
-            isOrdered := (when (child[3].$alternative) { 1 -> child[3].child[1].isOrdered else -> when (child[3].$alternative) { 0 -> when { child[3].child[1].child[0] != $nothing -> child[3].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when (child[3].$alternative) { 1 -> child[3].child[1].isUnique else -> when (child[3].$alternative) { 0 -> when { child[3].child[1].child[0] != $nothing -> child[3].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when (child[3].$alternative) { 1 -> child[3].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when (child[3].$alternative) { 1 -> child[3].child[1].declaredName else -> $nothing }) as String
+            isNegated := ((child[2].child[0] != $nothing)) as Boolean?
+            isOrdered := (when (child[3].$alternative) { 1 -> child[3].child[1].isOrdered else -> when (child[3].$alternative) { 0 -> when { child[3].child[1].child[0] != $nothing -> child[3].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when (child[3].$alternative) { 1 -> child[3].child[1].isUnique else -> when (child[3].$alternative) { 0 -> when { child[3].child[1].child[0] != $nothing -> child[3].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when (child[3].$alternative) { 1 -> child[3].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when (child[3].$alternative) { 1 -> child[3].child[1].declaredName else -> $nothing }) as String?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -2241,10 +2241,10 @@ namespace net.akehurst.language.sysML
         }
         RequirementConstraintUsage: ConstraintUsage() {
             ownedRelationship := ((when ($alternative) { 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> child[2].ownedRelationship else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 0 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 1 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> child[1].ownedRelationship else -> List() } + when ($alternative) { 1 -> child[2].ownedRelationship else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String
+            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -2255,10 +2255,10 @@ namespace net.akehurst.language.sysML
         }
         FramedConcernUsage: ConcernUsage() {
             ownedRelationship := ((when ($alternative) { 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> child[2].ownedRelationship else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 0 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 1 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> child[1].ownedRelationship else -> List() } + when ($alternative) { 1 -> child[2].ownedRelationship else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String
+            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -2299,7 +2299,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2318,15 +2318,15 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            isNegated := ((child[2].child[0] != $nothing)) as Boolean
-            isOrdered := (when (child[4].$alternative) { 1 -> child[4].child[1].isOrdered else -> when (child[4].$alternative) { 0 -> when { child[4].child[1].child[0] != $nothing -> child[4].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when (child[4].$alternative) { 1 -> child[4].child[1].isUnique else -> when (child[4].$alternative) { 0 -> when { child[4].child[1].child[0] != $nothing -> child[4].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when (child[4].$alternative) { 1 -> child[4].child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when (child[4].$alternative) { 1 -> child[4].child[1].declaredName else -> $nothing }) as String
+            isNegated := ((child[2].child[0] != $nothing)) as Boolean?
+            isOrdered := (when (child[4].$alternative) { 1 -> child[4].child[1].isOrdered else -> when (child[4].$alternative) { 0 -> when { child[4].child[1].child[0] != $nothing -> child[4].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when (child[4].$alternative) { 1 -> child[4].child[1].isUnique else -> when (child[4].$alternative) { 0 -> when { child[4].child[1].child[0] != $nothing -> child[4].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when (child[4].$alternative) { 1 -> child[4].child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when (child[4].$alternative) { 1 -> child[4].child[1].declaredName else -> $nothing }) as String?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -2363,7 +2363,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2392,7 +2392,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2441,7 +2441,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2470,7 +2470,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2488,10 +2488,10 @@ namespace net.akehurst.language.sysML
         }
         RequirementVerificationUsage: RequirementUsage() {
             ownedRelationship := ((when ($alternative) { 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 0 -> child[1].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } + when ($alternative) { 0 -> child[2].ownedRelationship else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 0 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 1 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> child[1].ownedRelationship else -> List() } + when ($alternative) { 1 -> child[2].ownedRelationship else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String
-            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> $nothing }) as Boolean
+            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String?
+            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> $nothing }) as Boolean?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -2514,7 +2514,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2537,10 +2537,10 @@ namespace net.akehurst.language.sysML
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            isOrdered := (when (child[2].$alternative) { 1 -> child[2].child[2].isOrdered else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when (child[2].$alternative) { 1 -> child[2].child[2].isUnique else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when (child[2].$alternative) { 1 -> child[2].child[2].declaredShortName else -> $nothing }) as String
-            declaredName := (when (child[2].$alternative) { 1 -> child[2].child[2].declaredName else -> $nothing }) as String
+            isOrdered := (when (child[2].$alternative) { 1 -> child[2].child[2].isOrdered else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when (child[2].$alternative) { 1 -> child[2].child[2].isUnique else -> when (child[2].$alternative) { 0 -> when { child[2].child[1].child[0] != $nothing -> child[2].child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when (child[2].$alternative) { 1 -> child[2].child[2].declaredShortName else -> $nothing }) as String?
+            declaredName := (when (child[2].$alternative) { 1 -> child[2].child[2].declaredName else -> $nothing }) as String?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -2566,10 +2566,10 @@ namespace net.akehurst.language.sysML
         }
         ViewRenderingUsage: RenderingUsage() {
             ownedRelationship := ((when ($alternative) { 0 -> List(child[0]).filter({ y -> y != $nothing }) else -> List() } + when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> when { child[1].child[0].ownedRelationship == $nothing -> List() else -> child[1].child[0].ownedRelationship } else -> List() } else -> List() } + when ($alternative) { 0 -> child[2].ownedRelationship else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 0 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> when (child[0].$alternative) { 1 -> child[0].child[0].children.flatMap({ x1 -> x1.ownedRelationship }) else -> List() } else -> List() } + when ($alternative) { 1 -> child[1].ownedRelationship else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean
-            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean
-            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String
-            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String
+            isOrdered := (when ($alternative) { 1 -> child[1].isOrdered else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isOrdered else -> $nothing } else -> $nothing } }) as Boolean?
+            isUnique := (when ($alternative) { 1 -> child[1].isUnique else -> when ($alternative) { 0 -> when { child[1].child[0] != $nothing -> child[1].child[0].isUnique else -> $nothing } else -> $nothing } }) as Boolean?
+            declaredShortName := (when ($alternative) { 1 -> child[1].declaredShortName else -> $nothing }) as String?
+            declaredName := (when ($alternative) { 1 -> child[1].declaredName else -> $nothing }) as String?
             isComposite := true
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
@@ -2582,14 +2582,14 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
-            declaredShortName := (when { child[2].child[0] != $nothing -> child[2].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[2].child[0] != $nothing -> child[2].child[0].declaredName else -> $nothing }) as String
-            isOrdered := (when { child[2].child[0] != $nothing -> child[2].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[2].child[0] != $nothing -> child[2].child[0].isUnique else -> $nothing }) as Boolean
+            declaredShortName := (when { child[2].child[0] != $nothing -> child[2].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[2].child[0] != $nothing -> child[2].child[0].declaredName else -> $nothing }) as String?
+            isOrdered := (when { child[2].child[0] != $nothing -> child[2].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[2].child[0] != $nothing -> child[2].child[0].isUnique else -> $nothing }) as Boolean?
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -2640,7 +2640,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2669,7 +2669,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             isIndividual := (child[0].isIndividual) as Boolean
             portionKind := child[0].portionKind
             isPortion := (child[0].isPortion) as Boolean
@@ -2681,7 +2681,7 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         MetadataDefinition: MetadataDefinition() {
-            isAbstract := ((child[0].child[0] != $nothing)) as Boolean
+            isAbstract := ((child[0].child[0] != $nothing)) as Boolean?
             ownedRelationship := ((child[1].children.flatMap({ x1 -> x1.ownedRelationship }) + child[4].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[4].declaredShortName) as String
             declaredName := (child[4].declaredName) as String
@@ -2703,8 +2703,8 @@ namespace net.akehurst.language.sysML
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         MetadataUsageDeclaration: MetadataUsage() {
-            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[0].declaredShortName else -> $nothing }) as String
-            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[0].declaredName else -> $nothing }) as String
+            declaredShortName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[0].declaredShortName else -> $nothing }) as String?
+            declaredName := (when { child[0].child[0] != $nothing -> child[0].child[0].child[0].declaredName else -> $nothing }) as String?
             ownedRelationship := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
         MetadataBodyUsageMember: FeatureMembership() {
@@ -2712,15 +2712,15 @@ namespace net.akehurst.language.sysML
         }
         MetadataBodyUsage: ReferenceUsage() {
             ownedRelationship := ((List(child[2]).filter({ y -> y != $nothing }) + when { child[3].child[0] != $nothing -> when { child[3].child[0].ownedRelationship == $nothing -> List() else -> child[3].child[0].ownedRelationship } else -> List() } + when { child[4].child[0] != $nothing -> when { child[4].child[0].ownedRelationship == $nothing -> List() else -> child[4].child[0].ownedRelationship } else -> List() } + child[5].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
-            isOrdered := (when { child[3].child[0] != $nothing -> child[3].child[0].isOrdered else -> $nothing }) as Boolean
-            isUnique := (when { child[3].child[0] != $nothing -> child[3].child[0].isUnique else -> $nothing }) as Boolean
+            isOrdered := (when { child[3].child[0] != $nothing -> child[3].child[0].isOrdered else -> $nothing }) as Boolean?
+            isUnique := (when { child[3].child[0] != $nothing -> child[3].child[0].isUnique else -> $nothing }) as Boolean?
             isComposite := false
         }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
         ExtendedDefinition: Definition() {
-            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean
-            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean
+            isAbstract := (when { child[0].child[0] != $nothing -> child[0].child[0].isAbstract else -> $nothing }) as Boolean?
+            isVariation := (when { child[0].child[0] != $nothing -> child[0].child[0].isVariation else -> $nothing }) as Boolean?
             ownedRelationship := ((child[1].children.flatMap({ x1 -> x1.ownedRelationship }) + child[3].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[3].declaredShortName) as String
             declaredName := (child[3].declaredName) as String
@@ -2735,7 +2735,7 @@ namespace net.akehurst.language.sysML
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
             isConstant := (child[0].isConstant) as Boolean
-            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean
+            isComposite := (when { child[0].isComposite != $nothing -> child[0].isComposite  child[0].direction != $nothing -> false  child[0].isEnd == true -> false else -> true }) as Boolean?
             declaredShortName := (child[2].declaredShortName) as String
             declaredName := (child[2].declaredName) as String
             isOrdered := (child[2].isOrdered) as Boolean
