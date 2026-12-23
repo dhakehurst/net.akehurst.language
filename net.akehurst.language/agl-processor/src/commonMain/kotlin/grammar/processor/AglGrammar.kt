@@ -33,7 +33,9 @@ import net.akehurst.language.base.processor.AglBase
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
+import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.grammar.api.OverrideKind
+import net.akehurst.language.grammar.asm.*
 import net.akehurst.language.grammar.builder.grammarDomain
 import net.akehurst.language.grammarTypemodel.builder.grammarTypeNamespace
 import net.akehurst.language.reference.api.CrossReferenceDomain
@@ -126,172 +128,51 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
         namespace net.akehurst.language.grammar.api
           import std
           import net.akehurst.language.base.api
-          enum Associativity { LEFT, RIGHT }
-          enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
-          enum OverrideKind { REPLACE, APPEND_ALTERNATIVE, SUBSTITUTION }
-          enum SeparatedListKind { Flat, Left, Right }
-          interface Choice : RuleItem {
-            cmp var str alternative:List<RuleItem>
-          }
-          interface ChoiceAmbiguous : Choice {
-            
-          }
-          interface ChoiceLongest : Choice {
-            
-          }
-          interface Concatenation : RuleItem {
-            cmp var str items:List<RuleItem>
-          }
-          interface ConcatenationItem : RuleItem {
-            
-          }
-          interface Embedded : TangibleItem {
-            cmp val str embeddedGrammarReference:DefinitionReference<Grammar>
-          }
-          interface EmptyRule : TangibleItem {
-            
-          }
-          interface Grammar : Definition<Grammar> {
-            cmp var str extends:List<DefinitionReference<Grammar>>
-            cmp var str grammarRule:List<GrammarRule>
-            cmp var str preferenceRule:List<PreferenceRule>
-          }
-          interface GrammarDomain : Domain<GrammarNamespace, Grammar> {
-            
-          }
-          interface GrammarItem : Formatable {
-            
-          }
-          interface GrammarNamespace : Namespace<Grammar> {
-            
-          }
-          interface GrammarRule : GrammarItem {
-            cmp val str rhs:RuleItem
-          }
-          interface Group : SimpleItem {
-            cmp val str groupedContent:RuleItem
-          }
-          interface ListOfItems : ConcatenationItem {
-            cmp val str item:RuleItem
-          }
-          interface NonTerminal : TangibleItem {
-            cmp val str targetGrammar:DefinitionReference<Grammar>?
-          }
-          interface NormalRule : GrammarRule {
-            
-          }
-          interface OptionalItem : ConcatenationItem {
-            cmp val str item:RuleItem
-          }
-          interface OverrideRule : GrammarRule {
-            
-          }
-          interface PreferenceOption : Formatable {
-            
-          }
-          interface PreferenceRule : GrammarItem {
-            cmp var str optionList:List<PreferenceOption>
-          }
-          interface RuleItem {
-            
-          }
-          interface SeparatedList : ListOfItems {
-            cmp val str separator:RuleItem
-          }
-          interface SimpleItem : ConcatenationItem {
-            
-          }
-          interface SimpleList : ListOfItems {
-            
-          }
-          interface Spine {
-            
-          }
-          interface TangibleItem : SimpleItem {
-            
-          }
-          interface Terminal : TangibleItem {
-            
-          }
-          interface TerminalSymbol {
-            
-          }
-          value GrammarRuleName : PublicValueType ( val str value:String )
-        namespace net.akehurst.language.grammar.asm
-          import net.akehurst.language.grammar.api
-          import std
-          import net.akehurst.language.base.api
-          import net.akehurst.language.base.asm
-          import net.akehurst.language.regex.api
-          data ChoiceAbstract : Choice, RuleItemAbstract {
+          data ChoiceAmbiguous : Choice {
             constructor(alternative: List<RuleItem>)
             cmp var str alternative: List<RuleItem>
           }
-          data ChoiceAmbiguousDefault : ChoiceAbstract, ChoiceAmbiguous {
+          data ChoiceLongest : Choice {
             constructor(alternative: List<RuleItem>)
             cmp var str alternative: List<RuleItem>
           }
-          data ChoiceLongestDefault : ChoiceAbstract, ChoiceLongest {
-            constructor(alternative: List<RuleItem>)
-            cmp var str alternative: List<RuleItem>
-          }
-          data ConcatenationDefault : Concatenation, RuleItemAbstract {
+          data Concatenation : RuleItem {
             constructor(items: List<RuleItem>)
             cmp var str items: List<RuleItem>
           }
-          data ConcatenationItemAbstract : ConcatenationItem, RuleItemAbstract {
-            constructor()
-          }
-          data EmbeddedDefault : Embedded, TangibleItemAbstract {
+          data Embedded : TangibleItem {
             constructor(embeddedGoalName: GrammarRuleName, embeddedGrammarReference: DefinitionReference<Grammar>)
-            val str embeddedGoalName: GrammarRuleName
             cmp val str embeddedGrammarReference: DefinitionReference<Grammar>
+            val str embeddedGoalName: GrammarRuleName
           }
-          data EmptyRuleDefault : EmptyRule, TangibleItemAbstract {
+          data EmptyRule : TangibleItem {
             constructor()
           }
-          data GrammarAbstract : Grammar {
+          data Grammar : Definition<Grammar> {
             constructor(namespace: GrammarNamespace, name: SimpleName, options: OptionHolder)
             cmp var str extends: List<DefinitionReference<Grammar>>
             cmp var str grammarRule: List<GrammarRule>
-            val str name: SimpleName
-            ref val str namespace: GrammarNamespace
-            cmp val str options: OptionHolder
             cmp var str preferenceRule: List<PreferenceRule>
+            ref val str namespace: GrammarNamespace
           }
-          data GrammarDefault : GrammarAbstract {
-            constructor(namespace: GrammarNamespace, name: SimpleName, options: OptionHolder)
-          }
-          data GrammarDefaultKt {
-            
-          }
-          data GrammarDomainDefault : DomainAbstract<GrammarNamespace, Grammar>, GrammarDomain {
-            constructor(name: SimpleName, options: OptionHolder, namespace: List<net.akehurst.language.grammar.api.GrammarNamespace>)
+          data GrammarDomain : Domain<GrammarNamespace, Grammar> {
+            constructor(name: SimpleName, options: OptionHolder, namespace: List<GrammarNamespace>)
             val str name: SimpleName
           }
-          data GrammarItemAbstract : GrammarItem {
-            constructor()
-          }
-          data GrammarNamespaceDefault : GrammarNamespace, NamespaceAbstract<Grammar> {
+          data GrammarNamespace : Namespace<Grammar> {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
             val str qualifiedName: QualifiedName
           }
-          data GrammarRuleAbstract : GrammarItemAbstract, GrammarRule {
-            constructor()
-          }
-          data GroupDefault : Group, SimpleItemAbstract {
+          data Group : SimpleItem {
             constructor(groupedContent: RuleItem)
             cmp val str groupedContent: RuleItem
           }
-          data ListOfItemsAbstract : ConcatenationItemAbstract, ListOfItems {
-            constructor()
-          }
-          data NonTerminalDefault : NonTerminal, TangibleItemAbstract {
+          data NonTerminal : TangibleItem {
             constructor(targetGrammar: DefinitionReference<Grammar>?, ruleReference: GrammarRuleName)
-            val str ruleReference: GrammarRuleName
             cmp val str targetGrammar: DefinitionReference<Grammar>?
+            val str ruleReference: GrammarRuleName
           }
-          data NormalRuleDefault : GrammarRuleAbstract, NormalRule {
+          data NormalRule : GrammarRule {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
             ref val str grammar: Grammar
             val str isLeaf: Boolean
@@ -300,11 +181,11 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             val str name: GrammarRuleName
             cmp var str rhs: RuleItem
           }
-          data OptionalItemDefault : ConcatenationItemAbstract, OptionalItem {
+          data OptionalItem : ConcatenationItem {
             constructor(item: RuleItem)
             cmp val str item: RuleItem
           }
-          data OverrideRuleDefault : GrammarRuleAbstract, OverrideRule {
+          data OverrideRule : GrammarRule {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean, overrideKind: OverrideKind)
             ref val str grammar: Grammar
             val str isLeaf: Boolean
@@ -315,7 +196,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             val str overrideKind: OverrideKind
             cmp val str rhs: RuleItem
           }
-          data PreferenceOptionDefault : PreferenceOption {
+          data PreferenceOption : Formatable {
             constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List<SimpleItem>, associativity: Associativity)
             val str associativity: Associativity
             val str choiceIndicator: ChoiceIndicator
@@ -323,48 +204,67 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             ref var str onTerminals: List<SimpleItem>
             ref val str spine: Spine
           }
-          data PreferenceRuleDefault : GrammarItemAbstract, PreferenceRule {
+          data PreferenceRule : GrammarItem {
             constructor(grammar: Grammar, forItem: SimpleItem, optionList: List<PreferenceOption>)
+            cmp var str optionList: List<PreferenceOption>
             ref val str forItem: SimpleItem
             ref val str grammar: Grammar
-            cmp var str optionList: List<PreferenceOption>
           }
-          data RuleItemAbstract : RuleItem {
-            constructor()
-            var str index: List<Integer>
-          }
-          data SeparatedListDefault : ListOfItemsAbstract, SeparatedList {
+          data SeparatedList : ListOfItems {
             constructor(min: Integer, max: Integer, item: RuleItem, separator: RuleItem)
+            cmp val str separator: RuleItem
             cmp val str item: RuleItem
             val str max: Integer
             val str min: Integer
-            cmp val str separator: RuleItem
           }
-          data SimpleItemAbstract : ConcatenationItemAbstract, SimpleItem {
-            constructor()
-          }
-          data SimpleListDefault : ListOfItemsAbstract, SimpleList {
+          data SimpleList : ListOfItems {
             constructor(min: Integer, max: Integer, item: RuleItem)
             cmp val str item: RuleItem
             val str max: Integer
             val str min: Integer
           }
-          data SpineDefault : Spine {
+          data Spine {
             constructor(parts: List<NonTerminal>)
             ref var str parts: List<NonTerminal>
           }
-          data TangibleItemAbstract : SimpleItemAbstract, TangibleItem {
-            constructor()
-          }
-          data TerminalDefault : TangibleItemAbstract, Terminal {
+          data Terminal : TangibleItem {
             constructor(escapedValue: EscapedValue, isPattern: Boolean)
             cmp val str escapedValue: EscapedValue
             val str id: String
             val str isPattern: Boolean
           }
-          data TerminalSymbolDefault : TerminalSymbol {
+          data TerminalSymbol {
             constructor(ref val str grammar: Grammar, val str id: String, val str isPattern: Boolean, cmp val str escapedValue: EscapedValue, ref val str occurrence: List<Terminal>)
           }
+          enum Associativity { LEFT, RIGHT }
+          enum ChoiceIndicator { NONE, EMPTY, ITEM, NUMBER }
+          enum OverrideKind { REPLACE, APPEND_ALTERNATIVE, SUBSTITUTION }
+          enum SeparatedListKind { Flat, Left, Right }
+          interface Choice : RuleItem {
+            cmp var str alternative:List<RuleItem>
+          }
+          interface ConcatenationItem : RuleItem {
+            
+          }
+          interface GrammarItem : Formatable {
+            
+          }
+          interface GrammarRule : GrammarItem {
+            cmp val str rhs:RuleItem
+          }
+          interface ListOfItems : ConcatenationItem {
+            cmp val str item:RuleItem
+          }
+          interface RuleItem {
+            var str index:List<Integer>?
+          }
+          interface SimpleItem : ConcatenationItem {
+            
+          }
+          interface TangibleItem : SimpleItem {
+            
+          }
+          value GrammarRuleName : PublicValueType ( val str value:String )
     """.trimIndent()
 
     override val kompositeString = """
@@ -414,7 +314,6 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
         namespace $NAMESPACE_NAME
           asm-transform Grammar {
             import-types net.akehurst.language.grammar.api
-            import-types net.akehurst.language.grammar.asm
             unit: GrammarDomain() {
 
             }
@@ -615,128 +514,18 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
             }
+            // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
             grammarTypeNamespace(TYPES_API_NS_QN, listOf("std", "net.akehurst.language.base.api")) {
                 enum("SeparatedListKind", listOf("Flat", "Left", "Right"))
                 enum("OverrideKind", listOf("REPLACE", "APPEND_ALTERNATIVE", "SUBSTITUTION"))
                 enum("Associativity", listOf("LEFT", "RIGHT"))
                 enum("ChoiceIndicator", listOf("NONE", "EMPTY", "ITEM", "NUMBER"))
-                value("GrammarRuleName") {
+                value("GrammarRuleName", GrammarRuleName::class) {
                     supertype("PublicValueType")
                     constructor_ { parameter(setOf(VAL), "value", "String", false) }
                 }
-                interface_("Terminal") {
+                data("Terminal", TerminalDefault::class) {
                     supertype("TangibleItem")
-                }
-                interface_("TerminalSymbol") {
-                }
-                interface_("TangibleItem") {
-                    supertype("SimpleItem")
-                }
-                interface_("Spine") {
-
-                }
-                interface_("SimpleList") {
-                    supertype("ListOfItems")
-                }
-                interface_("SimpleItem") {
-                    supertype("ConcatenationItem")
-                }
-                interface_("SeparatedList") {
-                    supertype("ListOfItems")
-                    propertyOf(setOf(VAL, CMP, STR), "separator", "RuleItem", false)
-                }
-                interface_("RuleItem") {
-
-                }
-                interface_("PreferenceRule") {
-                    supertype("GrammarItem")
-                    propertyOf(setOf(VAR, CMP, STR), "optionList", "List", false) {
-                        typeArgument("PreferenceOption")
-                    }
-                }
-                interface_("PreferenceOption") {
-                    supertype("Formatable")
-                }
-                interface_("OverrideRule") {
-                    supertype("GrammarRule")
-                }
-                interface_("OptionalItem") {
-                    supertype("ConcatenationItem")
-                    propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
-                }
-                interface_("NormalRule") {
-                    supertype("GrammarRule")
-                }
-                interface_("NonTerminal") {
-                    supertype("TangibleItem")
-                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "DefinitionReference", true) { typeArgument("Grammar") }
-                }
-                interface_("ListOfItems") {
-                    supertype("ConcatenationItem")
-                    propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
-                }
-                interface_("Group") {
-                    supertype("SimpleItem")
-                    propertyOf(setOf(VAL, CMP, STR), "groupedContent", "RuleItem", false)
-                }
-                interfaceFor("grammarRule", "GrammarRule") {
-                    supertype("GrammarItem")
-                    propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
-                }
-                interface_("GrammarNamespace") {
-                    supertype("Namespace") { ref("Grammar") }
-                }
-                interface_("GrammarDomain") {
-                    supertype("Domain") { ref("GrammarNamespace"); ref("Grammar") }
-                }
-                interface_("GrammarItem") {
-                    supertype("Formatable")
-                }
-                interface_("Grammar") {
-                    supertype("Definition") { ref("Grammar") }
-                    propertyOf(setOf(VAR, CMP, STR), "extends", "List", false) {
-                        typeArgument("DefinitionReference") { typeArgument("Grammar") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "grammarRule", "List", false) {
-                        typeArgument("GrammarRule")
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "preferenceRule", "List", false) {
-                        typeArgument("PreferenceRule")
-                    }
-                }
-                interface_("EmptyRule") {
-                    supertype("TangibleItem")
-                }
-                interface_("Embedded") {
-                    supertype("TangibleItem")
-                    propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "DefinitionReference", false) { typeArgument("Grammar") }
-                }
-                interface_("ConcatenationItem") {
-                    supertype("RuleItem")
-                }
-                interface_("Concatenation") {
-                    supertype("RuleItem")
-                    propertyOf(setOf(VAR, CMP, STR), "items", "List", false) {
-                        typeArgument("RuleItem")
-                    }
-                }
-                interface_("ChoiceLongest") {
-                    supertype("Choice")
-                }
-                interface_("ChoiceAmbiguous") {
-                    supertype("Choice")
-                }
-                interface_("Choice") {
-                    supertype("RuleItem")
-                    propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
-                        typeArgument("RuleItem")
-                    }
-                }
-            }
-            namespace(TYPES_ASM_NS_QN, listOf(TYPES_API_NS_QN, "std", "net.akehurst.language.base.api", "net.akehurst.language.base.asm", "net.akehurst.language.regex.api")) {
-                data("TerminalDefault") {
-                    supertype("TangibleItemAbstract")
-                    supertype("Terminal")
                     constructor_ {
                         parameter(setOf(), "escapedValue", "EscapedValue")
                         parameter(setOf(), "isPattern", "Boolean")
@@ -745,8 +534,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "id", "String", false)
                     propertyOf(setOf(VAL, STR), "isPattern", "Boolean", false)
                 }
-                data("TerminalSymbolDefault") {
-                    supertype("TerminalSymbol")
+                data("TerminalSymbol", TerminalSymbolDefault::class) {
                     constructor_ {
                         parameter(setOf(VAL, REF, STR), "grammar", "Grammar")
                         parameter(setOf(VAL, STR), "id", "String")
@@ -755,13 +543,10 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(VAL, REF, STR), "occurrence", "List") { typeArgument("Terminal") }
                     }
                 }
-                data("TangibleItemAbstract") {
-                    supertype("SimpleItemAbstract")
-                    supertype("TangibleItem")
-                    constructor_ {}
+                interface_("TangibleItem") {
+                    supertype("SimpleItem")
                 }
-                data("SpineDefault") {
-                    supertype("Spine")
+                data("Spine", SpineDefault::class) {
                     constructor_ {
                         parameter(setOf(), "parts", "List") { typeArgument("NonTerminal") }
                     }
@@ -769,9 +554,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         typeArgument("NonTerminal")
                     }
                 }
-                data("SimpleListDefault") {
-                    supertype("ListOfItemsAbstract")
-                    supertype("SimpleList")
+                data("SimpleList", SimpleListDefault::class) {
+                    supertype("ListOfItems")
                     constructor_ {
                         parameter(setOf(), "min", "Integer")
                         parameter(setOf(), "max", "Integer")
@@ -781,14 +565,12 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "max", "Integer", false)
                     propertyOf(setOf(VAL, STR), "min", "Integer", false)
                 }
-                data("SimpleItemAbstract") {
-                    supertype("ConcatenationItemAbstract")
-                    supertype("SimpleItem")
-                    constructor_ {}
+                interface_("SimpleItem") {
+                    supertype("ConcatenationItem")
                 }
-                data("SeparatedListDefault") {
-                    supertype("ListOfItemsAbstract")
-                    supertype("SeparatedList")
+                data("SeparatedList", SeparatedListDefault::class) {
+                    supertype("ListOfItems")
+                    propertyOf(setOf(VAL, CMP, STR), "separator", "RuleItem", false)
                     constructor_ {
                         parameter(setOf(), "min", "Integer")
                         parameter(setOf(), "max", "Integer")
@@ -798,18 +580,17 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
                     propertyOf(setOf(VAL, STR), "max", "Integer", false)
                     propertyOf(setOf(VAL, STR), "min", "Integer", false)
-                    propertyOf(setOf(VAL, CMP, STR), "separator", "RuleItem", false)
                 }
-                data("RuleItemAbstract") {
-                    supertype("RuleItem")
-                    constructor_ {}
-                    propertyOf(setOf(VAR, STR), "index", "List", false) {
+                interface_("RuleItem") {
+                    propertyOf(setOf(VAR, STR), "index", "List", true) {
                         typeArgument("Integer")
                     }
                 }
-                data("PreferenceRuleDefault") {
-                    supertype("GrammarItemAbstract")
-                    supertype("PreferenceRule")
+                data("PreferenceRule", PreferenceRuleDefault::class) {
+                    supertype("GrammarItem")
+                    propertyOf(setOf(VAR, CMP, STR), "optionList", "List", false) {
+                        typeArgument("PreferenceOption")
+                    }
                     constructor_ {
                         parameter(setOf(), "grammar", "Grammar")
                         parameter(setOf(), "forItem", "SimpleItem")
@@ -817,12 +598,9 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, REF, STR), "forItem", "SimpleItem", false)
                     propertyOf(setOf(VAL, REF, STR), "grammar", "Grammar", false)
-                    propertyOf(setOf(VAR, CMP, STR), "optionList", "List", false) {
-                        typeArgument("PreferenceOption")
-                    }
                 }
-                data("PreferenceOptionDefault") {
-                    supertype("PreferenceOption")
+                data("PreferenceOption", PreferenceOptionDefault::class) {
+                    supertype("Formatable")
                     constructor_ {
                         parameter(setOf(), "spine", "Spine")
                         parameter(setOf(), "choiceIndicator", "ChoiceIndicator")
@@ -838,9 +616,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, REF, STR), "spine", "Spine", false)
                 }
-                data("OverrideRuleDefault") {
-                    supertype("GrammarRuleAbstract")
-                    supertype("OverrideRule")
+                data("OverrideRule", OverrideRuleDefault::class) {
+                    supertype("GrammarRule")
                     constructor_ {
                         parameter(setOf(), "grammar", "Grammar")
                         parameter(setOf(), "name", "GrammarRuleName")
@@ -857,17 +634,15 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "overrideKind", "OverrideKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
                 }
-                data("OptionalItemDefault") {
-                    supertype("ConcatenationItemAbstract")
-                    supertype("OptionalItem")
+                data("OptionalItem", OptionalItemDefault::class) {
+                    supertype("ConcatenationItem")
+                    propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
                     constructor_ {
                         parameter(setOf(), "item", "RuleItem")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
                 }
-                data("NormalRuleDefault") {
-                    supertype("GrammarRuleAbstract")
-                    supertype("NormalRule")
+                data("NormalRule", NormalRuleDefault::class) {
+                    supertype("GrammarRule")
                     constructor_ {
                         parameter(setOf(), "grammar", "Grammar")
                         parameter(setOf(), "name", "GrammarRuleName")
@@ -881,37 +656,32 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "rhs", "RuleItem", false)
                 }
-                data("NonTerminalDefault") {
-                    supertype("TangibleItemAbstract")
-                    supertype("NonTerminal")
+                data("NonTerminal", NonTerminalDefault::class) {
+                    supertype("TangibleItem")
+                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "DefinitionReference", true) { typeArgument("Grammar") }
                     constructor_ {
                         parameter(setOf(), "targetGrammar", "DefinitionReference", true) { typeArgument("Grammar") }
                         parameter(setOf(), "ruleReference", "GrammarRuleName")
                     }
                     propertyOf(setOf(VAL, STR), "ruleReference", "GrammarRuleName", false)
-                    propertyOf(setOf(VAL, CMP, STR), "targetGrammar", "DefinitionReference", true) { typeArgument("Grammar") }
                 }
-                data("ListOfItemsAbstract") {
-                    supertype("ConcatenationItemAbstract")
-                    supertype("ListOfItems")
-                    constructor_ {}
+                interface_("ListOfItems") {
+                    supertype("ConcatenationItem")
+                    propertyOf(setOf(VAL, CMP, STR), "item", "RuleItem", false)
                 }
-                data("GroupDefault") {
-                    supertype("SimpleItemAbstract")
-                    supertype("Group")
+                data("Group", GroupDefault::class) {
+                    supertype("SimpleItem")
+                    propertyOf(setOf(VAL, CMP, STR), "groupedContent", "RuleItem", false)
                     constructor_ {
                         parameter(setOf(), "groupedContent", "RuleItem")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "groupedContent", "RuleItem", false)
                 }
-                data("GrammarRuleAbstract") {
-                    supertype("GrammarItemAbstract")
-                    supertype("GrammarRule")
-                    constructor_ {}
+                interfaceFor("grammarRule", "GrammarRule") {
+                    supertype("GrammarItem")
+                    propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
                 }
-                data("GrammarNamespaceDefault") {
-                    supertype("GrammarNamespace")
-                    supertype("NamespaceAbstract") { ref("net.akehurst.language.grammar.api.Grammar") }
+                data("GrammarNamespace", GrammarNamespaceDefault::class) {
+                    supertype("Namespace") { ref("Grammar") }
                     constructor_ {
                         parameter(setOf(), "qualifiedName", "QualifiedName")
                         parameter(setOf(), "options", "OptionHolder")
@@ -919,9 +689,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
-                data("GrammarDomainDefault") {
-                    supertype("GrammarDomain")
-                    supertype("DomainAbstract") { ref("net.akehurst.language.grammar.api.GrammarNamespace"); ref("net.akehurst.language.grammar.api.Grammar") }
+                data("GrammarDomain", GrammarDomainDefault::class) {
+                    supertype("Domain") { ref("GrammarNamespace"); ref("Grammar") }
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "options", "OptionHolder")
@@ -929,93 +698,53 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                 }
-                data("GrammarItemAbstract") {
-                    supertype("GrammarItem")
-                    constructor_ {}
+                interface_("GrammarItem") {
+                    supertype("Formatable")
                 }
-                data("GrammarDefaultKt") {
-
-                }
-                data("GrammarDefault") {
-                    supertype("GrammarAbstract")
-                    constructor_ {
-                        parameter(setOf(), "namespace", "GrammarNamespace")
-                        parameter(setOf(), "name", "SimpleName")
-                        parameter(setOf(), "options", "OptionHolder")
-                    }
-                }
-                data("GrammarAbstract") {
-                    supertype("Grammar")
-                    constructor_ {
-                        parameter(setOf(), "namespace", "GrammarNamespace")
-                        parameter(setOf(), "name", "SimpleName")
-                        parameter(setOf(), "options", "OptionHolder")
-                    }
+                data("Grammar", GrammarDefault::class) {
+                    supertype("Definition") { ref("Grammar") }
                     propertyOf(setOf(VAR, CMP, STR), "extends", "List", false) {
                         typeArgument("DefinitionReference") { typeArgument("Grammar") }
                     }
                     propertyOf(setOf(VAR, CMP, STR), "grammarRule", "List", false) {
                         typeArgument("GrammarRule")
                     }
-                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                    propertyOf(setOf(VAL, REF, STR), "namespace", "GrammarNamespace", false)
-                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
                     propertyOf(setOf(VAR, CMP, STR), "preferenceRule", "List", false) {
                         typeArgument("PreferenceRule")
                     }
+                    constructor_ {
+                        parameter(setOf(), "namespace", "GrammarNamespace")
+                        parameter(setOf(), "name", "SimpleName")
+                        parameter(setOf(), "options", "OptionHolder")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "namespace", "GrammarNamespace", false)
                 }
-                data("EmptyRuleDefault") {
-                    supertype("TangibleItemAbstract")
-                    supertype("EmptyRule")
+                data("EmptyRule", EmptyRuleDefault::class) {
+                    supertype("TangibleItem")
                     constructor_ {}
                 }
-                data("EmbeddedDefault") {
-                    supertype("TangibleItemAbstract")
-                    supertype("Embedded")
+                data("Embedded", EmbeddedDefault::class) {
+                    supertype("TangibleItem")
+                    propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "DefinitionReference", false) { typeArgument("Grammar") }
                     constructor_ {
                         parameter(setOf(), "embeddedGoalName", "GrammarRuleName")
                         parameter(setOf(), "embeddedGrammarReference", "DefinitionReference") { typeArgument("Grammar") }
                     }
                     propertyOf(setOf(VAL, STR), "embeddedGoalName", "GrammarRuleName", false)
-                    propertyOf(setOf(VAL, CMP, STR), "embeddedGrammarReference", "DefinitionReference", false) { typeArgument("Grammar") }
                 }
-                data("ConcatenationItemAbstract") {
-                    supertype("RuleItemAbstract")
-                    supertype("ConcatenationItem")
-                    constructor_ {}
+                interface_("ConcatenationItem") {
+                    supertype("RuleItem")
                 }
-                data("ConcatenationDefault") {
-                    supertype("RuleItemAbstract")
-                    supertype("Concatenation")
-                    constructor_ {
-                        parameter(setOf(), "items", "List") { typeArgument("RuleItem") }
-                    }
+                data("Concatenation", ConcatenationDefault::class) {
+                    supertype("RuleItem")
                     propertyOf(setOf(VAR, CMP, STR), "items", "List", false) {
                         typeArgument("RuleItem")
                     }
-                }
-                data("ChoiceLongestDefault") {
-                    supertype("ChoiceAbstract")
-                    supertype("ChoiceLongest")
                     constructor_ {
-                        parameter(setOf(), "alternative", "List") { typeArgument("RuleItem") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
-                        typeArgument("RuleItem")
+                        parameter(setOf(), "items", "List") { typeArgument("RuleItem") }
                     }
                 }
-                data("ChoiceAmbiguousDefault") {
-                    supertype("ChoiceAbstract")
-                    supertype("ChoiceAmbiguous")
-                    constructor_ {
-                        parameter(setOf(), "alternative", "List") { typeArgument("RuleItem") }
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
-                        typeArgument("RuleItem")
-                    }
-                }
-                data("ChoiceAbstract") {
-                    supertype("RuleItemAbstract")
+                data("ChoiceLongest", ChoiceLongestDefault::class) {
                     supertype("Choice")
                     constructor_ {
                         parameter(setOf(), "alternative", "List") { typeArgument("RuleItem") }
@@ -1024,7 +753,23 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         typeArgument("RuleItem")
                     }
                 }
+                data("ChoiceAmbiguous", ChoiceAmbiguousDefault::class) {
+                    supertype("Choice")
+                    constructor_ {
+                        parameter(setOf(), "alternative", "List") { typeArgument("RuleItem") }
+                    }
+                    propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
+                        typeArgument("RuleItem")
+                    }
+                }
+                interface_("Choice") {
+                    supertype("RuleItem")
+                    propertyOf(setOf(VAR, CMP, STR), "alternative", "List", false) {
+                        typeArgument("RuleItem")
+                    }
+                }
             }
+
         }
     }
 
@@ -1037,8 +782,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             namespace(qualifiedName = NAMESPACE_NAME) {
                 ruleSet(NAME) {
                     importTypes(
-                        "net.akehurst.language.grammar.api",
-                        "net.akehurst.language.grammar.asm"
+                        "net.akehurst.language.grammar.api"
                     )
                     createObject("unit", "GrammarDomain") {
 

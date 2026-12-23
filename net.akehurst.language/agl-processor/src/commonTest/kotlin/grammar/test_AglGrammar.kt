@@ -88,7 +88,7 @@ class test_AglGrammar {
         val actual = AglGrammar.typesDomain
 
         assertNotNull(actual)
-        val grm = actual.findFirstDefinitionOrNull(SimpleName("GrammarDefault"))
+        val grm = actual.findFirstDefinitionOrNull(SimpleName("Grammar"))
         assertNotNull(grm)
 
         val grm_name = grm.findAllPropertyOrNull(PropertyName("name"))
@@ -133,10 +133,11 @@ class test_AglGrammar {
 
     @Test
     fun supertype_correctly_created() {
-        val grmNs = AglGrammar.typesDomain.findFirstDefinitionOrNull(SimpleName("GrammarNamespaceDefault"))
+        val grmNs = AglGrammar.typesDomain.findFirstDefinitionOrNull(SimpleName("GrammarNamespace"))
         assertNotNull(grmNs)
-        assertEquals("GrammarNamespace", grmNs.supertypes[0].typeName.value)
-        assertEquals("NamespaceAbstract", grmNs.supertypes[1].typeName.value)
+        assertEquals(1, grmNs.supertypes.size)
+        assertEquals("Namespace", grmNs.supertypes[0].typeName.value)
+        assertEquals("Grammar", grmNs.supertypes[0].typeArguments[0].type.typeName.value)
     }
 
 }
