@@ -45,6 +45,7 @@ class Person(val name: String) {
     var colleague: List<Any?> = emptyList()
     var title: String? = null
     var boss: Any? = null
+    var motto: String = ""
     fun hello(other: String) = "hello $other from $name"
     suspend fun helloLater(other: String) = "later $other from $name"
 }
@@ -80,6 +81,9 @@ class test_ObjectMappings {
                     // a reference property bound to a Kotlin property that holds a kotlinx reference (EP27 for Kotlin objects)
                     propertyOfWithBinding<Person, Any?>(setOf(VAR, REF, STR), "friend", "Person", isNullable = true,
                         accessor = { p -> p.friend }, mutator = { p, v -> p.friend = v })
+                    // a nullable property whose mutator refuses null (throws)
+                    propertyOfWithBinding<Person, String>(setOf(VAR, STR), "motto", "String", isNullable = true,
+                        accessor = { p -> p.motto }, mutator = { p, v -> p.motto = v ?: error("motto must not be null") })
                     // BT2: non-nullable properties that are not set yet: the accessor gives null, or throws
                     propertyOfWithBinding<Person, String?>(setOf(VAR, STR), "title", "String", accessor = { p -> p.title })
                     propertyOfWithBinding<Person, Any>(setOf(VAR, REF, STR), "boss", "Person", accessor = { p -> p.boss ?: error("Property boss is not optional, therefore it must be set") })
@@ -254,17 +258,50 @@ class test_ObjectMappings {
     }
 
     @Test
-    fun property_boundMutator_nothingValue_keepsDefault() = runTest {
+    fun property_boundMutator_nothingValue_nullable_givesNullToMutator() = runTest {
+        // David 23 Dec 2026: \$nothing reaches the mutator as null, the binding decides what null means (e.g. clear a link)
+        val og = ogWithRules()
+        val p = person(og)
+        val bob = Person("bob")
+        (p.self as Person).friend = bob
+        og.setProperty(p, "friend", og.nothing())
+        assertEquals(null, (p.self as Person).friend)
+        (p.self as Person).friend = bob
+        og.setPropertySuspend(p, "friend", og.nothing())
+        assertEquals(null, (p.self as Person).friend)
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+    }
+
+    // the issues are a set, so the non-suspending and the suspending call are tested separately
+
+    @Test
+    fun property_boundMutator_nothingValue_notNullable_isError() = nothingNotNullable { og, p -> og.setProperty(p, "nick", og.nothing()) }
+
+    @Test
+    fun property_boundMutator_nothingValue_notNullable_isError_suspend() = nothingNotNullable { og, p -> og.setPropertySuspend(p, "nick", og.nothing()) }
+
+    private fun nothingNotNullable(set: suspend (ObjectGraphAccessorMutatorByReflection, TypedObject) -> Unit) = runTest {
         val og = ogWithRules()
         val p = person(og)
         (p.self as Person).nick = "default"
-        og.setProperty(p, "nick", og.nothing())
+        set(og, p)
         assertEquals("default", (p.self as Person).nick)
-        og.setPropertySuspend(p, "nick", og.nothing())
-        assertEquals("default", (p.self as Person).nick)
-        og.setProperty(p, "nick", str(og, "N"))
-        assertEquals("N", (p.self as Person).nick)
-        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(listOf("Property 'nick' of 'test.a.Person' is not nullable, it cannot be set to \$nothing."), issues.errors.map { it.message })
+    }
+
+    @Test
+    fun property_boundMutator_throws_isError() = mutatorThrows { og, p -> og.setProperty(p, "motto", og.nothing()) }
+
+    @Test
+    fun property_boundMutator_throws_isError_suspend() = mutatorThrows { og, p -> og.setPropertySuspend(p, "motto", og.nothing()) }
+
+    private fun mutatorThrows(set: suspend (ObjectGraphAccessorMutatorByReflection, TypedObject) -> Unit) = runTest {
+        val og = ogWithRules()
+        val p = person(og)
+        (p.self as Person).motto = "carpe diem"
+        set(og, p)
+        assertEquals("carpe diem", (p.self as Person).motto)
+        assertEquals(listOf("Setting property 'motto' of 'test.a.Person' failed: IllegalStateException: motto must not be null."), issues.errors.map { it.message })
     }
 
     @Test
