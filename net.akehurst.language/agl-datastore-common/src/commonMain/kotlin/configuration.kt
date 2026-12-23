@@ -674,6 +674,8 @@ class DatastoreCompositionDefault(
      * the value of each primitive end of the target is assigned to the source along that end's expression,
      * and the source item is emitted (the target item's parent, if that holds the source object).
      * A target item with errors is not assigned; its issues are passed on with the source item.
+     * If a read or an assignment fails (an ERROR), the assignments already made are undone (see assignAll), and the source item,
+     * with the errors, is added to 'notWritten' instead of being written by the earlier parts.
      * A target item that no connection links to a source object is added to 'notWritten' with an error issue.
      */
     private suspend fun reverseAdapt(connections: List<DatastoreConnection>, input: Flow<DataItem>, notWritten: MutableList<DataItem>): Flow<DataItem> {
@@ -690,29 +692,28 @@ class DatastoreCompositionDefault(
         }
         return input.transform { item ->
             var linked = false
-            // the reads and assignments for this item report to a holder of its own (a front over the item's accessor-mutator),
-            // so that their errors are added to the item written, and to no other
-            val readIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
-            val front = (item.data.accessor as? ObjectGraphAccessorMutator)?.withIssues(readIssues)
-            val data = front?.typedAs(item.data.self, item.data.type) ?: item.data
             for ((connection, rev) in reversers) {
+                // the reads and assignments for this item and connection report to a holder of their own (a front over the item's accessor-mutator),
+                // so that their errors are added to the item written, and to no other
+                val writeIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+                val front = (item.data.accessor as? ObjectGraphAccessorMutator)?.withIssues(writeIssues)
+                val data = front?.typedAs(item.data.self, item.data.type) ?: item.data
                 val (sourceEnd, paths) = rev
                 val source = data.getPropertySuspend(sourceEnd.name)
                 if (source.isNothing) continue
                 linked = true
-                if (item.issues.errors.isEmpty()) {
-                    // read every end's value first; if a read fails (an ERROR), nothing is assigned for this item
-                    val values = paths.map { (end, path) -> Pair(path, data.getPropertySuspend(end.name)) }
-                    if (readIssues.errors.isEmpty()) {
-                        values.forEach { (path, value) -> assign(source, path, value) }
-                    }
-                }
+                if (item.issues.errors.isEmpty()) assignAll(connection, source, paths, data, writeIssues)
                 val parent = item.parent
                 val sourceItem = when {
                     null != parent && parent.data.self == source.self -> parent
                     else -> DataItemDefault(null, item.identity, item.data.accessor.typedAs(source.self, source.type), ConnectionProvenance(connection.source, connection.target, connection.identity))
                 }
-                emit(withIssues(sourceItem, net.akehurst.kotlinx.issues.ram.IssueHolder(item.issues.all + readIssuesOf(item, readIssues))))
+                val written = withIssues(sourceItem, net.akehurst.kotlinx.issues.ram.IssueHolder(item.issues.all + readIssuesOf(item, writeIssues)))
+                when {
+                    // an item whose reads or assignments failed is not written by the earlier parts: it is one of the items not written (README C24)
+                    writeIssues.errors.isNotEmpty() -> notWritten.add(written)
+                    else -> emit(written)
+                }
             }
             if (!linked) {
                 notWritten.add(
@@ -726,11 +727,42 @@ class DatastoreCompositionDefault(
         }
     }
 
-    /** assigns 'value' to the property at the end of 'path', navigating the path from 'obj' */
-    private suspend fun assign(obj: TypedObject, path: List<String>, value: TypedObject) {
+    /**
+     * Assigns the value of each end of [data] to [source] along its path, reporting to [issues] (the holder of the fronts in use).
+     * Every end's value, and the value each path holds now, is read first; if a read fails (an ERROR), nothing is assigned.
+     * If an assignment fails, the paths already assigned are given back their old values, in reverse order;
+     * if giving one back also fails, an ERROR says the source may be partly updated.
+     */
+    private suspend fun assignAll(connection: DatastoreConnection, source: TypedObject, paths: Map<DatastoreConnectionEnd, List<String>>, data: TypedObject, issues: IssueHolder) {
+        val values = paths.map { (end, path) -> Triple(end, path, data.getPropertySuspend(end.name)) }
+        if (issues.errors.isNotEmpty()) return
+        val olds = values.map { (_, path, _) -> ownerOf(source, path).getPropertySuspend(path.last()) }
+        if (issues.errors.isNotEmpty()) return
+        val assigned = mutableListOf<Int>()
+        for ((i, v) in values.withIndex()) {
+            val (_, path, value) = v
+            val before = issues.errors.size
+            ownerOf(source, path).setPropertySuspend(path.last(), value)
+            if (issues.errors.size > before) {
+                for (j in assigned.reversed()) {
+                    val (end, p, _) = values[j]
+                    val b = issues.errors.size
+                    ownerOf(source, p).setPropertySuspend(p.last(), olds[j])
+                    if (issues.errors.size > b) {
+                        issues.error(null, "Connection '${connection.identity}': the assignment of end '${end.name}' (${p.joinToString(".")}) could not be undone after a later assignment failed, so the source may be partly updated")
+                    }
+                }
+                return
+            }
+            assigned.add(i)
+        }
+    }
+
+    /** the object that holds the last property of 'path', navigating the path from 'obj' */
+    private suspend fun ownerOf(obj: TypedObject, path: List<String>): TypedObject {
         var o = obj
         for (name in path.dropLast(1)) o = o.getPropertySuspend(name)
-        o.setPropertySuspend(path.last(), value)
+        return o
     }
 
     /** 'a.b.c' or '$self.a.b.c' as [a, b, c]; null if the expression is not such a path */
