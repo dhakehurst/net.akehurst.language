@@ -29,6 +29,7 @@ import net.akehurst.language.api.processor.LanguageProcessor
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
 import net.akehurst.language.asm.builder.asmSimple
+import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.builder.AsmTransformRuleSetBuilder
 import net.akehurst.language.asmTransform.builder.asmTransform
@@ -6761,17 +6762,16 @@ class test_AllDefault {
                 }
             }
             grammarTypeNamespace("test.O", imports = listOf("std", "test.I"), resolveImports = true) {
-                // both alternatives give the same tuple type
-                unionFor("B", "B") {
+                // both alternatives of B give the same tuple type, so B's type is that tuple (TF2), no type named B
+                unionFor("S", "S") {
                     tupleType {
                         typeRef("s", "test.I.S", false)
                     }
-                }
-                unionFor("S", "S") {
-                    typeRef("B")
                     tupleType {
                         typeRef("s", "test.O.S", false)
-                        typeRef("b", "test.O.B", false)
+                        tupleType("b", false) {
+                            typeRef("s", "test.I.S", false)
+                        }
                     }
                 }
             }
@@ -6804,8 +6804,9 @@ class test_AllDefault {
                 }
                 this.ruleSet("O") {
                     importTypes("test.O")
-                    unionRule(
-                        "B", "B", $$"""
+                    // one when option per alternative, each alternative can take s from a different child (TF2)
+                    tupleRule(
+                        "B", $$"""
                         when {
                           0 == $alternative -> tuple { s := with(child[1]) $self }
                           1 == $alternative -> tuple { s := with(child[1]) $self }
@@ -6813,9 +6814,7 @@ class test_AllDefault {
                         }
                     """
                     ) {
-                        tupleType {
-                            typeRef("s", "test.I.S", false)
-                        }
+                        typeRef("s", "test.I.S", false)
                     }
                     unionRule(
                         "S", "S", $$"""
@@ -6826,10 +6825,14 @@ class test_AllDefault {
                         }
                     """
                     ) {
-                        typeRef("B")
+                        tupleType {
+                            typeRef("s", "test.I.S", false)
+                        }
                         tupleType {
                             typeRef("s", "S", false)
-                            typeRef("b", "B", false)
+                            tupleType("b", false) {
+                                typeRef("s", "test.I.S", false)
+                            }
                         }
                     }
                 }
@@ -8475,6 +8478,34 @@ class test_AllDefault {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun _914_choice_same_tuple_from_different_children() {
+        // both alternatives give tuple { x }, so B's type is that tuple (TF2),
+        // but x is child[1] in the first alternative and child[2] in the second
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                B = 'b' x 'b' | 'c' 'd' x 'c' ;
+                leaf x = "[x-z]" ;
+            }
+        """.trimIndent()
+        val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+        assertEquals(null, proc.typesDomain.findFirstDefinitionOrNull(SimpleName("B")), "no type named B, B's type is a tuple")
+        for ((sentence, expected) in listOf("bxb" to "x", "cdzc" to "z")) {
+            val result = proc.process(sentence)
+            assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+            val expectedAsm = asmSimple {
+                tuple {
+                    propertyString("x", expected)
+                }
+            }
+            assertEquals(expectedAsm.asString(), result.asm!!.asString(), sentence)
         }
     }
 
