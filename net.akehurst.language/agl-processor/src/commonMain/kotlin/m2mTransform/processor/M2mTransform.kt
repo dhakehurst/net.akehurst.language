@@ -202,16 +202,16 @@ grammar $NAME : Base {
             constructor(val str isTop: Boolean, val str name: SimpleName)
           }
           data M2mTransformDomain : Domain<M2mTransformNamespace, M2mTransformRuleSet> {
-            constructor(val str name: SimpleName, options: OptionHolder = OptionHolderDefault() { }, namespace: List<M2mTransformNamespace> = List())
+            constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespace: List<M2mTransformNamespace> = List())
             val drv allTransformRuleSet: List<M2mTransformRuleSet>
             val drv allTransformTest: List<M2mTransformTest>
           }
           data M2mTransformNamespace : Namespace<M2mTransformRuleSet> {
-            constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolderDefault() { }, import: List<Import> = List())
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
             val drv testDefinition: List<M2mTransformTest>
           }
           data M2mTransformRuleSet : M2MTransformDefinition {
-            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolderDefault() { })
+            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolder() { })
             cmp val str extends: List<DefinitionReference<M2mTransformRuleSet>>
             val str importTypes: List<Import>
             cmp val str rule: List<M2mTransformRule>
@@ -219,7 +219,7 @@ grammar $NAME : Base {
             val drv allRule: List<M2mTransformRule>
           }
           data M2mTransformTest {
-            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder = OptionHolderDefault() { })
+            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder = OptionHolder() { })
             val drv qualifiedName: QualifiedName
             cmp val str testCase: List<M2mTransformTestCase>
           }
@@ -883,7 +883,7 @@ grammar $NAME : Base {
                     supertype("Domain") { ref("M2mTransformNamespace"); ref("M2mTransformRuleSet") }
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName")
-                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                         parameter(setOf(), "namespace", "List", defaultValue = "List()") {
                             typeArgument("M2mTransformNamespace")
                         }
@@ -899,7 +899,7 @@ grammar $NAME : Base {
                     supertype("Namespace") { ref("M2mTransformRuleSet") }
                     constructor_ {
                         parameter(setOf(VAL, STR), "qualifiedName", "QualifiedName")
-                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                         parameter(setOf(), "import", "List", defaultValue = "List()") {
                             typeArgument("Import")
                         }
@@ -948,7 +948,7 @@ grammar $NAME : Base {
                                 typeArgument("M2mTransformRuleSet")
                             }
                         }
-                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
+                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                     }
                     propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
                         typeArgument("DefinitionReference") {
@@ -975,7 +975,7 @@ grammar $NAME : Base {
                         parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
                             typeArgument("DomainParameter")
                         }
-                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolderDefault() { }")
+                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                     }
                     propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(CMP, VAL, STR), "testCase", "List", false) {

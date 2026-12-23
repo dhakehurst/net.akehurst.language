@@ -22,9 +22,11 @@ import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
-import net.akehurst.language.base.asm.DefinitionDefault
-import net.akehurst.language.base.asm.DomainDefault
-import net.akehurst.language.base.asm.NamespaceDefault
+import net.akehurst.language.base.api.BaseDefinition
+import net.akehurst.language.base.api.BaseNamespace
+import net.akehurst.language.base.asm.BaseDefinitionDefault
+import net.akehurst.language.base.asm.BaseDomainDefault
+import net.akehurst.language.base.asm.BaseNamespaceDefault
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sppt.api.SpptDataNodeInfo
@@ -43,23 +45,23 @@ class BaseSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Any>() {
     }
 
     // unit = option* namespace* ;
-    private fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): DomainDefault {
+    private fun unit(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): BaseDomainDefault {
         val options = children[0] as List<Pair<String, Any>>
-        val namespace = children[1] as List<NamespaceDefault>
+        val namespace = children[1] as List<BaseNamespace>
         return domainFor(options.toMap(), namespace, locationForNode(sentence, nodeInfo.node)) { optHolder, nss ->
-            DomainDefault(SimpleName("Unit"), optHolder, nss)
+            BaseDomainDefault(SimpleName("Unit"), optHolder, nss)
         }
     }
 
     // namespace = 'namespace' possiblyQualifiedName option* import* definition*;
-    private fun namespace(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): NamespaceDefault {
+    private fun namespace(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): BaseNamespaceDefault {
         val pqn = children[1] as PossiblyQualifiedName
         val options = children[2] as List<Pair<String, Any>>
         val import = children[3] as List<Import>
-        val definition = children[4] as List<(NamespaceDefault) -> DefinitionDefault>
+        val definition = children[4] as List<(BaseNamespace) -> BaseDefinition>
 
         val ns = namespaceFor(pqn.asQualifiedName(null), options.toMap(), import, locationForNode(sentence, nodeInfo.node)) { optHolder, imps ->
-            NamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
+            BaseNamespaceDefault(pqn.asQualifiedName(null), optHolder, imps)
         }
         definition.forEach {
             val def = it.invoke(ns)
@@ -73,9 +75,9 @@ class BaseSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Any>() {
         Import((children[1] as PossiblyQualifiedName).value)
 
     //definition = 'definition' IDENTIFIER ;
-    private fun definition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (NamespaceDefault) -> DefinitionDefault {
+    private fun definition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (BaseNamespace) -> BaseDefinition {
         val id = SimpleName(children[1] as String)
-        return { ns -> DefinitionDefault(ns, id).also { setLocationFor(it, nodeInfo, sentence) } }
+        return { ns -> BaseDefinitionDefault(ns, id).also { setLocationFor(it, nodeInfo, sentence) } }
     }
 
     // option = '#' OPTION_NAME (':' optionValue)? ;

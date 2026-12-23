@@ -320,27 +320,27 @@ abstract class DefinitionAbstract<DT : Definition<DT>> : Definition<DT> {
     }
 }
 
-class DomainDefault(
+class BaseDomainDefault(
     override val name: SimpleName,
     options: OptionHolder,
-    namespace: List<NamespaceDefault> = emptyList()
-) : DomainAbstract<NamespaceDefault, DefinitionDefault>(namespace, options) {
+    namespace: List<BaseNamespace> = emptyList()
+) : DomainAbstract<BaseNamespace, BaseDefinition>(namespace, options), BaseDomain {
 
 }
 
-class NamespaceDefault(
+class BaseNamespaceDefault(
     override val qualifiedName: QualifiedName,
     options: OptionHolder,
     import: List<Import>
-) : NamespaceAbstract<DefinitionDefault>(options, import) {
+) : NamespaceAbstract<BaseDefinition>(options, import), BaseNamespace {
 
 }
 
-class DefinitionDefault(
-    override val namespace: Namespace<DefinitionDefault>,
+class BaseDefinitionDefault(
+    override val namespace: Namespace<BaseDefinition>,
     override val name: SimpleName,
     override val options: OptionHolder = OptionHolderDefault(null, emptyMap()),
-) : DefinitionAbstract<DefinitionDefault>() {
+) : DefinitionAbstract<BaseDefinition>(), BaseDefinition {
 
     // --- Formatable ---
     // as in the Base grammar: definition = 'definition' IDENTIFIER ;

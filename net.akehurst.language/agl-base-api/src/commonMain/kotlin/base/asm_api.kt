@@ -230,3 +230,12 @@ interface Definition<DT : Definition<DT>> : Formatable {
 
     val options: OptionHolder
 }
+
+/** The domain of the Base language itself (namespaces holding plain definitions), as the Base processor produces it */
+interface BaseDomain : Domain<BaseNamespace, BaseDefinition>
+
+/** A namespace of the Base language itself */
+interface BaseNamespace : Namespace<BaseDefinition>
+
+/** A plain definition of the Base language itself: `definition Name` */
+interface BaseDefinition : Definition<BaseDefinition>
