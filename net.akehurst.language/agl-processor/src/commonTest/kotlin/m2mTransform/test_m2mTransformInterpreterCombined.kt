@@ -2560,7 +2560,7 @@ class test_m2mTransformInterpreterCombined {
             val transform = M2mTransformString(suite.transform)
             val accMuts = suite.typeDomains.entries.associate { (k, v) ->
                 val cdr = suite.crossReferenceDomains[k]
-                Pair(v.name, objectGraphSimpleAsm(v, null,issues, LocationMapDefault(), ExternalGetterAsmSimple(v, cdr, issues, LocationMapDefault())))
+                Pair(v.name, objectGraphSimpleAsm(v, null,issues, LocationMapDefault(), ExternalGetterAsmSimple(v, cdr, LocationMapDefault())))
             }
             val domains = case.input.entries.associate { (k, v) ->
                 println("----- Source ${k.value} -----")
@@ -2637,7 +2637,7 @@ class test_m2mTransformInterpreterCombined {
             }
             val ogs = suite.typeDomains.entries.associate { (k, v) ->
                 val cdr = suite.crossReferenceDomains[k]
-                Pair(v.name, objectGraphSimpleAsm(v, null,issues, LocationMapDefault(), ExternalGetterAsmSimple(v, cdr, issues, LocationMapDefault())))
+                Pair(v.name, objectGraphSimpleAsm(v, null,issues, LocationMapDefault(), ExternalGetterAsmSimple(v, cdr, LocationMapDefault())))
             }
             val interpreter = M2mTransformInterpreterCombined(m2m, ogs, issues)
 

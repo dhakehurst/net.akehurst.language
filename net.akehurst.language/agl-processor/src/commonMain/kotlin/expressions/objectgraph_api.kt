@@ -256,6 +256,9 @@ interface ObjectGraphAccessorMutator : ObjectGraphAccessorMutatorCommon {
      */
     fun withIssues(issues: IssueHolder): ObjectGraphAccessorMutator
 
+    /** true if [other] is this accessor-mutator or a front of the same object graph (made with [withIssues] from the same one) */
+    fun isFrontOfSameGraph(other: ObjectGraphAccessorMutatorCommon): Boolean = this === other
+
     /**
      * Start of a run (an expression evaluation or an m2m transformation) during which the types do not change,
      * so lookups on types (e.g. the resolved properties and methods of a type) may be cached until the matching [endTypeCache].

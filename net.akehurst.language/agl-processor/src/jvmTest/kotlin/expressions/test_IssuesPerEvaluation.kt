@@ -24,6 +24,10 @@ import kotlinx.coroutines.runBlocking
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
+import net.akehurst.language.expressions.processor.ExternalGetterAsmSimple
+import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.format.asm.FormatDomainDefault
+import net.akehurst.language.format.processor.FormatterOverTypedObject
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -39,6 +43,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+
+class NotInTheTypes
 
 class Source(val name: String) {
     val broken: String get() = error("broken for $name")
@@ -164,6 +170,36 @@ class test_IssuesPerEvaluation {
         val v = interpreter.evaluateStr(EvaluationContext.ofSelf(self), "broken")
         assertTrue(v.isNothing)
         assertEquals(1, baseIssues.errors.size, baseIssues.toString())
+    }
+
+    @Test
+    fun formatter__withIssues_keeps_the_formatter_and_reports_to_its_own_holder() {
+        val baseIssues = IssueHolder(LanguageProcessorPhase.FORMAT)
+        val base = accessorMutator(baseIssues)
+        val formatter = FormatterOverTypedObject(FormatDomainDefault(SimpleName("F")), base)
+        val callIssues = IssueHolder(LanguageProcessorPhase.FORMAT)
+        val f: FormatterOverTypedObject = formatter.withIssues(callIssues)
+        val self = base.toTypedObject(Source("A"), typeOfSource())
+
+        val r = f.evaluateStrWithIssues(EvaluationContext.ofSelf(self), "broken")
+        assertTrue(r.value.isNothing)
+        assertEquals(1, r.issues.errors.size, r.issues.toString())
+        f.evaluateStr(EvaluationContext.ofSelf(f.objectGraph.toTypedObject(Source("B"), typeOfSource())), "broken")
+        assertEquals(1, callIssues.errors.size, callIssues.toString())
+        assertTrue(baseIssues.isEmpty(), baseIssues.toString())
+    }
+
+    @Test
+    fun externalGetterAsmSimple__issues_go_to_the_holder_of_the_front() {
+        val baseIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val base = ObjectGraphAccessorMutatorByReflection(types, baseIssues, LocationMapDefault(), ExternalGetterAsmSimple(types, null, LocationMapDefault()))
+        val frontIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val front = base.withIssues(frontIssues)
+
+        val t = front.typeFor(NotInTheTypes(), StdLibDefault.AnyType)
+        assertSame(StdLibDefault.AnyType, t)
+        assertEquals(listOf("ExternalGetterAsmSimple cannot get type for NotInTheTypes, using 'Any'"), frontIssues.warnings.map { it.message })
+        assertTrue(baseIssues.isEmpty(), baseIssues.toString())
     }
 
     @Test
