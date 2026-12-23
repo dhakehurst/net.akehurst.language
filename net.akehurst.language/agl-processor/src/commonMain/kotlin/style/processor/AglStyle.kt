@@ -440,14 +440,14 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(), "grammarRule", "GrammarRule")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "grammarRule", "GrammarRule", false)
+                    propertyOf(setOf(VAL, REF, STR), "grammarRule", "GrammarRule", false, kotlinHoldsReference = true)
                 }
                 data("AglStyleTerminalSelector", AglStyleTerminalSelector::class) {
                     supertype("AglStyleSelector")
                     constructor_ {
                         parameter(setOf(), "terminalSymbol", "TerminalSymbol")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "terminalSymbol", "TerminalSymbol", false)
+                    propertyOf(setOf(VAL, REF, STR), "terminalSymbol", "TerminalSymbol", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAL, DER), "isPattern", "Boolean", false)
                 }
                 data("AglStyleSemanticSelector", AglStyleSemanticSelector::class) {
@@ -457,7 +457,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
                         parameter(setOf(), "typeDefinition", "TypeDefinition")
                     }
                     propertyOf(setOf(VAL, STR), "kind", "AglStyleSemanticKind", false)
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
                 }
                 data("AglStyleSpecialSelector", AglStyleSpecialSelector::class) {
                     supertype("AglStyleSelector")
