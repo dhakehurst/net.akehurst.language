@@ -7921,7 +7921,7 @@ class test_AllDefault {
                 attr_list = '[' attr_list_content ']' ;
                 attr_list_content = [ attr / a_list_sep ]* ;
                 attr = ID '=' ID ;
-                leaf a_list_sep = (';' | ',')? ;
+                leaf a_list_sep = ';' | ',' ; // not optional: a scanner never gives an empty token (TF3)
                 leaf ID = "[a-zA-Z_][a-zA-Z_0-9]+" ;
             }
         """.trimIndent()
@@ -7937,7 +7937,7 @@ class test_AllDefault {
             concatenation("attr_list") { literal("["); ref("attr_list_content"); literal("]") }
             sList("attr_list_content", 0, -1, "attr", "a_list_sep")
             concatenation("attr") { ref("ID"); literal("="); ref("ID") }
-            pattern("a_list_sep", "((\\Q;\\E)|(\\Q,\\E))?")
+            pattern("a_list_sep", "(\\Q;\\E)|(\\Q,\\E)")
             pattern("ID", "[a-zA-Z_][a-zA-Z_0-9]+")
         }
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {

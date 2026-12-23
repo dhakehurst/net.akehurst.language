@@ -116,6 +116,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 this.checkPreferenceRules(grammar)
                 this.checkPatterns(grammar)
                 this.checkLeafChoices(grammar)
+                this.checkTerminalsMatchingEmpty(grammar)
                 this.checkOptionalsCoveredByList(grammar)
                 this.checkNullableItemInUnboundedList(grammar)
                 this.checkUnitCycles(grammar)
@@ -170,6 +171,52 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                         null
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * A scanner never gives an empty token (TF3), so a leaf rule or a pattern that can match the empty text
+     * only ever matches non-empty text: where the text is empty, the parse fails. Warn, so that the leaf is made to match
+     * non-empty text and its use is made optional instead (e.g. `x = y? ;` with `leaf y = ...`).
+     */
+    private fun checkTerminalsMatchingEmpty(grammar: Grammar) {
+        for (rule in grammar.grammarRule) {
+            if (rule.isLeaf) {
+                val leaf = runCatching { rule.compressedLeaf }.getOrNull()
+                if (null != leaf && canMatchEmpty(leaf)) {
+                    issueWarn(
+                        rule,
+                        "Leaf rule '${rule.name.value}' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the leaf match non-empty text and make its use optional instead.",
+                        null
+                    )
+                }
+            } else {
+                // only what is written in the rule: the rhs of an override rule may come from the extended grammar
+                val written = when (rule) {
+                    is OverrideRule -> rule.overriddenRhs
+                    else -> rule.rhs
+                }
+                for (t in written.allTerminal) {
+                    if (canMatchEmpty(t)) {
+                        issueWarn(
+                            t,
+                            "Pattern ${t.id} in rule '${rule.name.value}' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the pattern match non-empty text and make its use optional instead.",
+                            null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun canMatchEmpty(t: Terminal): Boolean = when {
+        t.isPattern.not() -> t.unescapedValue.value.isEmpty()
+        else -> {
+            val minLength = runCatching { regexMatcher(t.unescapedValue.value).minLength }.getOrNull()
+            when {
+                null == minLength || -1 == minLength -> runCatching { Regex(t.unescapedValue.value).matches("") }.getOrDefault(false)
+                else -> 0 == minLength
             }
         }
     }
