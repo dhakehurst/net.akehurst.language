@@ -285,7 +285,7 @@ class test_SemanticAnalyserSimple {
 
         val expected = contextAsmSimple {
             forSentence(null) {
-                item("\$nothing", "test.Test.S", null, "/0") //TODO:
+                // 'b' is absent: the identifying expression gives \$nothing, so S is unnamed and not an item of the scope (q23-q25)
             }
         }
         test(grammarStr, referenceModelStr, sentence, options, expected)

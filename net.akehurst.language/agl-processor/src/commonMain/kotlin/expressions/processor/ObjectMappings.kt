@@ -378,7 +378,7 @@ class BuilderBindingMapping : ObjectMapping {
             Mapped.Handled(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             mutatorFailed(typeDef, propertyName, e)
         }
     }
@@ -400,11 +400,11 @@ class BuilderBindingMapping : ObjectMapping {
         Mapped.Handled(Unit)
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         mutatorFailed(typeDef, propertyName, e)
     }
 
-    private fun mutatorFailed(typeDef: TypeDefinition?, propertyName: String, e: Exception): Mapped<Unit> =
+    private fun mutatorFailed(typeDef: TypeDefinition?, propertyName: String, e: Throwable): Mapped<Unit> =
         Mapped.Failed("Setting property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' failed: ${e::class.simpleName}: ${e.message}.", e)
 
     private fun isKMutable(decl: PropertyDeclaration) = decl.accessor is KMutableProperty1<*, *> || decl.accessorSuspend is KMutableProperty1<*, *>

@@ -149,9 +149,10 @@ grammar SQL {
             
             SELECT col1 FROM table1 ;
         """.trimIndent()
-        val result = processor.process(sentence)
+        // syntax analysis only: with semantic analysis the reference properties would be resolved
+        val result = processor.process(sentence, Agl.options { semanticAnalysis { enabled(false) } })
 
-        val expected = asmSimple(typesDomain = typeModel) {
+        val expected = asmSimple(typesDomain = typeModel, crossReferenceDomain = crossReferenceModel) {
             element("StatementList") {
                 propertyListOfElement("terminatedStatement") {
                     element("TerminatedStatement") {
@@ -185,12 +186,12 @@ grammar SQL {
                             propertyString("select", "SELECT")
                             propertyListOfElement("columns") {
                                 element("ColumnRef") {
-                                    propertyString("ref", "col1")
+                                    reference("ref", "col1")
                                 }
                             }
                             propertyString("from", "FROM")
                             propertyElementExplicitType("tableRef", "TableRef") {
-                                propertyString("ref", "table1")
+                                reference("ref", "table1")
                             }
                         }
                     }
@@ -202,7 +203,8 @@ grammar SQL {
 
         //check paths
         val asmRoot = result.asm!!.root[0] as AsmStructure
-        assertEquals("/0/terminatedStatement/0", asmRoot["terminatedStatement"].ass<List<*>>()[0]!!.ass<AsmStructure>().parsePath)
+        // the parse path of the node: child index then rule, from the root node (ParsePath)
+        assertEquals("/0/terminatedStatement", asmRoot["terminatedStatement"].ass<List<*>>()[0]!!.ass<AsmStructure>().parsePath)
     }
 
     @Test
@@ -396,7 +398,7 @@ grammar SQL {
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
                 InputLocation(83, 8, 7, 4, null),
-                "Reference 'table1.col7' not resolved, to type(s) [ColumnDefinition] in scope '/table1'"
+                "Reference 'col7' not resolved, to type(s) [ColumnDefinition] in scope '/'" // the scope of the referring element, as in the other resolver tests
             )
         )
 

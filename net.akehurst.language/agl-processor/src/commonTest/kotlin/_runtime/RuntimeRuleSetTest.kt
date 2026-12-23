@@ -139,7 +139,8 @@ internal object RuntimeRuleSetTest {
     fun PrefOption.matches(other: PrefOption): Boolean = when {
         this.precedence != other.precedence -> false
         this.option != other.option -> false
-        this.operators != other.operators -> false
+        // operators are rules of different rule sets, compare them by tag (as the spine)
+        this.operators.map { it.tag }.toSet() != other.operators.map { it.tag }.toSet() -> false
         this.associativity != other.associativity -> false
         this.spine.matches(other.spine) { t, o -> t.tag == o.tag }.not() -> false
         else -> true

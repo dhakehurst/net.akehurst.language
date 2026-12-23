@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.expressions.processor.ReferenceToObject
 import net.akehurst.language.expressions.processor.isEmptyReference
 import net.akehurst.language.expressions.processor.ReferenceHolderAsReference
@@ -1835,7 +1836,9 @@ class ReferenceResolverSimple(
                 // kotlinx resolveWith: sets the target if accepted, else marks the reference FAILED (nothing thrown) and gives false
                 else -> try {
                     if (ref.resolveWith(refersTo)) null else "the reference does not accept a '${refersTo::class.simpleName}'"
-                } catch (e: Exception) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
                     "${e::class.simpleName}: ${e.message}"
                 }
             }
