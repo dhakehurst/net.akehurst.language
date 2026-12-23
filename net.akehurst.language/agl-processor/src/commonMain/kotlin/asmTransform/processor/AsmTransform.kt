@@ -29,6 +29,7 @@ import net.akehurst.language.api.processor.LanguageObjectAbstract
 import net.akehurst.language.api.semanticAnalyser.SemanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
+import net.akehurst.language.asmTransform.asm.*
 import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.processor.AglBase
@@ -83,20 +84,42 @@ grammar $NAME : Base {
         namespace net.akehurst.language.asmTransform.api
           import std
           import net.akehurst.language.base.api
-          interface AsmTransformDomain {
-            
-          }
-        namespace net.akehurst.language.asmTransform.asm
-          import std
-          import net.akehurst.language.base.asm
-          import net.akehurst.language.asmTransform.api
           import net.akehurst.language.grammar.api
           import net.akehurst.language.types.api
-          data AsmTransformationRuleDefault {
-            ref var str grammarRule: GrammarRule
+          import net.akehurst.language.expressions.api
+          data AsmTransformDomain : Domain<AsmTransformNamespace, AsmTransformRuleSet> {
+            constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespace: List<AsmTransformNamespace> = List())
+            ref var str typesDomain: TypesDomain?
           }
-          data ModifyObjectRuleDefault {
+          data AsmTransformNamespace : Namespace<AsmTransformRuleSet> {
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
+          }
+          data AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
+            constructor(ref val str namespace: AsmTransformNamespace, val str name: SimpleName, argExtends: List<DefinitionReference<AsmTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolder() { }, _rules: List<AsmTransformationRule>)
+            cmp var str extends: List<DefinitionReference<AsmTransformRuleSet>>
+            var str importTypes: List<Import>
+            cmp var str rule: List<AsmTransformationRule>
+            val drv modifyObjectRules: List<ModifyObjectRule>
+          }
+          data AsmTransformationRule {
+            constructor(cmp val str expression: Expression)
+            ref var str grammarRule: GrammarRule
+            cmp var str modifyClauses: List<ModifyClause>
+            val drv isResolved: Boolean
+            val drv resolvedType: TypeInstance
+            val drv unionMemberIndexByOption: List<Integer>
+          }
+          data ModifyClause {
+            constructor(cmp val str target: Expression, val str variableName: String?, typeDefinition: TypeDefinition, cmp val str modifyStatements: List<VariableAssignmentStatement>)
             ref val str typeDefinition: TypeDefinition
+          }
+          data ModifyObjectRule : AsmTransformationRule {
+            constructor(typeDefinition: TypeDefinition, cmp val str modifyStatements: List<VariableAssignmentStatement>, val str variableName: String? = ${'$'}nothing)
+            ref val str typeDefinition: TypeDefinition
+            val drv expression: Expression
+          }
+          interface SelfStatement {
+            
           }
     """.trimIndent()
 
@@ -111,12 +134,12 @@ grammar $NAME : Base {
     """
 
     override val crossReferenceString = """
-        namespace net.akehurst.language.asmTransform.asm
+        namespace net.akehurst.language.asmTransform.api
           references {
-            in AsmTransformationRuleDefault {
+            in AsmTransformationRule {
               property grammarRule refers-to GrammarRule
             }
-            in ModifyObjectRuleDefault {
+            in ModifyObjectRule {
               property typeDefinition refers-to TypeDefinition
             }
           }
@@ -195,20 +218,107 @@ grammar $NAME : Base {
     }
 
     override val typesDomain by lazy {
-        typesDomain(NAME, true, AglTypes.typesDomain.namespace) {
-            namespace("net.akehurst.language.asmTransform.api", listOf("std", "net.akehurst.language.base.api")) {
-                interface_("AsmTransformDomain") {}
-            }
-            namespace("net.akehurst.language.asmTransform.asm", listOf("std", "net.akehurst.language.base.asm", "net.akehurst.language.asmTransform.api", "net.akehurst.language.grammar.api", "net.akehurst.language.types.api")) {
-                //TODO: the other types, currently only what completion (of asm-transform definitions) needs
-                data("AsmTransformationRuleDefault") {
+        typesDomain(NAME, true, AglExpressions.typesDomain.namespace) {
+            // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
+            namespace(
+                "net.akehurst.language.asmTransform.api",
+                listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.grammar.api", "net.akehurst.language.types.api", "net.akehurst.language.expressions.api")
+            ) {
+                data("AsmTransformDomain", AsmTransformDomainDefault::class) {
+                    supertype("Domain") { ref("AsmTransformNamespace"); ref("AsmTransformRuleSet") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "namespace", "List", defaultValue = "List()") {
+                            typeArgument("AsmTransformNamespace")
+                        }
+                    }
+                    // the types domain the transform was evaluated against, not owned
+                    propertyOf(setOf(VAR, REF, STR), "typesDomain", "TypesDomain", true)
+                }
+                data("AsmTransformNamespace", AsmTransformNamespaceDefault::class) {
+                    supertype("Namespace") { ref("AsmTransformRuleSet") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "qualifiedName", "QualifiedName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "import", "List", defaultValue = "List()") {
+                            typeArgument("Import")
+                        }
+                    }
+                }
+                data("AsmTransformRuleSet", AsmTransformRuleSetDefault::class) {
+                    supertype("Definition") { ref("AsmTransformRuleSet") }
+                    constructor_ {
+                        parameter(setOf(VAL, REF, STR), "namespace", "AsmTransformNamespace")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(), "argExtends", "List", defaultValue = "List()") {
+                            typeArgument("DefinitionReference") {
+                                typeArgument("AsmTransformRuleSet")
+                            }
+                        }
+                        parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "_rules", "List") {
+                            typeArgument("AsmTransformationRule")
+                        }
+                    }
+                    propertyOf(setOf(CMP, VAR, STR), "extends", "List", false) {
+                        typeArgument("DefinitionReference") {
+                            typeArgument("AsmTransformRuleSet")
+                        }
+                    }
+                    propertyOf(setOf(VAR, STR), "importTypes", "List", false) {
+                        typeArgument("Import")
+                    }
+                    propertyOf(setOf(CMP, VAR, STR), "rule", "List", false) {
+                        typeArgument("AsmTransformationRule")
+                    }
+                    propertyOf(setOf(VAL, DER), "modifyObjectRules", "List", false) {
+                        typeArgument("ModifyObjectRule")
+                    }
+                }
+                data("AsmTransformationRule", AsmTransformationRuleDefault::class) {
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "expression", "Expression")
+                    }
                     // a reference to the GrammarRule, by its name as written (TP6 a)
-                    propertyOf(setOf(VAR, REF, STR), "grammarRule", "GrammarRule", false)
+                    propertyOf(setOf(VAR, REF, STR), "grammarRule", "GrammarRule", false, kotlinHoldsReference = true)
+                    propertyOf(setOf(CMP, VAR, STR), "modifyClauses", "List", false) {
+                        typeArgument("ModifyClause")
+                    }
+                    // results of semantic analysis
+                    propertyOf(setOf(VAL, DER), "isResolved", "Boolean", false)
+                    propertyOf(setOf(VAL, DER), "resolvedType", "TypeInstance", false)
+                    propertyOf(setOf(VAL, DER), "unionMemberIndexByOption", "List", false) {
+                        typeArgument("Integer")
+                    }
                 }
-                data("ModifyObjectRuleDefault") {
+                data("ModifyObjectRule", ModifyObjectRuleDefault::class) {
+                    supertype("AsmTransformationRule")
+                    constructor_ {
+                        parameter(setOf(), "typeDefinition", "TypeDefinition")
+                        parameter(setOf(CMP, VAL, STR), "modifyStatements", "List") {
+                            typeArgument("VariableAssignmentStatement")
+                        }
+                        parameter(setOf(VAL, STR), "variableName", "String", true, defaultValue = "\$nothing")
+                    }
                     // a reference to the TypeDefinition, by its name as written (TP6 a)
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
+                    // made from the modify statements
+                    propertyOf(setOf(VAL, DER), "expression", "Expression", false)
                 }
+                data("ModifyClause", ModifyClauseDefault::class) {
+                    constructor_ {
+                        parameter(setOf(CMP, VAL, STR), "target", "Expression")
+                        parameter(setOf(VAL, STR), "variableName", "String", true)
+                        parameter(setOf(), "typeDefinition", "TypeDefinition")
+                        parameter(setOf(CMP, VAL, STR), "modifyStatements", "List") {
+                            typeArgument("VariableAssignmentStatement")
+                        }
+                    }
+                    // a reference to the TypeDefinition, by its name as written (TP6 a)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
+                }
+                interface_("SelfStatement") {}
             }
         }
     }
@@ -222,17 +332,16 @@ grammar $NAME : Base {
             namespace(qualifiedName = NAMESPACE_NAME) {
                 ruleSet(NAME) {
                     importTypes(
-                        "net.akehurst.language.asmTransform.api",
-                        "net.akehurst.language.asmTransform.asm"
+                        "net.akehurst.language.asmTransform.api"
                     )
                     createObject("unit", "AsmTransformDomain") {
 
                     }
                     // custom SyntaxAnalyser, the assignment says which property the grammar rule name gives a value to (used for completion)
-                    createObject("transformRule", "AsmTransformationRuleDefault") { assignment("grammarRule", "child[0]") }
+                    createObject("transformRule", "AsmTransformationRule") { assignment("grammarRule", "child[0]") }
                     transRule("grammarRuleName", "String", "child[0]")
                     // a modify rule and a modify clause share the block, its type name is completed as for a modify rule
-                    createObject("modifyBlock", "ModifyObjectRuleDefault") { assignment("typeDefinition", "child[2]") }
+                    createObject("modifyBlock", "ModifyObjectRule") { assignment("typeDefinition", "child[2]") }
                     transRule("possiblyQualifiedTypeName", "String", "child[0]")
                     transRule("possiblyQualifiedName", "String", "\$matchedText")
                     //TODO: currently the types are not found in the typemodel
@@ -280,10 +389,10 @@ grammar $NAME : Base {
     override val crossReferenceDomain: CrossReferenceDomain by lazy {
         crossReferenceDomain(NAME) {
             // GrammarRule is the type of the rules in a context from a grammar (contextFromGrammar, used by contextFromGrammarAndTypesDomain)
-            declarationsFor("net.akehurst.language.asmTransform.asm") {
-                reference("AsmTransformationRuleDefault") { property("grammarRule", listOf("GrammarRule"), null) }
+            declarationsFor("net.akehurst.language.asmTransform.api") {
+                reference("AsmTransformationRule") { property("grammarRule", listOf("GrammarRule"), null) }
                 // TypeDefinition is the type of the types in a context from a types domain (contextFromTypesDomain)
-                reference("ModifyObjectRuleDefault") { property("typeDefinition", listOf("TypeDefinition"), null) }
+                reference("ModifyObjectRule") { property("typeDefinition", listOf("TypeDefinition"), null) }
             }
         }
     }
