@@ -45,10 +45,6 @@ data class TypeRefInfo(
 //FIXME: currently using TypeModel as asm, should have its own really!
 class KompositeSyntaxAnalyser2 : SyntaxAnalyserByMethodRegistrationAbstract<TypesDomain>() {
 
-    class SyntaxAnalyserException : RuntimeException {
-        constructor(message: String) : super(message)
-    }
-
     override fun registerHandlers() {
         super.register(this::unit)
         super.register(this::namespace)
