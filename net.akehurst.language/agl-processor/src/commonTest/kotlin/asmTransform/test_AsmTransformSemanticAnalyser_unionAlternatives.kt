@@ -82,8 +82,8 @@ class test_AsmTransformSemanticAnalyser_unionAlternatives {
             namespace test.Test
               import std
               data Qref { name: List<String> }
-              data RootExpression { root: Qref }
-              data ExpressionInState { target: RootExpression  observable: Boolean }
+              data RootExpression { cmp root: Qref }
+              data ExpressionInState { cmp target: RootExpression  observable: Boolean }
         """.trimIndent()
 
         fun check(proc: LanguageProcessor<Asm, *>, sentence: String, expectedType: String) {

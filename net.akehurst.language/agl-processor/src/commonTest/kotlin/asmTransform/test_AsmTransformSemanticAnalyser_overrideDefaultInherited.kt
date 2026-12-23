@@ -66,7 +66,7 @@ class test_AsmTransformSemanticAnalyser_overrideDefaultInherited {
             namespace example.model
               import std
               data Quote {
-                cmp var part: Any
+                var part: Any
               }
         """.trimIndent()
         val res = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(transform))

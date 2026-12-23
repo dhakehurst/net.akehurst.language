@@ -92,20 +92,68 @@ class TypeDomainBuilder(
 internal const val META_INFO_BUILDER_COMPOSITE = "agl.builder.composite"
 
 /**
- * a property made by the builder's [StructuredTypeBuilder.property] is 'cmp' unless its type cannot hold an object with identity (TP4, David 18 Dec 2026);
- * decided once the domain is built, when the types resolve
+ * a property made by the builder's [StructuredTypeBuilder.property], or generated (e.g. from a grammar or a transform), is 'cmp'
+ * if its type can hold an object with identity, and neither 'cmp' nor 'ref' if its type holds a value (TP4, David 18 Dec 2026)
+ * or can hold anything, e.g. Any or a type parameter (TP20 d, David 23 Dec 2026); a 'ref' is kept.
+ * Decided once the domain is built, when the types resolve (a union's alternatives, e.g., may be added later).
+ * The fields of a tuple type are decided the same way, in such a property's type and in the alternatives of the domain's unions (TP21 a).
  */
 fun finaliseBuilderComposite(domain: TypesDomain) {
     domain.namespace.filter { it !== StdLibDefault }.forEach { ns ->
-        ns.ownedTypes.filterIsInstance<StructuredType>().forEach { st ->
-            st.property.forEach { p ->
-                val pd = p as? PropertyDeclarationStored
-                if (null != pd && null != pd.metaInfo.remove(META_INFO_BUILDER_COMPOSITE)) {
-                    if (pd.typeInstance.canHoldObject.not()) pd.removeCompositeReference()
+        ns.ownedTypes.forEach { td ->
+            when (td) {
+                is StructuredType -> td.property.forEach { p ->
+                    val pd = p as? PropertyDeclarationStored
+                    // the mark is kept: the domain may be finalised again once more types are added (e.g. by the transform's semantic analysis)
+                    if (null != pd && pd.metaInfo.containsKey(META_INFO_BUILDER_COMPOSITE)) finaliseGeneratedComposite(pd)
                 }
+
+                is UnionType -> td.alternatives.toList().forEachIndexed { i, alt ->
+                    val fin = withFinalisedTupleFields(alt)
+                    if (fin !== alt) td.replaceAlternative(i, fin)
+                }
+
+                else -> Unit
             }
         }
     }
+}
+
+/** 'cmp' on a generated property [pd] (and its tuple fields) if its type can hold an object with identity, see [finaliseBuilderComposite] */
+fun finaliseGeneratedComposite(pd: PropertyDeclarationStored) {
+    val ti = pd.typeInstance
+    when {
+        ti.canHoldObject.not() || ti.canHoldAnything -> pd.removeCompositeReference()
+        pd.isReference.not() -> pd.makeComposite()
+    }
+    val fin = withFinalisedTupleFields(ti)
+    if (fin !== ti) pd.replaceTypeInstance(fin)
+}
+
+/** [ti] with each tuple field that is not 'ref' made 'cmp' if its type can hold an object with identity (else unmarked), also in type arguments; [ti] itself if nothing changes */
+internal fun withFinalisedTupleFields(ti: TypeInstance): TypeInstance = when (ti) {
+    is TupleTypeInstanceSimple -> {
+        val fields = ti.typeArguments.map { ta ->
+            val ft = withFinalisedTupleFields(ta.type)
+            val chrs = when {
+                ta.isReference && ft.canHoldObject && ft.canHoldAnything.not() -> ta.characteristics
+                else -> compositeIfCanHoldObject(ft)
+            }
+            if (ft === ta.type && chrs == ta.characteristics) ta else TypeArgumentNamedSimple(ta.name, ft, chrs)
+        }
+        if (fields.indices.all { fields[it] === ti.typeArguments[it] }) ti else TupleTypeInstanceSimple(ti.namespace, fields, ti.isNullable)
+    }
+
+    is TypeInstanceSimple -> {
+        val args = ti.typeArguments.map { ta ->
+            val t = withFinalisedTupleFields(ta.type)
+            if (t === ta.type) ta else TypeArgumentSimple(t)
+        }
+        if (args.indices.all { args[it] === ti.typeArguments[it] }) ti
+        else TypeInstanceSimple(ti.contextQualifiedTypeName, ti.namespace, ti.qualifiedOrImportedTypeName, args, ti.isNullable)
+    }
+
+    else -> ti
 }
 
 @TypeModelDslMarker

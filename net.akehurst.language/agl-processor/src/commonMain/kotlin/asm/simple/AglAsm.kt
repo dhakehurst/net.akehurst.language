@@ -145,7 +145,7 @@ interface AsmListSeparated {
                     constructor_ {
                         parameter(setOf(VAL), "reference", "List") { typeArgument("String") }
                         parameter(setOf(VAR, REF), "value", "AsmStructure", true)
-                        parameter(setOf(VAL, CMP), "written", "Any")
+                        parameter(setOf(VAL), "written", "Any")
                     }
                     //propertyOf(setOf(VAL, STR), "reference", "String", false)
                     //propertyOf(setOf(VAR, REF, STR), "value", "AsmStructure", false)
@@ -155,7 +155,7 @@ interface AsmListSeparated {
                     supertype("AsmPrimitive")
                     constructor_ {
                         parameter(setOf(VAL), "qualifiedTypeName", "QualifiedName")
-                        parameter(setOf(VAL, REF), "value", "Any")
+                        parameter(setOf(VAL), "value", "Any")
                     }
                     //propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
                     //propertyOf(setOf(VAL, REF, STR), "value", "Any", false)
@@ -222,7 +222,7 @@ interface AsmListSeparated {
                     supertype("AsmValueAbstract")
                     supertype("AsmAny")
                     constructor_ {
-                        parameter(setOf(VAL, REF), "value", "Any")
+                        parameter(setOf(VAL), "value", "Any")
                     }
                     //propertyOf(setOf(VAL, REF, STR), "value", "Any", false)
                 }

@@ -250,8 +250,8 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 typeParameters("F", "S")
                 constructor_ {
                     execution { Pair(it[0], it[1]) }
-                    parameter(setOf(CMP, VAL), "first", "F", accessor = kotlin.Pair<*, *>::first)
-                    parameter(setOf(CMP, VAL), "second", "S", accessor = kotlin.Pair<*, *>::second)
+                    parameter(setOf(VAL), "first", "F", accessor = kotlin.Pair<*, *>::first)
+                    parameter(setOf(VAL), "second", "S", accessor = kotlin.Pair<*, *>::second)
                 }
             }
 

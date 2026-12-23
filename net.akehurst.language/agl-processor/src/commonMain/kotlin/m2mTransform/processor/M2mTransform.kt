@@ -300,7 +300,7 @@ grammar $NAME : Base {
             val str ruleName:SimpleName
             cmp val str ruleArgument:List<ArgumentAssignment>
             cmp val str domainArgument:List<DomainAssignment>
-            var str resolved:M2mTransformRule?
+            ref var str resolved:M2mTransformRule?
           }
           interface RuleWhen : Expression, RuleCall {
 
@@ -1043,7 +1043,7 @@ grammar $NAME : Base {
                     propertyOf(setOf(CMP, VAL, STR), "domainArgument", "List", false) {
                         typeArgument("DomainAssignment")
                     }
-                    propertyOf(setOf(VAR, STR), "resolved", "M2mTransformRule", true)
+                    propertyOf(setOf(VAR, REF, STR), "resolved", "M2mTransformRule", true)
                 }
                 interface_("RuleWhen") {
                     supertype("Expression")

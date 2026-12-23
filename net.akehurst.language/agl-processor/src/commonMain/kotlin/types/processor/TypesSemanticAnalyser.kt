@@ -44,8 +44,8 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.types.asm.StdLibDefault
 
 /** a type named in a types definition: [item] is the property, parameter or type it is used in (for the location) */
-/** a property or tuple field [what] that is marked [characteristic] ('cmp' or 'ref'), [item] is used for the location */
-internal class CompositeReferenceToCheck(val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic, val typeInstance: TypeInstance)
+/** a property or tuple field [what] that is marked [characteristic] ('cmp' or 'ref'), or unmarked (null, a stored property or a tuple field); [item] is used for the location */
+internal class CompositeReferenceToCheck(val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic?, val typeInstance: TypeInstance)
 
 internal class TypeReferenceToCheck(val namespace: QualifiedName, val owner: TypeDefinition, val item: Any, val typeInstance: TypeInstance, val usedAs: String)
 
@@ -110,7 +110,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         }
 
         /**
-         * The properties and tuple fields written in [definition] that say 'cmp' or 'ref'.
+         * The properties and tuple fields written in [definition] that say 'cmp' or 'ref', and the stored properties and tuple fields that say neither.
          * Collected before the transform domain adds the types created from the grammar to the same domain object,
          * so that only what the types definition says is checked, see [checkCompositeReference].
          */
@@ -120,7 +120,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             fun tupleFields(item: Any, owner: TypeDefinition, ti: TypeInstance, usedAs: String) {
                 if (ti is TupleTypeInstance) {
                     ti.typeArguments.forEach { ta ->
-                        cmpRef(ta.characteristics)?.let { items.add(CompositeReferenceToCheck(owner, item, "Tuple field '${ta.name.value}' $usedAs", it, ta.type)) }
+                        items.add(CompositeReferenceToCheck(owner, item, "Tuple field '${ta.name.value}' $usedAs", cmpRef(ta.characteristics), ta.type))
                     }
                 }
                 ti.typeArguments.forEach { tupleFields(item, owner, it.type, usedAs) }
@@ -130,7 +130,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     td.supertypes.forEach { tupleFields(td, td, it, "(in a supertype of '${td.name.value}')") }
                     if (td is UnionType) td.alternatives.forEach { tupleFields(td, td, it, "(in an alternative of union '${td.name.value}')") }
                     td.property.forEach { p ->
-                        cmpRef(p.characteristics)?.let { items.add(CompositeReferenceToCheck(td, p, "Property '${p.name.value}' of '${td.name.value}'", it, p.typeInstance)) }
+                        val cr = cmpRef(p.characteristics)
+                        if (null != cr || p.isStored) items.add(CompositeReferenceToCheck(td, p, "Property '${p.name.value}' of '${td.name.value}'", cr, p.typeInstance))
                         tupleFields(p, td, p.typeInstance, "(in the type of property '${p.name.value}' of '${td.name.value}')")
                     }
                     td.method.forEach { m ->
@@ -144,21 +145,54 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
 
         /**
          * 'cmp' and 'ref' say whether objects with identity (instances of data or interface types) are owned or referred to.
-         * A property or tuple field whose type cannot hold such an object (primitive, enum, value, singleton or tuple type,
-         * or a collection of only those) must not say 'cmp' or 'ref': an ERROR (TP4, David 18 Dec 2026).
+         *  - A property or tuple field whose type cannot hold such an object (primitive, enum, value, singleton or tuple type,
+         *    or a collection of only those) must not say 'cmp' or 'ref': an ERROR (TP4, David 18 Dec 2026).
+         *  - Nor may one whose type can hold anything (Any, a type parameter, or a collection of those), because it cannot be checked:
+         *    an ERROR; it is left unmarked and treated as 'cmp' (TP20 d, David 23 Dec 2026).
+         *  - Every other stored property or tuple field whose type can hold an object (a data, interface or union type, or a collection of those)
+         *    must say 'cmp' or 'ref': an ERROR if it says neither (TP21 a, David 23 Dec 2026).
          * A type that does not resolve is not checked (see [checkTypeReferencesFound]).
          */
         fun checkCompositeReference(items: List<CompositeReferenceToCheck>, locationMap: LocationMap?): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             items.forEach { item ->
-                if (item.typeInstance.canHoldObject.not()) {
-                    issues.error(
-                        locationMap?.get(item.item) ?: locationMap?.get(item.owner),
-                        "${item.what} is marked '${item.characteristic.asString()}', but its type '${item.typeInstance.signature(item.owner.namespace, 0)}' cannot hold an object with identity, 'cmp' and 'ref' are only for data and interface types (or collections, unions of them)"
+                val loc = locationMap?.get(item.item) ?: locationMap?.get(item.owner)
+                val ti = item.typeInstance
+                val sig = ti.signature(item.owner.namespace, 0)
+                val chr = item.characteristic
+                when {
+                    // a type that does not (yet) resolve, or holds one that does not (e.g. std not added yet), is checked once it does
+                    isFullyResolved(ti).not() -> Unit
+                    null != chr && ti.canHoldObject.not() -> issues.error(
+                        loc,
+                        "${item.what} is marked '${chr.asString()}', but its type '$sig' cannot hold an object with identity, 'cmp' and 'ref' are only for data and interface types (or collections, unions of them)"
                     )
+
+                    null != chr && ti.canHoldAnything -> issues.error(
+                        loc,
+                        "${item.what} is marked '${chr.asString()}', but its type '$sig' can hold any value or object, so 'cmp'/'ref' cannot be checked; leave it unmarked (it is treated as 'cmp')"
+                    )
+
+                    null == chr && ti.canHoldObject && ti.canHoldAnything.not() -> issues.error(
+                        loc,
+                        "${item.what} must be marked 'cmp' or 'ref', because its type '$sig' can hold an object with identity"
+                    )
+
+                    else -> Unit
                 }
             }
             return issues
+        }
+
+        /** true if [ti], its type arguments and (for a union) its alternatives all resolve; a type parameter counts as resolved */
+        private fun isFullyResolved(ti: TypeInstance, visited: MutableSet<TypeDefinition> = mutableSetOf()): Boolean {
+            val def = ti.resolvedDefinitionOrNull
+            return when {
+                null == def -> (ti as? TypeInstanceSimple)?.namesTypeParameterOfContext ?: (ti is net.akehurst.language.types.asm.TypeParameterReference)
+                ti.typeArguments.any { isFullyResolved(it.type, visited).not() } -> false
+                def is UnionType && visited.add(def) -> def.alternatives.all { isFullyResolved(it, visited) }
+                else -> true
+            }
         }
 
         /**

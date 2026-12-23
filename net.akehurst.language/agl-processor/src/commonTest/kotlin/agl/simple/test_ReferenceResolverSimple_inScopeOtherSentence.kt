@@ -58,10 +58,10 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
               interface Referable { id: String }
               data Def : Referable { }
               data Port : Referable { owner: String }
-              data View : Referable { target: Rref }
+              data View : Referable { cmp target: Rref }
               data Rref { ref to: Referable }
-              data Qref { parts: List<Rref> }
-              data Use { qref: Qref }
+              data Qref { cmp parts: List<Rref> }
+              data Use { cmp qref: Qref }
             """.trimIndent()
         )
         val transformStr = AsmTransformString(

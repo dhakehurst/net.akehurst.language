@@ -429,17 +429,22 @@ class BuilderBindingMapping : ObjectMapping {
 
 internal enum class RefValueKind { NAME, TARGET, UNKNOWN }
 
-/** NAME if 'declared' is String or a collection of String, TARGET if it is (a collection of) a structured type, otherwise UNKNOWN */
+/**
+ * NAME if 'declared' is String or a collection of String, TARGET if it is (a collection of) a structured type or a union of only types that can hold objects,
+ * otherwise UNKNOWN. A mixed union (e.g. String | B) is UNKNOWN: a String given to it is a value, not a name to resolve (TP20 d, David 23 Dec 2026).
+ */
 internal fun refValueKind(declared: TypeInstance?): RefValueKind {
     if (null == declared) return RefValueKind.UNKNOWN
     val td = declared.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
-    val elTd = when (td) {
-        is CollectionType -> declared.typeArguments.firstOrNull()?.type?.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
-        else -> td
+    val elTi = when (td) {
+        is CollectionType -> declared.typeArguments.firstOrNull()?.type ?: return RefValueKind.UNKNOWN
+        else -> declared
     }
+    val elTd = elTi.resolvedDefinitionOrNull ?: return RefValueKind.UNKNOWN
     return when {
         elTd == StdLibDefault.String.resolvedDefinition -> RefValueKind.NAME
-        elTd is StructuredType || elTd is UnionType -> RefValueKind.TARGET
+        elTd is StructuredType -> RefValueKind.TARGET
+        elTd is UnionType -> if (elTd.alternatives.all { it.canHoldObject && it.canHoldAnything.not() }) RefValueKind.TARGET else RefValueKind.UNKNOWN
         else -> RefValueKind.UNKNOWN
     }
 }
