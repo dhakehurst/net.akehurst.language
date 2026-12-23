@@ -18,6 +18,7 @@ package net.akehurst.language.expressions.processor
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.kotlinx.utils.ResolvableReference
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.agl.simple.identityHashCodeOf
 
 /**
@@ -27,12 +28,13 @@ import net.akehurst.language.agl.simple.identityHashCodeOf
  * Until then, or if the target has neither, the key is the empty list (no name known; David 18 Dec 2026: kotlinx keys are never null).
  * Two such references are equal when they refer to the same object.
  */
-class ReferenceToObject(target: Any) : ResolvableReference<List<String>, Any> {
+class ReferenceToObject(target: Any) : ResolvableReference<ReferenceKey, Any> {
 
     /** works out the key of the reference from its target; null until semantic analysis sets it */
     var keyOf: ((Any) -> List<String>?)? = null
 
-    override val reference: List<String> get() = resolved?.let { t -> keyOf?.invoke(t) } ?: emptyList()
+    /** RQ10: a ReferenceKey, with no parts while the name is not known */
+    override val reference: ReferenceKey get() = ReferenceKey(resolved?.let { t -> keyOf?.invoke(t) } ?: emptyList())
 
     override var resolved: Any? = target
         set(value) {
@@ -55,12 +57,12 @@ class ReferenceToObject(target: Any) : ResolvableReference<List<String>, Any> {
     override fun equals(other: Any?): Boolean = when {
         other !is Reference<*, *> -> false
         null != resolved && null != other.resolved -> resolved === other.resolved
-        else -> reference.isNotEmpty() && reference == other.reference
+        else -> reference.part.isNotEmpty() && reference == other.reference
     }
 
     override fun hashCode(): Int = resolved?.let { identityHashCodeOf(it) } ?: 0
 
-    override fun toString(): String = "ReferenceToObject(${reference.ifEmpty { "<key not known>" }})"
+    override fun toString(): String = "ReferenceToObject(${reference.part.ifEmpty { "<key not known>" }})"
 }
 
 /**

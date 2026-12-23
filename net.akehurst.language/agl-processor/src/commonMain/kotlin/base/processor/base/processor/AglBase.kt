@@ -36,6 +36,7 @@ import net.akehurst.language.base.asm.BaseDomainDefault
 import net.akehurst.language.base.asm.BaseNamespaceDefault
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
@@ -94,8 +95,10 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           data ResolvableReferenceDefault {
             constructor(val str reference: Any, resolved: Any? = ${'$'}nothing)
           }
+          value ReferenceKey ( val str part:List<String> )
         namespace net.akehurst.language.base.api
           import std
+          import net.akehurst.kotlinx.utils
           data BaseDefinition : Definition<BaseDefinition> {
             constructor(ref val str namespace: Namespace<BaseDefinition>, val str name: SimpleName, cmp val str options: OptionHolder = OptionHolder() { })
           }
@@ -106,9 +109,9 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(val str qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
           }
           data DefinitionReference<DT> {
-            constructor(localNamespace: Namespace<DT>, reference: PossiblyQualifiedName)
+            constructor(localNamespace: Namespace<DT>, reference: ReferenceKey)
             ref val str localNamespace: Namespace<DT>
-            cmp val str reference: PossiblyQualifiedName
+            val str reference: ReferenceKey
             var str resolved: DT?
           }
           data Indent {
@@ -278,7 +281,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         //TODO: NamespaceAbstract.definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
         // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
         typesDomain(NAME, true, listOf(StdLibDefault)) {
-            grammarTypeNamespace("net.akehurst.language.base.api", listOf("std")) {
+            grammarTypeNamespace("net.akehurst.language.base.api", listOf("std", "net.akehurst.kotlinx.utils")) {
                 value("SimpleName", SimpleName::class) {
                     supertype("PossiblyQualifiedName")
                     supertype("PublicValueType")
@@ -347,12 +350,13 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     typeParameters("DT")
                     constructor_ {
                         parameter(setOf(), "localNamespace", "Namespace") { typeArgument("DT") }
-                        parameter(setOf(), "reference", "PossiblyQualifiedName")
+                        parameter(setOf(), "reference", "ReferenceKey")
                     }
                     propertyOf(setOf(VAL, REF, STR), "localNamespace", "Namespace", false) {
                         typeArgument("DT")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "reference", "PossiblyQualifiedName", false)
+                    // RQ10 (David 23 Dec 2026): the key is a ReferenceKey, the parts of the name as written
+                    propertyOf(setOf(VAL, STR), "reference", "ReferenceKey", false)
                     propertyOf(setOf(VAR, STR), "resolved", "DT", true)
 
                 }
@@ -441,6 +445,12 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     constructor_ {
                         parameter(setOf(VAL, STR), "reference", "Any", false)
                         parameter(setOf(), "resolved", "Any", true, defaultValue = "\$nothing")
+                    }
+                }
+                // RQ10 (David 23 Dec 2026): the key of every reference agl builds
+                value("ReferenceKey", ReferenceKey::class) {
+                    constructor_ {
+                        parameter(setOf(VAL), "part", "List", false, ReferenceKey::part) { typeArgument("String") }
                     }
                 }
             }

@@ -113,7 +113,7 @@ internal class GrammarDomain2TransformDomain(
 
     private fun resolveReferencedGrammars(grammar: Grammar) {
         grammar.extends.forEach {
-            val exg = it.resolved ?: error("Grammar Reference '${it.reference.value}' is not resolved.")
+            val exg = it.resolved ?: error("Grammar Reference '${it.reference.asString(".")}' is not resolved.")
             val g2n = _map[exg.qualifiedName]
             _map[exg.qualifiedName] = g2n ?: error("Grammar2Namespaces not created for '${exg.qualifiedName.value}'.")
         }

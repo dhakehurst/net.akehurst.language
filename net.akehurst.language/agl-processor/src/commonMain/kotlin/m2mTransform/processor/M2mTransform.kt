@@ -525,7 +525,7 @@ grammar $NAME : Base {
                 $[options.ownOptions sep '' via M2mOption]$[import sep '' via M2mImport]$[definition sep $EOL]${when { testDefinition.isEmpty -> '' else -> "${$self via M2mTests}" }}
             "
             M2mTransformRuleSet -> "
-              transform ${name.value}($[domainParameter sep ', '])${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.reference.value }) sep ', '] {
+              transform ${name.value}($[domainParameter sep ', '])${when { extends.isEmpty -> '' else -> ' : ' }}$[extends.map({ r -> r.reference.part.separatedBy('.').join }) sep ', '] {
                 $[options.ownOptions sep '' via M2mOption]$[importTypes sep '' via M2mImportTypes]$[rule sep $EOL]
               }
             "

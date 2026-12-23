@@ -92,7 +92,7 @@ class test_AsmTransform_backReference {
         items(owner).forEach { item ->
             val ref = item.getProperty(PropertyValueName("owner")) as AsmReference
             assertSame<Any?>(owner, ref.value)
-            assertEquals(emptyList(), ref.reference) // no semantic path without semantic analysis
+            assertEquals(emptyList(), ref.reference.part) // no semantic path without semantic analysis
         }
     }
 
@@ -104,7 +104,7 @@ class test_AsmTransform_backReference {
         items(owner).forEach { item ->
             val ref = item.getProperty(PropertyValueName("owner")) as AsmReference
             assertSame<Any?>(owner, ref.value)
-            assertEquals(listOf("o"), ref.reference)
+            assertEquals(listOf("o"), ref.reference.part)
         }
     }
 

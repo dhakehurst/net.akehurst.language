@@ -182,7 +182,7 @@ class M2mTransformRuleSetDefault(
         val params = domainParameter.joinToString(separator = ", ") { "${it.name.value}: ${it.typesDomainName.value}" }
         val ext = when {
             extends.isEmpty() -> ""
-            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.reference.value }
+            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.reference.asPossiblyQualifiedName.value }
         }
         val bodyIndent = indent.inc
         val sb = StringBuilder()

@@ -391,7 +391,7 @@ class EmbeddedDefault(
         error("subitem ${index} not found")
     }
 
-    override fun toString(): String = "${embeddedGrammarReference.reference}::$embeddedGoalName"
+    override fun toString(): String = "${embeddedGrammarReference.reference.asString(".")}::$embeddedGoalName"
 }
 
 sealed class ListOfItemsAbstract(

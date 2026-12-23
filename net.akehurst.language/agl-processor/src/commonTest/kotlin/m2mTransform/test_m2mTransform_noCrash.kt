@@ -96,7 +96,7 @@ class test_m2mTransform_noCrash {
         assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
         val sa = Agl.registry.agl.m2mTransform.processor!!.syntaxAnalysis(res.sppt!!)
         assertTrue(sa.issues.errors.isEmpty(), sa.issues.toString())
-        assertEquals(listOf("Other"), sa.asm!!.allTransformRuleSet.first().extends.map { it.reference.value })
+        assertEquals(listOf("Other"), sa.asm!!.allTransformRuleSet.first().extends.map { it.reference.asString(".") })
     }
 
     @Test

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.m2mTransform.api.M2mTransformRule
 import net.akehurst.language.base.api.SimpleName
@@ -44,10 +45,13 @@ object M2mTransformInterpreterHelpers {
             is List<*> -> v.map { plain(it) }.takeIf { l -> l.all { it is String } } ?: return null
             else -> return null
         }
+        val key = ref.reference
         return when {
             ref is AsmReference && ref.written == name -> true
-            name is String -> ref.reference == name || ref.reference == listOf(name)
-            else -> ref.reference == name
+            // RQ10: a ReferenceKey is compared by its parts, a String name is a name of one part
+            key is ReferenceKey -> key.part == (if (name is String) listOf(name) else name)
+            name is String -> key == name || key == listOf(name)
+            else -> key == name
         }
     }
     const val RESULT = "§result"

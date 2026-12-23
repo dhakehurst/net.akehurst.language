@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.reflect.KProperty
 import net.akehurst.kotlinx.utils.Reference
 import kotlin.coroutines.cancellation.CancellationException
@@ -645,10 +646,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         val isStdReferenceProperty = propertyName == REFERENCE_PROPERTY_REFERENCE || propertyName == REFERENCE_PROPERTY_VALUE || propertyName == REFERENCE_PROPERTY_LOCATOR
                         if (obj is Reference<*, *> && obj !is AsmReference && (isStdReferenceProperty || null == typeProp)) {
                             return when (propertyName) {
-                                REFERENCE_PROPERTY_REFERENCE -> obj.reference?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
+                                // RQ10: a ReferenceKey is read as its parts (std Reference<T>.reference), unless the property is declared as a ReferenceKey (e.g. DefinitionReference)
+                                REFERENCE_PROPERTY_REFERENCE -> obj.reference?.let { k ->
+                                    val declaredAsKey = propRes?.typeInstance?.resolvedDefinitionOrNull?.qualifiedName?.value == REFERENCE_KEY_QUALIFIED_NAME
+                                    toTypedObject(if (k is ReferenceKey && declaredAsKey.not()) k.part else k, propRes?.typeInstance ?: StdLibDefault.AnyType)
+                                } ?: nothing()
                                 REFERENCE_PROPERTY_VALUE -> obj.resolved?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
                                 // the key of a kotlinx reference is the name as written: a relative 'scope:' locator
-                                REFERENCE_PROPERTY_LOCATOR -> (obj.reference as? List<*>)?.takeIf { l -> l.isNotEmpty() && l.all { it is String } }
+                                REFERENCE_PROPERTY_LOCATOR -> (obj.reference.let { k -> if (k is ReferenceKey) k.part else k } as? List<*>)?.takeIf { l -> l.isNotEmpty() && l.all { it is String } }
                                     ?.let { l -> toTypedObject(ReferenceLocator(ReferenceLocator.Kind.SCOPE, false, l.map { it as String }).asString(), StdLibDefault.String) } ?: nothing()
                                 else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on a Reference.")
                             }
@@ -671,7 +676,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             // a Kotlin object's property that holds a kotlinx reference reads as the declared type gives it (EP26)
                             when {
                                 v is Reference<*, *> && v !is AsmReference && obj !is AsmStructure -> when (refValueKind(propRes?.typeInstance)) {
-                                    RefValueKind.NAME -> v.reference.let { r -> if (r is List<*> && r.size == 1 && propRes?.typeInstance?.resolvedDefinitionOrNull !is CollectionType) r.first() else r }
+                                    RefValueKind.NAME -> v.reference.let { k -> if (k is ReferenceKey) k.part else k }.let { r -> if (r is List<*> && r.size == 1 && propRes?.typeInstance?.resolvedDefinitionOrNull !is CollectionType) r.first() else r }
                                     else -> v.resolved
                                 }
                                 // CN6/CN7 (David 17 Dec 2026): a collection of kotlinx references reads as the collection of their targets,
@@ -732,7 +737,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         val targets = refs.map { e ->
             when {
                 e is Reference<*, *> && e !is AsmReference -> when (kind) {
-                    RefValueKind.NAME -> e.reference.let { r -> if (r is List<*> && r.size == 1) r.first() else r } ?: Unit
+                    RefValueKind.NAME -> e.reference.let { k -> if (k is ReferenceKey) k.part else k }.let { r -> if (r is List<*> && r.size == 1) r.first() else r } ?: Unit
                     else -> e.resolved ?: Unit
                 }
                 else -> e
@@ -775,7 +780,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     /** true if [value] (not a Reference) can be the target of a 'ref' property declared with [targetType] (no declared type: anything can) */
     private fun isTargetOf(value: Any, targetType: TypeInstance?): Boolean = when {
         null == targetType -> true
-        else -> typeFor(value, StdLibDefault.NothingType).conformsTo(targetType)
+        // a value whose class has no type (e.g. a ReferenceKey) is not a target: Nothing would conform to every type
+        else -> typeFor(value, StdLibDefault.NothingType).let { t -> t != StdLibDefault.NothingType && t.conformsTo(targetType) }
     }
 
     /** the reference for 'x.&p' of a 'ref' property that holds its target directly: a reference resolved to it (TP12) */

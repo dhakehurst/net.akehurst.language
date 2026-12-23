@@ -109,7 +109,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             .filter { (_, scope) -> scope.items.values.any { it.containsKey(grammarRuleQualifiedName) } }
             .keys.map { it.toString() }.toSet()
         if (grammarNames.isEmpty()) return
-        val extended = asm.namespace.flatMap { ns -> ns.definition.flatMap { ss -> ss.extends.map { it.reference.asQualifiedName(it.localNamespace.qualifiedName) } } }.toSet()
+        val extended = asm.namespace.flatMap { ns -> ns.definition.flatMap { ss -> ss.extends.map { it.reference.asPossiblyQualifiedName.asQualifiedName(it.localNamespace.qualifiedName) } } }.toSet()
         asm.namespace.forEach { ns ->
             ns.definition.forEach { ss ->
                 if (!grammarNames.contains(ss.qualifiedName.value) && !extended.contains(ss.qualifiedName)) {
@@ -139,19 +139,19 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
      */
     private fun checkStyleSetExistsAndResolve(asm: AglStyleDomain, sentenceContext: SentenceContext?, styleSet: StyleSet, ref: DefinitionReference<StyleSet>) {
         val ns = ref.localNamespace
-        val lookIn = when (ref.reference) {
+        val lookIn = when (ref.reference.asPossiblyQualifiedName) {
             is QualifiedName -> listOf(ns.qualifiedName)
             else -> listOf(ns.qualifiedName) + ns.import.map { it.asQualifiedName }
         }
         val resolvedSS = lookIn.firstNotNullOfOrNull { nsQName ->
-            asm.findDefinitionByQualifiedNameOrNull(ref.reference.asQualifiedName(nsQName))
-                ?: sentenceContext?.let { findStyleSetOrNull(it, nsQName, ref.reference) }
+            asm.findDefinitionByQualifiedNameOrNull(ref.reference.asPossiblyQualifiedName.asQualifiedName(nsQName))
+                ?: sentenceContext?.let { findStyleSetOrNull(it, nsQName, ref.reference.asPossiblyQualifiedName) }
         }
         when {
             null != resolvedSS && extendsOrIs(resolvedSS, styleSet, mutableSetOf()) ->
-                this.issueError(ref, "StyleSet '${styleSet.qualifiedName.value}' extends itself (via '${ref.reference.value}')", null)
+                this.issueError(ref, "StyleSet '${styleSet.qualifiedName.value}' extends itself (via '${ref.reference.asString(".")}')", null)
             null != resolvedSS -> ref.resolved = resolvedSS
-            null != sentenceContext -> this.issueError(ref, "StyleSet '${ref.reference}' not found", null)
+            null != sentenceContext -> this.issueError(ref, "StyleSet '${ref.reference.asString(".")}' not found", null)
             else -> Unit
         }
     }

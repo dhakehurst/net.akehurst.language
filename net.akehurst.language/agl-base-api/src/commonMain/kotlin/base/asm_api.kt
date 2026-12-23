@@ -17,6 +17,9 @@
 
 package net.akehurst.language.base.api
 
+import net.akehurst.kotlinx.utils.PublicValueType
+import net.akehurst.kotlinx.utils.ReferenceKey
+
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.kotlinx.utils.ResolvableReference
 import kotlin.jvm.JvmExposeBoxed
@@ -31,6 +34,19 @@ val String.asPossiblyQualifiedName: PossiblyQualifiedName
     }
 val String.isQualifiedName: Boolean get() = this.contains(".")
 val String.asQualifiedName: QualifiedName get() = QualifiedName(this)
+
+/**
+ * RQ10 (David 23 Dec 2026, 2_architecture/references-and-keys.md): the key of a reference to a definition named by this name,
+ * its parts split on '.' ('a.b.C' gives the parts 'a', 'b', 'C')
+ */
+val PossiblyQualifiedName.asReferenceKey: ReferenceKey get() = ReferenceKey(value.split('.'))
+
+/** RQ10: the name of a key made by [asReferenceKey]: a [SimpleName] for one part, else a [QualifiedName] (parts joined with '.') */
+val ReferenceKey.asPossiblyQualifiedName: PossiblyQualifiedName
+    get() = when (part.size) {
+        1 -> SimpleName(part[0])
+        else -> QualifiedName(asString("."))
+    }
 
 sealed interface PossiblyQualifiedName {
     companion object {
@@ -101,12 +117,6 @@ value class SimpleName @JvmExposeBoxed constructor(override val value: String) :
         value.contains(SIMPLE_NAME_WHITESPACE) -> "'$value'"
         else -> value
     }
-}
-
-// This is added so that any value class will correctly
-// make its 'value' public in JS
-interface PublicValueType {
-    val value: Any
 }
 
 /**
@@ -212,12 +222,12 @@ interface Namespace<DT : Definition<DT>> : Formatable {
  * a kotlinx [ResolvableReference] whose key ([reference]) is the name as written, resolved in [localNamespace]
  * (a simple name in that namespace or through its imports, a qualified name as is).
  */
-interface DefinitionReference<DT : Definition<*>> : ResolvableReference<PossiblyQualifiedName, DT> {
+interface DefinitionReference<DT : Definition<*>> : ResolvableReference<ReferenceKey, DT> {
     /** the namespace the name is written in, and resolved in (a format set is held in a namespace of format definitions, so its type is not tied to [DT]) */
     val localNamespace: Namespace<*>
 
-    /** the name as written (a simple or a qualified name); it is the key of this reference */
-    override val reference: PossiblyQualifiedName
+    /** RQ10: the key, the parts of the name as written ([asPossiblyQualifiedName] gives the name) */
+    override val reference: ReferenceKey
 
     /** the same reference (same name, same resolved definition if any) written in [ns] */
     fun cloneTo(ns: Namespace<*>): DefinitionReference<DT>

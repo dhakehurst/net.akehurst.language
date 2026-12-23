@@ -316,7 +316,7 @@ abstract class GrammarAbstract(
         sb.append("grammar $name")
         val extendsStr = when {
             extends.isEmpty() -> ""
-            else -> " : ${extends.joinToString(separator = ", ") { it.reference.toString() }}"
+            else -> " : ${extends.joinToString(separator = ", ") { it.reference.asString(".") }}"
         }
         sb.append(extendsStr)
         sb.append(" {\n")

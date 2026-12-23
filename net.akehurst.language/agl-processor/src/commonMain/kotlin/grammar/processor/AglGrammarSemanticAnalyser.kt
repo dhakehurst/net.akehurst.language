@@ -16,6 +16,7 @@
 
 package net.akehurst.language.grammar.processor
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.regex.api.RegexEngineKind
@@ -134,9 +135,9 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     }
 
     private fun checkGrammarExistsAndResolve(context: SentenceContext?, ref: DefinitionReference<Grammar>) {
-        val g = context?.let { findGrammarOrNull(it, ref.localNamespace.qualifiedName, ref.reference) }
+        val g = context?.let { findGrammarOrNull(it, ref.localNamespace.qualifiedName, ref.reference.asPossiblyQualifiedName) }
         if (null == g) {
-            this.issueError(ref, "Grammar '${ref.reference}' not found", null)
+            this.issueError(ref, "Grammar '${ref.reference.asString(".")}' not found", null)
         } else {
             ref.resolved = g
         }

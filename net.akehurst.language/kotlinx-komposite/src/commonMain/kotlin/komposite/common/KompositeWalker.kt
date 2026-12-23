@@ -19,7 +19,7 @@ package net.akehurst.kotlinx.komposite.common
 import net.akehurst.kotlinx.komposite.api.KompositeException
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.language.expressions.processor.get
-import net.akehurst.language.base.api.PublicValueType
+import net.akehurst.kotlinx.utils.PublicValueType
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.types.api.*

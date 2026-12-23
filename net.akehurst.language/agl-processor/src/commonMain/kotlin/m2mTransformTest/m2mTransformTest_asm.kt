@@ -70,7 +70,7 @@ class M2mTransformTestDefinitionDefault(
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()
-        sb.append("transform-test ${name.value} for ${transform.reference.value} {\n")
+        sb.append("transform-test ${name.value} for ${transform.reference.asString(".")} {\n")
         val tcIndent = indent.inc
         val dIndent = tcIndent.inc
         testCase.forEach { tc ->

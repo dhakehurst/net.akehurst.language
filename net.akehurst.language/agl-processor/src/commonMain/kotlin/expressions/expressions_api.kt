@@ -258,6 +258,7 @@ interface TypeReference : Formatable {
             is PossiblyQualifiedName -> k
             else -> typeDefinition.resolved?.qualifiedName ?: when {
                 // a key made by agl from a written name ('&typeDefinition := \'a.b.T\''), its parts; RQ10 replaces it by ReferenceKey
+                k is net.akehurst.kotlinx.utils.ReferenceKey && k.part.isNotEmpty() -> k.asString(".").asPossiblyQualifiedName
                 k is List<*> && k.isNotEmpty() -> k.joinToString(".").asPossiblyQualifiedName
                 else -> error("TypeReference has neither a name nor a resolved type definition")
             }
