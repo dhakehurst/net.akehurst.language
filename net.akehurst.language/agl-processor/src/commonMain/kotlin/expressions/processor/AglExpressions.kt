@@ -191,7 +191,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
           data CreateObjectExpression : Expression {
             constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, constructorArguments: List<VariableAssignmentStatement>, typeArguments: List<TypeReference> = List())
-            val str possiblyQualifiedTypeName: PossiblyQualifiedName
+            cmp val str possiblyQualifiedTypeName: PossiblyQualifiedName
             cmp val str constructorArguments: List<VariableAssignmentStatement>
             cmp val str typeArguments: List<TypeReference>
             cmp var str propertyAssignments: List<VariableAssignmentStatement>
@@ -202,7 +202,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           }
           data FunctionCall : Expression {
             constructor(possiblyQualifiedName: PossiblyQualifiedName, arguments: List<Expression>)
-            val str possiblyQualifiedName: PossiblyQualifiedName
+            cmp val str possiblyQualifiedName: PossiblyQualifiedName
             cmp val str arguments: List<Expression>
           }
           data GroupExpression : Expression {
@@ -226,7 +226,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
           data LiteralExpression : Expression {
             constructor(qualifiedTypeName: QualifiedName, value: Any)
             val str qualifiedTypeName: QualifiedName
-            val str value: Any
+            cmp val str value: Any
           }
           data MethodCall : NavigationPart {
             constructor(methodName: String, arguments: List<Expression>, typeArguments: List<TypeReference> = List())
@@ -258,6 +258,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             constructor(locator: String, targetType: TypeReference)
             val str locator: String
             cmp val str targetType: TypeReference
+            val drv possiblyQualifiedTypeName: PossiblyQualifiedName
+            val drv constructorArguments: List<VariableAssignmentStatement>
+            val drv typeArguments: List<TypeReference>
           }
           data RootExpression : Expression {
             constructor(name: String, asReference: Boolean = false)
@@ -663,7 +666,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "value", "Any")
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
-                    propertyOf(setOf(VAL, STR), "value", "Any", false)
+                    propertyOf(setOf(VAL, CMP, STR), "value", "Any", false)
                 }
                 data("CreateObjectExpression", CreateObjectExpressionDefault::class) {
                     supertype("Expression")
@@ -672,7 +675,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "constructorArguments", "List") { typeArgument("VariableAssignmentStatement") }
                         parameter(setOf(), "typeArguments", "List", defaultValue = "List()") { typeArgument("TypeReference") }
                     }
-                    propertyOf(setOf(VAL, STR), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
                     propertyOf(setOf(VAL, CMP, STR), "constructorArguments", "List", false) { typeArgument("VariableAssignmentStatement") }
                     propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) { typeArgument("TypeReference") }
                     propertyOf(setOf(VAR, CMP, STR), "propertyAssignments", "List", false) { typeArgument("VariableAssignmentStatement") }
@@ -685,6 +688,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, STR), "locator", "String", false)
                     propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
+                    // derived in the Kotlin class: Reference<targetType>, no constructor arguments
+                    propertyOf(setOf(VAL, DER), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, DER), "constructorArguments", "List", false) { typeArgument("VariableAssignmentStatement") }
+                    propertyOf(setOf(VAL, DER), "typeArguments", "List", false) { typeArgument("TypeReference") }
                 }
                 data("FunctionCall", FunctionCallDefault::class) {
                     supertype("Expression")
@@ -692,7 +699,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "possiblyQualifiedName", "PossiblyQualifiedName")
                         parameter(setOf(), "arguments", "List") { typeArgument("Expression") }
                     }
-                    propertyOf(setOf(VAL, STR), "possiblyQualifiedName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "possiblyQualifiedName", "PossiblyQualifiedName", false)
                     propertyOf(setOf(VAL, CMP, STR), "arguments", "List", false) { typeArgument("Expression") }
                 }
                 data("CreateTupleExpression", CreateTupleExpressionDefault::class) {

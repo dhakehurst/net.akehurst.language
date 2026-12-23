@@ -136,7 +136,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             val str qualifiedName:QualifiedName
             cmp val str options:OptionHolder
             val str import:List<Import>
-            cmp val str definition:List<DT>
+            cmp var str definition:List<DT>
           }
           interface PossiblyQualifiedName {
             val str value:String
@@ -158,7 +158,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           data NamespaceAbstract<DT> : Namespace<DT> {
             constructor(cmp val str options: OptionHolder, argImport: List<Import>)
-            cmp val str definition: List<DT>
+            cmp var str definition: List<DT>
             var str import: List<Import>
           }
     """.trimIndent()
@@ -328,7 +328,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "import", "List", false) {
                         typeArgument("Import")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "definition", "List", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "definition", "List", false) {
                         typeArgument("DT")
                     }
                 }
@@ -407,7 +407,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         parameter(setOf(VAL, CMP), "options", "OptionHolder")
                         parameter(setOf(), "argImport", "List") { typeArgument("Import") }
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "definition", "List", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "definition", "List", false) {
                         typeArgument("DT")
                     }
                     propertyOf(setOf(VAR, STR), "import", "List", false) {
