@@ -42,7 +42,7 @@ class test_M2mPatternExecutorCombined {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val accessorMutator = ObjectGraphAccessorMutatorByReflection(
                 types, issues, LocationMapDefault(),
-                externalGetter = ExternalGetterAsmSimple(types, crossReferenceDomain = crossRefs, issues, LocationMapDefault())
+                externalGetter = ExternalGetterAsmSimple(types, crossReferenceDomain = crossRefs, LocationMapDefault())
             )
             val initVars = input.keys
             val sut = M2mPatternExecutorCombined(issues, accessorMutator, initVars, emptyList())
@@ -1088,7 +1088,7 @@ class test_M2mPatternExecutorCombined {
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val accessorMutator = ObjectGraphAccessorMutatorByReflection(
             types, issues, LocationMapDefault(),
-            externalGetter = ExternalGetterAsmSimple(types, crossReferenceDomain = null, issues, LocationMapDefault())
+            externalGetter = ExternalGetterAsmSimple(types, crossReferenceDomain = null, LocationMapDefault())
         )
         val input = mapOf<String, Any>(
             "x" to 1,
@@ -1208,7 +1208,7 @@ class test_M2mPatternExecutorCombined {
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val accessorMutator = ObjectGraphAccessorMutatorByReflection(
             types, issues, LocationMapDefault(),
-            externalGetter = ExternalGetterAsmSimple(types, crossReferenceDomain = null, issues, LocationMapDefault())
+            externalGetter = ExternalGetterAsmSimple(types, crossReferenceDomain = null, LocationMapDefault())
         )
         val inputPd = AsmStructureSimple("test.PartDefinition".asQualifiedName).also {
             it.setProperty(PropertyValueName("name"), AsmPrimitiveSimple.stdString("part-1"))

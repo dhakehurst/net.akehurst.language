@@ -33,7 +33,6 @@ import net.akehurst.kotlinx.collections.transitiveClosure
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.asm.TypeReferenceDefault
-import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
@@ -46,58 +45,68 @@ import kotlin.time.Instant
 /**
  * An ExternalGetter over AsmStructures: an adapter over an [AsmSimpleMapping] (mapping redesign S7).
  * A non-Asm object is typed by its simple class name. Association link ends are held in a link store.
+ * It holds no issues (A1): an accessor-mutator asks it through the 'mapped' functions (see [ExternalGetterMapping]),
+ * and reports their issues to its own holder (that of the front, see ObjectGraphAccessorMutator.withIssues).
+ * Used directly, the issues of an answer are dropped and a failed answer is thrown (as an IllegalStateException).
  */
 class ExternalGetterAsmSimple(
     val typesDomain: TypesDomain,
     val crossReferenceDomain: CrossReferenceDomain?,
-    val issues: IssueHolder,
     val locationMap: LocationMap,
 ) : ExternalGetter {
 
     val asmSimpleMapping = AsmSimpleMapping(typesDomain, crossReferenceDomain, locationMap)
 
-    override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance =
+    fun typeForMapped(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> =
         when (val r = asmSimpleMapping.typeOf(obj, ifNotFound)) {
-            is Mapped.Handled -> r.value
-            is Mapped.Failed -> ifNotFound // typeOf does not fail
             Mapped.NotMine -> when {
                 obj is AsmStructure || obj is AsmReference -> null
                 else -> typesDomain.findFirstDefinitionOrNull(SimpleName(obj::class.simpleName!!))?.type() //TODO: use qualified name when kotlin-common supports it
-            } ?: run {
-                issues.warn(null, "ExternalGetterAsmSimple cannot get type for ${obj::class.simpleName}, using '${ifNotFound.typeName.value}'")
-                ifNotFound
-            }
+            }?.let { Mapped.Handled(it) }
+                ?: Mapped.Handled(ifNotFound, listOf(MappedIssue.warning("ExternalGetterAsmSimple cannot get type for ${obj::class.simpleName}, using '${ifNotFound.typeName.value}'")))
+
+            else -> r
         }
 
-    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+    fun createStructureMapped(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val typeDef = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName)
         return when (typeDef) {
             // no type: a structure with the arguments as they are
-            null -> AsmStructureSimple(qualifiedName).also { obj -> constructorArgs.forEach { (k, v) -> obj.setProperty(PropertyValueName(k), v) } }
-            else -> handled(asmSimpleMapping.create(typeDef, constructorArgs))
+            null -> Mapped.Handled(AsmStructureSimple(qualifiedName).also { obj -> constructorArgs.forEach { (k, v) -> obj.setProperty(PropertyValueName(k), v) } })
+            else -> asmSimpleMapping.create(typeDef, constructorArgs)
         }
     }
+
+    /** not an ASM object (e.g. Unit): NotMine */
+    fun getPropertyMapped(obj: Any, propertyName: String): Mapped<Any?> = asmSimpleMapping.getProperty(obj, null, null, propertyName)
+
+    /** not an ASM object: NotMine */
+    fun setPropertyMapped(obj: Any, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> =
+        asmSimpleMapping.setProperty(obj, null, null, propertyName, isReference, value)
+
+    fun objectGraphCompleteMapped(roots: List<Any>): Mapped<Unit> = asmSimpleMapping.objectGraphComplete(roots)
+
+    override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance = valueOf(typeForMapped(obj, ifNotFound))
+
+    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? = valueOf(createStructureMapped(qualifiedName, constructorArgs))
 
     // not an ASM object (e.g. Unit): null, the caller gives a warning and uses $nothing
     override fun getProperty(obj: Any, propertyName: String): Any? =
-        when (val r = asmSimpleMapping.getProperty(obj, null, null, propertyName)) {
+        when (val r = getPropertyMapped(obj, propertyName)) {
             Mapped.NotMine -> null
-            else -> handled(r)
+            else -> valueOf(r)
         }
 
     override fun setProperty(obj: Any, propertyName: String, isReference: Boolean, value: Any?) {
-        when (val r = asmSimpleMapping.setProperty(obj, null, null, propertyName, isReference, value)) {
+        when (val r = setPropertyMapped(obj, propertyName, isReference, value)) {
             Mapped.NotMine -> TODO()
-            else -> handled(r)
+            else -> valueOf(r)
         }
     }
 
-    /** the value of a handled answer, its issues reported to [issues]; a failed answer is thrown, an accessor-mutator reports it as an ERROR (BT2) */
-    private fun <T> handled(r: Mapped<T>): T = when (r) {
-        is Mapped.Handled -> {
-            r.issues.forEach { issues.raise(it.kind, null, it.message, it.data) }
-            r.value
-        }
+    /** the value of a handled answer (its issues dropped, see the class comment); a failed answer is thrown, an accessor-mutator reports it as an ERROR (BT2) */
+    private fun <T> valueOf(r: Mapped<T>): T = when (r) {
+        is Mapped.Handled -> r.value
         is Mapped.Failed -> throw IllegalStateException(r.message, r.cause)
         Mapped.NotMine -> error("not handled")
     }
@@ -114,7 +123,7 @@ class ExternalGetterAsmSimple(
     override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) = _links.set(association, end, obj, value)
 
     override fun objectGraphComplete(roots: List<Any>) {
-        asmSimpleMapping.objectGraphComplete(roots)
+        valueOf(objectGraphCompleteMapped(roots))
     }
 }
 

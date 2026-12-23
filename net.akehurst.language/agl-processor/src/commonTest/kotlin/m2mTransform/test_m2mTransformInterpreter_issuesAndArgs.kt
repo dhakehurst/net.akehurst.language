@@ -86,7 +86,7 @@ class test_m2mTransformInterpreter_issuesAndArgs {
         )
 
         fun ogs(issues: IssueHolder): Map<SimpleName, ObjectGraphAccessorMutator> = suite.typeDomains.entries.associate { (k, v) ->
-            Pair(v.name, objectGraphSimpleAsm(v, null, issues, LocationMapDefault(), ExternalGetterAsmSimple(v, suite.crossReferenceDomains[k], issues, LocationMapDefault())))
+            Pair(v.name, objectGraphSimpleAsm(v, null, issues, LocationMapDefault(), ExternalGetterAsmSimple(v, suite.crossReferenceDomains[k], LocationMapDefault())))
         }
 
         val d1 = DomainReference("d1")
