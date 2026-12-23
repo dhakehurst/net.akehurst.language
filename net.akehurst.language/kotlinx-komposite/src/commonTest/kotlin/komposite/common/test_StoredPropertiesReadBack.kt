@@ -25,7 +25,10 @@ import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.expressions.processor.set
 import net.akehurst.language.base.processor.AglBase
 import net.akehurst.language.expressions.processor.AglExpressions
+import net.akehurst.language.grammar.processor.AglGrammar
 import net.akehurst.language.m2mTransform.processor.M2mTransform
+import net.akehurst.language.reference.processor.AglCrossReference
+import net.akehurst.language.style.processor.AglStyle
 import net.akehurst.language.scope.processor.AglScope
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.PropertyName
@@ -86,6 +89,15 @@ class test_StoredPropertiesReadBack {
 
     @Test
     fun AglScope() = check(AglScope.typesDomain, "net.akehurst.language.scope.")
+
+    @Test
+    fun AglGrammar() = check(AglGrammar.typesDomain, "net.akehurst.language.grammar.")
+
+    @Test
+    fun AglCrossReference() = check(AglCrossReference.typesDomain, "net.akehurst.language.reference.")
+
+    @Test
+    fun AglStyle() = check(AglStyle.typesDomain, "net.akehurst.language.style.")
 
     @Test
     fun owned_collection_declared_var_is_set_by_replacing_its_content() {

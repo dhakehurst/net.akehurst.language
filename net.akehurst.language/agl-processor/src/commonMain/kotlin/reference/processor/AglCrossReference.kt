@@ -146,7 +146,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             constructor(expression: Expression, ofType: List<Any>, referenceExpressionList: List<ReferenceExpression>, condition: Expression)
             cmp val str expression: Expression
             ref val str ofType: List<Any>
-            val str ofTypeName: List<PossiblyQualifiedName>
+            val drv ofTypeName: List<PossiblyQualifiedName>
             cmp val str condition: Expression?
             cmp var str referenceExpressionList: List<ReferenceExpression>
             var str ofTypeExpanded: List<PossiblyQualifiedName>?
@@ -159,7 +159,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str byGlobalIdentifier: Boolean
             cmp val str referringPropertyNavigation: NavigationExpression
             ref val str refersTo: List<Any>
-            val str refersToTypeName: List<PossiblyQualifiedName>
+            val drv refersToTypeName: List<PossiblyQualifiedName>
             cmp val str condition: Expression?
             val str whenOptionIndex: Integer
             var str refersToTypeNameExpanded: List<PossiblyQualifiedName>?
@@ -175,7 +175,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str kind: ScopeImportKind
             cmp val str elements: Expression
             ref val str ofType: List<Any>
-            val str ofTypeName: List<PossiblyQualifiedName>
+            val drv ofTypeName: List<PossiblyQualifiedName>
             cmp val str target: NavigationExpression
             cmp val str recursive: Expression?
             cmp val str visibility: Expression?
@@ -437,7 +437,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
                         typeArgument("Any")
                     }
-                    propertyOf(setOf(VAL, STR), "ofTypeName", "List", false){
+                    propertyOf(setOf(VAL, DER), "ofTypeName", "List", false){
                         typeArgument("PossiblyQualifiedName")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "target", "NavigationExpression", false)
@@ -475,7 +475,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false){
                         typeArgument("Any")
                     }
-                    propertyOf(setOf(VAL, STR), "refersToTypeName", "List", false){
+                    propertyOf(setOf(VAL, DER), "refersToTypeName", "List", false){
                         typeArgument("PossiblyQualifiedName")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
@@ -500,7 +500,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
                         typeArgument("Any")
                     }
-                    propertyOf(setOf(VAL, STR), "ofTypeName", "List", false){
+                    propertyOf(setOf(VAL, DER), "ofTypeName", "List", false){
                         typeArgument("PossiblyQualifiedName")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
