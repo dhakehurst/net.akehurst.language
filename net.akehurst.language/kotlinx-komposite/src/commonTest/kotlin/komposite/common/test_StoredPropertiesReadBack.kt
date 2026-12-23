@@ -17,6 +17,7 @@
 package net.akehurst.kotlinx.komposite.common
 
 import net.akehurst.language.asm.simple.AglAsm
+import net.akehurst.language.asmTransform.processor.AsmTransform
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.BaseDefinitionDefault
@@ -33,6 +34,7 @@ import net.akehurst.language.scope.processor.AglScope
 import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.processor.AglTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -98,6 +100,12 @@ class test_StoredPropertiesReadBack {
 
     @Test
     fun AglStyle() = check(AglStyle.typesDomain, "net.akehurst.language.style.")
+
+    @Test
+    fun AsmTransform() = check(AsmTransform.typesDomain, "net.akehurst.language.asmTransform.")
+
+    @Test
+    fun AglTypes() = check(AglTypes.typesDomain, "net.akehurst.language.types.")
 
     @Test
     fun owned_collection_declared_var_is_set_by_replacing_its_content() {
