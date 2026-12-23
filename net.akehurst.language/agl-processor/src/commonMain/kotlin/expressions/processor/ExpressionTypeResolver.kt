@@ -103,7 +103,6 @@ class ExpressionTypeResolver(
 
         private fun isCollectionType(t: TypeInstance): Boolean = t.resolvedDefinitionOrNull?.let { it == StdLibDefault.Collection || it.conformsTo(StdLibDefault.Collection) } == true
 
-        // TODO #87 type-checked key type K for ref properties (K is String or List<String> for now)
         /**
          * the ERROR for an assignment to property [pd] with a value of type [valueType] (David 2026-12-18, TP14 a), null if there is none here:
          * '&p := e' sets the reference of a 'ref' property p, e is a name (String or List<String>) or a reference
