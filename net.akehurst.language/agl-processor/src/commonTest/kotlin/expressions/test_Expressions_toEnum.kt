@@ -79,7 +79,7 @@ class test_Expressions_toEnum {
         val nav = assertIs<NavigationExpression>(r.asm)
         val mc = assertIs<MethodCall>(nav.parts.single())
         assertEquals("toEnum", mc.methodName)
-        assertEquals("a.B", mc.typeArguments.single().typeDefinition.key.value)
+        assertEquals("a.B", mc.typeArguments.single().typeDefinition.key.asString("."))
         assertEquals("x.toEnum<a.B>()", r.asm!!.asString())
     }
 

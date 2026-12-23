@@ -355,7 +355,7 @@ class NonTerminalDefault(
 
     override fun toString(): String = when (targetGrammar) {
         null -> ruleReference.value
-        else -> "${targetGrammar.reference}.${ruleReference.value}"
+        else -> "${targetGrammar.reference.asString(".")}.${ruleReference.value}"
     }
 }
 

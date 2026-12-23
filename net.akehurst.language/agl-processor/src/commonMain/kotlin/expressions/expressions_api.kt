@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.Definition
@@ -247,20 +248,17 @@ interface TypeLiteralExpression : Expression {
 /** asString gives the type reference as written in the expression language */
 interface TypeReference : Formatable {
     /** the type definition referred to, by its name as written (TP6 a, TP7: named after its target) */
-    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
 
     /**
-     * the name of the type: the name as written (the key of [typeDefinition]); for a reference made from the type definition itself
-     * (e.g. from 'T.\$self.definition', a reference resolved to it with no written name) the qualified name of that definition
+     * the name of the type: the name as written (the key of [typeDefinition], RQ10); for a reference made from the type definition itself
+     * (e.g. from 'T.\$self.definition', a reference resolved to it with no key) the qualified name of that definition
      */
     val typeName: PossiblyQualifiedName
-        get() = when (val k: Any? = (typeDefinition as net.akehurst.kotlinx.utils.Reference<*, *>).reference) {
-            is PossiblyQualifiedName -> k
-            else -> typeDefinition.resolved?.qualifiedName ?: when {
-                // a key made by agl from a written name ('&typeDefinition := \'a.b.T\''), its parts; RQ10 replaces it by ReferenceKey
-                k is net.akehurst.kotlinx.utils.ReferenceKey && k.part.isNotEmpty() -> k.asString(".").asPossiblyQualifiedName
-                k is List<*> && k.isNotEmpty() -> k.joinToString(".").asPossiblyQualifiedName
-                else -> error("TypeReference has neither a name nor a resolved type definition")
+        get() = typeDefinition.reference.let { k ->
+            when {
+                k.part.isNotEmpty() -> k.asPossiblyQualifiedName
+                else -> typeDefinition.resolved?.qualifiedName ?: error("TypeReference has neither a name nor a resolved type definition")
             }
         }
     val typeArguments: List<TypeReference>

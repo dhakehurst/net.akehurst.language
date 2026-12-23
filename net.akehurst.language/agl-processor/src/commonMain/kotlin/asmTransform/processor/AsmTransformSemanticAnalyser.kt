@@ -397,7 +397,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         val gtns = findOrCreateGrammarTypeNamespace(trs.qualifiedName)
         val exprTypeResolver = ExpressionTypeResolver(_typesDomain, gtns, _issues, checkCreatedObjectProperties = false, typeLookup = typeLookupFor(trs))
         modifyRules.forEach { trr ->
-            val pqn = trr.typeDefinition.key
+            val pqn = trr.typeDefinition.key.asPossiblyQualifiedName
             val existing = _typesDomain.findAsmTransformTypeOrNull(trs, pqn)
                 ?: transformFromGrammar.value.typesDomain?.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn)?.let { findOrCloneFromDefaultTypeForTransformRule(pqn, trs, trr) }
             val typeDecl = when {
@@ -726,10 +726,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             for (clause in trr.modifyClauses) {
                 val loc = _locationMap?.get(clause) ?: locationOfRuleName(trr)
                 val rule = "in a modify clause of the transformation rule for '${trr.grammarRule.key.value}'"
-                val typeDef = lookup(clause.typeDefinition.key)
+                val typeDef = lookup(clause.typeDefinition.key.asPossiblyQualifiedName)
                 if (null != typeDef) clause.typeDefinition.resolved = typeDef else clause.typeDefinition.resolutionFailed()
                 if (null == typeDef) {
-                    _issues.error(loc, "Type '${clause.typeDefinition.key.value}' not found ($rule)")
+                    _issues.error(loc, "Type '${clause.typeDefinition.key.asString(".")}' not found ($rule)")
                     continue
                 }
                 val t = typeDef.type()
@@ -890,7 +890,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             // modify clauses: their own type is checked by checkModifyClauses
             trr.modifyClauses.forEach { clause ->
                 expr(clause.target)
-                derived(lookup(clause.typeDefinition.key), clause.modifyStatements)
+                derived(lookup(clause.typeDefinition.key.asPossiblyQualifiedName), clause.modifyStatements)
                 clause.modifyStatements.forEach { expr(it) }
             }
         }

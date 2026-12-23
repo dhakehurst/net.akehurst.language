@@ -189,7 +189,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
     private fun resolveSemanticSelector(styleSet: StyleSet, sel: AglStyleSemanticSelector, loc: InputLocation?, sentenceContext: SentenceContext) {
         val typesDomain = sentenceContext.findOwnedItemList { it.value == TypesDomain::class.simpleName }.firstOrNull()?.item as TypesDomain?
         if (null != typesDomain) {
-            val name = sel.typeDefinition.key
+            val name = sel.typeDefinition.reference.asPossiblyQualifiedName
             val type = when (name) {
                 is QualifiedName -> typesDomain.findTypeByQualifiedNameOrNull(name)
                 is SimpleName -> {

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.asm
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
@@ -236,7 +237,7 @@ data class TableRowDefault(
 abstract class M2mTransformRuleAbstract(
 ) : M2mTransformRule {
     override val parameters: List<VariableDefinition> = mutableListOf()
-    override val extends: List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>> = mutableListOf()
+    override val extends: List<ResolvableReference<ReferenceKey, M2mTransformRule>> = mutableListOf()
     override var isOverride: Boolean = false
     override val domainSignature: List<DomainSignature> = mutableListOf()
 
@@ -253,7 +254,7 @@ abstract class M2mTransformRuleAbstract(
         }
         val ext = when {
             extends.isEmpty() -> ""
-            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.reference.value }
+            else -> extends.joinToString(separator = ", ", prefix = " : ") { it.reference.asString(".") }
         }
         return "$ovr$abs$top$keyword ${name.value}$params$ext"
     }

@@ -41,12 +41,12 @@ val String.asQualifiedName: QualifiedName get() = QualifiedName(this)
  */
 val PossiblyQualifiedName.asReferenceKey: ReferenceKey get() = ReferenceKey(value.split('.'))
 
-/** RQ10: the name of a key made by [asReferenceKey]: a [SimpleName] for one part, else a [QualifiedName] (parts joined with '.') */
+/**
+ * RQ10: the name of a key: its parts joined with '.', a [QualifiedName] when that contains a '.', else a [SimpleName]
+ * (a key made from a written String, e.g. '&typeDefinition := \'a.b.T\'', has one part 'a.b.T', which gives a [QualifiedName] too)
+ */
 val ReferenceKey.asPossiblyQualifiedName: PossiblyQualifiedName
-    get() = when (part.size) {
-        1 -> SimpleName(part[0])
-        else -> QualifiedName(asString("."))
-    }
+    get() = asString(".").asPossiblyQualifiedName
 
 sealed interface PossiblyQualifiedName {
     companion object {

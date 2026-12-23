@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.m2mTransform.api.M2mTransformRule
@@ -425,7 +426,7 @@ object M2mTransformInterpreterHelpers {
         val visited = mutableSetOf<M2mTransformRule>()
         fun ext(r: M2mTransformRule): Boolean = r.extends.any { ref ->
             // by name in the executing transform first: a rule inherited from an extended transform may be replaced ('override')
-            val sup = ruleNamed(ref.reference.simpleName) ?: ref.resolved
+            val sup = ruleNamed(ref.reference.asPossiblyQualifiedName.simpleName) ?: ref.resolved
             when {
                 null == sup -> false
                 sup === other -> true
