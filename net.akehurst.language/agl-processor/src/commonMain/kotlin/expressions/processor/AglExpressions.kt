@@ -211,6 +211,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp val str possiblyQualifiedName: PossiblyQualifiedName
             cmp val str arguments: List<Expression>
           }
+          data FunctionParameter {
+            constructor(val str name: String, cmp val str typeRef: TypeReference, cmp val str defaultValueExpression: Expression?)
+          }
           data GroupExpression : Expression {
             constructor(expression: Expression)
             cmp val str expression: Expression
@@ -333,10 +336,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp val str expression: Expression
           }
           interface Expression {
-
+            
           }
           interface NavigationPart {
-
+            
           }
     """.trimIndent()
 
@@ -828,6 +831,13 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     propertyOf(setOf(VAL, CMP, STR), "subject", "Expression", true)
                     propertyOf(setOf(VAL, CMP, STR), "options", "List", false) { typeArgument("WhenOption") }
                     propertyOf(setOf(VAL, CMP, STR), "elseOption", "WhenOptionElse", false)
+                }
+                data("FunctionParameter", FunctionParameterDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "name", "String")
+                        parameter(setOf(VAL, CMP, STR), "typeRef", "TypeReference")
+                        parameter(setOf(VAL, CMP, STR), "defaultValueExpression", "Expression", true)
+                    }
                 }
                 data("WhenOption", WhenOptionDefault::class) {
                     constructor_ {

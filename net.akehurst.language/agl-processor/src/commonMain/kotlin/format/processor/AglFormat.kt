@@ -42,6 +42,8 @@ import net.akehurst.language.style.builder.styleDomain
 import net.akehurst.language.style.processor.AglStyle
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.builder.typesDomain
+import net.akehurst.language.types.api.PropertyCharacteristic.*
+import net.akehurst.language.format.asm.*
 
 
 object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
@@ -89,7 +91,81 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
         }
     """
 
-    override val typesString: String = ""
+    override val typesString: String = """
+        namespace net.akehurst.language.formatter.api
+          import std
+          import net.akehurst.language.base.api
+          import net.akehurst.language.expressions.api
+          data AglFormatDomain : Domain<FormatNamespace, FormatDefinition> {
+            constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespaces: List<FormatNamespace> = List())
+            val drv defaultWhiteSpace: String
+          }
+          data AglFormatRule {
+            constructor(cmp val str forTypeName: TypeReference, cmp val str formatExpression: Expression)
+          }
+          data FormatEmbeddedExpression : FormatExpression {
+            constructor(cmp val str expression: Expression, cmp val str via: PossiblyQualifiedName?)
+          }
+          data FormatExpressionTemplate : FormatExpression {
+            constructor(cmp val str content: List<TemplateElement>)
+          }
+          data FormatExpressionWhen : FormatExpression {
+            constructor(cmp val str options: List<FormatWhenOption>)
+          }
+          data FormatFunctionDefinition : FormatDefinition {
+            constructor(namespace: FormatNamespace, name: SimpleName, parameters: List<FunctionParameter>, returnTypeReference: TypeReference?, body: Expression)
+            ref val str namespace: FormatNamespace
+            val str name: SimpleName
+            cmp val str parameters: List<FunctionParameter>
+            cmp val str returnTypeReference: TypeReference?
+            cmp val str body: Expression?
+            val drv options: OptionHolder
+          }
+          data FormatNamespace : Namespace<FormatDefinition> {
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
+            val drv function: List<FormatFunctionDefinition>
+            val drv formatSet: List<FormatSet>
+          }
+          data FormatSeparatedList {
+            constructor(cmp val str listExpression: Expression, cmp val str separator: Expression, cmp val str via: PossiblyQualifiedName?)
+          }
+          data FormatSet : FormatDefinition {
+            constructor(ref val str namespace: FormatNamespace, val str name: SimpleName, cmp val str extends: List<DefinitionReference<FormatSet>>, cmp val str options: OptionHolder = OptionHolder() { }, cmp val str rules: List<AglFormatRule>, cmp val str parameters: List<FunctionParameter> = List())
+            val drv allRules: List<AglFormatRule>
+          }
+          data FormatWhenOption : WhenOption {
+            constructor(cmp val str condition: Expression, cmp val str format: FormatExpression)
+            val drv expression: Expression
+          }
+          data FormatWhenOptionElse : WhenOptionElse {
+            constructor(cmp val str format: FormatExpression)
+            val drv expression: Expression
+          }
+          data TemplateElementExpressionEmbedded : TemplateElement {
+            constructor(cmp val str expression: FormatExpression)
+          }
+          data TemplateElementExpressionList : TemplateElement {
+            constructor(cmp val str formatSeparatedList: FormatSeparatedList)
+          }
+          data TemplateElementExpressionListSeparator {
+            constructor(val str value: String, val str isNamedOfValue: Boolean)
+          }
+          data TemplateElementExpressionProperty : TemplateElement {
+            constructor(val str propertyName: String)
+          }
+          data TemplateElementText : TemplateElement {
+            constructor(val str text: String)
+          }
+          interface FormatDefinition : Definition<FormatDefinition> {
+            
+          }
+          interface FormatExpression : Expression {
+            
+          }
+          interface TemplateElement {
+            
+          }
+    """.trimIndent()
 
     override val kompositeString: String = """
         namespace ${NAMESPACE_NAME}.format.api
@@ -205,8 +281,145 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
     """
 
     override val typesDomain: TypesDomain by lazy {
-        //TODO: the types of the format domain; the expressions types are used for completion (TypeReference)
-        typesDomain(NAME, true, AglExpressions.typesDomain.namespace) { }
+        typesDomain(NAME, true, AglExpressions.typesDomain.namespace) {
+            // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
+            namespace("net.akehurst.language.formatter.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.expressions.api")) {
+                data("AglFormatDomain", FormatDomainDefault::class) {
+                    supertype("Domain") { ref("FormatNamespace"); ref("FormatDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "namespaces", "List", defaultValue = "List()") { typeArgument("FormatNamespace") }
+                    }
+                    propertyOf(setOf(VAL, DER), "defaultWhiteSpace", "String", false)
+                }
+                data("FormatNamespace", FormatNamespaceDefault::class) {
+                    supertype("Namespace") { ref("FormatDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "qualifiedName", "QualifiedName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "import", "List", defaultValue = "List()") { typeArgument("Import") }
+                    }
+                    propertyOf(setOf(VAL, DER), "function", "List", false) { typeArgument("FormatFunctionDefinition") }
+                    propertyOf(setOf(VAL, DER), "formatSet", "List", false) { typeArgument("FormatSet") }
+                }
+                interface_("FormatDefinition") {
+                    supertype("Definition") { ref("FormatDefinition") }
+                }
+                // the Kotlin interface also extends FunctionDefinitionFloating, which has no type (it holds execution lambdas)
+                data("FormatFunctionDefinition", FormatFunctionDefinitionDefault::class) {
+                    supertype("FormatDefinition")
+                    constructor_ {
+                        parameter(setOf(), "namespace", "FormatNamespace")
+                        parameter(setOf(), "name", "SimpleName")
+                        parameter(setOf(), "parameters", "List") { typeArgument("FunctionParameter") }
+                        parameter(setOf(), "returnTypeReference", "TypeReference", true)
+                        parameter(setOf(), "body", "Expression")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "namespace", "FormatNamespace", false)
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, CMP, STR), "parameters", "List", false) { typeArgument("FunctionParameter") }
+                    propertyOf(setOf(VAL, CMP, STR), "returnTypeReference", "TypeReference", true)
+                    propertyOf(setOf(VAL, CMP, STR), "body", "Expression", true)
+                    propertyOf(setOf(VAL, DER), "options", "OptionHolder", false)
+                }
+                data("FormatSet", FormatSetDefault::class) {
+                    supertype("FormatDefinition")
+                    constructor_ {
+                        parameter(setOf(VAL, REF, STR), "namespace", "FormatNamespace")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, CMP, STR), "extends", "List") { typeArgument("DefinitionReference") { typeArgument("FormatSet") } }
+                        parameter(setOf(VAL, CMP, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(VAL, CMP, STR), "rules", "List") { typeArgument("AglFormatRule") }
+                        parameter(setOf(VAL, CMP, STR), "parameters", "List", defaultValue = "List()") { typeArgument("FunctionParameter") }
+                    }
+                    propertyOf(setOf(VAL, DER), "allRules", "List", false) { typeArgument("AglFormatRule") }
+                }
+                data("AglFormatRule", AglFormatRuleDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "forTypeName", "TypeReference")
+                        parameter(setOf(VAL, CMP, STR), "formatExpression", "Expression")
+                    }
+                }
+                interface_("FormatExpression") {
+                    supertype("Expression")
+                }
+                data("FormatEmbeddedExpression", FormatEmbeddedExpressionDefault::class) {
+                    supertype("FormatExpression")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "expression", "Expression")
+                        parameter(setOf(VAL, CMP, STR), "via", "PossiblyQualifiedName", true)
+                    }
+                }
+                data("FormatExpressionTemplate", FormatExpressionTemplateDefault::class) {
+                    supertype("FormatExpression")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "content", "List") { typeArgument("TemplateElement") }
+                    }
+                }
+                data("FormatExpressionWhen", FormatExpressionWhenDefault::class) {
+                    supertype("FormatExpression")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "options", "List") { typeArgument("FormatWhenOption") }
+                    }
+                }
+                data("FormatWhenOption", FormatWhenOptionDefault::class) {
+                    supertype("WhenOption")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "condition", "Expression")
+                        parameter(setOf(VAL, CMP, STR), "format", "FormatExpression")
+                    }
+                    // the format
+                    propertyOf(setOf(VAL, DER), "expression", "Expression", false)
+                }
+                data("FormatWhenOptionElse", FormatWhenOptionElseDefault::class) {
+                    supertype("WhenOptionElse")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "format", "FormatExpression")
+                    }
+                    // the format
+                    propertyOf(setOf(VAL, DER), "expression", "Expression", false)
+                }
+                data("FormatSeparatedList", FormatSeparatedListDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "listExpression", "Expression")
+                        parameter(setOf(VAL, CMP, STR), "separator", "Expression")
+                        parameter(setOf(VAL, CMP, STR), "via", "PossiblyQualifiedName", true)
+                    }
+                }
+                interface_("TemplateElement") {}
+                data("TemplateElementText", TemplateElementTextDefault::class) {
+                    supertype("TemplateElement")
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "text", "String")
+                    }
+                }
+                data("TemplateElementExpressionProperty", TemplateElementExpressionPropertyDefault::class) {
+                    supertype("TemplateElement")
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "propertyName", "String")
+                    }
+                }
+                data("TemplateElementExpressionList", TemplateElementExpressionListDefault::class) {
+                    supertype("TemplateElement")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "formatSeparatedList", "FormatSeparatedList")
+                    }
+                }
+                data("TemplateElementExpressionListSeparator", TemplateElementExpressionListSeparatorDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "value", "String")
+                        parameter(setOf(VAL, STR), "isNamedOfValue", "Boolean")
+                    }
+                }
+                data("TemplateElementExpressionEmbedded", TemplateElementExpressionEmbeddedDefault::class) {
+                    supertype("TemplateElement")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "expression", "FormatExpression")
+                    }
+                }
+            }
+        }
     }
 
     override val asmTransformDomain: AsmTransformDomain by lazy {
