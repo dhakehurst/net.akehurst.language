@@ -886,7 +886,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "typeArguments", "List") { typeArgument("TypeReference") }
                         parameter(setOf(), "isNullable", "Boolean")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) { typeArgument("TypeReference") }
                     propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
                 }

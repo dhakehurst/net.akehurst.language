@@ -115,22 +115,24 @@ internal fun orderedConstructorArgs(constructor: ConstructorDefinition?, constru
         val arg = constructorArgs[p.name.value]!!
         when {
             Unit == arg && p.typeInstance.isNullable -> null
-            // TP16: an argument for a 'ref' property is given as a kotlinx Reference
-            true == p.property?.isReference -> refBoundValue(p.typeInstance, true, arg)
+            // an argument for a 'ref' property is given as the Kotlin class holds it (kotlinHoldsReference)
+            true == p.property?.isReference -> refBoundValue(p.typeInstance, true, p.property!!.kotlinHoldsReference, arg)
             else -> arg
         }
     }
 }
 
 /**
- * TP16 (David 21 Dec 2026): a 'ref' property of a Kotlin object is either a kotlinx Reference (or holder), set directly
- * (by reflection, a KProperty binding or a constructor), or it has a binding lambda that does the setting/getting.
- * So agl always gives a 'ref' property a kotlinx Reference, on every path (binding mutator, reflection setter, constructor argument):
- * a name (String or List<String>) or an AsmReference as an unresolved Reference, an object as a Reference resolved to it (CN4).
- * A binding lambda converts it to what its class holds. (EP27: the binding's owner may resolve names itself.)
+ * the value for a 'ref' property of a Kotlin object, as its Kotlin class holds it, on every path
+ * (binding mutator, KProperty binding, reflection setter, constructor argument).
+ * 'ref' means only that the target is not owned; how the Kotlin class stores it is part of the Kotlin binding (David 23 Dec 2026):
+ * - [kotlinHoldsReference] true: a kotlinx Reference: a name (String or List<String>) or an AsmReference as an unresolved Reference,
+ *   an object as a Reference resolved to it (CN4);
+ * - false (the default): the target object: a resolved Reference gives its target; a name or an unresolved Reference,
+ *   which has no object yet, is given as an unresolved kotlinx Reference (EP27: the binding's owner may resolve names itself).
  * [declaredType] is the declared type of the property; [isReference] whether it is 'ref'.
  */
-internal fun refBoundValue(declaredType: TypeInstance, isReference: Boolean, value: Any?): Any? {
+internal fun refBoundValue(declaredType: TypeInstance, isReference: Boolean, kotlinHoldsReference: Boolean, value: Any?): Any? {
     if (!isReference) return value
     val kind = refValueKind(declaredType)
     // a 'ref' property declared String holds the name itself
@@ -138,15 +140,36 @@ internal fun refBoundValue(declaredType: TypeInstance, isReference: Boolean, val
     // names are turned into references only for a property declared with the referred type; an object always is (CN4)
     val namesToo = RefValueKind.TARGET == kind
     // a collection reference property: each name, or '&' copy, is an unresolved kotlinx reference
+    val bound: (Any?) -> Any? = if (kotlinHoldsReference) { v -> boundReference(v, namesToo) } else { v -> boundObject(v, namesToo) }
     if (declaredType.resolvedDefinitionOrNull is CollectionType) {
         return when (value) {
-            is OrderedSet<*> -> value.map { boundReference(it, namesToo) }.toOrderedSet()
-            is Set<*> -> value.mapTo(LinkedHashSet()) { boundReference(it, namesToo) }
-            is Collection<*> -> value.map { boundReference(it, namesToo) }
+            is OrderedSet<*> -> value.map(bound).toOrderedSet()
+            is Set<*> -> value.mapTo(LinkedHashSet(), bound)
+            is Collection<*> -> value.map(bound)
             else -> value
         }
     }
-    return boundReference(value, namesToo)
+    return bound(value)
+}
+
+/**
+ * for a 'ref' property whose Kotlin class holds the target object: a Reference resolved to a target gives the target,
+ * an object is given as itself, a name or an unresolved reference as an unresolved kotlinx reference (see [boundReference])
+ */
+private fun boundObject(value: Any?, namesToo: Boolean): Any? = when {
+    null == value || Unit == value -> value
+    value is Reference<*, *> -> resolvedTargetOrNull(value) ?: boundReference(value, namesToo)
+    else -> when (val r = boundReference(value, namesToo)) {
+        is ReferenceToObject -> value
+        else -> r
+    }
+}
+
+/** the target [ref] is resolved to, or null if it is not (yet) resolved */
+private fun resolvedTargetOrNull(ref: Reference<*, *>): Any? = try {
+    ref.resolved
+} catch (_: Exception) {
+    null
 }
 
 /**
@@ -329,7 +352,7 @@ class BuilderBindingMapping : ObjectMapping {
         val decl = property?.original ?: return Mapped.NotMine
         if (!hasMutator(decl)) return Mapped.NotMine
         nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
-        val v = refBoundValue(property.typeInstance, isReference || property.isReference, nothingAsNull(value))
+        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingAsNull(value))
         return when {
             null == decl.mutator && null != decl.mutatorSuspend && !isKMutable(decl) ->
                 Mapped.Failed("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' has only a suspend binding, it cannot be set by a non-suspending call.")
@@ -345,7 +368,7 @@ class BuilderBindingMapping : ObjectMapping {
         val decl = property?.original ?: return Mapped.NotMine
         if (!hasMutator(decl)) return Mapped.NotMine
         nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
-        val v = refBoundValue(property.typeInstance, isReference || property.isReference, nothingAsNull(value))
+        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingAsNull(value))
         return try {
             when {
                 setByKProperty(obj, decl, v) -> Unit
@@ -355,7 +378,7 @@ class BuilderBindingMapping : ObjectMapping {
             Mapped.Handled(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             mutatorFailed(typeDef, propertyName, e)
         }
     }
@@ -377,11 +400,11 @@ class BuilderBindingMapping : ObjectMapping {
         Mapped.Handled(Unit)
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         mutatorFailed(typeDef, propertyName, e)
     }
 
-    private fun mutatorFailed(typeDef: TypeDefinition?, propertyName: String, e: Exception): Mapped<Unit> =
+    private fun mutatorFailed(typeDef: TypeDefinition?, propertyName: String, e: Throwable): Mapped<Unit> =
         Mapped.Failed("Setting property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' failed: ${e::class.simpleName}: ${e.message}.", e)
 
     private fun isKMutable(decl: PropertyDeclaration) = decl.accessor is KMutableProperty1<*, *> || decl.accessorSuspend is KMutableProperty1<*, *>
@@ -903,8 +926,8 @@ class ReflectionMapping(
         is Unit -> Mapped.Handled(Unit) // do nothing
         is AsmStructure, is AsmReference -> Mapped.NotMine
         else -> {
-            // TP16: a 'ref' property set by reflection is a kotlinx Reference
-            val v = property?.let { refBoundValue(it.typeInstance, isReference || it.isReference, value) } ?: value
+            // a 'ref' property set by reflection is given as its Kotlin class holds it (kotlinHoldsReference)
+            val v = property?.let { refBoundValue(it.typeInstance, isReference || it.isReference, it.kotlinHoldsReference, value) } ?: value
             val reflect = obj.reflect()
             val set = runCatching { reflect.setProperty(propertyName, v) }.isSuccess
                     || setContentOfCollection(reflect, propertyName, v)

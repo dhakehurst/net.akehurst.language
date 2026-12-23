@@ -418,7 +418,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             namespace("net.akehurst.language.reference.api", listOf("net.akehurst.language.base.api", "std", "net.akehurst.language.expressions.api", "net.akehurst.language.types.api")) {
                 data("ScopeDefinition", ScopeDefinitionDefault::class) {
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, REF, STR), "scopeForType", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, REF, STR), "scopeForType", "TypeDefinition", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAR, CMP, STR), "identifiables", "List", false){
                         typeArgument("Identifiable")
                     }
@@ -434,7 +434,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     supertype("Formatable")
                     propertyOf(setOf(VAL, STR), "kind", "ScopeImportKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "elements", "Expression", false)
-                    propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
+                    propertyOf(setOf(VAL, REF, STR), "ofType", "List", false, kotlinHoldsReference = true){
                         typeArgument("Any")
                     }
                     propertyOf(setOf(VAL, DER), "ofTypeName", "List", false){
@@ -472,7 +472,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "byGlobalIdentifier", "Boolean", false)
                     propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
-                    propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false){
+                    propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false, kotlinHoldsReference = true){
                         typeArgument("Any")
                     }
                     propertyOf(setOf(VAL, DER), "refersToTypeName", "List", false){
@@ -497,7 +497,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 data("ReferenceExpressionCollection", ReferenceExpressionCollectionDefault::class) {
                     supertype("ReferenceExpression")
                     propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
+                    propertyOf(setOf(VAL, REF, STR), "ofType", "List", false, kotlinHoldsReference = true){
                         typeArgument("Any")
                     }
                     propertyOf(setOf(VAL, DER), "ofTypeName", "List", false){
@@ -522,7 +522,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 }
                 data("ReferenceDefinition", ReferenceDefinitionDefault::class) {
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, REF, STR), "inType", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, REF, STR), "inType", "TypeDefinition", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
                         typeArgument("ReferenceExpression")
                     }
@@ -533,7 +533,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 }
                 data("Identifiable", IdentifiableDefault::class) {
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
                     propertyOf(setOf(VAL, CMP, STR), "identifiedByAlternatives", "List", false){
                         typeArgument("Expression")
@@ -552,7 +552,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 }
                 data("GlobalIdentifiable", GlobalIdentifiableDefault::class) {
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
                     constructor_ {
                         parameter(setOf(), "typeDefinition", "TypeDefinition")
@@ -561,7 +561,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 }
                 data("TypeGroup", TypeGroupDefault::class) {
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false){
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false, kotlinHoldsReference = true){
                         typeArgument("TypeDefinition")
                     }
                     constructor_ {

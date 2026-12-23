@@ -42,6 +42,7 @@ import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.PropertyDeclarationAbstract
+import net.akehurst.language.types.asm.PropertyDeclarationStored
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -238,6 +239,10 @@ class test_ReferenceResolverSimple_kotlinObjects {
             val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
             pd.accessor = { (it as KUse).type }
             pd.mutator = { self, v -> (self as KUse).type = v }
+            // the Kotlin classes hold a kotlinx Reference (part of the Kotlin binding, David 23 Dec 2026)
+            (pd as PropertyDeclarationStored).kotlinHoldsReference = true
+            val tdC = typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KUseC")) as StructuredType
+            (tdC.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationStored).kotlinHoldsReference = true
             val tdDep = typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KDep")) as StructuredType
             val pdClient = tdDep.findOwnedPropertyOrNull(PropertyName("client")) as PropertyDeclarationAbstract
             pdClient.accessor = { (it as KDep).client }
@@ -578,12 +583,40 @@ class test_ReferenceResolverSimple_kotlinObjects {
     }
 
     @Test
-    fun tp16_read_directly__object_not_a_reference__error() {
+    fun read_directly__object_held__no_error() {
+        // 'ref' means only not owned; a Kotlin class may hold the target object itself (kotlinHoldsReference false, the default)
         val r = processorReflectionOnly.process("pkg A { } use u : A", Agl.options { semanticAnalysis { enabled(false) } })
         val unit = unitOf(r.asm)
         (unit.decl[1] as KUse).type = unit.decl[0] // the target held directly, no binding lambda
         val sr = processorReflectionOnly.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
-        assertTrue(sr.issues.errors.any { it.message.contains("its value must be a kotlinx Reference") }, sr.issues.toString())
+        assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
+        assertSame(unit.decl[0], (unit.decl[1] as KUse).type)
+    }
+
+    @Test
+    fun read_directly__neither_target_nor_reference__error() {
+        val r = processorReflectionOnly.process("pkg A { } use u : A", Agl.options { semanticAnalysis { enabled(false) } })
+        val unit = unitOf(r.asm)
+        (unit.decl[1] as KUse).type = 42 // neither a KPkg nor a kotlinx Reference
+        val sr = processorReflectionOnly.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(sr.issues.errors.any { it.message.contains("or a kotlinx Reference to one, got 'Int'") }, sr.issues.toString())
+    }
+
+    @Test
+    fun set_object__kotlin_holds_object__object_given() {
+        // the default: the Kotlin class holds the target object, so an object given to the 'ref' property is set as itself
+        val r = processorReflectionOnly.process("pkg A { } use u : A", Agl.options { semanticAnalysis { enabled(false) } })
+        val unit = unitOf(r.asm)
+        val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
+            processorReflectionOnly.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processorReflectionOnly.typesDomain)
+        )
+        val use = unit.decl[1] as KUse
+        val pkg = unit.decl[0]
+        og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(pkg, og.typeFor(pkg, net.akehurst.language.types.asm.StdLibDefault.AnyType)))
+        assertSame(pkg, use.type)
+        // a reference resolved to an object is given as its target
+        og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(net.akehurst.kotlinx.utils.ResolvableReferenceDefault<List<String>, Any>(listOf("A"), pkg), net.akehurst.language.types.asm.StdLibDefault.AnyType))
+        assertSame(pkg, use.type)
     }
 
     @Test

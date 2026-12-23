@@ -2020,6 +2020,9 @@ class PropertyDeclarationStored(
 ) : PropertyDeclarationAbstract() {
     override val description: String = "Stored property value."
 
+    /** part of the Kotlin binding (see [PropertyDeclaration.kotlinHoldsReference]), set by the types builder */
+    override var kotlinHoldsReference: Boolean = false
+
     override var typeInstance: TypeInstance = typeInstance
         private set
     override var characteristics: Set<PropertyCharacteristic> = characteristics
@@ -2109,6 +2112,8 @@ class PropertyDeclarationResolvedSimple(
     override val characteristics: Set<PropertyCharacteristic>,
     override val description: String
 ) : PropertyDeclarationAbstract(), PropertyDeclarationResolved {
+    override val kotlinHoldsReference: Boolean get() = original.kotlinHoldsReference
+
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
             ?: run {

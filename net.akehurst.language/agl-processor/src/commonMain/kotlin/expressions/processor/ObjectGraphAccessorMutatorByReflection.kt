@@ -381,7 +381,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 holderAsReference((ask(obj) { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 return accessorFailed(obj, propertyName, e) // BT2
             }
             if (Unit == raw) return nothing()
@@ -659,7 +659,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             get(obj, typeDef, propRes, propertyName)
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
                             return accessorFailed(obj, propertyName, e)
                         }
                         // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
@@ -747,37 +747,29 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /**
      * TP12 (David 18 Dec 2026): a property declared 'ref' of a Kotlin object is not owned by it.
-     * TP16 (David 21 Dec 2026): it is either a kotlinx Reference (or holder; a collection of these for a collection property), read directly
-     * (by reflection or a KProperty binding), or it has a binding lambda that does the getting, which may give the target object itself.
-     * A Reference reads as its resolved value by 'x.p' and as itself by 'x.&p' (David 17 Dec 2026).
-     * If the value is not of that form (read directly: not a Reference; by a lambda: neither a Reference nor of the declared type): an ERROR,
-     * the value is \$nothing; otherwise null. null (an unset reference) is not an error.
+     * How its Kotlin class stores it is part of the Kotlin binding (kotlinHoldsReference, David 23 Dec 2026): the value read is
+     * a kotlinx Reference (or holder; a collection of these for a collection property) or the target object itself.
+     * A Reference reads as its resolved value by 'x.p' and as itself by 'x.&p' (David 17 Dec 2026), a target object as itself by 'x.p'
+     * and as a reference resolved to it by 'x.&p'.
+     * If the value is neither a Reference nor of the declared type: an ERROR, the value is \$nothing; otherwise null.
+     * null (an unset reference) is not an error.
      */
     private fun notAReference(obj: Any, declared: PropertyDeclaration, propertyName: String, raw: Any?): TypedObject? {
         if (null == raw || declared.isReference.not()) return null
         if (obj is AsmStructure || obj is AsmReference || obj is Reference<*, *> || obj is Map<*, *>) return null
         val isCollection = declared.typeInstance.resolvedDefinitionOrNull is CollectionType
         val targetType = if (isCollection) declared.typeInstance.typeArguments.firstOrNull()?.type else declared.typeInstance
-        val byLambda = hasAccessorLambda(declared)
-        val ok: (Any) -> Boolean = { v -> v is Reference<*, *> || (byLambda && isTargetOf(v, targetType)) }
+        val ok: (Any) -> Boolean = { v -> v is Reference<*, *> || isTargetOf(v, targetType) }
         val bad = when {
             raw is Reference<*, *> -> null
             isCollection && raw is Iterable<*> -> raw.firstOrNull { null != it && ok(it).not() }
             else -> raw.takeUnless(ok)
         } ?: return null
         val tn = targetType?.signature(null, 0) ?: "Any"
-        val expected = if (byLambda) "a '$tn' or a kotlinx Reference to one" else "a kotlinx Reference to a '$tn' (or a binding lambda that gives the '$tn')"
         return issueErrorReturnNothing(
             null,
-            "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref' to '$tn', its value must be $expected, got '${bad::class.simpleName}'."
+            "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref' to '$tn', its value must be a '$tn' or a kotlinx Reference to one, got '${bad::class.simpleName}'."
         )
-    }
-
-    /** TP16: true if [declared] is read by a binding lambda (not a KProperty, which reads the Kotlin property directly) */
-    private fun hasAccessorLambda(declared: PropertyDeclaration): Boolean {
-        val original = (declared as? PropertyDeclarationResolved)?.original ?: declared
-        val acc = original.accessor ?: original.accessorSuspend
-        return null != acc && acc !is KProperty<*>
     }
 
     /** true if [value] (not a Reference) can be the target of a 'ref' property declared with [targetType] (no declared type: anything can) */
@@ -794,7 +786,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
     /** BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing; the exception is the issue's data (A4) */
-    private fun accessorFailed(obj: Any, propertyName: String, e: Exception): TypedObject =
+    private fun accessorFailed(obj: Any, propertyName: String, e: Throwable): TypedObject =
         issueErrorReturnNothing(null, "Reading property '$propertyName' of '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' failed: ${e::class.simpleName}: ${e.message}.", e)
 
     private inline fun setPropertyInternal(
@@ -853,7 +845,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // as BT2 for a property read: an exception from the method (e.g. a std-lib List.get out of range) is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
         }
@@ -974,7 +966,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             callFunctionExecution(function, arguments, returnType, functionExecution)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // as for a method: an exception from the function is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)
         }
