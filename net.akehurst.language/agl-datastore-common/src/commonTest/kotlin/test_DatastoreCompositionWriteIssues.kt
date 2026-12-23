@@ -3,6 +3,9 @@ package net.akehurst.datastore.common
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import net.akehurst.kotlinx.issues.api.IssueKind
+import net.akehurst.kotlinx.issues.ram.IssueDefault
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -67,6 +70,9 @@ class test_DatastoreCompositionWriteIssues {
     }
 
     private class TargetDatastore(identity: DatastoreIdentity, configuration: DatastoreConfiguration) : DatastoreAbstract(identity, configuration) {
+        /** when true, write gives each item an ERROR (as a failed write of this part would) */
+        var failWrite = false
+
         override suspend fun createTypes(): TypesDomain = typesDomain("Tgt", true) {
             namespace("tgt") {
                 data("Target", implementation = Target::class) {
@@ -80,7 +86,15 @@ class test_DatastoreCompositionWriteIssues {
         }
 
         override suspend fun doRead(accessConfiguration: DatastoreConfiguration, input: Flow<DataItem>): Flow<DataItem> = input
-        override suspend fun doWrite(accessConfiguration: DatastoreConfiguration, input: Flow<DataItem>): Flow<DataItem> = input
+        override suspend fun doWrite(accessConfiguration: DatastoreConfiguration, input: Flow<DataItem>): Flow<DataItem> = input.map { item ->
+            when {
+                failWrite -> DataItemDefault(
+                    item.parent, item.identity, item.data, item.provenance,
+                    net.akehurst.kotlinx.issues.ram.IssueHolder(listOf(IssueDefault(IssueKind.ERROR, CompositionIssueLocation(item.qualifiedIdentity), "target write failed")))
+                )
+                else -> item
+            }
+        }
     }
 
     private companion object {
@@ -100,9 +114,10 @@ class test_DatastoreCompositionWriteIssues {
 
     private class Fixture {
         var source: SourceDatastore? = null
+        var target: TargetDatastore? = null
         val registry = DatastoreProviderRegistryDefault().also {
             it.register(provider(PROVIDER_SRC) { i, c -> SourceDatastore(i, c).also { s -> source = s } })
-            it.register(provider(PROVIDER_TGT) { i, c -> TargetDatastore(i, c) })
+            it.register(provider(PROVIDER_TGT) { i, c -> TargetDatastore(i, c).also { t -> target = t } })
         }
         val composition: DatastoreComposition = datastoreComposition("writeIssues", registry) {
             datastore("src", PROVIDER_SRC) {}
@@ -210,6 +225,27 @@ class test_DatastoreCompositionWriteIssues {
         assertTrue(messages[1].startsWith("Setting property 'text' of 'src.Source' failed"), messages[1])
         assertEquals("Connection 'target': the assignment of end 'text' (text) could not be undone after a later assignment failed, so the source may be partly updated", messages[2])
         assertEquals("A", src.text)
+    }
+
+    @Test
+    fun an_item_with_an_error_from_the_later_part_is_not_assigned_or_written() = runTest {
+        val sut = Fixture()
+        sut.composition.open()
+        val items = sut.composition.read(sut.access).toList()
+        val src = sut.source!!.source
+        src.text = "X"
+        sut.target!!.failWrite = true
+
+        sut.composition.beginTransaction()
+        val actual = sut.composition.write(sut.access, items.asFlow()).toList()
+        sut.composition.rollback()
+        sut.composition.close()
+
+        assertEquals(1, actual.size)
+        assertSame(src, actual[0].data.self)
+        assertEquals(listOf("target write failed"), actual[0].issues.errors.map { it.message })
+        assertEquals("X", src.text)
+        assertTrue(sut.source!!.written.isEmpty())
     }
 
     @Test
