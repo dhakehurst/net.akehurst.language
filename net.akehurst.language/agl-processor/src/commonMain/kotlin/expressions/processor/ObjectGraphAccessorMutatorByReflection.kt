@@ -381,7 +381,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 holderAsReference((ask(obj) { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 return accessorFailed(obj, propertyName, e) // BT2
             }
             if (Unit == raw) return nothing()
@@ -659,7 +659,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                             get(obj, typeDef, propRes, propertyName)
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
                             return accessorFailed(obj, propertyName, e)
                         }
                         // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
@@ -794,7 +794,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
     /** BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing; the exception is the issue's data (A4) */
-    private fun accessorFailed(obj: Any, propertyName: String, e: Exception): TypedObject =
+    private fun accessorFailed(obj: Any, propertyName: String, e: Throwable): TypedObject =
         issueErrorReturnNothing(null, "Reading property '$propertyName' of '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' failed: ${e::class.simpleName}: ${e.message}.", e)
 
     private inline fun setPropertyInternal(
@@ -853,7 +853,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // as BT2 for a property read: an exception from the method (e.g. a std-lib List.get out of range) is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
         }
@@ -974,7 +974,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             callFunctionExecution(function, arguments, returnType, functionExecution)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // as for a method: an exception from the function is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)
         }
