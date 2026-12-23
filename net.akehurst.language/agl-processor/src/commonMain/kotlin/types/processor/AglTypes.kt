@@ -269,7 +269,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           interface StructuredType : TypeDefinition {
             
           }
-          interface TypeDefinition : Definition<TypeDefinition> {
+          interface TypeDefinition : Definition<TypeDefinition>, TypeSymbol {
             var str metaInfo:Map<String, String>
             ref var str method:List<MethodDefinition>
             val drv options:OptionHolder
@@ -277,6 +277,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             ref var str subtypes:List<TypeInstance>
             cmp var str supertypes:List<TypeInstance>
             cmp var str typeParameters:List<TypeParameter>
+          }
+          interface TypeSymbol {
+            
           }
           interface TypeInstance {
             cmp var str typeArguments:List<TypeArgument>
@@ -581,8 +584,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         typeArgument("TypeArgument")
                     }
                 }
+                interface_("TypeSymbol") {
+                }
                 interface_("TypeDefinition") {
                     supertype("Definition") { ref("TypeDefinition") }
+                    supertype("TypeSymbol")
                     propertyOf(setOf(VAR, STR), "metaInfo", "Map", false) {
                         typeArgument("String")
                         typeArgument("String")

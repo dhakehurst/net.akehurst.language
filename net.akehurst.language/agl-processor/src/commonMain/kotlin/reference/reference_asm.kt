@@ -34,6 +34,7 @@ import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.reference.api.*
 import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.types.api.TypeSymbol
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
@@ -342,7 +343,7 @@ data class ScopeImportDefault(
     override val kind: ScopeImportKind,
     override val elements: Expression,
     /** the 'of-type' names as written (may contain type-group names) */
-    override val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>,
+    override val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>,
     override val target: NavigationExpression,
     override val recursive: Expression? = null,
     override val visibility: Expression? = null,
@@ -419,7 +420,7 @@ abstract class ReferenceExpressionAbstract : ReferenceExpression
 data class ReferenceExpressionPropertyDefault(
     override val referringPropertyNavigation: NavigationExpression,
     /** the type names as written, may include 'type-group' names */
-    override val refersTo: List<ResolvableReference<PossiblyQualifiedName, Any>>,
+    override val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>,
     override val fromNavigation: NavigationExpression?,
     override val condition: Expression? = null,
     override val fromElseNavigation: NavigationExpression? = null,
@@ -507,7 +508,7 @@ data class ReferenceExpressionPropertyDefault(
 data class ReferenceExpressionCollectionDefault(
     override val expression: Expression,
     /** the 'of-type' names as written (may contain type-group names) */
-    override val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>,
+    override val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>,
     override val referenceExpressionList: List<ReferenceExpressionAbstract>,
     override val condition: Expression? = null
 ) : ReferenceExpressionAbstract(), ReferenceExpressionCollection {
@@ -548,4 +549,4 @@ data class ReferenceExpressionCollectionDefault(
 }
 
 /** unresolved references for type names as written in 'refers-to' or 'of-type' (each a type or a type-group) */
-fun List<PossiblyQualifiedName>.asTypeOrGroupReferences(): List<ResolvableReference<PossiblyQualifiedName, Any>> = map { ResolvableReferenceDefault(it) }
+fun List<PossiblyQualifiedName>.asTypeOrGroupReferences(): List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>> = map { ResolvableReferenceDefault(it) }

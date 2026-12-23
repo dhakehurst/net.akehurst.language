@@ -742,9 +742,9 @@ class ReferencesSemanticAnalyser(
             }
         }
 
-        fun resolveTypeOrGroup(ref: ResolvableReference<PossiblyQualifiedName, Any>) {
+        fun resolveTypeOrGroup(ref: ResolvableReference<PossiblyQualifiedName, TypeSymbol>) {
             val key = ref.key
-            val target: Any? = (if (key is SimpleName) decl.findOwnedTypeGroupOrNull(key) else null) ?: findReferredToType(key, importedNamespaces)
+            val target: TypeSymbol? = (if (key is SimpleName) decl.findOwnedTypeGroupOrNull(key) else null) ?: findReferredToType(key, importedNamespaces)
             when (target) {
                 null -> ref.resolutionFailed()
                 else -> ref.resolved = target

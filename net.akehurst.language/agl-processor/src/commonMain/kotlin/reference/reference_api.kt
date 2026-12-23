@@ -22,6 +22,7 @@ import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.NavigationExpression
 import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.types.api.TypeSymbol
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.kotlinx.utils.ResolvableReference
 
@@ -119,7 +120,7 @@ interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
 }
 
 /** 'type-group name = A | B | ...' */
-interface TypeGroup {
+interface TypeGroup : TypeSymbol {
     val name: SimpleName
     val typeDefinition: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 }
@@ -273,7 +274,7 @@ interface ScopeImport : Formatable {
     val elements: Expression
 
     /** 'of-type A | B' as written: each refers to a TypeDefinition or a TypeGroup */
-    val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>
+    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>
 
     /** the names of 'ofType', type-group names replaced by their types: only the elements that conform to one of these types; empty: all elements */
     val ofTypeName: List<PossiblyQualifiedName>
@@ -326,7 +327,7 @@ interface ReferenceExpressionProperty : ReferenceExpression {
     val referringPropertyPath: NavigationExpression
 
     /** 'refers-to A | B' as written: each refers to a TypeDefinition or a TypeGroup */
-    val refersTo: List<ResolvableReference<PossiblyQualifiedName, Any>>
+    val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>
 
     /**
      * the names of the types of the asm element referred to: those of 'refersTo', type-group names replaced by their types
@@ -365,7 +366,7 @@ interface ReferenceExpressionCollection : ReferenceExpression {
     val expression: Expression
 
     /** 'of-type A | B' as written: each refers to a TypeDefinition or a TypeGroup */
-    val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>
+    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>
 
     /** the names of 'ofType', type-group names replaced by their types: only the elements that conform to one of these types; empty: all elements */
     val ofTypeName: List<PossiblyQualifiedName>
