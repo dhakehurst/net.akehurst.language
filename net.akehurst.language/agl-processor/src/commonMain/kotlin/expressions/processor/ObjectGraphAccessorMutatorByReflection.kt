@@ -580,6 +580,21 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
     }
 
+    /**
+     * true if [tobj] is a collection (or Map) and [property] is declared (in std) with a type parameter of the collection as its type,
+     * or as a collection of type parameters: its value is made of the collection's own elements, keys or values, it does not look into them.
+     */
+    private fun givesElements(tobj: TypedObject, property: PropertyDeclarationResolved): Boolean {
+        val self = tobj.self
+        if (self !is Collection<*> && self !is Map<*, *>) return false
+        val declared = property.original.typeInstance
+        return when {
+            declared is TypeParameterReference -> true
+            declared.resolvedDefinitionOrNull is CollectionType -> declared.typeArguments.isNotEmpty() && declared.typeArguments.all { it.type is TypeParameterReference }
+            else -> false
+        }
+    }
+
     private inline fun getPropertyInternal(
         tobj: TypedObject,
         propertyName: String,
@@ -621,7 +636,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         value?.let { toTypedObject(it, linkEnd.property.typeInstance) } ?: nothing()
                     }
                     else -> {
-                        val obj = untyped(tobj)
+                        // a property of a collection that gives (some of) its elements ('first', 'last', 'front', 'back', 'keys', 'values', ...)
+                        // reads them from the collection as it is, so that elements that are TypedObjects keep their type (not re-typed by this
+                        // accessor-mutator, which may not know them, e.g. objects of a mapping policy) (David 23 Dec 2026)
+                        val obj = if (null != propRes && givesElements(tobj, propRes)) tobj.self else untyped(tobj)
                         // a kotlinx reference (e.g. held by a Kotlin object, EP27): the properties of std Reference;
                         // other properties of an object that is also a Reference (e.g. a DefinitionReference, TP18) are read from the object as declared in its type
                         val isStdReferenceProperty = propertyName == REFERENCE_PROPERTY_REFERENCE || propertyName == REFERENCE_PROPERTY_VALUE || propertyName == REFERENCE_PROPERTY_LOCATOR
