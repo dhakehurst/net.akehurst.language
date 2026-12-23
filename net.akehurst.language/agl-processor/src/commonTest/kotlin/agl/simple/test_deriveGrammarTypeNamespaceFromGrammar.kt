@@ -38,6 +38,7 @@ import net.akehurst.language.types.api.UnionType
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import net.akehurst.language.types.api.PropertyCharacteristic
 
 class test_deriveGrammarTypeNamespaceFromGrammar {
 
@@ -137,7 +138,11 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             }
         """.trimIndent()
 
-        val result = grammarProc.process(grammarStr)
+        val result = grammarProc.process(grammarStr, Agl.options {
+            semanticAnalysis {
+                sentenceContext(contextFromRegistryGrammars(Agl.registry))
+            }
+        })
         assertNotNull(result.asm)
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
 
@@ -173,6 +178,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             }
             dataFor("BC", "BC") {
                 subtypes("B", "C")
+                propertyDataTypeOf("s", "test.I.S", false) // common to all alternatives (EP22)
             }
             dataFor("C", "C") {
                 supertypes("BC")
@@ -206,27 +212,54 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             }
         """.trimIndent()
 
-        val result = grammarProc.process(grammarStr)
+        val result = grammarProc.process(grammarStr, Agl.options {
+            semanticAnalysis {
+                sentenceContext(contextFromRegistryGrammars(Agl.registry))
+            }
+        })
         assertNotNull(result.asm)
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
 
         val actual = AsmTransformDomainDefault.fromGrammarDomain(result.asm!!).asm!!.typesDomain!!
-        val expected = grammarTypeModel("test.O", "O") {
-            unionFor("S","S") {
+        val tmI = grammarTypeModel("test.I", "Inner") {
+            stringTypeFor("a")
+            dataFor("S", "S") {
+                subtypes("A", "SA")
+            }
+            dataFor("SA", "SA") {
+                supertypes("S")
+                propertyDataTypeOf("s", "S", false)
+                propertyDataTypeOf("a", "A", false)
+            }
+            dataFor("A", "A") {
+                supertypes("S")
+                propertyPrimitiveType("a", "String", false)
+            }
+        }
+        val expected = grammarTypeModel(
+            "test.O", "O", listOf(
+                StdLibDefault,
+                tmI.namespace[1]
+            )
+        ) {
+            unionFor("S", "S") {
                 typeRef("B")
                 tupleType {
-                    typeRef("s", "S", false)
-                    typeRef("bc", "BC", false)
+                    typeRef("s", "test.O.S", false, setOf(PropertyCharacteristic.COMPOSITE))
+                    typeRef("bc", "BC", false, setOf(PropertyCharacteristic.COMPOSITE))
                 }
             }
             dataFor("BC", "BC") {
                 subtypes("B", "C")
+                propertyDataTypeOf("s", "test.I.S", false) // common to all alternatives (EP22)
             }
             dataFor("C", "C") {
-                propertyPrimitiveType("s", "S", false)
+                supertypes("BC")
+                propertyDataTypeOf("s", "test.I.S", false)
             }
             dataFor("B", "B") {
-                propertyPrimitiveType("s", "S", false)
+                supertypes("BC")
+                propertyDataTypeOf("s", "test.I.S", false)
             }
         }
 

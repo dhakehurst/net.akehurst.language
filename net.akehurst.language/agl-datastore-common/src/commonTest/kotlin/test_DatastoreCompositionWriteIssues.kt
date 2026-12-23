@@ -24,11 +24,15 @@ import kotlin.test.assertTrue
 
 /**
  * Composition write (README C24): the target item's ends are read through an accessor-mutator front of its own,
- * so a read that fails (agl reports an ERROR and nothing) puts that ERROR on the item written, and nothing is assigned.
+ * so a read that fails (agl reports an ERROR and nothing) puts that ERROR on the item written, and nothing is assigned;
+ * an assignment that fails (the binding's mutator throws, which agl reports as an ERROR) puts that ERROR on the item written.
  */
 class test_DatastoreCompositionWriteIssues {
 
-    class Source(var text: String)
+    /** setting 'text' through its binding fails while 'reject' is true */
+    class Source(var text: String) {
+        var reject = false
+    }
 
     /** reading 'text' fails while 'fail' is true */
     class Target(private val _text: String) {
@@ -41,7 +45,7 @@ class test_DatastoreCompositionWriteIssues {
         override suspend fun createTypes(): TypesDomain = typesDomain("Src", true) {
             namespace("src") {
                 data("Source", implementation = Source::class) {
-                    propertyOfWithBinding<Source, String>(setOf(VAR), "text", "String", accessor = { it.text }, mutator = { s, v -> s.text = v as String })
+                    propertyOfWithBinding<Source, String>(setOf(VAR), "text", "String", accessor = { it.text }, mutator = { s, v -> if (s.reject) error("cannot set text of source") else s.text = v as String })
                 }
             }
         }
@@ -122,6 +126,27 @@ class test_DatastoreCompositionWriteIssues {
         val errors = actual[0].issues.errors
         assertEquals(1, errors.size, errors.toString())
         assertTrue(errors[0].message.startsWith("Reading property 'text' of 'Target' failed: IllegalStateException: cannot read text of A"), errors[0].message)
+        assertTrue(errors[0].data is IllegalStateException, "${errors[0].data}")
+        assertEquals("A", sut.source!!.source.text)
+    }
+
+    @Test
+    fun a_failed_assignment_is_an_error_on_the_item_written() = runTest {
+        val sut = Fixture()
+        sut.composition.open()
+        val items = sut.composition.read(sut.access).toList()
+        sut.source!!.source.reject = true
+
+        sut.composition.beginTransaction()
+        val actual = sut.composition.write(sut.access, items.asFlow()).toList()
+        sut.composition.rollback()
+        sut.composition.close()
+
+        assertEquals(1, actual.size)
+        assertSame(sut.source!!.source, actual[0].data.self)
+        val errors = actual[0].issues.errors
+        assertEquals(1, errors.size, errors.toString())
+        assertTrue(errors[0].message.startsWith("Setting property 'text' of 'src.Source' failed: IllegalStateException: cannot set text of source"), errors[0].message)
         assertTrue(errors[0].data is IllegalStateException, "${errors[0].data}")
         assertEquals("A", sut.source!!.source.text)
     }

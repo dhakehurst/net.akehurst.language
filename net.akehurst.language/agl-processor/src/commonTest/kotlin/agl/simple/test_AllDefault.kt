@@ -3793,7 +3793,7 @@ class test_AllDefault {
                     element("S") {
                         propertyListOfElement("ass") {
                             element("As") {
-                                propertyNothing("a")
+                                propertyListOfElement("a") {} // 'a*' matched nothing: an empty list
                             }
                         }
                     }
@@ -3804,8 +3804,8 @@ class test_AllDefault {
                     element("S") {
                         propertyListOfElement("ass") {
                             element("As") {
-                                propertyElementExplicitType("a", "A") {
-
+                                propertyListOfElement("a") {
+                                    element("A") {}
                                 }
                             }
                         }
@@ -7307,7 +7307,7 @@ class test_AllDefault {
         ) {
             createObject("S", "S") {
                 assignment("id", "child[0]")
-                assignment("\$choiceList", "with (child[1]) children.map(){ with(it) child[0] }") //TODO: remove '()' from map call
+                assignment("\$choiceList", "with(child[1]) children.map({ it -> with(it) child[0] })")
             }
             leafStringRule("ID")
             leafStringRule("NAME")
