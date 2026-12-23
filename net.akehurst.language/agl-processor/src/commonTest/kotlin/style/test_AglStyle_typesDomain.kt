@@ -46,13 +46,13 @@ class test_AglStyle_typesDomain {
     @Test
     fun api_types() {
         val api = "net.akehurst.language.style.api"
-        assertEquals(listOf("styleSet"), ownProperties("$api.StyleNamespace"))
+        assertEquals(listOf("styleSet", "qualifiedName", "import"), ownProperties("$api.StyleNamespace"))
         // a style set is referred to by the generic DefinitionReference of the base types (TP18)
         assertEquals(listOf("localNamespace", "reference", "resolved"), ownProperties("net.akehurst.language.base.api.DefinitionReference"))
-        assertEquals(listOf("namespace", "extends", "importTypes", "rules", "metaRules", "tagRules", "allRules"), ownProperties("$api.StyleSet"))
+        assertEquals(listOf("namespace", "extends", "importTypes", "rules", "metaRules", "tagRules", "allRules", "name"), ownProperties("$api.StyleSet"))
         assertEquals(listOf("declaration"), ownProperties("$api.AglStyleRule"))
-        assertEquals(listOf("pattern"), ownProperties("$api.AglStyleMetaRule"))
-        assertEquals(listOf("selector"), ownProperties("$api.AglStyleTagRule"))
+        assertEquals(listOf("pattern", "declaration"), ownProperties("$api.AglStyleMetaRule"))
+        assertEquals(listOf("selector", "declaration"), ownProperties("$api.AglStyleTagRule"))
         assertEquals(listOf("matchTag"), ownProperties("$api.AglStyleSelector"))
         assertEquals(listOf("grammarRule"), ownProperties("$api.AglStyleRuleSelector"))
         assertEquals(listOf("terminalSymbol", "isPattern"), ownProperties("$api.AglStyleTerminalSelector"))
@@ -64,14 +64,11 @@ class test_AglStyle_typesDomain {
         assertEquals(listOf("asWritten", "unescaped"), ownProperties("$api.AglStyleValueToken"))
     }
 
+    // one type per Kotlin interface (David 22 Dec 2026): a concrete interface is a data type implemented by its ...Default class
     @Test
-    fun asm_types() {
-        val asm = "net.akehurst.language.style.asm"
-        assertEquals(listOf("qualifiedName", "import"), ownProperties("$asm.StyleNamespaceDefault"))
-        assertEquals(listOf("namespace", "name", "extends", "importTypes", "rules"), ownProperties("$asm.AglStyleSetDefault"))
-        assertEquals(listOf("pattern", "declaration"), ownProperties("$asm.AglStyleMetaRuleDefault"))
-        assertEquals(listOf("selector", "declaration"), ownProperties("$asm.AglStyleTagRuleDefault"))
-        assertEquals(listOf("name", "namespace"), ownProperties("$asm.AglStyleDomainDefault"))
+    fun concrete_interface_types() {
+        val api = "net.akehurst.language.style.api"
+        assertEquals(listOf("name", "namespace"), ownProperties("$api.AglStyleDomain"))
     }
 
     @Test
