@@ -16,6 +16,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.types.api.*
@@ -27,9 +28,10 @@ fun SingletonType.objectInstance(): Any {
     try {
         val obj = KotlinxReflect.objectInstance<Any>(this.qualifiedName.value)
         return obj as Any
+    } catch (e: CancellationException) {
+        throw e
     } catch (t: Throwable) {
-        t.printStackTrace()
-        error("Unable to fetch objectInstance ${this.name} due to ${t.message ?: "Unknown"}")
+        throw IllegalStateException("Unable to fetch objectInstance ${this.name} due to ${t.message ?: "Unknown"}", t)
     }
 }
 
@@ -38,9 +40,10 @@ fun DataType.constructDataType(vararg constructorArgs: Any?): Any {
         val cls = this.clazz
         val obj = cls.reflect().construct(*constructorArgs)
         return obj
+    } catch (e: CancellationException) {
+        throw e
     } catch (t: Throwable) {
-        t.printStackTrace()
-        error("Unable to construct ${this.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}")
+        throw IllegalStateException("Unable to construct ${this.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}", t)
     }
 }
 
@@ -49,9 +52,10 @@ fun ValueType.constructValueType(value: Any): Any {
         val cls = this.clazz
         val obj = cls.reflect().construct(value)
         return obj
+    } catch (e: CancellationException) {
+        throw e
     } catch (t: Throwable) {
-        t.printStackTrace()
-        error("Unable to construct ${this.name} from ${value} due to ${t.message ?: "Unknown"}")
+        throw IllegalStateException("Unable to construct ${this.name} from ${value} due to ${t.message ?: "Unknown"}", t)
     }
 }
 
@@ -97,6 +101,8 @@ fun PropertyDeclaration.set(obj: Any, value: Any?) {
             (this.isReadWrite) -> {
                 try {
                     reflect.setProperty(this.name.value, value)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (t: Throwable) {
                     val existingValue = reflect.getProperty(this.name.value)
                     when {
@@ -127,9 +133,10 @@ fun PropertyDeclaration.set(obj: Any, value: Any?) {
             else -> error("Cannot set property ${this.owner.name}.${this.name} to ${value} because it is not a mutable property or Mutable Collection/Map")
         }
 
+    } catch (e: CancellationException) {
+        throw e
     } catch (t: Throwable) {
-        t.printStackTrace()
-        error("Unable to set property ${this.owner.name}.${this.name} to ${value} due to ${t.message ?: "Unknown"}")
+        throw IllegalStateException("Unable to set property ${this.owner.name}.${this.name} to ${value} due to ${t.message ?: "Unknown"}", t)
     }
 }
 

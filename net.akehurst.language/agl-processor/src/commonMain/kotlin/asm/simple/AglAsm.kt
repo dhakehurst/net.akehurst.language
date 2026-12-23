@@ -216,7 +216,7 @@ interface AsmListSeparated {
 //                        typeArgument("AsmValue")
 //                        typeArgument("AsmValue")
 //                    }
-                    propertyOf(setOf(VAL, STR), "qualifiedTypeName", "QualifiedName", false)
+                    propertyOf(setOf(VAL, DER), "qualifiedTypeName", "QualifiedName", false)
                 }
                 data("AsmAnySimple") {
                     supertype("AsmValueAbstract")
