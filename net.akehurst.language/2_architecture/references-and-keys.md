@@ -1,0 +1,60 @@
+# References, keys and types in expressions
+
+Requirements for creating objects that have `ref` properties (in particular `ref` constructor parameters),
+for referring to types in expressions, and for the keys of references.
+
+Status of each requirement: **D** = decided, **A** = agreed, **P** = proposed (not yet decided).
+
+## Background
+
+`TypeReference` (Expressions types) has the constructor `(typeDefinition: TypeDefinition, typeArguments, isNullable)`
+with `ref val typeDefinition`, and its Kotlin class `TypeReferenceDefault` takes a
+`ResolvableReference<PossiblyQualifiedName, TypeDefinition>`.
+Neither an expression (`TypeReference(&typeDefinition := 'Paragraph', ...)`) nor an m2m target template
+(`TypeReference { &typeDefinition == 'Paragraph' ... }`) could create one. Three causes:
+
+1. the interpreter ignored `&` on constructor arguments when choosing a constructor;
+2. the constructor parameter is a plain parameter, so it is not the `ref` property and the name was passed to Kotlin unchanged;
+3. agl makes the key of a reference from a name as `List<String>`, while agl's own classes key their references by
+   `PossiblyQualifiedName`, `GrammarRuleName` or `String`; Kotlin does not check the key type at run time, so the
+   object is created and fails later (`ClassCastException` in `resolveTypes`).
+
+## Requirements
+
+### Creating objects
+
+| Id | Status | Requirement |
+|----|--------|-------------|
+| RQ1 | A | An expression or an m2m target template can create an object whose constructor has a `ref` parameter. |
+| RQ2 | D | A constructor parameter with `val`/`var`/`cmp`/`ref` defines a property that takes the value of the parameter. A plain constructor parameter is only an argument and is never linked to a property (of the same name or otherwise). |
+| RQ3 | A | The interpreter honours `&p := e` on constructor arguments (as the type resolver already does). |
+
+### Types in expressions
+
+| Id | Status | Requirement |
+|----|--------|-------------|
+| RQ4 | D | `x.$type` is the runtime type of a value; `T.$self` (e.g. `List<String>.$self`) is the type named, checked statically; `typeNamed('a.b.C')` looks a type up by a name given as data, statically checked when the argument is a literal, otherwise `$nothing` (with a warning) when not found. All give a `std.Type`. |
+| RQ5 | D | `std.Type.definition` gives the underlying `TypeDefinition`; the type resolver types it as `net.akehurst.language.types.api.TypeDefinition` where that type is visible from the context, and reports an error elsewhere. |
+| RQ6 | D | `T.$self` and `typeNamed` look type names up as `as T` / `is T` do (own types domain first, then the other domains, e.g. of an m2m transform). |
+| RQ7 | D | `.$self` after something that is not a type name (e.g. a variable that shadows the type name) is an error. |
+
+### References and storage
+
+| Id | Status | Requirement |
+|----|--------|-------------|
+| RQ8 | D | `ref` means only "not owned". How a Kotlin class stores the value of a property (the object, or a kotlinx Reference) is part of the Kotlin mapping, not of the types or expression DSLs. |
+| RQ9 | D | Strong typing: errors are static where possible and never reach run time silently. |
+| RQ10 | P | When an expression gives a name or key for a `ref` property (`&p := ...`), agl builds a reference that the target object (Kotlin or AsmSimple) can hold. A mismatch is an error at that point, never a later failure. |
+| RQ11 | P | agl's reference resolver can resolve every key agl builds (a key converts to name parts). |
+| RQ12 | P | Existing users of `List<String>` keys (grammar-derived ASMs, languages with their own Kotlin classes) keep working unchanged. |
+
+## Options for RQ10 (open)
+
+1. One key form made by agl (`List<String>`); agl's own classes that hold references change to it.
+2. The key type is deduced from the target type's identity property (`idn`, no composite ids): the key is a list of the
+   type of that property; without an identity property the key is `List<String>`. Where a type has an identity property it
+   defines the identity, otherwise the references definition (`identify T by ...`) does.
+3. The key type is stated on the property: `ref by K val p: P`.
+
+In each option a Kotlin class that holds a Reference must use the key form that agl produces
+(this can be checked on the JVM by the tests that compare the types with the Kotlin classes).
