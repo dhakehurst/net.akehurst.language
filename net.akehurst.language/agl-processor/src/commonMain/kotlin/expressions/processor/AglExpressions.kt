@@ -258,6 +258,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             constructor(locator: String, targetType: TypeReference)
             val str locator: String
             cmp val str targetType: TypeReference
+            val drv possiblyQualifiedTypeName: PossiblyQualifiedName
+            val drv constructorArguments: List<VariableAssignmentStatement>
+            val drv typeArguments: List<TypeReference>
           }
           data RootExpression : Expression {
             constructor(name: String, asReference: Boolean = false)
@@ -685,6 +688,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, STR), "locator", "String", false)
                     propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
+                    // derived in the Kotlin class: Reference<targetType>, no constructor arguments
+                    propertyOf(setOf(VAL, DER), "possiblyQualifiedTypeName", "PossiblyQualifiedName", false)
+                    propertyOf(setOf(VAL, DER), "constructorArguments", "List", false) { typeArgument("VariableAssignmentStatement") }
+                    propertyOf(setOf(VAL, DER), "typeArguments", "List", false) { typeArgument("TypeReference") }
                 }
                 data("FunctionCall", FunctionCallDefault::class) {
                     supertype("Expression")
