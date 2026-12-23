@@ -22,7 +22,6 @@ import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.NavigationExpression
 import net.akehurst.language.types.api.TypeDefinition
-import net.akehurst.language.types.api.TypeSymbol
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.kotlinx.utils.ResolvableReference
 
@@ -119,8 +118,8 @@ interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
     val declarationsForNamespace: DeclarationsForNamespace
 }
 
-/** 'type-group name = A | B | ...' */
-interface TypeGroup : TypeSymbol {
+/** 'type-union name = A | B | ...': the declaration a UnionType is made from (TP22) */
+interface TypeGroup {
     val name: SimpleName
     val typeDefinition: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 }
@@ -139,8 +138,9 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
     val references: List<ReferenceDefinition>
 
     /**
-     * 'type-group N = A | B | ...': a name for a list of type names, used in 'refers-to'.
-     * It is not a type: where it is used it stands for its list.
+     * 'type-union N = A | B | ...', used in 'refers-to' and 'of-type'.
+     * The references semantic analyser makes a UnionType of its types (in a types namespace private to the
+     * references definition), and a name written in 'refers-to' or 'of-type' refers to that UnionType (TP22).
      */
     val typeGroup: List<TypeGroup> get() = emptyList()
 
@@ -273,10 +273,10 @@ interface ScopeImport : Formatable {
     val kind: ScopeImportKind
     val elements: Expression
 
-    /** 'of-type A | B' as written: each refers to a TypeDefinition or a TypeGroup */
-    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>
+    /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
+    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
-    /** the names of 'ofType', type-group names replaced by their types: only the elements that conform to one of these types; empty: all elements */
+    /** the names of 'ofType', type-union names replaced by their types: only the elements that conform to one of these types; empty: all elements */
     val ofTypeName: List<PossiblyQualifiedName>
     val target: NavigationExpression
 
@@ -326,11 +326,11 @@ interface ReferenceExpressionProperty : ReferenceExpression {
      */
     val referringPropertyPath: NavigationExpression
 
-    /** 'refers-to A | B' as written: each refers to a TypeDefinition or a TypeGroup */
-    val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>
+    /** 'refers-to A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
+    val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
     /**
-     * the names of the types of the asm element referred to: those of 'refersTo', type-group names replaced by their types
+     * the names of the types of the asm element referred to: those of 'refersTo', type-union names replaced by their types
      */
     val refersToTypeName: List<PossiblyQualifiedName>
 
@@ -365,10 +365,10 @@ interface ReferenceExpressionProperty : ReferenceExpression {
 interface ReferenceExpressionCollection : ReferenceExpression {
     val expression: Expression
 
-    /** 'of-type A | B' as written: each refers to a TypeDefinition or a TypeGroup */
-    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeSymbol>>
+    /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
+    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
-    /** the names of 'ofType', type-group names replaced by their types: only the elements that conform to one of these types; empty: all elements */
+    /** the names of 'ofType', type-union names replaced by their types: only the elements that conform to one of these types; empty: all elements */
     val ofTypeName: List<PossiblyQualifiedName>
     val referenceExpressionList: List<ReferenceExpression>
 

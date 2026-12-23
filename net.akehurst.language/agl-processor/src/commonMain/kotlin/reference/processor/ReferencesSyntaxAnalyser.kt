@@ -168,7 +168,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             }
             typeGroups.forEach {
                 if (null != decl.findOwnedTypeGroupOrNull(it.name)) {
-                    issues.error(locationMap[it], "There is more than one 'type-group ${it.name.value}' in namespace '${ns.qualifiedName.value}'", null)
+                    issues.error(locationMap[it], "There is more than one 'type-union ${it.name.value}' in namespace '${ns.qualifiedName.value}'", null)
                 }
                 decl.setTypeGroup(it)
             }
@@ -217,11 +217,11 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         else -> s
     }
 
-    // typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
+    // typeGroup = 'type-union' IDENTIFIER '=' typeReferences ;
     private fun typeGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeGroupDefault =
         TypeGroupDefault(SimpleName(children[1] as String), (children[3] as List<PossiblyQualifiedName>).map { ResolvableReferenceDefault(it) }).also { setLocationFor(it, nodeInfo, sentence) }
 
-    /** replace the 'type-group' names in each 'refers-to' and 'of-type' by the group's list (a group may use other groups) */
+    /** replace the 'type-union' names in each 'refers-to' and 'of-type' by the group's list (a group may use other groups) */
     private fun expandTypeGroups(decl: DeclarationsForNamespaceDefault) {
         if (decl.typeGroup.isEmpty()) return
         val expanded = mutableMapOf<SimpleName, List<PossiblyQualifiedName>>()
@@ -230,7 +230,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             when {
                 null == grp -> listOf(n)
                 grp.name in visiting -> {
-                    issues.error(locationMap[grp], "'type-group ${grp.name.value}' uses itself: ${(visiting + grp.name).joinToString(" -> ") { it.value }}", null)
+                    issues.error(locationMap[grp], "'type-union ${grp.name.value}' uses itself: ${(visiting + grp.name).joinToString(" -> ") { it.value }}", null)
                     emptyList()
                 }
                 else -> expanded.getOrPut(grp.name) { expand(grp.typeDefinition.map { it.key }, visiting + grp.name) }

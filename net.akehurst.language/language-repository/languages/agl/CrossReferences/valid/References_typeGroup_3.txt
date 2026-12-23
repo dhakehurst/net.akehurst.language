@@ -1,4 +1,4 @@
 namespace test.Test
-    type-group Named = Def | Block
-    type-group All = Named | Other
+    type-union Named = Def | Block
+    type-union All = Named | Other
     references { in Use { property id refers-to All } }

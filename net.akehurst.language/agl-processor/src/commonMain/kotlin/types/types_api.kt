@@ -299,12 +299,7 @@ interface TupleTypeInstance : TypeInstance {
     override val typeArguments: List<TypeArgumentNamed>
 }
 
-/**
- * What the references DSL refers to as a type: a [TypeDefinition] or a type group of the references DSL (TP22).
- */
-interface TypeSymbol
-
-interface TypeDefinition : Definition<TypeDefinition>, TypeSymbol {
+interface TypeDefinition : Definition<TypeDefinition> {
     override val namespace: TypesNamespace
 
     val supertypes: List<TypeInstance>
