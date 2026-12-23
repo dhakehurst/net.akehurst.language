@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.asm.api.AsmCollection
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.kotlinx.collections.ListSeparated
@@ -853,6 +854,8 @@ class ReflectionMapping(
     /** a failure to construct (e.g. arguments that do not fit the constructor) is a failed answer, reported by the accessor-mutator (EH, A1) */
     private fun construct(typeDef: TypeDefinition, cls: () -> KClass<*>, vararg constructorArgs: Any?): Mapped<Any?> = try {
         Mapped.Handled(cls().reflect().construct(*constructorArgs))
+    } catch (e: CancellationException) {
+        throw e
     } catch (t: Throwable) {
         Mapped.Failed("Unable to construct ${typeDef.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}", t)
     }
@@ -862,6 +865,8 @@ class ReflectionMapping(
         is AsmStructure, is AsmReference -> Mapped.NotMine
         else -> try {
             Mapped.Handled(obj.reflect().getProperty(propertyName))
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             Mapped.Failed("Unable to evaluate property '$propertyName': ${t.message}", t)
         }

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.completionProvider
 
+import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.agl.runtime.structure.RulePositionRuntime
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
@@ -787,8 +788,10 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                                     val p = RegexValueProvider(item.unescapedValue.value, 'X') //TODO: pass in the 'any value'
                                     val txt = p.provide()
                                     Expansion(item, null, txt)
-                                } catch (t: Throwable) {
-                                    t.printStackTrace() // should not happen, but bugs in AGL regex could cause it
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Throwable) {
+                                    // should not happen, but bugs in AGL regex could cause it (e.g. a StackOverflowError): the placeholder is used
                                     Expansion(item, null, "<${item.unescapedValue.value}>")
                                 }
 
@@ -847,8 +850,10 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                                 val p = RegexValueProvider(tangibleItem.unescapedValue.value, 'X') //TODO: pass in the 'any value'
                                 val txt = p.provide()
                                 listOf(CompletionItem(CompletionItemKind.PATTERN, name, txt).apply { detail = tangibleItem; description = tangibleItem.unescapedValue.value })
-                            } catch (t: Throwable) {
-                                t.printStackTrace() // should not happen, but bugs in AGL regex could cause it
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // should not happen, but bugs in AGL regex could cause it (e.g. a StackOverflowError): the placeholder is used
                                 listOf(CompletionItem(CompletionItemKind.PATTERN, name, "<$name>").apply { detail = tangibleItem; description = tangibleItem.unescapedValue.value })
                             }
 
