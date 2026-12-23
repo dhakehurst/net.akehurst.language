@@ -20,6 +20,7 @@ import net.akehurst.language.completion.asm.CompletionRuleDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.language.grammar.processor.TERMINAL_SYMBOL_TYPE_NAME
 import net.akehurst.language.grammar.api.TerminalSymbol
+import net.akehurst.language.grammar.api.GrammarSymbol
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
@@ -110,7 +111,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
      * resolves [ref] to the literal (a TerminalSymbol, not a pattern) whose text is its key;
      * a literal that is in no rule of the grammar is an ERROR (TP6 a: a literal is a reference to a terminal of the grammar)
      */
-    private fun resolveLiteral(sentenceContext: SentenceContext, rule: CompletionRule, ref: ResolvableReference<String, Any>) {
+    private fun resolveLiteral(sentenceContext: SentenceContext, rule: CompletionRule, ref: ResolvableReference<String, GrammarSymbol>) {
         val text = ref.key
         val target = sentenceContext.findOwnedItemList { it == TERMINAL_SYMBOL_TYPE_NAME }
             .mapNotNull { it.item as? TerminalSymbol }
