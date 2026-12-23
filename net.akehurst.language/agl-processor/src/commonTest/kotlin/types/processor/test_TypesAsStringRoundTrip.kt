@@ -523,8 +523,8 @@ class test_TypesAsStringRoundTrip {
               data B { }
             namespace test
               data A {
-                val b: other.B
-                val c: C
+                cmp val b: other.B
+                cmp val c: C
               }
               data C { }
         """.trimIndent()

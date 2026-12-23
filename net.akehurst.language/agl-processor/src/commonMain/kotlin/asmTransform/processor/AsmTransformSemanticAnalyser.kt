@@ -67,6 +67,8 @@ import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.compositeIfCanHoldObject
+import net.akehurst.language.types.builder.META_INFO_BUILDER_COMPOSITE
+import net.akehurst.language.types.builder.finaliseBuilderComposite
 import net.akehurst.language.types.asm.ParameterDefinitionSimple
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.types.asm.StdLibDefault
@@ -186,6 +188,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     checkTypeNames(trs)
                 }
             }
+            // the created properties (and tuple fields) whose type can hold an object are 'cmp', known once all types are created (TP21 a)
+            finaliseBuilderComposite(_typesDomain)
             // in case new namespaces/types were created TODO: maybe only if OPTION_CREATE_TYPES specified
             _typesDomain.resolveImports()
         }
@@ -421,7 +425,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 if (propType == StdLibDefault.NothingType) {
                                     propType = StdLibDefault.AnyType
                                 }
-                                typeDecl.appendPropertyStored(propName, propType, compositeIfCanHoldObject(propType))
+                                // 'cmp' decided once all types are built (TP4/TP20/TP21), see finaliseBuilderComposite
+                                typeDecl.appendPropertyStored(propName, propType, compositeIfCanHoldObject(propType)).also {
+                                    (it as? PropertyDeclarationStored)?.metaInfo?.set(META_INFO_BUILDER_COMPOSITE, "true")
+                                }
                             }
 
                             else -> _issues.error(
@@ -1311,6 +1318,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                     null == existingProp -> {
                                         val characteristics = compositeIfCanHoldObject(propType)
                                         val pd = t.appendPropertyStored(propName, propType, characteristics)
+                                        // 'cmp' decided once all types are built (TP4/TP20/TP21), see finaliseBuilderComposite
+                                        (pd as? PropertyDeclarationStored)?.metaInfo?.set(META_INFO_BUILDER_COMPOSITE, "true")
                                         // EP43 (David 2026-12-06): a created property is inferred, like one derived from the grammar,
                                         // so a 'property p refers-to T' line changes it to a 'ref' property (EP36)
                                         (pd as? PropertyDeclarationStored)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")

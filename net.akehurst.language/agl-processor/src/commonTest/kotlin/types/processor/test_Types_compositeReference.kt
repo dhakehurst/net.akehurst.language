@@ -38,6 +38,8 @@ import kotlin.test.assertTrue
  * A property, or tuple field, whose type cannot hold such an object (a primitive, enum, value, singleton or tuple type,
  * or a collection of only those) holds a value: it must not say 'cmp' or 'ref' (TP4, an ERROR);
  * each tuple field says 'cmp' or 'ref' itself (TP5 b). (David 18 Dec 2026)
+ * A type that can hold anything (Any, a type parameter) cannot be checked: 'cmp'/'ref' on it is an ERROR, it is left unmarked
+ * and treated as 'cmp' (TP20 d); every other property or tuple field that can hold an object must say 'cmp' or 'ref' (TP21 a). (David 23 Dec 2026)
  */
 class test_Types_compositeReference {
 
@@ -156,7 +158,108 @@ class test_Types_compositeReference {
             cmp var l: List<B>
             ref var m: Map<String, B>
             cmp var u: U
-            cmp var a: Any
+          }
+        """
+    )
+
+    // --- Any and type parameters: unmarked, treated as 'cmp' (TP20 d, David 23 Dec 2026) ---
+
+    @Test
+    fun cmp_on_any__error() = assertOneError(
+        "  data A { cmp var a: Any }",
+        "Property 'a' of 'A' is marked 'cmp', but its type 'Any' can hold any value or object"
+    )
+
+    @Test
+    fun ref_on_any__error() = assertOneError(
+        "  data A { ref var a: Any? }",
+        "Property 'a' of 'A' is marked 'ref'"
+    )
+
+    @Test
+    fun cmp_on_map_of_any__error() = assertOneError(
+        "  data A { cmp var m: Map<String, Any> }",
+        "Property 'm' of 'A' is marked 'cmp'"
+    )
+
+    @Test
+    fun ref_on_type_parameter__error() = assertOneError(
+        "  data A<T> { ref var t: T }",
+        "Property 't' of 'A' is marked 'ref'"
+    )
+
+    @Test
+    fun unmarked_any_type_parameter__no_error_and_composite() {
+        val res = process(
+            """
+              data A<T> {
+                var a: Any
+                var t: T
+                var l: List<Any>
+              }
+            """
+        )
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        val a = res.asm!!.findFirstDefinitionOrNull(SimpleName("A")) as StructuredType
+        listOf("a", "t", "l").forEach { pn ->
+            val p = assertNotNull(a.findOwnedPropertyOrNull(PropertyName(pn)))
+            assertTrue(p.isComposite, "$pn: ${p.characteristics}")
+            assertFalse(p.characteristics.contains(PropertyCharacteristic.COMPOSITE), "$pn: ${p.characteristics}")
+        }
+    }
+
+    @Test
+    fun tuple_field_cmp_on_any__error() = assertOneError(
+        "  data A { var t: TupleType<cmp a: Any> }",
+        "Tuple field 'a' (in the type of property 't' of 'A') is marked 'cmp'"
+    )
+
+    // --- objects: 'cmp' or 'ref' must be said (TP21 a, David 23 Dec 2026) ---
+
+    @Test
+    fun unmarked_data_property__error() = assertOneError(
+        """
+          data B { }
+          data A { var b: B }
+        """,
+        "Property 'b' of 'A' must be marked 'cmp' or 'ref'"
+    )
+
+    @Test
+    fun unmarked_collection_of_data__error() = assertOneError(
+        """
+          data B { }
+          data A { var l: List<B> }
+        """,
+        "Property 'l' of 'A' must be marked 'cmp' or 'ref'"
+    )
+
+    @Test
+    fun unmarked_mixed_union__error() = assertOneError(
+        """
+          data B { }
+          union U { String | B }
+          data A { var u: U }
+        """,
+        "Property 'u' of 'A' must be marked 'cmp' or 'ref'"
+    )
+
+    @Test
+    fun unmarked_tuple_field_of_data__error() = assertOneError(
+        """
+          data B { }
+          data A { var t: TupleType<b: B> }
+        """,
+        "Tuple field 'b' (in the type of property 't' of 'A') must be marked 'cmp' or 'ref'"
+    )
+
+    @Test
+    fun derived_data_property_unmarked__no_error() = assertNoErrors(
+        """
+          data B { }
+          data A {
+            cmp var b: B
+            val drv c: B
           }
         """
     )
@@ -220,6 +323,15 @@ class test_Types_compositeReference {
         assertTrue(StdLibDefault.AnyType.canHoldObject)
         assertFalse(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)).canHoldObject)
         assertTrue(StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)).canHoldObject)
+    }
+
+    @Test
+    fun canHoldAnything_std() {
+        assertTrue(StdLibDefault.AnyType.canHoldAnything)
+        assertTrue(StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument)).canHoldAnything)
+        assertFalse(StdLibDefault.String.canHoldAnything)
+        assertFalse(StdLibDefault.NothingType.canHoldAnything)
+        assertFalse(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)).canHoldAnything)
     }
 
     @Test

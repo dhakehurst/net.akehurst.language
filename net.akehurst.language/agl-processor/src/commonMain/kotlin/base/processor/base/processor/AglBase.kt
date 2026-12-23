@@ -92,7 +92,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         namespace net.akehurst.kotlinx.utils
           import std
           data ResolvableReferenceDefault {
-            constructor(cmp val str reference: Any, resolved: Any? = ${'$'}nothing)
+            constructor(val str reference: Any, resolved: Any? = ${'$'}nothing)
           }
         namespace net.akehurst.language.base.api
           import std
@@ -115,8 +115,8 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor(val str value: String, val str increment: String)
           }
           data OptionHolder {
-            constructor(var str parent: OptionHolder? = ${'$'}nothing, ownOptions: Map<String, Any> = Map())
-            cmp val str ownOptions: Map<String, Any>
+            constructor(ref var str parent: OptionHolder? = ${'$'}nothing, ownOptions: Map<String, Any> = Map())
+            val str ownOptions: Map<String, Any>
           }
           interface Definition<DT> : Formatable {
             ref val str namespace:Namespace<DT>
@@ -126,7 +126,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           interface Domain<NT,DT> : Formatable {
             val str name:SimpleName
-            cmp var str namespace:List<NT>
+            var str namespace:List<NT>
             cmp val str options:OptionHolder
           }
           interface Formatable {
@@ -136,7 +136,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             val str qualifiedName:QualifiedName
             cmp val str options:OptionHolder
             val str import:List<Import>
-            cmp var str definition:List<DT>
+            var str definition:List<DT>
           }
           interface PossiblyQualifiedName {
             val str value:String
@@ -154,11 +154,11 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             constructor()
           }
           data DomainAbstract<NT,DT> : Domain<NT, DT> {
-            constructor(cmp var str namespace: List<NT>, cmp var str options: OptionHolder)
+            constructor(var str namespace: List<NT>, cmp var str options: OptionHolder)
           }
           data NamespaceAbstract<DT> : Namespace<DT> {
             constructor(cmp val str options: OptionHolder, argImport: List<Import>)
-            cmp var str definition: List<DT>
+            var str definition: List<DT>
             var str import: List<Import>
           }
     """.trimIndent()
@@ -309,13 +309,13 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
                 data("OptionHolder", OptionHolderDefault::class) {
                     constructor_ {
-                        parameter(setOf(VAR, STR), "parent", "OptionHolder", true, defaultValue = "\$nothing")
+                        parameter(setOf(VAR, REF, STR), "parent", "OptionHolder", true, defaultValue = "\$nothing")
                         parameter(setOf(), "ownOptions", "Map", false, defaultValue = "Map()") {
                             typeArgument("String")
                             typeArgument("Any")
                         }
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "ownOptions", "Map", false) {
+                    propertyOf(setOf(VAL, STR), "ownOptions", "Map", false) {
                         typeArgument("String")
                         typeArgument("Any")
                     }
@@ -328,7 +328,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "import", "List", false) {
                         typeArgument("Import")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "definition", "List", false) {
+                    propertyOf(setOf(VAR, STR), "definition", "List", false) {
                         typeArgument("DT")
                     }
                 }
@@ -336,7 +336,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     typeParameters("NT", "DT")
                     supertype("Formatable")
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                    propertyOfWithBinding(setOf(VAR, CMP, STR), "namespace", "List", false, Domain<*, *>::namespace) {
+                    propertyOfWithBinding(setOf(VAR, STR), "namespace", "List", false, Domain<*, *>::namespace) {
                         typeArgument("NT")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
@@ -407,7 +407,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         parameter(setOf(VAL, CMP), "options", "OptionHolder")
                         parameter(setOf(), "argImport", "List") { typeArgument("Import") }
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "definition", "List", false) {
+                    propertyOf(setOf(VAR, STR), "definition", "List", false) {
                         typeArgument("DT")
                     }
                     propertyOf(setOf(VAR, STR), "import", "List", false) {
@@ -419,7 +419,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     typeParameters("NT", "DT")
                     supertype("Domain") { ref("NT"); ref("DT") }
                     constructor_ {
-                        parameter(setOf(VAR, CMP), "namespace", "List"){
+                        parameter(setOf(VAR), "namespace", "List"){
                             typeArgument("NT")
                         }
                         parameter(setOf(VAR, CMP), "options", "OptionHolder")
@@ -439,7 +439,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             namespace("net.akehurst.kotlinx.utils", listOf("std")) {
                 data("ResolvableReferenceDefault", ResolvableReferenceDefault::class) {
                     constructor_ {
-                        parameter(setOf(VAL, CMP, STR), "reference", "Any", false)
+                        parameter(setOf(VAL, STR), "reference", "Any", false)
                         parameter(setOf(), "resolved", "Any", true, defaultValue = "\$nothing")
                     }
                 }

@@ -366,6 +366,7 @@ class KompositeWalker<P : Any?, A : Any?>(
         //TODO...do we need to walk the tree twice to really do this correctly?
         // a stored property of a type that cannot hold an object with identity holds a value, it is neither 'cmp' nor 'ref' (TP4, David 18 Dec 2026)
         val valueProps = dtRes.allResolvedProperty.filter { it.holdsValue }
+        // includes an unmarked property of a type that can hold anything (Any, a type parameter), treated as 'cmp' (TP20 d)
         val compProps = dtRes.allResolvedProperty.filter { it.isComposite }
         val refProps = dtRes.allResolvedProperty.filter { it.isReference }
 

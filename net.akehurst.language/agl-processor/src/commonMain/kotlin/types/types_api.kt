@@ -227,6 +227,16 @@ interface TypeInstance {
     val canHoldObject: Boolean
 
     /**
+     * true if a value of this type may be a value or an object with identity, and the type says nothing about which:
+     * Any, a type parameter (type parameters have no bounds), or a collection (or union) with such a type argument (alternative).
+     * 'cmp'/'ref' on it cannot be checked, so they are an ERROR (TP20 d, David 23 Dec 2026);
+     * a stored property of such a type is left unmarked and is treated as 'cmp' (see [PropertyDeclaration.isComposite]).
+     * A mixed union (e.g. String | B) lists its alternatives, so it is not such a type: 'cmp'/'ref' apply per value.
+     * An unresolved type: false (reported elsewhere).
+     */
+    val canHoldAnything: Boolean
+
+    /**
      * {derived} type is resolved via the namespace
      */
     val resolvedDefinition: TypeDefinition
@@ -278,7 +288,8 @@ interface TypeArgumentNamed : TypeArgument {
      * empty when the field's type cannot hold an object with identity (see [TypeInstance.canHoldObject])
      */
     val characteristics: Set<PropertyCharacteristic>
-    val isComposite: Boolean get() = characteristics.contains(PropertyCharacteristic.COMPOSITE)
+    /** says 'cmp', or is unmarked with a type that can hold anything (Any, a type parameter), treated as 'cmp' (TP20 d) */
+    val isComposite: Boolean get() = characteristics.contains(PropertyCharacteristic.COMPOSITE) || (isReference.not() && type.canHoldAnything)
     val isReference: Boolean get() = characteristics.contains(PropertyCharacteristic.REFERENCE)
 
     override fun findInOrCloneTo(other: TypesDomain): TypeArgumentNamed
@@ -501,6 +512,13 @@ interface PropertyDeclaration {
     val metaInfo: Map<String, String>
 
     val isReference: Boolean
+
+    /**
+     * the property owns the objects it holds: it says 'cmp', or it is a stored property left unmarked
+     * whose type can hold anything ([TypeInstance.canHoldAnything], e.g. Any or a type parameter),
+     * which is treated as 'cmp' (TP20 d / TP21 a, David 23 Dec 2026).
+     * Whether 'cmp' was written is in [characteristics].
+     */
     val isComposite: Boolean
 
     /*

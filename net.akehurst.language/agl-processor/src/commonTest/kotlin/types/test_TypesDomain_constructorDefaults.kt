@@ -45,7 +45,7 @@ class test_TypesDomain_constructorDefaults {
             namespace test
               import std
               data Opts { constructor(val level: Integer = 1, val tags: List<String> = List()) }
-              data Thing { constructor(val name: String, val label: String = 'none', val opts: Opts = Opts() { }) }
+              data Thing { constructor(val name: String, val label: String = 'none', cmp val opts: Opts = Opts() { }) }
         """.trimIndent()
 
         val td by lazy {

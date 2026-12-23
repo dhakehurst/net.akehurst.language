@@ -10,7 +10,7 @@ namespace net.akehurst.language.base.api
   data Formatable { }
   data OptionHolder {
     ref var parent: OptionHolder?
-    cmp var ownOptions: Map<String, Any>
+    var ownOptions: Map<String, Any>
   }
   data Domain : Formatable {
     var name: SimpleName
@@ -68,7 +68,7 @@ namespace net.akehurst.language.style.api
     var resolvedTypeName: QualifiedName?
   }
   data AglStyleDeclaration {
-    constructor(val name: String, val value: AglStyleValue)
+    constructor(val name: String, cmp val value: AglStyleValue)
   }
   data AglStyleValue {
     var asWritten: String

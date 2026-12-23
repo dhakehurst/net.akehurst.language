@@ -326,9 +326,12 @@ abstract class TypesDomainSimpleAbstract() : TypesDomain {
 
 /**
  * the characteristics of a generated property (or tuple field) of type [typeInstance]:
- * composite if it can hold an object with identity, otherwise none (a value, TP4/TP5, David 18 Dec 2026)
+ * composite if it can hold an object with identity, otherwise none (a value, TP4/TP5, David 18 Dec 2026);
+ * none for a type that can hold anything (Any, a type parameter), which is treated as 'cmp' (TP20 d)
  */
 fun compositeIfCanHoldObject(typeInstance: TypeInstance): Set<PropertyCharacteristic> = when {
+    // Any or a type parameter: left unmarked, treated as 'cmp' (TP20 d, David 23 Dec 2026)
+    typeInstance.canHoldAnything -> emptySet()
     typeInstance.canHoldObject -> setOf(PropertyCharacteristic.COMPOSITE)
     else -> emptySet()
 }
@@ -355,6 +358,22 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                 else -> def.alternatives.any { alt -> (alt as? TypeInstanceAbstract)?.canHoldObject(visited) ?: alt.canHoldObject }
             }
             else -> true // data and interface types
+        }
+    }
+
+    override val canHoldAnything: Boolean get() = canHoldAnything(mutableSetOf())
+
+    // 'visited' stops recursion through (possibly recursive) union types
+    private fun canHoldAnything(visited: MutableSet<TypeDefinition>): Boolean {
+        if (this is TypeParameterReference) return true
+        // a type parameter written by name (e.g. 'T' in 'data A<T> { var t: T }'), otherwise unresolved (reported elsewhere)
+        val def = resolvedDefinitionOrNull ?: return (this as? TypeInstanceSimple)?.namesTypeParameterOfContext ?: false
+        fun TypeInstance.can() = (this as? TypeInstanceAbstract)?.canHoldAnything(visited) ?: this.canHoldAnything
+        return when (def) {
+            is SpecialType -> def == StdLibDefault.AnyType.resolvedDefinition
+            is CollectionType -> typeArguments.any { it.type.can() }
+            is UnionType -> visited.add(def) && def.alternatives.any { it.can() }
+            else -> false
         }
     }
 
@@ -651,6 +670,10 @@ class TypeInstanceSimple(
     }
 
     val context: TypeDefinition? get() = contextQualifiedTypeName?.let { namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(it) }
+
+    /** true if this names (by simple name) a type parameter of the type it is used in, e.g. 'T' in 'data A<T> { var t: T }' */
+    val namesTypeParameterOfContext: Boolean
+        get() = (qualifiedOrImportedTypeName as? SimpleName)?.let { n -> context?.typeParameters?.any { it.name == n } } ?: false
 
     val qualifiedNameOrNull
         get() = resolvedDefinitionOrNull?.qualifiedName
@@ -1335,7 +1358,8 @@ class SpecialTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1370,7 +1394,8 @@ class SingletonTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1405,7 +1430,8 @@ class PrimitiveTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1464,7 +1490,8 @@ class EnumTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1524,7 +1551,8 @@ class UnionTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1706,7 +1734,8 @@ class ValueTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1769,7 +1798,8 @@ class InterfaceTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1836,7 +1866,8 @@ class DataTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1912,7 +1943,8 @@ class CollectionTypeSimple(
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
-        context.isImported(this.namespace.qualifiedName) && null == context.findOwnedTypeOrNull(this.name) -> name.value.asTypesName() // qualify when an owned type hides the imported one
+        // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
+        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1962,7 +1994,12 @@ abstract class PropertyDeclarationAbstract() : PropertyDeclaration {
     override val isConstructor: Boolean get() = characteristics.contains(PropertyCharacteristic.CONSTRUCTOR)
     override val isIdentity: Boolean get() = characteristics.contains(PropertyCharacteristic.IDENTITY)
 
-    override val isComposite: Boolean get() = characteristics.contains(PropertyCharacteristic.COMPOSITE)
+    // TP20 d / TP21 a (David 23 Dec 2026): an unmarked stored property whose type can hold anything (Any, a type parameter) is treated as 'cmp'
+    override val isComposite: Boolean
+        get() = characteristics.contains(PropertyCharacteristic.COMPOSITE) || (
+                characteristics.contains(PropertyCharacteristic.REFERENCE).not()
+                        && characteristics.contains(PropertyCharacteristic.STORED)
+                        && typeInstance.canHoldAnything)
     override val isReference: Boolean get() = characteristics.contains(PropertyCharacteristic.REFERENCE)
 
     override val isReadOnly: Boolean get() = characteristics.contains(PropertyCharacteristic.READ_ONLY)
@@ -2028,9 +2065,19 @@ class PropertyDeclarationStored(
     override var characteristics: Set<PropertyCharacteristic> = characteristics
         private set
 
-    /** removes 'cmp' and 'ref', for a property whose type cannot hold an object with identity (TP4) */
+    /** removes 'cmp' and 'ref', for a property whose type cannot hold an object with identity (TP4), or can hold anything (TP20 d) */
     fun removeCompositeReference() {
         this.characteristics = this.characteristics - PropertyCharacteristic.COMPOSITE - PropertyCharacteristic.REFERENCE
+    }
+
+    /** adds 'cmp', for a generated property whose type can hold an object with identity, known only once all types are built (TP21 a) */
+    fun makeComposite() {
+        this.characteristics = this.characteristics - PropertyCharacteristic.REFERENCE + PropertyCharacteristic.COMPOSITE
+    }
+
+    /** replaces the type with an equivalent one, e.g. a tuple type whose fields say 'cmp' (see finaliseBuilderComposite) */
+    fun replaceTypeInstance(value: TypeInstance) {
+        this.typeInstance = value
     }
 
     /** for a property changed into a 'ref' property by [changeToReference], its type before (the type of the name as written, String or List<String>), else null */
@@ -2113,6 +2160,9 @@ class PropertyDeclarationResolvedSimple(
     override val description: String
 ) : PropertyDeclarationAbstract(), PropertyDeclarationResolved {
     override val kotlinHoldsReference: Boolean get() = original.kotlinHoldsReference
+
+    // an unmarked property of type parameter T stays 'cmp' when T is given a type argument (TP20 d)
+    override val isComposite: Boolean get() = super.isComposite || original.isComposite
 
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)

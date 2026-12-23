@@ -56,7 +56,7 @@ class test_TypesDefinition_typeNotFound {
             """
             namespace test.Test
               import std
-              data Person { name: String  friend: List<Person>  s: S }
+              data Person { name: String  ref friend: List<Person>  cmp s: S }
               data Box<T> { content: T  others: List<T> }
               union U { Person | Integer }
             """.trimIndent()
@@ -83,7 +83,7 @@ class test_TypesDefinition_typeNotFound {
             """
             namespace test.Test
               import std
-              data Person : Persn { friend: List<Persn> }
+              data Person : Persn { ref friend: List<Persn> }
               union U { Person | Intger }
             """.trimIndent()
         )
@@ -122,7 +122,7 @@ class test_TypesDefinition_typeNotFound {
               import std
               data Person { friend: List  tags: Map<String> }
               data Box<T> { content: T }
-              data Holder { box: Box  boxes: List<Box> }
+              data Holder { cmp box: Box  cmp boxes: List<Box> }
             """.trimIndent()
         )
         assertEquals(4, errs.size, errs.joinToString("\n"))

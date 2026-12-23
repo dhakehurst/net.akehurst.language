@@ -148,7 +148,7 @@ class test_Agl_registerLanguage {
         val lang = MemDir("Lang", null)
             .add("grammars/base.agl-grm", baseGrammar)
             .add("grammars/lang.agl-grm", langGrammar)
-            .add("types/a.agl-typ", "namespace test.lang\n  data Thing {\n    val other: Other\n  }")
+            .add("types/a.agl-typ", "namespace test.lang\n  data Thing {\n    ref val other: Other\n  }")
             .add("types/b.agl-typ", "namespace test.lang\n  data Other {\n  }")
         val res = register(lang)
         assertNoErrors(res)

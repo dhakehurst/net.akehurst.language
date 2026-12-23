@@ -373,7 +373,8 @@ class GenerateTypeModelViaReflection(
                     else -> PropertyCharacteristic.READ_ONLY // if stored and read only, must be identity
                 }
 
-                val chrs = setOfNotNull(vv, comp_ref)
+                // Any or a type parameter: left unmarked, treated as 'cmp' (TP20 d, David 23 Dec 2026)
+                val chrs = setOfNotNull(vv, comp_ref.takeUnless { ti.canHoldAnything })
                 type.appendPropertyStored(pn, ti, chrs)
             }
 

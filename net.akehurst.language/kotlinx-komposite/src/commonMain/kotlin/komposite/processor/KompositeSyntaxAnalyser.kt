@@ -118,7 +118,8 @@ class KompositeSyntaxAnalyser2 : SyntaxAnalyserByMethodRegistrationAbstract<Type
         return when (children[0] as String) {
             "ref" -> listOf(PropertyCharacteristic.REFERENCE)
             "cmp" -> listOf(PropertyCharacteristic.COMPOSITE)
-            "dis" -> emptyList()
+            // not stored: a stored, unmarked property of type Any would be treated as 'cmp' (TP20 d, David 23 Dec 2026)
+            "dis" -> listOf(PropertyCharacteristic.DERIVED)
             else -> error("Value not allowed '${children[0]}'")
         }
     }
