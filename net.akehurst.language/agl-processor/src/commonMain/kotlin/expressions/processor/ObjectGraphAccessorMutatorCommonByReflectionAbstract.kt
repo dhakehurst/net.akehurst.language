@@ -170,6 +170,9 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
     constructor(typesDomain: TypesDomain, issues: IssueHolder, locationMap: LocationMap) : this(ObjectGraphSharedState(typesDomain, locationMap), issues)
 
+    override fun isFrontOfSameGraph(other: ObjectGraphAccessorMutatorCommon): Boolean =
+        this === other || (other is ObjectGraphAccessorMutatorCommonByReflectionAbstract<*> && other.sharedState === this.sharedState)
+
     override val locationMap: LocationMap get() = sharedState.locationMap
 
     override var typesDomain: TypesDomain

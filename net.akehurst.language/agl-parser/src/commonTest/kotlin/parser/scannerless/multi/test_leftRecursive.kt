@@ -66,7 +66,6 @@ class test_leftRecursive : test_LeftCornerParserAbstract() {
             } }
         """.trimIndent()
 
-//        assertFailsWith<ParserTerminatedException> {
             super.test_pass(
                 rrs = rrs,
                 goal = goal,
@@ -74,7 +73,6 @@ class test_leftRecursive : test_LeftCornerParserAbstract() {
                 expectedNumGSSHeads = 1,
                 expectedTrees = arrayOf(expected)
             )
-//        }
     }
 
     @Test
@@ -90,7 +88,6 @@ class test_leftRecursive : test_LeftCornerParserAbstract() {
             } }
         """.trimIndent()
 
-//        assertFailsWith<ParserTerminatedException> {
             super.test_pass(
                 rrs = rrs,
                 goal = goal,

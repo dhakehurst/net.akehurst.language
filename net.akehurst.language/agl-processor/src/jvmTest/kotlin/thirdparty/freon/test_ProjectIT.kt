@@ -17,7 +17,6 @@ package net.akehurst.language.agl.processor.thirdparty.freon
 
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.GrammarString
-import net.akehurst.language.api.processor.LanguageProcessorException
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import java.io.BufferedReader
@@ -25,7 +24,6 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import kotlin.test.Ignore
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -83,9 +81,9 @@ class test_ProjectIT {
             assertEquals(data.text, resultStr)
             println(result.sppt!!.toStringAll)
         } else {
-            assertFailsWith<LanguageProcessorException>("$data") {
-                processor.parse(data.text, Agl.parseOptions { goalRuleName("projectionGroup") })
-            }
+            // an invalid sentence is reported as parse errors, it does not throw (EC4)
+            val result = processor.parse(data.text, Agl.parseOptions { goalRuleName("projectionGroup") })
+            assertTrue(result.issues.errors.isNotEmpty(), "$data")
         }
     }
 

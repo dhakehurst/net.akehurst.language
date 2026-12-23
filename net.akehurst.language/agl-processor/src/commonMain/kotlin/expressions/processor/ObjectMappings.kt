@@ -403,8 +403,11 @@ class ExternalGetterMapping(
     /** an ExternalGetterByReflection is asked through its mappings, so that their issues (and failures) are given to the accessor-mutator (A1) */
     private val byReflection = externalGetter as? ExternalGetterByReflection
 
+    /** an ExternalGetterAsmSimple is asked through its 'mapped' functions, for the same reason */
+    private val asmSimple = externalGetter as? ExternalGetterAsmSimple
+
     override fun typeOf(obj: Any, ifNotFound: TypeInstance): Mapped<TypeInstance> = when (byReflection) {
-        null -> Mapped.Handled(externalGetter.typeFor(obj, ifNotFound))
+        null -> asmSimple?.typeForMapped(obj, ifNotFound) ?: Mapped.Handled(externalGetter.typeFor(obj, ifNotFound))
         else -> when (val r = byReflection.mappingPolicy.first { it.typeOf(obj, ifNotFound) }) {
             Mapped.NotMine -> Mapped.Handled(ifNotFound, listOf(MappedIssue.warning("ExternalGetterByReflection cannot get type for ${obj::class.simpleName}, using '${ifNotFound.typeName.value}'")))
             else -> r
@@ -412,7 +415,7 @@ class ExternalGetterMapping(
     }
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
-        null -> Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs))
+        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs))
         else -> when (val r = byReflection.reflectionMapping.create(typeDef, constructorArgs)) {
             Mapped.NotMine -> byReflection.asmSimpleMapping.create(typeDef, constructorArgs)
             else -> r
@@ -421,12 +424,12 @@ class ExternalGetterMapping(
 
     // an ExternalGetterByReflection creates nothing from a suspending source, it is asked as [create], so that a failure is reported, not thrown (A1)
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
-        null -> Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs))
+        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs))
         else -> create(typeDef, constructorArgs)
     }
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
-        null -> Mapped.Handled(externalGetter.getProperty(obj, propertyName))
+        null -> asmSimple?.getPropertyMapped(obj, propertyName)?.let { if (it is Mapped.NotMine) Mapped.Handled(null) else it } ?: Mapped.Handled(externalGetter.getProperty(obj, propertyName))
         else -> when (val r = byReflection.mappingPolicy.first { it.getProperty(obj, null, null, propertyName) }) {
             Mapped.NotMine -> Mapped.Handled(null)
             else -> r
@@ -434,12 +437,21 @@ class ExternalGetterMapping(
     }
 
     override suspend fun getPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
-        null -> Mapped.Handled(externalGetter.getPropertySuspend(obj, propertyName))
+        null -> when (asmSimple) {
+            null -> Mapped.Handled(externalGetter.getPropertySuspend(obj, propertyName))
+            else -> getProperty(obj, typeDef, property, propertyName)
+        }
         else -> getProperty(obj, typeDef, property, propertyName)
     }
 
     override fun setProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> = when (byReflection) {
-        null -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, value))
+        null -> when (asmSimple) {
+            null -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, value))
+            else -> when (val r = asmSimple.setPropertyMapped(obj, propertyName, isReference, value)) {
+                Mapped.NotMine -> Mapped.Handled(externalGetter.setProperty(obj, propertyName, isReference, value)) // as before: not an ASM object is not settable
+                else -> r
+            }
+        }
         else -> when (val r = byReflection.mappingPolicy.first { it.setProperty(obj, null, null, propertyName, isReference, value) }) {
             Mapped.NotMine -> Mapped.Handled(Unit)
             else -> r
@@ -447,7 +459,10 @@ class ExternalGetterMapping(
     }
 
     override suspend fun setPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String, isReference: Boolean, value: Any?): Mapped<Unit> = when (byReflection) {
-        null -> Mapped.Handled(externalGetter.setPropertySuspend(obj, propertyName, isReference, value))
+        null -> when (asmSimple) {
+            null -> Mapped.Handled(externalGetter.setPropertySuspend(obj, propertyName, isReference, value))
+            else -> setProperty(obj, typeDef, property, propertyName, isReference, value)
+        }
         else -> setProperty(obj, typeDef, property, propertyName, isReference, value)
     }
 
@@ -458,7 +473,7 @@ class ExternalGetterMapping(
     override suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> =
         Mapped.Handled(externalGetter.setLinkEndSuspend(association, end, obj, value))
 
-    override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = Mapped.Handled(externalGetter.objectGraphComplete(roots))
+    override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = asmSimple?.objectGraphCompleteMapped(roots) ?: Mapped.Handled(externalGetter.objectGraphComplete(roots))
 }
 
 /**
