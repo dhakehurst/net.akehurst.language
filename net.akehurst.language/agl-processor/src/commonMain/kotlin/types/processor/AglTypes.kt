@@ -45,6 +45,7 @@ import net.akehurst.language.types.api.TmParameterName
 import net.akehurst.language.types.api.MethodName
 import net.akehurst.language.types.builder.typesDomain
 import net.akehurst.language.types.asm.*
+import net.akehurst.language.grammarTypemodel.asm.GrammarTypesNamespaceSimple
 
 object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
     const val NAMESPACE_NAME = AglBase.NAMESPACE_NAME
@@ -348,24 +349,12 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
         namespace net.akehurst.language.grammarTypemodel.api
           import net.akehurst.language.types.api
           import std
-          import net.akehurst.language.grammar.api
-          interface GrammarTypesNamespace : TypesNamespace {
-            cmp var str allRuleNameToType:Map<GrammarRuleName, TypeInstance>
-          }
-        namespace net.akehurst.language.grammarTypemodel.asm
           import net.akehurst.language.base.api
-          import std
-          import net.akehurst.language.types.asm
-          import net.akehurst.language.grammarTypemodel.api
           import net.akehurst.language.grammar.api
-          import net.akehurst.language.types.api
-          data GrammarTypesNamespaceAbstract : GrammarTypesNamespace, TypesNamespaceAbstract {
-            constructor(options: OptionHolder, import: List<Import>)
-            cmp var str allRuleNameToType: Map<GrammarRuleName, TypeInstance>
-          }
-          data GrammarTypesNamespaceSimple : GrammarTypesNamespaceAbstract {
-            constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
+          data GrammarTypesNamespace : TypesNamespace {
+            constructor(qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import>)
             val str qualifiedName: QualifiedName
+            cmp var str allRuleNameToType: Map<GrammarRuleName, TypeInstance>
           }
     """.trimIndent()
 
@@ -944,42 +933,15 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, CMP, STR), "typeInstance", "TypeInstance", false)
                 }
             }
-            namespace("net.akehurst.language.grammarTypemodel.api", listOf("net.akehurst.language.types.api", "std", "net.akehurst.language.grammar.api")) {
-                interface_("GrammarTypesNamespace") {
+            namespace("net.akehurst.language.grammarTypemodel.api", listOf("net.akehurst.language.types.api", "std", "net.akehurst.language.base.api", "net.akehurst.language.grammar.api")) {
+                data("GrammarTypesNamespace", GrammarTypesNamespaceSimple::class) {
                     supertype("TypesNamespace")
-                    propertyOf(setOf(VAR, CMP, STR), "allRuleNameToType", "Map", false) {
-                        typeArgument("GrammarRuleName")
-                        typeArgument("TypeInstance")
-                    }
-                }
-            }
-            namespace(
-                "net.akehurst.language.grammarTypemodel.asm",
-                listOf(
-                    "net.akehurst.language.base.api",
-                    "std",
-                    "net.akehurst.language.types.asm",
-                    "net.akehurst.language.grammarTypemodel.api",
-                    "net.akehurst.language.grammar.api",
-                    "net.akehurst.language.types.api"
-                )
-            ) {
-                data("GrammarTypesNamespaceSimple") {
-                    supertype("GrammarTypesNamespaceAbstract")
                     constructor_ {
                         parameter(setOf(), "qualifiedName", "QualifiedName")
-                        parameter(setOf(), "options", "OptionHolder")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                         parameter(setOf(), "import", "List") { typeArgument("Import") }
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
-                }
-                data("GrammarTypesNamespaceAbstract") {
-                    supertype("TypesNamespaceAbstract")
-                    supertype("GrammarTypesNamespace")
-                    constructor_ {
-                        parameter(setOf(), "options", "OptionHolder")
-                        parameter(setOf(), "import", "List") { typeArgument("Import") }
-                    }
                     propertyOf(setOf(VAR, CMP, STR), "allRuleNameToType", "Map", false) {
                         typeArgument("GrammarRuleName")
                         typeArgument("TypeInstance")
