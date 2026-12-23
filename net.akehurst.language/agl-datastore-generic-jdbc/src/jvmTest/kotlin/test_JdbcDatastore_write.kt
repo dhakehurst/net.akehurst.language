@@ -24,6 +24,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import net.akehurst.language.objectgraph.api.TypedObject
 import kotlin.test.assertTrue
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 
 class test_JdbcDatastore_write {
 
@@ -271,7 +274,13 @@ class test_JdbcDatastore_write {
         val sut = open(url)
         val bob = read(sut, "EMPLOYEE WHERE ID = 11").single()
         val project = read(sut, "PROJECT").first()
-        assertFailsWith<IllegalArgumentException> { sut.accessorMutator().setPropertySuspend(bob.data, "DEPARTMENT", project.data) }
+        // the mutator's exception is an ERROR (with the exception as data) reported to the holder of the front that set it
+        val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val front = (sut.accessorMutator() as ObjectGraphAccessorMutator).withIssues(issues)
+        front.setPropertySuspend(bob.data, "DEPARTMENT", project.data)
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().data is IllegalArgumentException, issues.toString())
+        assertEquals(1L, (bob.data.self as JdbcRow).values["DEPT_ID"])
         sut.close()
     }
 
