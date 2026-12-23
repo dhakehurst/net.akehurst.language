@@ -215,6 +215,50 @@ class test_AglGrammarSemanticAnalyser {
     }
 
     @Test
+    fun leaf_can_match_empty() {
+        // a scanner never gives an empty token (TF3)
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = 'a' sep 'b' "x?" ;
+                leaf sep = (';' | ',')? ;
+            }
+        """.trimIndent()
+        val expected = setOf(
+            LanguageIssue(
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(50, 21, 3, 4, null),
+                "Pattern \"x?\" in rule 'S' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the pattern match non-empty text and make its use optional instead."
+            ),
+            LanguageIssue(
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(61, 5, 4, 25, null),
+                "Leaf rule 'sep' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the leaf match non-empty text and make its use optional instead."
+            ),
+        )
+        test(grammarStr, expected, Agl.options {
+            semanticAnalysis {
+                sentenceContext(contextFromRegistryGrammars(Agl.registry))
+            }
+        })
+    }
+
+    @Test
+    fun leaf_cannot_match_empty_no_warning() {
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = 'a' sep? 'b' "x+" ;
+                leaf sep = ';' | ',' ;
+            }
+        """.trimIndent()
+        test(grammarStr, emptySet(), Agl.options {
+            semanticAnalysis {
+                sentenceContext(contextFromRegistryGrammars(Agl.registry))
+            }
+        })
+    }
+
+    @Test
     fun ruleUnused() {
         val grammarStr = """
             namespace test
