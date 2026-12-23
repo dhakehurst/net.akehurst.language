@@ -1,0 +1,1 @@
+List<String>.$self.typeArgument[0].name
