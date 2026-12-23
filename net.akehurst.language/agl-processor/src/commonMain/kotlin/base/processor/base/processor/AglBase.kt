@@ -97,7 +97,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
         namespace net.akehurst.language.base.api
           import std
           data BaseDefinition : Definition<BaseDefinition> {
-            constructor(cmp val str namespace: Namespace<BaseDefinition>, val str name: SimpleName, cmp val str options: OptionHolder = OptionHolder() { })
+            constructor(ref val str namespace: Namespace<BaseDefinition>, val str name: SimpleName, cmp val str options: OptionHolder = OptionHolder() { })
           }
           data BaseDomain : Domain<BaseNamespace, BaseDefinition> {
             constructor(val str name: SimpleName, options: OptionHolder, namespace: List<BaseNamespace> = List())
@@ -107,7 +107,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           data DefinitionReference<DT> {
             constructor(localNamespace: Namespace<DT>, reference: PossiblyQualifiedName)
-            val str localNamespace: Namespace<DT>
+            ref val str localNamespace: Namespace<DT>
             cmp val str reference: PossiblyQualifiedName
             var str resolved: DT?
           }
@@ -119,7 +119,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             cmp val str ownOptions: Map<String, Any>
           }
           interface Definition<DT> : Formatable {
-            val str namespace:Namespace<DT>
+            ref val str namespace:Namespace<DT>
             val str name:SimpleName
             val drv qualifiedName:QualifiedName
             cmp val str options:OptionHolder
@@ -136,7 +136,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
             val str qualifiedName:QualifiedName
             cmp val str options:OptionHolder
             val str import:List<Import>
-            cmp val str definition:List<DT>
+            cmp var str definition:List<DT>
           }
           interface PossiblyQualifiedName {
             val str value:String
@@ -158,7 +158,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           }
           data NamespaceAbstract<DT> : Namespace<DT> {
             constructor(cmp val str options: OptionHolder, argImport: List<Import>)
-            cmp val str definition: List<DT>
+            cmp var str definition: List<DT>
             var str import: List<Import>
           }
     """.trimIndent()
@@ -328,7 +328,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "import", "List", false) {
                         typeArgument("Import")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "definition", "List", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "definition", "List", false) {
                         typeArgument("DT")
                     }
                 }
@@ -349,7 +349,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         parameter(setOf(), "localNamespace", "Namespace") { typeArgument("DT") }
                         parameter(setOf(), "reference", "PossiblyQualifiedName")
                     }
-                    propertyOf(setOf(VAL, STR), "localNamespace", "Namespace", false) {
+                    propertyOf(setOf(VAL, REF, STR), "localNamespace", "Namespace", false) {
                         typeArgument("DT")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "reference", "PossiblyQualifiedName", false)
@@ -359,7 +359,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 interface_("Definition") {
                     typeParameters("DT")
                     supertype("Formatable")
-                    propertyOf(setOf(VAL, STR), "namespace", "Namespace", false) {
+                    propertyOf(setOf(VAL, REF, STR), "namespace", "Namespace", false) {
                         typeArgument("DT")
                     }
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
@@ -385,7 +385,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 data("BaseDefinition", BaseDefinitionDefault::class) {
                     supertype("Definition") { ref("BaseDefinition") }
                     constructor_ {
-                        parameter(setOf(VAL, CMP), "namespace", "Namespace") { typeArgument("BaseDefinition") }
+                        parameter(setOf(VAL, REF), "namespace", "Namespace") { typeArgument("BaseDefinition") }
                         parameter(setOf(VAL), "name", "SimpleName")
                         parameter(setOf(VAL, CMP), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                     }
@@ -407,7 +407,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                         parameter(setOf(VAL, CMP), "options", "OptionHolder")
                         parameter(setOf(), "argImport", "List") { typeArgument("Import") }
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "definition", "List", false) {
+                    propertyOf(setOf(VAR, CMP, STR), "definition", "List", false) {
                         typeArgument("DT")
                     }
                     propertyOf(setOf(VAR, STR), "import", "List", false) {

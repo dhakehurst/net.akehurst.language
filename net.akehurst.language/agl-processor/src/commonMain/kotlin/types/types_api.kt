@@ -529,6 +529,14 @@ interface PropertyDeclaration {
     val mutator: ((self: Any, value: Any?) -> Any?)?
     val mutatorSuspend: (suspend (self: Any, value: Any?) -> Any?)?
 
+    /**
+     * part of the Kotlin binding, not of the type: for a 'ref' property of a Kotlin-backed object,
+     * true if the Kotlin class holds a kotlinx Reference to the target, false (the default) if it holds the target object itself.
+     * The Kotlin accessor-mutator converts to it on every path (constructor argument, setter, mutator).
+     * 'ref' itself means only that the target is not owned (David 23 Dec 2026).
+     */
+    val kotlinHoldsReference: Boolean get() = false
+
     fun resolved(typeArguments: Map<TypeParameter, TypeInstance>): PropertyDeclarationResolved
 
     fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration

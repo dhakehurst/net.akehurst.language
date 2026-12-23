@@ -3,6 +3,7 @@ package net.akehurst.datastore.common
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import net.akehurst.datastore.api.DataItem
@@ -24,24 +25,36 @@ import kotlin.test.assertTrue
 
 /**
  * Composition write (README C24): the target item's ends are read through an accessor-mutator front of its own,
- * so a read that fails (agl reports an ERROR and nothing) puts that ERROR on the item written, and nothing is assigned.
+ * so a read that fails (agl reports an ERROR and nothing) puts that ERROR on the item written, and nothing is assigned;
+ * an assignment that fails (the binding's mutator throws, which agl reports as an ERROR) puts that ERROR on the item written.
  */
 class test_DatastoreCompositionWriteIssues {
 
-    class Source(var text: String)
+    /** setting 'text' through its binding fails while 'reject' is true, or once it has been set 'textSetsAllowed' times; setting 'note' fails while 'rejectNote' is true */
+    class Source(var text: String, var note: String) {
+        var reject = false
+        var textSetsAllowed = Int.MAX_VALUE
+        var rejectNote = false
+    }
 
     /** reading 'text' fails while 'fail' is true */
-    class Target(private val _text: String) {
+    class Target(private val _text: String, val note: String) {
         var fail = false
         val text: String get() = if (fail) error("cannot read text of $_text") else _text
     }
 
     private class SourceDatastore(identity: DatastoreIdentity, configuration: DatastoreConfiguration) : DatastoreAbstract(identity, configuration) {
-        val source = Source("A")
+        val source = Source("A", "n")
+        val written = mutableListOf<DataItem>()
         override suspend fun createTypes(): TypesDomain = typesDomain("Src", true) {
             namespace("src") {
                 data("Source", implementation = Source::class) {
-                    propertyOfWithBinding<Source, String>(setOf(VAR), "text", "String", accessor = { it.text }, mutator = { s, v -> s.text = v as String })
+                    propertyOfWithBinding<Source, String>(setOf(VAR), "text", "String", accessor = { it.text }, mutator = { s, v ->
+                        if (s.reject || s.textSetsAllowed <= 0) error("cannot set text of source")
+                        s.textSetsAllowed--
+                        s.text = v as String
+                    })
+                    propertyOfWithBinding<Source, String>(setOf(VAR), "note", "String", accessor = { it.note }, mutator = { s, v -> if (s.rejectNote) error("cannot set note of source") else s.note = v as String })
                 }
             }
         }
@@ -50,7 +63,7 @@ class test_DatastoreCompositionWriteIssues {
             emit(DataItemDefault(null, DataItemIdentity("a"), accessorMutator().toTypedObject(source, StdLibDefault.AnyType), provenanceFor(null, "a")))
         }
 
-        override suspend fun doWrite(accessConfiguration: DatastoreConfiguration, input: Flow<DataItem>): Flow<DataItem> = input
+        override suspend fun doWrite(accessConfiguration: DatastoreConfiguration, input: Flow<DataItem>): Flow<DataItem> = input.onEach { written.add(it) }
     }
 
     private class TargetDatastore(identity: DatastoreIdentity, configuration: DatastoreConfiguration) : DatastoreAbstract(identity, configuration) {
@@ -59,7 +72,8 @@ class test_DatastoreCompositionWriteIssues {
                 data("Target", implementation = Target::class) {
                     constructor_ {
                         parameter<Target, String>(setOf(VAL), "text", "String", false, accessor = { it.text })
-                        execution { args -> Target(args[0] as String) }
+                        parameter<Target, String>(setOf(VAL), "note", "String", false, accessor = { it.note })
+                        execution { args -> Target(args[0] as String, args[1] as String) }
                     }
                 }
             }
@@ -96,6 +110,7 @@ class test_DatastoreCompositionWriteIssues {
             connect("src", "tgt", "tgt.Target", name = "target") {
                 end("owner", "src.Source", "\$self")
                 end("text", "String", "text")
+                end("note", "String", "note")
             }
         }
         val access = composition.accessConfiguration(registry) {
@@ -127,6 +142,77 @@ class test_DatastoreCompositionWriteIssues {
     }
 
     @Test
+    fun a_failed_assignment_is_an_error_on_the_item_written() = runTest {
+        val sut = Fixture()
+        sut.composition.open()
+        val items = sut.composition.read(sut.access).toList()
+        sut.source!!.source.reject = true
+
+        sut.composition.beginTransaction()
+        val actual = sut.composition.write(sut.access, items.asFlow()).toList()
+        sut.composition.rollback()
+        sut.composition.close()
+
+        assertEquals(1, actual.size)
+        assertSame(sut.source!!.source, actual[0].data.self)
+        val errors = actual[0].issues.errors
+        assertEquals(1, errors.size, errors.toString())
+        assertTrue(errors[0].message.startsWith("Setting property 'text' of 'src.Source' failed: IllegalStateException: cannot set text of source"), errors[0].message)
+        assertTrue(errors[0].data is IllegalStateException, "${errors[0].data}")
+        assertEquals("A", sut.source!!.source.text)
+        // the failed item is not written by the earlier part
+        assertTrue(sut.source!!.written.isEmpty())
+    }
+
+    @Test
+    fun when_an_assignment_fails_the_ones_already_made_are_undone() = runTest {
+        val sut = Fixture()
+        sut.composition.open()
+        val items = sut.composition.read(sut.access).toList()
+        val src = sut.source!!.source
+        src.text = "X"
+        src.rejectNote = true
+
+        sut.composition.beginTransaction()
+        val actual = sut.composition.write(sut.access, items.asFlow()).toList()
+        sut.composition.rollback()
+        sut.composition.close()
+
+        assertEquals(1, actual.size)
+        val errors = actual[0].issues.errors
+        assertEquals(1, errors.size, errors.toString())
+        assertTrue(errors[0].message.startsWith("Setting property 'note' of 'src.Source' failed"), errors[0].message)
+        // 'text' was assigned "A", then given back its old value
+        assertEquals("X", src.text)
+        assertEquals("n", src.note)
+        assertTrue(sut.source!!.written.isEmpty())
+    }
+
+    @Test
+    fun an_assignment_that_cannot_be_undone_is_an_error() = runTest {
+        val sut = Fixture()
+        sut.composition.open()
+        val items = sut.composition.read(sut.access).toList()
+        val src = sut.source!!.source
+        src.text = "X"
+        src.rejectNote = true
+        src.textSetsAllowed = 1
+
+        sut.composition.beginTransaction()
+        val actual = sut.composition.write(sut.access, items.asFlow()).toList()
+        sut.composition.rollback()
+        sut.composition.close()
+
+        assertEquals(1, actual.size)
+        val messages = actual[0].issues.errors.map { it.message }
+        assertEquals(3, messages.size, messages.toString())
+        assertTrue(messages[0].startsWith("Setting property 'note' of 'src.Source' failed"), messages[0])
+        assertTrue(messages[1].startsWith("Setting property 'text' of 'src.Source' failed"), messages[1])
+        assertEquals("Connection 'target': the assignment of end 'text' (text) could not be undone after a later assignment failed, so the source may be partly updated", messages[2])
+        assertEquals("A", src.text)
+    }
+
+    @Test
     fun a_write_whose_reads_succeed_assigns_and_has_no_issues() = runTest {
         val sut = Fixture()
         sut.composition.open()
@@ -140,5 +226,6 @@ class test_DatastoreCompositionWriteIssues {
         assertEquals(1, actual.size)
         assertTrue(actual[0].issues.isEmpty(), actual[0].issues.toString())
         assertEquals("A", sut.source!!.source.text)
+        assertEquals(1, sut.source!!.written.size)
     }
 }

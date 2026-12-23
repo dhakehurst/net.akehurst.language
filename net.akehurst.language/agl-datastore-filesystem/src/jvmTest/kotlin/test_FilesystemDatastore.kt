@@ -29,6 +29,9 @@ import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import kotlin.test.assertFailsWith
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
 
 private object TestProvenance : DataItemProvenance
 
@@ -257,9 +260,13 @@ class test_FilesystemDatastore {
         sut.open()
         val item = readFile(sut, "w.txt")
 
-        assertFailsWith<IllegalStateException> {
-            item.data.getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new", StdLibDefault.String))
-        }
+        // the mutator's exception is an ERROR (with the exception as data) reported to the holder of the front that set it
+        val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+        val front = (item.data.accessor as ObjectGraphAccessorMutator).withIssues(issues)
+        front.typedAs(item.data.self, item.data.type).getPropertySuspend("content").setPropertySuspend("asString", og.toTypedObject("new", StdLibDefault.String))
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertTrue(issues.errors.first().data is IllegalStateException, issues.toString())
+        assertEquals("old", tempDir.resolve("w.txt").toFile().readText())
     }
 
     @Test

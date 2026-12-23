@@ -189,14 +189,14 @@ grammar $NAME : Base {
           }
           data M2MTransformMapping : M2mTransformPatternRule {
             constructor(val str isTop: Boolean, val str name: SimpleName)
-            cmp val str domainAssignment: List<DomainAssignment>
+            cmp var str domainAssignment: List<DomainAssignment>
           }
           data M2MTransformRelation : M2mTransformPatternRule {
             constructor(val str isTop: Boolean, val str name: SimpleName)
           }
           data M2MTransformTable : M2mTransformRule {
             constructor(val str isTop: Boolean, val str name: SimpleName)
-            cmp val str row: List<TableRow>
+            cmp var str row: List<TableRow>
           }
           data M2mTransformAbstractRule : M2mTransformRule {
             constructor(val str isTop: Boolean, val str name: SimpleName)
@@ -211,22 +211,22 @@ grammar $NAME : Base {
             val drv testDefinition: List<M2mTransformTest>
           }
           data M2mTransformRuleSet : M2MTransformDefinition {
-            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolder() { })
-            cmp val str extends: List<DefinitionReference<M2mTransformRuleSet>>
-            val str importTypes: List<Import>
-            cmp val str rule: List<M2mTransformRule>
+            constructor(ref val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolder() { })
+            cmp var str extends: List<DefinitionReference<M2mTransformRuleSet>>
+            var str importTypes: List<Import>
+            cmp var str rule: List<M2mTransformRule>
             val drv topRule: List<M2mTransformRule>
             val drv allRule: List<M2mTransformRule>
           }
           data M2mTransformTest {
-            constructor(val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder = OptionHolder() { })
+            constructor(ref val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder = OptionHolder() { })
             val drv qualifiedName: QualifiedName
-            cmp val str testCase: List<M2mTransformTestCase>
+            cmp var str testCase: List<M2mTransformTestCase>
           }
           data M2mTransformTestCase {
             constructor(val str name: SimpleName)
-            cmp val str domain: List<DomainAssignment>
-            cmp val str expectation: List<M2mTransformTestExpectation>
+            cmp var str domain: List<DomainAssignment>
+            cmp var str expectation: List<M2mTransformTestExpectation>
           }
           data M2mTransformTestExpectHolds : M2mTransformTestExpectation {
             constructor(val str holds: Boolean, val str relation: SimpleName?, val str direction: DomainReference?)
@@ -277,18 +277,18 @@ grammar $NAME : Base {
 
           }
           interface M2mTransformPatternRule : M2mTransformRule {
-            cmp val str pivot:List<VariableDefinition>
-            cmp val str domainTemplate:List<DomainTemplate>
-            cmp val str when_:Expression?
-            cmp val str where:List<RuleWhere>
+            cmp var str pivot:List<VariableDefinition>
+            cmp var str domainTemplate:List<DomainTemplate>
+            cmp var str when_:Expression?
+            cmp var str where:List<RuleWhere>
           }
           interface M2mTransformRule {
             val str isTop:Boolean
-            val str isOverride:Boolean
+            var str isOverride:Boolean
             val str name:SimpleName
-            cmp val str parameters:List<VariableDefinition>
-            ref val str extends:List<M2mTransformRule>
-            cmp val str domainSignature:List<DomainSignature>
+            cmp var str parameters:List<VariableDefinition>
+            ref var str extends:List<M2mTransformRule>
+            cmp var str domainSignature:List<DomainSignature>
           }
           interface M2mTransformTestExpectation {
 
@@ -851,7 +851,7 @@ grammar $NAME : Base {
                         parameter(setOf(VAL, STR), "isTop", "Boolean")
                         parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "domainAssignment", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "domainAssignment", "List", false) {
                         typeArgument("DomainAssignment")
                     }
                 }
@@ -868,7 +868,7 @@ grammar $NAME : Base {
                         parameter(setOf(VAL, STR), "isTop", "Boolean")
                         parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "row", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "row", "List", false) {
                         typeArgument("TableRow")
                     }
                 }
@@ -910,35 +910,35 @@ grammar $NAME : Base {
                 }
                 interface_("M2mTransformPatternRule") {
                     supertype("M2mTransformRule")
-                    propertyOf(setOf(CMP, VAL, STR), "pivot", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "pivot", "List", false) {
                         typeArgument("VariableDefinition")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "domainTemplate", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "domainTemplate", "List", false) {
                         typeArgument("DomainTemplate")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "when_", "Expression", true)
-                    propertyOf(setOf(CMP, VAL, STR), "where", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "when_", "Expression", true)
+                    propertyOf(setOf(CMP, VAR, STR), "where", "List", false) {
                         typeArgument("RuleWhere")
                     }
                 }
                 interface_("M2mTransformRule") {
                     propertyOf(setOf(VAL, STR), "isTop", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(VAR, STR), "isOverride", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                    propertyOf(setOf(CMP, VAL, STR), "parameters", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "parameters", "List", false) {
                         typeArgument("VariableDefinition")
                     }
-                    propertyOf(setOf(REF, VAL, STR), "extends", "List", false) {
+                    propertyOf(setOf(REF, VAR, STR), "extends", "List", false, kotlinHoldsReference = true) {
                         typeArgument("M2mTransformRule")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "domainSignature", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "domainSignature", "List", false) {
                         typeArgument("DomainSignature")
                     }
                 }
                 data("M2mTransformRuleSet", M2mTransformRuleSetDefault::class) {
                     supertype("M2MTransformDefinition")
                     constructor_ {
-                        parameter(setOf(VAL, STR), "namespace", "M2mTransformNamespace")
+                        parameter(setOf(VAL, REF, STR), "namespace", "M2mTransformNamespace")
                         parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
                             typeArgument("DomainParameter")
@@ -950,15 +950,15 @@ grammar $NAME : Base {
                         }
                         parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "extends", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "extends", "List", false) {
                         typeArgument("DefinitionReference") {
                             typeArgument("M2mTransformRuleSet")
                         }
                     }
-                    propertyOf(setOf(VAL, STR), "importTypes", "List", false) {
+                    propertyOf(setOf(VAR, STR), "importTypes", "List", false) {
                         typeArgument("Import")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "rule", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "rule", "List", false) {
                         typeArgument("M2mTransformRule")
                     }
                     propertyOf(setOf(VAL, DER), "topRule", "List", false) {
@@ -970,7 +970,7 @@ grammar $NAME : Base {
                 }
                 data("M2mTransformTest", M2MTransformTestDefault::class) {
                     constructor_ {
-                        parameter(setOf(VAL, STR), "namespace", "M2mTransformNamespace")
+                        parameter(setOf(VAL, REF, STR), "namespace", "M2mTransformNamespace")
                         parameter(setOf(VAL, STR), "name", "SimpleName")
                         parameter(setOf(CMP, VAL, STR), "domainParameter", "List") {
                             typeArgument("DomainParameter")
@@ -978,7 +978,7 @@ grammar $NAME : Base {
                         parameter(setOf(CMP, VAL, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
                     }
                     propertyOf(setOf(VAL, DER), "qualifiedName", "QualifiedName", false)
-                    propertyOf(setOf(CMP, VAL, STR), "testCase", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "testCase", "List", false) {
                         typeArgument("M2mTransformTestCase")
                     }
                 }
@@ -986,10 +986,10 @@ grammar $NAME : Base {
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "domain", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "domain", "List", false) {
                         typeArgument("DomainAssignment")
                     }
-                    propertyOf(setOf(CMP, VAL, STR), "expectation", "List", false) {
+                    propertyOf(setOf(CMP, VAR, STR), "expectation", "List", false) {
                         typeArgument("M2mTransformTestExpectation")
                     }
                 }

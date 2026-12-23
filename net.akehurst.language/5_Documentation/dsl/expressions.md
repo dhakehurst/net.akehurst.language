@@ -54,7 +54,9 @@ The analysers, formatters and `Agl.formatByReflection` take an optional `mapping
 An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
 
 Bindings of Kotlin objects (accessors and mutators given with the types builder):
-- a property given `$nothing` is not set: its mutator is not called, so it keeps its default value;
+- a property given `$nothing` is set: its mutator is given null, and the binding decides what null means (e.g. a link is cleared,
+  or a non-nullable Kotlin property keeps its value). For a property whose declared type is not nullable, `$nothing` is an ERROR and
+  the mutator is not called; an exception from a mutator is reported as an ERROR;
 - a property whose accessor gives null reads as `$nothing`, with no issue, whether or not it is declared nullable (as an unset property
   of an AsmStructure); an exception from an accessor is reported as an ERROR and the read gives `$nothing`. An accessor should give null,
   not throw, for a property that is not set;
