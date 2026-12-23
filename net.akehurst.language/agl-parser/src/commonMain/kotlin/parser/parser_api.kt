@@ -378,8 +378,6 @@ interface ParseResult {
     val issues: IssueCollection<LanguageIssue>
 }
 
-class ParserTerminatedException : RuntimeException()
-
 interface Parser {
 
     val ruleSet: RuleSet
