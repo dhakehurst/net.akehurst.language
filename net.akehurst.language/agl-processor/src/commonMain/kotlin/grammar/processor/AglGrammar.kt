@@ -176,7 +176,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
             ref val str grammar: Grammar
             val str isLeaf: Boolean
-            val str isOverride: Boolean
+            val drv isOverride: Boolean
             val str isSkip: Boolean
             val str name: GrammarRuleName
             cmp var str rhs: RuleItem
@@ -189,12 +189,12 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean, overrideKind: OverrideKind)
             ref val str grammar: Grammar
             val str isLeaf: Boolean
-            val str isOverride: Boolean
+            val drv isOverride: Boolean
             val str isSkip: Boolean
             val str name: GrammarRuleName
             cmp var str overriddenRhs: RuleItem
             val str overrideKind: OverrideKind
-            cmp val str rhs: RuleItem
+            val drv rhs: RuleItem
           }
           data PreferenceOption : Formatable {
             constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List<SimpleItem>, associativity: Associativity)
@@ -230,7 +230,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           data Terminal : TangibleItem {
             constructor(escapedValue: EscapedValue, isPattern: Boolean)
             cmp val str escapedValue: EscapedValue
-            val str id: String
+            val drv id: String
             val str isPattern: Boolean
           }
           data TerminalSymbol {
@@ -531,7 +531,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                         parameter(setOf(), "isPattern", "Boolean")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "escapedValue", "EscapedValue", false)
-                    propertyOf(setOf(VAL, STR), "id", "String", false)
+                    propertyOf(setOf(VAL, DER), "id", "String", false)
                     propertyOf(setOf(VAL, STR), "isPattern", "Boolean", false)
                 }
                 data("TerminalSymbol", TerminalSymbolDefault::class) {
@@ -627,12 +627,12 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, REF, STR), "grammar", "Grammar", false)
                     propertyOf(setOf(VAL, STR), "isLeaf", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(VAL, DER), "isOverride", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "isSkip", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "overriddenRhs", "RuleItem", false)
                     propertyOf(setOf(VAL, STR), "overrideKind", "OverrideKind", false)
-                    propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
+                    propertyOf(setOf(VAL, DER), "rhs", "RuleItem", false)
                 }
                 data("OptionalItem", OptionalItemDefault::class) {
                     supertype("ConcatenationItem")
@@ -651,7 +651,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, REF, STR), "grammar", "Grammar", false)
                     propertyOf(setOf(VAL, STR), "isLeaf", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "isOverride", "Boolean", false)
+                    propertyOf(setOf(VAL, DER), "isOverride", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "isSkip", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "name", "GrammarRuleName", false)
                     propertyOf(setOf(VAR, CMP, STR), "rhs", "RuleItem", false)

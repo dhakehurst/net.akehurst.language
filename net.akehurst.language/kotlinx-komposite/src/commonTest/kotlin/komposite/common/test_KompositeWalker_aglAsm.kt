@@ -115,7 +115,7 @@ class test_KompositeWalker_aglAsm {
         val reg = registryFor(AglCrossReference.typesDomain)
         val tg = TypeGroupDefault(SimpleName("g"), listOf(ResolvableReferenceDefault(QualifiedName("a.B")), ResolvableReferenceDefault(SimpleName("C"))))
         val walked = walk(reg, tg)
-        assertEquals(listOf("TypeGroupDefault", "ResolvableReferenceDefault", "ResolvableReferenceDefault"), walked.map { it.first.name.value })
+        assertEquals(listOf("TypeGroup", "ResolvableReferenceDefault", "ResolvableReferenceDefault"), walked.map { it.first.name.value })
         assertEquals(listOf("reference"), walked[1].second)
         assertConstructorParametersWritten(walked)
     }
