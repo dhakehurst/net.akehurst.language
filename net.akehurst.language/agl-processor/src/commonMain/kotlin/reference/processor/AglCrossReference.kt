@@ -31,6 +31,7 @@ import net.akehurst.language.grammar.api.OverrideKind
 import net.akehurst.language.grammar.builder.grammarDomain
 import net.akehurst.language.grammar.processor.contextFromGrammar
 import net.akehurst.language.reference.api.CrossReferenceDomain
+import net.akehurst.language.reference.asm.*
 import net.akehurst.language.reference.builder.crossReferenceDomain
 import net.akehurst.language.style.builder.styleDomain
 import net.akehurst.language.style.processor.AglStyle
@@ -103,162 +104,78 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
           import std
           import net.akehurst.language.expressions.api
           import net.akehurst.language.types.api
-          enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, INHERIT }
-          interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsForNamespace> {
-            
-          }
-          interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
-            
-          }
-          interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
-            cmp val str typeGroup:List<TypeGroup>
-            val str globalPrefix:String?
-            cmp val str globalIdentifiable:List<GlobalIdentifiable>
-            cmp var str references:List<ReferenceDefinition>
-            cmp val str scopeDefinition:List<ScopeDefinition>
-          }
-          interface GlobalIdentifiable : Formatable {
-            ref val str typeDefinition:TypeDefinition
-            cmp val str identifiedBy:Expression
-          }
-          interface Identifiable : Formatable {
-            ref val str typeDefinition:TypeDefinition
-            cmp val str identifiedBy:Expression
-            cmp val str identifiedByAlternatives:List<Expression>
-            cmp val str visibility:Expression?
-            cmp val str aliasFor:NavigationExpression?
-            cmp val str inScope:Expression?
-          }
-          interface ReferenceDefinition : Formatable {
-            ref val str inType:TypeDefinition
-            cmp var str referenceExpressionList:List<ReferenceExpression>
-          }
-          interface ReferenceExpression : Formatable {
-            
-          }
-          interface ReferenceExpressionCollection : ReferenceExpression {
-            cmp val str expression:Expression
-            ref val str ofType:List<Any>
-            val str ofTypeName:List<PossiblyQualifiedName>
-            cmp val str condition:Expression?
-            cmp var str referenceExpressionList:List<ReferenceExpression>
-          }
-          interface ReferenceExpressionProperty : ReferenceExpression {
-            cmp val str fromNavigation:NavigationExpression?
-            cmp val str fromElseNavigation:NavigationExpression?
-            val str fromInherited:Boolean
-            val str byGlobalIdentifier:Boolean
-            cmp val str referringPropertyNavigation:NavigationExpression
-            ref val str refersTo:List<Any>
-            val str refersToTypeName:List<PossiblyQualifiedName>
-            cmp val str condition:Expression?
-            val str whenOptionIndex:Integer
-          }
-          interface ScopeDefinition : Formatable {
-            ref val str scopeForType:TypeDefinition
-            cmp var str identifiables:List<Identifiable>
-            cmp var str scopeImports:List<ScopeImport>
-          }
-          interface ScopeImport : Formatable {
-            val str kind:ScopeImportKind
-            cmp val str elements:Expression
-            ref val str ofType:List<Any>
-            val str ofTypeName:List<PossiblyQualifiedName>
-            cmp val str target:NavigationExpression
-            cmp val str recursive:Expression?
-            cmp val str visibility:Expression?
-            cmp val str condition:Expression?
-            val str named:List<String>?
-            val str intoScope:Boolean
-            val str byPosition:Boolean
-          }
-          interface TypeGroup {
-            val str name:SimpleName
-            ref val str typeDefinition:List<TypeDefinition>
-          }
-        namespace net.akehurst.language.reference.asm
-          import net.akehurst.language.reference.api
-          import std
-          import net.akehurst.language.base.api
-          import net.akehurst.language.expressions.api
-          import net.akehurst.language.base.asm
-          import net.akehurst.language.types.api
-          data CrossReferenceDomainDefault : CrossReferenceDomain, DomainAbstract<CrossReferenceNamespace, DeclarationsForNamespace> {
-            constructor(name: SimpleName, options: OptionHolder, namespace: List<net.akehurst.language.reference.api.CrossReferenceNamespace>)
+          data CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsForNamespace> {
+            constructor(name: SimpleName, options: OptionHolder, namespace: List<CrossReferenceNamespace>)
             val str name: SimpleName
           }
-          data CrossReferenceNamespaceDefault : CrossReferenceNamespace, NamespaceAbstract<DeclarationsForNamespace> {
+          data CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
             val str qualifiedName: QualifiedName
           }
-          data DeclarationsForNamespaceDefault : DeclarationsForNamespace, DefinitionAbstract<DeclarationsForNamespace> {
+          data DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
             constructor(namespace: CrossReferenceNamespace, options: OptionHolder)
-            val str name: SimpleName
+            cmp var str typeGroup: List<TypeGroup>
+            var str globalPrefix: String?
+            cmp var str globalIdentifiable: List<GlobalIdentifiable>
+            cmp var str references: List<ReferenceDefinition>
+            cmp var str scopeDefinition: List<ScopeDefinition>
+            val drv name: SimpleName
             ref val str namespace: CrossReferenceNamespace
             cmp val str options: OptionHolder
-            cmp var str references: List<ReferenceDefinition>
-            cmp val str scopeDefinition: List<ScopeDefinition>
-            cmp val str typeGroup: List<TypeGroup>
-            var str globalPrefix: String?
-            cmp val str globalIdentifiable: List<GlobalIdentifiable>
           }
-          data GlobalIdentifiableDefault : GlobalIdentifiable {
+          data GlobalIdentifiable : Formatable {
             constructor(typeDefinition: TypeDefinition, identifiedBy: Expression)
             ref val str typeDefinition: TypeDefinition
             cmp val str identifiedBy: Expression
           }
-          data IdentifiableDefault : Identifiable {
+          data Identifiable : Formatable {
             constructor(typeDefinition: TypeDefinition, identifiedBy: Expression, visibility: Expression, aliasFor: NavigationExpression, identifiedByAlternatives: List<Expression>, inScope: Expression)
-            cmp val str aliasFor: NavigationExpression?
-            cmp val str inScope: Expression?
+            ref val str typeDefinition: TypeDefinition
             cmp val str identifiedBy: Expression
             cmp val str identifiedByAlternatives: List<Expression>
-            ref val str typeDefinition: TypeDefinition
             cmp val str visibility: Expression?
+            cmp val str aliasFor: NavigationExpression?
+            cmp val str inScope: Expression?
           }
-          data ReferenceDefinitionDefault : ReferenceDefinition {
+          data ReferenceDefinition : Formatable {
             constructor(inType: TypeDefinition, referenceExpressionList: List<ReferenceExpression>)
             ref val str inType: TypeDefinition
             cmp var str referenceExpressionList: List<ReferenceExpression>
           }
-          data ReferenceExpressionAbstract : ReferenceExpression {
-            constructor()
-          }
-          data ReferenceExpressionCollectionDefault : ReferenceExpressionAbstract, ReferenceExpressionCollection {
-            constructor(expression: Expression, ofType: List<Any>, referenceExpressionList: List<ReferenceExpressionAbstract>, condition: Expression)
-            cmp val str condition: Expression?
+          data ReferenceExpressionCollection : ReferenceExpression {
+            constructor(expression: Expression, ofType: List<Any>, referenceExpressionList: List<ReferenceExpression>, condition: Expression)
             cmp val str expression: Expression
             ref val str ofType: List<Any>
             val str ofTypeName: List<PossiblyQualifiedName>
-            var str ofTypeExpanded: List<PossiblyQualifiedName>?
-            cmp var str referenceExpressionList: List<ReferenceExpressionAbstract>
-          }
-          data ReferenceExpressionPropertyDefault : ReferenceExpressionAbstract, ReferenceExpressionProperty {
-            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<Any>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean)
-            val str whenOptionIndex: Integer
-            val str fromInherited: Boolean
-            val str byGlobalIdentifier: Boolean
             cmp val str condition: Expression?
+            cmp var str referenceExpressionList: List<ReferenceExpression>
+            var str ofTypeExpanded: List<PossiblyQualifiedName>?
+          }
+          data ReferenceExpressionProperty : ReferenceExpression {
+            constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<Any>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean)
             cmp val str fromNavigation: NavigationExpression?
             cmp val str fromElseNavigation: NavigationExpression?
+            val str fromInherited: Boolean
+            val str byGlobalIdentifier: Boolean
             cmp val str referringPropertyNavigation: NavigationExpression
             ref val str refersTo: List<Any>
             val str refersToTypeName: List<PossiblyQualifiedName>
+            cmp val str condition: Expression?
+            val str whenOptionIndex: Integer
             var str refersToTypeNameExpanded: List<PossiblyQualifiedName>?
           }
-          data ScopeDefinitionDefault : ScopeDefinition {
+          data ScopeDefinition : Formatable {
             constructor(scopeForType: TypeDefinition)
+            ref val str scopeForType: TypeDefinition
             cmp var str identifiables: List<Identifiable>
             cmp var str scopeImports: List<ScopeImport>
-            ref val str scopeForType: TypeDefinition
           }
-          data ScopeImportDefault : ScopeImport {
+          data ScopeImport : Formatable {
             constructor(kind: ScopeImportKind, elements: Expression, ofType: List<Any>, target: NavigationExpression, recursive: Expression, visibility: Expression, condition: Expression, named: List<String>, intoScope: Boolean, byPosition: Boolean)
             val str kind: ScopeImportKind
             cmp val str elements: Expression
             ref val str ofType: List<Any>
             val str ofTypeName: List<PossiblyQualifiedName>
-            var str ofTypeExpanded: List<PossiblyQualifiedName>?
             cmp val str target: NavigationExpression
             cmp val str recursive: Expression?
             cmp val str visibility: Expression?
@@ -266,11 +183,16 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str named: List<String>?
             val str intoScope: Boolean
             val str byPosition: Boolean
+            var str ofTypeExpanded: List<PossiblyQualifiedName>?
           }
-          data TypeGroupDefault : TypeGroup {
+          data TypeGroup {
             constructor(name: SimpleName, typeDefinition: List<TypeDefinition>)
             val str name: SimpleName
             ref val str typeDefinition: List<TypeDefinition>
+          }
+          enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, INHERIT }
+          interface ReferenceExpression : Formatable {
+            
           }
     """.trimIndent()
 
@@ -327,30 +249,30 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
     """.trimIndent()
 
     override val crossReferenceString = """
-        namespace ${NAMESPACE_NAME}.reference.asm
+        namespace ${NAMESPACE_NAME}.reference.api
           references {
-            in ScopeDefinitionDefault {
+            in ScopeDefinition {
               property scopeForType refers-to TypeDefinition
             }
-            in IdentifiableDefault {
+            in Identifiable {
               property typeDefinition refers-to TypeDefinition
             }
-            in GlobalIdentifiableDefault {
+            in GlobalIdentifiable {
               property typeDefinition refers-to TypeDefinition
             }
-            in ScopeImportDefault {
+            in ScopeImport {
               property ofType refers-to TypeDefinition | TypeGroup
             }
-            in ReferenceDefinitionDefault {
+            in ReferenceDefinition {
               property inType refers-to TypeDefinition
             }
-            in ReferenceExpressionPropertyDefault {
+            in ReferenceExpressionProperty {
               property refersTo refers-to TypeDefinition | TypeGroup
             }
-            in ReferenceExpressionCollectionDefault {
+            in ReferenceExpressionCollection {
               property ofType refers-to TypeDefinition | TypeGroup
             }
-            in TypeGroupDefault {
+            in TypeGroup {
               property typeDefinition refers-to TypeDefinition
             }
           }
@@ -492,8 +414,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
 
     override val typesDomain by lazy {
         typesDomain(NAME, true, AglExpressions.typesDomain.namespace) {
+            // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
             namespace("net.akehurst.language.reference.api", listOf("net.akehurst.language.base.api", "std", "net.akehurst.language.expressions.api", "net.akehurst.language.types.api")) {
-                interface_("ScopeDefinition") {
+                data("ScopeDefinition", ScopeDefinitionDefault::class) {
                     supertype("Formatable")
                     propertyOf(setOf(VAL, REF, STR), "scopeForType", "TypeDefinition", false)
                     propertyOf(setOf(VAR, CMP, STR), "identifiables", "List", false){
@@ -502,9 +425,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAR, CMP, STR), "scopeImports", "List", false){
                         typeArgument("ScopeImport")
                     }
+                    constructor_ {
+                        parameter(setOf(), "scopeForType", "TypeDefinition")
+                    }
                 }
                 enum("ScopeImportKind", listOf("IMPORT_MEMBERS", "IMPORT_ELEMENT", "INHERIT"))
-                interface_("ScopeImport") {
+                data("ScopeImport", ScopeImportDefault::class) {
                     supertype("Formatable")
                     propertyOf(setOf(VAL, STR), "kind", "ScopeImportKind", false)
                     propertyOf(setOf(VAL, CMP, STR), "elements", "Expression", false)
@@ -523,108 +449,6 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     }
                     propertyOf(setOf(VAL, STR), "intoScope", "Boolean", false)
                     propertyOf(setOf(VAL, STR), "byPosition", "Boolean", false)
-                }
-                interface_("ReferenceExpressionProperty") {
-                    supertype("ReferenceExpression")
-                    propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
-                    propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "byGlobalIdentifier", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
-                    propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false){
-                        typeArgument("Any")
-                    }
-                    propertyOf(setOf(VAL, STR), "refersToTypeName", "List", false){
-                        typeArgument("PossiblyQualifiedName")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
-                    propertyOf(setOf(VAL, STR), "whenOptionIndex", "Integer", false)
-                }
-                interface_("ReferenceExpressionCollection") {
-                    supertype("ReferenceExpression")
-                    propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
-                    propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
-                        typeArgument("Any")
-                    }
-                    propertyOf(setOf(VAL, STR), "ofTypeName", "List", false){
-                        typeArgument("PossiblyQualifiedName")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
-                    propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
-                        typeArgument("ReferenceExpression")
-                    }
-                }
-                interface_("ReferenceExpression") {
-                    supertype("Formatable")
-                }
-                interface_("ReferenceDefinition") {
-                    supertype("Formatable")
-                    propertyOf(setOf(VAL, REF, STR), "inType", "TypeDefinition", false)
-                    propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
-                        typeArgument("ReferenceExpression")
-                    }
-                }
-                interface_("Identifiable") {
-                    supertype("Formatable")
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
-                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "identifiedByAlternatives", "List", false){
-                        typeArgument("Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "visibility", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "aliasFor", "NavigationExpression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "inScope", "Expression", true)
-                }
-                interface_("GlobalIdentifiable") {
-                    supertype("Formatable")
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
-                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
-                }
-                interface_("TypeGroup") {
-                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false){
-                        typeArgument("TypeDefinition")
-                    }
-                }
-                interface_("DeclarationsForNamespace") {
-                    supertype("Definition"){ ref("DeclarationsForNamespace") }
-                    propertyOf(setOf(VAL, CMP, STR), "typeGroup", "List", false){
-                        typeArgument("TypeGroup")
-                    }
-                    propertyOf(setOf(VAL, STR), "globalPrefix", "String", true)
-                    propertyOf(setOf(VAL, CMP, STR), "globalIdentifiable", "List", false){
-                        typeArgument("GlobalIdentifiable")
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "references", "List", false){
-                        typeArgument("ReferenceDefinition")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "scopeDefinition", "List", false){
-                        typeArgument("ScopeDefinition")
-                    }
-                }
-                interface_("CrossReferenceNamespace") {
-                    supertype("Namespace"){ ref("DeclarationsForNamespace") }
-                }
-                interface_("CrossReferenceDomain") {
-                    supertype("Domain"){ ref("CrossReferenceNamespace"); ref("DeclarationsForNamespace") }
-                }
-            }
-            namespace("net.akehurst.language.reference.asm", listOf("net.akehurst.language.reference.api", "std", "net.akehurst.language.base.api", "net.akehurst.language.expressions.api", "net.akehurst.language.base.asm", "net.akehurst.language.types.api")) {
-                data("ScopeDefinitionDefault") {
-                    supertype("ScopeDefinition")
-                    constructor_ {
-                        parameter(setOf(), "scopeForType", "TypeDefinition")
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "identifiables", "List", false){
-                        typeArgument("Identifiable")
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "scopeImports", "List", false){
-                        typeArgument("ScopeImport")
-                    }
-                    propertyOf(setOf(VAL, REF, STR), "scopeForType", "TypeDefinition", false)
-                }
-                data("ScopeImportDefault") {
-                    supertype("ScopeImport")
                     constructor_ {
                         parameter(setOf(), "kind", "ScopeImportKind")
                         parameter(setOf(), "elements", "Expression")
@@ -637,30 +461,25 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "intoScope", "Boolean")
                         parameter(setOf(), "byPosition", "Boolean")
                     }
-                    propertyOf(setOf(VAL, STR), "kind", "ScopeImportKind", false)
-                    propertyOf(setOf(VAL, CMP, STR), "elements", "Expression", false)
-                    propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
-                        typeArgument("Any")
-                    }
-                    propertyOf(setOf(VAL, STR), "ofTypeName", "List", false){
-                        typeArgument("PossiblyQualifiedName")
-                    }
                     propertyOf(setOf(VAR, STR), "ofTypeExpanded", "List", true){
                         typeArgument("PossiblyQualifiedName")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "target", "NavigationExpression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "recursive", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "visibility", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
-                    propertyOf(setOf(VAL, STR), "named", "List", true){
-                        typeArgument("String")
-                    }
-                    propertyOf(setOf(VAL, STR), "intoScope", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "byPosition", "Boolean", false)
                 }
-                data("ReferenceExpressionPropertyDefault") {
-                    supertype("ReferenceExpressionAbstract")
-                    supertype("ReferenceExpressionProperty")
+                data("ReferenceExpressionProperty", ReferenceExpressionPropertyDefault::class) {
+                    supertype("ReferenceExpression")
+                    propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
+                    propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
+                    propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
+                    propertyOf(setOf(VAL, STR), "byGlobalIdentifier", "Boolean", false)
+                    propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
+                    propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false){
+                        typeArgument("Any")
+                    }
+                    propertyOf(setOf(VAL, STR), "refersToTypeName", "List", false){
+                        typeArgument("PossiblyQualifiedName")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
+                    propertyOf(setOf(VAL, STR), "whenOptionIndex", "Integer", false)
                     constructor_ {
                         parameter(setOf(), "referringPropertyNavigation", "NavigationExpression")
                         parameter(setOf(), "refersTo", "List") { typeArgument("Any") }
@@ -671,33 +490,12 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "whenOptionIndex", "Integer")
                         parameter(setOf(), "byGlobalIdentifier", "Boolean")
                     }
-                    propertyOf(setOf(VAL, STR), "whenOptionIndex", "Integer", false)
-                    propertyOf(setOf(VAL, STR), "fromInherited", "Boolean", false)
-                    propertyOf(setOf(VAL, STR), "byGlobalIdentifier", "Boolean", false)
-                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "fromNavigation", "NavigationExpression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "fromElseNavigation", "NavigationExpression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "referringPropertyNavigation", "NavigationExpression", false)
-                    propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false){
-                        typeArgument("Any")
-                    }
-                    propertyOf(setOf(VAL, STR), "refersToTypeName", "List", false){
-                        typeArgument("PossiblyQualifiedName")
-                    }
                     propertyOf(setOf(VAR, STR), "refersToTypeNameExpanded", "List", true){
                         typeArgument("PossiblyQualifiedName")
                     }
                 }
-                data("ReferenceExpressionCollectionDefault") {
-                    supertype("ReferenceExpressionAbstract")
-                    supertype("ReferenceExpressionCollection")
-                    constructor_ {
-                        parameter(setOf(), "expression", "Expression")
-                        parameter(setOf(), "ofType", "List") { typeArgument("Any") }
-                        parameter(setOf(), "referenceExpressionList", "List") { typeArgument("ReferenceExpressionAbstract") }
-                        parameter(setOf(), "condition", "Expression")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
+                data("ReferenceExpressionCollection", ReferenceExpressionCollectionDefault::class) {
+                    supertype("ReferenceExpression")
                     propertyOf(setOf(VAL, CMP, STR), "expression", "Expression", false)
                     propertyOf(setOf(VAL, REF, STR), "ofType", "List", false){
                         typeArgument("Any")
@@ -705,30 +503,44 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, STR), "ofTypeName", "List", false){
                         typeArgument("PossiblyQualifiedName")
                     }
+                    propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
+                    propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
+                        typeArgument("ReferenceExpression")
+                    }
+                    constructor_ {
+                        parameter(setOf(), "expression", "Expression")
+                        parameter(setOf(), "ofType", "List") { typeArgument("Any") }
+                        parameter(setOf(), "referenceExpressionList", "List") { typeArgument("ReferenceExpression") }
+                        parameter(setOf(), "condition", "Expression")
+                    }
                     propertyOf(setOf(VAR, STR), "ofTypeExpanded", "List", true){
                         typeArgument("PossiblyQualifiedName")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
-                        typeArgument("ReferenceExpressionAbstract")
-                    }
                 }
-                data("ReferenceExpressionAbstract") {
-                    supertype("ReferenceExpression")
-                    constructor_ {}
+                interface_("ReferenceExpression") {
+                    supertype("Formatable")
                 }
-                data("ReferenceDefinitionDefault") {
-                    supertype("ReferenceDefinition")
-                    constructor_ {
-                        parameter(setOf(), "inType", "TypeDefinition")
-                        parameter(setOf(), "referenceExpressionList", "List") { typeArgument("ReferenceExpression") }
-                    }
+                data("ReferenceDefinition", ReferenceDefinitionDefault::class) {
+                    supertype("Formatable")
                     propertyOf(setOf(VAL, REF, STR), "inType", "TypeDefinition", false)
                     propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
                         typeArgument("ReferenceExpression")
                     }
+                    constructor_ {
+                        parameter(setOf(), "inType", "TypeDefinition")
+                        parameter(setOf(), "referenceExpressionList", "List") { typeArgument("ReferenceExpression") }
+                    }
                 }
-                data("IdentifiableDefault") {
-                    supertype("Identifiable")
+                data("Identifiable", IdentifiableDefault::class) {
+                    supertype("Formatable")
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
+                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
+                    propertyOf(setOf(VAL, CMP, STR), "identifiedByAlternatives", "List", false){
+                        typeArgument("Expression")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "visibility", "Expression", true)
+                    propertyOf(setOf(VAL, CMP, STR), "aliasFor", "NavigationExpression", true)
+                    propertyOf(setOf(VAL, CMP, STR), "inScope", "Expression", true)
                     constructor_ {
                         parameter(setOf(), "typeDefinition", "TypeDefinition")
                         parameter(setOf(), "identifiedBy", "Expression")
@@ -737,62 +549,51 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "identifiedByAlternatives", "List") { typeArgument("Expression") }
                         parameter(setOf(), "inScope", "Expression")
                     }
-                    propertyOf(setOf(VAL, CMP, STR), "aliasFor", "NavigationExpression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "inScope", "Expression", true)
-                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
-                    propertyOf(setOf(VAL, CMP, STR), "identifiedByAlternatives", "List", false){
-                        typeArgument("Expression")
-                    }
+                }
+                data("GlobalIdentifiable", GlobalIdentifiableDefault::class) {
+                    supertype("Formatable")
                     propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
-                    propertyOf(setOf(VAL, CMP, STR), "visibility", "Expression", true)
-                }
-                data("TypeGroupDefault") {
-                    supertype("TypeGroup")
-                    constructor_ {
-                        parameter(setOf(), "name", "SimpleName")
-                        parameter(setOf(), "typeDefinition", "List") { typeArgument("TypeDefinition") }
-                    }
-                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false){
-                        typeArgument("TypeDefinition")
-                    }
-                }
-                data("DeclarationsForNamespaceDefault") {
-                    supertype("DeclarationsForNamespace")
-                    supertype("DefinitionAbstract"){ ref("net.akehurst.language.reference.api.DeclarationsForNamespace") }
-                    constructor_ {
-                        parameter(setOf(), "namespace", "CrossReferenceNamespace")
-                        parameter(setOf(), "options", "OptionHolder")
-                    }
-                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
-                    propertyOf(setOf(VAL, REF, STR), "namespace", "CrossReferenceNamespace", false)
-                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
-                    propertyOf(setOf(VAR, CMP, STR), "references", "List", false){
-                        typeArgument("ReferenceDefinition")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "scopeDefinition", "List", false){
-                        typeArgument("ScopeDefinition")
-                    }
-                    propertyOf(setOf(VAL, CMP, STR), "typeGroup", "List", false){
-                        typeArgument("TypeGroup")
-                    }
-                    propertyOf(setOf(VAR, STR), "globalPrefix", "String", true)
-                    propertyOf(setOf(VAL, CMP, STR), "globalIdentifiable", "List", false){
-                        typeArgument("GlobalIdentifiable")
-                    }
-                }
-                data("GlobalIdentifiableDefault") {
-                    supertype("GlobalIdentifiable")
+                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
                     constructor_ {
                         parameter(setOf(), "typeDefinition", "TypeDefinition")
                         parameter(setOf(), "identifiedBy", "Expression")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false)
-                    propertyOf(setOf(VAL, CMP, STR), "identifiedBy", "Expression", false)
                 }
-                data("CrossReferenceNamespaceDefault") {
-                    supertype("NamespaceAbstract"){ ref("net.akehurst.language.reference.api.DeclarationsForNamespace") }
-                    supertype("CrossReferenceNamespace")
+                data("TypeGroup", TypeGroupDefault::class) {
+                    propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "List", false){
+                        typeArgument("TypeDefinition")
+                    }
+                    constructor_ {
+                        parameter(setOf(), "name", "SimpleName")
+                        parameter(setOf(), "typeDefinition", "List") { typeArgument("TypeDefinition") }
+                    }
+                }
+                data("DeclarationsForNamespace", DeclarationsForNamespaceDefault::class) {
+                    supertype("Definition"){ ref("DeclarationsForNamespace") }
+                    propertyOf(setOf(VAR, CMP, STR), "typeGroup", "List", false){
+                        typeArgument("TypeGroup")
+                    }
+                    propertyOf(setOf(VAR, STR), "globalPrefix", "String", true)
+                    propertyOf(setOf(VAR, CMP, STR), "globalIdentifiable", "List", false){
+                        typeArgument("GlobalIdentifiable")
+                    }
+                    propertyOf(setOf(VAR, CMP, STR), "references", "List", false){
+                        typeArgument("ReferenceDefinition")
+                    }
+                    propertyOf(setOf(VAR, CMP, STR), "scopeDefinition", "List", false){
+                        typeArgument("ScopeDefinition")
+                    }
+                    constructor_ {
+                        parameter(setOf(), "namespace", "CrossReferenceNamespace")
+                        parameter(setOf(), "options", "OptionHolder")
+                    }
+                    propertyOf(setOf(VAL, DER), "name", "SimpleName", false)
+                    propertyOf(setOf(VAL, REF, STR), "namespace", "CrossReferenceNamespace", false)
+                    propertyOf(setOf(VAL, CMP, STR), "options", "OptionHolder", false)
+                }
+                data("CrossReferenceNamespace", CrossReferenceNamespaceDefault::class) {
+                    supertype("Namespace"){ ref("DeclarationsForNamespace") }
                     constructor_ {
                         parameter(setOf(), "qualifiedName", "QualifiedName")
                         parameter(setOf(), "options", "OptionHolder")
@@ -800,9 +601,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                 }
-                data("CrossReferenceDomainDefault") {
-                    supertype("DomainAbstract"){ ref("net.akehurst.language.reference.api.CrossReferenceNamespace"); ref("net.akehurst.language.reference.api.DeclarationsForNamespace") }
-                    supertype("CrossReferenceDomain")
+                data("CrossReferenceDomain", CrossReferenceDomainDefault::class) {
+                    supertype("Domain"){ ref("CrossReferenceNamespace"); ref("DeclarationsForNamespace") }
                     constructor_ {
                         parameter(setOf(), "name", "SimpleName")
                         parameter(setOf(), "options", "OptionHolder")
@@ -811,6 +611,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, STR), "name", "SimpleName", false)
                 }
             }
+
         }
     }
 
@@ -820,19 +621,19 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                 ruleSet(NAME) {
                     //TODO: the other rules, currently only what completion (of references definitions) needs:
                     // the assignments say which property the type names give a value to
-                    importTypes("net.akehurst.language.base.api", "net.akehurst.language.reference.asm")
-                    createObject("scope", "ScopeDefinitionDefault") { /* custom SyntaxAnalyser */ assignment("scopeForType", "child[1]") }
-                    createObject("identifiable", "IdentifiableDefault") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[1]") }
-                    createObject("globalIdentifiable", "GlobalIdentifiableDefault") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[1]") }
-                    createObject("typeGroup", "TypeGroupDefault") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[3]") }
+                    importTypes("net.akehurst.language.base.api", "net.akehurst.language.reference.api")
+                    createObject("scope", "ScopeDefinition") { /* custom SyntaxAnalyser */ assignment("scopeForType", "child[1]") }
+                    createObject("identifiable", "Identifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[1]") }
+                    createObject("globalIdentifiable", "GlobalIdentifiable") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[1]") }
+                    createObject("typeGroup", "TypeGroup") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[3]") }
                     // 'forall elements of-type T' of an import or inherit
-                    createObject("scopeForall", "ScopeImportDefault") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
-                    createObject("importIntoScope", "ScopeImportDefault") { /* custom SyntaxAnalyser */ assignment("ofType", "child[1]") }
-                    createObject("referenceDefinition", "ReferenceDefinitionDefault") { /* custom SyntaxAnalyser */ assignment("inType", "child[1]") }
-                    createObject("propertyReferenceExpression", "ReferenceExpressionPropertyDefault") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[3]") }
-                    createObject("propertyWhenOption", "ReferenceExpressionPropertyDefault") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[3]") }
-                    createObject("propertyWhenElse", "ReferenceExpressionPropertyDefault") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[3]") }
-                    createObject("collectionReferenceExpression", "ReferenceExpressionCollectionDefault") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
+                    createObject("scopeForall", "ScopeImport") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
+                    createObject("importIntoScope", "ScopeImport") { /* custom SyntaxAnalyser */ assignment("ofType", "child[1]") }
+                    createObject("referenceDefinition", "ReferenceDefinition") { /* custom SyntaxAnalyser */ assignment("inType", "child[1]") }
+                    createObject("propertyReferenceExpression", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[3]") }
+                    createObject("propertyWhenOption", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[3]") }
+                    createObject("propertyWhenElse", "ReferenceExpressionProperty") { /* custom SyntaxAnalyser */ assignment("refersTo", "child[3]") }
+                    createObject("collectionReferenceExpression", "ReferenceExpressionCollection") { /* custom SyntaxAnalyser */ assignment("ofType", "child[2]") }
                     transToListOf("ofType", "PossiblyQualifiedName", "child[1]")
                     transToListOf("typeReferences", "PossiblyQualifiedName", "children")
                     transRule("possiblyQualifiedTypeReference", "PossiblyQualifiedName", "child[0]")
@@ -845,15 +646,15 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
     override val crossReferenceDomain by lazy {
         crossReferenceDomain(NAME) {
             // TypeDefinition is the type of the types in a context from a types domain (contextFromTypesDomain)
-            declarationsFor("${NAMESPACE_NAME}.reference.asm") {
-                reference("ScopeDefinitionDefault") { property("scopeForType", listOf("TypeDefinition"), null) }
-                reference("IdentifiableDefault") { property("typeDefinition", listOf("TypeDefinition"), null) }
-                reference("GlobalIdentifiableDefault") { property("typeDefinition", listOf("TypeDefinition"), null) }
-                reference("ScopeImportDefault") { property("ofType", listOf("TypeDefinition", "TypeGroup"), null) }
-                reference("ReferenceDefinitionDefault") { property("inType", listOf("TypeDefinition"), null) }
-                reference("ReferenceExpressionPropertyDefault") { property("refersTo", listOf("TypeDefinition", "TypeGroup"), null) }
-                reference("ReferenceExpressionCollectionDefault") { property("ofType", listOf("TypeDefinition", "TypeGroup"), null) }
-                reference("TypeGroupDefault") { property("typeDefinition", listOf("TypeDefinition"), null) }
+            declarationsFor("${NAMESPACE_NAME}.reference.api") {
+                reference("ScopeDefinition") { property("scopeForType", listOf("TypeDefinition"), null) }
+                reference("Identifiable") { property("typeDefinition", listOf("TypeDefinition"), null) }
+                reference("GlobalIdentifiable") { property("typeDefinition", listOf("TypeDefinition"), null) }
+                reference("ScopeImport") { property("ofType", listOf("TypeDefinition", "TypeGroup"), null) }
+                reference("ReferenceDefinition") { property("inType", listOf("TypeDefinition"), null) }
+                reference("ReferenceExpressionProperty") { property("refersTo", listOf("TypeDefinition", "TypeGroup"), null) }
+                reference("ReferenceExpressionCollection") { property("ofType", listOf("TypeDefinition", "TypeGroup"), null) }
+                reference("TypeGroup") { property("typeDefinition", listOf("TypeDefinition"), null) }
             }
         }
     }
