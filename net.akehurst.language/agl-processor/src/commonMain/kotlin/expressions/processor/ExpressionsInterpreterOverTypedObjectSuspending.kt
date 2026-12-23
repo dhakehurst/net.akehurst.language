@@ -583,7 +583,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
 
     fun evaluateTypeReference(typeReference: TypeReference): TypeInstance {
         //TODO: issues rather than exceptions!
-        val decl = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeDefinition.key) ?: error("Type not found ${typeReference.typeDefinition.key}")
+        val decl = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) ?: error("Type not found ${typeReference.typeName}")
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it).asTypeArgument }
         return decl.type(targs, typeReference.isNullable)
     }

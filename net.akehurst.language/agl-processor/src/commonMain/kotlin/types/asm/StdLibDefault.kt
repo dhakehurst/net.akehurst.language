@@ -109,6 +109,16 @@ object StdFunctionLib : FunctionLib {
                 args.toSeparatedList<Any?, Any?, Any?>()
             }
         }
+        // RQ4 (David 23 Dec 2026): the type named by a String ('a.b.T', 'List<String>'), \$nothing if not found;
+        // it needs the types domains of the evaluation, so the expression interpreter evaluates it, not this execution
+        _declaration["typeNamed"] = FunctionDefinitionPrimitive(
+            SimpleName("typeNamed"),
+            listOf(), //TODO
+            TypeReferenceDefault(StdLibDefault.Type.qualifiedName, emptyList(), true),
+            null
+        ).also {
+            it.execution = { _ -> null }
+        }
         _declaration["Map"] = FunctionDefinitionPrimitive(
             SimpleName("Map"),
             listOf(), //TODO
@@ -625,6 +635,9 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 ) {
                     typeArgument(Property_typeName.value)
                 }
+                // RQ5 (David 23 Dec 2026): the type definition of the type; the type resolver types it as
+                // net.akehurst.language.types.api.TypeDefinition where that type is visible, else it is an ERROR
+                propertyPrimitive<TypeInstance, Any?>("definition", "Any", true, "The type definition of the type (typed TypeDefinition where the types definitions are visible).", accessor = { self -> self.resolvedDefinitionOrNull })
                 propertyPrimitive<TypeInstance, Boolean>("isSpecial", "Boolean", false, "True if the type is a special type (e.g. Any, Nothing).", accessor = { self -> self.resolvedDefinitionOrNull is SpecialType })
                 propertyPrimitive<TypeInstance, Boolean>("isSingleton", "Boolean", false, "True if the type is a singleton type.", accessor = { self -> self.resolvedDefinitionOrNull is SingletonType })
                 propertyPrimitive<TypeInstance, Boolean>("isPrimitive", "Boolean", false, "True if the type is a primitive type.", accessor = { self -> self.resolvedDefinitionOrNull is PrimitiveType })

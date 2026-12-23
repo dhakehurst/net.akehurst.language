@@ -84,6 +84,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
               | lambda
               | group
               | block
+              | typeLiteral
               ;
             rootExpression = '&'? propertyReference ;
             literalExpression = literal ;
@@ -94,6 +95,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
              | literalExpression
              | functionCall
              | group
+             | typeLiteral
             ;
             navigationPart
              = propertyCall
@@ -159,6 +161,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             indexOperation = '[' indexList ']' ;
             indexList = [expression / ',']+ ;
             
+            // RQ4 (David 23 Dec 2026): 'T.$self' is a type literal; a plain 'a.b.T.$self' is parsed as a navigation and changed by
+            // the syntax analyser, this rule gives the forms a navigation cannot have: 'List<String>.$self', 'T?.$self'
+            typeLiteral = possiblyQualifiedName typeLiteralSuffix '.' '$self' ;
+            typeLiteralSuffix = typeArgumentList '?'? | '?' ;
             typeReference = possiblyQualifiedName typeArgumentList? '?'?;
             typeArgumentList = '<' [ typeReference / ',']+ '>' ;
             
@@ -279,14 +285,16 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp val str falseExpression: Expression
           }
           data TypeReference {
-            constructor(typeDefinition: TypeDefinition, typeArguments: List<TypeReference>, isNullable: Boolean)
-            ref val str typeDefinition: TypeDefinition
+            constructor(ref val str typeDefinition: TypeDefinition, typeArguments: List<TypeReference>, isNullable: Boolean)
             cmp val str typeArguments: List<TypeReference>
             val str isNullable: Boolean
           }
           data TypeReferenceExpression : Expression {
             constructor(targetType: TypeReference)
             cmp val str targetType: TypeReference
+          }
+          data TypeLiteralExpression : Expression {
+            constructor(cmp val str targetType: TypeReference)
           }
           data TypeTestExpression : Expression {
             constructor(expression: Expression, targetType: TypeReference)
@@ -415,6 +423,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             interface TypeReferenceExpression {
                 cmp targetType
             }
+            interface TypeLiteralExpression {
+                cmp targetType
+            }
             interface TypeReference {
                 cmp typeArguments
             }
@@ -495,6 +506,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         ref("lambda")
                         ref("group")
                         ref("block")
+                        ref("typeLiteral")
                     }
                     concatenation("rootExpression") {
                         opt { lit("&") }; ref("propertyReference")
@@ -508,6 +520,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         ref("literalExpression")
                         ref("functionCall")
                         ref("group")
+                        ref("typeLiteral")
                     }
                     choice("navigationPart") {
                         ref("propertyCall")
@@ -612,6 +625,12 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     }
                     separatedList("indexList", 1, -1) {
                         ref("expression"); lit(",")
+                    }
+                    // RQ4 (David 23 Dec 2026): type literal, the forms a navigation cannot have ('List<String>.$self', 'T?.$self')
+                    concatenation("typeLiteral") { ref("possiblyQualifiedName"); ref("typeLiteralSuffix"); lit("."); lit("\$self") }
+                    choice("typeLiteralSuffix") {
+                        concat { ref("typeArgumentList"); opt { lit("?") } }
+                        concat { lit("?") }
                     }
                     concatenation("typeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
                     concatenation("typeArgumentList") {
@@ -880,13 +899,19 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, CMP, STR), "targetType", "TypeReference", false)
                 }
+                data("TypeLiteralExpression", TypeLiteralExpressionDefault::class) {
+                    supertype("Expression")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "targetType", "TypeReference")
+                    }
+                }
                 data("TypeReference", TypeReferenceDefault::class) {
                     constructor_ {
-                        parameter(setOf(), "typeDefinition", "TypeDefinition")
+                        // RQ2: the parameter defines the 'ref' property (a plain parameter would only be an argument)
+                        parameter(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", kotlinHoldsReference = true)
                         parameter(setOf(), "typeArguments", "List") { typeArgument("TypeReference") }
                         parameter(setOf(), "isNullable", "Boolean")
                     }
-                    propertyOf(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", false, kotlinHoldsReference = true)
                     propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) { typeArgument("TypeReference") }
                     propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
                 }
