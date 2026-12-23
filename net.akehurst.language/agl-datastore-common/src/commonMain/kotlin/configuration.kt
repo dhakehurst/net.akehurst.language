@@ -673,9 +673,9 @@ class DatastoreCompositionDefault(
      * The reverse of adapt. For each target item, and each connection whose source end ('$self') links it to a source object:
      * the value of each primitive end of the target is assigned to the source along that end's expression,
      * and the source item is emitted (the target item's parent, if that holds the source object).
-     * A target item with errors is not assigned; its issues are passed on with the source item.
+     * A target item with errors is not assigned, and the source item, with its issues, is added to 'notWritten'.
      * If a read or an assignment fails (an ERROR), the assignments already made are undone (see assignAll), and the source item,
-     * with the errors, is added to 'notWritten' instead of being written by the earlier parts.
+     * with the errors, is added to 'notWritten' too, instead of being written by the earlier parts.
      * A target item that no connection links to a source object is added to 'notWritten' with an error issue.
      */
     private suspend fun reverseAdapt(connections: List<DatastoreConnection>, input: Flow<DataItem>, notWritten: MutableList<DataItem>): Flow<DataItem> {
@@ -710,8 +710,9 @@ class DatastoreCompositionDefault(
                 }
                 val written = withIssues(sourceItem, net.akehurst.kotlinx.issues.ram.IssueHolder(item.issues.all + readIssuesOf(item, writeIssues)))
                 when {
-                    // an item whose reads or assignments failed is not written by the earlier parts: it is one of the items not written (README C24)
-                    writeIssues.errors.isNotEmpty() -> notWritten.add(written)
+                    // an item that came with errors, or whose reads or assignments failed, is not written by the earlier parts:
+                    // it is one of the items not written (README C24)
+                    item.issues.errors.isNotEmpty() || writeIssues.errors.isNotEmpty() -> notWritten.add(written)
                     else -> emit(written)
                 }
             }

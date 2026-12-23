@@ -44,17 +44,12 @@ Neither an expression (`TypeReference(&typeDefinition := 'Paragraph', ...)`) nor
 |----|--------|-------------|
 | RQ8 | D | `ref` means only "not owned". How a Kotlin class stores the value of a property (the object, or a kotlinx Reference) is part of the Kotlin mapping, not of the types or expression DSLs. |
 | RQ9 | D | Strong typing: errors are static where possible and never reach run time silently. |
-| RQ10 | P | When an expression gives a name or key for a `ref` property (`&p := ...`), agl builds a reference that the target object (Kotlin or AsmSimple) can hold. A mismatch is an error at that point, never a later failure. |
-| RQ11 | P | agl's reference resolver can resolve every key agl builds (a key converts to name parts). |
-| RQ12 | P | Existing users of `List<String>` keys (grammar-derived ASMs, languages with their own Kotlin classes) keep working unchanged. |
+| RQ10 | D | Every reference key agl builds is a `ReferenceKey` (kotlinx-utils, next to `Reference`): a value class holding the name parts (`part: List<String>`), equal when the parts are equal. A separator is used only to print or parse a key and is chosen per language (default `.`). A Kotlin class that holds a reference uses `ResolvableReference<ReferenceKey, T>`; agl's own classes and `AsmReference` use it too. So an expression giving a name for a `ref` property (`&p := ...`) always gives the key form the object holds; a value that is not a name or key is an error. |
+| RQ11 | D | agl's reference resolver resolves every key agl builds: a `ReferenceKey` is the name parts it looks up in the scopes. |
+| RQ12 | D | Existing users of `List<String>` keys change to `ReferenceKey` (same parts, a named type); backward compatibility is not a goal here. |
 
-## Options for RQ10 (open)
+## Decided for RQ10
 
-1. One key form made by agl (`List<String>`); agl's own classes that hold references change to it.
-2. The key type is deduced from the target type's identity property (`idn`, no composite ids): the key is a list of the
-   type of that property; without an identity property the key is `List<String>`. Where a type has an identity property it
-   defines the identity, otherwise the references definition (`identify T by ...`) does.
-3. The key type is stated on the property: `ref by K val p: P`.
-
-In each option a Kotlin class that holds a Reference must use the key form that agl produces
-(this can be checked on the JVM by the tests that compare the types with the Kotlin classes).
+Of the options considered (one key form made by agl; a key type deduced from the target's identity property; a key type
+stated on the property, `ref by K val p: P`), the first was chosen, with a named type: `ReferenceKey`.
+`PublicValueType` (the interface by which a value class gives its value without reflection) moves to kotlinx-utils as well.

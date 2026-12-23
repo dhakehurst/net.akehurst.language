@@ -333,6 +333,7 @@ class test_LanguageDefinitionDefault {
 
     @Test
     fun grammarStr_change_value_to_null() {
+        // a null argument to update means 'unchanged' (TF1), so the grammar is kept and no observer is notified
         val g = GrammarString("namespace ns grammar Test { S = 'b'; }")
         sut.update(grammarString = g)
         val oldGrammar = sut.grammarDomain
@@ -340,16 +341,17 @@ class test_LanguageDefinitionDefault {
         this.reset()
         sut.update(grammarString = null)
 
-        assertNull(sut.grammarString)
-        assertNull(sut.targetGrammar)
-        assertNull(sut.processor)
+        assertEquals(g, sut.grammarString)
+        assertSame(oldGrammar, sut.grammarDomain)
+        assertNotNull(sut.targetGrammar)
+        assertSame(oldProc, sut.processor)
         assertTrue(sut.issues.isEmpty())
 
-        assertEquals(listOf(Pair<GrammarString?, GrammarString?>(g, null)), grammarStrObserverCalled)
-        assertEquals(listOf(Pair<GrammarDomain?, GrammarDomain?>(oldGrammar, GrammarDomainDefault(SimpleName("test")))), grammarObserverCalled)
+        assertEquals(emptyList(), grammarStrObserverCalled)
+        assertEquals(emptyList(), grammarObserverCalled)
         assertEquals(emptyList(), crossReferenceModelStrObserverCalled)
         assertEquals(emptyList(), crossReferenceDomainCalled)
-        assertEquals(listOf(Pair<LanguageProcessor<*, *>?, LanguageProcessor<*, *>?>(oldProc, null)), processorObserverCalled)
+        assertEquals(emptyList(), processorObserverCalled)
         assertEquals(emptyList(), styleStrObserverCalled)
         assertEquals(emptyList(), styleObserverCalled)
         assertEquals(emptyList(), formatterStrObserverCalled)
