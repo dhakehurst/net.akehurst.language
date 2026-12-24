@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asm.builder
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.language.agl.simple.*
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -302,7 +303,7 @@ class AsmElementSimpleBuilder(
 
     /** a reference to the element with the given qualified name, e.g. listOf("pkg1", "Cls1") */
     fun reference(name: String, elementQualifiedName: List<String>) {
-        val ref = AsmReferenceSimple(elementQualifiedName, null)
+        val ref = AsmReferenceSimple(ReferenceKey(elementQualifiedName), null)
         _element.setProperty(PropertyValueName(name), ref)
     }
 

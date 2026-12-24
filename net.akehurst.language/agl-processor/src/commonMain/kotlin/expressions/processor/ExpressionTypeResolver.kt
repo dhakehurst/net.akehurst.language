@@ -159,9 +159,20 @@ class ExpressionTypeResolver(
 
     /**
      * EP52: the narrowed types inside the options of 'when (X.\$alternative) { k -> ... }', innermost last:
-     * the navigation path 'X' as written (its asString, "" for the root names of self) and the parse node of alternative k
+     * the navigation path 'X' as written (its asString, "" for the root names of self) and the parse node of alternative k.
+     * IS1 (David 24 Dec 2026): also 'X is T' in a 'when' option condition or the left operand of 'and' narrows X to T.
      */
-    private val _narrowings = mutableListOf<Pair<String, TypeInstanceWithIndexedProperties>>()
+    private val _narrowings = mutableListOf<Narrowing>()
+
+    /**
+     * the path [key] (asString of 'X') has type [type] here; it does not apply where the root name of X is
+     * a variable declared after the narrowing, i.e. in a variable scope at index [variablesDepth] or deeper (e.g. a lambda parameter)
+     */
+    private class Narrowing(val key: String, val type: TypeInstance, val variablesDepth: Int)
+
+    private fun narrowingOrNull(key: String, rootName: String?): Narrowing? = _narrowings.lastOrNull { n ->
+        n.key == key && (null == rootName || _variables.drop(n.variablesDepth).none { it.containsKey(rootName) })
+    }
 
     /** types of the variables of the enclosing statement blocks, innermost last */
     private val _variables = mutableListOf<Map<String, TypeInstance>>()
@@ -235,6 +246,8 @@ class ExpressionTypeResolver(
     }
 
     private fun RootExpression.typeOfRootExpressionValueFor(self: TypeInstance): TypeInstance = when {
+        // IS1: a root name narrowed by 'name is T'
+        _narrowings.isNotEmpty() && this.asReference.not() && null != narrowingOrNull(this.asString(), this.name) -> narrowingOrNull(this.asString(), this.name)!!.type
         null == variableTypeOrNull(this.name) && rootTypes.containsKey(this.name) -> rootTypes[this.name]!!
         this.isNothing -> StdLibDefault.NothingType
         this.isSelf -> self
@@ -344,11 +357,11 @@ class ExpressionTypeResolver(
         for (n in nav.parts.size downTo 0) {
             val prefix = if (0 == n) nav.start else NavigationExpressionDefault(nav.start, nav.parts.take(n))
             val key = prefix.asString()
-            val narrowed = _narrowings.lastOrNull { it.first == key }?.second ?: continue
+            val narrowed = narrowingOrNull(key, (nav.start as? RootExpression)?.name)?.type ?: continue
             return typeOfPartsFor(narrowed, nav.parts.drop(n))
         }
         val st = nav.start
-        val selfNarrowed = _narrowings.lastOrNull { it.first == "" }?.second
+        val selfNarrowed = narrowingOrNull("", null)?.type as? TypeInstanceWithIndexedProperties
         if (null != selfNarrowed && st is RootExpression && null == variableTypeOrNull(st.name) && st.isSelf.not() && st.isNothing.not()) {
             val (pt, consumed) = indexedPropertyTypeOrNull(selfNarrowed, st.name, nav.parts.firstOrNull())
             if (null != pt) return typeOfPartsFor(pt, nav.parts.drop(consumed))
@@ -837,7 +850,7 @@ class ExpressionTypeResolver(
                 }
             }
             when {
-                null != narrowed -> withNarrowings(listOf(Pair(alternativeSubject!!.first, narrowed))) { opt.expression.typeOfExpressionFor(self) }
+                null != narrowed -> withNarrowings(listOf(Narrowing(alternativeSubject!!.first, narrowed, _variables.size))) { opt.expression.typeOfExpressionFor(self) }
                 // EP69 (David 2026-12-18): in 'when { X.\$alternative == k -> e }' (also as an operand of 'and'), X is narrowed to alternative k inside e
                 null == subj -> withNarrowings(conditionNarrowings(opt.condition, self, true)) { opt.expression.typeOfExpressionFor(self) }
                 else -> opt.expression.typeOfExpressionFor(self)
@@ -849,7 +862,7 @@ class ExpressionTypeResolver(
     }
 
     /** the type given by [typing] with [narrowings] added to the enclosing narrowings (EP52, EP69) */
-    private fun <T> withNarrowings(narrowings: List<Pair<String, TypeInstanceWithIndexedProperties>>, typing: () -> T): T {
+    private fun <T> withNarrowings(narrowings: List<Narrowing>, typing: () -> T): T {
         _narrowings.addAll(narrowings)
         try {
             return typing()
@@ -862,9 +875,12 @@ class ExpressionTypeResolver(
      * EP69: the narrowings that [condition] being true gives: 'X.\$alternative == k' (or 'k == X.\$alternative')
      * narrows X to alternative k of its choice; 'a and b' gives those of a and of b (b typed with those of a).
      * An out of range k is an ERROR when [report] is true.
+     * IS1: 'X is T' narrows X to T (X a root name or a navigation), unless X already has a type that conforms to T.
      */
-    private fun conditionNarrowings(condition: Expression, self: TypeInstance, report: Boolean): List<Pair<String, TypeInstanceWithIndexedProperties>> {
-        val c = (condition as? InfixExpression)?.groupedByPrecedence as? InfixExpression ?: return emptyList()
+    private fun conditionNarrowings(condition: Expression, self: TypeInstance, report: Boolean): List<Narrowing> {
+        val grouped = (condition as? InfixExpression)?.groupedByPrecedence ?: condition
+        if (grouped is TypeTestExpression) return typeTestNarrowings(grouped, self)
+        val c = grouped as? InfixExpression ?: return emptyList()
         if (1 != c.operators.size) return emptyList()
         val lhs = c.expressions[0]
         val rhs = c.expressions[1]
@@ -886,11 +902,28 @@ class ExpressionTypeResolver(
                 if (report && (k < 0 || k >= count)) {
                     issues.error(_location, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})", NOT_AN_ALTERNATIVE)
                 }
-                alternativeSubject.second.alternativeOrNull(k)?.let { listOf(Pair(alternativeSubject.first, it)) } ?: emptyList()
+                alternativeSubject.second.alternativeOrNull(k)?.let { listOf(Narrowing(alternativeSubject.first, it, _variables.size)) } ?: emptyList()
             }
 
             else -> emptyList()
         }
+    }
+
+    /** IS1 (David 24 Dec 2026): the narrowing that 'X is T' being true gives, see [conditionNarrowings] */
+    private fun typeTestNarrowings(test: TypeTestExpression, self: TypeInstance): List<Narrowing> {
+        val subject = test.expression
+        when (subject) { // X must start with a name
+            is RootExpression -> subject.name.takeIf { subject.asReference.not() && subject.isNothing.not() }
+            is NavigationExpression -> (subject.start as? RootExpression)?.name
+            else -> null
+        } ?: return emptyList()
+        if (subject is NavigationExpression && subject.parts.any { it !is PropertyCall }) return emptyList()
+        val target = test.targetType.typeOfTypeReference()
+        if (null == target.resolvedDefinitionOrNull) return emptyList()
+        val current = subject.typeOfExpressionFor(self)
+        // a type that is already as specific is kept
+        if (current != StdLibDefault.NothingType && current.conformsTo(target)) return emptyList()
+        return listOf(Narrowing(subject.asString(), target, _variables.size))
     }
 
     fun TernaryConditionExpression.typeOfTernaryConditionFor(self: TypeInstance): TypeInstance {

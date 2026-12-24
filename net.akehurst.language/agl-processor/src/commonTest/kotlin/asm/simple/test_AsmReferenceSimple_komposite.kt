@@ -45,7 +45,7 @@ class test_AsmReferenceSimple_komposite {
         assertEquals(listOf("a", "b"), ref.reference.part)
 
         // as a deserialiser does: read the constructor properties, call the primary constructor
-        val rebuilt = AsmReferenceSimple(ref.reference.part, ref.value, ref.written)
+        val rebuilt = AsmReferenceSimple(ref.reference, ref.value, ref.written)
         assertEquals(listOf("a", "b"), rebuilt.reference.part)
         assertEquals(listOf("a", "b"), rebuilt.written)
         assertSame(target, rebuilt.value)

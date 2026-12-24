@@ -17,6 +17,8 @@
 
 package net.akehurst.language.reference.api
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.expressions.api.Expression
@@ -113,7 +115,7 @@ interface CrossReferenceNamespace : Namespace<DeclarationsForNamespace> {
 /** 'type-union name = A | B | ...': the declaration a UnionType is made from (TP22) */
 interface TypeGroup {
     val name: SimpleName
-    val typeDefinition: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
+    val typeDefinition: List<ResolvableReference<ReferenceKey, TypeDefinition>>
 }
 
 interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
@@ -126,7 +128,7 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
     val scopeDefinition: List<ScopeDefinition>
 
     fun findOwnedScopeDefinitionForTypeOrNull(scopeForTypeName: PossiblyQualifiedName): ScopeDefinition? =
-        scopeDefinition.firstOrNull { it.scopeForType.key == scopeForTypeName }
+        scopeDefinition.firstOrNull { it.scopeForType.key.asPossiblyQualifiedName == scopeForTypeName }
     val references: List<ReferenceDefinition>
 
     /**
@@ -182,13 +184,13 @@ interface DeclarationsForNamespace : Definition<DeclarationsForNamespace> {
 
 interface ReferenceDefinition  : Formatable {
     /** 'in T': the type in which the properties are references */
-    val inType: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val inType: ResolvableReference<ReferenceKey, TypeDefinition>
     val referenceExpressionList: List<ReferenceExpression>
 }
 
 interface ScopeDefinition : Formatable {
     /** 'scope T': the type whose elements own the scope; the root scope has the key CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last, which refers to no type */
-    val scopeForType: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val scopeForType: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiables: List<Identifiable>
 
     /**
@@ -204,12 +206,12 @@ interface ScopeDefinition : Formatable {
  * It is evaluated after the references are resolved, so 'e' may use them.
  */
 interface GlobalIdentifiable : Formatable {
-    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiedBy: Expression
 }
 
 interface Identifiable  : Formatable {
-    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val identifiedBy: Expression
 
     /**
@@ -266,7 +268,7 @@ interface ScopeImport : Formatable {
     val elements: Expression
 
     /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
-    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
+    val ofType: List<ResolvableReference<ReferenceKey, TypeDefinition>>
 
     /**
      * the types of 'ofType' that are resolved, each type union (its UnionType) replaced by its types, transitively:
@@ -322,7 +324,7 @@ interface ReferenceExpressionProperty : ReferenceExpression {
     val referringPropertyPath: NavigationExpression
 
     /** 'refers-to A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
-    val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
+    val refersTo: List<ResolvableReference<ReferenceKey, TypeDefinition>>
 
     /**
      * the types of the asm element referred to: those of 'refersTo' that are resolved, each type union (its UnionType) replaced by its types, transitively
@@ -361,7 +363,7 @@ interface ReferenceExpressionCollection : ReferenceExpression {
     val expression: Expression
 
     /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
-    val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
+    val ofType: List<ResolvableReference<ReferenceKey, TypeDefinition>>
 
     /**
      * the types of 'ofType' that are resolved, each type union (its UnionType) replaced by its types, transitively:

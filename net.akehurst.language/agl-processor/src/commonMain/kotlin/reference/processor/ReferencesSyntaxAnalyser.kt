@@ -16,6 +16,8 @@
 
 package net.akehurst.language.reference.processor
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.processor.unquoteAglString
@@ -150,8 +152,8 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             (decl.findOwnedScopeDefinitionForTypeOrNull(CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last)?.scopeImports as MutableList?)?.addAll(importsIntoScope)
             scopes.forEach {
                 // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
-                if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForType.key)) {
-                    issues.error(locationMap[it.scopeForType.key], "There is more than one 'scope ${it.scopeForType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForType.key.asPossiblyQualifiedName)) {
+                    issues.error(locationMap[it.scopeForType.key.asPossiblyQualifiedName], "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                 }
                 decl.setScopeDefinition(it)
             }
@@ -159,10 +161,10 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                 // one 'in' block per type: a second block for the same type is an error, the first is kept (DN4)
                 val seen = mutableSetOf<PossiblyQualifiedName>()
                 referencesOpt.forEach {
-                    if (seen.add(it.inType.key)) {
+                    if (seen.add(it.inType.key.asPossiblyQualifiedName)) {
                         decl.references.add(it)
                     } else {
-                        issues.error(locationMap[it.inType.key], "There is more than one 'in ${it.inType.key.value} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                        issues.error(locationMap[it.inType.key.asPossiblyQualifiedName], "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                     }
                 }
             }
@@ -184,7 +186,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             globalIdentifiables.forEach { gid ->
                 // one 'globally-identify' per type
                 if (decl.globalIdentifiable.any { it.typeDefinition.key == gid.typeDefinition.key }) {
-                    issues.error(locationMap[gid], "There is more than one 'globally-identify ${gid.typeDefinition.key.value}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
+                    issues.error(locationMap[gid], "There is more than one 'globally-identify ${gid.typeDefinition.key.asString(".")}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", null)
                 } else {
                     decl.globalIdentifiable.add(gid)
                 }
@@ -218,7 +220,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 
     // typeGroup = 'type-union' IDENTIFIER '=' typeReferences ;
     private fun typeGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeGroupDefault =
-        TypeGroupDefault(SimpleName(children[1] as String), (children[3] as List<PossiblyQualifiedName>).map { ResolvableReferenceDefault(it) }).also { setLocationFor(it, nodeInfo, sentence) }
+        TypeGroupDefault(SimpleName(children[1] as String), (children[3] as List<PossiblyQualifiedName>).map { ResolvableReferenceDefault(it.asReferenceKey) }).also { setLocationFor(it, nodeInfo, sentence) }
 
     // rootDeclaration = identifiable | importIntoScope ;
     private fun rootDeclaration(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =

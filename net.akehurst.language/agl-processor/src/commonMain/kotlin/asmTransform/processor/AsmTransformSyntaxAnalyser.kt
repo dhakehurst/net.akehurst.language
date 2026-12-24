@@ -17,6 +17,8 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
@@ -144,11 +146,11 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         return { namespace ->
             val extendRefs = extends.map { DefinitionReferenceDefault<AsmTransformRuleSet>(namespace, it) }
             // only one rule for a grammar rule (AT-Q4): the first is used, each further one is an error
-            val firstRules = rules.distinctBy { it.grammarRule.key }
+            val firstRules = rules.distinctBy { it.grammarRule.key.asGrammarRuleName }
             rules.filter { r -> firstRules.none { it === r } }.forEach { dup ->
                 issues.error(
                     locationMap.getPropertyLocation(dup, "grammarRuleName"),
-                    "Rule '${dup.grammarRule.key.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
+                    "Rule '${dup.grammarRule.key.asGrammarRuleName.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
                 )
             }
             val asm = AsmTransformRuleSetDefault(namespace, name, extendRefs, optHolder, firstRules)
@@ -177,7 +179,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         val grammarRuleName = children[0] as GrammarRuleName
         val trRule = children[2] as AsmTransformationRule
         val clauses = children[3] as List<ModifyClause>
-        trRule.grammarRule = ResolvableReferenceDefault(grammarRuleName)
+        trRule.grammarRule = ResolvableReferenceDefault(grammarRuleName.asReferenceKey)
         clauses.forEach {
             when (trRule) {
                 is AsmTransformationRuleDefault -> trRule.addModifyClause(it)

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
@@ -30,6 +31,7 @@ import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.asm.PrefixExpressionDefault
 import net.akehurst.language.objectgraph.api.*
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.*
@@ -153,8 +155,18 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             override val referenceOfOtherPropertyIsValue: Boolean = refIsValue
         }
         copy.typeLookup = this.typeLookup
+        copy.errorsRaisedCount = this.errorsRaisedCount
         return copy
     }
+
+    /**
+     * FR2 (David 24 Dec 2026): if not null, how many ERRORs have been raised so far that an evaluation by this interpreter can raise,
+     * given by a user that knows more holders than this interpreter's own, e.g. those of the accessors of other object graphs
+     * whose objects are read (the m2m interpreter). Null counts the ERRORs of this interpreter's holder.
+     */
+    var errorsRaisedCount: (() -> Int)? = null
+
+    private fun errorsRaised(): Int = errorsRaisedCount?.invoke() ?: issues.raisedCount(LanguageIssueKind.ERROR)
 
     /**
      * An interpreter like this one over a front of its object graph that reports to [issues] (A2, A3):
@@ -1392,15 +1404,21 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val tArgs = expression.typeArguments.map { evaluateTypeReferenceOrNull(it, null)?.asTypeArgument ?: StdLibDefault.AnyType.asTypeArgument }
                     .ifEmpty { listOf(StdLibDefault.AnyType.asTypeArgument) }
                 // the T written is kept, so an unresolved reference prints it again ('&{ 'scope:a/b' : T }')
-                val ref = AsmReferenceSimple(emptyList(), null).also { r ->
+                val ref = AsmReferenceSimple(ReferenceKey(emptyList()), null).also { r ->
                     r.targetTypeName = tArgs[0].type.takeIf { it != StdLibDefault.AnyType }?.qualifiedTypeName
                 }
                 objectGraph.typedAs(ref, StdLibDefault.Reference.type(tArgs))
             }
             is DataType, is ValueType -> {
+                val errorsBefore = errorsRaised()
                 val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
-                val constructorArgs = constructorArgumentsFor(expression, typeDef, expression.constructorArguments.map { it.variable.name }, args, expression.constructorArguments.map { it.isReference })
-                    ?: return objectGraph.nothing() // EC3: the issue is already reported
+                // FR2 (David 24 Dec 2026): an argument that is \$nothing because its evaluation raised an ERROR (e.g. a property that could not be read)
+                // gives no second ERROR when no constructor fits, the first one reports the cause
+                val argumentFailed = args.any { it.isNothing } && errorsRaised() > errorsBefore
+                val constructorArgs = constructorArgumentsFor(
+                    expression, typeDef, expression.constructorArguments.map { it.variable.name }, args, expression.constructorArguments.map { it.isReference },
+                    reportNotFound = argumentFailed.not()
+                ) ?: return objectGraph.nothing() // EC3: the issue is already reported
                 // the qualified name of the type found, so the object graph makes an object of that type (EP49)
                 createStructureValue(typeDef.qualifiedName, constructorArgs)
             }
@@ -1421,7 +1439,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         typeDef: TypeDefinition,
         argNames: List<String>,
         args: List<TypedObject>,
-        argIsReference: List<Boolean> = argNames.map { false }
+        argIsReference: List<Boolean> = argNames.map { false },
+        reportNotFound: Boolean = true
     ): Map<String, TypedObject>? {
         // RQ3 (David 23 Dec 2026): '&p := e' for a parameter that defines a 'ref' property gives its reference (a name or a reference),
         // so e need not conform to the property type; as the type resolver checks it (referenceAssignmentIssueOrNull)
@@ -1462,7 +1481,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                                     && cons.parameters.drop(args.size).all { null != it.defaultValue }
                         } ?: run {
                             // EC3: an issue, not an exception
-                            issueError(
+                            if (reportNotFound) issueError(
                                 expression,
                                 "Constructor not found for '${typeDef.qualifiedName.value}' with arguments (${argNames.zip(args).joinToString { (n, a) -> "$n: ${a.type.signature(null, 0)}" }}), declared constructors are: ${declared()}"
                             )

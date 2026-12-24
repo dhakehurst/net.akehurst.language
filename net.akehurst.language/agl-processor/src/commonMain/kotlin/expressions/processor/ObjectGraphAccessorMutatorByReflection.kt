@@ -436,7 +436,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     declaredRef -> {
                         @Suppress("UNCHECKED_CAST")
                         val parts = name as List<String>
-                        toTypedObject(AsmReferenceSimple(parts, null, parts), referenceTypeFor(declared.typeInstance))
+                        toTypedObject(AsmReferenceSimple(ReferenceKey(parts), null, parts), referenceTypeFor(declared.typeInstance))
                     }
                     // in a property not declared 'ref' (e.g. the types derived from a grammar): the name as written
                     name is String -> toTypedObject(name, StdLibDefault.String)

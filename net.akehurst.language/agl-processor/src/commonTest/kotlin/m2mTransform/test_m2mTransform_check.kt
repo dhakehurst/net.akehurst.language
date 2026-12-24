@@ -699,4 +699,165 @@ class test_m2mTransform_check {
         assertTrue(res.holds, res.asString())
     }
 
+    // --- TX1 b (David 2026-12-24): a property template whose expression uses a variable that another domain binds ---
+
+    private class CadDb(rules: String) {
+        companion object {
+            val CAD = TypesDomainSimple.fromString(SimpleName("Cad"), SentenceContextAny(), TypesString("namespace cad\n  import std\n  data Product { partNumber: String  mass: String? }")).asm!!
+            val DB = TypesDomainSimple.fromString(SimpleName("Db"), SentenceContextAny(), TypesString("namespace db\n  import std\n  data Unit { UNIT_ID: String  MASS_KG: Real? }")).asm!!
+            val C = DomainReference("c")
+            val D = DomainReference("d")
+        }
+
+        val ogC: ObjectGraphAccessorMutator = objectGraphSimpleAsm(CAD, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
+        val ogD: ObjectGraphAccessorMutator = objectGraphSimpleAsm(DB, null, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault())
+        val m2m = Agl.m2mTransformDomain(
+            M2mTransformString("namespace example\ntransform CadToDb(c:Cad, d:Db) {\n  import-types cad\n  import-types db\n$rules\n}"),
+            mapOf(C to CAD, D to DB)
+        ).let {
+            assertTrue(it.allIssues.errors.isEmpty(), it.allIssues.toString())
+            assertNotNull(it.asm)
+        }
+        val interpreter = M2mTransformInterpreterCombined(m2m, mapOf(CAD.name to ogC, DB.name to ogD))
+
+        fun product(partNumber: String, mass: String) =
+            ExpressionsInterpreterOverTypedObjectCombined(ogC).evaluateStr(EvaluationContext.of(emptyMap()), "Product() { partNumber := '$partNumber'  mass := '$mass' }")
+
+        fun unit(id: String, massKg: String) =
+            ExpressionsInterpreterOverTypedObjectCombined(ogD).evaluateStr(EvaluationContext.of(emptyMap()), "Unit() { UNIT_ID := '$id'  MASS_KG := $massKg }")
+
+        fun check(products: List<TypedObject>, units: List<TypedObject>, direction: DomainReference): M2mCheckResult {
+            val res = interpreter.check(m2m.allTransformRuleSet.first(), mapOf(C to products, D to units), directions = setOf(direction))
+            assertTrue(res.issues.all.isEmpty(), res.issues.toString())
+            return res
+        }
+    }
+
+    private fun assertSame(rules: String, direction: DomainReference) {
+        val su = CadDb(rules)
+        val res = su.check(listOf(su.product("A", "12.8 kg")), listOf(su.unit("A", "12.8")), direction)
+        assertTrue(res.holds, res.asString())
+    }
+
+    @Test
+    fun target_template_plain_variable() = assertSame(
+        """
+        top relation M { pivot id: String
+          domain c p: Product { partNumber == id }
+          domain d u: Unit { UNIT_ID == id }
+        }
+        """, CadDb.D
+    )
+
+    @Test
+    fun target_template_literal() = assertSame(
+        """
+        top relation M { pivot id: String
+          domain c p: Product { partNumber == id }
+          domain d u: Unit { UNIT_ID == id  MASS_KG == 12.8 }
+        }
+        """, CadDb.D
+    )
+
+    @Test
+    fun target_template_expression_over_source_variable__towards_d() = assertSame(
+        """
+        top relation M { pivot id: String
+          domain c p: Product { partNumber == id }
+          domain d u: Unit { UNIT_ID == id + '' }
+        }
+        """, CadDb.D
+    )
+
+    @Test
+    fun target_template_expression_over_source_variable__towards_c() = assertSame(
+        """
+        top relation M { pivot id: String
+          domain c p: Product { partNumber == id + '' }
+          domain d u: Unit { UNIT_ID == id }
+        }
+        """, CadDb.C
+    )
+
+    @Test
+    fun source_template_expression_over_target_variable() = assertSame(
+        """
+        top relation M { pivot id: String
+          domain c p: Product { partNumber == id }
+          domain d u: Unit { UNIT_ID == id + '' }
+        }
+        """, CadDb.C
+    )
+
+    private val MASS_TOP = """
+        top relation M { pivot id: String
+          domain c p: Product { partNumber == id  mass == mt }
+          domain d u: Unit { UNIT_ID == id  MASS_KG == mt.removeSuffix(' kg').toReal() }
+        }
+    """
+
+    @Test
+    fun target_template_mass_in_different_forms__holds() {
+        assertSame(MASS_TOP, CadDb.D)
+        assertSame(MASS_TOP, CadDb.C)
+    }
+
+    @Test
+    fun target_template_mass_in_different_forms__differs() {
+        val su = CadDb(MASS_TOP)
+        for (dir in listOf(CadDb.C, CadDb.D)) {
+            val res = su.check(listOf(su.product("A", "12.8 kg")), listOf(su.unit("A", "12.5")), dir)
+            assertFalse(res.holds, res.asString())
+            assertEquals(1, res.ruleCheck.single().notHeld.size, res.asString())
+        }
+    }
+
+    @Test
+    fun source_template_expression__object_without_partner() {
+        // towards c, each Unit needs a Product: the expression on the Unit side cannot find 'id' itself, the Product binds it
+        val su = CadDb(
+            """
+            top relation M {
+              domain c p: Product { partNumber == id }
+              domain d u: Unit { UNIT_ID == id + '' }
+            }
+            """
+        )
+        val res = su.check(listOf(su.product("A", "1 kg")), listOf(su.unit("A", "1.0"), su.unit("B", "1.0")), CadDb.C)
+        assertFalse(res.holds, res.asString())
+        val rc = res.ruleCheck.single()
+        assertEquals(2, rc.checked, res.asString())
+        assertEquals(1, rc.held.size, res.asString())
+        assertEquals("no object in domain 'c' matches: p:Product { partNumber == id }", rc.notHeld.single().reason)
+    }
+
+    private val MASS_WHERE = """
+        top relation Top { pivot id: String
+          domain c p: Product { partNumber == id }
+          domain d u: Unit { UNIT_ID == id }
+          where { relate M { c := p  d := u } }
+        }
+        relation M {
+          domain c p: Product { partNumber == id  mass == mt }
+          domain d u: Unit { UNIT_ID == id + ''  MASS_KG == mt.removeSuffix(' kg').toReal() }
+        }
+    """
+
+    @Test
+    fun where_relation_expression_over_other_domain_variable__holds() {
+        assertSame(MASS_WHERE, CadDb.D)
+        assertSame(MASS_WHERE, CadDb.C)
+    }
+
+    @Test
+    fun where_relation_expression_over_other_domain_variable__differs() {
+        val su = CadDb(MASS_WHERE)
+        for (dir in listOf(CadDb.C, CadDb.D)) {
+            val res = su.check(listOf(su.product("A", "12.8 kg")), listOf(su.unit("A", "12.5")), dir)
+            assertFalse(res.holds, res.asString())
+            val reason = res.ruleCheck.single().notHeld.single().reason ?: ""
+            assertTrue(reason.startsWith("partner found by pivot id = 'A' but where 'relate M"), reason)
+        }
+    }
+
 }

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.completion.processor
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.base.api.key
 import net.akehurst.language.api.processor.CompletionItem
@@ -97,7 +98,7 @@ $rules
 
         val add = rules[0]
         assertEquals(null, add.context)
-        assertEquals("item", add.forItem.key)
+        assertEquals("item", add.forItem.key.asString("."))
         val addItem = (add.action as CompletionActionAdd).items.single()
         assertEquals(CompletionItemKind.SEGMENT, addItem.kind)
         assertEquals("an A", str(addItem.label))
@@ -105,7 +106,7 @@ $rules
         assertEquals("the A", str(addItem.description))
 
         val replace = rules[1]
-        assertEquals("S", replace.context?.key?.value)
+        assertEquals("S", replace.context?.key?.asGrammarRuleName?.value)
         val replaceItems = (replace.action as CompletionActionReplace).items
         assertEquals(listOf(CompletionItemKind.LITERAL, CompletionItemKind.SEGMENT), replaceItems.map { it.kind })
         assertEquals(listOf("B", null), replaceItems.map { str(it.label) }) // no label: the same as the text
@@ -258,7 +259,7 @@ $rules
         )
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val rules = res.asm!!.allCompletionRules
-        assertEquals(listOf(";", "a", "'", "item"), rules.map { it.forItem.key })
+        assertEquals(listOf(";", "a", "'", "item"), rules.map { it.forItem.key.asString(".") })
         assertEquals(listOf(true, true, true, false), rules.map { it.forLiteral })
         assertEquals("in S 'a' -> hide", rules[1].toString())
         assertEquals("'\\'' -> hide", rules[2].toString())

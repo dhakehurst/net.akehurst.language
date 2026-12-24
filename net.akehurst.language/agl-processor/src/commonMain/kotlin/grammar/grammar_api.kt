@@ -17,6 +17,7 @@
 
 package net.akehurst.language.grammar.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
 
@@ -165,6 +166,12 @@ interface Grammar : Definition<Grammar> {
 @JvmInline
 value class GrammarRuleName @JvmExposeBoxed constructor(override val value: String) : PublicValueType {
     override fun toString(): String = value
+}
+
+/** RQ10 (David 23 Dec 2026): a reference to a grammar rule is keyed by a [ReferenceKey] of one part, the rule name (an object, so that JS export names do not clash) */
+object GrammarRuleNameExt {
+    val GrammarRuleName.asReferenceKey: ReferenceKey get() = ReferenceKey(listOf(value))
+    val ReferenceKey.asGrammarRuleName: GrammarRuleName get() = GrammarRuleName(asString("."))
 }
 
 interface PreferenceRule : GrammarItem {

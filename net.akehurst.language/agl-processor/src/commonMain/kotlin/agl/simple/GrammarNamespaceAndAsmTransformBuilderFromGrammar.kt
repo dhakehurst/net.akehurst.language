@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
@@ -891,7 +892,7 @@ internal class Grammar2TransformRuleSet(
             val tt = _grRuleNameToType[rule.name]
                 ?: error("Type for Rule '${rule.name}' not created.")
             val tr = cnm.construct(tt.resolvedDefinition as TP)
-            tr.grammarRule = ResolvableReferenceDefault(rule.name, rule)
+            tr.grammarRule = ResolvableReferenceDefault(rule.name.asReferenceKey, rule)
             tr.resolveTypeAs(tt)
             _grRuleNameToTrRule[ruleName] = tr
             cnm.modify(tr)
@@ -924,7 +925,7 @@ internal class Grammar2TransformRuleSet(
             gr.isLeaf -> {
                 val t = StdLibDefault.String
                 val trRule = t.toLeafAsStringTrRule()
-                trRule.grammarRule = ResolvableReferenceDefault(gr.name, gr)
+                trRule.grammarRule = ResolvableReferenceDefault(gr.name.asReferenceKey, gr)
                 _grRuleNameToTrRule[gr.name] = trRule
                 trRule
             }
@@ -932,7 +933,7 @@ internal class Grammar2TransformRuleSet(
             else -> {
                 val rhs = gr.rhs
                 val trRule = trRuleForRhs(gr, rhs)
-                trRule.grammarRule = ResolvableReferenceDefault(gr.name, gr)
+                trRule.grammarRule = ResolvableReferenceDefault(gr.name.asReferenceKey, gr)
                 _grRuleNameToTrRule[gr.name] = trRule
                 trRule
             }
@@ -1004,7 +1005,7 @@ internal class Grammar2TransformRuleSet(
                         _grRuleNameToTrRule[choiceRule.name] ?: run {
                             val ut = _grRuleNameToType[choiceRule.name]!!
                             val tr = asmTransformationRule(type = ut, expression = EXPRESSION_CHILD(0))
-                            tr.grammarRule = ResolvableReferenceDefault(choiceRule.name, choiceRule)
+                            tr.grammarRule = ResolvableReferenceDefault(choiceRule.name.asReferenceKey, choiceRule)
                             _grRuleNameToTrRule[choiceRule.name] = tr
                             val overridden = overriddenDataTypeOrNull(choiceRule)
                             if (null != overridden) {

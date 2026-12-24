@@ -17,6 +17,8 @@
 
 package net.akehurst.language.style.api
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.*
@@ -85,12 +87,12 @@ sealed interface AglStyleSelector {
 
 /** a selector naming a grammar rule, e.g. 'IDENTIFIER' */
 class AglStyleRuleSelector(
-    val grammarRule: ResolvableReference<GrammarRuleName, GrammarRule>
+    val grammarRule: ResolvableReference<ReferenceKey, GrammarRule>
 ) : AglStyleSelector {
-    constructor(ruleName: String) : this(ResolvableReferenceDefault(GrammarRuleName(ruleName)))
+    constructor(ruleName: String) : this(ResolvableReferenceDefault(GrammarRuleName(ruleName).asReferenceKey))
 
-    override val matchTag: String get() = grammarRule.key.value
-    override fun asString(): String = grammarRule.key.value
+    override val matchTag: String get() = grammarRule.key.asGrammarRuleName.value
+    override fun asString(): String = grammarRule.key.asGrammarRuleName.value
     override fun toString(): String = asString()
 }
 
@@ -99,15 +101,15 @@ class AglStyleRuleSelector(
  * that is how it is matched
  */
 class AglStyleTerminalSelector(
-    val terminalSymbol: ResolvableReference<String, TerminalSymbol>
+    val terminalSymbol: ResolvableReference<ReferenceKey, TerminalSymbol>
 ) : AglStyleSelector {
-    constructor(asWritten: String) : this(ResolvableReferenceDefault(asWritten))
+    constructor(asWritten: String) : this(ResolvableReferenceDefault(ReferenceKey(listOf(asWritten))))
 
     /** a pattern ("...") rather than a literal ('...'), as written */
-    val isPattern: Boolean get() = terminalSymbol.key.startsWith("\"")
+    val isPattern: Boolean get() = terminalSymbol.key.asString(".").startsWith("\"")
 
-    override val matchTag: String get() = terminalSymbol.key
-    override fun asString(): String = terminalSymbol.key
+    override val matchTag: String get() = terminalSymbol.key.asString(".")
+    override fun asString(): String = terminalSymbol.key.asString(".")
     override fun toString(): String = asString()
 }
 

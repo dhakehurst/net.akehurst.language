@@ -17,6 +17,8 @@
 
 package net.akehurst.language.completion.asm
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.grammar.api.GrammarRule
@@ -100,15 +102,15 @@ class CompletionSetDefault(
 }
 
 class CompletionRuleDefault(
-    override val context: ResolvableReference<GrammarRuleName, GrammarRule>?,
-    override val forItem: ResolvableReference<String, GrammarSymbol>,
+    override val context: ResolvableReference<ReferenceKey, GrammarRule>?,
+    override val forItem: ResolvableReference<ReferenceKey, GrammarSymbol>,
     override val action: CompletionAction,
     override val forLiteral: Boolean = false
 ) : CompletionRule {
 
     /** a rule whose [context] and [forItem] are references, not yet resolved, by the names as written */
     constructor(context: String?, forItem: String, action: CompletionAction, forLiteral: Boolean = false)
-            : this(context?.let { ResolvableReferenceDefault(GrammarRuleName(it)) }, ResolvableReferenceDefault(forItem), action, forLiteral)
+            : this(context?.let { ResolvableReferenceDefault(GrammarRuleName(it).asReferenceKey) }, ResolvableReferenceDefault(ReferenceKey(listOf(forItem))), action, forLiteral)
 
     companion object {
         /** the literal [text] quoted as in the completion language, e.g. `'{'` */
@@ -119,8 +121,8 @@ class CompletionRuleDefault(
     }
 
     fun asString(indent: Indent): String {
-        val ctx = context?.let { "in ${it.key.value} " } ?: ""
-        val item = if (forLiteral) quoteLiteral(forItem.key) else forItem.key
+        val ctx = context?.let { "in ${it.key.asString(".")} " } ?: ""
+        val item = if (forLiteral) quoteLiteral(forItem.key.asString(".")) else forItem.key.asString(".")
         val act = when (action) {
             is CompletionActionAdd -> "add ${itemsAsString(action.items, indent)}"
             is CompletionActionReplace -> "replace ${itemsAsString(action.items, indent)}"
