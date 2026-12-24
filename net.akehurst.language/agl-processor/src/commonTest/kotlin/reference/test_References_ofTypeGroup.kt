@@ -100,12 +100,12 @@ class test_References_ofTypeGroup {
     fun group_expanded() {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs("AB")))
         val decl = res.asm!!.namespace[0].definition[0]
-        val si = decl.scopeDefinition.first { it.scopeForType.key.value == "Pkg" }.scopeImports[0] as ScopeImportDefault
+        val si = decl.scopeDefinition.first { it.scopeForType.key.asString(".") == "Pkg" }.scopeImports[0] as ScopeImportDefault
         assertEquals(listOf("A", "B"), si.ofTypeDefinition.map { it.name.value })
-        assertEquals(listOf("AB"), si.ofType.map { it.key.value })
-        val fa = decl.references.first { it.inType.key.value == "Pkg" }.referenceExpressionList[0] as ReferenceExpressionCollectionDefault
+        assertEquals(listOf("AB"), si.ofType.map { it.key.asString(".") })
+        val fa = decl.references.first { it.inType.key.asString(".") == "Pkg" }.referenceExpressionList[0] as ReferenceExpressionCollectionDefault
         assertEquals(listOf("A", "B"), fa.ofTypeDefinition.map { it.name.value })
-        assertEquals(listOf("AB"), fa.ofType.map { it.key.value })
+        assertEquals(listOf("AB"), fa.ofType.map { it.key.asString(".") })
         // the written name refers to the UnionType made from the type union, whose alternatives are its types (TP22)
         val union = fa.ofType.single().resolved as UnionType
         assertEquals(listOf("A", "B"), union.alternatives.map { it.resolvedDefinition.name.value })

@@ -16,6 +16,7 @@
  */
 package net.akehurst.language.completion.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.completion.asm.CompletionRuleDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.language.grammar.processor.TERMINAL_SYMBOL_TYPE_NAME
@@ -111,8 +112,8 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
      * resolves [ref] to the literal (a TerminalSymbol, not a pattern) whose text is its key;
      * a literal that is in no rule of the grammar is an ERROR (TP6 a: a literal is a reference to a terminal of the grammar)
      */
-    private fun resolveLiteral(sentenceContext: SentenceContext, rule: CompletionRule, ref: ResolvableReference<String, GrammarSymbol>) {
-        val text = ref.key
+    private fun resolveLiteral(sentenceContext: SentenceContext, rule: CompletionRule, ref: ResolvableReference<ReferenceKey, GrammarSymbol>) {
+        val text = ref.key.asString(".")
         val target = sentenceContext.findOwnedItemList { it == TERMINAL_SYMBOL_TYPE_NAME }
             .mapNotNull { it.item as? TerminalSymbol }
             .firstOrNull { it.isPattern.not() && it.escapedValue.unescapedFromAgl.value == text }
@@ -138,7 +139,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
             else -> return
         }
         val location = _locationMap?.get(rule)
-        val forRule = if (rule.forLiteral) CompletionRuleDefault.quoteLiteral(rule.forItem.key) else rule.forItem.key
+        val forRule = if (rule.forLiteral) CompletionRuleDefault.quoteLiteral(rule.forItem.key.asString(".")) else rule.forItem.key.asString(".")
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val resolver = ExpressionTypeResolver(VALUES_TYPES_DOMAIN, StdLibDefault, exprIssues, strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$self" to selfType))
         values.forEach { e ->

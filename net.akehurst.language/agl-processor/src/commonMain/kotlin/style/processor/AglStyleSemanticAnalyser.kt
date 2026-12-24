@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.grammar.api.TerminalSymbol
@@ -217,7 +218,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             // TODO: user types
             when (sel) {
                 is AglStyleTerminalSelector -> {
-                    val key = sel.terminalSymbol.key
+                    val key = sel.terminalSymbol.key.asString(".")
                     val ts = sentenceContext.findVisibleItemList(key) { it == TERMINAL_SYMBOL_TYPE_NAME }
                         .firstNotNullOfOrNull { (it.item as? TerminalSymbol)?.takeIf { t -> t.isPattern == sel.isPattern } }
                     when (ts) {
@@ -232,7 +233,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
                 }
 
                 is AglStyleRuleSelector -> {
-                    val key = sel.grammarRule.key
+                    val key = sel.grammarRule.key.asGrammarRuleName
                     val gr = sentenceContext.findVisibleItemList(key.value) { it == grammarRuleQualifiedName }
                         .firstNotNullOfOrNull { it.item as? GrammarRule }
                     when (gr) {

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.completion.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.grammar.api.GrammarRule
 import net.akehurst.language.grammar.api.GrammarSymbol
@@ -57,13 +58,13 @@ interface CompletionRule {
      * the rule that must enclose the position (at any level), null if the rule applies anywhere;
      * a reference to the GrammarRule by its name as written (TP6 a, TP7)
      */
-    val context: ResolvableReference<GrammarRuleName, GrammarRule>?
+    val context: ResolvableReference<ReferenceKey, GrammarRule>?
 
     /**
      * the item expected next: a reference, by the text as written, to the GrammarRule (or leaf) with that name,
      * or, when [forLiteral], to the literal (a TerminalSymbol) with that text (TP6 a, David 18 Dec 2026)
      */
-    val forItem: ResolvableReference<String, GrammarSymbol>
+    val forItem: ResolvableReference<ReferenceKey, GrammarSymbol>
 
     /** true when [forItem] is a literal (quoted in the completion language): the rule is for every expected literal with that text */
     val forLiteral: Boolean

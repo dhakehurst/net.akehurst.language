@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.test
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.api.AsmTransformNamespace
@@ -64,7 +65,7 @@ object AsmTransformDomainTest {
                 assertEquals(expected.qualifiedName, actual.qualifiedName)
                 assertEquals(expected.rule.size, actual.rule.size, "number of rules in AsmTransformModel is different")
                 for (expEl in expected.rule) {
-                    val actEl = actual.findOwnedRuleForGrammarRuleOrNull(expEl.grammarRule.key)!!
+                    val actEl = actual.findOwnedRuleForGrammarRuleOrNull(expEl.grammarRule.key.asGrammarRuleName)!!
                     trAssertEquals(expEl, actEl, "AsmTransformModel")
                 }
             }
@@ -72,7 +73,7 @@ object AsmTransformDomainTest {
     }
 
     private fun trAssertEquals(expected: AsmTransformationRule, actual: AsmTransformationRule, message: String) {
-        assertEquals(expected.grammarRule.key, actual.grammarRule.key)
+        assertEquals(expected.grammarRule.key.asGrammarRuleName, actual.grammarRule.key.asGrammarRuleName)
         TypesDomainTest.tmAssertEquals(expected.resolvedType, actual.resolvedType, "TransformationRule")
         ExpressionsTest.exAssertEquals(expected.expression, actual.expression)
     }
