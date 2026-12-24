@@ -143,6 +143,40 @@ class test_M2mTransform_collectionTemplateNothing {
             }
         """.trimIndent()
 
+        /** 'relate all' of an abstract rule; towards m only children not named 'skip' are related (the 'when' of the mapping) */
+        val ABSTRACT_FOR_ALL_TRANSFORM = """
+            namespace test
+            transform T(ed: Ed, m: M2mTransform) {
+              top mapping X2T {
+                domain ed x: X { name == n  children == cs }
+                domain m o: PropertyTemplate := PropertyTemplate(
+                  propertyName := SimpleName(value := n) { },
+                  isReference := false,
+                  rhs := CollectionTemplate(elements := els, gaps := List($N) + els.map({ e -> $N })) { }
+                ) { }
+                where { relate all Child2T { ed := cs  m := els } }
+              }
+              top mapping T2X {
+                domain m o: PropertyTemplate { propertyName == SimpleName { value == n }  isReference == false  rhs == CollectionTemplate { elements == els  isSubset == false } }
+                domain ed x: X := X(name := n, children := cs) { }
+                where { relate all Child2T { m := els  ed := cs } }
+              }
+              abstract rule Child2T {
+                domain ed c: Child
+                domain m e: PropertyTemplateExpression
+              }
+              mapping Child2TSave : Child2T {
+                domain ed c: Child { name == cn }
+                domain m e: PropertyTemplateExpression := PropertyTemplateExpression(expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := cn) { }) { }
+                when { cn != 'skip' }
+              }
+              mapping Child2TLoad : Child2T {
+                domain m e: PropertyTemplateExpression { expression == LiteralExpression { qualifiedTypeName == QualifiedName { value == 'std.String' }  value == cn } }
+                domain ed c: Child := Child(name := cn as String) { }
+              }
+            }
+        """.trimIndent()
+
         fun lit(v: String) = "PropertyTemplateExpression(expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := '$v') { }) { }"
         fun ed(children: List<String>) = "X(name := 'p', children := List(${children.joinToString { "Child(name := '$it') { }" }})) { }"
         fun m(children: List<String>, gaps: String = "List(${List(children.size + 1) { N }.joinToString()})") =
@@ -266,5 +300,17 @@ class test_M2mTransform_collectionTemplateNothing {
         val t = abstractRuleTransform("relate")
         val tc = "domain ed := ${ed(listOf("a", "b"))}  domain m := ${m(listOf("a", "c"))}  expect not holds"
         assertTestCase(t, tc)
+    }
+
+    @Test
+    fun abstract_rule_called_for_all_skips_elements_no_rule_applies_to() {
+        val t = ABSTRACT_FOR_ALL_TRANSFORM
+        // enforcing towards m skips 'skip' (no rule that extends Child2T applies to it), so check mode does too
+        assertTestCase(t, "domain ed := ${ed(listOf("a", "skip", "b"))}  expect target m := ${m(listOf("a", "b"))}")
+        assertTestCase(t, "domain ed := ${ed(listOf("a", "skip", "b"))}  domain m := ${m(listOf("a", "b"))}  expect holds direction m")
+        assertTestCase(t, "domain ed := ${ed(listOf("a", "skip", "b"))}  domain m := ${m(listOf("a", "skip", "b"))}  expect not holds direction m")
+        // every element related: both directions
+        assertTestCase(t, holds(listOf("a", "b")))
+        assertTestCase(t, toEd(listOf("a", "b")))
     }
 }
