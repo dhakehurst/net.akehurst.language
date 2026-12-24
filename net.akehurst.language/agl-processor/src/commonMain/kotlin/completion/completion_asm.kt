@@ -110,7 +110,7 @@ class CompletionRuleDefault(
 
     /** a rule whose [context] and [forItem] are references, not yet resolved, by the names as written */
     constructor(context: String?, forItem: String, action: CompletionAction, forLiteral: Boolean = false)
-            : this(context?.let { ResolvableReferenceDefault(GrammarRuleName(it).asReferenceKey) }, ResolvableReferenceDefault(ReferenceKey(forItem)), action, forLiteral)
+            : this(context?.let { ResolvableReferenceDefault(GrammarRuleName(it).asReferenceKey) }, ResolvableReferenceDefault(ReferenceKey(listOf(forItem))), action, forLiteral)
 
     companion object {
         /** the literal [text] quoted as in the completion language, e.g. `'{'` */

@@ -170,7 +170,7 @@ value class GrammarRuleName @JvmExposeBoxed constructor(override val value: Stri
 
 /** RQ10 (David 23 Dec 2026): a reference to a grammar rule is keyed by a [ReferenceKey] of one part, the rule name (an object, so that JS export names do not clash) */
 object GrammarRuleNameExt {
-    val GrammarRuleName.asReferenceKey: ReferenceKey get() = ReferenceKey(value)
+    val GrammarRuleName.asReferenceKey: ReferenceKey get() = ReferenceKey(listOf(value))
     val ReferenceKey.asGrammarRuleName: GrammarRuleName get() = GrammarRuleName(asString("."))
 }
 
