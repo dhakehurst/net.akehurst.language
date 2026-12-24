@@ -646,11 +646,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         val isStdReferenceProperty = propertyName == REFERENCE_PROPERTY_REFERENCE || propertyName == REFERENCE_PROPERTY_VALUE || propertyName == REFERENCE_PROPERTY_LOCATOR
                         if (obj is Reference<*, *> && obj !is AsmReference && (isStdReferenceProperty || null == typeProp)) {
                             return when (propertyName) {
-                                // RQ10: a ReferenceKey is read as its parts (std Reference<T>.reference), unless the property is declared as a ReferenceKey (e.g. DefinitionReference)
-                                REFERENCE_PROPERTY_REFERENCE -> obj.reference?.let { k ->
-                                    val declaredAsKey = propRes?.typeInstance?.resolvedDefinitionOrNull?.qualifiedName?.value == REFERENCE_KEY_QUALIFIED_NAME
-                                    toTypedObject(if (k is ReferenceKey && declaredAsKey.not()) k.part else k, propRes?.typeInstance ?: StdLibDefault.AnyType)
-                                } ?: nothing()
+                                // RQ10, RP6 (David 24 Dec 2026): the key, a std ReferenceKey
+                                REFERENCE_PROPERTY_REFERENCE -> obj.reference?.let { k -> toTypedObject(k, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
                                 REFERENCE_PROPERTY_VALUE -> obj.resolved?.let { toTypedObject(it, propRes?.typeInstance ?: StdLibDefault.AnyType) } ?: nothing()
                                 // the key of a kotlinx reference is the name as written: a relative 'scope:' locator
                                 REFERENCE_PROPERTY_LOCATOR -> (obj.reference.let { k -> if (k is ReferenceKey) k.part else k } as? List<*>)?.takeIf { l -> l.isNotEmpty() && l.all { it is String } }

@@ -17,6 +17,8 @@
 
 package net.akehurst.language.base.asm
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
+import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent

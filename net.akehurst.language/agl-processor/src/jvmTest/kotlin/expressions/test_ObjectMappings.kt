@@ -317,7 +317,7 @@ class test_ObjectMappings {
         // unresolved: the referred element is \$nothing, '&' gives the reference
         assertTrue(og.isNothing(og.getProperty(p, "friend")))
         val r = og.getPropertyAsReference(p, "friend")
-        assertEquals(listOf("bob"), (og.getProperty(r, "reference").self as List<*>).map { (it as? TypedObject)?.self ?: it })
+        assertEquals(ReferenceKey("bob"), og.getProperty(r, "reference").self)
         // resolved by the owner of the Kotlin objects
         val bob = Person("bob")
         @Suppress("UNCHECKED_CAST")

@@ -562,8 +562,6 @@ fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, packageRu
  */
 const val REFERENCE_PROPERTY_REFERENCE = "reference"
 
-/** RQ10: the qualified name of the type of a kotlinx ReferenceKey in agl's own types (namespace net.akehurst.kotlinx.utils) */
-const val REFERENCE_KEY_QUALIFIED_NAME = "net.akehurst.kotlinx.utils.ReferenceKey"
 const val REFERENCE_PROPERTY_VALUE = "value"
 const val REFERENCE_PROPERTY_LOCATOR = "locator"
 
@@ -678,7 +676,7 @@ class AsmSimpleMapping(
         is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName)), property?.typeInstance ?: declaredTypeOf(obj, propertyName)))
         // a reference itself ('a.&b'), the properties of std Reference: its name parts and the element it refers to (\$nothing until resolved)
         is AsmReference -> when (propertyName) {
-            REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference.let { k -> if (k is ReferenceKey) k.part else k })
+            REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference)
             REFERENCE_PROPERTY_VALUE -> Mapped.Handled(obj.value ?: Unit)
             REFERENCE_PROPERTY_LOCATOR -> Mapped.Handled(obj.locator.asString())
             else -> Mapped.NotMine

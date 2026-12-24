@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.kotlinx.filesystem.api.DirectoryHandle

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.grammar.api.TerminalSymbol
 import net.akehurst.language.grammar.api.GrammarRule

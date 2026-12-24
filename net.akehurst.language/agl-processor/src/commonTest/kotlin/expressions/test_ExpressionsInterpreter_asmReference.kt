@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.simple.contextAsmSimple
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -99,7 +100,7 @@ class test_ExpressionsInterpreter_asmReference {
         val (target, issues) = eval(link, "target")
         assertTrue(issues.errors.isEmpty(), issues.toString())
         assertSame(req, target.self)
-        val (written, issuesW) = eval(link, "&target.reference.last")
+        val (written, issuesW) = eval(link, "&target.reference.part.last")
         assertTrue(issuesW.errors.isEmpty(), issuesW.toString())
         assertEquals("SYS-6", written.self)
 
@@ -146,7 +147,7 @@ class test_ExpressionsInterpreter_asmReference {
         assertEquals("SYS-6", id.self)
         val (refName, issues4) = eval(link, "\$self.&target.reference")
         assertTrue(issues4.errors.isEmpty(), issues4.toString())
-        assertEquals(listOf("SYS-6"), refName.untyped)
+        assertEquals(ReferenceKey("SYS-6"), refName.untyped)
     }
 
     @Test
@@ -155,8 +156,8 @@ class test_ExpressionsInterpreter_asmReference {
         val link = items(res.asm!!.root.first() as AsmStructure).first()
         val (refName, issues1) = eval(link, "&target.reference")
         assertTrue(issues1.all.isEmpty(), issues1.toString())
-        assertEquals(listOf("SYS-7"), refName.untyped)
-        val (last, issues2) = eval(link, "&target.reference.last")
+        assertEquals(ReferenceKey("SYS-7"), refName.untyped)
+        val (last, issues2) = eval(link, "&target.reference.part.last")
         assertTrue(issues2.all.isEmpty(), issues2.toString())
         assertEquals("SYS-7", last.self)
         val (value, issues3) = eval(link, "&target.value")

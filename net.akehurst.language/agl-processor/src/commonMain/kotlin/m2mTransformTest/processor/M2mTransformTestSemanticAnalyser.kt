@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransformTest.processor
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName

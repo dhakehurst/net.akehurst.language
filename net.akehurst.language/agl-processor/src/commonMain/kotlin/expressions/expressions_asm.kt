@@ -16,6 +16,7 @@
 
 package net.akehurst.language.expressions.asm
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.base.api.key
