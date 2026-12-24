@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.key
 import net.akehurst.language.objectgraph.api.EvaluationContext
