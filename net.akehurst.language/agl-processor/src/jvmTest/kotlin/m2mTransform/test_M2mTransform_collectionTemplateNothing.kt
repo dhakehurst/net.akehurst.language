@@ -108,7 +108,7 @@ class test_M2mTransform_collectionTemplateNothing {
               }
               mapping T2Child {
                 domain m e: PropertyTemplateExpression { expression == LiteralExpression { qualifiedTypeName == QualifiedName { value == 'std.String' }  value == cn } }
-                domain ed c: Child := Child(name := cn) { }
+                domain ed c: Child := Child(name := cn as String) { }
               }
             }
         """.trimIndent()
