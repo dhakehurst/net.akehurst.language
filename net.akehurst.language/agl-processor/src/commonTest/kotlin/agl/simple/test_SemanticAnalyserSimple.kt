@@ -363,7 +363,8 @@ class test_SemanticAnalyserSimple {
     }
 
     @Test
-    fun identifyingExpression_listOfString_with_scope_but_not_identified_in_scope() {
+    fun identifyingExpression_listOfString_with_scope_top_level_identify_applies_in_scope() {
+        // a top-level identify applies in every scope (R4c), so S is identified in its own scope too (TF7, David 2026-12-24)
         val grammarStr = """
             namespace test
             grammar Test {
@@ -389,11 +390,55 @@ class test_SemanticAnalyserSimple {
             }
         }
 
+        val expected = contextAsmSimple {
+            forSentence(null) {
+                scopedItem("a", "test.Test.S", null, "/a") {
+                    scopedItem("a", "test.Test.S", null, "/a/a") {
+                        scopedItem("a", "test.Test.S", null, "/a/a/a") {
+                        }
+                    }
+                }
+            }
+        }
+        test(grammarStr, referenceModelStr, sentence, options, expected)
+    }
+
+    @Test
+    fun identifyingExpression_listOfString_with_scope_but_not_identified_in_scope() {
+        // S is identified (by a List<String>) only in the scope of R, not in its own scope
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                R = 'r' S ;
+                S = As B? ;
+                As = [A/'.']+ ;
+                leaf A = 'a' ;
+                leaf B = 'b' ;
+            }
+        """
+        val referenceModelStr = """
+            namespace test.Test
+                identify R by 'r'
+                scope R {
+                    identify S by as
+                }
+                scope S {
+                
+                }
+        """
+        val sentence = "ra.a.a"
+        val context = contextAsmSimpleWithAsmPath()
+        val options = Agl.options<Asm, SentenceContext> {
+            semanticAnalysis {
+                checkReferences(true)
+                sentenceContext(context)
+            }
+        }
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(0, 1, 1, 5, null),
-                "Cannot create a local reference in '/' for item with type 'test.Test.S' because the type has no identifying expression in the scope (which should evaluate to a List<String>)"
+                InputLocation(1, 2, 1, 5, null),
+                "Cannot create a local reference in '/r' for item with type 'test.Test.S' because the type has no identifying expression in the scope (which should evaluate to a List<String>)"
             )
         )
         test_issues(grammarStr, referenceModelStr, sentence, options, expected)
