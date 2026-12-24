@@ -142,7 +142,8 @@ class M2mTransformInterpreterCombined(
             { x, r, s -> matchSourceVariables(x, r, s) },
             { x, r, w, e -> executeWhen(x, r, w, e) },
             { x, e, og, s, rhs -> matchVariablesFromRhs(x, e, og, s, rhs) },
-            { x, r, w, e -> checkWhere(x, r, w, e) }
+            { x, r, w, e -> checkWhere(x, r, w, e) },
+            { og, e, ex -> evaluate(og, e, ex) }
         ) { o, n -> o.getProperty(n) }
 
     private fun checkWhere(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext): Pair<EvaluationContext?, String?> =
@@ -407,7 +408,8 @@ class M2mTransformInterpreterCombined(
             { x, r, s -> matchSourceVariablesSuspend(x, r, s) },
             { x, r, w, e -> executeWhenSuspend(x, r, w, e) },
             { x, e, og, s, rhs -> matchVariablesFromRhsSuspend(x, e, og, s, rhs) },
-            { x, r, w, e -> checkWhereSuspend(x, r, w, e) }
+            { x, r, w, e -> checkWhereSuspend(x, r, w, e) },
+            { og, e, ex -> evaluateSuspend(og, e, ex) }
         ) { o, n -> o.getPropertySuspend(n) }
 
     private suspend fun checkWhereSuspend(m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext): Pair<EvaluationContext?, String?> =
@@ -1169,6 +1171,7 @@ class M2mTransformInterpreterCombined(
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         matchVariablesFromRhs: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs) -> TemplateMatchAlternatives,
         checkWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>,
+        evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject,
         getProperty: (obj: TypedObject, name: String) -> TypedObject
     ) {
         val tgtRef = m2mExecution.targetDomainRef
@@ -1179,7 +1182,8 @@ class M2mTransformInterpreterCombined(
         val tgtOg = m2mExecution.targetAccessorMutator
         val candidates = (m2mExecution.checkDomainGraphs?.get(tgtRef) ?: emptyList()).filter { it.type.conformsTo(tgtType) }
         val args = parameterArguments(rule) { ruleArguments[it] }
-        val domToListOfAlts = matchSourceVariables(m2mExecution, rule, source)
+        // TX1 b: a property expression using a variable that another domain binds is compared after the target template is matched
+        val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source) }
         val altSources = domToListOfAlts.map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
         for (alt in altSources) {
             val allVars = alt.values.merge()
@@ -1200,11 +1204,12 @@ class M2mTransformInterpreterCombined(
             var found: Pair<TypedObject, TemplateMatchResult>? = null
             val whereFailures = mutableMapOf<TypedObject, String>() // first failing 'where' for each candidate that matched the template
             candidateLoop@ for (cand in candidates) {
-                val tgtMatch = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), tgtOg, cand, tgtTemplate)
+                val tgtMatch = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), tgtOg, cand, tgtTemplate) }
                 for (tm in tgtMatch.alternatives) {
                     val merged = allVars.merge(tm)
                     if (merged.isMatch.not()) continue
                     var evc: EvaluationContext = whenResult.second.child(tm.matchedVariables)
+                    if (deferredHoldInternal(merged.deferred, evc, evaluate).not()) continue
                     var failure: String? = null
                     for (rw in rule.where) {
                         val (next, reason) = checkWhere(m2mExecution, rule, rw, evc)
@@ -1238,6 +1243,34 @@ class M2mTransformInterpreterCombined(
                 }
             }
         }
+    }
+
+    /** check mode (TX1 b): run [block] (template matching) with property expressions over variables without a value deferred */
+    private inline fun <T> deferringUnbound(m2mExecution: M2mTransformExecution, block: () -> T): T {
+        val before = m2mExecution.deferUnboundTemplateExpressions
+        m2mExecution.deferUnboundTemplateExpressions = true
+        try {
+            return block()
+        } finally {
+            m2mExecution.deferUnboundTemplateExpressions = before
+        }
+    }
+
+    /**
+     * check mode (TX1 b): once every domain of a relation is matched, each deferred property template 'p == e' holds if
+     * e, evaluated with all the variables now bound, equals the property's value (as when the expression is matched directly)
+     */
+    private inline fun deferredHoldInternal(
+        deferred: List<TemplateDeferredCheck>,
+        evc: EvaluationContext,
+        evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject
+    ): Boolean {
+        for (d in deferred) {
+            val value = evaluate(d.accessorMutator, evc, d.expression)
+            val isMatch = M2mTransformInterpreterHelpers.referenceKeyEqualsOrNull(d.lhs, value) ?: d.accessorMutator.equalTo(d.lhs, value)
+            if (isMatch.not()) return false
+        }
+        return true
     }
 
     /**
@@ -2140,6 +2173,10 @@ class M2mTransformInterpreterCombined(
                 TemplateMatchResult(true, mapOf(expr.name to lhs))
             }
 
+            // check mode (TX1 b): an expression using a variable without a value is compared once all domains are matched
+            m2mExecution.deferUnboundTemplateExpressions && expr.freeVariables.any { !it.startsWith("\$") && null == evc.getOrInParent(it) } ->
+                TemplateMatchResult(true, emptyMap(), listOf(TemplateDeferredCheck(accessorMutator, lhs, expr)))
+
             else -> {
                 val value = evaluate(accessorMutator, evc, expr)
                 val isMatch = M2mTransformInterpreterHelpers.referenceKeyEqualsOrNull(lhs, value) ?: accessorMutator.equalTo(lhs, value)
@@ -2374,6 +2411,8 @@ class M2mTransformInterpreterCombined(
         // --- STEP 2: INTERNAL DOMAIN PATTERN MATCHING ---
         // the source domains first, then (after the 'when') the checked domain
         var currentAlternatives = listOf(childInitialEvc)
+        // TX1 b: for each alternative, the property templates whose expressions use a variable another domain binds (compared before the 'where')
+        var deferredOf: Map<EvaluationContext, List<TemplateDeferredCheck>> = emptyMap()
         val (checkedTemplates, sourceTemplates) = rule.domainTemplateByDomain.entries.partition { it.key == m2mExecution.targetDomainRef }
         for (phase in listOf(sourceTemplates, checkedTemplates)) {
             if (phase === checkedTemplates) {
@@ -2391,6 +2430,7 @@ class M2mTransformInterpreterCombined(
             for ((domainRef, objectTemplate) in phase) {
                 val og = m2mExecution.domainAccessorMutator[domainRef] ?: error("ObjectGraph not found for domain $domainRef")
                 val nextAlternatives = mutableListOf<EvaluationContext>()
+                val nextDeferred = mutableMapOf<EvaluationContext, List<TemplateDeferredCheck>>()
 
                 for (altEvc in currentAlternatives) {
                     val localParamName = rule.findOwnedDomainSignatureOrNull(domainRef)?.variable?.name?.value ?: error("Domain signature name not found")
@@ -2398,9 +2438,13 @@ class M2mTransformInterpreterCombined(
 
                     if (alreadyBoundObj != null && !og.isNothing(alreadyBoundObj)) {
                         // Scenario A: The parameter was passed in by the caller. Validate it.
-                        val matchResult = matchVariablesFromRhs(m2mExecution, altEvc, og, alreadyBoundObj, objectTemplate)
+                        val matchResult = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, altEvc, og, alreadyBoundObj, objectTemplate) }
                         if (matchResult.alternatives.isNotEmpty()) {
-                            matchResult.alternatives.forEach { nextAlternatives.add(altEvc.child(it.matchedVariables)) }
+                            matchResult.alternatives.forEach {
+                                val newFrame = altEvc.child(it.matchedVariables)
+                                nextAlternatives.add(newFrame)
+                                nextDeferred[newFrame] = (deferredOf[altEvc] ?: emptyList()) + it.deferred
+                            }
                         }
                     } else {
                         // Scenario B: Parameter wasn't passed. Look it up using neighbors or trace records.
@@ -2416,21 +2460,25 @@ class M2mTransformInterpreterCombined(
                         if (neighborCandidate != null) candidateObjects.add(neighborCandidate)
 
                         for (candidate in candidateObjects) {
-                            val matchResult = matchVariablesFromRhs(m2mExecution, altEvc, og, candidate, objectTemplate)
+                            val matchResult = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, altEvc, og, candidate, objectTemplate) }
                             if (matchResult.alternatives.isNotEmpty()) {
                                 matchResult.alternatives.forEach {
                                     val newFrame = altEvc.child(it.matchedVariables)
                                     newFrame.setNamedValue(localParamName, candidate)
                                     nextAlternatives.add(newFrame)
+                                    nextDeferred[newFrame] = (deferredOf[altEvc] ?: emptyList()) + it.deferred
                                 }
                             }
                         }
                     }
                 }
                 currentAlternatives = nextAlternatives
+                deferredOf = nextDeferred
                 if (currentAlternatives.isEmpty()) return Pair(false, callerEvc) // Early exit if any domain match falls through
             }
         }
+        // TX1 b: every domain is matched, so the deferred property templates can be compared
+        currentAlternatives = currentAlternatives.filter { deferredHoldInternal(deferredOf[it] ?: emptyList(), it, evaluate) }
 
         // --- STEP 3: the 'where' calls (of any kind: relation, mapping, table, 'all'), each may bind variables for the next ---
         var winningAlternative: EvaluationContext? = null

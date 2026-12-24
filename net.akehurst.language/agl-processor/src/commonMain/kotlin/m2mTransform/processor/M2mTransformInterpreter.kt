@@ -103,9 +103,22 @@ data class TemplateMatchAlternatives(
     }
 }
 
+/**
+ * check mode (TX1 b, David 2026-12-24): a property template 'p == e' whose expression uses a variable that has no value yet.
+ * It is evaluated, and compared with [lhs] (the property's value), once every domain of the relation has been matched
+ * (another domain's template may bind the variable), see [TemplateMatchResult.deferred].
+ */
+data class TemplateDeferredCheck(
+    val accessorMutator: ObjectGraphAccessorMutator,
+    val lhs: TypedObject,
+    val expression: Expression
+)
+
 data class TemplateMatchResult(
     val isMatch: Boolean,
-    val matchedVariables: Map<String, TypedObject>
+    val matchedVariables: Map<String, TypedObject>,
+    /** check mode only: the property templates still to be compared, when the variables of their expressions have values */
+    val deferred: List<TemplateDeferredCheck> = emptyList()
 ) {
     companion object {
         fun EMPTY() = TemplateMatchResult(true, emptyMap())
@@ -123,9 +136,9 @@ data class TemplateMatchResult(
     fun withVariable(name: String, value: TypedObject): TemplateMatchResult {
         val existing = matchedVariables[name]
         return when {
-            null == existing -> TemplateMatchResult(this.isMatch, matchedVariables + Pair(name, value))
+            null == existing -> TemplateMatchResult(this.isMatch, matchedVariables + Pair(name, value), deferred)
             existing == value -> this
-            else -> TemplateMatchResult(false, matchedVariables)
+            else -> TemplateMatchResult(false, matchedVariables, deferred)
         }
     }
 
@@ -137,7 +150,7 @@ data class TemplateMatchResult(
             val existing = this.matchedVariables[name]
             null == existing || existing == value
         }
-        return TemplateMatchResult(this.isMatch && other.isMatch && sameValues, this.matchedVariables + other.matchedVariables)
+        return TemplateMatchResult(this.isMatch && other.isMatch && sameValues, this.matchedVariables + other.matchedVariables, this.deferred + other.deferred)
     }
 }
 
@@ -234,6 +247,12 @@ class M2mTransformExecution(
     val checkDomainGraphs: Map<DomainReference, List<TypedObject>>? = null
 ) {
     val checkOnly: Boolean get() = null != checkDomainGraphs
+
+    /**
+     * check mode (TX1 b): while true, template matching defers a property template whose expression uses a variable
+     * that has no value yet (see [TemplateDeferredCheck]); set only while the domains of a checked relation are matched
+     */
+    var deferUnboundTemplateExpressions: Boolean = false
 
     // each accessor-mutator once (two domains may have the same one)
     private val distinctAccessorMutators = domainAccessorMutator.values.fold(mutableListOf<ObjectGraphAccessorMutator>()) { acc, am -> if (acc.none { it === am }) acc.add(am); acc }
