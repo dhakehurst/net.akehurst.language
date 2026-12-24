@@ -37,6 +37,10 @@ import net.akehurst.language.types.api.DataType
 import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.TupleTypeInstance
+import net.akehurst.language.types.api.PrimitiveType
+import net.akehurst.language.types.api.SingletonType
+import net.akehurst.language.types.api.TupleType
+import net.akehurst.language.types.api.CollectionType
 import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.types.asm.TypeInstanceSimple
 import net.akehurst.language.base.api.PossiblyQualifiedName
@@ -151,6 +155,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          *    an ERROR; it is left unmarked and treated as 'cmp' (TP20 d, David 23 Dec 2026).
          *  - Every other stored property or tuple field whose type can hold an object (a data, interface or union type, or a collection of those)
          *    must say 'cmp' or 'ref': an ERROR if it says neither (TP21 a, David 23 Dec 2026).
+         *  - One whose type can hold values as well as such objects (a mixed union, e.g. 'String | Item', or a collection of one)
+         *    must not say 'ref', only 'cmp': an ERROR (EP79, David 24 Dec 2026).
          * A type that does not resolve is not checked (see [checkTypeReferencesFound]).
          */
         fun checkCompositeReference(items: List<CompositeReferenceToCheck>, locationMap: LocationMap?): IssueHolder {
@@ -173,6 +179,11 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         "${item.what} is marked '${chr.asString()}', but its type '$sig' can hold any value or object, so 'cmp'/'ref' cannot be checked; leave it unmarked (it is treated as 'cmp')"
                     )
 
+                    chr == PropertyCharacteristic.REFERENCE && isMixedUnion(ti) -> issues.error(
+                        loc,
+                        "${item.what} is marked 'ref', but its type '$sig' can hold values as well as objects with identity; 'ref' is only for types that hold only objects, mark it 'cmp'"
+                    )
+
                     null == chr && ti.canHoldObject && ti.canHoldAnything.not() -> issues.error(
                         loc,
                         "${item.what} must be marked 'cmp' or 'ref', because its type '$sig' can hold an object with identity"
@@ -182,6 +193,30 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
             }
             return issues
+        }
+
+        /**
+         * true if [ti] is a mixed union, one that can hold values (primitive, enum, value, singleton or tuple types, or collections of only those)
+         * as well as objects with identity, or a collection with such a union as a type argument (EP79).
+         * Each type argument is asked on its own: 'Map<String, B>' is not mixed, its keys are values and its values objects.
+         */
+        private fun isMixedUnion(ti: TypeInstance): Boolean {
+            val def = ti.resolvedDefinitionOrNull ?: return false
+            return when (def) {
+                is CollectionType -> ti.typeArguments.any { isMixedUnion(it.type) }
+                is UnionType -> ti.canHoldObject && canHoldValue(ti, mutableSetOf())
+                else -> false
+            }
+        }
+
+        private fun canHoldValue(ti: TypeInstance, visited: MutableSet<TypeDefinition>): Boolean {
+            val def = ti.resolvedDefinitionOrNull ?: return false
+            return when (def) {
+                is PrimitiveType, is EnumType, is ValueType, is SingletonType, is TupleType -> true
+                is CollectionType -> ti.canHoldObject.not()
+                is UnionType -> visited.add(def) && def.alternatives.any { canHoldValue(it, visited) }
+                else -> false
+            }
         }
 
         /** true if [ti], its type arguments and (for a union) its alternatives all resolve; a type parameter counts as resolved */
