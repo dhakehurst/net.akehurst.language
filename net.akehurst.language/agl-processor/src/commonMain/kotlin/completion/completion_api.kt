@@ -19,6 +19,7 @@ package net.akehurst.language.completion.api
 
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.language.grammar.api.GrammarSymbol
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.api.processor.CompletionItemKind
 import net.akehurst.language.base.api.Definition
@@ -62,7 +63,7 @@ interface CompletionRule {
      * the item expected next: a reference, by the text as written, to the GrammarRule (or leaf) with that name,
      * or, when [forLiteral], to the literal (a TerminalSymbol) with that text (TP6 a, David 18 Dec 2026)
      */
-    val forItem: ResolvableReference<String, Any>
+    val forItem: ResolvableReference<String, GrammarSymbol>
 
     /** true when [forItem] is a literal (quoted in the completion language): the rule is for every expected literal with that text */
     val forLiteral: Boolean

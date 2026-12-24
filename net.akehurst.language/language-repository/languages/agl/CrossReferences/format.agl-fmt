@@ -83,7 +83,7 @@ namespace net.akehurst.language.repository
         $[import sep '' via Import]$[definition sep $EOL]
     "
     DeclarationsForNamespace -> "${when { globalPrefix == $nothing -> '' else -> 'global-prefix \'' + globalPrefix + '\'' + $EOL }}$[typeGroups sep '' via TypeGroupEntry]$[scopeDefinition sep '' via ScopeEntry]${when { references.isEmpty -> '' else -> "${$self via ReferencesBlock}" }}"
-    TypeGroup -> "type-group ${name.value} = $[typeNames.map({ n -> n.value }) sep ' | ']$EOL"
+    TypeGroup -> "type-union ${name.value} = $[typeNames.map({ n -> n.value }) sep ' | ']$EOL"
     ScopeDefinition -> "
       scope ${scopeForTypeName.value} {
         $[identifiables sep $EOL]

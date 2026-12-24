@@ -147,7 +147,7 @@ namespace net.akehurst.language.repository
         rootDeclaration = globalPrefix | typeGroup | globalIdentifiable | identifiable | importIntoScope ;
         globalPrefix = 'global-prefix' STRING ;
         globalIdentifiable = 'globally-identify' possiblyQualifiedTypeReference 'by' expression ;
-        typeGroup = 'type-group' IDENTIFIER '=' typeReferences ;
+        typeGroup = 'type-union' IDENTIFIER '=' typeReferences ;
         scope = 'scope' possiblyQualifiedTypeReference '{' identifiable* scopeImport* '}' ;
         identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? ;
         identifyingExpressions = [expression / '|']+ ;

@@ -16,7 +16,7 @@
  */
 package net.akehurst.language.agl.language.reference
 
-import net.akehurst.language.reference.api.TypeGroup
+import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 'of-type A | B' and 'of-type N' (N a type-group): only the elements that conform to one of the types are selected,
+ * 'of-type A | B' and 'of-type N' (N a type-union): only the elements that conform to one of the types are selected,
  * in a 'forall' of an 'in' block and in 'import forall' / 'inherit forall'.
  */
 class test_References_ofTypeGroup {
@@ -63,7 +63,7 @@ class test_References_ofTypeGroup {
 
         fun refs(ofType: String) = """
             namespace test.Test
-                type-group AB = A | B
+                type-union AB = A | B
                 identify Pkg by id
                 identify Def by id
                 scope Pkg {
@@ -106,9 +106,9 @@ class test_References_ofTypeGroup {
         val fa = decl.references.first { it.inType.key.value == "Pkg" }.referenceExpressionList[0] as ReferenceExpressionCollectionDefault
         assertEquals(listOf("A", "B"), fa.ofTypeName.map { it.value })
         assertEquals(listOf("AB"), fa.ofType.map { it.key.value })
-        // the written names refer to the type-group, whose members refer to the types
-        val group = fa.ofType.single().resolved as TypeGroup
-        assertEquals(listOf("A", "B"), group.typeDefinition.map { it.resolved?.name?.value })
+        // the written name refers to the UnionType made from the type union, whose alternatives are its types (TP22)
+        val union = fa.ofType.single().resolved as UnionType
+        assertEquals(listOf("A", "B"), union.alternatives.map { it.resolvedDefinition.name.value })
     }
 
     @Test

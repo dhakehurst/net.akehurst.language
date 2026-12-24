@@ -304,6 +304,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
                 }
                 interface_("PublicValueType") {
                 }
+                // TODO #89: a union of the value types SimpleName | QualifiedName, so that its properties need no cmp
                 interface_("PossiblyQualifiedName") {
                     propertyOf(setOf(VAL, STR), "value", "String", false)
                 }

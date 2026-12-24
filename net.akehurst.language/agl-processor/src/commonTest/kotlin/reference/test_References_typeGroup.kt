@@ -17,7 +17,7 @@
 
 package net.akehurst.language.agl.language.reference
 
-import net.akehurst.language.reference.api.TypeGroup
+import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 'type-group N = A | B': a name for a list of type names, used in 'refers-to'. It is not a type.
+ * 'type-union N = A | B': a name for a list of type names, used in 'refers-to'. It is not a type.
  */
 class test_References_typeGroup {
 
@@ -63,7 +63,7 @@ class test_References_typeGroup {
         }
 
         const val REFS = """namespace test.Test
-    type-group Named = Def | Block
+    type-union Named = Def | Block
     identify Def by id
     identify Block by id
     identify Other by id
@@ -93,7 +93,10 @@ class test_References_typeGroup {
         val re = res.asm!!.namespace[0].definition[0].references[0].referenceExpressionList[0] as ReferenceExpressionPropertyDefault
         assertEquals(listOf("Def", "Block"), re.refersToTypeName.map { it.value })
         assertEquals(listOf("Named"), re.refersTo.map { it.key.value })
-        assertEquals("Named", (re.refersTo.single().resolved as TypeGroup).name.value)
+        // the written name refers to the UnionType made from the type union (TP22)
+        val union = re.refersTo.single().resolved as UnionType
+        assertEquals("Named", union.name.value)
+        assertEquals(listOf("Def", "Block"), union.alternatives.map { it.resolvedDefinition.name.value })
     }
 
     @Test
@@ -108,7 +111,7 @@ class test_References_typeGroup {
     fun group__asString_round_trip() {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(REFS))
         val str = res.asm!!.asString()
-        assertTrue(str.contains("type-group Named = Def | Block"), str)
+        assertTrue(str.contains("type-union Named = Def | Block"), str)
         assertTrue(str.contains("property id refers-to Named"), str)
         assertEquals(emptyList(), definitionErrors(str))
     }
@@ -117,8 +120,8 @@ class test_References_typeGroup {
     fun group_using_group() {
         val refs = """
             namespace test.Test
-                type-group Named = Def | Block
-                type-group All = Named | Other
+                type-union Named = Def | Block
+                type-union All = Named | Other
                 references { in Use { property id refers-to All } }
             """.trimIndent()
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs))
@@ -145,12 +148,12 @@ class test_References_typeGroup {
         val errors = definitionErrors(
             """
             namespace test.Test
-                type-group Named = Def
-                type-group Named = Block
+                type-union Named = Def
+                type-union Named = Block
             """.trimIndent()
         )
         assertEquals(1, errors.size, errors.toString())
-        assertTrue(errors[0].startsWith("There is more than one 'type-group Named'"), errors.toString())
+        assertTrue(errors[0].startsWith("There is more than one 'type-union Named'"), errors.toString())
     }
 
     @Test
@@ -158,8 +161,8 @@ class test_References_typeGroup {
         val errors = definitionErrors(
             """
             namespace test.Test
-                type-group A = Def | B
-                type-group B = A
+                type-union A = Def | B
+                type-union B = A
             """.trimIndent()
         )
         assertTrue(errors.isNotEmpty() && errors.all { it.contains("uses itself") }, errors.toString())

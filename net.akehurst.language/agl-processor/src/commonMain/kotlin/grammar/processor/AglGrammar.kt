@@ -233,7 +233,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             val drv id: String
             val str isPattern: Boolean
           }
-          data TerminalSymbol {
+          data TerminalSymbol : GrammarSymbol {
             constructor(ref val str grammar: Grammar, val str id: String, val str isPattern: Boolean, cmp val str escapedValue: EscapedValue, ref val str occurrence: List<Terminal>)
           }
           enum Associativity { LEFT, RIGHT }
@@ -249,8 +249,11 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           interface GrammarItem : Formatable {
             
           }
-          interface GrammarRule : GrammarItem {
+          interface GrammarRule : GrammarItem, GrammarSymbol {
             cmp val str rhs:RuleItem
+          }
+          interface GrammarSymbol {
+            
           }
           interface ListOfItems : ConcatenationItem {
             cmp val str item:RuleItem
@@ -535,6 +538,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     propertyOf(setOf(VAL, STR), "isPattern", "Boolean", false)
                 }
                 data("TerminalSymbol", TerminalSymbolDefault::class) {
+                    supertype("GrammarSymbol")
                     constructor_ {
                         parameter(setOf(VAL, REF, STR), "grammar", "Grammar")
                         parameter(setOf(VAL, STR), "id", "String")
@@ -678,6 +682,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 }
                 interfaceFor("grammarRule", "GrammarRule") {
                     supertype("GrammarItem")
+                    supertype("GrammarSymbol")
                     propertyOf(setOf(VAL, CMP, STR), "rhs", "RuleItem", false)
                 }
                 data("GrammarNamespace", GrammarNamespaceDefault::class) {
@@ -700,6 +705,8 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                 }
                 interface_("GrammarItem") {
                     supertype("Formatable")
+                }
+                interface_("GrammarSymbol") {
                 }
                 data("Grammar", GrammarDefault::class) {
                     supertype("Definition") { ref("Grammar") }

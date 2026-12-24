@@ -20,6 +20,7 @@ package net.akehurst.language.completion.asm
 import net.akehurst.language.base.api.key
 import net.akehurst.language.grammar.api.GrammarRuleName
 import net.akehurst.language.grammar.api.GrammarRule
+import net.akehurst.language.grammar.api.GrammarSymbol
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.processor.unquoteAglString
@@ -100,7 +101,7 @@ class CompletionSetDefault(
 
 class CompletionRuleDefault(
     override val context: ResolvableReference<GrammarRuleName, GrammarRule>?,
-    override val forItem: ResolvableReference<String, Any>,
+    override val forItem: ResolvableReference<String, GrammarSymbol>,
     override val action: CompletionAction,
     override val forLiteral: Boolean = false
 ) : CompletionRule {
