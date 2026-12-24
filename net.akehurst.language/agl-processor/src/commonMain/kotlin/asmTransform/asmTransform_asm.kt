@@ -17,6 +17,8 @@
 
 package net.akehurst.language.asmTransform.asm
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asReferenceKey
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
@@ -155,7 +157,7 @@ class AsmTransformRuleSetDefault(
     override val rule: List<AsmTransformationRule> = _rules.toMutableList()
 
     /** hidden index of [rule] by grammar rule name (first wins), maintained by [setRule] (2_architecture/keyed-collections.md KL3) */
-    private val _ruleIndex = mutableMapOf<GrammarRuleName, AsmTransformationRule>().also { idx -> rule.forEach { idx.getOrPut(it.grammarRule.key) { it } } }
+    private val _ruleIndex = mutableMapOf<GrammarRuleName, AsmTransformationRule>().also { idx -> rule.forEach { idx.getOrPut(it.grammarRule.key.asGrammarRuleName) { it } } }
 
     override val modifyObjectRules: List<ModifyObjectRule> get() = rule.filterIsInstance<ModifyObjectRule>()
 
@@ -198,11 +200,11 @@ class AsmTransformRuleSetDefault(
 
     override fun setRule(rule: AsmTransformationRule) {
         val list = this.rule as MutableList
-        when (val i = list.indexOfFirst { it.grammarRule.key == rule.grammarRule.key }) {
+        when (val i = list.indexOfFirst { it.grammarRule.key.asGrammarRuleName == rule.grammarRule.key.asGrammarRuleName }) {
             -1 -> list.add(rule)
             else -> list[i] = rule // replaces the rule for the same grammar rule
         }
-        _ruleIndex[rule.grammarRule.key] = list.first { it.grammarRule.key == rule.grammarRule.key }
+        _ruleIndex[rule.grammarRule.key.asGrammarRuleName] = list.first { it.grammarRule.key.asGrammarRuleName == rule.grammarRule.key.asGrammarRuleName }
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -231,7 +233,7 @@ class AsmTransformRuleSetDefault(
         }
         val rulesStr = rule
             .sortedBy {
-                it.grammarRule.key.value
+                it.grammarRule.key.asGrammarRuleName.value
             }.map {
                 it.asString(newIndent, importTypes)
             }.joinToString(separator = "\n")
@@ -247,13 +249,13 @@ class AsmTransformationRuleDefault(
     override val expression: Expression
 ) : AsmTransformationRule {
 
-    override var grammarRule: ResolvableReference<GrammarRuleName, GrammarRule> = ResolvableReferenceDefault(GrammarRuleName("<unset>"))
+    override var grammarRule: ResolvableReference<ReferenceKey, GrammarRule> = ResolvableReferenceDefault(GrammarRuleName("<unset>").asReferenceKey)
     override val modifyClauses: List<ModifyClause> = mutableListOf()
     fun addModifyClause(clause: ModifyClause) {
         (modifyClauses as MutableList).add(clause)
     }
     override val isResolved: Boolean get() = null!=this._resolvedType
-    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRule.key.value}' has not been resolved")
+    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRule.key.asGrammarRuleName.value}' has not been resolved")
 
     private var _resolvedType: TypeInstance? = null
 
@@ -268,10 +270,10 @@ class AsmTransformationRuleDefault(
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
-        return "$indent${grammarRule.key}: ${expression.asString(indent, imports)}" + modifyClausesAsString(modifyClauses, indent, imports)
+        return "$indent${grammarRule.key.asGrammarRuleName}: ${expression.asString(indent, imports)}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
 
-    override fun toString(): String  = "${grammarRule.key.value}: ${expression}"
+    override fun toString(): String  = "${grammarRule.key.asGrammarRuleName.value}: ${expression}"
 }
 
 class ModifyObjectRuleDefault(
@@ -284,7 +286,7 @@ class ModifyObjectRuleDefault(
     constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, modifyStatements: List<VariableAssignmentStatement>, variableName: String? = null)
             : this(ResolvableReferenceDefault(possiblyQualifiedTypeName.asReferenceKey), modifyStatements, variableName)
 
-    override var grammarRule: ResolvableReference<GrammarRuleName, GrammarRule> = ResolvableReferenceDefault(GrammarRuleName("<unset>"))
+    override var grammarRule: ResolvableReference<ReferenceKey, GrammarRule> = ResolvableReferenceDefault(GrammarRuleName("<unset>").asReferenceKey)
     override val modifyClauses: List<ModifyClause> = mutableListOf()
     fun addModifyClause(clause: ModifyClause) {
         (modifyClauses as MutableList).add(clause)
@@ -299,7 +301,7 @@ class ModifyObjectRuleDefault(
     ).also { it.propertyAssignments = modifyStatements }
 
     override val isResolved: Boolean get() = null != this._resolvedType
-    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRule.key.value}' has not been resolved")
+    override val resolvedType: TypeInstance get() = _resolvedType ?: error("TransformationRule for '${grammarRule.key.asGrammarRuleName.value}' has not been resolved")
 
     private var _resolvedType: TypeInstance? = null
 
@@ -317,10 +319,10 @@ class ModifyObjectRuleDefault(
         val ni = indent.inc
         val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
         val v = variableName?.let { "$it: " } ?: ""
-        return "$indent${grammarRule.key}: { $v${typeDefinition.key.asString(".")} ->\n$stmts\n$indent}" + modifyClausesAsString(modifyClauses, indent, imports)
+        return "$indent${grammarRule.key.asGrammarRuleName}: { $v${typeDefinition.key.asString(".")} ->\n$stmts\n$indent}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
 
-    override fun toString(): String = "${grammarRule.key.value}: { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.asString(".")} -> ${modifyStatements.joinToString(separator = " ")} }"
+    override fun toString(): String = "${grammarRule.key.asGrammarRuleName.value}: { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.asString(".")} -> ${modifyStatements.joinToString(separator = " ")} }"
 }
 
 class ModifyClauseDefault(

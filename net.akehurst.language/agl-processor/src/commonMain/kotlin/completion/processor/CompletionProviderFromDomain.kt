@@ -16,6 +16,7 @@
  */
 package net.akehurst.language.completion.processor
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
 import net.akehurst.language.agl.processor.ProcessResultDefault
@@ -112,8 +113,8 @@ class CompletionProviderFromDomain<AsmType : Any, ContextType : Any>(
 
         /** true if [rule] is for [item] */
         fun isFor(rule: CompletionRule, item: CompletionItem): Boolean = when {
-            rule.forLiteral -> rule.forItem.key == literalOf(item)
-            else -> rule.forItem.key == ruleNameOf(item)
+            rule.forLiteral -> rule.forItem.key.asString(".") == literalOf(item)
+            else -> rule.forItem.key.asString(".") == ruleNameOf(item)
         }
 
         private val valuesTypesDomain by lazy { typesDomain("CompletionValues", true) {} }
@@ -126,7 +127,7 @@ class CompletionProviderFromDomain<AsmType : Any, ContextType : Any>(
             options.path.isNotEmpty() -> {
                 // the path indexes the expansions of all spines together, so the items are generated for all of them at once
                 val enclosing = nextExpected.flatMap { sp -> sp.elements.map { it.rule.name.value } }
-                val inContext = rules.filter { null == it.context || it.context!!.key.value in enclosing }
+                val inContext = rules.filter { null == it.context || it.context!!.key.asGrammarRuleName.value in enclosing }
                 val items = applyRules(nextExpected, inContext, emptySet(), emptySet(), enclosing.distinct(), options)
                 CompletionProviderAbstract.defaultSortAndFilter(items.distinct())
             }
@@ -134,7 +135,7 @@ class CompletionProviderFromDomain<AsmType : Any, ContextType : Any>(
             else -> {
                 val items = nextExpected.flatMap { spine ->
                     val enclosing = spine.elements.map { it.rule.name.value }
-                    val inContext = rules.filter { null == it.context || it.context!!.key.value in enclosing }
+                    val inContext = rules.filter { null == it.context || it.context!!.key.asGrammarRuleName.value in enclosing }
                     val allExpected = spine.expectedNextRuleItems + spine.expectedNextLeafNonTerminalOrTerminal
                     val expectedRules = allExpected.mapNotNull { ruleNameOf(it) }.toSet()
                     val expectedLiterals = allExpected.mapNotNull { literalOf(it) }.toSet()
@@ -162,7 +163,7 @@ class CompletionProviderFromDomain<AsmType : Any, ContextType : Any>(
         enclosing: List<String>,
         options: CompletionProviderOptions<ContextType>
     ): List<CompletionItem> {
-        val depths = inContext.filter { !it.forLiteral }.mapNotNull { r -> (r.action as? CompletionActionDepth)?.let { Pair(r.forItem.key, it.depth) } }.toMap()
+        val depths = inContext.filter { !it.forLiteral }.mapNotNull { r -> (r.action as? CompletionActionDepth)?.let { Pair(r.forItem.key.asString("."), it.depth) } }.toMap()
         val opts = when {
             depths.isEmpty() -> options
             else -> options.clone().also { it.ruleDepth = options.ruleDepth + depths }
@@ -180,8 +181,8 @@ class CompletionProviderFromDomain<AsmType : Any, ContextType : Any>(
         }
         val added = inContext.filter { r ->
             when {
-                r.forLiteral -> r.forItem.key in expectedLiterals || generated.any { isFor(r, it) }
-                else -> r.forItem.key in expectedRules || generated.any { isFor(r, it) }
+                r.forLiteral -> r.forItem.key.asString(".") in expectedLiterals || generated.any { isFor(r, it) }
+                else -> r.forItem.key.asString(".") in expectedRules || generated.any { isFor(r, it) }
             }
         }.flatMap { r ->
             val defs = when (val act = r.action) {
@@ -240,7 +241,7 @@ class CompletionProviderFromDomain<AsmType : Any, ContextType : Any>(
 
         /** the String the expression gives, null if it does not give a String */
         fun string(expression: Expression, rule: CompletionRule, self: CompletionItem?): String? {
-            val named = mutableMapOf("\$expected" to str(rule.forItem.key), "\$rules" to rules)
+            val named = mutableMapOf("\$expected" to str(rule.forItem.key.asString(".")), "\$rules" to rules)
             val evc = when (self) {
                 null -> EvaluationContext.of(named)
                 else -> EvaluationContext.ofSelf(itemValue(self), named)

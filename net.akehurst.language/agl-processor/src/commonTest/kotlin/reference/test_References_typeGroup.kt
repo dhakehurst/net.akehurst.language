@@ -92,7 +92,7 @@ class test_References_typeGroup {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(REFS))
         val re = res.asm!!.namespace[0].definition[0].references[0].referenceExpressionList[0] as ReferenceExpressionPropertyDefault
         assertEquals(listOf("Def", "Block"), re.refersToTypeDefinition.map { it.name.value })
-        assertEquals(listOf("Named"), re.refersTo.map { it.key.value })
+        assertEquals(listOf("Named"), re.refersTo.map { it.key.asString(".") })
         // the written name refers to the UnionType made from the type union (TP22)
         val union = re.refersTo.single().resolved as UnionType
         assertEquals("Named", union.name.value)
@@ -159,7 +159,7 @@ class test_References_typeGroup {
         val re = res.asm!!.namespace[0].definition[0].references[0].referenceExpressionList[0] as ReferenceExpressionPropertyDefault
         // distinct, in order
         assertEquals(listOf("Def", "Block", "Other"), re.refersToTypeDefinition.map { it.name.value })
-        assertEquals(listOf("All", "Block"), re.refersTo.map { it.key.value })
+        assertEquals(listOf("All", "Block"), re.refersTo.map { it.key.asString(".") })
     }
 
     @Test
