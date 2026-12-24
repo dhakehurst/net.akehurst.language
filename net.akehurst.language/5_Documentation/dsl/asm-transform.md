@@ -61,6 +61,7 @@ The namespace and name are those of the grammar (`example` and `Shapes`). Each r
 For `circle: Disc` a circle gives a `Disc` with the default properties.
 For a choice of rules, e.g. `item: Thing` for `item = circle | square ;`, `Thing` is the supertype (or the union) of `Circle` and `Square`.
 `Type` must be a simple name, and not the type of another rule.
+If a namespace imported with `import-types` has a data type named `Type`, that type is used and no new type is made (TF6); each property the default rule sets must then be a property of `Type` that can hold its value, otherwise it is an error.
 It is an error for a rule whose default type is not its own, e.g. a leaf or a choice of literals gives a `String`:
 use `child[0] as Type` or `Type() { ... }` instead.
 
