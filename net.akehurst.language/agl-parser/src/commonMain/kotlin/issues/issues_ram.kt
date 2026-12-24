@@ -127,6 +127,12 @@ class IssueHolder(
         locked { _issues.removeAll { it.kind == kind && it !in before } }
     }
 
+    /**
+     * how many issues of kind 'kind' have been raised to this holder, also ones merged with an issue already held.
+     * A cheap way (no copy of the issues, unlike [mark]) to see whether an action raised such an issue.
+     */
+    fun raisedCount(kind: LanguageIssueKind): Int = locked { _raised[kind.ordinal] }
+
     /** true if an issue of kind 'kind' was raised since [mark] was taken, also one merged with an issue already held */
     fun hasIssuesRaisedSince(kind: LanguageIssueKind, mark: IssueMark): Boolean = locked {
         _raised[kind.ordinal] > mark.raised[kind.ordinal]
