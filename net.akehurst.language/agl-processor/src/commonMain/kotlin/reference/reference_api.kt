@@ -276,8 +276,11 @@ interface ScopeImport : Formatable {
     /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
     val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
-    /** the names of 'ofType', type-union names replaced by their types: only the elements that conform to one of these types; empty: all elements */
-    val ofTypeName: List<PossiblyQualifiedName>
+    /**
+     * the types of 'ofType' that are resolved, each type union (its UnionType) replaced by its types, transitively:
+     * only the elements that conform to one of these are selected (when 'ofType' is empty, all elements are)
+     */
+    val ofTypeDefinition: List<TypeDefinition>
     val target: NavigationExpression
 
     /** if it evaluates to true, the items of nested scopes are also visible */
@@ -330,9 +333,9 @@ interface ReferenceExpressionProperty : ReferenceExpression {
     val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
     /**
-     * the names of the types of the asm element referred to: those of 'refersTo', type-union names replaced by their types
+     * the types of the asm element referred to: those of 'refersTo' that are resolved, each type union (its UnionType) replaced by its types, transitively
      */
-    val refersToTypeName: List<PossiblyQualifiedName>
+    val refersToTypeDefinition: List<TypeDefinition>
 
     val fromNavigation: NavigationExpression?
 
@@ -368,8 +371,11 @@ interface ReferenceExpressionCollection : ReferenceExpression {
     /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
     val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
-    /** the names of 'ofType', type-union names replaced by their types: only the elements that conform to one of these types; empty: all elements */
-    val ofTypeName: List<PossiblyQualifiedName>
+    /**
+     * the types of 'ofType' that are resolved, each type union (its UnionType) replaced by its types, transitively:
+     * only the elements that conform to one of these are selected (when 'ofType' is empty, all elements are)
+     */
+    val ofTypeDefinition: List<TypeDefinition>
     val referenceExpressionList: List<ReferenceExpression>
 
     /**

@@ -39,6 +39,7 @@ import net.akehurst.language.expressions.api.*
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.api.ReferenceExpressionProperty
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.grammar.asm.NonTerminalDefault
 import net.akehurst.language.parser.api.RuntimeSpine
@@ -382,13 +383,14 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
             val visited = mutableSetOf<GrammarRule>()
             val visible = visibleNamespacesOf(sentenceAsm, sentenceLocationMap)
 
-            fun matchesType(itemTypeName: QualifiedName, refersTo: PossiblyQualifiedName): Boolean {
-                val refType = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(refersTo)
+            // an item whose type is not in the types domain matches by name: by simple name if its type name is not qualified
+            // (e.g. the items of contextFromTypesDomain are typed 'TypeDefinition')
+            fun matchesType(itemTypeName: QualifiedName, refType: TypeDefinition): Boolean {
                 val itemType = typesDomain.findTypeByQualifiedNameOrNull(itemTypeName)
                 return when {
-                    null != refType && null != itemType -> itemType.conformsTo(refType)
-                    refersTo is QualifiedName -> refersTo == itemTypeName
-                    else -> refersTo.simpleName == itemTypeName.last
+                    null != itemType -> itemType.conformsTo(refType)
+                    itemTypeName.isQualified.not() -> refType.name == itemTypeName.last
+                    else -> refType.qualifiedName == itemTypeName
                 }
             }
 
@@ -418,10 +420,10 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                     .flatMap { it.candidates }
                     .filterIsInstance<ReferenceExpressionProperty>()
                     .filter { it.referringPropertyPath.asString() == propertyName }
-                    .flatMap { it.refersToTypeName }
+                    .flatMap { it.refersToTypeDefinition }
                     // a reference given in an enclosing type (e.g. 'property tableRef.ref' or in a 'forall'),
                     // recorded for the type that owns the last property of the navigation
-                    .ifEmpty { crossReferenceDomain.referenceForProperty(owner, propertyName) }
+                    .ifEmpty { crossReferenceDomain.referenceForProperty(owner, propertyName).mapNotNull { typesDomain.findTypeByQualifiedNameOrNull(it) } }
                 if (refersTo.isEmpty()) return
                 val referred = allItemsConformingTo(sentenceContext) { itemTypeName -> refersTo.any { matchesType(itemTypeName, it) } }
                     .filter { matchesLeaf(it.second.referableName, leaf) }

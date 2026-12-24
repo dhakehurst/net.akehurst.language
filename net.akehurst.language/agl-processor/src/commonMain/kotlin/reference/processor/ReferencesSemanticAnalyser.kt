@@ -69,6 +69,9 @@ class ReferencesSemanticAnalyser(
     // cached
     private var _locationMap: LocationMap? = null
     private var _grammarNamespace: TypesNamespace? = null
+
+    /** the namespace block being checked */
+    private var _declarations: DeclarationsForNamespace? = null
     /** type of the element of the 'in' block being checked ('from' and 'else' are evaluated on it, also inside a 'forall') */
     private var _inType: TypeDefinition? = null
     /** inside a 'forall', the static type of '\$previous' (the elements the 'forall' selects), EP24 */
@@ -210,6 +213,8 @@ class ReferencesSemanticAnalyser(
                     else -> {
                         _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues)
                         _grammarNamespace = ns
+                        _declarations = it
+                        resolveTypeReferences(it, importedNamespaces)
                         it.scopeDefinition.forEach {
                             checkScopeDefinition(it as ScopeDefinitionDefault, importedNamespaces)
                             checkScopeImports(it, importedNamespaces)
@@ -218,7 +223,6 @@ class ReferencesSemanticAnalyser(
                         it.references.forEach { ref ->
                             checkReferenceDefinition(asm, ref as ReferenceDefinitionDefault, importedNamespaces)
                         }
-                        resolveTypeReferences(it, importedNamespaces)
                     }
                 }
             }
@@ -240,9 +244,9 @@ class ReferencesSemanticAnalyser(
             when (re) {
                 is ReferenceExpressionPropertyDefault -> checkReferredToTypeNames(ref, re, importedNamespaces)
                 is ReferenceExpressionCollectionDefault -> {
-                    re.ofTypeName.forEach {
-                        if (null == findReferredToType(it, importedNamespaces)) {
-                            raiseError(it, "For references in '${ref.inType.key}', forall '${re.expression}', the of-type '$it' is not found")
+                    writtenTypes(re.ofType).forEach { (name, type) ->
+                        if (null == type) {
+                            raiseError(name, "For references in '${ref.inType.key}', forall '${re.expression}', the of-type '$name' is not found")
                         }
                     }
                     checkReferredToTypeNames(ref, re.referenceExpressionList, importedNamespaces)
@@ -252,8 +256,7 @@ class ReferencesSemanticAnalyser(
     }
 
     private fun checkReferredToTypeNames(ref: ReferenceDefinitionDefault, refExpr: ReferenceExpressionPropertyDefault, importedNamespaces: List<TypesNamespace>) {
-        refExpr.refersToTypeName.forEach { n ->
-            val referredTo = findReferredToType(n, importedNamespaces)
+        writtenTypes(refExpr.refersTo).forEach { (n, referredTo) ->
             when {
                 null == referredTo -> raiseError(n, "For references in '${ref.inType.key}', referred to type '$n' not found")
                 referredTo.isReferableType.not() -> raiseError(n, "For references in '${ref.inType.key}', referred to type '$n' is not a data type or interface")
@@ -316,18 +319,17 @@ class ReferencesSemanticAnalyser(
         val ownerType = if (isRoot) null else findReferredToType(scopeDef.scopeForType.key, importedNamespaces)
         scopeDef.scopeImports.forEach { si ->
             // the of-types that are found (each one not found is an error)
-            val ofTypes = si.ofTypeName.mapNotNull {
-                val t = findReferredToType(it, importedNamespaces)
+            val ofTypes = writtenTypes(si.ofType).mapNotNull { (name, t) ->
                 if (null == t) {
                     when {
-                        si.intoScope -> raiseError(si, "For 'import-into-scope', the type '$it' is not found")
-                        else -> raiseError(si, "In scope for type '${scopeDef.scopeForType.key}', the of-type '$it' is not found")
+                        si.intoScope -> raiseError(si, "For 'import-into-scope', the type '$name' is not found")
+                        else -> raiseError(si, "In scope for type '${scopeDef.scopeForType.key}', the of-type '$name' is not found")
                     }
                 }
                 t
             }
             val what = when {
-                si.intoScope -> "For 'import-into-scope ${si.ofTypeName.joinToString(" | ") { it.value }}'"
+                si.intoScope -> "For 'import-into-scope ${writtenTypes(si.ofType).joinToString(" | ") { it.first.value }}'"
                 si.kind == ScopeImportKind.INHERIT -> "In scope for type '${scopeDef.scopeForType.key}', inherit"
                 else -> "In scope for type '${scopeDef.scopeForType.key}', import"
             }
@@ -337,7 +339,7 @@ class ReferencesSemanticAnalyser(
                 // the types of the selected elements: the of-types (each is checked), else the (element) type of 'elements' evaluated on the scope owner
                 val elementTypes: List<TypeDefinition> = when {
                     si.intoScope -> ofTypes
-                    si.ofTypeName.isNotEmpty() -> {
+                    si.ofType.isNotEmpty() -> {
                         if (null != ownerType) checkNavigations(si.elements, ownerType, "$what, forall", si)
                         ofTypes
                     }
@@ -566,10 +568,9 @@ class ReferencesSemanticAnalyser(
         importedNamespaces: List<TypesNamespace>
     ) {
         checkPropertyOnce(ref, refExpr.referenceExpressionList, ", forall '${refExpr.expression}'")
-        val ofTypes = refExpr.ofTypeName.map {
-            val type = findReferredToType(it, importedNamespaces)
+        val ofTypes = writtenTypes(refExpr.ofType).map { (name, type) ->
             when (type) {
-                null -> raiseError(it, "For references in '${ref.inType.key}', forall '${refExpr.expression}', the of-type '$it' is not found")
+                null -> raiseError(name, "For references in '${ref.inType.key}', forall '${refExpr.expression}', the of-type '$name' is not found")
             }
             type
         }
@@ -667,7 +668,7 @@ class ReferencesSemanticAnalyser(
             }
 
             else -> {
-                val referredToTypes = refExpr.refersToTypeName.mapNotNull { findReferredToType(it, importedNamespaces) }
+                val referredToTypes = refExpr.refersToTypeDefinition
                 val qualifiedTypeNames = referredToTypes.map { it.qualifiedName }
                 val collect = _collectReferringProperties
                 props.forEach { prop ->
@@ -697,8 +698,8 @@ class ReferencesSemanticAnalyser(
         val declared = crossReferenceDomain.declarationsForNamespace.flatMap { it.globalIdentifiable }
             .mapNotNull { gid -> findReferredToType(gid.typeDefinition.key, importedNamespaces)?.let { Pair(gid, it) } }
         val checked = mutableSetOf<GlobalIdentifiable>()
-        refExpr.refersToTypeName.forEach { tn ->
-            val t = findReferredToType(tn, importedNamespaces) ?: return@forEach
+        writtenTypes(refExpr.refersTo).forEach { (tn, type) ->
+            val t = type ?: return@forEach
             if (declared.none { (_, d) -> t.conformsTo(d) }) {
                 raiseError(refExpr, "$what: 'by global-identifier' needs a global identity for '${tn.value}', but there is no 'globally-identify' for it or a supertype")
             }
@@ -730,62 +731,36 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * sets the target of each reference to a type (or type-union) written in [decl]: 'in', 'scope', 'identify', 'globally-identify',
-     * 'type-union', 'refers-to' and 'of-type'; a name that is not found is marked as failed (the checks above report it).
-     * The root scope's name refers to no type and is left unresolved.
+     * sets the target of each type reference written in [decl] (see DeclarationsForNamespace.resolveTypeReferences), before the checks above use them;
+     * a name that is not found is marked as failed (the checks report it)
      */
     private fun resolveTypeReferences(decl: DeclarationsForNamespace, importedNamespaces: List<TypesNamespace>) {
-        fun resolveType(ref: ResolvableReference<PossiblyQualifiedName, TypeDefinition>) {
-            when (val t = findReferredToType(ref.key, importedNamespaces)) {
-                null -> ref.resolutionFailed()
-                else -> ref.resolved = t
-            }
+        val typesDomain = _typesDomain ?: return
+        decl.resolveTypeReferences(typesDomain, _grammarNamespace, importedNamespaces) { grp, path ->
+            raiseError(grp, "'type-union ${grp.name.value}' uses itself: ${path.joinToString(" -> ") { it.value }}")
         }
+    }
 
-        // TP22: a type union is a UnionType of its members. The unions live in a types namespace of their own,
-        // private to this references definition (they are not added to the language's types domain).
-        val unionNamespace = TypesNamespaceSimple(QualifiedName("${decl.namespace.qualifiedName.value}.\$typeUnion"))
-        val unionByName = mutableMapOf<SimpleName, UnionType>()
-        lateinit var unionMemberOrNull: (PossiblyQualifiedName) -> TypeDefinition?
-        fun unionOrNull(name: SimpleName): UnionType? {
-            unionByName[name]?.let { return it }
-            val grp = decl.findOwnedTypeGroupOrNull(name) ?: return null
-            val union = unionNamespace.findOwnedUnionTypeOrCreate(grp.name) { }
-            unionByName[name] = union // before the members, so a cycle of unions terminates
-            grp.typeDefinition.forEach { member -> unionMemberOrNull(member.key)?.let { union.addAlternative(it.type()) } }
-            return union
-        }
-        unionMemberOrNull = { key -> (if (key is SimpleName) unionOrNull(key) else null) ?: findReferredToType(key, importedNamespaces) }
-
-        fun resolveTypeOrUnion(ref: ResolvableReference<PossiblyQualifiedName, TypeDefinition>) {
-            when (val target = unionMemberOrNull(ref.key)) {
-                null -> ref.resolutionFailed()
-                else -> ref.resolved = target
-            }
-        }
-
-        fun visit(list: List<ReferenceExpression>) {
-            list.forEach { re ->
-                when (re) {
-                    is ReferenceExpressionProperty -> re.refersTo.forEach { resolveTypeOrUnion(it) }
-                    is ReferenceExpressionCollection -> {
-                        re.ofType.forEach { resolveTypeOrUnion(it) }
-                        visit(re.referenceExpressionList)
-                    }
+    /**
+     * the types written in [refs] ('refers-to', 'of-type'), each with the type it refers to (null if not found), the members of a
+     * 'type-union' in place of its name, transitively: the name as written is needed for a message, so this follows the 'type-union' declarations
+     * of the namespace block being checked (a member that is not found is not an alternative of the UnionType); distinct by name, in order
+     */
+    private fun writtenTypes(refs: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>): List<Pair<PossiblyQualifiedName, TypeDefinition?>> {
+        val result = mutableListOf<Pair<PossiblyQualifiedName, TypeDefinition?>>()
+        val visited = mutableSetOf<SimpleName>()
+        fun add(list: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>) {
+            list.forEach { ref ->
+                val td = ref.resolved
+                val grp = if (null != td && td.isTypeUnion) _declarations?.findOwnedTypeGroupOrNull(td.name) else null
+                when {
+                    null != grp -> if (visited.add(grp.name)) add(grp.typeDefinition)
+                    result.none { it.first == ref.key } -> result.add(Pair(ref.key, td))
                 }
             }
         }
-        decl.typeGroup.forEach { tg -> tg.typeDefinition.forEach { resolveTypeOrUnion(it) } }
-        decl.globalIdentifiable.forEach { resolveType(it.typeDefinition) }
-        decl.scopeDefinition.forEach { sd ->
-            if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last != sd.scopeForType.key) resolveType(sd.scopeForType)
-            sd.identifiables.forEach { resolveType(it.typeDefinition) }
-            sd.scopeImports.forEach { si -> si.ofType.forEach { resolveTypeOrUnion(it) } }
-        }
-        decl.references.forEach { ref ->
-            resolveType(ref.inType)
-            visit(ref.referenceExpressionList)
-        }
+        add(refs)
+        return result
     }
 
     /** a type name of the cross-reference definition, see findCrossReferenceTypeOrNull */

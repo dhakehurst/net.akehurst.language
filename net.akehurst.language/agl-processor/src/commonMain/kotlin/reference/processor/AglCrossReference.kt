@@ -146,10 +146,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             constructor(expression: Expression, ofType: List<TypeDefinition>, referenceExpressionList: List<ReferenceExpression>, condition: Expression)
             cmp val str expression: Expression
             ref val str ofType: List<TypeDefinition>
-            val drv ofTypeName: List<PossiblyQualifiedName>
+            val drv ofTypeDefinition: List<TypeDefinition>
             cmp val str condition: Expression?
             cmp var str referenceExpressionList: List<ReferenceExpression>
-            cmp var str ofTypeExpanded: List<PossiblyQualifiedName>?
           }
           data ReferenceExpressionProperty : ReferenceExpression {
             constructor(referringPropertyNavigation: NavigationExpression, refersTo: List<TypeDefinition>, fromNavigation: NavigationExpression, condition: Expression, fromElseNavigation: NavigationExpression, fromInherited: Boolean, whenOptionIndex: Integer, byGlobalIdentifier: Boolean)
@@ -159,10 +158,9 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str byGlobalIdentifier: Boolean
             cmp val str referringPropertyNavigation: NavigationExpression
             ref val str refersTo: List<TypeDefinition>
-            val drv refersToTypeName: List<PossiblyQualifiedName>
+            val drv refersToTypeDefinition: List<TypeDefinition>
             cmp val str condition: Expression?
             val str whenOptionIndex: Integer
-            cmp var str refersToTypeNameExpanded: List<PossiblyQualifiedName>?
           }
           data ScopeDefinition : Formatable {
             constructor(scopeForType: TypeDefinition)
@@ -175,7 +173,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str kind: ScopeImportKind
             cmp val str elements: Expression
             ref val str ofType: List<TypeDefinition>
-            val drv ofTypeName: List<PossiblyQualifiedName>
+            val drv ofTypeDefinition: List<TypeDefinition>
             cmp val str target: NavigationExpression
             cmp val str recursive: Expression?
             cmp val str visibility: Expression?
@@ -183,7 +181,6 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str named: List<String>?
             val str intoScope: Boolean
             val str byPosition: Boolean
-            cmp var str ofTypeExpanded: List<PossiblyQualifiedName>?
           }
           data TypeGroup {
             constructor(name: SimpleName, typeDefinition: List<TypeDefinition>)
@@ -437,8 +434,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, REF, STR), "ofType", "List", false, kotlinHoldsReference = true){
                         typeArgument("TypeDefinition")
                     }
-                    propertyOf(setOf(VAL, DER), "ofTypeName", "List", false){
-                        typeArgument("PossiblyQualifiedName")
+                    propertyOf(setOf(VAL, DER), "ofTypeDefinition", "List", false){
+                        typeArgument("TypeDefinition")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "target", "NavigationExpression", false)
                     propertyOf(setOf(VAL, CMP, STR), "recursive", "Expression", true)
@@ -461,9 +458,6 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "intoScope", "Boolean")
                         parameter(setOf(), "byPosition", "Boolean")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "ofTypeExpanded", "List", true){
-                        typeArgument("PossiblyQualifiedName")
-                    }
                 }
                 data("ReferenceExpressionProperty", ReferenceExpressionPropertyDefault::class) {
                     supertype("ReferenceExpression")
@@ -475,8 +469,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, REF, STR), "refersTo", "List", false, kotlinHoldsReference = true){
                         typeArgument("TypeDefinition")
                     }
-                    propertyOf(setOf(VAL, DER), "refersToTypeName", "List", false){
-                        typeArgument("PossiblyQualifiedName")
+                    propertyOf(setOf(VAL, DER), "refersToTypeDefinition", "List", false){
+                        typeArgument("TypeDefinition")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
                     propertyOf(setOf(VAL, STR), "whenOptionIndex", "Integer", false)
@@ -490,9 +484,6 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "whenOptionIndex", "Integer")
                         parameter(setOf(), "byGlobalIdentifier", "Boolean")
                     }
-                    propertyOf(setOf(VAR, CMP, STR), "refersToTypeNameExpanded", "List", true){
-                        typeArgument("PossiblyQualifiedName")
-                    }
                 }
                 data("ReferenceExpressionCollection", ReferenceExpressionCollectionDefault::class) {
                     supertype("ReferenceExpression")
@@ -500,8 +491,8 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                     propertyOf(setOf(VAL, REF, STR), "ofType", "List", false, kotlinHoldsReference = true){
                         typeArgument("TypeDefinition")
                     }
-                    propertyOf(setOf(VAL, DER), "ofTypeName", "List", false){
-                        typeArgument("PossiblyQualifiedName")
+                    propertyOf(setOf(VAL, DER), "ofTypeDefinition", "List", false){
+                        typeArgument("TypeDefinition")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "condition", "Expression", true)
                     propertyOf(setOf(VAR, CMP, STR), "referenceExpressionList", "List", false){
@@ -512,9 +503,6 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
                         parameter(setOf(), "ofType", "List") { typeArgument("TypeDefinition") }
                         parameter(setOf(), "referenceExpressionList", "List") { typeArgument("ReferenceExpression") }
                         parameter(setOf(), "condition", "Expression")
-                    }
-                    propertyOf(setOf(VAR, CMP, STR), "ofTypeExpanded", "List", true){
-                        typeArgument("PossiblyQualifiedName")
                     }
                 }
                 interface_("ReferenceExpression") {
