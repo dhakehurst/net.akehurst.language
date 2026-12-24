@@ -114,6 +114,17 @@ Expressions are written in the [expressions](expressions.md) language. Their spe
 
 `.$container` and `.$owner` are also properties of every object, e.g. `$owner.$owner`.
 
+### Type names
+
+Each type name written in a references definition (`in`, `scope`, `identify`, `globally-identify`, the members of a `type-union`, `refers-to`, `of-type`) is a reference to a type definition.
+A simple name is looked up in the language's types namespace of the same name as the `namespace` block, then in the namespaces it imports (e.g. of extended or embedded grammars) except std,
+then in the `import`s of the block (std last); a qualified name is looked up as it is.
+The name of a `type-union` refers to the union type made from it, whose alternatives are its types (a type union in it gives a union type in turn).
+The names are resolved by the semantic analysis of the references definition (which reports those not found) and again for the types domain the definition is used with when references are resolved
+(a definition built in code is not analysed).
+In the API, `refersTo` and `ofType` hold the references as written; `refersToTypeDefinition` and `ofTypeDefinition` give the types they resolve to, each type union replaced by its types (transitively).
+An empty `of-type` (`ofType`) selects all elements; an `of-type` whose types are none of them found selects none.
+
 ### Kotlin objects
 
 Scopes are built and references resolved in the same way over Kotlin objects (made with `ObjectMappingPolicy.reflection`, or bound types) as over ASM structures.

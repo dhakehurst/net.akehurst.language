@@ -29,6 +29,9 @@ import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.TypesNamespace
 import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.types.asm.TypesNamespaceAbstract
+import net.akehurst.language.base.asm.OptionHolderDefault
+import net.akehurst.kotlinx.utils.ResolvableReference
 
 /**
  * Resolves a type name written in a cross-reference definition (identify, scope, in, refers-to, of-type),
@@ -68,6 +71,113 @@ val TypeDefinition.isReferableType: Boolean
         is UnionType -> this.alternatives.all { it.resolvedDefinition.isReferableType }
         else -> false
     }
+
+/**
+ * The types namespace that holds the UnionType made from each 'type-union' of a namespace block (TP22).
+ * It is private to the cross-reference definition: it is not added to the language's types domain.
+ */
+class TypeUnionNamespace(
+    override val qualifiedName: QualifiedName
+) : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap()), emptyList()) {
+    override fun findInOrCloneTo(other: TypesDomain): TypesNamespace = error("A type-union namespace is not part of a types domain")
+}
+
+/** true if this is the UnionType made from a 'type-union' of a cross-reference definition */
+val TypeDefinition.isTypeUnion: Boolean get() = this is UnionType && this.namespace is TypeUnionNamespace
+
+/**
+ * The resolved types of these references ('refers-to', 'of-type'), each type union (the UnionType made from a 'type-union')
+ * replaced by its types, transitively; distinct, in order. A reference that is not resolved is left out.
+ * Any other UnionType (e.g. one of the types domain) is kept as it is.
+ */
+fun List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>.resolvedTypesWithTypeUnionsOpened(): List<TypeDefinition> {
+    val result = mutableListOf<TypeDefinition>()
+    val visited = mutableSetOf<TypeDefinition>()
+    fun open(td: TypeDefinition) {
+        when {
+            td.isTypeUnion -> if (visited.add(td)) (td as UnionType).alternatives.forEach { alt -> alt.resolvedDefinitionOrNull?.let { open(it) } }
+            result.none { it === td } -> result.add(td)
+        }
+    }
+    this.forEach { ref -> ref.resolved?.let { open(it) } }
+    return result
+}
+
+/**
+ * Sets the target of each type reference written in this namespace block: 'in', 'scope', 'identify', 'globally-identify',
+ * the members of each 'type-union', 'refers-to' and 'of-type'; a name that is not found is marked as failed.
+ * Type names are resolved as by findCrossReferenceTypeOrNull. The name of a 'type-union' resolves to a UnionType of its members (TP22),
+ * made in a [TypeUnionNamespace] of its own. The root scope's name refers to no type and is left unresolved.
+ * A 'type-union' that uses itself (directly or through others) is passed to [onTypeUnionCycle], with the names on the way.
+ * Used by the semantic analysis of a cross-reference definition and, for the TypesDomain it is used with, by [CrossReferenceLookup].
+ */
+fun DeclarationsForNamespace.resolveTypeReferences(
+    typesDomain: TypesDomain,
+    typesNamespace: TypesNamespace?,
+    imported: List<TypesNamespace>,
+    onTypeUnionCycle: (TypeGroup, List<SimpleName>) -> Unit = { _, _ -> }
+) {
+    val decl = this
+    val findType = { name: PossiblyQualifiedName -> typesDomain.findCrossReferenceTypeOrNull(typesNamespace, imported, name) }
+    fun resolveType(ref: ResolvableReference<PossiblyQualifiedName, TypeDefinition>) {
+        when (val t = findType(ref.key)) {
+            null -> ref.resolutionFailed()
+            else -> ref.resolved = t
+        }
+    }
+
+    val unionNamespace = TypeUnionNamespace(QualifiedName("${decl.namespace.qualifiedName.value}.\$typeUnion"))
+    val unionByName = mutableMapOf<SimpleName, UnionType>()
+    lateinit var typeOrUnion: (PossiblyQualifiedName, List<SimpleName>) -> TypeDefinition?
+    fun unionOrNull(name: SimpleName, visiting: List<SimpleName>): UnionType? {
+        val grp = decl.findOwnedTypeGroupOrNull(name) ?: return null
+        if (grp.name in visiting) onTypeUnionCycle(grp, visiting + grp.name)
+        unionByName[name]?.let { return it }
+        val union = unionNamespace.findOwnedUnionTypeOrCreate(grp.name) { }
+        unionByName[name] = union // before the members, so a cycle of unions terminates
+        grp.typeDefinition.forEach { member ->
+            when (val t = typeOrUnion(member.key, visiting + grp.name)) {
+                null -> member.resolutionFailed()
+                else -> {
+                    member.resolved = t
+                    union.addAlternative(t.type())
+                }
+            }
+        }
+        return union
+    }
+    typeOrUnion = { key, visiting -> (if (key is SimpleName) unionOrNull(key, visiting) else null) ?: findType(key) }
+
+    fun resolveTypeOrUnion(ref: ResolvableReference<PossiblyQualifiedName, TypeDefinition>) {
+        when (val target = typeOrUnion(ref.key, emptyList())) {
+            null -> ref.resolutionFailed()
+            else -> ref.resolved = target
+        }
+    }
+
+    fun visit(list: List<ReferenceExpression>) {
+        list.forEach { re ->
+            when (re) {
+                is ReferenceExpressionProperty -> re.refersTo.forEach { resolveTypeOrUnion(it) }
+                is ReferenceExpressionCollection -> {
+                    re.ofType.forEach { resolveTypeOrUnion(it) }
+                    visit(re.referenceExpressionList)
+                }
+            }
+        }
+    }
+    decl.typeGroup.forEach { tg -> unionOrNull(tg.name, emptyList()) }
+    decl.globalIdentifiable.forEach { resolveType(it.typeDefinition) }
+    decl.scopeDefinition.forEach { sd ->
+        if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last != sd.scopeForType.key) resolveType(sd.scopeForType)
+        sd.identifiables.forEach { resolveType(it.typeDefinition) }
+        sd.scopeImports.forEach { si -> si.ofType.forEach { resolveTypeOrUnion(it) } }
+    }
+    decl.references.forEach { ref ->
+        resolveType(ref.inType)
+        visit(ref.referenceExpressionList)
+    }
+}
 
 /**
  * Looks up scope, identify and reference ('in') declarations for the type of an element.
@@ -122,6 +232,9 @@ class CrossReferenceLookup(
         for (decl in crossReferenceDomain.declarationsForNamespace) {
             val typesNamespace = typesDomain.findNamespaceOrNull(decl.namespace.qualifiedName)
             val imported = decl.importedNamespaces.mapNotNull { typesDomain.findNamespaceOrNull(it.asQualifiedName) }
+            // the type references (in particular 'refers-to' and 'of-type', read through ofTypeDefinition and refersToTypeDefinition) are resolved
+            // against the TypesDomain of this lookup, as the names below are; the definition may not have been analysed with it (e.g. one built in code)
+            decl.resolveTypeReferences(typesDomain, typesNamespace, imported)
             val nameContext = NameContext(typesNamespace, imported, decl.globalPrefix)
             decl.scopeDefinition.forEach { sd -> sd.scopeImports.forEach { _nameContext[ByIdentity(it)] = nameContext } }
             decl.references.forEach { ref -> ref.referenceExpressionList.forEach { addNameContext(it, nameContext) } }
@@ -244,7 +357,7 @@ class CrossReferenceLookup(
 
     private fun keyFor(re: ReferenceExpression): String = when (re) {
         is ReferenceExpressionProperty -> "property " + re.referringPropertyNavigation.asString()
-        is ReferenceExpressionCollection -> "forall " + re.expression.asString() + " " + re.ofTypeName.joinToString(" | ") { it.value } + (re.condition?.let { " when " + it.asString() } ?: "")
+        is ReferenceExpressionCollection -> "forall " + re.expression.asString() + " " + (re.ofTypeDefinition.map { it.qualifiedName.value } + re.ofType.filter { null == it.resolved }.map { it.key.value }).joinToString(" | ") + (re.condition?.let { " when " + it.asString() } ?: "")
         else -> re.asString()
     }
 

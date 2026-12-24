@@ -351,9 +351,7 @@ data class ScopeImportDefault(
     override val intoScope: Boolean = false,
     override val byPosition: Boolean = false
 ) : ScopeImport {
-    /** 'ofType' with the type-union names replaced by their types, null if it has none */
-    var ofTypeExpanded: List<PossiblyQualifiedName>? = null
-    override val ofTypeName: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofType.map { it.key }
+    override val ofTypeDefinition: List<TypeDefinition> get() = ofType.resolvedTypesWithTypeUnionsOpened()
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val kw = when (kind) {
@@ -428,11 +426,7 @@ data class ReferenceExpressionPropertyDefault(
     override val byGlobalIdentifier: Boolean = false
 ) : ReferenceExpressionAbstract(), ReferenceExpressionProperty {
 
-    /** set when the 'type-union' names are expanded (by the syntax analyser, once the namespace is complete) */
-    var refersToTypeNameExpanded: List<PossiblyQualifiedName>? = null
-
-    /** the type names, 'type-union' names replaced by their lists */
-    override val refersToTypeName: List<PossiblyQualifiedName> get() = refersToTypeNameExpanded ?: refersTo.map { it.key }
+    override val refersToTypeDefinition: List<TypeDefinition> get() = refersTo.resolvedTypesWithTypeUnionsOpened()
 
     override val referringPropertyPath: NavigationExpression by lazy {
         val keep = referringPropertyNavigation.parts.dropLastWhile { it is MethodCall }
@@ -512,9 +506,7 @@ data class ReferenceExpressionCollectionDefault(
     override val condition: Expression? = null
 ) : ReferenceExpressionAbstract(), ReferenceExpressionCollection {
 
-    /** 'ofType' with the type-union names replaced by their types, null if it has none */
-    var ofTypeExpanded: List<PossiblyQualifiedName>? = null
-    override val ofTypeName: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofType.map { it.key }
+    override val ofTypeDefinition: List<TypeDefinition> get() = ofType.resolvedTypesWithTypeUnionsOpened()
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val sb = StringBuilder()

@@ -31,6 +31,7 @@ interface Scope {
 }
 """
 
+    // TODO #91: one type per Kotlin interface, as in the DSL language objects
     val typesDomain: TypesDomain by lazy {
         //TODO: NamespaceAbstract.definition wrongly generated with net.akehurst.language.base.asm.NamespaceAbstract.DT
         typesDomain("Scope", true, AglBase.typesDomain.namespace) {

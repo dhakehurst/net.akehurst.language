@@ -93,5 +93,5 @@ class test_LanguageObject_typesString {
     fun M2mTransform_typesString_EQ_typesDomain() = check(M2mTransform, AglBase, AglGrammar, AglTypes, AglExpressions)
 
     @Test
-    fun M2mTransformTest_typesString_EQ_typesDomain() = check(M2mTransformTest, AglBase)
+    fun M2mTransformTest_typesString_EQ_typesDomain() = check(M2mTransformTest, AglBase, AglGrammar, AglTypes, AglExpressions, M2mTransform)
 }
