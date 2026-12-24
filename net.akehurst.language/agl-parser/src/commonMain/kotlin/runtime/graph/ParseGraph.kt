@@ -1083,11 +1083,14 @@ internal class ParseGraph(
             else -> emptyList()
         }
         val childrenPriorities: List<List<Int>> = previous.childrenPriorities.plus(childPrio)
+        // an empty child starts after the skip that follows the previous children, so it does not move the end before skip
+        // (TF8, David 2026-12-24: 'T = a b?' on "a " ends at "a", not after the skip); the end before skip is not part of node identity
+        val nextInputPositionBeforeSkip = if (head.isEmptyMatch) previous.nextInputPositionBeforeSkip else head.nextInputPositionBeforeSkip
         val parent = this.createGrowingNodeIndex(
             newParentState,
             newParentRuntimeLookaheadSet,
             previous.startPosition,
-            head.nextInputPositionBeforeSkip,
+            nextInputPositionBeforeSkip,
             head.nextInputPositionAfterSkip,
             newParentNumNonSkipChildren,
             childrenPriorities

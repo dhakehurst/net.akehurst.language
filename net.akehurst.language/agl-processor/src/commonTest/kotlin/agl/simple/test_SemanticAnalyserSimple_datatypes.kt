@@ -197,7 +197,7 @@ class test_SemanticAnalyserSimple_datatypes {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(21, 9, 2, 7, null),
+                InputLocation(21, 9, 2, 6, null),
                 "Reference 'String' not resolved, to type(s) [Primitive, Datatype, Collection] in scope '/A/a'"
             )
         )
@@ -259,7 +259,9 @@ class test_SemanticAnalyserSimple_datatypes {
                 referringLocation = InputLocation(38,9,3,6,null)
             )
         )
-        assertEquals(expectedResolved, result.semanticAnalysis?.resolvedReferences)
+        // the expected source and target are objects of the expected asm, not the same objects as the actual ones: compare their text
+        fun ResolvedReference.asComparable() = listOf(source.toString(), sourceLocation, target.toString(), targetLocation, referringLocation)
+        assertEquals(expectedResolved.map { it.asComparable() }, result.semanticAnalysis?.resolvedReferences?.map { it.asComparable() })
     }
 
     @Test
