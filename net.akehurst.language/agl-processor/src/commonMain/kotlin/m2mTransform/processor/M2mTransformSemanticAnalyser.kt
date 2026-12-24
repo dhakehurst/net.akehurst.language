@@ -63,6 +63,7 @@ import net.akehurst.language.m2mTransform.api.PropertyTemplate
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.*
+import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.m2mTransform.api.PropertyTemplateExpression
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypeDefinition
@@ -88,6 +89,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         _locationMap = locationMap
         _asm = asm
         val sentenceContext = options.sentenceContext
+        _functionLib = sentenceContext?.let { functionLibOf(it) }
         val strictlyTyped = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
         checkUniqueNames(asm)
         when {
@@ -533,6 +535,22 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
     private var _asm: M2mTransformDomain? = null
 
+    /** EP80: the functions given in the sentence context (see [M2mTransform.functionLibItemTypeName]), null if none */
+    private var _functionLib: FunctionLib? = null
+
+    private fun functionLibOf(sentenceContext: SentenceContext): FunctionLib? {
+        val libs = sentenceContext.findOwnedItemList { it == M2mTransform.functionLibItemTypeName }.mapNotNull { it.item as? FunctionLib }
+        return when (libs.size) {
+            0 -> null
+            1 -> libs[0]
+            // several: a function is found in the first that has it
+            else -> object : FunctionLib {
+                override val declaration: List<FunctionDefinitionFloating> get() = libs.flatMap { it.declaration }
+                override fun findOwnedDeclarationOrNull(functionName: String) = libs.firstNotNullOfOrNull { it.findOwnedDeclarationOrNull(functionName) }
+            }
+        }
+    }
+
     /**
      * rules are data classes (equal when name and 'top' are equal), so the location of a rule is only used
      * when no other transform has an equal rule, otherwise the location of the transform is used
@@ -710,7 +728,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val ns = firstDomain.namespace.firstOrNull { it.qualifiedName != StdLibDefault.qualifiedName } ?: firstDomain.namespace.firstOrNull() ?: return emptyList()
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val resolver = ExpressionTypeResolver(
-            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes,
+            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
             typeLookup = { pqn -> domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) } }
         )
         expressionsOf(rule).forEach { e -> resolver.typeFor(e, StdLibDefault.AnyType, null) }
@@ -807,7 +825,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * EP54 (strong typing): each expression of a pattern rule (template values, the target expressions of a mapping, a 'when' condition,
      * the arguments of 'when'/'where' calls) is typed statically, as the expressions of the references DSL are (strict).
      * The variables are typed by the domain signatures, pivots, parameters and templates of the rule, and by the domains of the rules
-     * it calls ('map all' gives a List). An untypable expression is a warning.
+     * it calls ('map all' gives a List), and calls of functions by the function libs of the sentence context (EP80).
+     * An untypable expression is an ERROR (EP78, David 24 Dec 2026; was a warning).
      */
     private fun checkExpressionTypes(def: M2mTransformRuleSet, rule: M2mTransformPatternRule) {
         val domains = def.domainParameterResolved.values.toList()
@@ -816,13 +835,13 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val variableTypes = variableTypesOf(rule)
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val resolver = ExpressionTypeResolver(
-            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes,
+            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
             typeLookup = { pqn -> (listOfNotNull(def.domainParameterResolved.values.firstOrNull()) + domains).firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) } }
         )
         val location = ruleLocation(def, rule.name)
         val exprTypes = expressionsOf(rule).map { e -> Pair(e, resolver.typeFor(e, StdLibDefault.AnyType, location)) }
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.warn(i.location ?: location, "In rule '${rule.name.value}' of transform '${def.name.value}': ${i.message}", i.data)
+            _issues.error(i.location ?: location, "In rule '${rule.name.value}' of transform '${def.name.value}': ${i.message}", i.data)
         }
         checkTemplateReferenceValues(def, rule, exprTypes)
     }

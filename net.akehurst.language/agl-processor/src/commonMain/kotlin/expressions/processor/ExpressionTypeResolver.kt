@@ -15,6 +15,7 @@ import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
+import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.types.asm.StdFunctionLib
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
@@ -68,7 +69,18 @@ class ExpressionTypeResolver(
      * the type of an expression of a DSL that extends the expressions (e.g. a template of the format DSL), typed on 'self';
      * null if not such an expression. It may type the expressions it holds with [typeFor], the variables in scope are kept.
      */
-    val otherExpressionType: ((resolver: ExpressionTypeResolver, expression: Expression, self: TypeInstance) -> TypeInstance?)? = null
+    val otherExpressionType: ((resolver: ExpressionTypeResolver, expression: Expression, self: TypeInstance) -> TypeInstance?)? = null,
+    /**
+     * EP80 (David 24 Dec 2026): the functions, other than the std ones, that the expressions may call (e.g. given to the
+     * interpreter's object graph); a call is typed by the declared return type and its arguments checked against the parameters.
+     * Strict: a call of a function found neither in std nor here is an ERROR.
+     */
+    val functionLib: FunctionLib? = null,
+    /**
+     * EP80: strict, a call of a function found neither in std nor in [functionLib] is an ERROR; false where other functions
+     * may be given at run time that the user of the resolver does not know (e.g. the format DSL, functions of the object graph)
+     */
+    val unknownFunctionIsError: Boolean = true
 ) {
 
     /**
@@ -1162,8 +1174,68 @@ class ExpressionTypeResolver(
                 2 -> StdLibDefault.Pair.type(listOf(argTypes[0].asTypeArgument, argTypes[1].asTypeArgument))
                 else -> StdLibDefault.Pair.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
             }
-            else -> StdFunctionLib.findOwnedDeclarationOrNull(funcName)?.returnTypeReference?.typeOfTypeReference()
-                ?: StdLibDefault.AnyType
+            else -> {
+                val std = StdFunctionLib.findOwnedDeclarationOrNull(funcName)
+                val custom = if (null == std) functionLib?.findOwnedDeclarationOrNull(funcName) else null
+                when {
+                    null != std -> std.returnTypeReference?.typeOfTypeReference() ?: StdLibDefault.AnyType
+                    null != custom -> typeOfCustomFunctionCall(custom, argTypes, self)
+                    strict && unknownFunctionIsError -> {
+                        issues.error(_location, "Function '$funcName' not found, neither in std nor in the functions given")
+                        StdLibDefault.NothingType
+                    }
+                    else -> StdLibDefault.AnyType
+                }
+            }
+        }
+    }
+
+    /**
+     * EP80: a call of a function given in [functionLib]: the arguments must fit the parameters in number and type (as EP66 for methods),
+     * the type is the declared return type ('Nothing' if none is declared)
+     */
+    private fun FunctionCall.typeOfCustomFunctionCall(fn: FunctionDefinitionFloating, argTypes: List<TypeInstance>, self: TypeInstance): TypeInstance {
+        val max = fn.parameters.size
+        val required = fn.parameters.count { null == it.defaultValueExpression }
+        val given = argTypes.size
+        when {
+            given < required || given > max -> {
+                val expected = if (required == max) "$max" else "$required to $max"
+                issues.error(_location, "Function '${fn.name.value}' takes $expected argument(s), $given given")
+            }
+            else -> argTypes.zip(fn.parameters).forEach { (at, p) ->
+                val pt = p.typeRef.typeOfTypeReference()
+                when {
+                    // an absent value, or a parameter type that is not found (a problem of the function's declaration)
+                    StdLibDefault.NothingType == at || null == pt.resolvedDefinitionOrNull -> Unit
+                    at.conformsTo(pt).not() -> issues.error(
+                        _location,
+                        "Argument '${p.name}' of function '${fn.name.value}' has type '${pt.signature(contextNamespace, 0)}' but the value has type '${at.signature(contextNamespace, 0)}', use 'as' to narrow"
+                    )
+                }
+            }
+        }
+        val rt = fn.returnTypeReference?.typeOfTypeReference() ?: return typeOfFunctionBody(fn, self)
+        // 'Nothing' (no return type declared) is the one Nothing type instance, as elsewhere compared by identity
+        return if (rt.resolvedDefinitionOrNull == StdLibDefault.NothingType.resolvedDefinitionOrNull) StdLibDefault.NothingType else rt
+    }
+
+    /** the functions whose body is being typed, a recursive call is not typed again (it is Any) */
+    private val _functionBodiesTyping = mutableSetOf<FunctionDefinitionFloating>()
+
+    /**
+     * EP80: a function with no declared return type and a body ('fun f(s: String) = s + s'): the type of the body, its parameters typed
+     * as declared, evaluated where it is called (on [self], as the interpreters do); 'Nothing' if it has no body, Any if it calls itself
+     */
+    private fun typeOfFunctionBody(fn: FunctionDefinitionFloating, self: TypeInstance): TypeInstance {
+        val body = fn.body ?: return StdLibDefault.NothingType
+        if (!_functionBodiesTyping.add(fn)) return StdLibDefault.AnyType
+        _variables.add(fn.parameters.associate { it.name to it.typeRef.typeOfTypeReference() })
+        return try {
+            body.typeOfExpressionFor(self)
+        } finally {
+            _variables.removeAt(_variables.lastIndex)
+            _functionBodiesTyping.remove(fn)
         }
     }
 
