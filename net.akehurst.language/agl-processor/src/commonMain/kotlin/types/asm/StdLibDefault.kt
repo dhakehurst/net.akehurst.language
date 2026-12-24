@@ -597,6 +597,31 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 propertyPrimitive<ListSeparated<*, *, *>, Any?>("elements", "List", false, "Elements in the ListSeparated.", accessor = { self -> (self as ListSeparated<*, *, *>).elements }) { typeArgument("E") }
                 propertyPrimitive<ListSeparated<*, *, *>, Any?>("items", "List", false, "Items in the ListSeparated.", accessor = { self -> (self as ListSeparated<*, *, *>).items }) { typeArgument("I") }
                 propertyPrimitive<ListSeparated<*, *, *>, Any?>("separators", "List", false, "Separators in the ListSeparated.", accessor = { self -> (self as ListSeparated<*, *, *>).separators }) { typeArgument("S") }
+                // TF5 (David 2026-12-24): a separated list made by an asm-transform maps its items and its separators each with its own lambda
+                methodPrimitive("mapSeparated", ListSeparated_typeName.value) {
+                    description("Returns a ListSeparated with each item mapped by the first lambda and each separator mapped by the second.")
+                    // the return types of the lambdas are not known here, the asm-transform rule gives the type of the result
+                    returnTypeArgument("Any")
+                    returnTypeArgument("Any")
+                    returnTypeArgument("Any")
+                    parameter("itemLambda", "Lambda")
+                    parameter("separatorLambda", "Lambda")
+                    executionTyped { self, args -> ListSeparated_mapSeparatedTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> ListSeparated_mapSeparatedTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
+                    execution { self, args ->
+                        check(2 == args.size) { "Method '${methodName}' takes 2 lambda arguments got ${args.size} arguments." }
+                        check(args.all { it is Function1<*, *> }) { "Method '${methodName}' arguments must be lambdas." }
+                        val itemLambda = args[0] as Function1<Any?, Any?>
+                        val sepLambda = args[1] as Function1<Any?, Any?>
+                        (self as List<Any?>).mapIndexed { i, el -> if (0 == i % 2) itemLambda.invoke(el) else sepLambda.invoke(el) }.toSeparatedList<Any?, Any?, Any?>()
+                    }
+                    executionSuspend { self, args ->
+                        check(2 == args.size) { "Method '${methodName}' takes 2 lambda arguments got ${args.size} arguments." }
+                        val itemLambda = args[0] as suspend (Any?) -> Any?
+                        val sepLambda = args[1] as suspend (Any?) -> Any?
+                        (self as List<Any?>).mapIndexed { i, el -> if (0 == i % 2) itemLambda.invoke(el) else sepLambda.invoke(el) }.toSeparatedList<Any?, Any?, Any?>()
+                    }
+                }
             }
             collection(OrderedSet_typeName.value, listOf("E"), net.akehurst.kotlinx.collections.OrderedSet::class) {
                 supertype("Collection") { ref("E") }
@@ -825,6 +850,15 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private fun elementTypeOf(collection: TypedObject): TypeInstance = when (collection.type.resolvedDefinitionOrNull) {
         Map -> Pair.type(collection.type.typeArguments.take(2).ifEmpty { listOf(AnyType.asTypeArgument, AnyType.asTypeArgument) })
         else -> collection.type.typeArguments.getOrNull(0)?.type ?: AnyType
+    }
+
+    /** items are at even positions of the elements, separators at odd positions */
+    private inline fun ListSeparated_mapSeparatedTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        check(2 == args.size) { "Method '${methodName}' takes 2 lambda arguments got ${args.size} arguments." }
+        val itemLambda = typedLambdaArgument(methodName, listOf(args[0]))
+        val sepLambda = typedLambdaArgument(methodName, listOf(args[1]))
+        val result = typedElements(self).mapIndexed { i, el -> if (0 == i % 2) invoke(itemLambda, el) else invoke(sepLambda, el) }
+        return self.accessor.createCollection(ListSeparated.type(listOf(AnyType.asTypeArgument, AnyType.asTypeArgument)), result)
     }
 
     private inline fun Collection_mapTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
