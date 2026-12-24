@@ -20,6 +20,7 @@ package net.akehurst.language.m2mTransform.processor
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.simple.SentenceContextAny
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.types.api.PropertyCharacteristic
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,6 +47,18 @@ class test_m2mTransform_expressionTypes {
                 data("P") {
                     propertyOf(emptySet(), "name", "String", true)
                 }
+                data("R") {
+                    propertyOf(emptySet(), "name", "String")
+                }
+                data("Q") {
+                    propertyOf(emptySet(), "chosen", "R", true)
+                    propertyOf(emptySet(), "first", "R")
+                    propertyOf(emptySet(), "label", "String")
+                }
+                // a type with the same simple name as one in Domain2
+                data("Link") {
+                    propertyOf(emptySet(), "target", "String")
+                }
             }
         }
         val d2 = typesDomain("Domain2", true) {
@@ -60,6 +73,18 @@ class test_m2mTransform_expressionTypes {
                 data("Doc") {
                     propertyOf(emptySet(), "title", "String")
                     propertyOf(emptySet(), "run", "Run")
+                }
+                data("L") {
+                    constructor_ {
+                        parameter(setOf(PropertyCharacteristic.READ_ONLY), "to", "Any", true)
+                    }
+                }
+                // a type with the same simple name as one in Domain1
+                data("Link") {
+                    constructor_ {
+                        parameter(setOf(PropertyCharacteristic.READ_ONLY), "type", "String")
+                        parameter(setOf(PropertyCharacteristic.READ_ONLY), "to", "Any", true)
+                    }
                 }
             }
         }
@@ -168,5 +193,28 @@ class test_m2mTransform_expressionTypes {
         // P.name is a nullable String, the pivot is declared String
         assertEquals(emptyList(), errors("top relation PD { pivot n: String  domain d1 p:P { name == n }  domain d2 d:Doc { title == n  run == Run() { text := n } } }"))
         assertEquals(emptyList(), errors("top relation PD { pivot n: String  domain d1 p:P { name == n }  domain d2 d:Doc { title == n + '!' } }"))
+    }
+
+    /** every type conforms to 'Any?', as to 'Any', also a type with type arguments */
+    @Test
+    fun list_conforms_to_nullable_Any() {
+        assertEquals(emptyList(), errors("top mapping AL { domain d1 a:A {} domain d2 l:L := L(to := a.items.map({ b -> b.name })) {} }"))
+        assertEquals(emptyList(), errors("top mapping AL { domain d1 a:A {} domain d2 l:L := L(to := a.name) {} }"))
+    }
+
+    /** a variable bound twice has the more specific type of the two (not nullable unless both are), Any only if neither conforms to the other */
+    @Test
+    fun variable_bound_twice_has_most_specific_type() {
+        assertEquals(emptyList(), errors("top relation QD { domain d1 q:Q { chosen == r  first == r }  domain d2 d:Doc { title == 'About ' + r.name } }"))
+        assertEquals(emptyList(), errors("top relation QD { domain d1 q:Q { first == r  chosen == r }  domain d2 d:Doc { title == 'About ' + r.name } }"))
+        val e = errors("top relation QD { domain d1 q:Q { first == r  label == r }  domain d2 d:Doc { title == 'About ' + r.name } }")
+        assertEquals(1, e.size, e.joinToString("\n"))
+        assertTrue(e[0].contains("'name'") && e[0].contains("'Any'"), e[0])
+    }
+
+    /** a type name in an expression of a domain is looked up in the types of that domain first, as when the transform runs */
+    @Test
+    fun type_name_in_expression_of_domain_found_in_that_domain_first() {
+        assertEquals(emptyList(), errors("top mapping ML { domain d1 s:Link {}  domain d2 k:Link := Link(type := 'uses', to := s.target) {} }"))
     }
 }
