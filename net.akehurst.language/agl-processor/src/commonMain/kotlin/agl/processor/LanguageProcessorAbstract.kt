@@ -150,7 +150,18 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             ?: typesDomain((this.targetGrammar?.name ?: this.grammarDomain.name).value, true) {}
     }
 
-    override val typesDomain: TypesDomain get() = this.transformDomain.typesDomain ?: error("Should not happen")
+    // set when the references definition starts to be analysed (its resolver reads typesDomain, which must not start it again)
+    private var _crossReferenceDomainStarted = false
+
+    /**
+     * the types, with the changes the references definition makes to them (EP36: referring properties become 'ref' properties),
+     * so they are the same whatever was called before (e.g. whether a sentence was processed or not)
+     */
+    override val typesDomain: TypesDomain
+        get() {
+            if (_crossReferenceDomainStarted.not()) this.crossReferenceDomain
+            return this.transformDomain.typesDomain ?: error("Should not happen")
+        }
 
     override val transformDomain: AsmTransformDomain by lazy {
         val res = configuration.transformResolver?.invoke(this)
@@ -198,6 +209,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     override val crossReferenceDomain: CrossReferenceDomain by lazy {
+        _crossReferenceDomainStarted = true
         val res = configuration.crossReferenceResolver?.invoke(this)
         res?.let { addDefinitionIssues("references definition", res.allIssues) }
         res?.asm ?: CrossReferenceDomainDefault(this.targetGrammar?.name ?: grammarDomain.name)
