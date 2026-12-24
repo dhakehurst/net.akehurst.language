@@ -43,6 +43,8 @@ import net.akehurst.language.style.builder.styleDomain
 import net.akehurst.language.style.processor.AglStyle
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.builder.typesDomain
+import net.akehurst.language.completion.asm.*
+import net.akehurst.language.api.processor.CompletionItemKind
 import net.akehurst.language.types.api.PropertyCharacteristic.*
 
 /**
@@ -105,14 +107,53 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
     """.trimIndent()
 
     override val typesString: String = """
+        namespace net.akehurst.language.api.processor
+          import std
+          enum CompletionItemKind { PATTERN, LITERAL, SEGMENT, REFERRED }
         namespace net.akehurst.language.completion.api
           import std
           import net.akehurst.language.base.api
           import net.akehurst.language.grammar.api
-          interface CompletionRule {
-            ref val str context:GrammarRule?
-            ref val str forItem:GrammarSymbol
+          import net.akehurst.language.expressions.api
+          import net.akehurst.language.api.processor
+          data AglCompletionDomain : Domain<CompletionNamespace, CompletionDefinition> {
+            constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespaces: List<CompletionNamespace> = List())
+            val drv allCompletionRules: List<CompletionRule>
           }
+          data CompletionActionAdd : CompletionAction {
+            constructor(cmp val str items: List<CompletionItemDefinition>)
+          }
+          data CompletionActionDecorate : CompletionAction {
+            constructor(cmp val str label: Expression?, cmp val str text: Expression?, cmp val str description: Expression?)
+          }
+          data CompletionActionDepth : CompletionAction {
+            constructor(val str depth: Integer)
+          }
+          data CompletionActionReplace : CompletionAction {
+            constructor(cmp val str items: List<CompletionItemDefinition>)
+          }
+          data CompletionItemDefinition {
+            constructor(val str kind: CompletionItemKind, cmp val str label: Expression?, cmp val str text: Expression, cmp val str description: Expression?)
+          }
+          data CompletionNamespace : Namespace<CompletionDefinition> {
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
+            val drv completionSet: List<CompletionSet>
+          }
+          data CompletionRule {
+            constructor(context: GrammarRule?, forItem: GrammarSymbol, cmp val str action: CompletionAction, val str forLiteral: Boolean = false)
+            ref val str context: GrammarRule?
+            ref val str forItem: GrammarSymbol
+          }
+          data CompletionSet : CompletionDefinition {
+            constructor(ref val str namespace: CompletionNamespace, val str name: SimpleName, cmp val str options: OptionHolder = OptionHolder() { }, cmp val str rules: List<CompletionRule>)
+          }
+          interface CompletionAction {
+            
+          }
+          interface CompletionDefinition : Definition<CompletionDefinition> {
+            
+          }
+          singleton CompletionActionHide
     """.trimIndent()
 
     override val kompositeString: String = """
@@ -193,12 +234,92 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
     }
 
     override val typesDomain: TypesDomain by lazy {
-        typesDomain(NAME, true, AglGrammar.typesDomain.namespace) {
-            //TODO: the other types of the completion domain, currently only what completion (of completion definitions) needs
-            namespace("net.akehurst.language.completion.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.grammar.api")) {
-                interface_("CompletionRule") {
-                    propertyOf(setOf(VAL, REF, STR), "context", "GrammarRule", true)
-                    propertyOf(setOf(VAL, REF, STR), "forItem", "GrammarSymbol", false)
+        typesDomain(NAME, true, AglExpressions.typesDomain.namespace) {
+            namespace("net.akehurst.language.api.processor", listOf("std")) {
+                enum("CompletionItemKind", listOf("PATTERN", "LITERAL", "SEGMENT", "REFERRED"), CompletionItemKind::class)
+            }
+            // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
+            namespace(
+                "net.akehurst.language.completion.api",
+                listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.grammar.api", "net.akehurst.language.expressions.api", "net.akehurst.language.api.processor")
+            ) {
+                data("AglCompletionDomain", AglCompletionDomainDefault::class) {
+                    supertype("Domain") { ref("CompletionNamespace"); ref("CompletionDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "namespaces", "List", defaultValue = "List()") { typeArgument("CompletionNamespace") }
+                    }
+                    propertyOf(setOf(VAL, DER), "allCompletionRules", "List", false) { typeArgument("CompletionRule") }
+                }
+                data("CompletionNamespace", CompletionNamespaceDefault::class) {
+                    supertype("Namespace") { ref("CompletionDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "qualifiedName", "QualifiedName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "import", "List", defaultValue = "List()") { typeArgument("Import") }
+                    }
+                    propertyOf(setOf(VAL, DER), "completionSet", "List", false) { typeArgument("CompletionSet") }
+                }
+                interface_("CompletionDefinition") {
+                    supertype("Definition") { ref("CompletionDefinition") }
+                }
+                data("CompletionSet", CompletionSetDefault::class) {
+                    supertype("CompletionDefinition")
+                    constructor_ {
+                        parameter(setOf(VAL, REF, STR), "namespace", "CompletionNamespace")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, CMP, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(VAL, CMP, STR), "rules", "List") { typeArgument("CompletionRule") }
+                    }
+                }
+                data("CompletionRule", CompletionRuleDefault::class) {
+                    constructor_ {
+                        parameter(setOf(), "context", "GrammarRule", true)
+                        parameter(setOf(), "forItem", "GrammarSymbol")
+                        parameter(setOf(VAL, CMP, STR), "action", "CompletionAction")
+                        parameter(setOf(VAL, STR), "forLiteral", "Boolean", defaultValue = "false")
+                    }
+                    // references, by the names as written (TP6 a)
+                    propertyOf(setOf(VAL, REF, STR), "context", "GrammarRule", true, kotlinHoldsReference = true)
+                    propertyOf(setOf(VAL, REF, STR), "forItem", "GrammarSymbol", false, kotlinHoldsReference = true)
+                }
+                interface_("CompletionAction") {}
+                data("CompletionActionAdd", CompletionActionAddDefault::class) {
+                    supertype("CompletionAction")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "items", "List") { typeArgument("CompletionItemDefinition") }
+                    }
+                }
+                data("CompletionActionReplace", CompletionActionReplaceDefault::class) {
+                    supertype("CompletionAction")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "items", "List") { typeArgument("CompletionItemDefinition") }
+                    }
+                }
+                // the one implementation is a Kotlin object
+                singleton("CompletionActionHide", CompletionActionHideDefault::class)
+                data("CompletionActionDecorate", CompletionActionDecorateDefault::class) {
+                    supertype("CompletionAction")
+                    constructor_ {
+                        parameter(setOf(VAL, CMP, STR), "label", "Expression", true)
+                        parameter(setOf(VAL, CMP, STR), "text", "Expression", true)
+                        parameter(setOf(VAL, CMP, STR), "description", "Expression", true)
+                    }
+                }
+                data("CompletionActionDepth", CompletionActionDepthDefault::class) {
+                    supertype("CompletionAction")
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "depth", "Integer")
+                    }
+                }
+                data("CompletionItemDefinition", CompletionItemDefinitionDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "kind", "CompletionItemKind")
+                        parameter(setOf(VAL, CMP, STR), "label", "Expression", true)
+                        parameter(setOf(VAL, CMP, STR), "text", "Expression")
+                        parameter(setOf(VAL, CMP, STR), "description", "Expression", true)
+                    }
                 }
             }
         }

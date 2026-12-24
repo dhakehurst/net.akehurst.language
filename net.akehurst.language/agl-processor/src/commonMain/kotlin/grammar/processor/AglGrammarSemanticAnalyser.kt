@@ -116,12 +116,16 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 this.checkForDuplicates(grammar)
                 this.checkPreferenceRules(grammar)
                 this.checkPatterns(grammar)
-                this.checkLeafChoices(grammar)
-                this.checkTerminalsMatchingEmpty(grammar)
-                this.checkOptionalsCoveredByList(grammar)
-                this.checkNullableItemInUnboundedList(grammar)
-                this.checkUnitCycles(grammar)
-                this.checkProductiveRules(grammar)
+                // the structural checks need the rhs of every rule; an override that cannot be resolved
+                // (e.g. nothing to override, TF4) has already been reported as an error by analyseGrammar
+                if (allRhsResolvable(grammar)) {
+                    this.checkLeafChoices(grammar)
+                    this.checkTerminalsMatchingEmpty(grammar)
+                    this.checkOptionalsCoveredByList(grammar)
+                    this.checkNullableItemInUnboundedList(grammar)
+                    this.checkUnitCycles(grammar)
+                    this.checkProductiveRules(grammar)
+                }
                 this.checkOptions(grammar)
                 if (this@AglGrammarSemanticAnalyser._issues.errors.isEmpty() && _analyseAmbiguities) {
                     this.checkForAmbiguities(grammar, automatonKind)
@@ -129,6 +133,16 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             }
         }
     }
+
+    /** the rhs of an override rule is computed from the extended grammars, and fails (throws) if that is not possible */
+    private fun rhsOrNull(rule: GrammarRule): RuleItem? = try {
+        rule.rhs
+    } catch (e: IllegalStateException) {
+        null
+    }
+
+    private fun allRhsResolvable(grammar: Grammar): Boolean =
+        (listOf(grammar) + grammar.allExtendsResolved).all { g -> g.grammarRule.all { r -> null != rhsOrNull(r) } }
 
     private fun resolveGrammarRefs(context: SentenceContext?, grammar: Grammar) {
         grammar.extends.forEach { checkGrammarExistsAndResolve(context, it) }
@@ -594,7 +608,11 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                             null
                         )
 
-                        else -> this.analyseRuleItem(context, grammar, it.rhs)
+                        else -> when (val rhs = rhsOrNull(it)) {
+                            // e.g. a substitution of an override rule that itself has nothing to override (reported on that rule)
+                            null -> Unit
+                            else -> this.analyseRuleItem(context, grammar, rhs)
+                        }
                     }
                 }
             }
