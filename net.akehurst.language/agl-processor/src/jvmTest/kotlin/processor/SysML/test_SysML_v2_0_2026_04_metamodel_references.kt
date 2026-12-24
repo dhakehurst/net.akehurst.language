@@ -33,6 +33,8 @@ import net.akehurst.language.asm.simple.AsmPrimitiveSimple
 import net.akehurst.language.asm.api.PropertyValueName
 import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.AsmCollection
+import net.akehurst.language.asm.api.AsmPrimitive
+import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault
 import java.io.File
 import kotlin.test.Test
@@ -156,6 +158,47 @@ abstract class test_SysML_v2_0_2026_04_metamodel_references(
             val typeOf = { el: Any? -> (el as? AsmStructure)?.typeName?.value?.substringAfterLast('.') ?: el.toString() }
             val importTargets = (result.semanticAnalysis?.resolvedReferences ?: emptyList()).filter { typeOf(it.source) == "MembershipImport" }.map { typeOf(it.target) }
             assertEquals(listOf("OwningMembership"), importTargets, text)
+        }
+    }
+
+    /**
+     * KerML 8.3.4.5.2 (validateEndFeatureMembershipIsEnd): the owned member feature of an EndFeatureMembership is an end feature,
+     * also when the transform makes it inline (e.g. the empty source end of a transition's succession) or nested in another element
+     */
+    @Test
+    fun end_feature_membership__member_is_end() {
+        for (text in listOf(
+            "package P { part def D { part p; part q; connect p to q; } }",
+            "package P { action def A { action a; action b; succession s first a then b; } }",
+            "package P { state def S { state x; state y; transition t first x then y; } }",
+            "package P { state def S { entry; then x; state x; } }"
+        )) {
+            val result = processor.process(text, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+            assertEquals(emptyList(), result.allIssues.errors.filter { it.phase != LanguageProcessorPhase.SEMANTIC_ANALYSIS }.map { it.message }, text)
+            val ends = mutableListOf<AsmStructure>()
+            // a collection value is an AsmCollection, or a Kotlin collection (e.g. an OrderedSet)
+            fun elementsOf(v: Any?): Collection<Any?> = when (v) {
+                is AsmCollection -> v.elements
+                is Collection<*> -> v
+                else -> emptyList()
+            }
+            fun walk(v: Any?) {
+                when (v) {
+                    is AsmStructure -> {
+                        if (v.typeName.value.substringAfterLast('.') == "EndFeatureMembership") {
+                            elementsOf(v.property.values.firstOrNull { it.name.value == "ownedRelatedElement" }?.value).forEach { ends.add(it as AsmStructure) }
+                        }
+                        v.property.values.filter { it.isReference.not() }.forEach { walk(it.value) }
+                    }
+                    else -> elementsOf(v).forEach { walk(it) }
+                }
+            }
+            result.asm!!.root.forEach { walk(it) }
+            assertTrue(ends.size >= 2, "$text: ${ends.size} end features")
+            for (e in ends) {
+                val isEnd = e.property.values.firstOrNull { it.name.value == "isEnd" }?.value.let { (it as? AsmPrimitive)?.value ?: it }
+                assertEquals(true, isEnd, "$text: ${e.typeName.value} is not an end feature")
+            }
         }
     }
 

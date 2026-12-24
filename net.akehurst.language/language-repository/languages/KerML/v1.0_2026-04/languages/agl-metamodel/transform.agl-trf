@@ -1632,6 +1632,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean?
             isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean?
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
         BinaryConnectorPrefix: child[0] as Any
         BinaryConnectorNamed: Connector() {
             isSufficient := (when { child[0].child[0] != $nothing -> child[0].child[0].isSufficient else -> $nothing }) as Boolean?
@@ -1661,6 +1662,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (when { child[0].child[0] != $nothing -> child[0].child[0].isOrdered else -> $nothing }) as Boolean?
             isUnique := (when { child[0].child[0] != $nothing -> child[0].child[0].isUnique else -> $nothing }) as Boolean?
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
         ConnectorEnd: Feature() {
             ownedRelationship := ((when { child[0].child[0] != $nothing -> List(OwningMembership() {
             ownedRelatedElement := (List(Feature() {
@@ -1704,6 +1706,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[0].isOrdered) as Boolean
             isUnique := (child[0].isUnique) as Boolean
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
         BindingConnectorUnnamed: BindingConnector() {
             isSufficient := ((child[0].child[0] != $nothing)) as Boolean?
             ownedRelationship := ((when { child[1].child[0] != $nothing -> List(EndFeatureMembership() {
@@ -1716,6 +1719,7 @@ namespace net.akehurst.language.kerML
             isOrdered := $nothing
             isUnique := $nothing
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
         Succession: Succession() {
             isConstant := (child[0].isConstant) as Boolean
             isVariable := (child[0].isVariable) as Boolean
@@ -1745,6 +1749,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[0].isOrdered) as Boolean
             isUnique := (child[0].isUnique) as Boolean
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
         SuccessionUnnamed: Succession() {
             isSufficient := ((child[0].child[0] != $nothing)) as Boolean?
             ownedRelationship := ((when { child[1].child[0] != $nothing -> List(EndFeatureMembership() {
@@ -1757,6 +1762,7 @@ namespace net.akehurst.language.kerML
             isOrdered := $nothing
             isUnique := $nothing
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
     }
 
     asm-transform Behaviors : Classes {
@@ -2003,6 +2009,7 @@ namespace net.akehurst.language.kerML
             isOrdered := (child[0].isOrdered) as Boolean
             isUnique := (child[0].isUnique) as Boolean
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
         FlowUnnamed: Flow() {
             isSufficient := ((child[0].child[0] != $nothing)) as Boolean?
             ownedRelationship := ((List(EndFeatureMembership() {
@@ -2015,6 +2022,7 @@ namespace net.akehurst.language.kerML
             isOrdered := $nothing
             isUnique := $nothing
         }
+        modify ($result.ownedRelationship.filter({ it is EndFeatureMembership }).flatMap({ it.ownedRelatedElement })) { Feature -> isEnd := true }
         PayloadFeature: PayloadFeature() {
             declaredShortName := (when ($alternative) { 1 -> child[0].declaredShortName else -> when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing } }) as String?
             declaredName := (when ($alternative) { 1 -> child[0].declaredName else -> when ($alternative) { 0 -> child[0].declaredName else -> $nothing } }) as String?
