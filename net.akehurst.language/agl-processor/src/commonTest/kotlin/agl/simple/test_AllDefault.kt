@@ -36,6 +36,10 @@ import net.akehurst.language.asmTransform.builder.asmTransform
 import net.akehurst.language.asmTransform.test.AsmTransformDomainTest
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.grammarTypemodel.builder.grammarTypeNamespace
+import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueKind
+import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.parser.api.RuleSet
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
@@ -68,7 +72,8 @@ class test_AllDefault {
             val grammarStr: String,
             val expectedRrs: RuleSet,
             val expectedTm: TypesDomain,
-            val expectedTr: AsmTransformDomain
+            val expectedTr: AsmTransformDomain,
+            val expectedProcessorIssues: Set<LanguageIssue> = emptySet()
         ) {
             val sentenceData = mutableListOf<TestDataForSentenceParse>()
 
@@ -110,7 +115,7 @@ class test_AllDefault {
 
         fun test1(testData: TestDataForGeneratedParser, sentenceIndex: Int? = null) {
             val procRes = processor(testData.grammarStr)
-            assertTrue(procRes.issues.isEmpty(), procRes.issues.toString())
+            assertEquals(testData.expectedProcessorIssues, procRes.issues.all, "Different processor issues")
             val proc = procRes.processor!!
 
             val rrs = (proc as LanguageProcessorAbstract).targetRuleSet as RuntimeRuleSet
@@ -138,6 +143,7 @@ class test_AllDefault {
             expectedRrs: RuleSet,
             expectedTm: TypesDomain,
             expectedTr: AsmTransformDomain,
+            expectedProcessorIssues: Set<LanguageIssue> = emptySet(),
             sentenceIndex: Int? = null,
             sentenceData: TestDataForGeneratedParser.() -> Unit
         ) {
@@ -145,7 +151,8 @@ class test_AllDefault {
                 grammarStr = grammarStr,
                 expectedRrs = expectedRrs,
                 expectedTm = expectedTm,
-                expectedTr = expectedTr
+                expectedTr = expectedTr,
+                expectedProcessorIssues = expectedProcessorIssues
             )
             td.sentenceData()
             test1(td, sentenceIndex)
@@ -2752,7 +2759,13 @@ class test_AllDefault {
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
             expectedTm = expectedTm,
-            expectedTr = expectedTr
+            expectedTr = expectedTr,
+            expectedProcessorIssues = setOf(
+                LanguageIssue(
+                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null),
+                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees."
+                )
+            )
         ) {
             define(sentence = "", sppt = "S { as { ao { <EMPTY> } } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
