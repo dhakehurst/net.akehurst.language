@@ -133,10 +133,12 @@ class test_M2mTransform_editorRoundTrip {
             init {
                 own["ruleText"] = CustomFunctionBuilder("ruleText").apply {
                     parameter("r", "M2mTransformRule")
+                    returnType("String")
                     execution { a -> (a[0] as Formatable).asString().trim() }
                 }.build()
                 own["parseRule"] = CustomFunctionBuilder("parseRule").apply {
                     parameter("t", "String"); parameter("tr", "M2mTransformRuleSet")
+                    returnType("M2mTransformRule")
                     execution { a ->
                         val tr = a[1] as net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
                         val params = tr.domainParameter.joinToString { "${it.name.value}: ${it.typesDomainName.value}" }

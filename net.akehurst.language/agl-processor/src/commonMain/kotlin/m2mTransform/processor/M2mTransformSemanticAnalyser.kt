@@ -64,6 +64,7 @@ import net.akehurst.language.m2mTransform.api.PropertyTemplate
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.*
+import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.m2mTransform.api.PropertyTemplateExpression
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypeDefinition
@@ -89,6 +90,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         _locationMap = locationMap
         _asm = asm
         val sentenceContext = options.sentenceContext
+        _functionLib = sentenceContext?.let { functionLibOf(it) }
         val strictlyTyped = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
         checkUniqueNames(asm)
         when {
@@ -108,6 +110,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     }
                     def.rule.forEach { v ->
             val k = v.name
+                        // EP78: a rule with errors (e.g. a called rule not found) is not also typed strictly, no follow-on reports
+                        val before = _issues.mark()
                         // resolve extends references
                         v.extends.forEach { e ->
                             when (val r = def.findAllRuleOrNull(e.reference.asPossiblyQualifiedName.simpleName)) { //TODO: support qnames !
@@ -126,6 +130,16 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     _issues.addAll(withRuleLocation(typeIssues, def, v))
                                 }
                             }
+                        }
+                        // the types of the rule parameters and pivots ('prefix: String'), looked up in the domains of the transform in turn (EP78)
+                        val ownVariables = v.parameters + ((v as? M2mTransformPatternRule)?.pivot ?: emptyList())
+                        ownVariables.forEach { vd ->
+                            var failed: List<LanguageIssue> = emptyList()
+                            for (td in def.domainParameterResolved.values) {
+                                failed = vd.resolveType(td)
+                                if (failed.isEmpty()) break
+                            }
+                            _issues.addAll(withRuleLocation(failed, def, v))
                         }
                         // resolve where and when rule refs
                         when (v) {
@@ -152,7 +166,6 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                 v.where.forEach { w ->
                                     resolveRuleCall(def, k, "where", w, locationMap)
                                 }
-                                val before = _issues.mark()
                                 checkVariablesBound(def, v)
                                 if (v is M2MTransformMapping) checkAssignedTypes(def, v)
                                 // a rule with errors already reported for its variables or values is not also typed strictly (no double reports)
@@ -274,8 +287,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * Each variable used in an expression of a pattern rule must be bound (issue #20, ER8): by the rule's domain signatures,
      * parameters or pivots, by a template ('name == n', 'p:Point { }', a gap 'rest:...', a member that is only a variable),
      * or as an argument of a 'when'/'where' call that is only a variable (it may be the target the call binds).
-     * Bindings of the rules this rule extends count too. Names inside 'with', in lambdas and block assignments are local,
-     * and a name in the '{ p := ... }' of a constructor may be a property of the created object, so those are not reported.
+     * Bindings of the rules this rule extends count too. Names inside 'with', in lambdas and block assignments are local.
+     * The values of '{ p := e }' are evaluated where the object is created (EP44), so their names are checked as the others are.
      */
     private fun checkVariablesBound(def: M2mTransformRuleSet, rule: M2mTransformPatternRule) {
         val bound = mutableSetOf<String>()
@@ -491,12 +504,13 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     }
                 }
             }
-            is CreateObjectExpression -> {
-                expr.constructorArguments.forEach { u(it.rhs) }
-                // a name in '{ p := ... }' may be a property of the created object, it is not checked
-            }
+            // EP78: the values of '{ p := e }' are evaluated where the object is created (EP44), as the constructor arguments are
+            is CreateObjectExpression -> (expr.constructorArguments + expr.propertyAssignments).forEach { u(it.rhs) }
             is CreateTupleExpression -> expr.propertyAssignments.forEach { u(it.rhs) }
-            is OnExpression -> u(expr.expression) // its '{ p := ... }' as for a constructor
+            is OnExpression -> {
+                u(expr.expression)
+                expr.propertyAssignments.forEach { u(it.rhs) }
+            }
             is FunctionCall -> expr.arguments.forEach { u(it) }
             is LambdaExpression -> usesIn(expr.expression, local + expr.variables + "it", used)
             is StatementBlockExpression -> {
@@ -521,6 +535,22 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     private var _asm: M2mTransformDomain? = null
+
+    /** EP80: the functions given in the sentence context (see [M2mTransform.functionLibItemTypeName]), null if none */
+    private var _functionLib: FunctionLib? = null
+
+    private fun functionLibOf(sentenceContext: SentenceContext): FunctionLib? {
+        val libs = sentenceContext.findOwnedItemList { it == M2mTransform.functionLibItemTypeName }.mapNotNull { it.item as? FunctionLib }
+        return when (libs.size) {
+            0 -> null
+            1 -> libs[0]
+            // several: a function is found in the first that has it
+            else -> object : FunctionLib {
+                override val declaration: List<FunctionDefinitionFloating> get() = libs.flatMap { it.declaration }
+                override fun findOwnedDeclarationOrNull(functionName: String) = libs.firstNotNullOfOrNull { it.findOwnedDeclarationOrNull(functionName) }
+            }
+        }
+    }
 
     /**
      * rules are data classes (equal when name and 'top' are equal), so the location of a rule is only used
@@ -699,7 +729,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val ns = firstDomain.namespace.firstOrNull { it.qualifiedName != StdLibDefault.qualifiedName } ?: firstDomain.namespace.firstOrNull() ?: return emptyList()
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val resolver = ExpressionTypeResolver(
-            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes,
+            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
             typeLookup = { pqn -> domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) } }
         )
         expressionsOf(rule).forEach { e -> resolver.typeFor(e, StdLibDefault.AnyType, null) }
@@ -796,7 +826,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * EP54 (strong typing): each expression of a pattern rule (template values, the target expressions of a mapping, a 'when' condition,
      * the arguments of 'when'/'where' calls) is typed statically, as the expressions of the references DSL are (strict).
      * The variables are typed by the domain signatures, pivots, parameters and templates of the rule, and by the domains of the rules
-     * it calls ('map all' gives a List). An untypable expression is a warning.
+     * it calls ('map all' gives a List), and calls of functions by the function libs of the sentence context (EP80).
+     * An untypable expression is an ERROR (EP78, David 24 Dec 2026; was a warning).
      */
     private fun checkExpressionTypes(def: M2mTransformRuleSet, rule: M2mTransformPatternRule) {
         val domains = def.domainParameterResolved.values.toList()
@@ -805,13 +836,13 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val variableTypes = variableTypesOf(rule)
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val resolver = ExpressionTypeResolver(
-            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes,
+            firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
             typeLookup = { pqn -> (listOfNotNull(def.domainParameterResolved.values.firstOrNull()) + domains).firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) } }
         )
         val location = ruleLocation(def, rule.name)
         val exprTypes = expressionsOf(rule).map { e -> Pair(e, resolver.typeFor(e, StdLibDefault.AnyType, location)) }
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.warn(i.location ?: location, "In rule '${rule.name.value}' of transform '${def.name.value}': ${i.message}", i.data)
+            _issues.error(i.location ?: location, "In rule '${rule.name.value}' of transform '${def.name.value}': ${i.message}", i.data)
         }
         checkTemplateReferenceValues(def, rule, exprTypes)
     }
