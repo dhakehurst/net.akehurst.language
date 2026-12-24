@@ -92,10 +92,11 @@ class test_TypesBuilder {
         val interpret = ExpressionsInterpreterOverTypedObjectCombined(ObjectGraphAccessorMutatorByReflection(types, issues, LocationMapDefault()))
 
         val actual = interpret.evaluateStr(EvaluationContext.ofSelf(interpret.objectGraph.toTypedObject(DataClass("id1"), StdLibDefault.AnyType)),$$"$self.derProp")
-        // no accessor and no Kotlin property 'derProp': the read is reported as an ERROR and gives \$nothing (BT2)
+        // the type declares 'derProp', no accessor and no Kotlin property 'derProp': an ERROR without data, and \$nothing (UP1, David 24 Dec 2026)
         assertEquals(Unit, actual.self)
         assertEquals(1, issues.errors.size, issues.toString())
-        assertTrue(issues.errors.first().message.contains("Property 'derProp' not found on class 'DataClass'"), issues.toString())
+        assertTrue(issues.errors.first().message.startsWith("Property 'derProp' of 'DataClass' is not on class 'DataClass'"), issues.toString())
+        assertEquals(null, issues.errors.first().data)
     }
 
     @Test
