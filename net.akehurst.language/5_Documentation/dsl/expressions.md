@@ -125,6 +125,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
 | `Map(Pair(k1, v1), Pair(k2, v2))`, `Pair(a, b)` | create a `Map` from its entries (VN3), a `Pair` |
 | `ListSeparated(a, '+', b, '-', c)`, `List(a, b).separatedBy(',')` | create a `ListSeparated`: items and separators alternating (an odd number of arguments, so separators may differ), or a `List` of items with one separator between each (VN7) |
+| `l.mapSeparated({ it -> f }, { it -> g })` | the `ListSeparated` `l` with each item mapped by the first lambda and each separator by the second (TF5; used by the generated transform of a separated list whose items or separators are groups) |
 | `{ x := e ... in expr }` | block with local variables; `x: T := e` declares the type of `x`, and the type of `e` must conform to `T`, otherwise it is an error (no implied cast, write `e as T` to narrow, EP41). Expressions do not modify anything: each `x := e` defines a variable of the block, also when `x` is a property of `$self`; the variable then shadows the property in the block (a WARNING), `$self.x` is the property (EP42). Properties are set only on new objects (`T() { p := e }`) and by the transform DSLs |
 | `$nothing` | no value |
 | `e.$type` | the runtime type of `e`, see [Reflection](#reflection) |
