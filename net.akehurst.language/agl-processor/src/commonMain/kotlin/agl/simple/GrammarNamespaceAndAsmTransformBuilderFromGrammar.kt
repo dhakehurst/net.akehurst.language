@@ -297,10 +297,9 @@ internal class Grammar2TransformRuleSet(
 
         private fun List<AsmTransformationRule>.allOfType(typeDecl: TypeDefinition) = this.all { it.resolvedType.resolvedDefinition == typeDecl }
         private fun List<AsmTransformationRule>.allOfTypeIs(klass: KClass<*>) = this.all { klass.isInstance(it.resolvedType.resolvedDefinition) }
-        private fun List<AsmTransformationRule>.allTrTupleTypesMatch() =
-            1 == this.map { tr -> (tr.resolvedType as TupleTypeInstance).typeArguments.toSet() }.toSet().size
-        private fun List<TypeInstance>.allTupleTypesMatch() =
-            1 == this.map { ti -> (ti as TupleTypeInstance).typeArguments.toSet() }.toSet().size
+        // tuple types match when they are equal (same named, typed fields, in any order), see TupleTypeInstanceSimple.equals
+        private fun List<AsmTransformationRule>.allTrTupleTypesMatch() = 1 == this.map { tr -> tr.resolvedType }.toSet().size
+        private fun List<TypeInstance>.allTupleTypesMatch() = 1 == this.toSet().size
     }
 
     private var _transformRuleSet: AsmTransformRuleSet? = null
@@ -491,6 +490,26 @@ internal class Grammar2TransformRuleSet(
         return owner.findTypeForRuleName(superRule.name)?.resolvedDefinition as? DataType
     }
 
+    /**
+     * all alternatives of a choice give this (tuple) type; each alternative can take its values from different children,
+     * so the transform keeps one 'when' option per alternative
+     */
+    private fun TypeInstance.toWhenAlternativeTrRule(subtypeTransforms: List<AsmTransformationRule>): AsmTransformationRule {
+        val options = subtypeTransforms.mapIndexed { idx, it ->
+            WhenOptionDefault(
+                condition = InfixExpressionDefault(
+                    listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, idx.toLong()), RootExpressionDefault("\$alternative")),
+                    listOf("==")
+                ),
+                expression = it.expression
+            )
+        }
+        return asmTransformationRule(
+            type = this,
+            expression = WhenExpressionDefault(options, WhenOptionElseDefault(RootExpressionDefault.NOTHING))
+        )
+    }
+
     private fun typeForRhsChoice(choice: Choice, choiceRule: GrammarRule): TypeInstance {
         return when (choice.alternative.size) {
             1 -> error("Internal Error: choice should have more than one alternative")
@@ -528,10 +547,10 @@ internal class Grammar2TransformRuleSet(
                     }
 
                     subtypeTypes.all { it.resolvedDefinition is TupleType } -> when {
-                        1 == subtypeTypes.map { (it as TupleTypeInstance).typeArguments.toSet() }.toSet().size -> {
+                        subtypeTypes.allTupleTypesMatch() -> {
                             val t = subtypeTypes.first()
                             when {
-                                t.resolvedDefinition is TupleType && (t.resolvedDefinition as TupleType).property.isEmpty() -> StdLibDefault.NothingType
+                                (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType
                                 else -> t
                             }
                         }
@@ -651,7 +670,7 @@ internal class Grammar2TransformRuleSet(
 
             subtypeTypes.all{ it == StdLibDefault.String} ->StdLibDefault.String
 
-            subtypeTypes.all{ it is DataType} -> {
+            subtypeTypes.all{ it.resolvedDefinition is DataType} -> {
                 val name = typeNameForChoiceItem(choice)
                 val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                     subtypeTypes.distinct().forEach { ut.addAlternative(it) }
@@ -665,7 +684,7 @@ internal class Grammar2TransformRuleSet(
                 choiceType
             }
 
-            subtypeTypes.all{ it is TupleType} && subtypeTypes.allTupleTypesMatch() -> {
+            subtypeTypes.all{ it.resolvedDefinition is TupleType} && subtypeTypes.allTupleTypesMatch() -> {
                 val t = subtypeTypes.first()
                 val rt = t
                 when {
@@ -1036,11 +1055,11 @@ internal class Grammar2TransformRuleSet(
                     }
 
                     subtypeTransforms.all { it.resolvedType.resolvedDefinition is TupleType } -> when {
-                        1 == subtypeTransforms.map { (it.resolvedType as TupleTypeInstance).typeArguments.toSet() }.toSet().size -> {
+                        subtypeTransforms.allTrTupleTypesMatch() -> {
                             val t = subtypeTransforms.first()
                             when {
-                                t.resolvedType.resolvedDefinition is TupleType && (t.resolvedType.resolvedDefinition as TupleType).property.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
-                                else -> t
+                                (t.resolvedType as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
+                                else -> t.resolvedType.toWhenAlternativeTrRule(subtypeTransforms)
                             }
                         }
 
@@ -1281,8 +1300,8 @@ internal class Grammar2TransformRuleSet(
                 val t = subtypeTransforms.first()
                 val rt = t.resolvedType
                 when {
-                    rt.resolvedDefinition is TupleType && (rt as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
-                    else -> t
+                    (rt as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
+                    else -> rt.toWhenAlternativeTrRule(subtypeTransforms)
                 }
             }
 
