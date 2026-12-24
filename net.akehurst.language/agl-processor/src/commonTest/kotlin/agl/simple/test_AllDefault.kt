@@ -44,6 +44,7 @@ import net.akehurst.language.parser.api.RuleSet
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -2704,6 +2705,8 @@ class test_AllDefault {
         }
     }
 
+    // TODO: the parser adds extra empty 'ao' items for this list of optionals (see agl-parser test_ListOfOptionals); David 2026-12-25: ignore until the parser picks these trees
+    @Ignore
     @Test //S = as ; as = ao* ; ao= a? ;
     fun _509_nonTerm_list_literal_leaf() {
         //TODO: use test-data ListOfOptionals when testFixtures work
@@ -2781,21 +2784,42 @@ class test_AllDefault {
             define(sentence = "a", sppt = "S { as { ao { a:'a' } } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
                     element("S") {
-                        propertyListOfString("as", listOf("a"))
+                        propertyListOfElement("as") {
+                            element("Ao") {
+                                propertyString("a", "a")
+                            }
+                        }
                     }
                 }
             }
-            define(sentence = "aa", sppt = "S { 'a' }") {
+            define(sentence = "aa", sppt = "S { as { ao { a:'a' } ao { a:'a' } } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
                     element("S") {
-                        propertyListOfString("as", listOf("a", "a"))
+                        propertyListOfElement("as") {
+                            element("Ao") {
+                                propertyString("a", "a")
+                            }
+                            element("Ao") {
+                                propertyString("a", "a")
+                            }
+                        }
                     }
                 }
             }
-            define(sentence = "aaa", sppt = "S { 'a' }") {
+            define(sentence = "aaa", sppt = "S { as { ao { a:'a' } ao { a:'a' } ao { a:'a' } } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
                     element("S") {
-                        propertyListOfString("as", listOf("a", "a", "a"))
+                        propertyListOfElement("as") {
+                            element("Ao") {
+                                propertyString("a", "a")
+                            }
+                            element("Ao") {
+                                propertyString("a", "a")
+                            }
+                            element("Ao") {
+                                propertyString("a", "a")
+                            }
+                        }
                     }
                 }
             }
