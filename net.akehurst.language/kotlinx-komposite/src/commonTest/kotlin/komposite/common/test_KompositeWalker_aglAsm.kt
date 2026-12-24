@@ -16,7 +16,10 @@
 
 package net.akehurst.kotlinx.komposite.common
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.language.asm.simple.AglAsm
+import net.akehurst.language.asm.simple.AsmReferenceSimple
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
@@ -116,7 +119,7 @@ class test_KompositeWalker_aglAsm {
     @Test
     fun ResolvableReferenceDefault_in_ref_list_walked_by_its_key() {
         val reg = registryFor(AglCrossReference.typesDomain)
-        val tg = TypeGroupDefault(SimpleName("g"), listOf(ResolvableReferenceDefault(QualifiedName("a.B")), ResolvableReferenceDefault(SimpleName("C"))))
+        val tg = TypeGroupDefault(SimpleName("g"), listOf(ResolvableReferenceDefault(ReferenceKey(listOf("a", "B"))), ResolvableReferenceDefault(ReferenceKey(listOf("C")))))
         val walked = walk(reg, tg)
         assertEquals(listOf("TypeGroup", "ResolvableReferenceDefault", "ResolvableReferenceDefault"), walked.map { it.first.name.value })
         assertEquals(listOf("reference"), walked[1].second)
@@ -132,5 +135,44 @@ class test_KompositeWalker_aglAsm {
         assertEquals(listOf("FunctionCall", "LiteralExpression", "CreateObjectExpression"), walked.map { it.first.name.value })
         assertTrue(walked[1].second.contains("value"), walked[1].second.toString())
         assertConstructorParametersWritten(walked)
+    }
+
+    /** walks [obj] and returns the values of the value types walked (e.g. the parts of a ReferenceKey) */
+    private fun walkValueTypes(reg: DatatypeRegistry, obj: Any): List<Pair<String, Any>> {
+        val values = mutableListOf<Pair<String, Any>>()
+        val sut = kompositeWalker<String, String>(reg) {
+            valueType { path, info, data, type, value, mapper -> values.add(Pair(type.name.value, value)); info }
+        }
+        sut.walk(WalkInfo("", ""), obj, null)
+        return values
+    }
+
+    // RQ10: AsmReferenceSimple.reference is a ReferenceKey, the AglAsm komposite declares it so (it was List<String>: the walker failed)
+    @Test
+    fun AsmReferenceSimple_reference_walked_as_ReferenceKey() {
+        val reg = registryFor(AglAsm.typesDomain)
+        val ref = AsmReferenceSimple(ReferenceKey(listOf("a", "b")), null)
+        val walked = walk(reg, ref)
+        assertEquals("AsmReferenceSimple", walked[0].first.name.value)
+        assertTrue(walked[0].second.contains("reference"), walked[0].second.toString())
+        assertConstructorParametersWritten(walked)
+        assertEquals(listOf(Pair<String, Any>("ReferenceKey", listOf("a", "b"))), walkValueTypes(reg, ref))
+    }
+
+    // a reference written as one name: 'written' is that String
+    @Test
+    fun AsmReferenceSimple_written_as_one_name() {
+        val reg = registryFor(AglAsm.typesDomain)
+        val ref = AsmReferenceSimple("a", null)
+        assertConstructorParametersWritten(walk(reg, ref))
+        assertEquals(listOf(Pair<String, Any>("ReferenceKey", listOf("a"))), walkValueTypes(reg, ref))
+    }
+
+    // RQ10: a kotlinx reference held by a 'ref' property is written with its key, a ReferenceKey
+    @Test
+    fun ResolvableReferenceDefault_key_walked_as_ReferenceKey() {
+        val reg = registryFor(AglCrossReference.typesDomain)
+        val tg = TypeGroupDefault(SimpleName("g"), listOf(ResolvableReferenceDefault(ReferenceKey(listOf("a", "B")))))
+        assertEquals(listOf(Pair<String, Any>("ReferenceKey", listOf("a", "B"))), walkValueTypes(reg, tg).filter { it.first == "ReferenceKey" })
     }
 }

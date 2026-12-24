@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
@@ -1403,7 +1404,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val tArgs = expression.typeArguments.map { evaluateTypeReferenceOrNull(it, null)?.asTypeArgument ?: StdLibDefault.AnyType.asTypeArgument }
                     .ifEmpty { listOf(StdLibDefault.AnyType.asTypeArgument) }
                 // the T written is kept, so an unresolved reference prints it again ('&{ 'scope:a/b' : T }')
-                val ref = AsmReferenceSimple(emptyList(), null).also { r ->
+                val ref = AsmReferenceSimple(ReferenceKey(emptyList()), null).also { r ->
                     r.targetTypeName = tArgs[0].type.takeIf { it != StdLibDefault.AnyType }?.qualifiedTypeName
                 }
                 objectGraph.typedAs(ref, StdLibDefault.Reference.type(tArgs))

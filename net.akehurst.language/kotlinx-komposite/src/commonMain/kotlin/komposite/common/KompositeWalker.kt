@@ -316,6 +316,9 @@ class KompositeWalker<P : Any?, A : Any?>(
         val propValType = owningProperty.typeInstance
         return when {
             null == data -> walkNull(path, info, propValType)
+            // a collection held by a property typed Any (e.g. AsmReferenceSimple.written, the parts of a name): its type comes from the data
+            propValType.resolvedDefinitionOrNull == StdLibDefault.AnyType.resolvedDefinitionOrNull
+                    && (data is Collection<*> || data is Map<*, *> || data is Array<*>) -> walkValue(owningProperty, path, info, data, null)
             else -> {
                 //val propDt = owningProperty.typeInstance
                 val rdt = runtimeTypeFor(data, propValType)
