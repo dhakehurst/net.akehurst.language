@@ -83,7 +83,7 @@ class M2mPatternMatcher(
         // 2) rhs is an expression with a value that matches the lhs
         val expr = template.expression
         return when {
-            expr is RootExpression && variables.contains(expr.name).not() -> {
+            expr is RootExpression && !expr.isNothing && variables.contains(expr.name).not() -> {
                 TemplateMatchResult(true, mapOf(expr.name to src))
             }
 
