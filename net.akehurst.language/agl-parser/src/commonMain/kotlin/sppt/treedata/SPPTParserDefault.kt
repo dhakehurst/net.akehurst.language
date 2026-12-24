@@ -345,7 +345,8 @@ internal class TreeParser(
         val children = this.childrenStack.pop()
         val startPosition = children.firstOrNull()?.startPosition ?: 0
         val nextInputPosition = children.lastOrNull()?.nextInputPosition ?: 0
-        val nextInputNoSkip = children.lastOrNull()?.nextInputNoSkip ?: 0
+        // the end before skip of the last non-empty child: an empty child after a skip does not move it (as in ParseGraph.growNextChild, TF8)
+        val nextInputNoSkip = (children.lastOrNull { it.startPosition != it.nextInputNoSkip } ?: children.lastOrNull())?.nextInputNoSkip ?: 0
 
         val tn = when {
             rr.isOptional -> when {

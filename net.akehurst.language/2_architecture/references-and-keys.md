@@ -70,8 +70,9 @@ RQ10 to RQ12 are implemented for these, with `ReferenceKey` and `PublicValueType
   and m2m rule extends. `asReferenceKey` makes the key of a name (split on `.`); `asPossiblyQualifiedName` gives the name of a key
   (its parts joined with `.`).
 
-Not yet changed: the references DSL classes and the completion DSL keys (`ResolvableReference<PossiblyQualifiedName, ...>`,
-`<GrammarRuleName, ...>`, `<String, ...>`), and grammar rule references (`<GrammarRuleName, ...>`) in asm-transform and style.
+Also keyed by a `ReferenceKey`: the references DSL type references (scope, identify, in-type, of-type, refers-to), grammar rule
+references in asm-transform, style and completion (one part, the rule name; `GrammarRuleNameExt` converts), and the style terminal
+and completion item references (one part, the text as written).
 RP6 (David 24 Dec 2026): in expressions, `x.&p.reference` gives the key, a value of the std value type `ReferenceKey` (`part: List<String>`),
 so the parts are `x.&p.reference.part`. A `ReferenceKey` is accepted wherever a name is: `&q := x.&p.reference`, `in-scope`, `globally-identify`.
 agl's own types use the std `ReferenceKey` too (e.g. `DefinitionReference.reference`).

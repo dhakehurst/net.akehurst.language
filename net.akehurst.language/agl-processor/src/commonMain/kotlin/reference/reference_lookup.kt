@@ -17,6 +17,8 @@
 
 package net.akehurst.language.reference.asm
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
@@ -90,7 +92,7 @@ val TypeDefinition.isTypeUnion: Boolean get() = this is UnionType && this.namesp
  * replaced by its types, transitively; distinct, in order. A reference that is not resolved is left out.
  * Any other UnionType (e.g. one of the types domain) is kept as it is.
  */
-fun List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>.resolvedTypesWithTypeUnionsOpened(): List<TypeDefinition> {
+fun List<ResolvableReference<ReferenceKey, TypeDefinition>>.resolvedTypesWithTypeUnionsOpened(): List<TypeDefinition> {
     val result = mutableListOf<TypeDefinition>()
     val visited = mutableSetOf<TypeDefinition>()
     fun open(td: TypeDefinition) {
@@ -119,8 +121,8 @@ fun DeclarationsForNamespace.resolveTypeReferences(
 ) {
     val decl = this
     val findType = { name: PossiblyQualifiedName -> typesDomain.findCrossReferenceTypeOrNull(typesNamespace, imported, name) }
-    fun resolveType(ref: ResolvableReference<PossiblyQualifiedName, TypeDefinition>) {
-        when (val t = findType(ref.key)) {
+    fun resolveType(ref: ResolvableReference<ReferenceKey, TypeDefinition>) {
+        when (val t = findType(ref.key.asPossiblyQualifiedName)) {
             null -> ref.resolutionFailed()
             else -> ref.resolved = t
         }
@@ -136,7 +138,7 @@ fun DeclarationsForNamespace.resolveTypeReferences(
         val union = unionNamespace.findOwnedUnionTypeOrCreate(grp.name) { }
         unionByName[name] = union // before the members, so a cycle of unions terminates
         grp.typeDefinition.forEach { member ->
-            when (val t = typeOrUnion(member.key, visiting + grp.name)) {
+            when (val t = typeOrUnion(member.key.asPossiblyQualifiedName, visiting + grp.name)) {
                 null -> member.resolutionFailed()
                 else -> {
                     member.resolved = t
@@ -148,8 +150,8 @@ fun DeclarationsForNamespace.resolveTypeReferences(
     }
     typeOrUnion = { key, visiting -> (if (key is SimpleName) unionOrNull(key, visiting) else null) ?: findType(key) }
 
-    fun resolveTypeOrUnion(ref: ResolvableReference<PossiblyQualifiedName, TypeDefinition>) {
-        when (val target = typeOrUnion(ref.key, emptyList())) {
+    fun resolveTypeOrUnion(ref: ResolvableReference<ReferenceKey, TypeDefinition>) {
+        when (val target = typeOrUnion(ref.key.asPossiblyQualifiedName, emptyList())) {
             null -> ref.resolutionFailed()
             else -> ref.resolved = target
         }
@@ -169,7 +171,7 @@ fun DeclarationsForNamespace.resolveTypeReferences(
     decl.typeGroup.forEach { tg -> unionOrNull(tg.name, emptyList()) }
     decl.globalIdentifiable.forEach { resolveType(it.typeDefinition) }
     decl.scopeDefinition.forEach { sd ->
-        if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last != sd.scopeForType.key) resolveType(sd.scopeForType)
+        if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last != sd.scopeForType.key.asPossiblyQualifiedName) resolveType(sd.scopeForType)
         sd.identifiables.forEach { resolveType(it.typeDefinition) }
         sd.scopeImports.forEach { si -> si.ofType.forEach { resolveTypeOrUnion(it) } }
     }
@@ -239,9 +241,9 @@ class CrossReferenceLookup(
             decl.scopeDefinition.forEach { sd -> sd.scopeImports.forEach { _nameContext[ByIdentity(it)] = nameContext } }
             decl.references.forEach { ref -> ref.referenceExpressionList.forEach { addNameContext(it, nameContext) } }
             for (scopeDef in decl.scopeDefinition) {
-                val scopeTypeName = scopeDef.scopeForType.key
+                val scopeTypeName = scopeDef.scopeForType.key.asPossiblyQualifiedName
                 val ids = scopeDef.identifiables.mapNotNull { id ->
-                    resolveTypeOrNull(typesNamespace, imported, id.typeDefinition.key)?.let { ResolvedIdentifiable(it, id) }
+                    resolveTypeOrNull(typesNamespace, imported, id.typeDefinition.key.asPossiblyQualifiedName)?.let { ResolvedIdentifiable(it, id) }
                 }
                 if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last == scopeTypeName) {
                     _everywhere.addAll(ids)
@@ -250,10 +252,10 @@ class CrossReferenceLookup(
                 }
             }
             for (gid in decl.globalIdentifiable) {
-                resolveTypeOrNull(typesNamespace, imported, gid.typeDefinition.key)?.let { _global.add(Pair(it, gid)) }
+                resolveTypeOrNull(typesNamespace, imported, gid.typeDefinition.key.asPossiblyQualifiedName)?.let { _global.add(Pair(it, gid)) }
             }
             for (ref in decl.references) {
-                resolveTypeOrNull(typesNamespace, imported, ref.inType.key)?.let { _references.add(ResolvedReferenceDefinition(it, ref)) }
+                resolveTypeOrNull(typesNamespace, imported, ref.inType.key.asPossiblyQualifiedName)?.let { _references.add(ResolvedReferenceDefinition(it, ref)) }
             }
         }
     }
@@ -357,7 +359,7 @@ class CrossReferenceLookup(
 
     private fun keyFor(re: ReferenceExpression): String = when (re) {
         is ReferenceExpressionProperty -> "property " + re.referringPropertyNavigation.asString()
-        is ReferenceExpressionCollection -> "forall " + re.expression.asString() + " " + (re.ofTypeDefinition.map { it.qualifiedName.value } + re.ofType.filter { null == it.resolved }.map { it.key.value }).joinToString(" | ") + (re.condition?.let { " when " + it.asString() } ?: "")
+        is ReferenceExpressionCollection -> "forall " + re.expression.asString() + " " + (re.ofTypeDefinition.map { it.qualifiedName.value } + re.ofType.filter { null == it.resolved }.map { it.key.asString(".") }).joinToString(" | ") + (re.condition?.let { " when " + it.asString() } ?: "")
         else -> re.asString()
     }
 

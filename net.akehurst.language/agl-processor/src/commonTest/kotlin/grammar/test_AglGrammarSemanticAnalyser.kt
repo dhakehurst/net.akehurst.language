@@ -149,7 +149,7 @@ class test_AglGrammarSemanticAnalyser {
         """.trimIndent()
 
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 13, null), "A list must have a maximum greater than 0") // TODO: separated list location includes the following space
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 12, null), "A list must have a maximum greater than 0") // without the following space (TF8)
         )
 
         test(grammarStr, expected)

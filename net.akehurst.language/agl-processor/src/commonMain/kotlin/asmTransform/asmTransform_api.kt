@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.api
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.grammar.api.GrammarRule
@@ -69,7 +70,7 @@ interface AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
     fun addImportType(value:Import)
 
     /**
-     * set the rule for its GrammarRuleName (rules[rule.grammarRule.key] = rule)
+     * set the rule for its GrammarRuleName (rules[rule.grammarRule.key.asGrammarRuleName] = rule)
      */
     fun setRule(rule: AsmTransformationRule)
 
@@ -78,7 +79,7 @@ interface AsmTransformRuleSet : Definition<AsmTransformRuleSet> {
 
 interface AsmTransformationRule {
     /** the grammar rule this transformation rule is for, by its name as written (TP6 a, TP7: named after its target) */
-    var grammarRule: ResolvableReference<GrammarRuleName, GrammarRule>
+    var grammarRule: ResolvableReference<ReferenceKey, GrammarRule>
     val expression: Expression
 
     /**

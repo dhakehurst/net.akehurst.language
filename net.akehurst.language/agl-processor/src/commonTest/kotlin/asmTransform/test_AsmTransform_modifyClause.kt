@@ -16,6 +16,7 @@
  */
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asmTransform.api.ModifyObjectRule
@@ -206,7 +207,7 @@ class test_AsmTransform_modifyClause {
         val rs = res.asm!!.allDefinitions.single()
         val grammar = proc.grammarDomain!!.allDefinitions.single()
         rs.rule.forEach { r ->
-            assertSame(grammar.findAllGrammarRuleOrNull(r.grammarRule.key), r.grammarRule.resolved, "grammar rule of '${r.grammarRule.key.value}'")
+            assertSame(grammar.findAllGrammarRuleOrNull(r.grammarRule.key.asGrammarRuleName), r.grammarRule.resolved, "grammar rule of '${r.grammarRule.key.asGrammarRuleName.value}'")
         }
         val modifyRule = rs.findOwnedRuleForGrammarRuleOrNull(GrammarRuleName("member")) as ModifyObjectRule
         assertEquals("Element", modifyRule.typeDefinition.resolved?.name?.value)
