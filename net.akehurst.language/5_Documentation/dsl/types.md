@@ -61,6 +61,9 @@ A property is `characteristics name: Type`, where `Type?` is nullable and `List<
 
 A constructor parameter is `characteristics name: Type`, optionally followed by `= expression`, a default value in agl expression notation,
 e.g. `constructor(val name: String, val options: Options = Options() { }, val tags: List<String> = List())`.
+A constructor parameter with characteristics (`val`, `var`, `cmp`, `ref`, ...) defines the property of that name, which takes the value of the parameter;
+a parameter without characteristics is only an argument of the constructor and is not linked to a property of the same name
+(2_architecture/references-and-keys.md RQ2), e.g. `constructor(ref val str typeDefinition: TypeDefinition, ...)`.
 When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
 the default value is used. It is evaluated with no variables, each time it is used.
 

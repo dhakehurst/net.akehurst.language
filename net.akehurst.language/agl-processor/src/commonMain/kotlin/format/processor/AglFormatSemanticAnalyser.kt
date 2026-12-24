@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
@@ -145,7 +146,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
-        val pqn = typeRef.typeDefinition.key
+        val pqn = typeRef.typeName
         val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
             ?: StdLibDefault.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)
         if (report) when (td) {
@@ -209,7 +210,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val typesDomains = typesDomainsOf(context)
         if (typesDomains.isEmpty()) return // nothing to check against
         for (rule in def.rules) {
-            val typeName = rule.forTypeName.typeDefinition.key
+            val typeName = rule.forTypeName.typeName
             // the type as visible from the format's namespace (its imports first)
             val ruleType = formatTypeOrNull(typesDomains, def, typeName)
             val domain = ruleType?.let { rt -> typesDomains.firstOrNull { d -> null != d.findNamespaceOrNull(rt.namespace.qualifiedName) } }
@@ -246,7 +247,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()
         resolver.typeFor(rule.formatExpression, selfType, location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.error(i.location ?: location, "Format rule for '${rule.forTypeName.typeDefinition.key.value}': ${i.message}", i.data)
+            _issues.error(i.location ?: location, "Format rule for '${rule.forTypeName.typeName.value}': ${i.message}", i.data)
         }
     }
 
@@ -301,7 +302,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         fun addRules(set: FormatSet, visited: MutableSet<FormatSet>) {
             if (visited.add(set)) {
                 set.rules.forEach { rl ->
-                    val td = formatTypeOrNull(typesDomains, set, rl.forTypeName.typeDefinition.key)
+                    val td = formatTypeOrNull(typesDomains, set, rl.forTypeName.typeName)
                     if (null != td && ruleTypes.none { it.first == td }) ruleTypes.add(Pair(td, rl))
                 }
                 set.extends.forEach { ref -> ref.resolved?.let { addRules(it, visited) } }
@@ -336,13 +337,13 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * A format set that extends itself, directly or via other format sets, is an error; that reference is left unresolved.
      */
     private fun checkFormatSetExistsAndResolve(context: SentenceContext?, domain: AglFormatDomain, def: FormatSet, ref: DefinitionReference<FormatSet>) {
-        val qname = ref.reference.asQualifiedName(ref.localNamespace.qualifiedName)
+        val qname = ref.reference.asPossiblyQualifiedName.asQualifiedName(ref.localNamespace.qualifiedName)
         val fs = domain.findDefinitionByQualifiedNameOrNull(qname) as? FormatSet
-            ?: context?.let { findFormatSetOrNull(it, ref.localNamespace.qualifiedName, ref.reference) }
+            ?: context?.let { findFormatSetOrNull(it, ref.localNamespace.qualifiedName, ref.reference.asPossiblyQualifiedName) }
         when {
-            null == fs -> this.issueError(ref, "FormatSet '${ref.reference.value}' to extend not found", null)
+            null == fs -> this.issueError(ref, "FormatSet '${ref.reference.asString(".")}' to extend not found", null)
             fs == def || extendsTransitively(fs, def, mutableSetOf()) ->
-                this.issueError(ref, "FormatSet '${def.qualifiedName.value}' cannot extend '${ref.reference.value}', it would extend itself", null)
+                this.issueError(ref, "FormatSet '${def.qualifiedName.value}' cannot extend '${ref.reference.asString(".")}', it would extend itself", null)
 
             else -> ref.resolved = fs
         }

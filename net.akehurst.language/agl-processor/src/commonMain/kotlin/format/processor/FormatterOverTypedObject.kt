@@ -112,7 +112,7 @@ class FormatterOverTypedObject(
                     if (visited.add(set)) {
                         set.rules.forEach { rl ->
                             // the type as visible from the format's namespace (its imports first), as the semantic analyser finds it
-                            val ti = formatTypeOrNull(listOf(objectGraph.typesDomain), set, rl.forTypeName.typeDefinition.key)
+                            val ti = formatTypeOrNull(listOf(objectGraph.typesDomain), set, rl.forTypeName.typeName)
                                 ?.type(rl.forTypeName.typeArguments.map { super.evaluateTypeReference(it).asTypeArgument }, rl.forTypeName.isNullable)
                                 ?: super.evaluateTypeReference(rl.forTypeName)
                             if (result.none { it.first == ti }) result.add(Pair(ti, rl))

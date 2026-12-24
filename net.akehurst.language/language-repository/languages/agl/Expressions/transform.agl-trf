@@ -165,4 +165,15 @@ namespace net.akehurst.language.repository
       isNullable := (with(child[2]) child[0]) != $nothing
     }
     typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeReference, String>).items) as List<TypeReference>
+    typeLiteral: TypeLiteralExpression() {
+      targetType := TypeReference() {
+        possiblyQualifiedName := child[0] as PossiblyQualifiedName
+        typeArguments := child[1].typeArguments
+        isNullable := child[1].isNullable
+      }
+    }
+    typeLiteralSuffix: tuple {
+      typeArguments := (when { $alternative == 0 -> child[0] else -> List() }) as List<TypeReference>
+      isNullable := when { $alternative == 0 -> (with(child[1]) child[0]) != $nothing else -> true }
+    }
   }

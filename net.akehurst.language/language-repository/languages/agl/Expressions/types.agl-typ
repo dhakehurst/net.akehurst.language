@@ -155,6 +155,9 @@ namespace net.akehurst.language.expressions.api
   data TypeReferenceExpression : Expression {
     cmp var targetType: TypeReference
   }
+  data TypeLiteralExpression : Expression {
+    cmp var targetType: TypeReference
+  }
   data TypeReference {
     var possiblyQualifiedName: PossiblyQualifiedName
     cmp var typeArguments: List<TypeReference>
@@ -198,5 +201,6 @@ namespace net.akehurst.language.expressions.asm
   data PrefixExpressionDefault : PrefixExpression { }
   data TypeTestExpressionDefault : TypeTestExpression { }
   data TypeReferenceExpressionDefault : TypeReferenceExpression { }
+  data TypeLiteralExpressionDefault : TypeLiteralExpression { }
   data TypeReferenceDefault : TypeReference { }
   data GroupExpressionDefault : GroupExpression { }

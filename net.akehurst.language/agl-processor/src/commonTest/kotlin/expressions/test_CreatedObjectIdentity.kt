@@ -197,9 +197,9 @@ class test_CreatedObjectIdentity {
         val i = item("a", "c1")
         og.setProperty(i, "group", g)
         val ref = (i.self as AsmStructure).getProperty(PropertyValueName("group")) as AsmReference
-        assertEquals(listOf("g1"), ref.reference)
+        assertEquals(listOf("g1"), ref.reference.part)
         og.setProperty(o, "group", list(g))
-        assertEquals(listOf("o1", "g1"), ref.reference)
+        assertEquals(listOf("o1", "g1"), ref.reference.part)
     }
 
     @Test
@@ -289,7 +289,7 @@ class test_CreatedObjectIdentity {
         val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
         og.setProperty(u, "byName", c)
         val ref = (u.self as AsmStructure).getProperty(PropertyValueName("byName")) as AsmReference
-        assertEquals(listOf("_g", "p1", "a"), ref.reference)
+        assertEquals(listOf("_g", "p1", "a"), ref.reference.part)
         og.objectGraphComplete(listOf(p, u))
         assertTrue(issues.errors.isEmpty(), issues.toString())
     }
@@ -303,7 +303,7 @@ class test_CreatedObjectIdentity {
         val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
         og.setProperty(u, "byGid", c)
         val ref = (u.self as AsmStructure).getProperty(PropertyValueName("byGid")) as AsmReference
-        assertEquals(listOf("x", "y"), ref.reference)
+        assertEquals(listOf("x", "y"), ref.reference.part)
         og.objectGraphComplete(listOf(p, u))
         assertTrue(issues.errors.isEmpty(), issues.toString())
     }
@@ -317,7 +317,7 @@ class test_CreatedObjectIdentity {
         val u = og.createStructureValue(QualifiedName("t.Use"), mapOf("name" to str("u")))
         og.setProperty(u, "byGid", c)
         val ref = (u.self as AsmStructure).getProperty(PropertyValueName("byGid")) as AsmReference
-        assertEquals(emptyList(), ref.reference)
+        assertEquals(emptyList(), ref.reference.part)
         og.objectGraphComplete(listOf(p, u))
         assertEquals(1, issues.errors.size, issues.toString())
         assertTrue(issues.errors.first().message.contains("'t.Cls' has no global identity ('globally-identify'), but a reference to it is 'by global-identifier'"), issues.toString())

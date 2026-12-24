@@ -111,7 +111,7 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
           import net.akehurst.language.grammar.api
           interface CompletionRule {
             ref val str context:GrammarRule?
-            ref val str forItem:Any
+            ref val str forItem:GrammarSymbol
           }
     """.trimIndent()
 
@@ -197,9 +197,8 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
             //TODO: the other types of the completion domain, currently only what completion (of completion definitions) needs
             namespace("net.akehurst.language.completion.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.grammar.api")) {
                 interface_("CompletionRule") {
-                    // forItem refers to a GrammarRule or a TerminalSymbol, there is no named type for both
                     propertyOf(setOf(VAL, REF, STR), "context", "GrammarRule", true)
-                    propertyOf(setOf(VAL, REF, STR), "forItem", "Any", false)
+                    propertyOf(setOf(VAL, REF, STR), "forItem", "GrammarSymbol", false)
                 }
             }
         }

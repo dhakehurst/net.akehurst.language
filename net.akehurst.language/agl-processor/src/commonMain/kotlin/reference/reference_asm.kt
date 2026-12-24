@@ -276,7 +276,7 @@ data class TypeGroupDefault(
     override val name: SimpleName,
     override val typeDefinition: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 ) : TypeGroup {
-    fun asString(indent: Indent): String = "${indent}type-group ${name.value} = " + typeDefinition.joinToString(separator = " | ") { it.key.value }
+    fun asString(indent: Indent): String = "${indent}type-union ${name.value} = " + typeDefinition.joinToString(separator = " | ") { it.key.value }
 }
 
 data class ScopeDefinitionDefault(
@@ -341,8 +341,8 @@ data class IdentifiableDefault(
 data class ScopeImportDefault(
     override val kind: ScopeImportKind,
     override val elements: Expression,
-    /** the 'of-type' names as written (may contain type-group names) */
-    override val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>,
+    /** the 'of-type' names as written (may contain type-union names) */
+    override val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>,
     override val target: NavigationExpression,
     override val recursive: Expression? = null,
     override val visibility: Expression? = null,
@@ -351,7 +351,7 @@ data class ScopeImportDefault(
     override val intoScope: Boolean = false,
     override val byPosition: Boolean = false
 ) : ScopeImport {
-    /** 'ofType' with the type-group names replaced by their types, null if it has none */
+    /** 'ofType' with the type-union names replaced by their types, null if it has none */
     var ofTypeExpanded: List<PossiblyQualifiedName>? = null
     override val ofTypeName: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofType.map { it.key }
 
@@ -418,8 +418,8 @@ abstract class ReferenceExpressionAbstract : ReferenceExpression
 
 data class ReferenceExpressionPropertyDefault(
     override val referringPropertyNavigation: NavigationExpression,
-    /** the type names as written, may include 'type-group' names */
-    override val refersTo: List<ResolvableReference<PossiblyQualifiedName, Any>>,
+    /** the type names as written, may include 'type-union' names */
+    override val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>,
     override val fromNavigation: NavigationExpression?,
     override val condition: Expression? = null,
     override val fromElseNavigation: NavigationExpression? = null,
@@ -428,10 +428,10 @@ data class ReferenceExpressionPropertyDefault(
     override val byGlobalIdentifier: Boolean = false
 ) : ReferenceExpressionAbstract(), ReferenceExpressionProperty {
 
-    /** set when the 'type-group' names are expanded (by the syntax analyser, once the namespace is complete) */
+    /** set when the 'type-union' names are expanded (by the syntax analyser, once the namespace is complete) */
     var refersToTypeNameExpanded: List<PossiblyQualifiedName>? = null
 
-    /** the type names, 'type-group' names replaced by their lists */
+    /** the type names, 'type-union' names replaced by their lists */
     override val refersToTypeName: List<PossiblyQualifiedName> get() = refersToTypeNameExpanded ?: refersTo.map { it.key }
 
     override val referringPropertyPath: NavigationExpression by lazy {
@@ -506,13 +506,13 @@ data class ReferenceExpressionPropertyDefault(
 
 data class ReferenceExpressionCollectionDefault(
     override val expression: Expression,
-    /** the 'of-type' names as written (may contain type-group names) */
-    override val ofType: List<ResolvableReference<PossiblyQualifiedName, Any>>,
+    /** the 'of-type' names as written (may contain type-union names) */
+    override val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>,
     override val referenceExpressionList: List<ReferenceExpressionAbstract>,
     override val condition: Expression? = null
 ) : ReferenceExpressionAbstract(), ReferenceExpressionCollection {
 
-    /** 'ofType' with the type-group names replaced by their types, null if it has none */
+    /** 'ofType' with the type-union names replaced by their types, null if it has none */
     var ofTypeExpanded: List<PossiblyQualifiedName>? = null
     override val ofTypeName: List<PossiblyQualifiedName> get() = ofTypeExpanded ?: ofType.map { it.key }
 
@@ -547,5 +547,5 @@ data class ReferenceExpressionCollectionDefault(
 
 }
 
-/** unresolved references for type names as written in 'refers-to' or 'of-type' (each a type or a type-group) */
-fun List<PossiblyQualifiedName>.asTypeOrGroupReferences(): List<ResolvableReference<PossiblyQualifiedName, Any>> = map { ResolvableReferenceDefault(it) }
+/** unresolved references for type names as written in 'refers-to' or 'of-type' (each a type or a type-union) */
+fun List<PossiblyQualifiedName>.asTypeOrGroupReferences(): List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>> = map { ResolvableReferenceDefault(it) }

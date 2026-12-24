@@ -173,7 +173,7 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * one 'scope' block, one 'in' block and one 'globally-identify' per type, and one 'type-group' per name, in a namespace
+     * one 'scope' block, one 'in' block and one 'globally-identify' per type, and one 'type-union' per name, in a namespace
      * (checked here, not by the syntax analyser: 2_architecture/keyed-collections.md KL7); the first is used
      */
     private fun checkUniqueNames(asm: CrossReferenceDomain) {
@@ -186,7 +186,7 @@ class ReferencesSemanticAnalyser(
                 _issues.error(_locationMap?.get(it.inType.key) ?: _locationMap?.get(it), "There is more than one 'in ${it.inType.key.value} { }' block in namespace '$nsName', only one is allowed for a type", null)
             }
             decl.typeGroup.laterDuplicateList { it.name }.forEach {
-                _issues.error(_locationMap?.get(it), "There is more than one 'type-group ${it.name.value}' in namespace '$nsName'", null)
+                _issues.error(_locationMap?.get(it), "There is more than one 'type-union ${it.name.value}' in namespace '$nsName'", null)
             }
             decl.globalIdentifiable.laterDuplicateList { it.typeDefinition.key }.forEach {
                 _issues.error(_locationMap?.get(it), "There is more than one 'globally-identify ${it.typeDefinition.key.value}' in namespace '$nsName', only one is allowed for a type", null)
@@ -730,8 +730,8 @@ class ReferencesSemanticAnalyser(
     }
 
     /**
-     * sets the target of each reference to a type (or type-group) written in [decl]: 'in', 'scope', 'identify', 'globally-identify',
-     * 'type-group', 'refers-to' and 'of-type'; a name that is not found is marked as failed (the checks above report it).
+     * sets the target of each reference to a type (or type-union) written in [decl]: 'in', 'scope', 'identify', 'globally-identify',
+     * 'type-union', 'refers-to' and 'of-type'; a name that is not found is marked as failed (the checks above report it).
      * The root scope's name refers to no type and is left unresolved.
      */
     private fun resolveTypeReferences(decl: DeclarationsForNamespace, importedNamespaces: List<TypesNamespace>) {
@@ -742,10 +742,23 @@ class ReferencesSemanticAnalyser(
             }
         }
 
-        fun resolveTypeOrGroup(ref: ResolvableReference<PossiblyQualifiedName, Any>) {
-            val key = ref.key
-            val target: Any? = (if (key is SimpleName) decl.findOwnedTypeGroupOrNull(key) else null) ?: findReferredToType(key, importedNamespaces)
-            when (target) {
+        // TP22: a type union is a UnionType of its members. The unions live in a types namespace of their own,
+        // private to this references definition (they are not added to the language's types domain).
+        val unionNamespace = TypesNamespaceSimple(QualifiedName("${decl.namespace.qualifiedName.value}.\$typeUnion"))
+        val unionByName = mutableMapOf<SimpleName, UnionType>()
+        lateinit var unionMemberOrNull: (PossiblyQualifiedName) -> TypeDefinition?
+        fun unionOrNull(name: SimpleName): UnionType? {
+            unionByName[name]?.let { return it }
+            val grp = decl.findOwnedTypeGroupOrNull(name) ?: return null
+            val union = unionNamespace.findOwnedUnionTypeOrCreate(grp.name) { }
+            unionByName[name] = union // before the members, so a cycle of unions terminates
+            grp.typeDefinition.forEach { member -> unionMemberOrNull(member.key)?.let { union.addAlternative(it.type()) } }
+            return union
+        }
+        unionMemberOrNull = { key -> (if (key is SimpleName) unionOrNull(key) else null) ?: findReferredToType(key, importedNamespaces) }
+
+        fun resolveTypeOrUnion(ref: ResolvableReference<PossiblyQualifiedName, TypeDefinition>) {
+            when (val target = unionMemberOrNull(ref.key)) {
                 null -> ref.resolutionFailed()
                 else -> ref.resolved = target
             }
@@ -754,20 +767,20 @@ class ReferencesSemanticAnalyser(
         fun visit(list: List<ReferenceExpression>) {
             list.forEach { re ->
                 when (re) {
-                    is ReferenceExpressionProperty -> re.refersTo.forEach { resolveTypeOrGroup(it) }
+                    is ReferenceExpressionProperty -> re.refersTo.forEach { resolveTypeOrUnion(it) }
                     is ReferenceExpressionCollection -> {
-                        re.ofType.forEach { resolveTypeOrGroup(it) }
+                        re.ofType.forEach { resolveTypeOrUnion(it) }
                         visit(re.referenceExpressionList)
                     }
                 }
             }
         }
-        decl.typeGroup.forEach { tg -> tg.typeDefinition.forEach { resolveType(it) } }
+        decl.typeGroup.forEach { tg -> tg.typeDefinition.forEach { resolveTypeOrUnion(it) } }
         decl.globalIdentifiable.forEach { resolveType(it.typeDefinition) }
         decl.scopeDefinition.forEach { sd ->
             if (CrossReferenceDomainDefault.ROOT_SCOPE_TYPE_NAME.last != sd.scopeForType.key) resolveType(sd.scopeForType)
             sd.identifiables.forEach { resolveType(it.typeDefinition) }
-            sd.scopeImports.forEach { si -> si.ofType.forEach { resolveTypeOrGroup(it) } }
+            sd.scopeImports.forEach { si -> si.ofType.forEach { resolveTypeOrUnion(it) } }
         }
         decl.references.forEach { ref ->
             resolveType(ref.inType)

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.expressions.processor.ReferenceToObject
 import net.akehurst.language.expressions.processor.isEmptyReference
@@ -490,6 +491,8 @@ class ReferenceResolverSimple(
                 // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
             }
+            // RQ10: a ReferenceKey is the name parts
+            if (referringValue is ReferenceKey) referringValue = referringValue.part
             if (referringValue is List<*>) {
                 // elements of a List<String> property arrive wrapped as TypedObject
                 referringValue = referringValue.map { if (it is TypedObject) it.self else it }
@@ -563,6 +566,7 @@ class ReferenceResolverSimple(
             when {
                 // CN5: an empty reference object is not set, nothing to resolve (an empty name, skipped)
                 e is Reference<*, *> && e.isEmptyReference() -> emptyList()
+                e is Reference<*, *> && e.reference is ReferenceKey -> (e.reference as ReferenceKey).part
                 e is Reference<*, *> -> (e.reference as? List<*>)?.takeIf { l -> l.all { it is String } }?.map { it as String }
                     ?: (e.reference as? String)?.let { listOf(it) }
                 e is String -> listOf(e)
@@ -1545,6 +1549,7 @@ class ReferenceResolverSimple(
 
     /** the name a reference holds (List<String>, or a String as a name of one part) */
     private fun referenceParts(ref: Reference<*, *>): List<String> = when (val r = ref.reference) {
+        is ReferenceKey -> r.part
         is String -> listOf(r)
         is List<*> -> r.map { it.toString() }
         null -> emptyList()

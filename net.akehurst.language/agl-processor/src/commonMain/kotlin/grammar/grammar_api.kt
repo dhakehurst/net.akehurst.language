@@ -22,6 +22,7 @@ import kotlin.jvm.JvmInline
 
 import net.akehurst.kotlinx.collections.OrderedSet
 import net.akehurst.language.base.api.*
+import net.akehurst.kotlinx.utils.PublicValueType
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.regex.api.EscapedPattern
 import net.akehurst.language.regex.api.EscapedValue
@@ -186,7 +187,13 @@ interface Spine {
     val parts: List<NonTerminal>
 }
 
-interface GrammarRule : GrammarItem {
+/**
+ * A symbol of a grammar that other languages refer to, e.g. the item of a completion rule:
+ * a [GrammarRule] or a [TerminalSymbol] (TP22).
+ */
+interface GrammarSymbol
+
+interface GrammarRule : GrammarItem, GrammarSymbol {
     val name: GrammarRuleName
     val qualifiedName: QualifiedName
     val isOverride: Boolean
@@ -318,7 +325,7 @@ interface Terminal : TangibleItem {
  * whereas a [Terminal] is one occurrence of it in the right-hand side of a rule.
  * Referred to by other languages (style, completion) by [id].
  */
-interface TerminalSymbol {
+interface TerminalSymbol : GrammarSymbol {
     val grammar: Grammar
 
     /** the value enclosed in '' (a literal) or "" (a pattern), as [Terminal.id] */

@@ -41,8 +41,11 @@ class test_AglBase_typesMatchKotlin {
         /** interfaces of the api package that are not given types */
         val NOT_TYPED = setOf<String>()
 
-        /** types of the api namespace that are not from the api package: Indent is the kotlinx class net.akehurst.kotlinx.utils.Indent */
-        val NOT_FROM_API = setOf("Indent")
+        /**
+         * types of the api namespace that are not from the api package: Indent and PublicValueType (RQ10, moved 23 Dec 2026)
+         * are the kotlinx classes net.akehurst.kotlinx.utils.Indent and net.akehurst.kotlinx.utils.PublicValueType
+         */
+        val NOT_FROM_API = setOf("Indent", "PublicValueType")
 
         /** the interfaces of the Kotlin package [pkg] (from the class files on the classpath) */
         fun interfacesOfPackage(pkg: String): List<KClass<*>> {

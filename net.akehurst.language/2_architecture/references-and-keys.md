@@ -53,3 +53,24 @@ Neither an expression (`TypeReference(&typeDefinition := 'Paragraph', ...)`) nor
 Of the options considered (one key form made by agl; a key type deduced from the target's identity property; a key type
 stated on the property, `ref by K val p: P`), the first was chosen, with a named type: `ReferenceKey`.
 `PublicValueType` (the interface by which a value class gives its value without reflection) moves to kotlinx-utils as well.
+
+## Implemented
+
+RQ1 to RQ7 are implemented: the `TypeReference` constructor declares its `ref` parameter (RQ2), the interpreter honours `&` on
+constructor arguments (RQ3), and `T.$self`, `typeNamed` and `std.Type.definition` are in the expression language (RQ4 to RQ7,
+see `5_Documentation/dsl/expressions.md`, Reflection).
+
+RQ10 to RQ12 are implemented for these, with `ReferenceKey` and `PublicValueType` from kotlinx-utils:
+
+- `AsmReference` is a `ResolvableReference<ReferenceKey, AsmStructure>`; the references agl builds from names (a `String`, a
+  `List<String>` or a `ReferenceKey` given for a `ref` property) are keyed by a `ReferenceKey`, and the resolver resolves it (RQ11).
+  A key made from a `String` has that `String` as its one part: agl does not split it, because the separator depends on the language.
+- agl's own classes keyed by a name: `DefinitionReference` (grammar, format, style, asm-transform and m2m extends, embedded grammars,
+  the transform under test), the expressions `TypeReference`, the asm-transform modify rules and clauses, the style semantic selectors
+  and m2m rule extends. `asReferenceKey` makes the key of a name (split on `.`); `asPossiblyQualifiedName` gives the name of a key
+  (its parts joined with `.`).
+- In agl's own types, `ReferenceKey` is the value type `net.akehurst.kotlinx.utils.ReferenceKey ( part: List<String> )`.
+
+Not yet changed: the references DSL classes and the completion DSL keys (`ResolvableReference<PossiblyQualifiedName, ...>`,
+`<GrammarRuleName, ...>`, `<String, ...>`), and grammar rule references (`<GrammarRuleName, ...>`) in asm-transform and style.
+In expressions, `x.&p.reference` still gives the parts of the key as a `List<String>`.

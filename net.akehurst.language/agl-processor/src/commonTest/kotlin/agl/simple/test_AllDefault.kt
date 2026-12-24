@@ -29,6 +29,7 @@ import net.akehurst.language.api.processor.LanguageProcessor
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
 import net.akehurst.language.asm.builder.asmSimple
+import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.asmTransform.builder.AsmTransformRuleSetBuilder
 import net.akehurst.language.asmTransform.builder.asmTransform
@@ -6761,17 +6762,16 @@ class test_AllDefault {
                 }
             }
             grammarTypeNamespace("test.O", imports = listOf("std", "test.I"), resolveImports = true) {
-                // both alternatives give the same tuple type
-                unionFor("B", "B") {
+                // both alternatives of B give the same tuple type, so B's type is that tuple (TF2), no type named B
+                unionFor("S", "S") {
                     tupleType {
                         typeRef("s", "test.I.S", false)
                     }
-                }
-                unionFor("S", "S") {
-                    typeRef("B")
                     tupleType {
                         typeRef("s", "test.O.S", false)
-                        typeRef("b", "test.O.B", false)
+                        tupleType("b", false) {
+                            typeRef("s", "test.I.S", false)
+                        }
                     }
                 }
             }
@@ -6804,8 +6804,9 @@ class test_AllDefault {
                 }
                 this.ruleSet("O") {
                     importTypes("test.O")
-                    unionRule(
-                        "B", "B", $$"""
+                    // one when option per alternative, each alternative can take s from a different child (TF2)
+                    tupleRule(
+                        "B", $$"""
                         when {
                           0 == $alternative -> tuple { s := with(child[1]) $self }
                           1 == $alternative -> tuple { s := with(child[1]) $self }
@@ -6813,9 +6814,7 @@ class test_AllDefault {
                         }
                     """
                     ) {
-                        tupleType {
-                            typeRef("s", "test.I.S", false)
-                        }
+                        typeRef("s", "test.I.S", false)
                     }
                     unionRule(
                         "S", "S", $$"""
@@ -6826,10 +6825,14 @@ class test_AllDefault {
                         }
                     """
                     ) {
-                        typeRef("B")
+                        tupleType {
+                            typeRef("s", "test.I.S", false)
+                        }
                         tupleType {
                             typeRef("s", "S", false)
-                            typeRef("b", "B", false)
+                            tupleType("b", false) {
+                                typeRef("s", "test.I.S", false)
+                            }
                         }
                     }
                 }
@@ -7916,9 +7919,10 @@ class test_AllDefault {
                 attr_type = 'graph' | 'node' | 'edge' ;
                 attr_lists = attr_list+ ;
                 attr_list = '[' attr_list_content ']' ;
-                attr_list_content = [ attr / a_list_sep ]* ;
+                attr_list_content = [ attr / sep ]* ;
+                sep = a_list_sep? ; // optional separator: the use of the leaf is optional, the leaf itself is not (TF3)
                 attr = ID '=' ID ;
-                leaf a_list_sep = (';' | ',')? ;
+                leaf a_list_sep = ';' | ',' ;
                 leaf ID = "[a-zA-Z_][a-zA-Z_0-9]+" ;
             }
         """.trimIndent()
@@ -7932,9 +7936,10 @@ class test_AllDefault {
             }
             multi("attr_lists", 1, -1, "attr_list")
             concatenation("attr_list") { literal("["); ref("attr_list_content"); literal("]") }
-            sList("attr_list_content", 0, -1, "attr", "a_list_sep")
+            sList("attr_list_content", 0, -1, "attr", "sep")
+            optional("sep", "a_list_sep")
             concatenation("attr") { ref("ID"); literal("="); ref("ID") }
-            pattern("a_list_sep", "((\\Q;\\E)|(\\Q,\\E))?")
+            pattern("a_list_sep", "(\\Q;\\E)|(\\Q,\\E)")
             pattern("ID", "[a-zA-Z_][a-zA-Z_0-9]+")
         }
         val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
@@ -7947,11 +7952,14 @@ class test_AllDefault {
                     propertyListTypeOf("attr_list", "Attr_list", false)
                 }
                 dataFor("attr_list", "Attr_list") {
-                    propertyListSeparatedType("attr_list_content", false) { ref("Attr"); ref("String") }
+                    propertyListSeparatedType("attr_list_content", false) { ref("Attr"); ref("Sep") }
                 }
-                // the separator is a leaf (not a literal), so the separators are kept
+                // the separator is a rule (not a literal), so the separators are kept
                 dataFor("attr_list_content", "Attr_list_content") {
-                    propertyListSeparatedType("attr", false) { ref("Attr"); ref("String") }
+                    propertyListSeparatedType("attr", false) { ref("Attr"); ref("Sep") }
+                }
+                dataFor("sep", "Sep") {
+                    propertyPrimitiveType("a_list_sep", "String", true)
                 }
                 dataFor("attr", "Attr") {
                     propertyPrimitiveType("id", "String", false)
@@ -7989,6 +7997,9 @@ class test_AllDefault {
                 assignment("attr_lists", "child[1].attr_list")
             }
             child0StringRule("attr_type")
+            createObject("sep", "Sep") {
+                assignment("a_list_sep", "child[0]")
+            }
         }
         test(
             grammarStr = grammarStr,
@@ -8027,7 +8038,7 @@ class test_AllDefault {
             }
             define(
                 sentence = "edge [a1=b1, c1=d1; e1=f1][x1=y1]",
-                sppt = "attr_stmt { attr_type { 'edge' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' } a_list_sep:',' WHITESPACE:' ' attr { ID:'c1' '=' ID:'d1' } a_list_sep:';' WHITESPACE:' ' attr { ID:'e1' '=' ID:'f1' } } ']' } attr_list { '[' attr_list_content { attr { ID:'x1' '=' ID:'y1' } } ']' } } }"
+                sppt = "attr_stmt { attr_type { 'edge' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' } sep { a_list_sep:',' WHITESPACE:' ' } attr { ID:'c1' '=' ID:'d1' } sep { a_list_sep:';' WHITESPACE:' ' } attr { ID:'e1' '=' ID:'f1' } } ']' } attr_list { '[' attr_list_content { attr { ID:'x1' '=' ID:'y1' } } ']' } } }"
             ) {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
                     element("Attr_stmt") {
@@ -8039,12 +8050,12 @@ class test_AllDefault {
                                         propertyString("id", "a1")
                                         propertyString("id2", "b1")
                                     }
-                                    string(",")
+                                    element("Sep") { propertyString("a_list_sep", ",") }
                                     element("Attr") {
                                         propertyString("id", "c1")
                                         propertyString("id2", "d1")
                                     }
-                                    string(";")
+                                    element("Sep") { propertyString("a_list_sep", ";") }
                                     element("Attr") {
                                         propertyString("id", "e1")
                                         propertyString("id2", "f1")
@@ -8056,6 +8067,61 @@ class test_AllDefault {
                                     element("Attr") {
                                         propertyString("id", "x1")
                                         propertyString("id2", "y1")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            define(
+                sentence = "node [a1=b1 c1=d1]",
+                sppt = "attr_stmt { attr_type { 'node' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' WHITESPACE:' ' } sep { <EMPTY> } attr { ID:'c1' '=' ID:'d1' } } ']' } } }"
+            ) {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("Attr_stmt") {
+                        propertyString("attr_type", "node")
+                        propertyListOfElement("attr_lists") {
+                            element("Attr_list") {
+                                propertyListSeparatedOfElement("attr_list_content") {
+                                    element("Attr") {
+                                        propertyString("id", "a1")
+                                        propertyString("id2", "b1")
+                                    }
+                                    element("Sep") { propertyNothing("a_list_sep") }
+                                    element("Attr") {
+                                        propertyString("id", "c1")
+                                        propertyString("id2", "d1")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            define(
+                sentence = "edge [a1=b1 c1=d1, e1=f1]",
+                sppt = "attr_stmt { attr_type { 'edge' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' WHITESPACE:' ' } sep { <EMPTY> } attr { ID:'c1' '=' ID:'d1' } sep { a_list_sep:',' WHITESPACE:' ' } attr { ID:'e1' '=' ID:'f1' } } ']' } } }"
+            ) {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("Attr_stmt") {
+                        propertyString("attr_type", "edge")
+                        propertyListOfElement("attr_lists") {
+                            element("Attr_list") {
+                                propertyListSeparatedOfElement("attr_list_content") {
+                                    element("Attr") {
+                                        propertyString("id", "a1")
+                                        propertyString("id2", "b1")
+                                    }
+                                    element("Sep") { propertyNothing("a_list_sep") }
+                                    element("Attr") {
+                                        propertyString("id", "c1")
+                                        propertyString("id2", "d1")
+                                    }
+                                    element("Sep") { propertyString("a_list_sep", ",") }
+                                    element("Attr") {
+                                        propertyString("id", "e1")
+                                        propertyString("id2", "f1")
                                     }
                                 }
                             }
@@ -8475,6 +8541,34 @@ class test_AllDefault {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun _914_choice_same_tuple_from_different_children() {
+        // both alternatives give tuple { x }, so B's type is that tuple (TF2),
+        // but x is child[1] in the first alternative and child[2] in the second
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                B = 'b' x 'b' | 'c' 'd' x 'c' ;
+                leaf x = "[x-z]" ;
+            }
+        """.trimIndent()
+        val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+        assertEquals(null, proc.typesDomain.findFirstDefinitionOrNull(SimpleName("B")), "no type named B, B's type is a tuple")
+        for ((sentence, expected) in listOf("bxb" to "x", "cdzc" to "z")) {
+            val result = proc.process(sentence)
+            assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+            val expectedAsm = asmSimple {
+                tuple {
+                    propertyString("x", expected)
+                }
+            }
+            assertEquals(expectedAsm.asString(), result.asm!!.asString(), sentence)
         }
     }
 

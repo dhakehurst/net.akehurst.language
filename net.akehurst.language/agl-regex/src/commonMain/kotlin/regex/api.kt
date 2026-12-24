@@ -16,7 +16,7 @@
 
 package net.akehurst.language.regex.api
 
-import net.akehurst.language.base.api.PublicValueType
+import net.akehurst.kotlinx.utils.PublicValueType
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
 

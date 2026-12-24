@@ -138,7 +138,7 @@ class test_m2mTransform_referenceTemplate {
         val disc = res.targets.single().untyped as AsmStructure
         val other = disc.getProperty(PropertyValueName("other"))
         assertTrue(other is AsmReference, "${other?.let { it::class.simpleName }}: ${other?.asString()}")
-        assertEquals(listOf("c2"), other.reference)
+        assertEquals(listOf("c2"), other.reference.part)
     }
 
     @Test

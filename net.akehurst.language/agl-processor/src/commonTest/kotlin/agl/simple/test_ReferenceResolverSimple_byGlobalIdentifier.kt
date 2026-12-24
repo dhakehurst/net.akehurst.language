@@ -102,7 +102,7 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
         val ref = targetOf(elementsOfType(result, "Use").single())
         assertNotNull(ref.value)
         assertEquals("b", idOf(ref.value))
-        assertEquals(listOf("#2"), ref.reference)
+        assertEquals(listOf("#2"), ref.reference.part)
     }
 
     @Test

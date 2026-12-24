@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.Definition
@@ -26,6 +27,7 @@ import net.akehurst.language.base.api.Import
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.base.api.Namespace
 import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.issues.api.LanguageIssue
@@ -235,10 +237,30 @@ interface TypeReferenceExpression : Expression {
     val targetType: TypeReference
 }
 
+/**
+ * RQ4 (David 23 Dec 2026): a type literal 'T.\$self' (also 'List<String>.\$self'), its value is the type itself, a 'std.Type'.
+ * The type is checked statically; a root name that is a variable or a property of self is an ERROR (RQ7).
+ */
+interface TypeLiteralExpression : Expression {
+    val targetType: TypeReference
+}
+
 /** asString gives the type reference as written in the expression language */
 interface TypeReference : Formatable {
     /** the type definition referred to, by its name as written (TP6 a, TP7: named after its target) */
-    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
+
+    /**
+     * the name of the type: the name as written (the key of [typeDefinition], RQ10); for a reference made from the type definition itself
+     * (e.g. from 'T.\$self.definition', a reference resolved to it with no key) the qualified name of that definition
+     */
+    val typeName: PossiblyQualifiedName
+        get() = typeDefinition.reference.let { k ->
+            when {
+                k.part.isNotEmpty() -> k.asPossiblyQualifiedName
+                else -> typeDefinition.resolved?.qualifiedName ?: error("TypeReference has neither a name nor a resolved type definition")
+            }
+        }
     val typeArguments: List<TypeReference>
     val isNullable: Boolean
     val type: TypeInstance?

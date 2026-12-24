@@ -40,6 +40,7 @@ import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.SubtypeListBuilder
+import net.akehurst.language.types.builder.TypeInstanceArgNamedBuilder
 
 @DslMarker
 annotation class AsmTransformModelDslMarker
@@ -236,6 +237,18 @@ class AsmTransformRuleSetBuilder internal constructor(
             subtypes.forEach { ut.addAlternative(it) }
         }
         tr.resolveTypeAs(t.type())
+        addRule(tr)
+    }
+
+    /** a rule whose type is a tuple type (e.g. a choice whose alternatives all give the same tuple type) */
+    fun tupleRule(grammarRuleName: String, expressionStr: String, init: TypeInstanceArgNamedBuilder.() -> Unit) {
+        val ns = typesDomain.findNamespaceOrCreate(defaultTypeNamespaceQualifiedName, listOf(StdLibDefault.qualifiedName.asImport))
+        val b = SubtypeListBuilder(ns, mutableListOf())
+        b.tupleType(false, init)
+        val tupleType = b.build().single()
+        val tr = AsmTransformationRuleDefault(expression(expressionStr))
+        tr.grammarRule = ResolvableReferenceDefault(GrammarRuleName(grammarRuleName))
+        tr.resolveTypeAs(tupleType)
         addRule(tr)
     }
 
