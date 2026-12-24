@@ -675,7 +675,7 @@ class test_m2mTransformLanguage {
                     transform Test(d1:D1, d2:D2) {
                       relation Map1 {
                         domain d1 x:String == 'abc' + 'def' + 'ghi'
-                        domain d2 y:Integer == x.y.z.size
+                        domain d2 y:Integer == x.lowercase.uppercase.size
                       }
                     }
                 """.trimIndent()

@@ -43,6 +43,7 @@ const val METHOD_MAX = "max"
 const val METHOD_SORTED_BY = "sortedBy"
 const val METHOD_SORTED_BY_DESCENDING = "sortedByDescending"
 const val METHOD_FOLD_RIGHT = "foldRight"
+const val METHOD_PLUS = "plus"
 val AGGREGATE_METHODS = setOf(METHOD_GROUP_BY, METHOD_COUNT, METHOD_SUM, METHOD_AVERAGE, METHOD_MIN, METHOD_MAX, METHOD_SORTED_BY, METHOD_SORTED_BY_DESCENDING)
 
 class ExpressionTypeResolver(
@@ -610,6 +611,8 @@ class ExpressionTypeResolver(
                 StdLibDefault.List.type(listOf(et.asTypeArgument))
             }
 
+            // EP78: 'c.plus(d)' is the '+' operator, so typed as it is
+            METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType)
             else -> meth.returnType
         }

@@ -107,6 +107,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     }
                     def.rule.forEach { v ->
             val k = v.name
+                        // EP78: a rule with errors (e.g. a called rule not found) is not also typed strictly, no follow-on reports
+                        val before = _issues.mark()
                         // resolve extends references
                         v.extends.forEach { e ->
                             when (val r = def.findAllRuleOrNull(e.reference.asPossiblyQualifiedName.simpleName)) { //TODO: support qnames !
@@ -125,6 +127,16 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     _issues.addAll(withRuleLocation(typeIssues, def, v))
                                 }
                             }
+                        }
+                        // the types of the rule parameters and pivots ('prefix: String'), looked up in the domains of the transform in turn (EP78)
+                        val ownVariables = v.parameters + ((v as? M2mTransformPatternRule)?.pivot ?: emptyList())
+                        ownVariables.forEach { vd ->
+                            var failed: List<LanguageIssue> = emptyList()
+                            for (td in def.domainParameterResolved.values) {
+                                failed = vd.resolveType(td)
+                                if (failed.isEmpty()) break
+                            }
+                            _issues.addAll(withRuleLocation(failed, def, v))
                         }
                         // resolve where and when rule refs
                         when (v) {
@@ -151,7 +163,6 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                 v.where.forEach { w ->
                                     resolveRuleCall(def, k, "where", w, locationMap)
                                 }
-                                val before = _issues.mark()
                                 checkVariablesBound(def, v)
                                 if (v is M2MTransformMapping) checkAssignedTypes(def, v)
                                 // a rule with errors already reported for its variables or values is not also typed strictly (no double reports)
@@ -273,8 +284,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      * Each variable used in an expression of a pattern rule must be bound (issue #20, ER8): by the rule's domain signatures,
      * parameters or pivots, by a template ('name == n', 'p:Point { }', a gap 'rest:...', a member that is only a variable),
      * or as an argument of a 'when'/'where' call that is only a variable (it may be the target the call binds).
-     * Bindings of the rules this rule extends count too. Names inside 'with', in lambdas and block assignments are local,
-     * and a name in the '{ p := ... }' of a constructor may be a property of the created object, so those are not reported.
+     * Bindings of the rules this rule extends count too. Names inside 'with', in lambdas and block assignments are local.
+     * The values of '{ p := e }' are evaluated where the object is created (EP44), so their names are checked as the others are.
      */
     private fun checkVariablesBound(def: M2mTransformRuleSet, rule: M2mTransformPatternRule) {
         val bound = mutableSetOf<String>()
@@ -490,12 +501,13 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     }
                 }
             }
-            is CreateObjectExpression -> {
-                expr.constructorArguments.forEach { u(it.rhs) }
-                // a name in '{ p := ... }' may be a property of the created object, it is not checked
-            }
+            // EP78: the values of '{ p := e }' are evaluated where the object is created (EP44), as the constructor arguments are
+            is CreateObjectExpression -> (expr.constructorArguments + expr.propertyAssignments).forEach { u(it.rhs) }
             is CreateTupleExpression -> expr.propertyAssignments.forEach { u(it.rhs) }
-            is OnExpression -> u(expr.expression) // its '{ p := ... }' as for a constructor
+            is OnExpression -> {
+                u(expr.expression)
+                expr.propertyAssignments.forEach { u(it.rhs) }
+            }
             is FunctionCall -> expr.arguments.forEach { u(it) }
             is LambdaExpression -> usesIn(expr.expression, local + expr.variables + "it", used)
             is StatementBlockExpression -> {
