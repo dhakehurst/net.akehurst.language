@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.asm
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.*

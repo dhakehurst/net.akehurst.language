@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
