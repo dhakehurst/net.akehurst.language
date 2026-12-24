@@ -1659,6 +1659,7 @@ class M2mTransformInterpreterCombined(
      * MT-Q34 (as QVT): whether the 'when' of 'rule' holds for the values the call gives for its source domains (every domain but 'tgt',
      * for a mapping every domain but its own target). True if 'rule' has no 'when', or the source values do not match the source
      * templates (then the call itself does not hold); false only if the 'when' holds for no match of the source templates.
+     * For an abstract rule: whether a rule that extends it applies to the source values (as enforcing chooses one).
      */
     private inline fun whenHoldsForSourcesInternal(
         m2mExecution: M2mTransformExecution,
@@ -1670,6 +1671,13 @@ class M2mTransformInterpreterCombined(
         matchVariablesFromRhs: (m2mExecution: M2mTransformExecution, evc: EvaluationContext, accessorMutator: ObjectGraphAccessorMutator, src: TypedObject, rhs: PropertyTemplateRhs) -> TemplateMatchAlternatives,
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>
     ): Boolean {
+        // an abstract rule: as enforcing, an element is related only if a rule that extends it applies (see checkAbstractCallInternal)
+        if (rule is M2mTransformAbstractRule) {
+            return m2mExecution.targetTransform.allRule.any { r ->
+                r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { m2mExecution.ruleNamed(it) }
+                        && subruleAppliesToCallInternal(m2mExecution, call, r, evc, evaluate, matchVariablesFromRhs, executeWhen)
+            }
+        }
         if (rule !is M2mTransformPatternRule) return true // a table has no 'when'
         val w = rule.when_ ?: return true
         val ruleTgt = when (rule) {
