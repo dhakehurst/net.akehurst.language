@@ -79,7 +79,7 @@ A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method;
 `cmp` and `ref` are for properties whose type can hold an object with identity: a data or interface type,
 or a collection or union of such types (e.g. `List<Item>`, `Map<String, Item>`, `String | Item`).
 Such a stored property must say one of them: leaving both out is an error.
-In a union that also has value alternatives (e.g. `String | Item`), `cmp`/`ref` apply to the objects it holds; a `String` it holds is just a value.
+In a union that also has value alternatives (e.g. `String | Item`), or a collection of one, only `cmp` is allowed: it applies to the objects it holds, and a `String` it holds is just a value. `ref` on such a type is an error, because there would be no reference to give when it holds a value (EP79).
 A property whose type is a primitive, enum, value, singleton or tuple type, or a collection of only those (e.g. `List<String>`), holds a value:
 a value has no identity, so it is neither owned nor referred to, and writing `cmp` or `ref` on such a property is an error.
 A property whose type can hold anything, `Any` or a type parameter (or a collection of those, e.g. `Map<String, Any>`), may hold values or objects,
