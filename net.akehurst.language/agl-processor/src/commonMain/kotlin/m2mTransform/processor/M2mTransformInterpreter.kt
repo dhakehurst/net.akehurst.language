@@ -251,10 +251,28 @@ class M2mTransformExecution(
     val checkOnly: Boolean get() = null != checkDomainGraphs
 
     /**
-     * check mode (TX1 b): while true, template matching defers a property template whose expression uses a variable
-     * that has no value yet (see [TemplateDeferredCheck]); set only while the domains of a checked relation are matched
+     * while true, template matching defers a property template whose expression uses a variable that has no value yet
+     * (see [TemplateDeferredCheck]); set only while the domains of a rule are matched: in check mode (TX1 b) the domains of a checked relation,
+     * in a transform the source domains of a rule (IV1), the deferred templates are compared once the variables are bound
      */
     var deferUnboundTemplateExpressions: Boolean = false
+
+    // IV1: for each relation, null if it can be enforced towards [targetDomainRef], else the reason why not (reported once)
+    private val _notEnforceable = mutableMapOf<M2MTransformRelation, String?>()
+
+    /**
+     * IV1 (David 24 Dec 2026): true if [rule] cannot be enforced towards [targetDomainRef] (see [M2mEnforceDirection]);
+     * the first time, that is reported as an ERROR. The caller skips the relation.
+     */
+    fun cannotEnforce(rule: M2MTransformRelation): Boolean {
+        if (_notEnforceable.containsKey(rule).not()) {
+            val problems = M2mEnforceDirection.problems(rule, targetDomainRef)
+            val reason = if (problems.isEmpty()) null else M2mEnforceDirection.message(rule, targetDomainRef, problems)
+            _notEnforceable[rule] = reason
+            reason?.let { errorIssue(it) }
+        }
+        return null != _notEnforceable[rule]
+    }
 
     // each accessor-mutator once (two domains may have the same one)
     private val distinctAccessorMutators = domainAccessorMutator.values.fold(mutableListOf<ObjectGraphAccessorMutator>()) { acc, am -> if (acc.none { it === am }) acc.add(am); acc }
