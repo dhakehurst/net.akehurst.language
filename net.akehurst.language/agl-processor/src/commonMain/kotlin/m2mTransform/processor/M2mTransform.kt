@@ -94,6 +94,13 @@ object M2mTransform : LanguageObjectAbstract<M2mTransformDomain, SentenceContext
      * that the expressions of a transform call, so that the calls are typed statically. The same functions are given to the interpreter's object graphs.
      */
     val functionLibItemTypeName = QualifiedName("net.akehurst.language.objectgraph.api.FunctionLib")
+
+    /**
+     * IV1 (David 24 Dec 2026): a semantic analysis option (`option(OPTIONS_KEY_ENFORCE_DIRECTIONS, true)`), default false:
+     * a WARNING for each relation and each of its domains that it cannot be enforced (transformed) towards, see [M2mEnforceDirection].
+     * Off by default because such a relation is fine for checking; a transform towards that domain always reports an ERROR.
+     */
+    const val OPTIONS_KEY_ENFORCE_DIRECTIONS = "${NAMESPACE_NAME}.${NAME}.enforce.directions"
     const val goalRuleName = "unit"
 
     override val identity = LanguageIdentity("${NAMESPACE_NAME}.${NAME}")

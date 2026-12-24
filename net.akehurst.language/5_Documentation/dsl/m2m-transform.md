@@ -178,6 +178,29 @@ a constructor parameter the template does not give takes its default value from 
 A mapping is skipped when the transform runs in a direction it does not map (towards another domain than its `:=` one),
 whether it is called from `where` or is a candidate to replace a rule it extends; only the execution trace says so.
 
+### Directions a relation cannot be enforced towards
+
+A relation is written for every direction, but a transform can only go towards a domain if each value it needs comes from the source domains:
+from a rule parameter, a source domain's variable, or a source template that binds it (`p == v`, `v:T { }`, `v:...`); for the target, also from a `when` call.
+A property expression in a source template (`p == e`) is compared once the sources are matched, so it may use any of those variables.
+A value that could only be found by inverting an expression cannot be enforced:
+
+```
+relation M {
+  domain c p: Product { partNumber == id  mass == mt }
+  domain d u: Unit { UNIT_ID == id  MASS_KG == mt.removeSuffix(' kg').toReal() }
+}
+```
+
+Towards `d` this creates a `Unit`. Towards `c` it would need `mt` from `MASS_KG`, which means inverting the expression, so a transform towards `c`
+reports an ERROR (`Relation 'M' cannot be enforced towards domain 'c': 'mt' would have to be found by inverting the expression ...`)
+and skips the relation, whether it is a top rule or called from `where`. Such a relation can still be checked in every direction (see [Checking relations](#checking-relations)).
+A rule meant to go one way only is written as a mapping.
+
+The semantic analyser can report these directions before running anything: with the option
+`M2mTransform.OPTIONS_KEY_ENFORCE_DIRECTIONS` set to `true` (`semanticAnalysis { option(M2mTransform.OPTIONS_KEY_ENFORCE_DIRECTIONS, true) }`)
+it gives a WARNING for each relation and each domain it cannot be enforced towards. The option is off by default, because a relation used only for checking is fine.
+
 ## when
 
 A `when` condition must hold, or the rule is not applied (that is not an issue; the execution trace says so):

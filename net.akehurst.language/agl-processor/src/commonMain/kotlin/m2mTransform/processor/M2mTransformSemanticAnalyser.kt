@@ -55,6 +55,7 @@ import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.MethodName
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.m2mTransform.api.M2MTransformMapping
+import net.akehurst.language.m2mTransform.api.M2MTransformRelation
 import net.akehurst.language.m2mTransform.api.PropertyTemplateRhs
 import net.akehurst.language.m2mTransform.api.ObjectTemplate
 import net.akehurst.language.m2mTransform.api.CollectionTemplate
@@ -89,6 +90,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     ): SemanticAnalysisResult {
         _locationMap = locationMap
         _asm = asm
+        _checkEnforceDirections = options.other[M2mTransform.OPTIONS_KEY_ENFORCE_DIRECTIONS] as Boolean? == true
         val sentenceContext = options.sentenceContext
         _functionLib = sentenceContext?.let { functionLibOf(it) }
         val strictlyTyped = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
@@ -167,6 +169,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     resolveRuleCall(def, k, "where", w, locationMap)
                                 }
                                 checkVariablesBound(def, v)
+                                // IV1 (optional): the domains a relation cannot be enforced towards
+                                if (_checkEnforceDirections && v is M2MTransformRelation) checkEnforceDirections(def, v)
                                 if (v is M2MTransformMapping) checkAssignedTypes(def, v)
                                 // a rule with errors already reported for its variables or values is not also typed strictly (no double reports)
                                 if (!_issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before)) strictlyTyped += Pair(def, v)
@@ -542,6 +546,20 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     }
 
     private var _asm: M2mTransformDomain? = null
+
+    // IV1: option [M2mTransform.OPTIONS_KEY_ENFORCE_DIRECTIONS]
+    private var _checkEnforceDirections = false
+
+    /**
+     * IV1 (David 24 Dec 2026), only with option [M2mTransform.OPTIONS_KEY_ENFORCE_DIRECTIONS]: a WARNING for each domain of [rule]
+     * that it cannot be enforced (transformed) towards, see [M2mEnforceDirection]. A transform towards such a domain reports an ERROR.
+     */
+    private fun checkEnforceDirections(def: M2mTransformRuleSet, rule: M2MTransformRelation) {
+        rule.domainSignature.map { it.domainRef }.distinct().forEach { dr ->
+            val problems = M2mEnforceDirection.problems(rule, dr)
+            if (problems.isNotEmpty()) _issues.warn(ruleLocation(def, rule.name), M2mEnforceDirection.message(rule, dr, problems))
+        }
+    }
 
     /** EP80: the functions given in the sentence context (see [M2mTransform.functionLibItemTypeName]), null if none */
     private var _functionLib: FunctionLib? = null
