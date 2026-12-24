@@ -692,7 +692,7 @@ class ReferenceResolverSimple(
             return
         }
         val chainScope = chain?.previousTarget?.let { scopeOfElement(it) }
-        val referredToTypes = refExpr.refersToTypeName.mapNotNull { crossReferenceDomain.findTypeNamedIn(typesDomain, refExpr, it) }.filter { it.isReferableType }
+        val referredToTypes = refExpr.refersToTypeDefinition.filter { it.isReferableType }
         val conforms = { typeName: QualifiedName ->
             val itemType = typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeName) ?: StdLibDefault.NothingType.resolvedDefinition
             referredToTypes.any { td -> itemType.conformsTo(td) }
@@ -737,14 +737,14 @@ class ReferenceResolverSimple(
                     else -> self.toString()
                 }
                  */
-                raiseError(self, "Reference '${qName.joinToString(".")}' not resolved, to type(s) ${refExpr.refersToTypeName} in scope '${(chainScope ?: contextScope).scopeIdentity}'")//of element '$selfId'")
-                //raiseError(self, "No target of type(s) ${refExpr.refersToTypeName} found for referring value '${list}' in scope of element '$self'")
+                raiseError(self, "Reference '${qName.joinToString(".")}' not resolved, to type(s) ${refExpr.refersToTypeDefinition.map { it.name }} in scope '${(chainScope ?: contextScope).scopeIdentity}'")//of element '$selfId'")
+                //raiseError(self, "No target of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} found for referring value '${list}' in scope of element '$self'")
                 val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
             }
 
             1 < targets.size -> {
-                val msg = "Multiple target of type(s) ${refExpr.refersToTypeName} found for referring value '${qName.joinToString(".")}' in scope of element '$self': $targets"
+                val msg = "Multiple target of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} found for referring value '${qName.joinToString(".")}' in scope of element '$self': $targets"
                 raiseError(self, msg)
                 val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
@@ -815,7 +815,7 @@ class ReferenceResolverSimple(
      * found among the elements of the sentences in the context, not in the scopes
      */
     private fun handleCreateReferenceByGlobalIdentity(self: Any, type: TypeInstance, refExpr: ReferenceExpressionPropertyDefault, qName: List<String>, index: Int? = null) {
-        val referredToTypes = refExpr.refersToTypeName.mapNotNull { crossReferenceDomain.findTypeNamedIn(typesDomain, refExpr, it) }
+        val referredToTypes = refExpr.refersToTypeDefinition
         val targets = (_byGlobalIdentity[qName] ?: emptyList()).filter { el ->
             val itemType = _elements.typeOf(el).resolvedDefinitionOrNull ?: StdLibDefault.NothingType.resolvedDefinition
             referredToTypes.any { td -> itemType.conformsTo(td) }
@@ -823,12 +823,12 @@ class ReferenceResolverSimple(
         val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
         when {
             targets.isEmpty() -> {
-                raiseError(self, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeName} has that global identity")
+                raiseError(self, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} has that global identity")
                 createReference(self, referringProperty, null, qName)
             }
 
             1 < targets.size -> {
-                raiseError(self, "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeName} have that global identity")
+                raiseError(self, "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} have that global identity")
                 createReference(self, referringProperty, null, qName)
             }
 
@@ -1453,13 +1453,13 @@ class ReferenceResolverSimple(
     /** 'el' conforms to one of the 'of-type' types of the import/inherit declaration (if it has any), and its condition (if any) holds for 'el' */
     private fun isSelectedBy(si: ScopeImport, el: Any): Boolean {
         val conforms = when {
-            si.ofTypeName.isEmpty() -> true
+            si.ofType.isEmpty() -> true
             else -> {
                 val elTypeName = _elements.typeNameOf(el)
                 // the types do not change while references are resolved, so whether a type conforms to the 'of-type' types is kept (see _ofTypeConforms)
                 _ofTypeConforms.getOrPut(si) { mutableMapOf() }.getOrPut(elTypeName) {
                     val elType = typesDomain.findTypeByQualifiedNameOrNull(elTypeName)
-                    null != elType && si.ofTypeName.any { tn -> crossReferenceDomain.findTypeNamedIn(typesDomain, si, tn)?.let { elType.conformsTo(it) } ?: false }
+                    null != elType && si.ofTypeDefinition.any { elType.conformsTo(it) }
                 }
             }
         }
@@ -1474,7 +1474,7 @@ class ReferenceResolverSimple(
      */
     private fun importsIntoScopeOf(ownerEl: Any): List<Pair<ScopeImport, Any>> {
         // (a declaration whose type is not found selects nothing; the semantic analysis of the references reports it)
-        val intos = crossReferenceDomain.importsIntoScope(typesDomain).filter { si -> si.ofTypeName.any { crossReferenceDomain.findTypeNamedIn(typesDomain, si, it) != null } }
+        val intos = crossReferenceDomain.importsIntoScope(typesDomain).filter { si -> si.ofTypeDefinition.isNotEmpty() }
         if (intos.isEmpty()) return emptyList()
         return _importsIntoScopeOf.getOrPut(ownerEl) {
             val result = mutableListOf<Pair<ScopeImport, Any>>()
@@ -1728,8 +1728,8 @@ class ReferenceResolverSimple(
             // the type of the element itself, the collection's element type may be a supertype or union of it
             val elActualType = el.actualType(elType)
             val selected = when {
-                refExpr.ofTypeName.isEmpty() -> true
-                else -> refExpr.ofTypeName.any { elActualType.conformsToType(refExpr, it) } // else el is filtered out by the 'of-type'
+                refExpr.ofType.isEmpty() -> true
+                else -> refExpr.ofTypeDefinition.any { elActualType.conformsTo(it.type()) } // else el is filtered out by the 'of-type'
             }
             if (selected && forallConditionHolds(refExpr, el, elActualType)) {
                 val elStr = _elements.elementOrNull(el)
@@ -1815,12 +1815,6 @@ class ReferenceResolverSimple(
                 )
             )
         }
-    }
-
-    /** 'typeName' is resolved in the namespace block that holds 'declaration' */
-    private fun TypeInstance.conformsToType(declaration: ReferenceExpression, typeName: PossiblyQualifiedName): Boolean {
-        val type = crossReferenceDomain.findTypeNamedIn(typesDomain, declaration, typeName)?.type() ?: StdLibDefault.NothingType
-        return this.conformsTo(type)
     }
 
     /**

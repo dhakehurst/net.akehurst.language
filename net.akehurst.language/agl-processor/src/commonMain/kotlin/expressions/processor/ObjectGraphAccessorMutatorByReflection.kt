@@ -376,15 +376,18 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         // a Kotlin object whose property holds a kotlinx reference: the reference itself
         if (obj !is AsmStructure && obj !is AsmReference && obj !is Reference<*, *> && true == declared?.isReference) {
             val typeDef = resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull
-            val raw = try {
-                // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
-                // a failed read is reported, it gives \$nothing (Unit)
-                holderAsReference((ask(obj) { it.getProperty(obj, typeDef, declared, propertyName) } as? Mapped.Handled)?.value)
+            val read = try {
+                ask(obj) { it.getProperty(obj, typeDef, declared, propertyName) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 return accessorFailed(obj, propertyName, e) // BT2
             }
+            // no mapping handles it: the object has no property of that name (UP1)
+            if (Mapped.NotMine == read) return notOnClass(obj, typeDef, propertyName)
+            // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
+            // a failed read is reported, it gives \$nothing (Unit)
+            val raw = holderAsReference((read as? Mapped.Handled)?.value)
             if (Unit == raw) return nothing()
             if (raw is Reference<*, *>) return when {
                 raw.isEmptyReference() -> nothing() // CN5: unset
@@ -664,6 +667,11 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         } catch (e: Throwable) {
                             return accessorFailed(obj, propertyName, e)
                         }
+                        // no mapping handles it: an object that has no property of that name (EP14, UP1)
+                        if (Mapped.NotMine == read && obj !is AsmStructure) return when (propRes) {
+                            null -> propertyNotFound(obj, propertyName)
+                            else -> notOnClass(obj, typeDef ?: resolvedDefinitionOrNullOf(tobj.type), propertyName)
+                        }
                         // a kotlinx ReferenceHolder: read as a reference, unset as null (David 18 Dec 2026)
                         val rawValue = holderAsReference((read as? Mapped.Handled)?.value)
                         // a failed read is reported, it gives \$nothing (Unit)
@@ -689,7 +697,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                     // the object has the property, its value is absent
                                     hasPropertyNamed(obj, propertyName) -> nothing()
                                     // EP14: neither the type nor the object has the property: a type error
-                                    else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}'.")
+                                    else -> propertyNotFound(obj, propertyName)
                                 }
 
                             else -> value?.let { toTypedObject(value, propRes.typeInstance) }
@@ -790,7 +798,15 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
     /** BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing; the exception is the issue's data (A4) */
     private fun accessorFailed(obj: Any, propertyName: String, e: Throwable): TypedObject =
-        issueErrorReturnNothing(null, "Reading property '$propertyName' of '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' failed: ${e::class.simpleName}: ${e.message}.", e)
+        issueErrorReturnNothing(null, readingPropertyFailedMessage(obj, propertyName, e), e)
+
+    /** EP14: neither the type nor the object has property [propertyName]: a type error, without data, the value is \$nothing */
+    private fun propertyNotFound(obj: Any, propertyName: String): TypedObject =
+        issueErrorReturnNothing(null, "Property '$propertyName' not found on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}'.")
+
+    /** UP1 (David 24 Dec 2026): the type declares [propertyName], the Kotlin object [obj] has no property of that name: an ERROR without data, the value is \$nothing */
+    private fun notOnClass(obj: Any, typeDef: TypeDefinition?, propertyName: String): TypedObject =
+        issueErrorReturnNothing(null, "Property '$propertyName' of '${typeDef?.name?.value ?: ""}' is not on class '${obj::class.simpleName}'.")
 
     private inline fun setPropertyInternal(
         tobj: TypedObject,

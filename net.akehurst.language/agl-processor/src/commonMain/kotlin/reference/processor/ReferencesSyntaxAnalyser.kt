@@ -189,7 +189,6 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                     decl.globalIdentifiable.add(gid)
                 }
             }
-            expandTypeGroups(decl)
             decl.also { setLocationFor(it,nodeInfo,sentence) }
         }
     }
@@ -220,50 +219,6 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     // typeGroup = 'type-union' IDENTIFIER '=' typeReferences ;
     private fun typeGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeGroupDefault =
         TypeGroupDefault(SimpleName(children[1] as String), (children[3] as List<PossiblyQualifiedName>).map { ResolvableReferenceDefault(it) }).also { setLocationFor(it, nodeInfo, sentence) }
-
-    /** replace the 'type-union' names in each 'refers-to' and 'of-type' by the group's list (a group may use other groups) */
-    private fun expandTypeGroups(decl: DeclarationsForNamespaceDefault) {
-        if (decl.typeGroup.isEmpty()) return
-        val expanded = mutableMapOf<SimpleName, List<PossiblyQualifiedName>>()
-        fun expand(names: List<PossiblyQualifiedName>, visiting: List<SimpleName>): List<PossiblyQualifiedName> = names.flatMap { n ->
-            val grp = decl.findOwnedTypeGroupOrNull(SimpleName(n.value))
-            when {
-                null == grp -> listOf(n)
-                grp.name in visiting -> {
-                    issues.error(locationMap[grp], "'type-union ${grp.name.value}' uses itself: ${(visiting + grp.name).joinToString(" -> ") { it.value }}", null)
-                    emptyList()
-                }
-                else -> expanded.getOrPut(grp.name) { expand(grp.typeDefinition.map { it.key }, visiting + grp.name) }
-            }
-        }.distinct()
-        decl.typeGroup.forEach { expand(listOf(it.name.value.asPossiblyQualifiedName), emptyList()) }
-        fun visit(list: List<ReferenceExpression>) {
-            list.forEach { re ->
-                when (re) {
-                    is ReferenceExpressionPropertyDefault -> {
-                        val asWritten = re.refersTo.map { it.key }
-                        val e = expand(asWritten, emptyList())
-                        if (e != asWritten) re.refersToTypeNameExpanded = e
-                    }
-                    is ReferenceExpressionCollectionDefault -> {
-                        val asWritten = re.ofType.map { it.key }
-                        val e = expand(asWritten, emptyList())
-                        if (e != asWritten) re.ofTypeExpanded = e
-                        visit(re.referenceExpressionList)
-                    }
-                    else -> Unit
-                }
-            }
-        }
-        decl.references.forEach { visit(it.referenceExpressionList) }
-        decl.scopeDefinition.forEach { sd ->
-            sd.scopeImports.filterIsInstance<ScopeImportDefault>().forEach { si ->
-                val asWritten = si.ofType.map { it.key }
-                val e = expand(asWritten, emptyList())
-                if (e != asWritten) si.ofTypeExpanded = e
-            }
-        }
-    }
 
     // rootDeclaration = identifiable | importIntoScope ;
     private fun rootDeclaration(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Any =

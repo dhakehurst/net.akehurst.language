@@ -32,6 +32,7 @@ import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.automaton.api.AutomatonKind
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.formatter.api.AglFormatDomain
 import net.akehurst.language.formatter.api.FormatFunctionDefinition
 import net.akehurst.language.formatter.api.FormatSet
@@ -44,6 +45,8 @@ import net.akehurst.language.formatter.api.FormatExpressionWhen
 import net.akehurst.language.formatter.api.FormatExpression
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
+import net.akehurst.language.expressions.api.FunctionDefinitionFloating
+import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.expressions.asm.RootExpressionDefault
@@ -223,7 +226,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 null == ruleType || null == domain -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
                 else -> {
                     val vias = mutableListOf<PossiblyQualifiedName>()
-                    checkRuleExpressionTypes(rule, domain, ruleType, paramTypes, vias)
+                    checkRuleExpressionTypes(formatDomain, rule, domain, ruleType, paramTypes, vias)
                     vias.distinct().forEach { via ->
                         val target = formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(via)
                             ?: findFormatSetOrNull(context!!, def.namespace.qualifiedName, via)
@@ -234,7 +237,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         }
     }
 
-    private fun checkRuleExpressionTypes(rule: AglFormatRule, domain: TypesDomain, td: TypeDefinition, paramTypes: Map<String, TypeInstance>, vias: MutableList<PossiblyQualifiedName>) {
+    private fun checkRuleExpressionTypes(formatDomain: AglFormatDomain, rule: AglFormatRule, domain: TypesDomain, td: TypeDefinition, paramTypes: Map<String, TypeInstance>, vias: MutableList<PossiblyQualifiedName>) {
         val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
         val location = this._locationMap?.get(rule)
         val resolver = ExpressionTypeResolver(
@@ -242,7 +245,14 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             specialValueTypes = paramTypes + mapOf(FormatterOverTypedObject.EOL_NAME to StdLibDefault.String),
             // a type named in the rule ('as T', 'is T', 'T()'): from the rule type's namespace, else found in the types as the rule types are
             typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: domain.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) },
-            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, vias) }
+            otherExpressionType = { r, e, self -> formatExpressionType(r, e, self, location, vias) },
+            // EP80: the functions of the format are typed (as the formatter finds them, first); a function of the object graph given
+            // when formatting is not known here, so a call of an unknown function is not an error
+            functionLib = object : FunctionLib {
+                override val declaration: List<FunctionDefinitionFloating> get() = formatDomain.namespace.flatMap { it.function }
+                override fun findOwnedDeclarationOrNull(functionName: String) = formatDomain.findFirstFunctionOrNull(SimpleName(functionName))
+            },
+            unknownFunctionIsError = false
         )
         // the rule's type with its type arguments as written (e.g. 'Pair<String, X> -> ...' types 'second' as X)
         val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()

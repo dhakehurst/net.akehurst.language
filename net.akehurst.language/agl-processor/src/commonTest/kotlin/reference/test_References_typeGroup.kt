@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 'type-union N = A | B': a name for a list of type names, used in 'refers-to'. It is not a type.
+ * 'type-union N = A | B': a union type of its types (TP22), used in 'refers-to'.
  */
 class test_References_typeGroup {
 
@@ -91,7 +91,7 @@ class test_References_typeGroup {
     fun group__expanded_in_refers_to() {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(REFS))
         val re = res.asm!!.namespace[0].definition[0].references[0].referenceExpressionList[0] as ReferenceExpressionPropertyDefault
-        assertEquals(listOf("Def", "Block"), re.refersToTypeName.map { it.value })
+        assertEquals(listOf("Def", "Block"), re.refersToTypeDefinition.map { it.name.value })
         assertEquals(listOf("Named"), re.refersTo.map { it.key.value })
         // the written name refers to the UnionType made from the type union (TP22)
         val union = re.refersTo.single().resolved as UnionType
@@ -127,7 +127,39 @@ class test_References_typeGroup {
         val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs))
         assertEquals(emptyList(), res.allIssues.errors.map { it.message })
         val re = res.asm!!.namespace[0].definition[0].references[0].referenceExpressionList[0] as ReferenceExpressionPropertyDefault
-        assertEquals(listOf("Def", "Block", "Other"), re.refersToTypeName.map { it.value })
+        assertEquals(listOf("Def", "Block", "Other"), re.refersToTypeDefinition.map { it.name.value })
+    }
+
+    // a type of a type union that is not found is reported where the type union is used, by the name written in the type union
+    @Test
+    fun group_with_unknown_type__error_where_used() {
+        val errors = definitionErrors(
+            """
+            namespace test.Test
+                type-union Named = Def | Nope
+                identify Def by id
+                references { in Use { property id refers-to Named } }
+            """.trimIndent()
+        )
+        assertEquals(1, errors.size, errors.toString())
+        assertTrue(errors[0].contains("referred to type 'Nope' not found"), errors.toString())
+    }
+
+    // refersToTypeDefinition opens each type union (transitively) into its types
+    @Test
+    fun group_using_group__resolved_types() {
+        val refs = """
+            namespace test.Test
+                type-union Named = Def | Block
+                type-union All = Named | Other | Def
+                references { in Use { property id refers-to All | Block } }
+            """.trimIndent()
+        val res = CrossReferenceDomainDefault.fromString(contextFromTypesDomain(processor.typesDomain), CrossReferenceString(refs))
+        assertEquals(emptyList(), res.allIssues.errors.map { it.message })
+        val re = res.asm!!.namespace[0].definition[0].references[0].referenceExpressionList[0] as ReferenceExpressionPropertyDefault
+        // distinct, in order
+        assertEquals(listOf("Def", "Block", "Other"), re.refersToTypeDefinition.map { it.name.value })
+        assertEquals(listOf("All", "Block"), re.refersTo.map { it.key.value })
     }
 
     @Test
