@@ -16,6 +16,7 @@
 
 package net.akehurst.language.m2mTransform.builder
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.DefinitionReference
@@ -146,7 +147,7 @@ class M2MTransformTableBuilder internal constructor(
 ) {
     private var _isTop: Boolean = false
     private val _parameters = mutableListOf<VariableDefinition>()
-    private val _extends = mutableListOf<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>()
+    private val _extends = mutableListOf<ResolvableReference<ReferenceKey, M2mTransformRule>>()
     private val _sigDomains = mutableListOf<DomainSignature>()
     private val _values = mutableListOf<List<Expression>>()
 

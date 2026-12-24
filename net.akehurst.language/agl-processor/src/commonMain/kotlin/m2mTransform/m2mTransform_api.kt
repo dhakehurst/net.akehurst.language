@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.ResolvableReference
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
@@ -119,7 +120,7 @@ interface M2mTransformRule : Formatable {
     val name: SimpleName
     val parameters: List<VariableDefinition>
     /** the rules this rule extends, by name as written (TP6 a: a reference is typed by its target, its key is the name), resolved in the owning rule set */
-    val extends: List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>
+    val extends: List<ResolvableReference<ReferenceKey, M2mTransformRule>>
 
     /** the domain signatures, in the order written; domains are unique */
     val domainSignature: List<DomainSignature>

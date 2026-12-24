@@ -16,7 +16,7 @@
 
 package net.akehurst.kotlinx.komposite.common
 
-import net.akehurst.language.base.api.PublicValueType
+import net.akehurst.kotlinx.utils.PublicValueType
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.regex.api.EscapedLiteral
 import net.akehurst.language.regex.api.UnescapedPattern

@@ -16,6 +16,7 @@
 
 package net.akehurst.language.expressions.asm
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.base.api.key
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
@@ -662,25 +663,25 @@ class TypeTestExpressionDefault(
 }
 
 data class TypeReferenceDefault(
-    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
+    override val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>,
     override val typeArguments: List<TypeReference>,
     override val isNullable: Boolean
 ) : TypeReference {
 
     /** a reference, not yet resolved, to the type definition named [possiblyQualifiedName] */
     constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List<TypeReference>, isNullable: Boolean)
-            : this(ResolvableReferenceDefault(possiblyQualifiedName), typeArguments, isNullable)
+            : this(ResolvableReferenceDefault(possiblyQualifiedName.asReferenceKey), typeArguments, isNullable)
 
     private var _resolvedType: TypeInstance? = null
     override val type: TypeInstance? get() = _resolvedType
 
     override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
         val issues = mutableListOf<LanguageIssue>()
-        // a written name is looked up; a reference that is already resolved (e.g. made from the type definition itself) keeps its target
-        val writtenName = (typeDefinition as net.akehurst.kotlinx.utils.Reference<*, *>).reference is PossiblyQualifiedName
+        // a name (the key, RQ10) is looked up in [tm]; a reference that is already resolved keeps its target when [tm] does not have the name
+        // (e.g. a reference set by '&typeDefinition := \'std.String\'', resolved when it was set) or when it has no name (made from the type definition itself)
         val td = when {
-            writtenName -> tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeName)
-            else -> typeDefinition.resolved ?: tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeName)
+            typeDefinition.reference.part.isNotEmpty() -> tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeName) ?: typeDefinition.resolved
+            else -> typeDefinition.resolved
         }
         val targs = typeArguments.mapNotNull {
             issues .addAll(it.resolveTypes(tm))

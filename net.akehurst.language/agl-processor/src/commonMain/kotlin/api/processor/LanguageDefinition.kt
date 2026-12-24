@@ -26,7 +26,7 @@ import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.asmTransform.api.AsmTransformDomain
 import net.akehurst.language.base.api.Namespace
 import net.akehurst.language.base.api.PossiblyQualifiedName
-import net.akehurst.language.base.api.PublicValueType
+import net.akehurst.kotlinx.utils.PublicValueType
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.formatter.api.AglFormatDomain

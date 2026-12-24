@@ -17,13 +17,14 @@
 
 package net.akehurst.language.asm.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.jvm.JvmExposeBoxed
 import kotlin.jvm.JvmInline
 
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.api.Formatable
-import net.akehurst.language.base.api.PublicValueType
+import net.akehurst.kotlinx.utils.PublicValueType
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.SimpleName
@@ -112,9 +113,9 @@ interface AsmEnumLiteral : AsmValue {
  * It is a kotlinx [ResolvableReference], so it equals any other kotlinx Reference with the same key.
  */
 // TODO #76 replace AsmReference with a kotlinx reference stored directly as the property value
-interface AsmReference : ResolvableReference<List<String>, AsmStructure> {
-    /** the parts of the reference name, e.g. ["A","B"] for a reference written 'A.B' or as the list ["A","B"] */
-    override val reference: List<String>
+interface AsmReference : ResolvableReference<ReferenceKey, AsmStructure> {
+    /** RQ10 (David 23 Dec 2026): the key, the parts of the reference name, e.g. ["A","B"] for a reference written as the list ["A","B"] */
+    override val reference: ReferenceKey
 
     /** the structure referred to, null until resolved */
     override var resolved: AsmStructure?
@@ -126,13 +127,13 @@ interface AsmReference : ResolvableReference<List<String>, AsmStructure> {
     val written: Any
 
     /** the reference as a single string, the parts joined with '.' */
-    val referenceString: String get() = reference.joinToString(separator = ".")
+    val referenceString: String get() = reference.asString(".")
 
     /**
      * I12 (David 15 Dec 2026), N2 (David 16 Dec 2026): how the referred element is found, its kind and path, e.g. 'scope:a/b' for a name
      * as written (relative), 'scope:/p/a' (absolute) or 'global:/x/y' for a generated reference. It is what the value notation prints.
      */
-    val locator: ReferenceLocator get() = ReferenceLocator(ReferenceLocator.Kind.SCOPE, false, reference)
+    val locator: ReferenceLocator get() = ReferenceLocator(ReferenceLocator.Kind.SCOPE, false, reference.part)
 
     fun resolveAs(value: AsmStructure?)
 }

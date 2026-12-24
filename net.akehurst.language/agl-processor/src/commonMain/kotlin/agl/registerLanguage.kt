@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
 import net.akehurst.kotlinx.filesystem.api.walkFiles
@@ -275,7 +276,7 @@ internal class LanguageFolderLoader(
         }
     }
 
-    private fun candidateNames(ref: DefinitionReference<Grammar>): List<QualifiedName> = when (val n = ref.reference) {
+    private fun candidateNames(ref: DefinitionReference<Grammar>): List<QualifiedName> = when (val n = ref.reference.asPossiblyQualifiedName) {
         is QualifiedName -> listOf(n)
         is SimpleName -> listOf(ref.localNamespace.qualifiedName.append(n)) + ref.localNamespace.import.map { it.asQualifiedName.append(n) }
     }

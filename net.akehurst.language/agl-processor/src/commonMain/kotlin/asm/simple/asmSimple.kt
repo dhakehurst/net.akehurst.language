@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asm.simple
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.kotlinx.utils.referenceEquals
@@ -442,18 +443,18 @@ class AsmReferenceSimple(
     override val locator: ReferenceLocator
         get() = _locator
             ?: locatorOfTarget?.let { f -> resolved?.let(f) }
-            ?: ReferenceLocator(ReferenceLocator.Kind.SCOPE, null != pathOfTarget, reference)
+            ?: ReferenceLocator(ReferenceLocator.Kind.SCOPE, null != pathOfTarget, reference.part)
 
     /** EP58: the reference text is computed from the referred structure (see [toStructure]) */
     val pathFromValue: Boolean get() = null != pathOfTarget
 
-    override val reference: List<String>
-        get() = when (val f = pathOfTarget) {
+    override val reference: ReferenceKey
+        get() = ReferenceKey(when (val f = pathOfTarget) {
             null -> _reference
             else -> resolved?.let(f) ?: emptyList()
-        }
+        })
 
-    override val written: Any get() = if (pathFromValue) reference else _written
+    override val written: Any get() = if (pathFromValue) reference.part else _written
 
     override var resolved: AsmStructure? = value
         set(v) {

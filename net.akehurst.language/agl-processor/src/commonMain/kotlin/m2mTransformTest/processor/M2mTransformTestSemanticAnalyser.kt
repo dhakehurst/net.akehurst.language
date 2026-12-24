@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransformTest.processor
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
@@ -55,7 +56,7 @@ fun contextFromM2mTransformDomain(m2m: M2mTransformDomain): SentenceContext = Se
  * namespace (first import first)
  */
 internal fun findTransformUnderTest(sentenceContext: SentenceContext, test: M2mTransformTestDefinition): M2mTransformRuleSet? {
-    val pqn = test.transform.reference
+    val pqn = test.transform.reference.asPossiblyQualifiedName
     val candidates = when (pqn) {
         is QualifiedName -> listOf(pqn)
         is SimpleName -> listOf(test.namespace.qualifiedName.append(pqn)) + test.namespace.import.map { QualifiedName(it.value).append(pqn) }
@@ -91,7 +92,7 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
             else -> asm.allTransformTest.forEach { test ->
                 val transform = findTransformUnderTest(sentenceContext, test)
                 when (transform) {
-                    null -> _issues.error(_locationMap[test], "Transform '${test.transform.reference.value}' not found for transform-test '${test.name.value}'.")
+                    null -> _issues.error(_locationMap[test], "Transform '${test.transform.reference.asString(".")}' not found for transform-test '${test.name.value}'.")
                     else -> {
                         test.transform.resolved = transform
                         checkTestCases(test, transform)

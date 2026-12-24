@@ -359,8 +359,8 @@ class test_Expressions_systematic {
             is InfixExpression -> e.groupedByPrecedence.let { g ->
                 if (g === e) "(${shape(e.expressions[0])} ${e.operators[0]} ${shape(e.expressions[1])})" else shape(g)
             }
-            is CastExpression -> "(${shape(e.expression)} ${if (e.isSafe) "as?" else "as"} ${e.targetType.typeDefinition.key.value})"
-            is TypeTestExpression -> "(${shape(e.expression)} is ${e.targetType.typeDefinition.key.value})"
+            is CastExpression -> "(${shape(e.expression)} ${if (e.isSafe) "as?" else "as"} ${e.targetType.typeDefinition.key.asString(".")})"
+            is TypeTestExpression -> "(${shape(e.expression)} is ${e.targetType.typeDefinition.key.asString(".")})"
             is PrefixExpression -> "(${e.operator} ${shape(e.expression)})"
             is GroupExpression -> shape(e.expression)
             is TernaryConditionExpression -> "(${shape(e.condition)} ? ${shape(e.trueExpression)} : ${shape(e.falseExpression)})"
@@ -934,8 +934,8 @@ class test_Expressions_systematic {
     private fun prefixShape(e: Expression): String = when (e) {
         is PrefixExpression -> "(${e.operator} ${prefixShape(e.expression)})"
         is InfixExpression -> e.expressions.mapIndexed { i, x -> if (i == 0) prefixShape(x) else " ${e.operators[i - 1]} ${prefixShape(x)}" }.joinToString("", "[", "]")
-        is CastExpression -> "(${prefixShape(e.expression)} as ${e.targetType.typeDefinition.key.value})"
-        is TypeTestExpression -> "(${prefixShape(e.expression)} is ${e.targetType.typeDefinition.key.value})"
+        is CastExpression -> "(${prefixShape(e.expression)} as ${e.targetType.typeDefinition.key.asString(".")})"
+        is TypeTestExpression -> "(${prefixShape(e.expression)} is ${e.targetType.typeDefinition.key.asString(".")})"
         is TernaryConditionExpression -> "(${prefixShape(e.condition)} ? ${prefixShape(e.trueExpression)} : ${prefixShape(e.falseExpression)})"
         else -> e.asString(Indent(), emptyList())
     }

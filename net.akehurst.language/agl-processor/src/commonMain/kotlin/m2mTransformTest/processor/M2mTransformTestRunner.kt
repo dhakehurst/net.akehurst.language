@@ -97,7 +97,7 @@ object M2mTransformTestRunner {
     ): M2mTransformTestResult {
         val ruleSet = test.transform.resolved
             ?: return M2mTransformTestResult(test, test.testCase.map {
-                M2mTransformTestCaseResult(it.name, listOf("Transform '${test.transform.reference.value}' is not resolved."), null, emptyMap())
+                M2mTransformTestCaseResult(it.name, listOf("Transform '${test.transform.reference.asString(".")}' is not resolved."), null, emptyMap())
             })
         return M2mTransformTestResult(test, test.testCase.map { tc -> runTestCase(ruleSet, tc, typeDomains, accessorMutators, ruleArguments, traceListener) })
     }

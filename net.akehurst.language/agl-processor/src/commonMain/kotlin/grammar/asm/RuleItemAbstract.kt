@@ -355,7 +355,7 @@ class NonTerminalDefault(
 
     override fun toString(): String = when (targetGrammar) {
         null -> ruleReference.value
-        else -> "${targetGrammar.reference}.${ruleReference.value}"
+        else -> "${targetGrammar.reference.asString(".")}.${ruleReference.value}"
     }
 }
 
@@ -391,7 +391,7 @@ class EmbeddedDefault(
         error("subitem ${index} not found")
     }
 
-    override fun toString(): String = "${embeddedGrammarReference.reference}::$embeddedGoalName"
+    override fun toString(): String = "${embeddedGrammarReference.reference.asString(".")}::$embeddedGoalName"
 }
 
 sealed class ListOfItemsAbstract(

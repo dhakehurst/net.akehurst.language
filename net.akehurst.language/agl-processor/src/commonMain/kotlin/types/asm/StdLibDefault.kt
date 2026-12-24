@@ -686,7 +686,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 typeParameters("T")
                 propertyPrimitive<net.akehurst.language.asm.api.AsmReference, List<String>>(
                     "reference", "List", false, "The parts of the name the reference was written with, e.g. ['A','B'] for 'A.B'.",
-                    accessor = { self -> self.reference }
+                    accessor = { self -> self.reference.part }
                 ) {
                     typeArgument("String")
                 }

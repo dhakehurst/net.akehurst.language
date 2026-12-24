@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor.mappingtest
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlinx.coroutines.test.runTest
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.reflect.KotlinxReflect
@@ -311,7 +312,7 @@ class test_ObjectMappings {
         og.setProperty(p, "friend", str(og, "bob"))
         val ref = (p.self as Person).friend
         assertIs<ResolvableReferenceDefault<*, *>>(ref)
-        assertEquals(listOf("bob"), ref.reference)
+        assertEquals(ReferenceKey("bob"), ref.reference)
         assertEquals(null, ref.resolved)
         // unresolved: the referred element is \$nothing, '&' gives the reference
         assertTrue(og.isNothing(og.getProperty(p, "friend")))
@@ -320,7 +321,7 @@ class test_ObjectMappings {
         // resolved by the owner of the Kotlin objects
         val bob = Person("bob")
         @Suppress("UNCHECKED_CAST")
-        (ref as ResolvableReferenceDefault<List<String>, Any>).resolved = bob
+        (ref as ResolvableReferenceDefault<ReferenceKey, Any>).resolved = bob
         assertEquals(bob, og.getProperty(p, "friend").self)
         assertEquals(bob, og.getProperty(r, "value").self)
         assertTrue(issues.errors.isEmpty(), issues.toString())
@@ -338,7 +339,7 @@ class test_ObjectMappings {
         val refs = (p.self as Person).colleague
         assertEquals(2, refs.size)
         refs.forEach { assertIs<ResolvableReferenceDefault<*, *>>(it) }
-        assertEquals(listOf(listOf("P", "bob"), listOf("sue")), refs.map { (it as ResolvableReferenceDefault<*, *>).reference })
+        assertEquals(listOf(ReferenceKey("P", "bob"), ReferenceKey("sue")), refs.map { (it as ResolvableReferenceDefault<*, *>).reference })
         assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 

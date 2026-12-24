@@ -109,8 +109,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             val k = v.name
                         // resolve extends references
                         v.extends.forEach { e ->
-                            when (val r = def.findAllRuleOrNull(e.reference.simpleName)) { //TODO: support qnames !
-                                null -> _issues.error(locationMap?.get(def), "Rule '${e.reference.value}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
+                            when (val r = def.findAllRuleOrNull(e.reference.asPossiblyQualifiedName.simpleName)) { //TODO: support qnames !
+                                null -> _issues.error(locationMap?.get(def), "Rule '${e.reference.asString(".")}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
                                 else -> e.resolved = r
                             }
                         }
@@ -560,7 +560,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      */
     private fun resolveTransformExtends(asm: M2mTransformDomain, def: M2mTransformRuleSet, sentenceContext: SentenceContext) {
         def.extends.forEach { ref ->
-            val name = ref.reference
+            val name = ref.reference.asPossiblyQualifiedName
             val all = asm.allTransformRuleSet
             val found = when (name) {
                 is QualifiedName -> all.firstOrNull { it.qualifiedName == name }

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.asm
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.grammar.api.GrammarRule
@@ -209,8 +210,8 @@ class AsmTransformRuleSetDefault(
             else -> {
                 val refsStr = extends.map {
                     when {
-                        it.localNamespace == this.namespace -> it.reference.simpleName.value
-                        else -> it.reference.value
+                        it.localNamespace == this.namespace -> it.reference.asPossiblyQualifiedName.simpleName.value
+                        else -> it.reference.asString(".")
                     }
                 }
                 " : ${refsStr.joinToString(separator = ", ") { it }}" //TODO import affect!
@@ -272,14 +273,14 @@ class AsmTransformationRuleDefault(
 }
 
 class ModifyObjectRuleDefault(
-    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
+    override val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>,
     override val modifyStatements: List<VariableAssignmentStatement>,
     override val variableName: String? = null
 ) : ModifyObjectRule {
 
     /** a rule modifying an object of the type named [possiblyQualifiedTypeName] (a reference, not yet resolved) */
     constructor(possiblyQualifiedTypeName: PossiblyQualifiedName, modifyStatements: List<VariableAssignmentStatement>, variableName: String? = null)
-            : this(ResolvableReferenceDefault(possiblyQualifiedTypeName), modifyStatements, variableName)
+            : this(ResolvableReferenceDefault(possiblyQualifiedTypeName.asReferenceKey), modifyStatements, variableName)
 
     override var grammarRule: ResolvableReference<GrammarRuleName, GrammarRule> = ResolvableReferenceDefault(GrammarRuleName("<unset>"))
     override val modifyClauses: List<ModifyClause> = mutableListOf()
@@ -314,31 +315,31 @@ class ModifyObjectRuleDefault(
         val ni = indent.inc
         val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
         val v = variableName?.let { "$it: " } ?: ""
-        return "$indent${grammarRule.key}: { $v${typeDefinition.key.value} ->\n$stmts\n$indent}" + modifyClausesAsString(modifyClauses, indent, imports)
+        return "$indent${grammarRule.key}: { $v${typeDefinition.key.asString(".")} ->\n$stmts\n$indent}" + modifyClausesAsString(modifyClauses, indent, imports)
     }
 
-    override fun toString(): String = "${grammarRule.key.value}: { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.value} -> ${modifyStatements.joinToString(separator = " ")} }"
+    override fun toString(): String = "${grammarRule.key.value}: { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.asString(".")} -> ${modifyStatements.joinToString(separator = " ")} }"
 }
 
 class ModifyClauseDefault(
     override val target: Expression,
     override val variableName: String?,
-    override val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>,
+    override val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>,
     override val modifyStatements: List<VariableAssignmentStatement>
 ) : ModifyClause {
 
     /** a clause modifying the objects of the type named [possiblyQualifiedTypeName] (a reference, not yet resolved) */
     constructor(target: Expression, variableName: String?, possiblyQualifiedTypeName: PossiblyQualifiedName, modifyStatements: List<VariableAssignmentStatement>)
-            : this(target, variableName, ResolvableReferenceDefault(possiblyQualifiedTypeName), modifyStatements)
+            : this(target, variableName, ResolvableReferenceDefault(possiblyQualifiedTypeName.asReferenceKey), modifyStatements)
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val ni = indent.inc
         val stmts = modifyStatements.joinToString(separator = "\n") { "${ni}${it.asString(ni, imports)}" }
         val v = variableName?.let { "$it: " } ?: ""
-        return "${indent}modify (${target.asString(indent, imports)}) { $v${typeDefinition.key.value} ->\n$stmts\n$indent}"
+        return "${indent}modify (${target.asString(indent, imports)}) { $v${typeDefinition.key.asString(".")} ->\n$stmts\n$indent}"
     }
 
-    override fun toString(): String = "modify ($target) { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.value} -> ${modifyStatements.joinToString(separator = " ")} }"
+    override fun toString(): String = "modify ($target) { ${variableName?.let { "$it: " } ?: ""}${typeDefinition.key.asString(".")} -> ${modifyStatements.joinToString(separator = " ")} }"
 }
 
 /** the modify clauses of a rule, each on its own line after the rule, indented one more than the rule */
