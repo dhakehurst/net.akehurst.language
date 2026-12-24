@@ -84,7 +84,7 @@ class test_LanguageObject_typesString {
     fun AglFormat_typesString_EQ_typesDomain() = check(AglFormat, AglBase, AglGrammar, AglTypes, AglExpressions)
 
     @Test
-    fun AglCompletion_typesString_EQ_typesDomain() = check(AglCompletion, AglBase, AglGrammar)
+    fun AglCompletion_typesString_EQ_typesDomain() = check(AglCompletion, AglBase, AglGrammar, AglTypes, AglExpressions)
 
     @Test
     fun AsmTransform_typesString_EQ_typesDomain() = check(AsmTransform, AglBase, AglGrammar, AglTypes, AglExpressions)
