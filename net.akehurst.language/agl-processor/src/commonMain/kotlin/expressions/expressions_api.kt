@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.api
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.kotlinx.utils.ResolvableReference

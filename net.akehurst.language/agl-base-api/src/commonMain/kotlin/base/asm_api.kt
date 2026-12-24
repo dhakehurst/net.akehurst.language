@@ -35,18 +35,21 @@ val String.asPossiblyQualifiedName: PossiblyQualifiedName
 val String.isQualifiedName: Boolean get() = this.contains(".")
 val String.asQualifiedName: QualifiedName get() = QualifiedName(this)
 
-/**
- * RQ10 (David 23 Dec 2026, 2_architecture/references-and-keys.md): the key of a reference to a definition named by this name,
- * its parts split on '.' ('a.b.C' gives the parts 'a', 'b', 'C')
- */
-val PossiblyQualifiedName.asReferenceKey: ReferenceKey get() = ReferenceKey(value.split('.'))
+/** RQ10 (David 23 Dec 2026): the extensions converting between names and [ReferenceKey]s (an object, so that their JS export names do not clash) */
+object ReferenceKeyExt {
+    /**
+     * RQ10 (David 23 Dec 2026, 2_architecture/references-and-keys.md): the key of a reference to a definition named by this name,
+     * its parts split on '.' ('a.b.C' gives the parts 'a', 'b', 'C')
+     */
+    val PossiblyQualifiedName.asReferenceKey: ReferenceKey get() = ReferenceKey(value.split('.'))
 
-/**
- * RQ10: the name of a key: its parts joined with '.', a [QualifiedName] when that contains a '.', else a [SimpleName]
- * (a key made from a written String, e.g. '&typeDefinition := \'a.b.T\'', has one part 'a.b.T', which gives a [QualifiedName] too)
- */
-val ReferenceKey.asPossiblyQualifiedName: PossiblyQualifiedName
-    get() = asString(".").asPossiblyQualifiedName
+    /**
+     * RQ10: the name of a key: its parts joined with '.', a [QualifiedName] when that contains a '.', else a [SimpleName]
+     * (a key made from a written String, e.g. '&typeDefinition := \'a.b.T\'', has one part 'a.b.T', which gives a [QualifiedName] too)
+     */
+    val ReferenceKey.asPossiblyQualifiedName: PossiblyQualifiedName
+        get() = asString(".").asPossiblyQualifiedName
+}
 
 sealed interface PossiblyQualifiedName {
     companion object {

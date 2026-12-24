@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.api
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
