@@ -339,3 +339,36 @@ class test_InputLocation_multiLine2 {
 
     }
 }
+
+// TF8 (David 2026-12-24): an empty optional at the end of a node starts after the skip that follows the node's other children,
+// it does not move the node's end before skip, so the node's location and text do not include that skip
+class test_InputLocation_emptyOptionalAfterSkip {
+    private companion object {
+        val S = runtimeRuleSet {
+            concatenation("WS", true) { pattern("\\s+") }
+            concatenation("S") { ref("T"); literal("c") }
+            concatenation("T") { literal("a"); ref("optB") }
+            optional("optB", "'b'")
+            literal("b")
+        }
+    }
+
+    @Test
+    fun a_ws_c() {
+        val sentence = "a \nc"
+        val ss = SentenceDefault(sentence, null)
+        val sp = LeftCornerParser(ScannerOnDemand(RegexEnginePlatform, S.terminals), S)
+
+        val result = sp.parseForGoal("S", sentence)
+
+        assertNotNull(result.sppt, result.issues.joinToString("\n") { it.toString() })
+        assertEquals(0, result.issues.size)
+        val td = result.sppt!!.treeData
+        val t = td.userRoot!!.children(td)[0]
+        assertEquals(InputLocation(0, 1, 1, 1, null), ss.locationForNode(t))
+        assertEquals("a", t.matchedText(ss))
+        val optB = t.children(td)[1]
+        assertEquals(optB.startPosition, optB.nextInputNoSkip, "optB is empty")
+        assertEquals(3, optB.startPosition, "the empty optional starts after the skip")
+    }
+}
