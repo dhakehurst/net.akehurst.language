@@ -203,6 +203,7 @@ class test_M2mTransform_collectionTemplateNothing {
     @Test
     fun list_to_template_by_mappings() {
         for (children in listOf(emptyList(), listOf("a", "b"))) {
+            assertTestCase(MAPPINGS_TRANSFORM, holds(children))
             assertTestCase(MAPPINGS_TRANSFORM, toM(children))
             assertTestCase(MAPPINGS_TRANSFORM, toEd(children))
         }
