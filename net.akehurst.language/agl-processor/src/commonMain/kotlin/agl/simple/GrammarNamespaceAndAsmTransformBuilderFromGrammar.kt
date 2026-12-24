@@ -1460,10 +1460,39 @@ internal class Grammar2TransformRuleSet(
                 StdLibDefault.NothingType.toNoActionTrRule()
             }
 
+            // a group item is a pseudo node, its value comes from its own transform (TF5)
+            trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition && ruleItem.item is Group -> {
+                val exp = NavigationExpressionDefault(
+                    RootExpressionDefault("children"),
+                    listOf(
+                        PropertyCallDefault("items"),
+                        MethodCallDefault("map", listOf(LambdaExpressionDefault(listOf("it"), WithExpressionDefault(RootExpressionDefault("it"), trRuleForItem.expression))))
+                    )
+                )
+                val lt = asmTransformationRule(StdLibDefault.List.type(listOf(trRuleForItem.resolvedType.asTypeArgument)), exp)
+                _grRuleItemToTrRule[ruleItem] = lt
+                lt
+            }
+
             trRuleForSep.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> {
                 val lt = StdLibDefault.List.type(listOf(trRuleForItem.resolvedType.asTypeArgument)).toSListItemsTrRule()
                 _grRuleItemToTrRule[ruleItem] = lt
                 lt
+            }
+
+            // a group item or separator is a pseudo node, its value comes from its own transform (TF5),
+            // rule and leaf items/separators already have their values
+            ruleItem.item is Group || ruleItem.separator is Group -> {
+                typeArgs.add(trRuleForItem.resolvedType.asTypeArgument)
+                typeArgs.add(trRuleForSep.resolvedType.asTypeArgument)
+                fun mapLambda(tr: AsmTransformationRule) = LambdaExpressionDefault(listOf("it"), WithExpressionDefault(RootExpressionDefault("it"), tr.expression))
+                val exp = NavigationExpressionDefault(
+                    RootExpressionDefault("children"),
+                    listOf(MethodCallDefault("mapSeparated", listOf(mapLambda(trRuleForItem), mapLambda(trRuleForSep))))
+                )
+                val tr = asmTransformationRule(t.resolvedType, exp)
+                _grRuleItemToTrRule[ruleItem] = tr
+                tr
             }
 
             else -> {

@@ -184,7 +184,7 @@ class test_ReferenceResolverSimple_inScope {
                 identify Port by id in-scope 1
             """.trimIndent()
         )
-        assertEquals(listOf("In root scope, in-scope of 'Port', '1' has type 'std.Integer', it must be a String or a List<String> (a name path)"), errs)
+        assertEquals(listOf("In root scope, in-scope of 'Port', '1' has type 'std.Integer', it must be a String, a List<String> or a ReferenceKey (a name path)"), errs)
     }
 
     @Test

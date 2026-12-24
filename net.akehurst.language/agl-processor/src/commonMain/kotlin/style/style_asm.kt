@@ -15,6 +15,7 @@
  */
 package net.akehurst.language.style.asm
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.api.processor.ProcessResult

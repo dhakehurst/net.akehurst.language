@@ -8573,6 +8573,99 @@ class test_AllDefault {
     }
 
     @Test
+    fun _915_sepList_group_item_and_separator() {
+        // the group items and the group separators of a separated list are each transformed by their own transform (TF5)
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = '[' [ (ID '=' ID) / (sep?) ]* ']' ;
+                leaf sep = ';' | ',' ;
+                leaf ID = "[a-z][a-z0-9]*" ;
+            }
+        """.trimIndent()
+        val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+        val expectedTypes = """
+            namespace test.Test
+              import std
+              data S {
+                str ${'$'}list: ListSeparated<TupleType<id:String, id2:String>, TupleType<sep:String?>>
+              }
+        """.trimIndent()
+        assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())
+        val expected = listOf(
+            "[]" to "test.Test.S() { ${'$'}list := ListSeparated() }",
+            "[a=b]" to "test.Test.S() { ${'$'}list := ListSeparated(tuple {\n  id := 'a'\n  id2 := 'b'\n}) }",
+            "[a=b, c=d e=f]" to """
+                test.Test.S() { ${'$'}list := ListSeparated(
+                  tuple {
+                    id := 'a'
+                    id2 := 'b'
+                  },
+                  tuple { sep := ',' },
+                  tuple {
+                    id := 'c'
+                    id2 := 'd'
+                  },
+                  tuple { sep := ${'$'}nothing },
+                  tuple {
+                    id := 'e'
+                    id2 := 'f'
+                  }
+                ) }
+            """.trimIndent()
+        )
+        for ((sentence, expectedAsm) in expected) {
+            val result = proc.process(sentence)
+            assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+            assertEquals(expectedAsm, result.asm!!.asString(), sentence)
+        }
+    }
+
+    @Test
+    fun _916_sepList_group_item_literal_separator() {
+        // the group items of a separated list are transformed by their own transform (TF5), literal separators give no value
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = '[' [ (ID '=' ID) / ',' ]* ']' ;
+                leaf ID = "[a-z][a-z0-9]*" ;
+            }
+        """.trimIndent()
+        val proc = Agl.processorFromStringSimple(GrammarString(grammarStr)).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+        val expectedTypes = """
+            namespace test.Test
+              import std
+              data S {
+                str ${'$'}list: List<TupleType<id:String, id2:String>>
+              }
+        """.trimIndent()
+        assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())
+        val result = proc.process("[a=b, c=d]")
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        val expectedAsm = """
+            test.Test.S() { ${'$'}list := List(
+              tuple {
+                id := 'a'
+                id2 := 'b'
+              },
+              tuple {
+                id := 'c'
+                id2 := 'd'
+              }
+            ) }
+        """.trimIndent()
+        assertEquals(expectedAsm, result.asm!!.asString())
+    }
+
+    @Test
     fun _913_recursion() {
         val grammarStr = """
                 namespace test

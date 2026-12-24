@@ -563,7 +563,7 @@ grammar $NAME : Base {
             M2mTransformRule -> "${when { isOverride -> 'override ' else -> '' }}"
           }
           format M2mRuleTail {
-            M2mTransformRule -> "${when { parameters.isEmpty -> '' else -> '(' }}$[parameters sep ', ' via M2mTransform]${when { parameters.isEmpty -> '' else -> ')' }}${when { extends.isEmpty -> '' else -> ' : ' }}$[&extends.map({ r -> r.reference.separatedBy('.').join }) sep ', ']"
+            M2mTransformRule -> "${when { parameters.isEmpty -> '' else -> '(' }}$[parameters sep ', ' via M2mTransform]${when { parameters.isEmpty -> '' else -> ')' }}${when { extends.isEmpty -> '' else -> ' : ' }}$[&extends.map({ r -> r.reference.part.separatedBy('.').join }) sep ', ']"
           }
           format M2mPivot {
             net.akehurst.language.m2mTransform.api.VariableDefinition -> "pivot ${$self via M2mTransform}$EOL"

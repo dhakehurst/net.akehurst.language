@@ -16,6 +16,7 @@
 
 package net.akehurst.language.expressions.asm
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.base.api.key
@@ -744,7 +745,7 @@ object ExpressionExt {
                 }
             }
             is OnExpression -> this.expression.freeVariables + this.propertyAssignments.flatMap { it.freeVariables }
-            is RootExpression -> listOf(name)
+            is RootExpression -> if (isNothing) emptyList() else listOf(name)
             is StatementBlockExpression -> this.assignment.flatMap { it.freeVariables } + this.expression.freeVariables
             is TernaryConditionExpression -> this.condition.freeVariables + this.trueExpression.freeVariables + this.falseExpression.freeVariables
             is TypeTestExpression -> this.expression.freeVariables

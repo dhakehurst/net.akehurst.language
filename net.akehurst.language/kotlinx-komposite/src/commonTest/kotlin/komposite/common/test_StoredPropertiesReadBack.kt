@@ -36,6 +36,8 @@ import net.akehurst.language.types.api.PropertyName
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.processor.AglTypes
 import net.akehurst.language.format.processor.AglFormat
+import net.akehurst.language.completion.processor.AglCompletion
+import net.akehurst.language.m2mTransformTest.processor.M2mTransformTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -47,7 +49,6 @@ import kotlin.test.assertTrue
  * a parameter of its first constructor or be read-write, otherwise its value is lost on a round trip.
  * A property whose value the Kotlin class computes is derived, not stored.
  */
-// AglCompletion and M2mTransformTest have no data types of their own (yet)
 class test_StoredPropertiesReadBack {
 
     /**
@@ -110,6 +111,12 @@ class test_StoredPropertiesReadBack {
 
     @Test
     fun AglFormat() = check(AglFormat.typesDomain, "net.akehurst.language.formatter.")
+
+    @Test
+    fun AglCompletion() = check(AglCompletion.typesDomain, "net.akehurst.language.completion.")
+
+    @Test
+    fun M2mTransformTest() = check(M2mTransformTest.typesDomain, "net.akehurst.language.m2mTransformTest.")
 
     @Test
     fun owned_collection_declared_var_is_set_by_replacing_its_content() {

@@ -118,10 +118,53 @@ internal fun orderedConstructorArgs(constructor: ConstructorDefinition?, constru
             Unit == arg && p.typeInstance.isNullable -> null
             // an argument for a 'ref' property is given as the Kotlin class holds it (kotlinHoldsReference)
             true == p.property?.isReference -> refBoundValue(p.typeInstance, true, p.property!!.kotlinHoldsReference, arg)
-            else -> arg
+            else -> nothingElementsAsNull(p.typeInstance, arg)
         }
     }
 }
+
+/** the declared element type of a collection type, null if [declaredType] is not a collection type */
+private fun collectionElementTypeOrNull(declaredType: TypeInstance): TypeInstance? = when (declaredType.resolvedDefinitionOrNull) {
+    is CollectionType -> declaredType.typeArguments.firstOrNull()?.type
+    else -> null
+}
+
+/** \$nothing (Unit) as an element of [value], given to a collection of [declaredType] */
+private fun hasNothingElement(declaredType: TypeInstance, value: Any?): Boolean =
+    null != collectionElementTypeOrNull(declaredType) && value is Collection<*> && value.any { Unit == it }
+
+/**
+ * a collection given to a Kotlin collection whose element type is nullable: its \$nothing (Unit) elements are given as null (CT1, David 24 Dec 2026),
+ * as for a nullable property (David 23 Dec 2026); the kind of collection is kept. Anything else unchanged.
+ */
+internal fun nothingElementsAsNull(declaredType: TypeInstance, value: Any?): Any? {
+    val elementType = collectionElementTypeOrNull(declaredType) ?: return value
+    if (!elementType.isNullable || !hasNothingElement(declaredType, value)) return value
+    val asNull: (Any?) -> Any? = { if (Unit == it) null else it }
+    return when (value) {
+        is OrderedSet<*> -> value.map(asNull).toOrderedSet()
+        is Set<*> -> value.mapTo(LinkedHashSet(), asNull)
+        is Collection<*> -> value.map(asNull)
+        else -> value
+    }
+}
+
+/** \$nothing as an element of a collection whose declared element type is not nullable: an ERROR, nothing is given to Kotlin (CT1) */
+internal fun nothingElementForNonNullable(declaredType: TypeInstance, value: Any?, what: () -> String): Mapped.Failed? {
+    val elementType = collectionElementTypeOrNull(declaredType) ?: return null
+    return when {
+        !elementType.isNullable && hasNothingElement(declaredType, value) ->
+            Mapped.Failed("${what()} has elements of type '${elementType.signature(null, 0)}', which is not nullable, it cannot hold \$nothing.")
+
+        else -> null
+    }
+}
+
+/** the first argument of [constructor] that holds \$nothing elements its declared element type cannot hold, as a failure (CT1) */
+internal fun nothingElementInConstructorArgs(typeDef: TypeDefinition, constructor: ConstructorDefinition?, constructorArgs: Map<String, Any>): Mapped.Failed? =
+    constructor?.parameters?.firstNotNullOfOrNull { p ->
+        nothingElementForNonNullable(p.typeInstance, constructorArgs[p.name.value]) { "Constructor parameter '${p.name.value}' of '${typeDef.qualifiedName.value}'" }
+    }
 
 /**
  * the value for a 'ref' property of a Kotlin object, as its Kotlin class holds it, on every path
@@ -193,6 +236,10 @@ private fun boundReference(value: Any?, namesToo: Boolean): Any? {
         else -> value
     }
 }
+
+/** BT2, UP2: the message of an ERROR for reading property [propertyName] of [obj] that threw [e] (by a bound accessor or by reflection) */
+internal fun readingPropertyFailedMessage(obj: Any, propertyName: String, e: Throwable): String =
+    "Reading property '$propertyName' of '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' failed: ${e::class.simpleName}: ${e.message}."
 
 /** an object that can be referred to: not a primitive value, a collection or a map */
 private fun isObject(value: Any): Boolean = when (value) {
@@ -294,6 +341,7 @@ class BuilderBindingMapping : ObjectMapping {
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs) ?: return Mapped.NotMine
+        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         return when {
             null != con.execution -> Mapped.Handled(con.execution!!.invoke(orderedConstructorArgs(con, constructorArgs)))
             null != con.executionSuspend -> suspendOnly("Constructor", typeDef.qualifiedName.value)
@@ -303,6 +351,7 @@ class BuilderBindingMapping : ObjectMapping {
 
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs) ?: return Mapped.NotMine
+        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         val execSuspend = con.executionSuspend
         return when {
             null != execSuspend -> Mapped.Handled(execSuspend.invoke(orderedConstructorArgs(con, constructorArgs)))
@@ -355,7 +404,8 @@ class BuilderBindingMapping : ObjectMapping {
         val decl = property?.original ?: return Mapped.NotMine
         if (!hasMutator(decl)) return Mapped.NotMine
         nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
-        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingAsNull(value))
+        nothingElementForNonNullable(property.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" }?.let { return it }
+        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingElementsAsNull(property.typeInstance, nothingAsNull(value)))
         return when {
             null == decl.mutator && null != decl.mutatorSuspend && !isKMutable(decl) ->
                 Mapped.Failed("Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}' has only a suspend binding, it cannot be set by a non-suspending call.")
@@ -371,7 +421,8 @@ class BuilderBindingMapping : ObjectMapping {
         val decl = property?.original ?: return Mapped.NotMine
         if (!hasMutator(decl)) return Mapped.NotMine
         nothingForNonNullable(typeDef, property, propertyName, value)?.let { return it }
-        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingAsNull(value))
+        nothingElementForNonNullable(property.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" }?.let { return it }
+        val v = refBoundValue(property.typeInstance, isReference || property.isReference, property.kotlinHoldsReference, nothingElementsAsNull(property.typeInstance, nothingAsNull(value)))
         return try {
             when {
                 setByKProperty(obj, decl, v) -> Unit
@@ -489,10 +540,8 @@ class ExternalGetterMapping(
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
         null -> asmSimple?.getPropertyMapped(obj, propertyName)?.let { if (it is Mapped.NotMine) Mapped.Handled(null) else it } ?: Mapped.Handled(externalGetter.getProperty(obj, propertyName))
-        else -> when (val r = byReflection.mappingPolicy.first { it.getProperty(obj, null, null, propertyName) }) {
-            Mapped.NotMine -> Mapped.Handled(null)
-            else -> r
-        }
+        // not handled (a Kotlin object that has no property of that name) is passed on, so that the accessor-mutator reports it (EP14, UP1)
+        else -> byReflection.mappingPolicy.first { it.getProperty(obj, null, null, propertyName) }
     }
 
     override suspend fun getPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
@@ -562,8 +611,6 @@ fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, packageRu
  */
 const val REFERENCE_PROPERTY_REFERENCE = "reference"
 
-/** RQ10: the qualified name of the type of a kotlinx ReferenceKey in agl's own types (namespace net.akehurst.kotlinx.utils) */
-const val REFERENCE_KEY_QUALIFIED_NAME = "net.akehurst.kotlinx.utils.ReferenceKey"
 const val REFERENCE_PROPERTY_VALUE = "value"
 const val REFERENCE_PROPERTY_LOCATOR = "locator"
 
@@ -678,7 +725,7 @@ class AsmSimpleMapping(
         is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName)), property?.typeInstance ?: declaredTypeOf(obj, propertyName)))
         // a reference itself ('a.&b'), the properties of std Reference: its name parts and the element it refers to (\$nothing until resolved)
         is AsmReference -> when (propertyName) {
-            REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference.let { k -> if (k is ReferenceKey) k.part else k })
+            REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference)
             REFERENCE_PROPERTY_VALUE -> Mapped.Handled(obj.value ?: Unit)
             REFERENCE_PROPERTY_LOCATOR -> Mapped.Handled(obj.locator.asString())
             else -> Mapped.NotMine
@@ -888,6 +935,7 @@ class ReflectionMapping(
 
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs)
+        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         val execSuspend = con?.executionSuspend
         return when {
             null != execSuspend -> Mapped.Handled(execSuspend.invoke(orderedConstructorArgs(con, constructorArgs)))
@@ -897,6 +945,7 @@ class ReflectionMapping(
 
     private inline fun createWith(typeDef: TypeDefinition, constructorArgs: Map<String, Any>, execution: (ConstructorDefinition) -> Mapped<Any?>?): Mapped<Any?> {
         val con = constructorMatchingByName(typeDef, constructorArgs)
+        nothingElementInConstructorArgs(typeDef, con, constructorArgs)?.let { return it }
         con?.let { execution(it) }?.let { return it }
         val args = orderedConstructorArgs(con, constructorArgs)
         return when (typeDef) {
@@ -921,6 +970,11 @@ class ReflectionMapping(
         Mapped.Failed("Unable to construct ${typeDef.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}", t)
     }
 
+    /**
+     * The value of property [propertyName] of the Kotlin object [obj].
+     * Not handled if the object has no property of that name: the accessor-mutator then reports a type error, without data (EP14, UP1).
+     * A property whose getter throws is a failed answer, with the exception as data (BT2, UP2).
+     */
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (obj) {
         is Unit -> Mapped.Handled(null)
         is AsmStructure, is AsmReference -> Mapped.NotMine
@@ -929,7 +983,11 @@ class ReflectionMapping(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            Mapped.Failed("Unable to evaluate property '$propertyName': ${t.message}", t)
+            // kotlinx reflection reports an unknown name with the same exception class a getter may throw, so the name is checked
+            when {
+                obj.reflect().allPropertyNames.contains(propertyName) -> Mapped.Failed(readingPropertyFailedMessage(obj, propertyName, t), t)
+                else -> Mapped.NotMine
+            }
         }
     }
 
@@ -937,12 +995,17 @@ class ReflectionMapping(
         is Unit -> Mapped.Handled(Unit) // do nothing
         is AsmStructure, is AsmReference -> Mapped.NotMine
         else -> {
-            // a 'ref' property set by reflection is given as its Kotlin class holds it (kotlinHoldsReference)
-            val v = property?.let { refBoundValue(it.typeInstance, isReference || it.isReference, it.kotlinHoldsReference, value) } ?: value
-            val reflect = obj.reflect()
-            val set = runCatching { reflect.setProperty(propertyName, v) }.isSuccess
-                    || setContentOfCollection(reflect, propertyName, v)
-            if (set) Mapped.Handled(Unit) else Mapped.Failed("Could not set property $propertyName to $value")
+            val failed = property?.let { p -> nothingElementForNonNullable(p.typeInstance, value) { "Property '$propertyName' of '${typeDef?.qualifiedName?.value ?: ""}'" } }
+            if (null != failed) {
+                failed
+            } else {
+                // a 'ref' property set by reflection is given as its Kotlin class holds it (kotlinHoldsReference)
+                val v = property?.let { refBoundValue(it.typeInstance, isReference || it.isReference, it.kotlinHoldsReference, nothingElementsAsNull(it.typeInstance, value)) } ?: value
+                val reflect = obj.reflect()
+                val set = runCatching { reflect.setProperty(propertyName, v) }.isSuccess
+                        || setContentOfCollection(reflect, propertyName, v)
+                if (set) Mapped.Handled(Unit) else Mapped.Failed("Could not set property $propertyName to $value")
+            }
         }
     }
 

@@ -150,6 +150,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private val Type_typeName = SimpleName("Type")
     private val Property_typeName = SimpleName("Property")
     private val Reference_typeName = SimpleName("Reference")
+    private val ReferenceKey_typeName = SimpleName("ReferenceKey")
 
     init {
         val nsb = TypeNamespaceBuilder(QualifiedName("std"), emptyList(), this)
@@ -338,6 +339,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         }
                     }
                 }
+                // TODO #90: a function giving a list of n copies of a value
                 methodPrimitive("map", "List") {
                     description("Returns true other Collection intersects this Collection.")
                     returnTypeArgument("Any") //TODO: should be return type of lambda !
@@ -596,6 +598,31 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 propertyPrimitive<ListSeparated<*, *, *>, Any?>("elements", "List", false, "Elements in the ListSeparated.", accessor = { self -> (self as ListSeparated<*, *, *>).elements }) { typeArgument("E") }
                 propertyPrimitive<ListSeparated<*, *, *>, Any?>("items", "List", false, "Items in the ListSeparated.", accessor = { self -> (self as ListSeparated<*, *, *>).items }) { typeArgument("I") }
                 propertyPrimitive<ListSeparated<*, *, *>, Any?>("separators", "List", false, "Separators in the ListSeparated.", accessor = { self -> (self as ListSeparated<*, *, *>).separators }) { typeArgument("S") }
+                // TF5 (David 2026-12-24): a separated list made by an asm-transform maps its items and its separators each with its own lambda
+                methodPrimitive("mapSeparated", ListSeparated_typeName.value) {
+                    description("Returns a ListSeparated with each item mapped by the first lambda and each separator mapped by the second.")
+                    // the return types of the lambdas are not known here, the asm-transform rule gives the type of the result
+                    returnTypeArgument("Any")
+                    returnTypeArgument("Any")
+                    returnTypeArgument("Any")
+                    parameter("itemLambda", "Lambda")
+                    parameter("separatorLambda", "Lambda")
+                    executionTyped { self, args -> ListSeparated_mapSeparatedTyped(methodName, self, args) { l, el -> l.invokeTyped(el) } }
+                    executionTypedSuspend { self, args -> ListSeparated_mapSeparatedTyped(methodName, self, args) { l, el -> l.invokeTypedSuspend(el) } }
+                    execution { self, args ->
+                        check(2 == args.size) { "Method '${methodName}' takes 2 lambda arguments got ${args.size} arguments." }
+                        check(args.all { it is Function1<*, *> }) { "Method '${methodName}' arguments must be lambdas." }
+                        val itemLambda = args[0] as Function1<Any?, Any?>
+                        val sepLambda = args[1] as Function1<Any?, Any?>
+                        (self as List<Any?>).mapIndexed { i, el -> if (0 == i % 2) itemLambda.invoke(el) else sepLambda.invoke(el) }.toSeparatedList<Any?, Any?, Any?>()
+                    }
+                    executionSuspend { self, args ->
+                        check(2 == args.size) { "Method '${methodName}' takes 2 lambda arguments got ${args.size} arguments." }
+                        val itemLambda = args[0] as suspend (Any?) -> Any?
+                        val sepLambda = args[1] as suspend (Any?) -> Any?
+                        (self as List<Any?>).mapIndexed { i, el -> if (0 == i % 2) itemLambda.invoke(el) else sepLambda.invoke(el) }.toSeparatedList<Any?, Any?, Any?>()
+                    }
+                }
             }
             collection(OrderedSet_typeName.value, listOf("E"), net.akehurst.kotlinx.collections.OrderedSet::class) {
                 supertype("Collection") { ref("E") }
@@ -681,15 +708,19 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     executionTypedSuspend { self, args -> Property_getValueTypedSuspend(self, args) }
                 }
             }
+            // RQ10, RP6 (David 24 Dec 2026): the key of a reference, the parts of the name it was written with
+            value(ReferenceKey_typeName.value, net.akehurst.kotlinx.utils.ReferenceKey::class) {
+                constructor_ {
+                    parameter(setOf(VAL), "part", "List", false, net.akehurst.kotlinx.utils.ReferenceKey::part) { typeArgument("String") }
+                }
+            }
             // the value of a reference property read with '&' ('a.&b'), T is the declared type of the property
             interface_(Reference_typeName.value, net.akehurst.language.asm.api.AsmReference::class) {
                 typeParameters("T")
-                propertyPrimitive<net.akehurst.language.asm.api.AsmReference, List<String>>(
-                    "reference", "List", false, "The parts of the name the reference was written with, e.g. ['A','B'] for 'A.B'.",
-                    accessor = { self -> self.reference.part }
-                ) {
-                    typeArgument("String")
-                }
+                propertyPrimitive<net.akehurst.language.asm.api.AsmReference, net.akehurst.kotlinx.utils.ReferenceKey>(
+                    "reference", ReferenceKey_typeName.value, false, "The key of the reference: the parts of the name it was written with, e.g. ReferenceKey(['A','B']) for 'A.B'.",
+                    accessor = { self -> self.reference }
+                )
                 propertyPrimitive<net.akehurst.language.asm.api.AsmReference, String>(
                     "locator", "String", false, "How the referred element is found, e.g. 'scope:a/b', 'scope:/p/a' or 'global:/x/y' (I12).",
                     accessor = { self -> self.locator.asString() }
@@ -743,6 +774,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
     /** the value of a reference property read with '&' ('a.&b') */
     val Reference by lazy { super.findOwnedInterfaceTypeOrNull(Reference_typeName)!! }
+    val ReferenceKey by lazy { super.findOwnedValueTypeOrNull(ReferenceKey_typeName)!! }
 
     /** reflection: a property of a type */
     val Property by lazy { super.findOwnedInterfaceTypeOrNull(Property_typeName)!! }
@@ -819,6 +851,15 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private fun elementTypeOf(collection: TypedObject): TypeInstance = when (collection.type.resolvedDefinitionOrNull) {
         Map -> Pair.type(collection.type.typeArguments.take(2).ifEmpty { listOf(AnyType.asTypeArgument, AnyType.asTypeArgument) })
         else -> collection.type.typeArguments.getOrNull(0)?.type ?: AnyType
+    }
+
+    /** items are at even positions of the elements, separators at odd positions */
+    private inline fun ListSeparated_mapSeparatedTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
+        check(2 == args.size) { "Method '${methodName}' takes 2 lambda arguments got ${args.size} arguments." }
+        val itemLambda = typedLambdaArgument(methodName, listOf(args[0]))
+        val sepLambda = typedLambdaArgument(methodName, listOf(args[1]))
+        val result = typedElements(self).mapIndexed { i, el -> if (0 == i % 2) invoke(itemLambda, el) else invoke(sepLambda, el) }
+        return self.accessor.createCollection(ListSeparated.type(listOf(AnyType.asTypeArgument, AnyType.asTypeArgument)), result)
     }
 
     private inline fun Collection_mapTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {

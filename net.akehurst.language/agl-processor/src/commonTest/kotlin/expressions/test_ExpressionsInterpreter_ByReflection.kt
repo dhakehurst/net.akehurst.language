@@ -179,9 +179,9 @@ class test_ExpressionsInterpreter_ByReflection {
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
                 null,
-                "Unable to evaluate property 'prop2': Property 'prop2' not found on class 'TestObj', in the expression 'prop2'",
-                // A4: the cause of a failed read is the issue's data (compared by its class)
-                "IllegalStateException"
+                "Property 'prop2' not found on 'TestObj', in the expression 'prop2'",
+                // EP14 (app report, 24 Dec 2026): a property the object does not have is a type error, without data
+                null
             )
         )
         test_fail(tm, self, "ns.TestObj", "prop2", Unit, expectedIssues)

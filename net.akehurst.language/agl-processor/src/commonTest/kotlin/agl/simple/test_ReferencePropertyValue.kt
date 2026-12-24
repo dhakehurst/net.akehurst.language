@@ -61,7 +61,7 @@ class test_ReferencePropertyValue {
             """
             namespace test.Test
                 identify Def by id
-                identify Red by qref.&path.reference.last
+                identify Red by qref.&path.reference.part.last
                 references {
                     in Qref { property path refers-to Def }
                 }
@@ -90,7 +90,7 @@ class test_ReferencePropertyValue {
         // so 'qref.path' is the Def and the written name is that of the reference
         val def = ((result.asm!!.root[0] as AsmStructure).getProperty(PropertyValueName("item")) as List<*>)[0] as AsmStructure
         assertTrue(interpreter.evaluateStr(evc, "qref.path").self === def)
-        assertEquals("A", interpreter.evaluateStr(evc, "qref.&path.reference.last").untyped)
+        assertEquals("A", interpreter.evaluateStr(evc, "qref.&path.reference.part.last").untyped)
         assertTrue(interpreter.evaluateStr(evc, "qref.&path").self is AsmReference)
         assertEquals(emptyList(), issues.all.toList())
     }

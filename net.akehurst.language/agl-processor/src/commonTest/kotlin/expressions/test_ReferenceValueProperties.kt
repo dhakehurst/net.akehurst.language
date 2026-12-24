@@ -16,6 +16,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.PropertyValueName
@@ -81,9 +82,9 @@ class test_ReferenceValueProperties {
 
         val (parts, issues1) = eval(f, "\$self.&general.reference")
         assertTrue(issues1.all.isEmpty(), issues1.toString())
-        assertEquals(listOf("P", "A"), parts.untyped)
+        assertEquals(ReferenceKey("P", "A"), parts.untyped)
 
-        val (last, issues2) = eval(f, "\$self.&general.reference.last")
+        val (last, issues2) = eval(f, "\$self.&general.reference.part.last")
         assertTrue(issues2.all.isEmpty(), issues2.toString())
         assertEquals("A", last.self)
 
@@ -101,7 +102,7 @@ class test_ReferenceValueProperties {
     @Test
     fun unresolved__name_parts() {
         val f = classifier(null, AsmReferenceSimple(listOf("P", "A"), null))
-        val (last, issues) = eval(f, "&general.reference.last")
+        val (last, issues) = eval(f, "&general.reference.part.last")
         assertTrue(issues.all.isEmpty(), issues.toString())
         assertEquals("A", last.self)
         val (value, issues1) = eval(f, "&general.value")
@@ -116,7 +117,7 @@ class test_ReferenceValueProperties {
         val (name, issues) = eval(f, "&general.value.name")
         assertTrue(issues.all.isEmpty(), issues.toString())
         assertEquals("A", name.self)
-        val (last, issues1) = eval(f, "&general.reference.last")
+        val (last, issues1) = eval(f, "&general.reference.part.last")
         assertTrue(issues1.all.isEmpty(), issues1.toString())
         assertEquals("A", last.self)
         // without '&' the referred element
@@ -142,7 +143,7 @@ class test_ReferenceValueProperties {
         assertEquals(StdLibDefault.Reference.qualifiedName, t.resolvedDefinition.qualifiedName)
         assertEquals("Classifier", t.typeArguments.first().type.typeName.value)
 
-        val (r, issues1) = typeOf("\$self.&general.reference.last")
+        val (r, issues1) = typeOf("\$self.&general.reference.part.last")
         assertTrue(issues1.errors.isEmpty(), issues1.toString())
         assertEquals(StdLibDefault.String.qualifiedTypeName, r.qualifiedTypeName)
 

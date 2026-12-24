@@ -2,9 +2,9 @@ namespace test.Test
     identify Def by id
     identify Part by id
     identify Sub by id
-    identify Perform by (typeRef as Qref).&path.reference.last
+    identify Perform by (typeRef as Qref).&path.reference.part.last
     scope Def { identify Def by id }
-    scope Part { identify Def by id identify Perform by (typeRef as Qref).&path.reference.last }
+    scope Part { identify Def by id identify Perform by (typeRef as Qref).&path.reference.part.last }
     scope Sub { identify Def by id inherit members-of qref.last.path }
     scope Perform { inherit members-of (typeRef as Qref).path }
     references {

@@ -17,7 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
-import net.akehurst.language.base.api.asReferenceKey
+import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.utils.ResolvableReference

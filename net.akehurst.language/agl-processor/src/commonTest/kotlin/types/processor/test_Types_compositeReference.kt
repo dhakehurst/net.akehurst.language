@@ -264,6 +264,37 @@ class test_Types_compositeReference {
         """
     )
 
+    // EP79 (David 24 Dec 2026): 'ref' only on types that hold only objects
+    @Test
+    fun ref_on_mixed_union__error() = assertOneError(
+        """
+          data B { }
+          union U { String | B }
+          data A { ref var u: U }
+        """,
+        "Property 'u' of 'A' is marked 'ref', but its type 'U' can hold values as well as objects"
+    )
+
+    @Test
+    fun ref_on_collection_of_mixed_union__error() = assertOneError(
+        """
+          data B { }
+          union U { String | B }
+          data A { ref var l: List<U> }
+        """,
+        "Property 'l' of 'A' is marked 'ref', but its type 'List<U>' can hold values as well as objects"
+    )
+
+    @Test
+    fun ref_on_union_of_objects__no_error() = assertNoErrors(
+        """
+          data B { }
+          data C { }
+          union U { B | C }
+          data A { ref var u: U  ref var l: List<U> }
+        """
+    )
+
     @Test
     fun cmp_on_union_of_values__error() = assertOneError(
         """

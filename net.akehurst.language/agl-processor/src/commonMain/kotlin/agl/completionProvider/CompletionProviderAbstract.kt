@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.completionProvider
 
+import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.agl.runtime.structure.RulePositionRuntime
