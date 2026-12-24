@@ -113,6 +113,36 @@ class test_M2mTransform_collectionTemplateNothing {
             }
         """.trimIndent()
 
+        /** list <-> CollectionTemplate as an abstract rule extended by one mapping per direction, called once from a relation with [keyword] */
+        fun abstractRuleTransform(keyword: String) = """
+            namespace test
+            transform T(ed: Ed, m: M2mTransform) {
+              top relation X2Template {
+                domain ed x: X { name == n  children == cs }
+                domain m o: PropertyTemplate { propertyName == SimpleName { value == n }  isReference == false  rhs == c }
+                where { $keyword Children2Collection { ed := cs  m := c } }
+              }
+              abstract rule Children2Collection {
+                domain ed cs: List<Child>
+                domain m c: CollectionTemplate
+              }
+              mapping Children2CollectionSave : Children2Collection {
+                domain ed cs: List<Child> { }
+                domain m c: CollectionTemplate := CollectionTemplate(elements := els, gaps := List($N) + els.map({ e -> $N })) { }
+                where { relate all Child2Template { ed := cs  m := els } }
+              }
+              mapping Children2CollectionLoad : Children2Collection {
+                domain m c: CollectionTemplate { elements == els  isSubset == false }
+                domain ed cs: List<Child> := xs
+                where { relate all Child2Template { m := els  ed := xs } }
+              }
+              relation Child2Template {
+                domain ed c: Child { name == cn }
+                domain m e: PropertyTemplateExpression { expression == LiteralExpression { qualifiedTypeName == QualifiedName { value == 'std.String' }  value == cn } }
+              }
+            }
+        """.trimIndent()
+
         fun lit(v: String) = "PropertyTemplateExpression(expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := '$v') { }) { }"
         fun ed(children: List<String>) = "X(name := 'p', children := List(${children.joinToString { "Child(name := '$it') { }" }})) { }"
         fun m(children: List<String>, gaps: String = "List(${List(children.size + 1) { N }.joinToString()})") =
@@ -207,5 +237,34 @@ class test_M2mTransform_collectionTemplateNothing {
             assertTestCase(MAPPINGS_TRANSFORM, toM(children))
             assertTestCase(MAPPINGS_TRANSFORM, toEd(children))
         }
+    }
+
+    // --- a single call of an abstract rule whose rules are one mapping per direction (check mode) ---
+
+    @Test
+    fun abstract_rule_called_once_with_relate() {
+        val t = abstractRuleTransform("relate")
+        for (children in listOf(emptyList(), listOf("a", "b"))) {
+            assertTestCase(t, holds(children))
+            assertTestCase(t, toM(children))
+            assertTestCase(t, toEd(children))
+        }
+    }
+
+    @Test
+    fun abstract_rule_called_once_with_map() {
+        val t = abstractRuleTransform("map")
+        for (children in listOf(emptyList(), listOf("a", "b"))) {
+            assertTestCase(t, holds(children))
+            assertTestCase(t, toM(children))
+            assertTestCase(t, toEd(children))
+        }
+    }
+
+    @Test
+    fun abstract_rule_called_once_does_not_hold_for_different_elements() {
+        val t = abstractRuleTransform("relate")
+        val tc = "domain ed := ${ed(listOf("a", "b"))}  domain m := ${m(listOf("a", "c"))}  expect not holds"
+        assertTestCase(t, tc)
     }
 }
