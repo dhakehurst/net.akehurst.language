@@ -376,10 +376,14 @@ object AnyExt {
     }
 }
 
+/**
+ * RQ10: the primary constructor takes the key, a [ReferenceKey], as the AglAsm komposite declares it,
+ * so that a deserialiser can construct a reference from the properties that were written (reference, value, written).
+ */
 class AsmReferenceSimple(
-    private var _reference: List<String>,
+    private var _reference: ReferenceKey,
     value: AsmStructure?,
-    private var _written: Any = _reference
+    private var _written: Any = _reference.part
 ) : AsmValueAbstract(), AsmReference {
 
     /**
@@ -420,7 +424,7 @@ class AsmReferenceSimple(
             target: AsmStructure,
             pathOfTarget: (AsmStructure) -> List<String>? = SCOPE_PATH,
             locatorOfTarget: (AsmStructure) -> ReferenceLocator? = SCOPE_LOCATOR
-        ): AsmReferenceSimple = AsmReferenceSimple(emptyList(), target, emptyList<String>()).also {
+        ): AsmReferenceSimple = AsmReferenceSimple(ReferenceKey(emptyList()), target, emptyList<String>()).also {
             it.pathOfTarget = pathOfTarget
             it.locatorOfTarget = locatorOfTarget
         }
@@ -429,14 +433,14 @@ class AsmReferenceSimple(
         val SCOPE_LOCATOR: (AsmStructure) -> ReferenceLocator? = { t -> SCOPE_PATH(t)?.let { ReferenceLocator(ReferenceLocator.Kind.SCOPE, true, it) } }
 
         /** I12, N2: a reference read back from the value notation ('Reference<T>() { locator := 'scope:/a/b' }'), not resolved */
-        fun fromLocator(locator: ReferenceLocator): AsmReferenceSimple = AsmReferenceSimple(locator.path, null, locator.path).also { it._locator = locator }
+        fun fromLocator(locator: ReferenceLocator): AsmReferenceSimple = AsmReferenceSimple(ReferenceKey(locator.path), null, locator.path).also { it._locator = locator }
     }
 
     /** I12, N2: sets the locator (and the reference parts, its path), e.g. from 'Reference<T>() { locator := 'scope:/a/b' }' */
     fun setLocator(locator: ReferenceLocator) {
         check(null == pathOfTarget) { "The locator of a reference computed from its target cannot be set" }
         _locator = locator
-        _reference = locator.path
+        _reference = ReferenceKey(locator.path)
         _written = locator.path
     }
 
@@ -450,7 +454,7 @@ class AsmReferenceSimple(
 
     override val reference: ReferenceKey
         get() = ReferenceKey(when (val f = pathOfTarget) {
-            null -> _reference
+            null -> _reference.part
             else -> resolved?.let(f) ?: emptyList()
         })
 
@@ -482,7 +486,7 @@ class AsmReferenceSimple(
         }
 
     /** a reference written as one string, the whole string is one name (it is not split on '.', issue #63), a qualified name is a List<String> */
-    constructor(reference: String, value: AsmStructure?) : this(listOf(reference), value, reference)
+    constructor(reference: String, value: AsmStructure?) : this(ReferenceKey(listOf(reference)), value, reference)
 
     override val qualifiedTypeName: QualifiedName
         get() = when (value) {
@@ -714,7 +718,7 @@ class AsmStructurePropertySimple(
 
             v is List<*> && v.all { it is String } -> {
                 @Suppress("UNCHECKED_CAST")
-                val ref = AsmReferenceSimple(v as List<String>, referredValue, v)
+                val ref = AsmReferenceSimple(ReferenceKey(v as List<String>), referredValue, v)
                 this.value = ref
             }
 
@@ -728,7 +732,7 @@ class AsmStructurePropertySimple(
 
             v is AsmList && v.elements.all { (it is AsmPrimitive) && it.isStdString } -> {
                 val parts = v.elements.map { (it as AsmPrimitive).value as String }
-                val ref = AsmReferenceSimple(parts, referredValue, parts)
+                val ref = AsmReferenceSimple(ReferenceKey(parts), referredValue, parts)
                 this.value = ref
             }
 
@@ -750,12 +754,12 @@ class AsmStructurePropertySimple(
             e is String -> AsmReferenceSimple(e, referredValue)
             e is List<*> && e.all { it is String } -> {
                 @Suppress("UNCHECKED_CAST")
-                AsmReferenceSimple(e as List<String>, referredValue, e)
+                AsmReferenceSimple(ReferenceKey(e as List<String>), referredValue, e)
             }
             e is AsmPrimitive && e.value is String -> AsmReferenceSimple(e.value as String, referredValue)
             e is AsmList && e.elements.all { (it is AsmPrimitive) && it.isStdString } -> {
                 val parts = e.elements.map { (it as AsmPrimitive).value as String }
-                AsmReferenceSimple(parts, referredValue, parts)
+                AsmReferenceSimple(ReferenceKey(parts), referredValue, parts)
             }
             else -> error("Cannot convert element $index of property '$this' to a reference, it has value of type '${e?.let { it::class.simpleName }}'")
         }

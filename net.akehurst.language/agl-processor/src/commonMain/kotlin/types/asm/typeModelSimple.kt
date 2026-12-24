@@ -644,6 +644,16 @@ data class TypeArgumentSimple(
     override fun toString(): String = signature(null, 0)
 }
 
+/**
+ * TP20/21: a type is written with its simple name in [context] only if that name finds it there: qualified when an owned type,
+ * or a type of another import, hides it (e.g. std String vs an imported 'String' type).
+ * Compared by qualified name, not identity, and an import that is not resolved (e.g. a deserialised domain) hides nothing,
+ * so a type made again with the same name (e.g. a deserialised copy of std) is still written with its simple name.
+ */
+internal fun TypeDefinition.isFoundBySimpleNameIn(context: TypesNamespace): Boolean =
+    context.isImported(this.namespace.qualifiedName)
+            && (context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name)?.let { it.qualifiedName == this.qualifiedName } ?: true)
+
 class TypeInstanceSimple(
     val contextQualifiedTypeName: QualifiedName?, //TODO: not really needed i think
     override val namespace: TypesNamespace,
@@ -1359,7 +1369,7 @@ class SpecialTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1395,7 +1405,7 @@ class SingletonTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1431,7 +1441,7 @@ class PrimitiveTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1491,7 +1501,7 @@ class EnumTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1552,7 +1562,7 @@ class UnionTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1735,7 +1745,7 @@ class ValueTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1799,7 +1809,7 @@ class InterfaceTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1867,7 +1877,7 @@ class DataTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 
@@ -1944,7 +1954,7 @@ class CollectionTypeSimple(
         null == context -> qualifiedName.asTypesName()
         context == this.namespace -> name.value.asTypesName()
         // the simple name only if it finds this type: qualify when an owned type, or a type of another import, hides it (e.g. std String vs an imported 'String' type)
-        context.isImported(this.namespace.qualifiedName) && context.findVisibleTypeByPossiblyQualifiedNameOrNull(this.name) === this -> name.value.asTypesName()
+        isFoundBySimpleNameIn(context) -> name.value.asTypesName()
         else -> qualifiedName.asTypesName()
     }
 

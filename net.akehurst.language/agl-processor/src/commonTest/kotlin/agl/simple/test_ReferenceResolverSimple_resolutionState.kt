@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.ResolutionState
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.CrossReferenceString
@@ -125,7 +126,7 @@ class test_ReferenceResolverSimple_resolutionState {
     @Test
     fun equalToDeep_resolved_compares_target_identity() {
         // different texts, targets with the same identity: equal
-        assertTrue(AsmReferenceSimple("a", target(listOf("P", "a"))).equalToDeep(AsmReferenceSimple(listOf("P", "a"), target(listOf("P", "a")))))
+        assertTrue(AsmReferenceSimple("a", target(listOf("P", "a"))).equalToDeep(AsmReferenceSimple(ReferenceKey(listOf("P", "a")), target(listOf("P", "a")))))
         // same text, targets with different identities: not equal
         assertFalse(AsmReferenceSimple("a", target(listOf("P", "a"))).equalToDeep(AsmReferenceSimple("a", target(listOf("Q", "a")))))
         // targets without identity: by text

@@ -101,7 +101,7 @@ class test_ReferenceValueProperties {
 
     @Test
     fun unresolved__name_parts() {
-        val f = classifier(null, AsmReferenceSimple(listOf("P", "A"), null))
+        val f = classifier(null, AsmReferenceSimple(ReferenceKey(listOf("P", "A")), null))
         val (last, issues) = eval(f, "&general.reference.part.last")
         assertTrue(issues.all.isEmpty(), issues.toString())
         assertEquals("A", last.self)
@@ -113,7 +113,7 @@ class test_ReferenceValueProperties {
     @Test
     fun resolved__value_is_the_referred_element() {
         val a = classifier("A", null)
-        val f = classifier(null, AsmReferenceSimple(listOf("P", "A"), a))
+        val f = classifier(null, AsmReferenceSimple(ReferenceKey(listOf("P", "A")), a))
         val (name, issues) = eval(f, "&general.value.name")
         assertTrue(issues.all.isEmpty(), issues.toString())
         assertEquals("A", name.self)

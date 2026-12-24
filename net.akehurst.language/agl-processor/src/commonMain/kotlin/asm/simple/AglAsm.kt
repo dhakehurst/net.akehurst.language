@@ -144,7 +144,8 @@ interface AsmListSeparated {
                     supertype("AsmValueAbstract")
                     supertype("AsmReference")
                     constructor_ {
-                        parameter(setOf(VAL), "reference", "List") { typeArgument("String") }
+                        // RQ10: the key, a std ReferenceKey, as AsmReferenceSimple.reference gives it
+                        parameter(setOf(VAL), "reference", "ReferenceKey")
                         parameter(setOf(VAR, REF), "value", "AsmStructure", true)
                         parameter(setOf(VAL), "written", "Any")
                     }

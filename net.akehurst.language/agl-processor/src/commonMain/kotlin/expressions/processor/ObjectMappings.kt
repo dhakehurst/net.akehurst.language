@@ -743,10 +743,10 @@ class AsmSimpleMapping(
     private fun referenceValueFor(value: Any?, declared: TypeInstance?): AsmReference? = when {
         declared?.resolvedDefinitionOrNull is CollectionType -> null
         value is AsmReferenceSimple && value.pathFromValue && null != value.value -> AsmReferenceSimple.toStructure(value.value!!, value.pathOfTarget!!, value.locatorOfTarget ?: AsmReferenceSimple.SCOPE_LOCATOR)
-        value is AsmReference -> AsmReferenceSimple(value.reference.part, value.value, value.written)
+        value is AsmReference -> AsmReferenceSimple(value.reference, value.value, value.written)
         RefValueKind.TARGET != refValueKind(declared) -> null
         value is String -> AsmReferenceSimple(value, null)
-        value is List<*> && value.isNotEmpty() && value.all { it is String } -> @Suppress("UNCHECKED_CAST") (value as List<String>).let { AsmReferenceSimple(it, null, it) }
+        value is List<*> && value.isNotEmpty() && value.all { it is String } -> @Suppress("UNCHECKED_CAST") (value as List<String>).let { AsmReferenceSimple(ReferenceKey(it), null, it) }
         value is AsmPrimitive && value.isStdString -> AsmReferenceSimple(value.value as String, null)
         else -> null
     }
