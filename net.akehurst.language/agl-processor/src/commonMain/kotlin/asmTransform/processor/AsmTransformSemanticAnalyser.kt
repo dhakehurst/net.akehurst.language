@@ -339,7 +339,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     if (null == defRule) return@forEach
                     val defDecl = defRule.resolvedType.resolvedDefinitionOrNull
                     val defExpr = defRule.expression
+                    val imported = importedDataTypeOrNull(trs, pqn)
                     when {
+                        // the named type is a data type of an imported namespace: it is used, no new type is made (TF6, David 2026-12-24)
+                        null != imported && defExpr is CreateObjectExpression -> useExistingTypeForRetypedRule(trs, trr, imported, defRule, defExpr)
+
                         // the default type was generated with the name given by the rule, use the default rule and its type
                         expr.name.isSimpleName && null != defDecl && defDecl.name == pqn.simpleName && (defDecl is DataType || defDecl is UnionType) -> {
                             trs.setRule(defRule)
@@ -385,6 +389,44 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 tocopy.forEach { clonedTypeDeclOrCreated.appendPropertyStored(it.name, it.typeInstance, it.characteristics) }
             }
         }
+    }
+
+    /** the data type named 'pqn' in a namespace imported by the rule set with 'import-types' (std is not searched) */
+    private fun importedDataTypeOrNull(trs: AsmTransformRuleSet, pqn: PossiblyQualifiedName): DataType? =
+        trs.importTypes
+            .mapNotNull { _typesDomain.findNamespaceOrNull(it.asQualifiedName) }
+            .filter { it.qualifiedName != trs.qualifiedName && it !is GrammarTypesNamespace }
+            .firstNotNullOfOrNull { it.findOwnedTypeOrNull(pqn.simpleName) as? DataType }
+
+    /**
+     * nonTerm: T  where 'T' is an existing data type (e.g. from an imported namespace), not one of the grammar's own types.
+     * The rule creates a 'T' with the property assignments of the default rule,
+     * so every stored property of the default type must be a property of 'T' that can hold its value.
+     */
+    private fun useExistingTypeForRetypedRule(trs: AsmTransformRuleSet, trr: AsmTransformationRule, existing: DataType, defRule: AsmTransformationRule, defExpr: CreateObjectExpression) {
+        val defDecl = defRule.resolvedType.resolvedDefinition
+        val mismatches = defDecl.property.filterIsInstance<PropertyDeclarationStored>().mapNotNull { defProp ->
+            val prop = existing.findAllPropertyOrNull(defProp.name)
+            when {
+                null == prop -> "it has no property '${defProp.name.value}'"
+                defProp.typeInstance.conformsTo(prop.typeInstance).not() ->
+                    "its property '${defProp.name.value}' has type '${displayName(prop.typeInstance)}', but the default transform gives '${displayName(defProp.typeInstance)}'"
+                else -> null
+            }
+        }
+        if (mismatches.isNotEmpty()) {
+            _typeOnlyRulesInError.add(trr)
+            _issues.error(
+                locationOfRuleName(trr),
+                "Cannot change only the type of rule '${trr.grammarRule.key.value}' to '${existing.qualifiedName.value}': ${mismatches.joinToString(", ")}; use '${existing.name.value}() { ... }'"
+            )
+            return
+        }
+        val newExpr = CreateObjectExpressionDefault(existing.qualifiedName, defExpr.constructorArguments, defExpr.typeArguments).also { it.propertyAssignments = defExpr.propertyAssignments }
+        val newRule = asmTransformationRule(existing.type(), newExpr)
+        newRule.grammarRule = ResolvableReferenceDefault(trr.grammarRule.key, trr.grammarRule.resolved)
+        trs.setRule(newRule)
+        findOrCreateGrammarTypeNamespace(trs.qualifiedName).setTypeForGrammarRule(trr.grammarRule.key, existing.type())
     }
 
     /**

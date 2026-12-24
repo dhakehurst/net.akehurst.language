@@ -21,6 +21,8 @@ import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.AsmTransformString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.grammarTypemodel.builder.grammarTypeModel
 import net.akehurst.language.grammarTypemodel.builder.grammarTypeNamespace
 import net.akehurst.language.types.api.TypesDomain
@@ -73,8 +75,8 @@ class test_typemodelFromTransform {
         test(grammarStr, transformStr, expected)
     }
 
-    @Test
-    fun rule_creates_type_from_imported_external_namespace() {
+    // TF6 (David 2026-12-24): 'S : S2' where S2 is an imported data type uses that type, no new type is made
+    private fun testImported(typesStr: String, transformStr: String, sentence: String, expectedAsm: String) {
         val grammarStr = """
             namespace test
             grammar Test {
@@ -82,36 +84,61 @@ class test_typemodelFromTransform {
                 leaf a = 'a' ;
             }
         """.trimIndent()
+        val res = Agl.processorFromStringSimple(
+            grammarDefinitionStr = GrammarString(grammarStr),
+            typeStr = TypesString(typesStr),
+            transformStr = AsmTransformString(transformStr),
+            referenceStr = null
+        )
+        assertTrue(res.issues.isEmpty(), res.issues.toString())
+        val proc = res.processor!!
+        assertTrue(proc.allIssues.isEmpty(), proc.allIssues.toString())
+        val grammarNs = proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))
+        assertEquals(null, grammarNs?.findOwnedTypeOrNull(SimpleName("S2")), "no type S2 is made in the grammar's namespace")
+        val result = proc.process(sentence)
+        assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
+        assertEquals(expectedAsm, result.asm!!.asString())
+    }
+
+    @Test
+    fun rule_creates_type_from_imported_external_namespace() {
+        val typesStr = """
+            namespace types
+              import std
+              data S2 { a: String }
+        """.trimIndent()
         val transformStr = """
             namespace test
             asm-transform Test {
+                #override-default-transform
                 import-types types
-
                 S : S2
             }
         """.trimIndent()
-
-        val typesModel = typesDomain("", true) {
-            namespace("types") {
-                data("S2") {
-                    propertyPrimitiveType("a", "String", false)
-                }
-            }
-        }
-
-        val expected = typesDomain("Test",true) {
-            grammarTypeNamespace("test") {
-                dataFor("S", "S2") {
-                    propertyPrimitiveType("a", "String", false)
-                }
-            }
-        }
-
-        test(grammarStr, transformStr, expected)
+        testImported(typesStr, transformStr, "a", "types.S2() { a := 'a' }")
     }
 
     @Test
     fun rule_creates_type_from_imported_declared_namespace() {
+        // the imported type has more properties than the default transform sets
+        val typesStr = """
+            namespace types
+              import std
+              data S2 { a: String  b: String? }
+        """.trimIndent()
+        val transformStr = """
+            namespace test
+            asm-transform Test {
+                #override-default-transform
+                import-types types
+                S : S2
+            }
+        """.trimIndent()
+        testImported(typesStr, transformStr, "a", "types.S2() { a := 'a' }")
+    }
+
+    @Test
+    fun rule_type_from_imported_namespace_without_default_property__error() {
         val grammarStr = """
             namespace test
             grammar Test {
@@ -119,34 +146,33 @@ class test_typemodelFromTransform {
                 leaf a = 'a' ;
             }
         """.trimIndent()
-        val extTypeModel = """
-            namespace types {
-                datatype S2 {
-                    composite val a: String
+        val res = Agl.processorFromStringSimple(
+            grammarDefinitionStr = GrammarString(grammarStr),
+            typeStr = TypesString(
+                """
+                namespace types
+                  import std
+                  data S2 { x: String }
+                """.trimIndent()
+            ),
+            transformStr = AsmTransformString(
+                """
+                namespace test
+                asm-transform Test {
+                    #override-default-transform
+                    import-types types
+                    S : S2
                 }
-            }            
-        """
-        val transformStr = """
-            namespace test
-            asm-transform Test {
-                import-types types
-
-                S : S2
-            }
-        """.trimIndent()
-
-        val typesModel = typesDomain("", true) {
-            namespace("types") {
-                data("S2") {
-                    propertyPrimitiveType("a", "String", false)
-                }
-            }
-        }
-        val expected = grammarTypeModel("test", "Test", imports = listOf(StdLibDefault, typesModel.findNamespaceOrNull(QualifiedName("types"))!!)) {
-            dataFor("S", "S2") {
-                propertyPrimitiveType("a", "String", false)
-            }
-        }
-        test(grammarStr, transformStr, expected)
+                """.trimIndent()
+            ),
+            referenceStr = null
+        )
+        // issues of the transform definition are given when the processor is used
+        val errs = res.processor!!.process("a").allIssues.errors.map { it.message }
+        assertEquals(
+            listOf("In the transform definition of the language: Cannot change only the type of rule 'S' to 'types.S2': it has no property 'a'; use 'S2() { ... }'"),
+            errs.filter { it.contains("Cannot change only the type") },
+            errs.joinToString("\n")
+        )
     }
 }
