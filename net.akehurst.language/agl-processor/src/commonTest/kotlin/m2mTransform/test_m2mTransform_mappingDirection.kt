@@ -87,10 +87,12 @@ class test_m2mTransform_mappingDirection {
             init {
                 own["ruleText"] = CustomFunctionBuilder("ruleText").apply {
                     parameter("r", "RRule")
+                    returnType("String")
                     execution { a -> "raw:" + (a[0] as AsmStructure).str("name") }
                 }.build()
                 own["parseRule"] = CustomFunctionBuilder("parseRule").apply {
                     parameter("t", "String"); parameter("tr", "RDoc")
+                    returnType("String")
                     execution { a -> (a[1] as AsmStructure).str("prefix") + ":" + a[0] }
                 }.build()
             }

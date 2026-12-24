@@ -88,6 +88,12 @@ object M2mTransform : LanguageObjectAbstract<M2mTransformDomain, SentenceContext
      * and a transform test may test it
      */
     val transformRuleSetItemTypeName = QualifiedName("net.akehurst.language.m2mTransform.api.M2mTransformRuleSet")
+
+    /**
+     * EP80 (David 24 Dec 2026): type name under which a FunctionLib is put in a sentence context (any name): the functions, other than the std ones,
+     * that the expressions of a transform call, so that the calls are typed statically. The same functions are given to the interpreter's object graphs.
+     */
+    val functionLibItemTypeName = QualifiedName("net.akehurst.language.objectgraph.api.FunctionLib")
     const val goalRuleName = "unit"
 
     override val identity = LanguageIdentity("${NAMESPACE_NAME}.${NAME}")

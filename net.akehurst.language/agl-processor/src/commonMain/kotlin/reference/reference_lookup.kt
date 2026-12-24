@@ -371,20 +371,6 @@ class CrossReferenceLookup(
         return candidates.filter { comparator.compare(it.key, min) == 0 }.map { it.item }
     }
 
-    /**
-     * the type named 'typeName' in a type reference of 'declaration' (a ReferenceExpression or ScopeImport of the domain),
-     * resolved like the other declared type names (see class comment).
-     * For an object that is not a declaration of the domain only a qualified name is resolved.
-     */
-    fun findTypeNamedIn(declaration: Any, typeName: PossiblyQualifiedName): TypeDefinition? {
-        val ctx = _nameContext[ByIdentity(declaration)]
-        return when {
-            null != ctx -> resolveTypeOrNull(ctx.typesNamespace, ctx.imported, typeName)
-            typeName is QualifiedName -> typesDomain.findTypeByQualifiedNameOrNull(typeName)
-            else -> null
-        }
-    }
-
     /** the 'global-prefix' of the namespace block that holds 'declaration', null if it has none (or 'declaration' is not a declaration of the domain) */
     fun globalPrefixFor(declaration: Any): String? = _nameContext[ByIdentity(declaration)]?.globalPrefix
 

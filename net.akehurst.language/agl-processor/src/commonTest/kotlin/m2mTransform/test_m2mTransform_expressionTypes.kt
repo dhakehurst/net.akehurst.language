@@ -25,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** EP54 (strong typing): the expressions of an m2m rule are typed statically, an untypable one is a warning */
+/** EP54 (strong typing): the expressions of an m2m rule are typed statically, an untypable one is an ERROR (EP78, was a warning) */
 class test_m2mTransform_expressionTypes {
 
     private companion object {
@@ -50,7 +50,7 @@ class test_m2mTransform_expressionTypes {
             }
         }
 
-        fun warnings(rules: String): List<String> {
+        fun errors(rules: String): List<String> {
             val context = SentenceContextAny()
             listOf(d1, d2).forEach { context.addToScope(null, listOf(it.name.value), QualifiedName("TypesDomain"), null, it) }
             val transform = $$"""
@@ -62,16 +62,16 @@ class test_m2mTransform_expressionTypes {
                 }
             """.trimIndent()
             val res = Agl.registry.agl.m2mTransform.processor!!.process(transform, options = Agl.options { semanticAnalysis { sentenceContext(context) } })
-            assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
-            return res.allIssues.warnings.map { it.message }
+            assertTrue(res.allIssues.warnings.isEmpty(), res.allIssues.toString())
+            return res.allIssues.errors.map { it.message }
         }
     }
 
     @Test
-    fun typed_expressions_no_warning() {
+    fun typed_expressions_no_error() {
         assertEquals(
             emptyList(),
-            warnings(
+            errors(
                 """
                 top mapping AX(prefix: String) {
                   domain d1 a:A { name == n  items == bs }
@@ -85,23 +85,23 @@ class test_m2mTransform_expressionTypes {
 
     @Test
     fun unknown_property_of_signature_variable() {
-        val w = warnings("top mapping AX { domain d1 a:A {} domain d2 l:String := a.nme }")
-        assertEquals(1, w.size, w.joinToString("\n"))
-        assertTrue(w[0].contains("'nme'") && w[0].contains("rule 'AX'"), w[0])
+        val e = errors("top mapping AX { domain d1 a:A {} domain d2 l:String := a.nme }")
+        assertEquals(1, e.size, e.joinToString("\n"))
+        assertTrue(e[0].contains("'nme'") && e[0].contains("rule 'AX'"), e[0])
     }
 
     @Test
     fun unknown_property_of_template_variable() {
-        val w = warnings("top mapping AX { domain d1 a:A { items == bs } domain d2 l:String := bs.nme }")
-        assertEquals(1, w.size, w.joinToString("\n"))
-        assertTrue(w[0].contains("'nme'"), w[0])
+        val e = errors("top mapping AX { domain d1 a:A { items == bs } domain d2 l:String := bs.nme }")
+        assertEquals(1, e.size, e.joinToString("\n"))
+        assertTrue(e[0].contains("'nme'"), e[0])
     }
 
     @Test
     fun unknown_property_in_when() {
-        val w = warnings("top mapping AX { domain d1 a:A { name == n } domain d2 l:String := n  when { a.flag } }")
-        assertEquals(1, w.size, w.joinToString("\n"))
-        assertTrue(w[0].contains("'flag'"), w[0])
+        val e = errors("top mapping AX { domain d1 a:A { name == n } domain d2 l:String := n  when { a.flag } }")
+        assertEquals(1, e.size, e.joinToString("\n"))
+        assertTrue(e[0].contains("'flag'"), e[0])
     }
 
     @Test
@@ -117,8 +117,8 @@ class test_m2mTransform_expressionTypes {
               domain d2 y:X := X() { label := a.name }
             }
         """
-        assertEquals(emptyList(), warnings(rules))
-        assertEquals(1, warnings(rules.replace("y.label", "y.nme")).size)
+        assertEquals(emptyList(), errors(rules))
+        assertEquals(1, errors(rules.replace("y.label", "y.nme")).size)
     }
 
     @Test
@@ -134,6 +134,6 @@ class test_m2mTransform_expressionTypes {
               domain d2 y:X := X() { label := b.name }
             }
         """
-        assertEquals(emptyList(), warnings(rules))
+        assertEquals(emptyList(), errors(rules))
     }
 }

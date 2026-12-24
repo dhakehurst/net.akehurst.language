@@ -140,9 +140,6 @@ class CrossReferenceDomainDefault(
     override fun importsIntoScope(typesDomain: TypesDomain): List<ScopeImport> =
         lookupFor(typesDomain).importsIntoScope
 
-    override fun findTypeNamedIn(typesDomain: TypesDomain, declaration: Any, typeName: PossiblyQualifiedName): TypeDefinition? =
-        lookupFor(typesDomain).findTypeNamedIn(declaration, typeName)
-
     override fun globalPrefixFor(typesDomain: TypesDomain, declaration: Any): String? =
         lookupFor(typesDomain).globalPrefixFor(declaration)
 
