@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -224,7 +225,7 @@ class SemanticAnalyserSimple(
             }
         }
 
-        /** a String or a List of String (e.g. the written name of a reference, 'p.&r.reference') as an identifying value, else null */
+        /** a String, a List of String or a ReferenceKey (e.g. the key of a reference, 'p.&r.reference') as an identifying value, else null */
         private fun identifyingValueFrom(value: Any?): Any? {
             fun str(v: Any?): String? = when {
                 v is String -> v
@@ -233,10 +234,15 @@ class SemanticAnalyserSimple(
                 v is AsmAny && v.value is String -> v.value as String
                 else -> null
             }
-            val list = when (value) {
-                is AsmCollection -> value.elements.toList()
-                is Collection<*> -> value.toList()
-                else -> null
+            // RQ10, RP6: a ReferenceKey (e.g. 'p.&r.reference') is its name parts
+            val key = (if (value is TypedObject) value.self else value) as? ReferenceKey
+            val list = when {
+                null != key -> key.part
+                else -> when (value) {
+                    is AsmCollection -> value.elements.toList()
+                    is Collection<*> -> value.toList()
+                    else -> null
+                }
             }
             return when (list) {
                 null -> str(value)

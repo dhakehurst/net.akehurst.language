@@ -106,7 +106,9 @@ class ExpressionTypeResolver(
         private fun isWrittenNameType(t: TypeInstance): Boolean = t.conformsTo(StdLibDefault.String.nullable())
                 || (t.resolvedDefinitionOrNull == StdLibDefault.List && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true)
 
+        // RQ10, RP6: a ReferenceKey (e.g. 'x.&p.reference') is a key, so it names the target too
         private fun isNameOrReferenceType(t: TypeInstance): Boolean = isWrittenNameType(t) || t.resolvedDefinitionOrNull == StdLibDefault.Reference
+                || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
 
         private fun isCollectionType(t: TypeInstance): Boolean = t.resolvedDefinitionOrNull?.let { it == StdLibDefault.Collection || it.conformsTo(StdLibDefault.Collection) } == true
 
@@ -129,7 +131,7 @@ class ExpressionTypeResolver(
                     "'&$name $op ...': property '$name' of '$ownerName' is not declared 'ref', '&' sets the reference of a 'ref' property, use '$name $op ...'"
                 isReference && (vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isNameOrRef) -> null
                 isReference ->
-                    "'&$name $op ...' sets the reference of property '$name' of '$ownerName', so the value must be a name (String or List<String>) or a reference, but it has type '${vt.signature(null, 0)}'"
+                    "'&$name $op ...' sets the reference of property '$name' of '$ownerName', so the value must be a name (String or List<String>), a ReferenceKey or a reference, but it has type '${vt.signature(null, 0)}'"
                 pd.isReference && vt != StdLibDefault.NothingType && isNameOrRef && vt.conformsTo(pd.typeInstance).not() ->
                     "Property '$name' of '$ownerName' is a 'ref' property of type '${pd.typeInstance.signature(null, 0)}', '$name $op ...' needs a value of that type (an object), use '&$name $op ...' to set its reference from a name or a reference (the value has type '${vt.signature(null, 0)}')"
                 else -> null

@@ -77,19 +77,19 @@ class test_ReferenceResolverSimple_namedByReferenceEvaluated {
     }
 
     @Test
-    fun named_by_first__second_resolves_to_it() = test("ref.first.&id.reference.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
+    fun named_by_first__second_resolves_to_it() = test("ref.first.&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
 
     @Test
-    fun named_by_get_0__second_resolves_to_it() = test("ref.get(0).&id.reference.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
+    fun named_by_get_0__second_resolves_to_it() = test("ref.get(0).&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
 
     @Test
-    fun named_by_index_0__second_resolves_to_it() = test("ref[0].&id.reference.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
+    fun named_by_index_0__second_resolves_to_it() = test("ref[0].&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
 
     @Test
-    fun named_by_last__first_resolves_to_it() = test("ref.last.&id.reference.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
+    fun named_by_last__first_resolves_to_it() = test("ref.last.&id.reference.part.last", "def p { perform x x }", listOf(NOT_RESOLVED_X))
 
     @Test
-    fun named_by_map_over_all__neither_resolves_to_it() = test("ref.map({ it -> it.&id.reference.last }).first", "def p { perform x x }", listOf(NOT_RESOLVED_X, NOT_RESOLVED_X))
+    fun named_by_map_over_all__neither_resolves_to_it() = test("ref.map({ it -> it.&id.reference.part.last }).first", "def p { perform x x }", listOf(NOT_RESOLVED_X, NOT_RESOLVED_X))
 
     // EP40 (David 2026-12-06): the written name of a reference ('&id.reference') is a List<String>, and like any List<String> identifying value
     // it is a qualified path through nested scopes; Perform has no scope, so it cannot be named by it ('.last' gives the simple name)

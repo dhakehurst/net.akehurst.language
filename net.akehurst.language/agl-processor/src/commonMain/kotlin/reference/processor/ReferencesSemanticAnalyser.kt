@@ -17,6 +17,7 @@
 
 package net.akehurst.language.reference.processor
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
@@ -398,8 +399,10 @@ class ReferencesSemanticAnalyser(
                     else -> {
                         val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
                             .typeFor(gid.identifiedBy, identifiedType.type())
+                        // RQ10, RP6: a ReferenceKey (e.g. '&target.reference') is a list of name parts too
                         val isListOfString = t.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String) == true
-                        if (!isListOfString) raiseError(exprLoc, "$what, '${gid.identifiedBy.asString()}' has type '${t.signature(null, 0)}', it must be a List<String>")
+                                || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
+                        if (!isListOfString) raiseError(exprLoc, "$what, '${gid.identifiedBy.asString()}' has type '${t.signature(null, 0)}', it must be a List<String> or a ReferenceKey")
                     }
                 }
             }
@@ -418,8 +421,10 @@ class ReferencesSemanticAnalyser(
                 val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
                     .typeFor(expr, identifiedType.type())
                 val isString = { ti: TypeInstance -> ti.conformsTo(StdLibDefault.String) }
+                // RQ10, RP6: a ReferenceKey (e.g. '&owner.reference') is a name path too
                 val isNamePath = isString(t) || (t.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && t.typeArguments.singleOrNull()?.type?.let(isString) == true)
-                if (!isNamePath) raiseError(location, "$what, '${expr.asString()}' has type '${t.signature(null, 0)}', it must be a String or a List<String> (a name path)")
+                        || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
+                if (!isNamePath) raiseError(location, "$what, '${expr.asString()}' has type '${t.signature(null, 0)}', it must be a String, a List<String> or a ReferenceKey (a name path)")
             }
         }
     }
