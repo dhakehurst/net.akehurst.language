@@ -29,6 +29,7 @@ import net.akehurst.language.expressions.api.InfixExpression
 import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.m2mTransform.api.*
 import net.akehurst.language.m2mTransform.processor.TemplateMatchResult.Companion.merge
@@ -233,6 +234,15 @@ class M2mTransformExecution(
     val checkDomainGraphs: Map<DomainReference, List<TypedObject>>? = null
 ) {
     val checkOnly: Boolean get() = null != checkDomainGraphs
+
+    // each accessor-mutator once (two domains may have the same one)
+    private val distinctAccessorMutators = domainAccessorMutator.values.fold(mutableListOf<ObjectGraphAccessorMutator>()) { acc, am -> if (acc.none { it === am }) acc.add(am); acc }
+
+    /**
+     * how many ERRORs have been raised so far in this execution: to its holder, and to the holders of its accessor-mutators
+     * (a read of an object reports to the accessor of that object). FR2 (David 24 Dec 2026): used to see whether an evaluation raised an ERROR
+     */
+    fun errorsRaisedCount(): Int = issues.raisedCount(LanguageIssueKind.ERROR) + distinctAccessorMutators.sumOf { it.issues.raisedCount(LanguageIssueKind.ERROR) }
 
     /** in check mode: the bindings of each relation checked so far, held / not held / not applicable */
     class CheckOutcome {

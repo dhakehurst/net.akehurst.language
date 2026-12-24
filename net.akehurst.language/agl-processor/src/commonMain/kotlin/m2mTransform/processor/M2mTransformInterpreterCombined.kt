@@ -343,8 +343,8 @@ class M2mTransformInterpreterCombined(
     fun createFromExpression(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, expression: Expression): TypedObject =
         createFromExpressionInternal(
             m2mExecution, evc, lhsType, expression,
-            { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).constructObject(e, ex) }
-        ) { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).evaluateExpression(e, ex) }
+            { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount).constructObject(e, ex) }
+        ) { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount).evaluateExpression(e, ex) }
 
     fun createFromObjectTemplate(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, objectTemplate: ObjectTemplate): Pair<TypedObject, Map<String, TypedObject>> =
         createFromObjectTemplateInternal(
@@ -366,7 +366,7 @@ class M2mTransformInterpreterCombined(
         ) { x, o, e, t -> setPropertiesFromCollectionTemplate(x, o, e, t) }
 
     fun setPropertiesFromExpression(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, expression: Expression) =
-        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og, m2mExecution.targetValueCheck).propertyAssignmentBlock(e, o, pa) }
+        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount).propertyAssignmentBlock(e, o, pa) }
 
     fun setPropertiesFromObjectTemplate(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, objectTemplate: ObjectTemplate): Unit =
         setPropertiesFromObjectTemplateInternal(
@@ -604,8 +604,8 @@ class M2mTransformInterpreterCombined(
     suspend fun createFromExpressionSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, expression: Expression): TypedObject =
         createFromExpressionInternal(
             m2mExecution, evc, lhsType, expression,
-            { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).constructObjectSuspend(e, ex) }
-        ) { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck).evaluateExpressionSuspend(e, ex) }
+            { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount).constructObjectSuspend(e, ex) }
+        ) { og, e, ex -> interpreter(og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount).evaluateExpressionSuspend(e, ex) }
 
     suspend fun createFromObjectTemplateSuspend(m2mExecution: M2mTransformExecution, evc: EvaluationContext, lhsType: TypeInstance, objectTemplate: ObjectTemplate): Pair<TypedObject, Map<String, TypedObject>> =
         createFromObjectTemplateInternal(
@@ -627,7 +627,7 @@ class M2mTransformInterpreterCombined(
         ) { x, o, e, t -> setPropertiesFromCollectionTemplateSuspend(x, o, e, t) }
 
     suspend fun setPropertiesFromExpressionSuspend(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, expression: Expression) =
-        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og, m2mExecution.targetValueCheck).propertyAssignmentBlockSuspend(e, o, pa) }
+        setPropertiesFromExpressionInternal(m2mExecution, obj, evc, expression) { og, e, o, pa -> interpreter(og, m2mExecution.targetValueCheck, m2mExecution::errorsRaisedCount).propertyAssignmentBlockSuspend(e, o, pa) }
 
     suspend fun setPropertiesFromObjectTemplateSuspend(m2mExecution: M2mTransformExecution, obj: TypedObject, evc: EvaluationContext, objectTemplate: ObjectTemplate): Unit =
         setPropertiesFromObjectTemplateInternal(
@@ -650,13 +650,13 @@ class M2mTransformInterpreterCombined(
      * types of all domains of the transform can be referred to in expressions (e.g. 'is', 'as'), those of 'og' first.
      * With [targetValueCheck] (for expressions on the target side), each value given to a created object is checked to hold no source objects (D13)
      */
-    private fun interpreter(og: ObjectGraphAccessorMutator, targetValueCheck: TargetValueCheck? = null): ExpressionsInterpreterOverTypedObjectCombined {
+    private fun interpreter(og: ObjectGraphAccessorMutator, targetValueCheck: TargetValueCheck? = null, errorsRaisedCount: (() -> Int)? = null): ExpressionsInterpreterOverTypedObjectCombined {
         // og may be a front (A5) of one of the accessor-mutators: compared by its types
         val others = domainAccessorMutatorByDomainName.values.filter { it !== og && it.typesDomain !== og.typesDomain }.map { it.typesDomain }
         return when (targetValueCheck) {
             null -> ExpressionsInterpreterOverTypedObjectCombined(og, null, others, traceListener)
             else -> TargetExpressionsInterpreter(og, others, traceListener, targetValueCheck)
-        }
+        }.also { it.errorsRaisedCount = errorsRaisedCount }
     }
 
     /** true, with an error for each, when a domain of [rule] has a type that is not resolved (e.g. the transform text had errors) */
@@ -856,7 +856,8 @@ class M2mTransformInterpreterCombined(
         when_: RuleWhen,
         source: Map<DomainReference, List<TypedObject>>
     ): List<Map<DomainReference, List<TypedObject>>>? {
-        if (source.values.any { vs -> vs.any { it.type.isCollection.not() } }) {
+        // FR1 (David 24 Dec 2026): \$nothing (e.g. a property that could not be read, or is null) is no elements, without an issue
+        if (source.values.any { vs -> vs.any { it.type.isCollection.not() && it.isNothing.not() } }) {
             m2mExecution.errorIssue(
                 "In 'when' clause of rule '${owningRule.name.value}' in '${m2mExecution.targetTransform.name.value}', the all call to rule '${when_.ruleName.value}' is expecting a collection."
             )
@@ -866,6 +867,7 @@ class M2mTransformInterpreterCombined(
         source.forEach { (dr, colls) ->
             val og = m2mExecution.domainAccessorMutator[dr] ?: error("ObjectGraph not found for domain '${dr.value}'")
             colls.forEach { coll ->
+                if (coll.isNothing) return@forEach
                 og.forEachIndexed(coll) { idx, el ->
                     while (idx >= sourceElements.size) sourceElements.add(mutableMapOf())
                     sourceElements[idx].getOrPut(dr) { mutableListOf() }.add(el)
@@ -2312,11 +2314,16 @@ class M2mTransformInterpreterCombined(
             else -> {
                 val srcOg = m2mExecution.domainAccessorMutator.entries.filterNot { it.key == m2mExecution.targetDomainRef }.first().value //should never be null!
                 //FIXME: which og to use? all might be needed!
+                val errorsBefore = m2mExecution.errorsRaisedCount()
                 val res = evaluate(srcOg, evc, when_)
                 val v: Boolean = when {
                     res.type.conformsTo(StdLibDefault.Boolean) -> {
                         srcOg.valueOf(res) as Boolean
                     }
+
+                    // FR2 (David 24 Dec 2026): \$nothing because the evaluation raised an ERROR (e.g. a property that could not be read):
+                    // the 'when' does not hold, without a second ERROR, the first one reports the cause
+                    res.isNothing && m2mExecution.errorsRaisedCount() > errorsBefore -> false
 
                     else -> {
                         m2mExecution.errorIssue("In 'when' clause of rule '${owningRule.name.value}', the expression '${when_.asString()}' must give a Boolean, not a '${res.type.qualifiedTypeName.value}'.")
@@ -2556,12 +2563,14 @@ class M2mTransformInterpreterCombined(
                 val tgtType = StdLibDefault.List.type(listOf(tgtElemType.asTypeArgument)) //TODO: get this from tgt variable
                 val boundArgs = evaluateArguments(m2mExecution, where.domainArgumentByDomain, evc)
                 val tgtValue = when {
-                    boundArgs.all { (k, v) -> v.all { it.type.isCollection } } -> {
+                    // FR1 (David 24 Dec 2026): \$nothing (e.g. a property that could not be read, or is null) is no elements, without an issue
+                    boundArgs.all { (k, v) -> v.all { it.type.isCollection || it.isNothing } } -> {
                         val sourceElements = mutableListOf<Map<DomainReference, List<TypedObject>>>()
                         val sourceCollType = mutableListOf<TypeInstance>()
                         boundArgs.entries.forEach { (dr, alts) ->
                             alts.forEach { to ->
                                 sourceCollType.add(to.type)
+                                if (to.isNothing) return@forEach
                                 val og = m2mExecution.domainAccessorMutator[dr]!!
                                 og.forEachIndexed(to) { idx, el ->
                                     if (idx >= sourceElements.size) {
@@ -2986,7 +2995,7 @@ private class TargetExpressionsInterpreter(
 ) : ExpressionsInterpreterOverTypedObjectCombined(objectGraph, null, otherTypesDomains, traceListener) {
     // a front of the object graph keeps the check of the values given to created objects (A3)
     override fun forObjectGraph(objectGraph: ObjectGraphAccessorMutator): TargetExpressionsInterpreter =
-        TargetExpressionsInterpreter(objectGraph, otherTypesDomains, traceListener, targetValueCheck).also { it.typeLookup = this.typeLookup }
+        TargetExpressionsInterpreter(objectGraph, otherTypesDomains, traceListener, targetValueCheck).also { it.typeLookup = this.typeLookup; it.errorsRaisedCount = this.errorsRaisedCount }
 
     override fun withIssues(issues: IssueHolder): TargetExpressionsInterpreter = forObjectGraph(objectGraph.withIssues(issues))
 

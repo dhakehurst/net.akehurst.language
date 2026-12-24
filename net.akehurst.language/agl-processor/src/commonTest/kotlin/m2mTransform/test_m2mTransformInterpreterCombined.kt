@@ -2282,8 +2282,7 @@ class test_m2mTransformInterpreterCombined {
                             }
                         }
                     }
-                    // there are no Class attributes so expect this
-                    expectIssue(LanguageIssueKind.ERROR, "In 'where' clause of rule 'ClassToTable' in 'umlRdbms', the all call to rule 'AttributeToColumn' is expecting a collection.")
+                    // there are no Class attributes: 'relate all' over \$nothing is no elements, without an issue (FR1, David 24 Dec 2026)
                     target("rdbms", resolveReferences = true, failIfIssues = true, context = contextAsmSimple(), sentenceId = 0) {
                         element("Schema") {
                             propertyString("name", "pkg1")
