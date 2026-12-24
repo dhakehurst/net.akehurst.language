@@ -17,6 +17,8 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.base.api.asReferenceKey
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.base.asm.DefinitionReferenceDefault
@@ -137,7 +139,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val name = SimpleName(children[1] as String)
         val domParams = children[3] as List<Pair<String, SimpleName>>
         // 'extends' gives rule references, a transform extends other transforms, so only the names are used
-        val extends = (children[5] as List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>?)?.map { it.reference } ?: emptyList()
+        val extends = (children[5] as List<ResolvableReference<ReferenceKey, M2mTransformRule>>?)?.map { it.reference } ?: emptyList()
         val options = children[7] as List<Pair<String, String>>
         val typeImports = children[8] as List<Import>
         val rules = children[9] as List<M2mTransformRule>
@@ -184,9 +186,9 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
 
     //  leaf DOMAIN_NAME = IDENTIFIER ;
     // extends = ':' [possiblyQualifiedName / ',']+ ;
-    private fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>> =
+    private fun extends(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ResolvableReference<ReferenceKey, M2mTransformRule>> =
         (children[1] as List<Any>).toSeparatedList<Any, PossiblyQualifiedName, String>().items.map {
-            ResolvableReferenceDefault<PossiblyQualifiedName, M2mTransformRule>(it)
+            ResolvableReferenceDefault<ReferenceKey, M2mTransformRule>(it.asReferenceKey)
         }
 
     // option = 'option' IDENTIFIER '=' expression ;
@@ -204,7 +206,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val isTop = children[2] == "top"
         val name = SimpleName(children[4] as String)
         val parameters = children[5] as? List<VariableDefinition> ?: emptyList()
-        val extends = children[6] as? List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>> ?: emptyList()
+        val extends = children[6] as? List<ResolvableReference<ReferenceKey, M2mTransformRule>> ?: emptyList()
         val sigDomains = children[8] as List<DomainSignature>
         return M2MTransformAbstractRuleDefault(isTop, name).also { setLocationFor(it, nodeInfo, sentence) }.also { rel ->
             rel.isOverride = children[0] == "override"
@@ -219,7 +221,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val isTop = children[1] == "top"
         val name = SimpleName(children[3] as String)
         val parameters = children[4] as? List<VariableDefinition> ?: emptyList()
-        val extends = children[5] as? List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>> ?: emptyList()
+        val extends = children[5] as? List<ResolvableReference<ReferenceKey, M2mTransformRule>> ?: emptyList()
         val pivots = children[7] as List<VariableDefinition>
         val relDomains = children[8] as List<Pair<DomainSignature, PropertyTemplateRhs>>
         val whenExpression = children[9] as Expression?
@@ -243,7 +245,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val isTop = children[1] == "top"
         val name = SimpleName(children[3] as String)
         val parameters = children[4] as? List<VariableDefinition> ?: emptyList()
-        val extends = children[5] as?List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>? ?: emptyList()
+        val extends = children[5] as?List<ResolvableReference<ReferenceKey, M2mTransformRule>>? ?: emptyList()
         val inputDomains = children[7] as List<Pair<DomainSignature, PropertyTemplateRhs>>
         val outputDomain = children[8] as Pair<DomainSignature, Expression>
         val whenExpression = children[9] as Expression?
@@ -268,7 +270,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val isTop = children[1] == "top"
         val name = SimpleName(children[3] as String)
         val parameters = children[4] as? List<VariableDefinition> ?:emptyList()
-        val extends = children[5] as List<ResolvableReference<PossiblyQualifiedName, M2mTransformRule>>? ?: emptyList()
+        val extends = children[5] as List<ResolvableReference<ReferenceKey, M2mTransformRule>>? ?: emptyList()
         val sigDomains = children[7] as List<DomainSignature>
         val values = children[8] as List<List<Expression>>
         val whenExpression = children[9] as Expression?

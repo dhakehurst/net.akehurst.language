@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.completionProvider
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.agl.runtime.structure.RulePositionRuntime
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
@@ -802,7 +803,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                         }
 
                         is NonTerminal -> Expansion(item, item.ruleReference.value, "<${item.ruleReference.value}>")
-                        is Embedded -> Expansion(item, null, "<${item.embeddedGrammarReference.reference.simpleName.value}::${item.embeddedGoalName.value}>")
+                        is Embedded -> Expansion(item, null, "<${item.embeddedGrammarReference.reference.asPossiblyQualifiedName.simpleName.value}::${item.embeddedGoalName.value}>")
                         else -> error("Unsupported subtype of TangibleItem: ${item::class.simpleName}")
                     }
 

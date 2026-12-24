@@ -22,6 +22,7 @@ import kotlin.jvm.JvmInline
 
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.base.api.*
+import net.akehurst.kotlinx.utils.PublicValueType
 import kotlin.reflect.KClass
 
 interface TypesDomain : Domain<TypesNamespace, TypeDefinition> {

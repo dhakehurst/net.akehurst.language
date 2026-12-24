@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.grammar.api.GrammarRule
 import net.akehurst.kotlinx.utils.ResolvableReference
@@ -115,7 +116,7 @@ interface ModifyObjectRule : AsmTransformationRule {
     /** the name, if given, for the object being modified, `{ u: T -> ... }` */
     val variableName: String?
     /** the type 'T' of the object modified, by its name as written (TP6 a) */
-    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val modifyStatements: List<VariableAssignmentStatement>
 }
 
@@ -130,7 +131,7 @@ interface ModifyClause {
     val target: Expression
     val variableName: String?
     /** the type 'T' of the object modified, by its name as written (TP6 a) */
-    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
     val modifyStatements: List<VariableAssignmentStatement>
 
     fun asString(indent: Indent = Indent(), imports: List<Import> = emptyList()): String

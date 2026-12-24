@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.api
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.language.regex.api.EscapedPattern
@@ -114,14 +115,14 @@ enum class AglStyleSemanticKind(val keyword: String) { TYPE("type"), IDENTIFY("i
 /** a semantic selector ('type T', 'identify T', 'refers-to T'), matched against the tags from semantic analysis of a sentence (see SemanticTag) */
 class AglStyleSemanticSelector(
     val kind: AglStyleSemanticKind,
-    val typeDefinition: ResolvableReference<PossiblyQualifiedName, TypeDefinition>
+    val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
 ) : AglStyleSelector {
-    constructor(kind: AglStyleSemanticKind, typeName: PossiblyQualifiedName) : this(kind, ResolvableReferenceDefault(typeName))
+    constructor(kind: AglStyleSemanticKind, typeName: PossiblyQualifiedName) : this(kind, ResolvableReferenceDefault(typeName.asReferenceKey))
 
     override val matchTag: String
         get() = typeDefinition.resolved?.let { "${kind.keyword} ${it.qualifiedName.value}" } ?: asString()
 
-    override fun asString(): String = "${kind.keyword} ${typeDefinition.key.value}"
+    override fun asString(): String = "${kind.keyword} ${typeDefinition.key.asString(".")}"
     override fun toString(): String = asString()
 }
 

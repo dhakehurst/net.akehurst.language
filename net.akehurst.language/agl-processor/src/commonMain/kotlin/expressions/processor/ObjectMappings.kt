@@ -27,6 +27,7 @@ import net.akehurst.kotlinx.reflect.KotlinxReflect
 import net.akehurst.kotlinx.reflect.ObjectReflection
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.kotlinx.utils.ResolvableReferenceDefault
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.kotlinx.reflect.reflect
 import net.akehurst.language.asm.api.AsmList
 import net.akehurst.language.asm.api.AsmListSeparated
@@ -181,11 +182,13 @@ private fun boundReference(value: Any?, namesToo: Boolean): Any? {
     return when {
         null == value || Unit == value -> value
         value is Reference<*, *> && value !is AsmReference -> value
-        value is AsmReference -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(value.reference) else value
-        value is String -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value)) else value
-        value is AsmPrimitive && value.isStdString -> if (namesToo) ResolvableReferenceDefault<List<String>, Any>(listOf(value.value as String)) else value
+        // RQ10 (David 23 Dec 2026): every key agl builds is a ReferenceKey
+        value is AsmReference -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(value.reference) else value
+        value is ReferenceKey -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(value) else value
+        value is String -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(value)) else value
+        value is AsmPrimitive && value.isStdString -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(value.value as String)) else value
         value is List<*> && value.isNotEmpty() && value.all { it is String } ->
-            if (namesToo) @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<List<String>, Any>(value as List<String>) else value
+            if (namesToo) @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(value as List<String>)) else value
         isObject(value) -> ReferenceToObject(value)
         else -> value
     }
@@ -558,6 +561,9 @@ fun ObjectMappingPolicy.Companion.reflection(typesDomain: TypesDomain, packageRu
  * [create] always handles, so it is the last mapping asked to create a structure.
  */
 const val REFERENCE_PROPERTY_REFERENCE = "reference"
+
+/** RQ10: the qualified name of the type of a kotlinx ReferenceKey in agl's own types (namespace net.akehurst.kotlinx.utils) */
+const val REFERENCE_KEY_QUALIFIED_NAME = "net.akehurst.kotlinx.utils.ReferenceKey"
 const val REFERENCE_PROPERTY_VALUE = "value"
 const val REFERENCE_PROPERTY_LOCATOR = "locator"
 
@@ -672,7 +678,7 @@ class AsmSimpleMapping(
         is AsmStructure -> Mapped.Handled(storedValue(obj.getPropertyOrNull(PropertyValueName(propertyName)), property?.typeInstance ?: declaredTypeOf(obj, propertyName)))
         // a reference itself ('a.&b'), the properties of std Reference: its name parts and the element it refers to (\$nothing until resolved)
         is AsmReference -> when (propertyName) {
-            REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference)
+            REFERENCE_PROPERTY_REFERENCE -> Mapped.Handled(obj.reference.let { k -> if (k is ReferenceKey) k.part else k })
             REFERENCE_PROPERTY_VALUE -> Mapped.Handled(obj.value ?: Unit)
             REFERENCE_PROPERTY_LOCATOR -> Mapped.Handled(obj.locator.asString())
             else -> Mapped.NotMine
@@ -690,7 +696,7 @@ class AsmSimpleMapping(
     private fun referenceValueFor(value: Any?, declared: TypeInstance?): AsmReference? = when {
         declared?.resolvedDefinitionOrNull is CollectionType -> null
         value is AsmReferenceSimple && value.pathFromValue && null != value.value -> AsmReferenceSimple.toStructure(value.value!!, value.pathOfTarget!!, value.locatorOfTarget ?: AsmReferenceSimple.SCOPE_LOCATOR)
-        value is AsmReference -> AsmReferenceSimple(value.reference, value.value, value.written)
+        value is AsmReference -> AsmReferenceSimple(value.reference.part, value.value, value.written)
         RefValueKind.TARGET != refValueKind(declared) -> null
         value is String -> AsmReferenceSimple(value, null)
         value is List<*> && value.isNotEmpty() && value.all { it is String } -> @Suppress("UNCHECKED_CAST") (value as List<String>).let { AsmReferenceSimple(it, null, it) }

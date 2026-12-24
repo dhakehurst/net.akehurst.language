@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
@@ -336,13 +337,13 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
      * A format set that extends itself, directly or via other format sets, is an error; that reference is left unresolved.
      */
     private fun checkFormatSetExistsAndResolve(context: SentenceContext?, domain: AglFormatDomain, def: FormatSet, ref: DefinitionReference<FormatSet>) {
-        val qname = ref.reference.asQualifiedName(ref.localNamespace.qualifiedName)
+        val qname = ref.reference.asPossiblyQualifiedName.asQualifiedName(ref.localNamespace.qualifiedName)
         val fs = domain.findDefinitionByQualifiedNameOrNull(qname) as? FormatSet
-            ?: context?.let { findFormatSetOrNull(it, ref.localNamespace.qualifiedName, ref.reference) }
+            ?: context?.let { findFormatSetOrNull(it, ref.localNamespace.qualifiedName, ref.reference.asPossiblyQualifiedName) }
         when {
-            null == fs -> this.issueError(ref, "FormatSet '${ref.reference.value}' to extend not found", null)
+            null == fs -> this.issueError(ref, "FormatSet '${ref.reference.asString(".")}' to extend not found", null)
             fs == def || extendsTransitively(fs, def, mutableSetOf()) ->
-                this.issueError(ref, "FormatSet '${def.qualifiedName.value}' cannot extend '${ref.reference.value}', it would extend itself", null)
+                this.issueError(ref, "FormatSet '${def.qualifiedName.value}' cannot extend '${ref.reference.asString(".")}', it would extend itself", null)
 
             else -> ref.resolved = fs
         }

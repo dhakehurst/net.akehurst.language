@@ -17,6 +17,7 @@
 
 package net.akehurst.language.base.asm
 
+import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.*
 import net.akehurst.kotlinx.utils.Indent
 import net.akehurst.kotlinx.utils.ResolutionState
@@ -134,9 +135,9 @@ abstract class DomainAbstract<NT : Namespace<DT>, DT : Definition<DT>>(
     }
 
     override fun resolveReference(reference: DefinitionReference<DT>): DT? {
-        val res = when (reference.reference) {
-            is QualifiedName -> findDefinitionByQualifiedNameOrNull(reference.reference as QualifiedName)
-            is SimpleName -> findDefinitionByQualifiedNameOrNull(reference.reference.asQualifiedName(reference.localNamespace.qualifiedName))
+        val res = when (reference.reference.asPossiblyQualifiedName) {
+            is QualifiedName -> findDefinitionByQualifiedNameOrNull(reference.reference.asPossiblyQualifiedName as QualifiedName)
+            is SimpleName -> findDefinitionByQualifiedNameOrNull(reference.reference.asPossiblyQualifiedName.asQualifiedName(reference.localNamespace.qualifiedName))
         }
         return if (null != res) {
             reference.resolved = res
@@ -353,8 +354,11 @@ class BaseDefinitionDefault(
  */
 class DefinitionReferenceDefault<DT : Definition<*>>(
     override val localNamespace: Namespace<*>,
-    override val reference: PossiblyQualifiedName
+    override val reference: ReferenceKey
 ) : DefinitionReference<DT> {
+    /** RQ10: a reference by the name [name] as written */
+    constructor(localNamespace: Namespace<*>, name: PossiblyQualifiedName) : this(localNamespace, name.asReferenceKey)
+
 
     override var resolved: DT? = null
         set(value) {
@@ -379,5 +383,5 @@ class DefinitionReferenceDefault<DT : Definition<*>>(
 
     override fun equals(other: Any?): Boolean = referenceEquals(other)
     override fun hashCode(): Int = referenceHashCode()
-    override fun toString(): String = "DefinitionReference(${reference.value})"
+    override fun toString(): String = "DefinitionReference(${reference.asString(".")})"
 }

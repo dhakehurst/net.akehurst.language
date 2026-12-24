@@ -119,6 +119,7 @@ Expressions are written in the [expressions](expressions.md) language. Their spe
 Scopes are built and references resolved in the same way over Kotlin objects (made with `ObjectMappingPolicy.reflection`, or bound types) as over ASM structures.
 The containment of a Kotlin object is given by the composite (`cmp`) properties of its type, so every type needs a types definition.
 A reference is the kotlinx `ResolvableReference` that the referring property holds (a name given to a bound reference property becomes one); the resolver sets its target and its resolution state.
+Its key is a kotlinx `ReferenceKey`, the parts of the name (`ResolvableReference<ReferenceKey, T>`): a name given as a `String` is a key with that one part, a `List<String>` a key with those parts, and the resolver looks the parts up in the scopes (see `2_architecture/references-and-keys.md`, RQ10, RQ11).
 
 `ref` means only that the target is not owned; it says nothing about how a Kotlin class stores the value.
 That is part of the Kotlin binding: `kotlinHoldsReference` on `parameter`, `propertyOf` and `propertyOfWithBinding` of the types builder

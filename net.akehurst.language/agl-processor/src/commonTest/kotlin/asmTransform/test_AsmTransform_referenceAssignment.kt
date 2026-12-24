@@ -99,7 +99,7 @@ class test_AsmTransform_referenceAssignment {
         val d = defs("&general := child[2].&general", "def a : P.A").first()
         val general = d.getProperty(PropertyValueName("general"))
         assertTrue(general is AsmReference, general.toString())
-        assertEquals(listOf("P", "A"), general.reference)
+        assertEquals(listOf("P", "A"), general.reference.part)
         assertNull(general.value)
     }
 
@@ -108,7 +108,7 @@ class test_AsmTransform_referenceAssignment {
         val d = defs("&general := child[2].&general", "def a : P.A def b : A").last()
         val general = d.getProperty(PropertyValueName("general"))
         assertTrue(general is AsmReference, general.toString())
-        assertEquals(listOf("A"), general.reference)
+        assertEquals(listOf("A"), general.reference.part)
     }
 
     @Test

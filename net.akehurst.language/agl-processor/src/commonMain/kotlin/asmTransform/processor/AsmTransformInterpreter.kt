@@ -17,6 +17,7 @@
 
 package net.akehurst.language.asmTransform.processor
 
+import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.key
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.asm.api.AsmStructure
@@ -176,10 +177,10 @@ class AsmTransformInterpreter(
     private fun executeModifyClause(evc: EvaluationContext, result: TypedObject, clause: ModifyClause) {
         val evcR = evc.child(mapOf(RESULT to result))
         val target = evaluateSelfStatement(evcR, clause.target)
-        val typeDef = exprInterpreter.typeLookup?.invoke(clause.typeDefinition.key)
-            ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(clause.typeDefinition.key)
+        val typeDef = exprInterpreter.typeLookup?.invoke(clause.typeDefinition.key.asPossiblyQualifiedName)
+            ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(clause.typeDefinition.key.asPossiblyQualifiedName)
         if (null == typeDef) {
-            issues.error(null, "Type not found ${clause.typeDefinition.key.value}, in '$clause'")
+            issues.error(null, "Type not found ${clause.typeDefinition.key.asString(".")}, in '$clause'")
             return
         }
         val t = typeDef.type()
