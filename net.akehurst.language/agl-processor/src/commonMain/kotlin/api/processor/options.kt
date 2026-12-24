@@ -53,7 +53,7 @@ interface SyntaxAnalysisOptions<AsmType : Any> {
  * A reference that is skipped keeps its target, and is still listed in the result's resolved references.
  */
 enum class ResolvedReferenceHandling {
-    /** every reference is looked up again (default) */
+    /** every reference resolved before this run is looked up again (default); a reference resolved in this run is never looked up again, whatever the option */
     RESOLVE_AGAIN,
     /** a resolved reference is not looked up again */
     SKIP_RESOLVED,

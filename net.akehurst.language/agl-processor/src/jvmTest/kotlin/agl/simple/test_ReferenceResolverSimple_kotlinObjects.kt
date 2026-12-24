@@ -92,6 +92,19 @@ class RejectingReference(private val inner: ResolvableReference<ReferenceKey, An
     override fun resolveWith(value: Any?): Boolean = super<ResolvableReference>.resolveWith(value)
 }
 
+/** a reference whose key its owner changes to '_gen1' once it is resolved (as a model may re-key a reference to its target's identity) */
+class RekeyingReference(private val inner: ResolvableReference<ReferenceKey, Any>) : ResolvableReference<ReferenceKey, Any> by inner {
+    override val reference: ReferenceKey get() = if (null == inner.resolved) inner.reference else ReferenceKey("_gen1")
+    override var resolved: Any?
+        get() = inner.resolved
+        set(value) {
+            inner.resolved = value
+        }
+
+    // kotlinx resolveWith sets [resolved]; not delegated to [inner], so that it goes through the setter above
+    override fun resolveWith(value: Any?): Boolean = super<ResolvableReference>.resolveWith(value)
+}
+
 /**
  * RK1 (David 16 Dec 2026): scopes are built and references resolved over Kotlin objects made with ObjectMappingPolicy.reflection,
  * as over AsmStructures. The containment of a Kotlin object is given by the composite ('cmp') properties of its type;
@@ -696,6 +709,58 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val (_, ref, sr) = rekeyedAndAnalysedAgain(ResolvedReferenceHandling.SKIP_IF_TARGET_IN_CONTEXT) { KPkg().also { it.name = "Elsewhere" } }
         assertTrue(sr.issues.errors.any { it.message.contains("Reference '_gen1' not resolved") }, sr.issues.toString())
         assertEquals(ResolutionState.FAILED, ref.resolution)
+    }
+
+    /**
+     * One reference reached by two referring properties (KUse.type, and KUse.typeAlias, whose accessor gives the same reference),
+     * re-keyed by its owner once resolved: the second property does not look it up again in the same run (whatever the option)
+     */
+    private val processorTwoPropertiesOneReference = Agl.processorFromStringSimple(
+        grammarStr,
+        TypesString(typesStr.value.replace("ref var type: KPkg?", "ref var type: KPkg?\n                ref var typeAlias: KPkg?")),
+        transformStr,
+        CrossReferenceString(referenceStr.value.replace("in KUse { property type refers-to KPkg }", "in KUse {\n                  property type refers-to KPkg\n                  property typeAlias refers-to KPkg\n                }")),
+        configurationBase = Agl.configuration(Agl.configurationSimple()) {
+            syntaxAnalyserResolver { p ->
+                bindKUseType(p.typesDomain)
+                val td = p.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("$NS.KUse")) as StructuredType
+                val pd = td.findOwnedPropertyOrNull(PropertyName("type")) as PropertyDeclarationAbstract
+                @Suppress("UNCHECKED_CAST")
+                pd.mutator = { self, v -> (self as KUse).type = (v as? ResolvableReference<ReferenceKey, Any>)?.let { RekeyingReference(it) } ?: v }
+                val pdAlias = td.findOwnedPropertyOrNull(PropertyName("typeAlias")) as PropertyDeclarationAbstract
+                pdAlias.accessor = { (it as KUse).type }
+                pdAlias.mutator = { _, _ -> }
+                (pdAlias as PropertyDeclarationStored).kotlinHoldsReference = true
+                ProcessResultDefault(SyntaxAnalyserSimple(p.typesDomain, p.transformDomain, QualifiedName("$NS.Test"), ObjectMappingPolicy.reflection(p.typesDomain)))
+            }
+            semanticAnalyserResolver { p ->
+                ProcessResultDefault(SemanticAnalyserSimple(p.typesDomain, p.crossReferenceDomain, ObjectMappingPolicy.reflection(p.typesDomain)))
+            }
+        }
+    ).let {
+        assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+        it.processor!!
+    }
+
+    @Test
+    fun resolved_in_this_run__RESOLVE_AGAIN__second_property_does_not_look_it_up_again() {
+        val r = processorTwoPropertiesOneReference.process("pkg A { } use u : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val unit = unitOf(r.asm)
+        val ref = refOf(unit.decl[1])
+        assertIs<RekeyingReference>(ref)
+        assertEquals(ReferenceKey("_gen1"), ref.reference)
+        assertSame(unit.decl[0], ref.resolved)
+        assertEquals(ResolutionState.RESOLVED, ref.resolution)
+    }
+
+    @Test
+    fun resolved_in_this_run__then_analysed_again__RESOLVE_AGAIN__is_looked_up_again() {
+        // a later run: the reference is looked up again by its key, which the owner has changed
+        val r = processorTwoPropertiesOneReference.process("pkg A { } use u : A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+        val sr = processorTwoPropertiesOneReference.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertTrue(sr.issues.errors.any { it.message.contains("Reference '_gen1' not resolved") }, sr.issues.toString())
     }
 
     @Test

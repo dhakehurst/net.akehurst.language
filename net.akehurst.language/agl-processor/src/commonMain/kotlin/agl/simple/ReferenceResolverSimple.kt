@@ -1866,6 +1866,7 @@ class ReferenceResolverSimple(
             if (null == refersTo) _createdUnresolved.add(Pair(it, dependsOnFailed))
         }
         if (null != refersTo) {
+            ref?.let { _resolvedInThisRun.add(identityOfReference(it)) }
             _stateChanges++
             val srcLocation = _locationMap[source]
             val tgtLocation = _locationMap[refersTo]
@@ -1927,12 +1928,21 @@ class ReferenceResolverSimple(
         else -> false
     }
 
+    /** the references this resolver has resolved (by [identityOfReference]): they are not looked up again in the same run, whatever [resolvedReferenceHandling] says */
+    private val _resolvedInThisRun = IdentitySet<Any>()
+
+    /** the object that is the reference: a [ReferenceHolderAsReference] is made each time its holder is read, so the holder is the reference */
+    private fun identityOfReference(ref: Any): Any = (ref as? ReferenceHolderAsReference)?.holder ?: ref
+
     /**
      * CN8: true if [ref] (the reference held by a referring property of [self]) is resolved and, by [resolvedReferenceHandling], is not looked up again
      */
     private fun skipsResolved(self: Any, ref: Any?): Boolean {
         if (ref !is Reference<*, *> || ResolutionState.RESOLVED != ref.resolution) return false
         val target = ref.resolved ?: return false
+        // resolved earlier in this run (e.g. one slot of an object reached by two referring properties): never looked up again,
+        // its owner may have changed its key since (e.g. to the target's identity)
+        if (_resolvedInThisRun.contains(identityOfReference(ref))) return true
         return when (resolvedReferenceHandling) {
             ResolvedReferenceHandling.RESOLVE_AGAIN -> false
             ResolvedReferenceHandling.SKIP_RESOLVED -> true
