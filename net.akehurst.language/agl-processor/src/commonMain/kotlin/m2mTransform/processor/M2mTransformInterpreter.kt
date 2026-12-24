@@ -53,7 +53,9 @@ data class M2MTransformResult(
     val targetDomainRef: DomainReference
 ) {
     /**
-     * the targets of the top rules; a record that is also kept for an extended rule (rule extends as override) is counted once
+     * the targets of the top rules; a record that is also kept for an extended rule (rule extends as override) is counted once.
+     * A target that could not be made (\$nothing, e.g. no constructor fitted) is left out (FR3, David 24 Dec 2026):
+     * its match, with \$nothing as target, is kept in [record], and the cause is an issue
      */
     val targets: List<TypedObject>
         get() {
@@ -74,7 +76,7 @@ data class M2MTransformResult(
                     }
                 }
             }
-            return alts.mapNotNull { it[targetDomainRef] }
+            return alts.mapNotNull { it[targetDomainRef] }.filterNot { it.isNothing }
         }
 
     fun asString(indent: Indent = Indent()): String {

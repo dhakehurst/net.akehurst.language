@@ -157,7 +157,9 @@ class test_M2mTransform_failedReadFollowOn {
         }
         // an issue can be reported to an accessor-mutator's holder and to the result: each distinct issue once
         val issues = (srcIssues.all + tgtIssues.all + result.issues.all).distinctBy { Triple(it.kind, it.message, it.data?.let { d -> d::class }) }
-        return Run(result.targets.mapNotNull { it.self as? AsmStructure }, issues)
+        // FR3: a target that could not be made is not in 'targets'
+        assertTrue(result.targets.none { it.isNothing }, result.targets.toString())
+        return Run(result.targets.map { it.self as AsmStructure }, issues)
     }
 
     /** the only ERROR is the failed read, with the exception as its data */
