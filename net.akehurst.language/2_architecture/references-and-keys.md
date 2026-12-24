@@ -69,8 +69,9 @@ RQ10 to RQ12 are implemented for these, with `ReferenceKey` and `PublicValueType
   the transform under test), the expressions `TypeReference`, the asm-transform modify rules and clauses, the style semantic selectors
   and m2m rule extends. `asReferenceKey` makes the key of a name (split on `.`); `asPossiblyQualifiedName` gives the name of a key
   (its parts joined with `.`).
-- In agl's own types, `ReferenceKey` is the value type `net.akehurst.kotlinx.utils.ReferenceKey ( part: List<String> )`.
 
 Not yet changed: the references DSL classes and the completion DSL keys (`ResolvableReference<PossiblyQualifiedName, ...>`,
 `<GrammarRuleName, ...>`, `<String, ...>`), and grammar rule references (`<GrammarRuleName, ...>`) in asm-transform and style.
-In expressions, `x.&p.reference` still gives the parts of the key as a `List<String>`.
+RP6 (David 24 Dec 2026): in expressions, `x.&p.reference` gives the key, a value of the std value type `ReferenceKey` (`part: List<String>`),
+so the parts are `x.&p.reference.part`. A `ReferenceKey` is accepted wherever a name is: `&q := x.&p.reference`, `in-scope`, `globally-identify`.
+agl's own types use the std `ReferenceKey` too (e.g. `DefinitionReference.reference`).

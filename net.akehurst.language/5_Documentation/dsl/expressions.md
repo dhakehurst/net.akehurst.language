@@ -249,13 +249,13 @@ as written is `l.&target.reference`. Types given in advance (a types definition)
 
 Put `&` in front of the property name to get the reference itself: `l.&target` (or `&target` for a property of the current object).
 The reference is a value of the std type `Reference<T>`, with three properties:
-- `reference`: the parts of the name the reference was written with, a `List<String>`; a name written as one string is one part, it is not split on `.` (e.g. `'P.A'` gives `['P.A']`), a qualified name is written as a list of strings (see [references](references.md));
+- `reference`: the key of the reference, a value of the std type `ReferenceKey` (RP6, David 24 Dec 2026), whose property `part` (a `List<String>`) holds the parts of the name the reference was written with; a name written as one string is one part, it is not split on `.` (e.g. `'P.A'` gives `ReferenceKey(['P.A'])`), a qualified name is written as a list of strings (see [references](references.md)). A `ReferenceKey` can be given wherever a name is (`&q := x.&p.reference`, `in-scope`, `globally-identify`);
 - `value`: the element it refers to, `$nothing` until the reference is resolved;
 - `locator`: how the element is found, a `String` (I12): `'scope:a/b'` for a name as written (looked up outwards from where the reference is),
   `'scope:/p/a'` from the root scope (a generated reference), `'global:/x/y'` by declared global identity (`globally-identify`); in a part, `/` is written `\/` and `\` is written `\\`.
 
 In a chain, `&` applies to the one property it is written in front of, and what follows reads the properties of the reference:
-`a.&b.reference.last` is the last part of the name of `b`, resolved or not; `a.&b.value.c` is `c` of the element `b` refers to.
+`a.&b.reference.part.last` is the last part of the name of `b`, resolved or not; `a.&b.value.c` is `c` of the element `b` refers to.
 `a.&b.c` is an error, `c` is not a property of a reference.
 `&` on a property that is not declared `ref` is an error, its type is `Nothing` and its value `$nothing`.
 With `&`, a property declared `ref` gives a `Reference<T>`, `T` its declared type (a `List<Reference<T>>` for a collection property), even before the reference is converted.

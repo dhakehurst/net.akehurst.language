@@ -103,7 +103,7 @@ class test_AsmTransformSemanticAnalyser_referenceAssignment {
     fun object_with_ampersand__error() {
         val e = errors("name := child[1]  &general := Item() { name := child[3] }")
         assertEquals(1, e.size, e.toString())
-        assertTrue(e[0].startsWith("'&general := ...' sets the reference of property 'general' of 'Item', so the value must be a name (String or List<String>) or a reference"), e[0])
+        assertTrue(e[0].startsWith("'&general := ...' sets the reference of property 'general' of 'Item', so the value must be a name (String or List<String>), a ReferenceKey or a reference"), e[0])
     }
 
     @Test

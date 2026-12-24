@@ -835,7 +835,14 @@ class test_AglGrammarSemanticAnalyser {
             }
         """.trimIndent()
 
-        test(grammarStr, emptySet(), Agl.options {
+        // Mid2 adds to A, but there is no A in Base to add to: an error, not a crash (TF4)
+        val expected = setOf(
+            LanguageIssue(
+                LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(136, 5, 9, 25, null),
+                "Rule 'A' is defined as override, but no rule with same name is found in extended grammars of 'Mid2'"
+            )
+        )
+        test(grammarStr, expected, Agl.options {
             semanticAnalysis {
                 option(AglGrammarSemanticAnalyser.OPTIONS_KEY_AMBIGUITY_ANALYSIS, true)
                 sentenceContext(contextFromGrammarRegistry(Agl.registry))

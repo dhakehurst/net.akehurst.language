@@ -150,6 +150,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private val Type_typeName = SimpleName("Type")
     private val Property_typeName = SimpleName("Property")
     private val Reference_typeName = SimpleName("Reference")
+    private val ReferenceKey_typeName = SimpleName("ReferenceKey")
 
     init {
         val nsb = TypeNamespaceBuilder(QualifiedName("std"), emptyList(), this)
@@ -681,15 +682,19 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     executionTypedSuspend { self, args -> Property_getValueTypedSuspend(self, args) }
                 }
             }
+            // RQ10, RP6 (David 24 Dec 2026): the key of a reference, the parts of the name it was written with
+            value(ReferenceKey_typeName.value, net.akehurst.kotlinx.utils.ReferenceKey::class) {
+                constructor_ {
+                    parameter(setOf(VAL), "part", "List", false, net.akehurst.kotlinx.utils.ReferenceKey::part) { typeArgument("String") }
+                }
+            }
             // the value of a reference property read with '&' ('a.&b'), T is the declared type of the property
             interface_(Reference_typeName.value, net.akehurst.language.asm.api.AsmReference::class) {
                 typeParameters("T")
-                propertyPrimitive<net.akehurst.language.asm.api.AsmReference, List<String>>(
-                    "reference", "List", false, "The parts of the name the reference was written with, e.g. ['A','B'] for 'A.B'.",
-                    accessor = { self -> self.reference.part }
-                ) {
-                    typeArgument("String")
-                }
+                propertyPrimitive<net.akehurst.language.asm.api.AsmReference, net.akehurst.kotlinx.utils.ReferenceKey>(
+                    "reference", ReferenceKey_typeName.value, false, "The key of the reference: the parts of the name it was written with, e.g. ReferenceKey(['A','B']) for 'A.B'.",
+                    accessor = { self -> self.reference }
+                )
                 propertyPrimitive<net.akehurst.language.asm.api.AsmReference, String>(
                     "locator", "String", false, "How the referred element is found, e.g. 'scope:a/b', 'scope:/p/a' or 'global:/x/y' (I12).",
                     accessor = { self -> self.locator.asString() }
@@ -743,6 +748,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
     /** the value of a reference property read with '&' ('a.&b') */
     val Reference by lazy { super.findOwnedInterfaceTypeOrNull(Reference_typeName)!! }
+    val ReferenceKey by lazy { super.findOwnedValueTypeOrNull(ReferenceKey_typeName)!! }
 
     /** reflection: a property of a type */
     val Property by lazy { super.findOwnedInterfaceTypeOrNull(Property_typeName)!! }
