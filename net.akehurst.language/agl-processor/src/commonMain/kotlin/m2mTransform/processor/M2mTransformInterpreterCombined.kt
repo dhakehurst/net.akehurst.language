@@ -1262,7 +1262,7 @@ class M2mTransformInterpreterCombined(
                 when {
                     // '&p == v' (EP73) is about a reference, not compared here
                     pt.isReference -> null
-                    rhs is PropertyTemplateExpression && rhs.expression is RootExpression -> Pair(pt.propertyName.value, (rhs.expression as RootExpression).name)
+                    rhs is PropertyTemplateExpression && rhs.expression is RootExpression && !(rhs.expression as RootExpression).isNothing -> Pair(pt.propertyName.value, (rhs.expression as RootExpression).name)
                     else -> null
                 }
             }
