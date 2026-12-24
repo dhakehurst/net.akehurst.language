@@ -39,6 +39,10 @@ class test_m2mTransform_expressionTypes {
                     propertyOf(emptySet(), "name", "String")
                     propertyOf(emptySet(), "size", "Integer")
                 }
+                data("C") {
+                    supertype("B")
+                    propertyOf(emptySet(), "extra", "String")
+                }
             }
         }
         val d2 = typesDomain("Domain2", true) {
@@ -135,5 +139,16 @@ class test_m2mTransform_expressionTypes {
             }
         """
         assertEquals(emptyList(), errors(rules))
+    }
+
+    /** IS1 (David 24 Dec 2026): 'v is T' narrows v to T in the 'when' option it is the condition of, and after 'and' */
+    @Test
+    fun is_narrows_variable_in_when_option() {
+        assertEquals(emptyList(), errors("top mapping BX { domain d1 b:B {} domain d2 l:String := when { b is C -> b.extra else -> b.name } }"))
+        assertEquals(emptyList(), errors("top mapping BX { domain d1 b:B {} domain d2 l:String := b.name  when { b is C and b.extra == 'x' } }"))
+        assertEquals(emptyList(), errors("top mapping AX { domain d1 a:A {} domain d2 l:String := a.items.map({ b -> when { b is C -> b.extra else -> b.name } }).first }"))
+        val e = errors("top mapping BX { domain d1 b:B {} domain d2 l:String := when { b is C -> b.name else -> b.extra } }")
+        assertEquals(1, e.size, e.joinToString("\n"))
+        assertTrue(e[0].contains("'extra'"), e[0])
     }
 }
