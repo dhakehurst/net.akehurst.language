@@ -48,7 +48,10 @@ class test_refValueKind {
           }
         """.trimIndent()
     ).let {
-        assertTrue(it.allIssues.errors.isEmpty(), it.allIssues.toString())
+        // EP79 (David 24 Dec 2026): 'ref' on a mixed union is an ERROR in a types definition ('m', 'l');
+        // refValueKind still answers for such a type (e.g. one made by a builder)
+        assertEquals(2, it.allIssues.errors.size, it.allIssues.toString())
+        assertTrue(it.allIssues.errors.all { e -> e.message.contains("can hold values as well as objects") }, it.allIssues.toString())
         it.asm!!
     }
 

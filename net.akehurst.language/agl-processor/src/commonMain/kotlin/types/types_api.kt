@@ -232,7 +232,7 @@ interface TypeInstance {
      * Any, a type parameter (type parameters have no bounds), or a collection (or union) with such a type argument (alternative).
      * 'cmp'/'ref' on it cannot be checked, so they are an ERROR (TP20 d, David 23 Dec 2026);
      * a stored property of such a type is left unmarked and is treated as 'cmp' (see [PropertyDeclaration.isComposite]).
-     * A mixed union (e.g. String | B) lists its alternatives, so it is not such a type: 'cmp'/'ref' apply per value.
+     * A mixed union (e.g. String | B) lists its alternatives, so it is not such a type; it may be 'cmp' (applied to the objects it holds) but not 'ref' (EP79).
      * An unresolved type: false (reported elsewhere).
      */
     val canHoldAnything: Boolean
