@@ -293,6 +293,7 @@ class ReferencesSemanticAnalyser(
                 else -> {
                     checkNavigations(identifiable.visibility, identifiedType, "$msgStart, visibility of '${identifiable.typeDefinition.key.asString(".")}'", identifiable)
                     checkNavigations(identifiable.aliasFor, identifiedType, "$msgStart, alias-for of '${identifiable.typeDefinition.key.asString(".")}'", identifiable)
+                    checkNavigations(identifiable.entry, identifiedType, "$msgStart, entry of '${identifiable.typeDefinition.key.asString(".")}'", identifiable)
                     checkInScope(identifiable, identifiedType, msgStart)
                 }
             }
@@ -652,6 +653,8 @@ class ReferencesSemanticAnalyser(
         val inType = _inType ?: contextType
         checkNavigations(refExpr.fromNavigation, inType, "$what, from", refExpr)
         if (refExpr.byGlobalIdentifier) checkByGlobalIdentifier(crossReferenceDomain, refExpr, what, importedNamespaces)
+        // 'refers-to entry T': the entry of a scope item; a lookup by global identity finds no scope item
+        if (refExpr.byGlobalIdentifier && refExpr.refersToEntry) raiseError(refExpr, "$what: 'refers-to entry' cannot be used with 'by global-identifier'")
         refExpr.fromElseNavigation?.let { elseNav ->
             val fromStart = refExpr.fromNavigation?.start
             when {

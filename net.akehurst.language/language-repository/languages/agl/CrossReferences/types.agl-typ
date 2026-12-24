@@ -235,8 +235,9 @@ namespace net.akehurst.language.reference.api
     cmp var visibility: Expression?
     cmp var aliasFor: NavigationExpression?
     cmp var inScope: Expression?
+    cmp var entry: Expression?
   }
-  enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, INHERIT }
+  enum ScopeImportKind { IMPORT_MEMBERS, IMPORT_ELEMENT, IMPORT_ENTRY, INHERIT }
   data ScopeImport : Formatable {
     var kind: ScopeImportKind
     cmp var elements: Expression
@@ -257,6 +258,7 @@ namespace net.akehurst.language.reference.api
     cmp var fromElseNavigation: NavigationExpression?
     var fromInherited: Boolean
     var byGlobalIdentifier: Boolean
+    var refersToEntry: Boolean
     cmp var condition: Expression?
     var whenOptionIndex: Integer
   }

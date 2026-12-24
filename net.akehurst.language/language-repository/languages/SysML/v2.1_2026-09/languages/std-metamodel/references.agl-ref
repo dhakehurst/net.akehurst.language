@@ -85,11 +85,13 @@ namespace SysML.Systems.DefinitionAndUsage
             else -> $nothing
         }
         visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
+        entry when { $container is Membership -> $container else -> $nothing }
 
     // SysML 8.2.2.12 (Note 1), 8.3.12.2 ConjugatedPortDefinition::effectiveName: the ConjugatedPortDefinition owned by a PortDefinition P
     // is named '~' followed by the name of P (Element::name = effectiveName()); it has no name if P has none
     identify ConjugatedPortDefinition by '~' + ($owner as? PortDefinition).declaredName
         visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
+        entry when { $container is Membership -> $container else -> $nothing }
 
     // SysML (Semantic Library, as the Pilot Implementation's ImplicitGeneralizationMap, the 'base' kinds): a Definition / Usage of each kind
     // (also) specializes the default library type of its kind, so it has the members of that type too.

@@ -724,11 +724,19 @@ class ReferenceResolverSimple(
         } } finally {
             _excluding = outerExcluding
         }
-        val targets = found
-            .flatMap { aliasTargets(it, mutableListOf()) }
-            .distinctBy { Pair(it.typeName, it.item) }
-            .filter { conforms.invoke(it.typeName) }
-            .map { ItemInScope(it.name, it.typeName, null, it.item!!) }
+        val targets = when {
+            // 'refers-to entry T': the entries of the items found (an alias is its own entry), not what they stand for
+            refExpr.refersToEntry -> found
+                .mapNotNull { f -> entryOf(f)?.let { e -> ItemInScope(f.name, _elements.typeNameOf(e), null, e) } }
+                .distinctBy { IdentityKey(it.item) }
+                .filter { conforms.invoke(it.qualifiedTypeName) }
+
+            else -> found
+                .flatMap { aliasTargets(it, mutableListOf()) }
+                .distinctBy { Pair(it.typeName, it.item) }
+                .filter { conforms.invoke(it.typeName) }
+                .map { ItemInScope(it.name, it.typeName, null, it.item!!) }
+        }
         when {
             targets.isEmpty() -> {
                 /*
@@ -754,7 +762,7 @@ class ReferenceResolverSimple(
                 val referred = targets.first().item // already checked for empty and > 1, so must be only one
                 // the target of a single-valued referring property (used by 'from' navigations through it)
                 if (null == index && _elements.isElement(self)) {
-                    elementOf(referred)?.let { _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = it }
+                    (if (refExpr.refersToEntry) referred else elementOf(referred))?.let { _targetOf.getOrPut(self) { mutableMapOf() }[refExpr.referringPropertyPath.asString()] = it }
                 }
                 when {
                     //  referred.isExternal -> {
@@ -764,7 +772,8 @@ class ReferenceResolverSimple(
                     //  }
 
                     null != resolveFunction -> {
-                        val ref = resolveFunction.invoke(referred)
+                        // an entry is the object itself, not an item of a scope
+                        val ref = if (refExpr.refersToEntry) referred else resolveFunction.invoke(referred)
                         when (ref) {
                             null -> this.raiseError(
                                 self,
@@ -999,13 +1008,22 @@ class ReferenceResolverSimple(
                         val direct = when (si.kind) {
                             // the element is imported under the name it is imported by (e.g. an alias for it), or its own name
                             ScopeImportKind.IMPORT_ELEMENT -> foundForElement(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
+                            // the items whose entry is the referred object, by their own names or the name they are imported by
+                            ScopeImportKind.IMPORT_ENTRY -> itemsWithEntry(t).filter { it.name == name || importedNameOf(si, impEl) == name }.map { Found(name, it.typeName, it.item, it.owner) }
                             else -> scopeOfAnyElement(t)?.let { localResolve(it, name, Access.OUTSIDE, visited) } ?: emptyList()
                         }
+                        // for an entry import, the nested scopes are those of the elements its items stand for
+                        val nestedFrom = when (si.kind) {
+                            ScopeImportKind.IMPORT_ENTRY -> itemsWithEntry(t).flatMap { aliasTargets(it, mutableListOf()) }.mapNotNull { elementOf(it.item) }
+                            else -> listOf(t)
+                        }
                         val nested = when {
-                            recursive -> scopeOfElement(t)?.let { ts ->
-                                descendantScopes(ts).flatMap { localResolve(it, name, Access.OUTSIDE, visited) }
-                                    .let { if (si.kind == ScopeImportKind.IMPORT_ELEMENT) localResolve(ts, name, Access.OUTSIDE, visited) + it else it }
-                            } ?: emptyList()
+                            recursive -> nestedFrom.flatMap { nt ->
+                                scopeOfElement(nt)?.let { ts ->
+                                    descendantScopes(ts).flatMap { localResolve(it, name, Access.OUTSIDE, visited) }
+                                        .let { if (si.kind != ScopeImportKind.IMPORT_MEMBERS) localResolve(ts, name, Access.OUTSIDE, visited) + it else it }
+                                } ?: emptyList()
+                            }
 
                             else -> emptyList()
                         }
@@ -1411,6 +1429,52 @@ class ReferenceResolverSimple(
         is AsmPrimitive -> v.value as? String
         is List<*> -> nameValue(v.lastOrNull())
         else -> null
+    }
+
+    /**
+     * the entry of the found item: the value of the 'entry' of its 'identify' (evaluated on its element; a reference gives what it refers to),
+     * or its element when there is no 'entry'; null if the 'entry' gives no element
+     */
+    private fun entryOf(f: Found): Any? {
+        val el = elementOf(f.item) ?: return null
+        return entryOfElement(el, f.owner.forTypeName)
+    }
+
+    private fun entryOfElement(el: Any, scopeForTypeName: QualifiedName): Any? {
+        val entry = crossReferenceDomain.identifyingExpressionFor(typesDomain, scopeForTypeName, _elements.typeNameOf(el)).singleOrNull?.entry ?: return el
+        return referredElements(evaluate(entry, el)).singleOrNull()
+    }
+
+    /**
+     * the items whose entry is 'entry' ('import ... entry'): 'entry' itself where it is an item and its own entry,
+     * and the items whose 'identify' has an 'entry' that gives it
+     */
+    private fun itemsWithEntry(entry: Any): List<Found> =
+        foundForElement(entry).filter { entryOf(it) === entry } + (_itemsByEntry[entry] ?: emptyList())
+
+    /**
+     * for each entry given by an 'entry' of an 'identify', the items that have it; built when first needed, from the scopes of the context
+     * (the scopes are all created before references are resolved; an 'entry' must not depend on references, it is evaluated once)
+     */
+    private val _itemsByEntry: IdentityMap<Any, List<Found>> by lazy {
+        val map = IdentityMap<Any, List<Found>>()
+        val hasEntries = crossReferenceDomain.declarationsForNamespace.any { d -> d.scopeDefinition.any { sd -> sd.identifiables.any { null != it.entry } } }
+        if (hasEntries) {
+            fun visit(s: Scope) {
+                for ((name, byType) in s.items) {
+                    for ((typeName, p) in byType) {
+                        val el = elementOf(p.second) ?: continue
+                        val id = crossReferenceDomain.identifyingExpressionFor(typesDomain, s.forTypeName, _elements.typeNameOf(el)).singleOrNull
+                        if (null == id?.entry) continue
+                        val e = entryOfElement(el, s.forTypeName) ?: continue
+                        map[e] = (map[e] ?: emptyList()) + Found(name, typeName, p.second, s)
+                    }
+                }
+                s.childScopes.values.forEach { visit(it) }
+            }
+            sentenceContext.scopeForSentence.values.forEach { visit(it) }
+        }
+        map
     }
 
     /** if the found item is an alias, the items for what it is an alias for (transitively), else the item itself */

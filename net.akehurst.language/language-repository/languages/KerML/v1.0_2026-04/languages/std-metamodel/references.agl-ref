@@ -67,6 +67,8 @@ namespace KerML.Root.Namespaces
                 else -> when { ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general is Feature) -> ((ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).general as Feature).declaredName else -> (ownedRelationship.filter({ r -> r is Redefinition }).first as Redefinition).&general.reference.part.last }
             } else -> $nothing }
         visibility when { $container is Membership -> ($container as Membership).visibility else -> $nothing }
+        // the entry of the element's names is its OwningMembership (KerML 7.2.5.3: a Namespace's members are given by its memberships)
+        entry when { $container is Membership -> $container else -> $nothing }
     // An alias: a Membership that is not an OwningMembership gives another name to its memberElement (KerML 7.2.5.3).
     // An OwningMembership has no memberName of its own (KerML OwningMembership: ownedMemberName, ownedMemberShortName are derived from the owned member,
     // which is named itself), so it gives no alias and is not read (a Kotlin object may compute it, e.g. from an unresolved reference).
@@ -78,7 +80,7 @@ namespace KerML.Root.Namespaces
         // 'recursive' (::**) also imports the nested namespaces. The local Namespace of an Import is the importOwningNamespace (8.2.3.5.2).
         // a filtered import (below) has no importedNamespace (the agl-metamodel transform does not set it, RK3)
         import forall ownedRelationship of-type NamespaceImport members-of importedNamespace recursive isRecursive == true visibility visibility when ownedRelatedElement.size == 0
-        import forall ownedRelationship of-type MembershipImport element importedMembership recursive isRecursive == true visibility visibility
+        import forall ownedRelationship of-type MembershipImport entry importedMembership recursive isRecursive == true visibility visibility
         // KerML 7.2.5.4: a filtered import ('import P::**[@M];') imports the members of its owned filter Package, which imports P itself
         // OPEN: the filter conditions are not evaluated (they need metadata evaluation), so all the members of P are imported
         import forall ownedRelationship of-type NamespaceImport members-of ownedRelatedElement.first visibility visibility when ownedRelatedElement.size > 0
@@ -239,9 +241,9 @@ namespace KerML.Root.Namespaces
         } }
         // KerML 8.2.3.5.2: the local Namespace of an Import is the importOwningNamespace (the scope it is in)
         in NamespaceImport { property importedNamespace refers-to Namespace }
-        // KerML 8.2.3.5.1: the importedMembership is the Membership itself, not its memberElement.
-        // OPEN: agl scopes hold elements, not memberships, so this refers to the member Element.
-        in MembershipImport { property importedMembership refers-to Element }
+        // KerML 8.2.3.5.1: the importedMembership is the Membership itself, not its memberElement:
+        // the entry of the name found (an element's OwningMembership, or an alias Membership itself)
+        in MembershipImport { property importedMembership refers-to entry Membership }
         // KerML 8.2.3.5.2: the local Namespace of a Membership is its membershipOwningNamespace (the scope it is in).
         // OPEN: for a FeatureReferenceExpression / InstantiationExpression the spec skips those namespaces outwards
         // (the non-invocation Namespace); a FeatureChainExpression whose argument is another kind of expression (not a feature reference,

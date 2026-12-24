@@ -318,7 +318,8 @@ data class IdentifiableDefault(
     override val visibility: Expression? = null,
     override val aliasFor: NavigationExpression? = null,
     override val identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
-    override val inScope: Expression? = null
+    override val inScope: Expression? = null,
+    override val entry: Expression? = null
 ) : Identifiable {
     constructor(
         typeName: PossiblyQualifiedName,
@@ -326,15 +327,17 @@ data class IdentifiableDefault(
         visibility: Expression? = null,
         aliasFor: NavigationExpression? = null,
         identifiedByAlternatives: List<Expression> = listOf(identifiedBy),
-        inScope: Expression? = null
-    ) : this(ResolvableReferenceDefault(typeName.asReferenceKey), identifiedBy, visibility, aliasFor, identifiedByAlternatives, inScope)
+        inScope: Expression? = null,
+        entry: Expression? = null
+    ) : this(ResolvableReferenceDefault(typeName.asReferenceKey), identifiedBy, visibility, aliasFor, identifiedByAlternatives, inScope, entry)
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         val inSc = inScope?.let { " in-scope ${it.asString(indent, emptyList())}" } ?: ""
         val vis = visibility?.let { " visibility ${it.asString(indent, emptyList())}" } ?: ""
         val alias = aliasFor?.let { " alias-for ${it.asString(indent, emptyList())}" } ?: ""
+        val ent = entry?.let { " entry ${it.asString(indent, emptyList())}" } ?: ""
         val by = identifiedByAlternatives.joinToString(separator = " | ") { it.asString(indent, emptyList()) }
-        return "${indent}identify ${typeDefinition.key.asString(".")} by $by$inSc$vis$alias"
+        return "${indent}identify ${typeDefinition.key.asString(".")} by $by$inSc$vis$alias$ent"
     }
 }
 
@@ -357,10 +360,12 @@ data class ScopeImportDefault(
         val kw = when (kind) {
             ScopeImportKind.IMPORT_MEMBERS -> "import"
             ScopeImportKind.IMPORT_ELEMENT -> "import"
+            ScopeImportKind.IMPORT_ENTRY -> "import"
             ScopeImportKind.INHERIT -> "inherit"
         }
         val what = when (kind) {
             ScopeImportKind.IMPORT_ELEMENT -> "element"
+            ScopeImportKind.IMPORT_ENTRY -> "entry"
             else -> "members-of"
         }
         val ot = if (ofType.isEmpty()) "" else " of-type " + ofType.joinToString(" | ") { it.key.asString(".") }
@@ -423,7 +428,8 @@ data class ReferenceExpressionPropertyDefault(
     override val fromElseNavigation: NavigationExpression? = null,
     override val fromInherited: Boolean = false,
     override val whenOptionIndex: Int = -1,
-    override val byGlobalIdentifier: Boolean = false
+    override val byGlobalIdentifier: Boolean = false,
+    override val refersToEntry: Boolean = false
 ) : ReferenceExpressionAbstract(), ReferenceExpressionProperty {
 
     override val refersToTypeDefinition: List<TypeDefinition> get() = refersTo.resolvedTypesWithTypeUnionsOpened()
@@ -455,7 +461,8 @@ data class ReferenceExpressionPropertyDefault(
             else -> " from " + (if (fromInherited) "inherited " else "") + fromNavigation.asString(indent, emptyList()) + (fromElseNavigation?.let { " else " + it.asString(indent, emptyList()) } ?: "")
         }
         val bg = if (byGlobalIdentifier) " by global-identifier" else ""
-        return "refers-to $rt$bg$fr"
+        val en = if (refersToEntry) "entry " else ""
+        return "refers-to $en$rt$bg$fr"
     }
 
     companion object {

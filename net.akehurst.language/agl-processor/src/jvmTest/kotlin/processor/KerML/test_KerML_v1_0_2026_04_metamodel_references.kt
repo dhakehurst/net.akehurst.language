@@ -26,6 +26,8 @@ import net.akehurst.language.api.processor.StyleString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.asm.api.Asm
+import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.language.api.processor.ResolvedReference
 import net.akehurst.language.issues.api.LanguageIssue
 import java.io.File
 import kotlin.test.Test
@@ -115,3 +117,49 @@ private val kerml_v1_0_knownFailing = setOf(
 class test_KerML_v1_0_2026_04_std_metamodel_references : test_KerML_v1_0_2026_04_metamodel_references("std-metamodel", kerml_v1_0_knownFailing)
 
 class test_KerML_v1_0_2026_04_agl_metamodel_references : test_KerML_v1_0_2026_04_metamodel_references("agl-metamodel", kerml_v1_0_knownFailing)
+
+/**
+ * KerML 8.2.3.5.1: the importedMembership of a MembershipImport is the Membership itself (the entry of the name, 'refers-to entry Membership'),
+ * not its member element; an alias Membership is its own entry. The imported name is visible in the importing Namespace.
+ */
+abstract class test_KerML_v1_0_2026_04_metamodel_importedMembership(variant: String) {
+
+    private val processor = KerML_v1_0_2026_04_metamodel.processorWithReferences(variant)
+
+    private fun process(text: String): List<ResolvedReference> {
+        val result = processor.process(text, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        assertEquals(emptyList(), result.allIssues.errors.map { it.message }, text)
+        return result.semanticAnalysis?.resolvedReferences ?: emptyList()
+    }
+
+    /** the simple type name of an element */
+    private fun typeOf(el: Any?): String = (el as? AsmStructure)?.typeName?.value?.substringAfterLast('.') ?: el.toString()
+
+    /** the type names of the targets of the references held by MembershipImports */
+    private fun importTargets(refs: List<ResolvedReference>): List<String> =
+        refs.filter { typeOf(it.source) == "MembershipImport" }.map { typeOf(it.target) }
+
+    @Test
+    fun importedMembership__the_owning_membership() {
+        val refs = process("package P { classifier A; } package Q { public import P::A; classifier C specializes A; }")
+        assertEquals(listOf("OwningMembership"), importTargets(refs))
+        // the imported name is visible: 'A' in 'specializes A' resolves to the Classifier
+        assertTrue(refs.any { typeOf(it.target) == "Classifier" && typeOf(it.source) == "Subclassification" }, refs.map { "${typeOf(it.source)} -> ${typeOf(it.target)}" }.toString())
+    }
+
+    @Test
+    fun importedMembership__an_alias_is_the_alias_membership() {
+        val refs = process("package P { classifier A; alias B for A; } package Q { public import P::B; classifier C specializes B; }")
+        assertEquals(listOf("Membership"), importTargets(refs))
+    }
+
+    @Test
+    fun importedMembership__recursive() {
+        val refs = process("package P { package N { classifier A; } } package Q { public import P::N::**; classifier C specializes A; }")
+        assertEquals(listOf("OwningMembership"), importTargets(refs))
+    }
+}
+
+class test_KerML_v1_0_2026_04_std_metamodel_importedMembership : test_KerML_v1_0_2026_04_metamodel_importedMembership("std-metamodel")
+
+class test_KerML_v1_0_2026_04_agl_metamodel_importedMembership : test_KerML_v1_0_2026_04_metamodel_importedMembership("agl-metamodel")

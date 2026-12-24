@@ -166,6 +166,9 @@ These are written inside a `scope` block, on an `identify` line, or (`import-int
 | `... when expr` | (on any `import` or `inherit`) use it only when `expr` holds; for `forall` it is evaluated on each element, for `named` on the object that owns the scope |
 | `identify T by expr visibility v` | `v` gives the visibility: `'private'`, `'protected'`, anything else is public |
 | `identify T by expr alias-for ref` | the name is another name for the object that `ref` refers to |
+| `identify T by expr entry e` | `e` (evaluated on the identified object, special values such as `$container` allowed) gives the *entry* of its names: the object that stands for the name in the scope, e.g. a declaration that wraps the named object. Without `entry`, the entry is the identified object itself (for an alias, the alias). `e` is evaluated once, after the scopes are made, so it must not depend on references. See `test_ReferenceResolverSimple_entry.kt` |
+| `property p refers-to entry T` | the name is looked up as for `refers-to`, but `p` is set to the entry of the item found, not to the object it stands for; the entry must conform to `T`. Not with `by global-identifier` (static error). For example KerML: a membership import refers to the membership (`refers-to entry Membership`), not to the member element |
+| `import forall nav entry ref` | for each `nav`, the items whose entry is the object that `ref` refers to are visible here, by their names (or the name they are imported by); with `recursive`, also the members of the objects those items stand for |
 
 A `scope T { }` block also applies to the subtypes of `T`. An element gets the `import` and `inherit` lines of the blocks
 for its type and for each of its supertypes, nearest type first; a nearer block does not replace the lines of a farther one.

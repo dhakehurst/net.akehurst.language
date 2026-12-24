@@ -141,6 +141,24 @@ abstract class test_SysML_v2_0_2026_04_metamodel_references(
         assertEquals(emptyList(), sa.issues.map { it.message }.filter { it.contains("Membership") })
     }
 
+    /**
+     * KerML 8.2.3.5.1: the importedMembership of a MembershipImport is the Membership (the entry of the name), also for the MembershipImport
+     * of the filter Package of a filtered import or expose (no library: only the names written here are resolved)
+     */
+    @Test
+    fun filtered_import__importedMembership_is_the_owning_membership() {
+        for (text in listOf(
+            "package P { metadata def Safety; part vehicle { part a; } package Q { public import vehicle::**[@Safety]; } }",
+            "package P { metadata def Safety; part vehicle { part a; } view v { expose vehicle::**[@Safety]; } }"
+        )) {
+            val result = processor.process(text, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+            assertEquals(emptyList(), result.allIssues.errors.map { it.message }, text)
+            val typeOf = { el: Any? -> (el as? AsmStructure)?.typeName?.value?.substringAfterLast('.') ?: el.toString() }
+            val importTargets = (result.semanticAnalysis?.resolvedReferences ?: emptyList()).filter { typeOf(it.source) == "MembershipImport" }.map { typeOf(it.target) }
+            assertEquals(listOf("OwningMembership"), importTargets, text)
+        }
+    }
+
     @Test
     fun references_examples() {
         val libCtx = libraryContext()

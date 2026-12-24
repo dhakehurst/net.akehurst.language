@@ -233,6 +233,14 @@ interface Identifiable  : Formatable {
     val aliasFor: NavigationExpression? get() = null
 
     /**
+     * 'identify T by e entry x': if not null, evaluated on the identified element it gives the entry of the element's scope items:
+     * the object that stands for the name in the scope (e.g. a declaration that wraps the named element).
+     * Without it, the entry is the identified element itself (for an alias, the alias).
+     * 'refers-to entry T' and 'import ... entry' use the entry instead of the element a reference resolves to.
+     */
+    val entry: Expression? get() = null
+
+    /**
      * 'identify T by e in-scope p': if not null, evaluated on the identified element it gives a name path (a String or a List of Strings),
      * the element is added to the scope reached by that path from the scope it would otherwise be added to (each part a child scope, created if needed),
      * instead of to that scope. For a language whose elements name their owner rather than being contained in it.
@@ -247,6 +255,9 @@ enum class ScopeImportKind {
 
     /** 'import ... element' : the referred element itself is visible, by its own name */
     IMPORT_ELEMENT,
+
+    /** 'import ... entry' : the scope items whose entry ('identify ... entry x', else the element itself) is the referred object are visible, by their names */
+    IMPORT_ENTRY,
 
     /** 'inherit ... members-of' : the items in the scope of the referred element are visible, also from outside (via qualified names) */
     INHERIT
@@ -345,6 +356,12 @@ interface ReferenceExpressionProperty : ReferenceExpression {
      * ('globally-identify') of the target, not by names in scopes; false: by names in scopes
      */
     val byGlobalIdentifier: Boolean get() = false
+
+    /**
+     * 'refers-to entry T': the name is looked up as for 'refers-to', and the reference is set to the entry of the scope item found
+     * ('identify ... entry x', else the element itself) instead of the element it stands for; the entry must conform to T
+     */
+    val refersToEntry: Boolean get() = false
 
     /** 'from inherited <navigation>': the reference is looked up starting in each scope that the element E reached by <navigation> inherits, in sentence order, outwards from it (first result wins); else outwards from E (never in E's own members) */
     val fromInherited: Boolean get() = false
