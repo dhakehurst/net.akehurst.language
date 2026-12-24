@@ -103,7 +103,7 @@ class AglStyleRuleSelector(
 class AglStyleTerminalSelector(
     val terminalSymbol: ResolvableReference<ReferenceKey, TerminalSymbol>
 ) : AglStyleSelector {
-    constructor(asWritten: String) : this(ResolvableReferenceDefault(ReferenceKey(asWritten)))
+    constructor(asWritten: String) : this(ResolvableReferenceDefault(ReferenceKey(listOf(asWritten))))
 
     /** a pattern ("...") rather than a literal ('...'), as written */
     val isPattern: Boolean get() = terminalSymbol.key.asString(".").startsWith("\"")

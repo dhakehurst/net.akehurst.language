@@ -82,7 +82,7 @@ class test_ReferenceValueProperties {
 
         val (parts, issues1) = eval(f, "\$self.&general.reference")
         assertTrue(issues1.all.isEmpty(), issues1.toString())
-        assertEquals(ReferenceKey("P", "A"), parts.untyped)
+        assertEquals(ReferenceKey(listOf("P", "A")), parts.untyped)
 
         val (last, issues2) = eval(f, "\$self.&general.reference.part.last")
         assertTrue(issues2.all.isEmpty(), issues2.toString())

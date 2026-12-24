@@ -228,8 +228,8 @@ private fun boundReference(value: Any?, namesToo: Boolean): Any? {
         // RQ10 (David 23 Dec 2026): every key agl builds is a ReferenceKey
         value is AsmReference -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(value.reference) else value
         value is ReferenceKey -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(value) else value
-        value is String -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(value)) else value
-        value is AsmPrimitive && value.isStdString -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(value.value as String)) else value
+        value is String -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf(value))) else value
+        value is AsmPrimitive && value.isStdString -> if (namesToo) ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf(value.value as String))) else value
         value is List<*> && value.isNotEmpty() && value.all { it is String } ->
             if (namesToo) @Suppress("UNCHECKED_CAST") ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(value as List<String>)) else value
         isObject(value) -> ReferenceToObject(value)
