@@ -81,14 +81,6 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
      */
     fun importsIntoScope(typesDomain: TypesDomain): List<ScopeImport>
 
-    /**
-     * the type named 'typeName' in a type reference of 'declaration' ('refers-to' of a ReferenceExpression, 'of-type' of a ScopeImport or of a 'forall'),
-     * resolved in the namespace block that holds the declaration: a qualified name as is,
-     * a simple name in the types namespace with the name of the block (and its imports), then in the block's imports.
-     * null if not found, or if 'declaration' is not a declaration of this domain and 'typeName' is not qualified
-     */
-    fun findTypeNamedIn(typesDomain: TypesDomain, declaration: Any, typeName: PossiblyQualifiedName): TypeDefinition?
-
     /** the 'global-prefix' of the namespace block that holds 'declaration' (a ReferenceExpression of the domain), null if it has none */
     fun globalPrefixFor(typesDomain: TypesDomain, declaration: Any): String? = null
 
