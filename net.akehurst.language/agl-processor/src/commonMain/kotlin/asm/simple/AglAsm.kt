@@ -24,6 +24,7 @@ interface AsmListSeparated {
 }
 """
 
+    // TODO #91: one type per Kotlin interface, as in the DSL language objects
     val typesDomain: TypesDomain by lazy {
         typesDomain("Asm", true, AglBase.typesDomain.namespace) {
             namespace("net.akehurst.language.asm.api", listOf("net.akehurst.language.base.api", "std", "net.akehurst.kotlinx.collections")) {
