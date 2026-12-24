@@ -1075,6 +1075,7 @@ class M2mTransformInterpreterCombined(
             var onlyDiff: String? = null
             for (cand in candidates) {
                 var cevc = if (null != tgtName) whenResult.second.child(mapOf(tgtName to cand)) else whenResult.second
+                cevc = bindTargetExpressionVariablesInternal(tgtExpr, cand, cevc, getProperty)
                 var diff: String? = null
                 for (rw in rule.where) {
                     val (next, reason) = checkWhere(m2mExecution, rule, rw, cevc)
@@ -1262,7 +1263,7 @@ class M2mTransformInterpreterCombined(
                 when {
                     // '&p == v' (EP73) is about a reference, not compared here
                     pt.isReference -> null
-                    rhs is PropertyTemplateExpression && rhs.expression is RootExpression -> Pair(pt.propertyName.value, (rhs.expression as RootExpression).name)
+                    rhs is PropertyTemplateExpression && rhs.expression is RootExpression && !(rhs.expression as RootExpression).isNothing -> Pair(pt.propertyName.value, (rhs.expression as RootExpression).name)
                     else -> null
                 }
             }
@@ -1303,6 +1304,38 @@ class M2mTransformInterpreterCombined(
     /** the domain a mapping creates: the one with a target expression */
     private fun mappingTarget(rule: M2MTransformMapping): Pair<DomainReference, Expression>? =
         rule.domainAssignment.firstOrNull()?.let { Pair(it.domainRef, it.expression) }
+
+    /**
+     * check mode: a variable that the target expression of a mapping gives as the whole value of a constructor argument or property
+     * ('p := v', also in nested constructor expressions) and that has no value yet gets the value of that property of the checked
+     * object 'cand', so that the mapping's 'where' calls can use it (e.g. 'elements := els' with 'map all C { m := els }').
+     * When enforcing, such a variable gets its value from the 'where' calls; in check mode the object already exists.
+     */
+    private inline fun bindTargetExpressionVariablesInternal(
+        tgtExpr: Expression,
+        cand: TypedObject,
+        evc: EvaluationContext,
+        getProperty: (obj: TypedObject, name: String) -> TypedObject
+    ): EvaluationContext {
+        val bind = mutableMapOf<String, TypedObject>()
+        // without recursion (inline): a work list of (expression, object)
+        val work = ArrayDeque<Pair<Expression, TypedObject>>()
+        work.add(Pair(tgtExpr, cand))
+        while (work.isNotEmpty()) {
+            val (ex, obj) = work.removeFirst()
+            if (ex !is CreateObjectExpression) continue
+            (ex.constructorArguments + ex.propertyAssignments).forEach { a ->
+                val rhs = a.rhs
+                when {
+                    rhs is RootExpression && !rhs.isNothing && !rhs.isSelf && null == evc.getOrInParent(rhs.name) && !bind.containsKey(rhs.name) ->
+                        bind[rhs.name] = getProperty(obj, a.variable.name)
+
+                    rhs is CreateObjectExpression -> work.add(Pair(rhs, getProperty(obj, a.variable.name)))
+                }
+            }
+        }
+        return if (bind.isEmpty()) evc else evc.child(bind)
+    }
 
     /**
      * check mode: does object 'cand' match the target expression 'tgtExpr' of a mapping; null if it does, else the first difference.
@@ -1412,6 +1445,7 @@ class M2mTransformInterpreterCombined(
             }
             // the mapping's 'where' calls, with its target variable bound to the candidate (a call may use the target)
             var cevc = if (null != tgtName) mevc.child(mapOf(tgtName to cand)) else mevc
+            cevc = bindTargetExpressionVariablesInternal(tgtExpr, cand, cevc, getProperty)
             var diff: String? = null
             for (rw in rule.where) {
                 val (next, reason) = checkWhere(m2mExecution, rule, rw, cevc)

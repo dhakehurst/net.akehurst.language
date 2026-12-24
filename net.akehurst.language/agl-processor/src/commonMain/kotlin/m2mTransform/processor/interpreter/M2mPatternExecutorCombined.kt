@@ -256,8 +256,9 @@ class M2mPatternExecutorCombined(
         val lhsFullName = parentName?.let { "$parentName$$lhsName" } ?: lhsName
 
         val templateVarName = template.identifier?.value
-        val isRootExpr = template.expression is RootExpression
-        val rootExprName = (template.expression as? RootExpression)?.name
+        // '$nothing' is a value (no value), not a variable
+        val isRootExpr = template.expression.let { it is RootExpression && !it.isNothing }
+        val rootExprName = if (isRootExpr) (template.expression as RootExpression).name else null
         val targetVarName = templateVarName ?: rootExprName
         // Root-only references ("p") consume an existing variable; they do not define it unless harvested.
         val bindTargetInEnforce = !(templateVarName == null && isRootExpr)

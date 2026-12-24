@@ -339,6 +339,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         }
                     }
                 }
+                // TODO #90: a function giving a list of n copies of a value
                 methodPrimitive("map", "List") {
                     description("Returns true other Collection intersects this Collection.")
                     returnTypeArgument("Any") //TODO: should be return type of lambda !
