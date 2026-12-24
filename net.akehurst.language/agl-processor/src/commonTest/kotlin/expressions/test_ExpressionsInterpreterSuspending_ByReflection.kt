@@ -150,7 +150,7 @@ class test_ExpressionsInterpreterSuspending_ByReflection {
         val self = TestObj("strValue")
 
         val expectedIssues = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, null, "Unable to evaluate property 'prop2': Property 'prop2' not found on class 'TestObj', in the expression 'prop2'", "IllegalStateException") // A4: the cause, by its class
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, null, "Property 'prop2' not found on 'TestObj', in the expression 'prop2'", null) // EP14: a type error, without data (app report, 24 Dec 2026)
         )
         test_fail(tm, self, "ns.TestObj", "prop2", Unit, expectedIssues)
     }

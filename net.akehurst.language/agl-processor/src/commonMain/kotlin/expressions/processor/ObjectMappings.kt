@@ -194,6 +194,10 @@ private fun boundReference(value: Any?, namesToo: Boolean): Any? {
     }
 }
 
+/** BT2, UP2: the message of an ERROR for reading property [propertyName] of [obj] that threw [e] (by a bound accessor or by reflection) */
+internal fun readingPropertyFailedMessage(obj: Any, propertyName: String, e: Throwable): String =
+    "Reading property '$propertyName' of '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}' failed: ${e::class.simpleName}: ${e.message}."
+
 /** an object that can be referred to: not a primitive value, a collection or a map */
 private fun isObject(value: Any): Boolean = when (value) {
     is String, is Number, is Boolean, is Char, is Enum<*> -> false
@@ -489,10 +493,8 @@ class ExternalGetterMapping(
 
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
         null -> asmSimple?.getPropertyMapped(obj, propertyName)?.let { if (it is Mapped.NotMine) Mapped.Handled(null) else it } ?: Mapped.Handled(externalGetter.getProperty(obj, propertyName))
-        else -> when (val r = byReflection.mappingPolicy.first { it.getProperty(obj, null, null, propertyName) }) {
-            Mapped.NotMine -> Mapped.Handled(null)
-            else -> r
-        }
+        // not handled (a Kotlin object that has no property of that name) is passed on, so that the accessor-mutator reports it (EP14, UP1)
+        else -> byReflection.mappingPolicy.first { it.getProperty(obj, null, null, propertyName) }
     }
 
     override suspend fun getPropertySuspend(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (byReflection) {
@@ -919,6 +921,11 @@ class ReflectionMapping(
         Mapped.Failed("Unable to construct ${typeDef.name} from ${constructorArgs.toList()} due to ${t.message ?: "Unknown"}", t)
     }
 
+    /**
+     * The value of property [propertyName] of the Kotlin object [obj].
+     * Not handled if the object has no property of that name: the accessor-mutator then reports a type error, without data (EP14, UP1).
+     * A property whose getter throws is a failed answer, with the exception as data (BT2, UP2).
+     */
     override fun getProperty(obj: Any, typeDef: TypeDefinition?, property: PropertyDeclarationResolved?, propertyName: String): Mapped<Any?> = when (obj) {
         is Unit -> Mapped.Handled(null)
         is AsmStructure, is AsmReference -> Mapped.NotMine
@@ -927,7 +934,11 @@ class ReflectionMapping(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            Mapped.Failed("Unable to evaluate property '$propertyName': ${t.message}", t)
+            // kotlinx reflection reports an unknown name with the same exception class a getter may throw, so the name is checked
+            when {
+                obj.reflect().allPropertyNames.contains(propertyName) -> Mapped.Failed(readingPropertyFailedMessage(obj, propertyName, t), t)
+                else -> Mapped.NotMine
+            }
         }
     }
 
