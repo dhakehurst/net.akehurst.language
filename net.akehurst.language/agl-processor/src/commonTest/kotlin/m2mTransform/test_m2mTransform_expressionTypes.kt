@@ -43,6 +43,9 @@ class test_m2mTransform_expressionTypes {
                     supertype("B")
                     propertyOf(emptySet(), "extra", "String")
                 }
+                data("P") {
+                    propertyOf(emptySet(), "name", "String", true)
+                }
             }
         }
         val d2 = typesDomain("Domain2", true) {
@@ -50,6 +53,13 @@ class test_m2mTransform_expressionTypes {
                 data("X") {
                     propertyOf(emptySet(), "label", "String")
                     propertyOf(emptySet(), "labels", "List", false) { typeArgument("String") }
+                }
+                data("Run") {
+                    propertyOf(emptySet(), "text", "String")
+                }
+                data("Doc") {
+                    propertyOf(emptySet(), "title", "String")
+                    propertyOf(emptySet(), "run", "Run")
                 }
             }
         }
@@ -150,5 +160,13 @@ class test_m2mTransform_expressionTypes {
         val e = errors("top mapping BX { domain d1 b:B {} domain d2 l:String := when { b is C -> b.name else -> b.extra } }")
         assertEquals(1, e.size, e.joinToString("\n"))
         assertTrue(e[0].contains("'extra'"), e[0])
+    }
+
+    /** a variable declared by a pivot has the declared type, also when templates bind it to properties of other (e.g. nullable) types */
+    @Test
+    fun pivot_has_declared_type() {
+        // P.name is a nullable String, the pivot is declared String
+        assertEquals(emptyList(), errors("top relation PD { pivot n: String  domain d1 p:P { name == n }  domain d2 d:Doc { title == n  run == Run() { text := n } } }"))
+        assertEquals(emptyList(), errors("top relation PD { pivot n: String  domain d1 p:P { name == n }  domain d2 d:Doc { title == n + '!' } }"))
     }
 }

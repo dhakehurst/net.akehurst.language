@@ -340,13 +340,20 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
      */
     private fun checkAssignedTypes(def: M2mTransformRuleSet, rule: M2MTransformMapping) {
         val env = mutableMapOf<String, TypeInstance?>() // null: bound more than once with different types
-        fun bind(name: String, t: TypeInstance?) {
+        // a variable declared with a type (domain signature, pivot, parameter) has that type, the templates that bind it do not change it
+        val declared = mutableSetOf<String>()
+        fun declare(name: String, t: TypeInstance?) {
             if (null == t) return
             env[name] = if (env.containsKey(name) && env[name] != t) null else t
+            declared.add(name)
         }
-        rule.domainSignature.forEach { bind(it.variable.name.value, it.variable.type) }
-        rule.pivot.forEach { bind(it.name.value, it.type) }
-        rule.parameters.forEach { bind(it.name.value, it.type) }
+        fun bind(name: String, t: TypeInstance?) {
+            if (null == t || name in declared) return
+            env[name] = if (env.containsKey(name) && env[name] != t) null else t
+        }
+        rule.domainSignature.forEach { declare(it.variable.name.value, it.variable.type) }
+        rule.pivot.forEach { declare(it.name.value, it.type) }
+        rule.parameters.forEach { declare(it.name.value, it.type) }
         fun bindTemplate(rhs: PropertyTemplateRhs, type: TypeInstance?) {
             when (rhs) {
                 is ObjectTemplate -> {
@@ -921,13 +928,20 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         bindAll(rule)
 
         val typed = mutableMapOf<String, TypeInstance?>() // null: bound more than once with different types
-        fun bind(name: String, t: TypeInstance?) {
+        // a variable declared with a type (domain signature, pivot, parameter) has that type, the templates that bind it do not change it
+        val declared = mutableSetOf<String>()
+        fun declare(name: String, t: TypeInstance?) {
             if (null == t) return
             typed[name] = if (typed.containsKey(name) && typed[name] != t) null else t
+            declared.add(name)
         }
-        rule.domainSignature.forEach { bind(it.variable.name.value, it.variable.type) }
-        rule.pivot.forEach { bind(it.name.value, it.type) }
-        rule.parameters.forEach { bind(it.name.value, it.type) }
+        fun bind(name: String, t: TypeInstance?) {
+            if (null == t || name in declared) return
+            typed[name] = if (typed.containsKey(name) && typed[name] != t) null else t
+        }
+        rule.domainSignature.forEach { declare(it.variable.name.value, it.variable.type) }
+        rule.pivot.forEach { declare(it.name.value, it.type) }
+        rule.parameters.forEach { declare(it.name.value, it.type) }
         fun bindTemplate(rhs: PropertyTemplateRhs, type: TypeInstance?) {
             when (rhs) {
                 is ObjectTemplate -> {
