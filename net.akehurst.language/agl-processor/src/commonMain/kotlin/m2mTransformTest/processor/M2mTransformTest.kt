@@ -50,6 +50,9 @@ import net.akehurst.language.style.builder.styleDomain
 import net.akehurst.language.style.processor.AglStyle
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.builder.typesDomain
+import net.akehurst.language.m2mTransformTest.asm.*
+import net.akehurst.language.m2mTransform.processor.M2mTransform
+import net.akehurst.language.types.api.PropertyCharacteristic.*
 
 /**
  * tests of m2m transforms ('transform-test Name for Transform { ... }'), see 5_Documentation/dsl/m2m-transform-test.md
@@ -88,8 +91,18 @@ namespace $NAMESPACE_NAME
         namespace net.akehurst.language.m2mTransformTest.api
           import std
           import net.akehurst.language.base.api
-          interface M2mTransformTestDomain {
-            
+          import net.akehurst.language.m2mTransform.api
+          data M2mTransformTestDefinition : Definition<M2mTransformTestDefinition> {
+            constructor(ref val str namespace: M2mTransformTestNamespace, val str name: SimpleName, cmp val str transform: DefinitionReference<M2mTransformRuleSet>, cmp val str options: OptionHolder = OptionHolder() { })
+            val drv domainParameter: List<DomainParameter>
+            cmp var str testCase: List<M2mTransformTestCase>
+          }
+          data M2mTransformTestDomain : Domain<M2mTransformTestNamespace, M2mTransformTestDefinition> {
+            constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespace: List<M2mTransformTestNamespace> = List())
+            val drv allTransformTest: List<M2mTransformTestDefinition>
+          }
+          data M2mTransformTestNamespace : Namespace<M2mTransformTestDefinition> {
+            constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
           }
     """.trimIndent()
 
@@ -167,10 +180,37 @@ namespace $NAMESPACE_NAME
     }
 
     override val typesDomain: TypesDomain by lazy {
-        typesDomain(NAME, true, AglBase.typesDomain.namespace) {
-            //TODO: the types of the M2mTransformTest domain
-            namespace("net.akehurst.language.m2mTransformTest.api", listOf("std", "net.akehurst.language.base.api")) {
-                interface_("M2mTransformTestDomain") {}
+        typesDomain(NAME, true, M2mTransform.typesDomain.namespace) {
+            // David 22 Dec 2026: one type per Kotlin interface, a concrete one is a data type whose implementation is the Kotlin class that implements it
+            namespace("net.akehurst.language.m2mTransformTest.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.m2mTransform.api")) {
+                data("M2mTransformTestDomain", M2mTransformTestDomainDefault::class) {
+                    supertype("Domain") { ref("M2mTransformTestNamespace"); ref("M2mTransformTestDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "namespace", "List", defaultValue = "List()") { typeArgument("M2mTransformTestNamespace") }
+                    }
+                    propertyOf(setOf(VAL, DER), "allTransformTest", "List", false) { typeArgument("M2mTransformTestDefinition") }
+                }
+                data("M2mTransformTestNamespace", M2mTransformTestNamespaceDefault::class) {
+                    supertype("Namespace") { ref("M2mTransformTestDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "qualifiedName", "QualifiedName")
+                        parameter(setOf(), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                        parameter(setOf(), "import", "List", defaultValue = "List()") { typeArgument("Import") }
+                    }
+                }
+                data("M2mTransformTestDefinition", M2mTransformTestDefinitionDefault::class) {
+                    supertype("Definition") { ref("M2mTransformTestDefinition") }
+                    constructor_ {
+                        parameter(setOf(VAL, REF, STR), "namespace", "M2mTransformTestNamespace")
+                        parameter(setOf(VAL, STR), "name", "SimpleName")
+                        parameter(setOf(VAL, CMP, STR), "transform", "DefinitionReference") { typeArgument("M2mTransformRuleSet") }
+                        parameter(setOf(VAL, CMP, STR), "options", "OptionHolder", defaultValue = "OptionHolder() { }")
+                    }
+                    propertyOf(setOf(VAL, DER), "domainParameter", "List", false) { typeArgument("DomainParameter") }
+                    propertyOf(setOf(VAR, CMP, STR), "testCase", "List", false) { typeArgument("M2mTransformTestCase") }
+                }
             }
         }
     }
