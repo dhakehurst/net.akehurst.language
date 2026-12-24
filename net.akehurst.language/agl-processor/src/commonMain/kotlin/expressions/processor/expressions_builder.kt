@@ -26,11 +26,16 @@ class CustomFunctionBuilder(
     private var _execution: ((args: List<*>) -> Any?)? = null
     private var _executionSuspend: (suspend (args: List<*>) -> Any?)? = null
 
-    fun parameter(name: String, typeName:String) {
-        //TODO: type reference builder
-        val typeRef = TypeReferenceDefault(typeName.asPossiblyQualifiedName, emptyList(), false)
+    /** a parameter of type [typeName], its type arguments (e.g. of a collection) given by [typeArguments] */
+    fun parameter(name: String, typeName: String, nullable: Boolean = false, typeArguments: TypeReferenceArgumentBuilder.() -> Unit = {}) {
+        val typeRef = typeReference(typeName, nullable, typeArguments)
         val defVal = null
         _parameters.add(FunctionParameterDefault(name, typeRef, defVal))
+    }
+
+    /** EP80 (David 24 Dec 2026): the return type, so that calls of the function are typed statically (else Nothing) */
+    fun returnType(typeName: String, nullable: Boolean = false, typeArguments: TypeReferenceArgumentBuilder.() -> Unit = {}) {
+        _returnTypeRef = typeReference(typeName, nullable, typeArguments)
     }
 
     fun execution(block: (args: List<*>) -> Any?) {
@@ -45,4 +50,18 @@ class CustomFunctionBuilder(
         it.execution = _execution
         it.executionSuspend = _executionSuspend
     }
+}
+
+private fun typeReference(typeName: String, nullable: Boolean, typeArguments: TypeReferenceArgumentBuilder.() -> Unit): TypeReference =
+    TypeReferenceDefault(typeName.asPossiblyQualifiedName, TypeReferenceArgumentBuilder().apply(typeArguments).build(), nullable)
+
+@ExpressionsDslMarker
+class TypeReferenceArgumentBuilder {
+    private val _typeArguments = mutableListOf<TypeReference>()
+
+    fun typeArgument(typeName: String, nullable: Boolean = false, typeArguments: TypeReferenceArgumentBuilder.() -> Unit = {}) {
+        _typeArguments.add(typeReference(typeName, nullable, typeArguments))
+    }
+
+    fun build(): List<TypeReference> = _typeArguments
 }

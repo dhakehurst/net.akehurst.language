@@ -183,7 +183,8 @@ class test_UnknownPropertyOfKotlinObject {
 
     private class Run(val items: List<Item>, val issues: List<LanguageIssue>)
 
-    private suspend fun transform(types: TypesDomain, property: String, suspend: Boolean): Run {
+    /** the transform text checked (semantic analysis on) */
+    private fun checkTransform(types: TypesDomain, property: String) = run {
         val context = SentenceContextAny()
         listOf(types, tgtTypes).forEach { v -> context.addToScope(null, listOf(v.name.value), QualifiedName("TypesDomain"), null, v) }
         val text = $$"""
@@ -195,7 +196,11 @@ class test_UnknownPropertyOfKotlinObject {
                 }
             }
         """
-        val res = Agl.registry.agl.m2mTransform.processor!!.process(text, options = Agl.options { semanticAnalysis { sentenceContext(context) } })
+        Agl.registry.agl.m2mTransform.processor!!.process(text, options = Agl.options { semanticAnalysis { sentenceContext(context) } })
+    }
+
+    private suspend fun transform(types: TypesDomain, property: String, suspend: Boolean): Run {
+        val res = checkTransform(types, property)
         check(res.allIssues.errors.isEmpty()) { res.allIssues.toString() }
         val m2m = res.asm!!
         val srcIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
@@ -215,10 +220,13 @@ class test_UnknownPropertyOfKotlinObject {
         return Run(result.targets.map { tgtOg.untyped(it) as Item }, issues)
     }
 
-    private suspend fun transformUnknown(types: TypesDomain, suspend: Boolean) {
-        val r = transform(types, "x", suspend)
-        val issue = assertOneError(r.issues.filter { it.kind == net.akehurst.language.issues.api.LanguageIssueKind.ERROR }, "Property 'x' not found on 'Doc'")
-        assertNull(issue.data)
+    // EP78 (David 24 Dec 2026): m2m strict typing is an ERROR, so 'd.x' is found when the transform is checked and the transform is not run;
+    // the run-time error (EP14) is covered by the expression tests above
+    private fun transformUnknown(types: TypesDomain) {
+        val res = checkTransform(types, "x")
+        val errs = res.allIssues.errors.toList()
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].message.endsWith("Type 'Doc' has no property 'x'"), errs[0].message)
     }
 
     private suspend fun transformGetterThrows(types: TypesDomain, suspend: Boolean) {
@@ -227,10 +235,10 @@ class test_UnknownPropertyOfKotlinObject {
         assertIs<IllegalStateException>(issue.data)
     }
 
-    @Test fun transform_bound_unknown() = runTest { transformUnknown(boundTypes, false) }
-    @Test fun transform_bound_unknown_suspend() = runTest { transformUnknown(boundTypes, true) }
-    @Test fun transform_reflection_unknown() = runTest { transformUnknown(reflectionTypes, false) }
-    @Test fun transform_reflection_unknown_suspend() = runTest { transformUnknown(reflectionTypes, true) }
+    @Test fun transform_bound_unknown() = transformUnknown(boundTypes)
+    @Test fun transform_bound_unknown_suspend() = transformUnknown(boundTypes)
+    @Test fun transform_reflection_unknown() = transformUnknown(reflectionTypes)
+    @Test fun transform_reflection_unknown_suspend() = transformUnknown(reflectionTypes)
 
     @Test fun transform_bound_getterThrows() = runTest { transformGetterThrows(boundTypes, false) }
     @Test fun transform_bound_getterThrows_suspend() = runTest { transformGetterThrows(boundTypes, true) }

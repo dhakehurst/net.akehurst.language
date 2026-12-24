@@ -81,14 +81,6 @@ interface CrossReferenceDomain : Domain<CrossReferenceNamespace, DeclarationsFor
      */
     fun importsIntoScope(typesDomain: TypesDomain): List<ScopeImport>
 
-    /**
-     * the type named 'typeName' in a type reference of 'declaration' ('refers-to' of a ReferenceExpression, 'of-type' of a ScopeImport or of a 'forall'),
-     * resolved in the namespace block that holds the declaration: a qualified name as is,
-     * a simple name in the types namespace with the name of the block (and its imports), then in the block's imports.
-     * null if not found, or if 'declaration' is not a declaration of this domain and 'typeName' is not qualified
-     */
-    fun findTypeNamedIn(typesDomain: TypesDomain, declaration: Any, typeName: PossiblyQualifiedName): TypeDefinition?
-
     /** the 'global-prefix' of the namespace block that holds 'declaration' (a ReferenceExpression of the domain), null if it has none */
     fun globalPrefixFor(typesDomain: TypesDomain, declaration: Any): String? = null
 
@@ -276,8 +268,11 @@ interface ScopeImport : Formatable {
     /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
     val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
-    /** the names of 'ofType', type-union names replaced by their types: only the elements that conform to one of these types; empty: all elements */
-    val ofTypeName: List<PossiblyQualifiedName>
+    /**
+     * the types of 'ofType' that are resolved, each type union (its UnionType) replaced by its types, transitively:
+     * only the elements that conform to one of these are selected (when 'ofType' is empty, all elements are)
+     */
+    val ofTypeDefinition: List<TypeDefinition>
     val target: NavigationExpression
 
     /** if it evaluates to true, the items of nested scopes are also visible */
@@ -330,9 +325,9 @@ interface ReferenceExpressionProperty : ReferenceExpression {
     val refersTo: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
     /**
-     * the names of the types of the asm element referred to: those of 'refersTo', type-union names replaced by their types
+     * the types of the asm element referred to: those of 'refersTo' that are resolved, each type union (its UnionType) replaced by its types, transitively
      */
-    val refersToTypeName: List<PossiblyQualifiedName>
+    val refersToTypeDefinition: List<TypeDefinition>
 
     val fromNavigation: NavigationExpression?
 
@@ -368,8 +363,11 @@ interface ReferenceExpressionCollection : ReferenceExpression {
     /** 'of-type A | B' as written: each refers to a TypeDefinition; the name of a type union refers to the UnionType made from it (TP22) */
     val ofType: List<ResolvableReference<PossiblyQualifiedName, TypeDefinition>>
 
-    /** the names of 'ofType', type-union names replaced by their types: only the elements that conform to one of these types; empty: all elements */
-    val ofTypeName: List<PossiblyQualifiedName>
+    /**
+     * the types of 'ofType' that are resolved, each type union (its UnionType) replaced by its types, transitively:
+     * only the elements that conform to one of these are selected (when 'ofType' is empty, all elements are)
+     */
+    val ofTypeDefinition: List<TypeDefinition>
     val referenceExpressionList: List<ReferenceExpression>
 
     /**

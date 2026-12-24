@@ -39,8 +39,9 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
   in a target template `&p == n` sets the reference from the name `n`. `&` on a property not declared `ref`, or with an object template, is an error.
 * Variables are bound separately for each match.
 * A variable used in an expression must be bound (by a domain, a template, a parameter, a pivot or a `when`/`where` call), else it is an error when the transform is checked.
-* The expressions of a rule are typed when the transform is checked (strong typing). A variable has the type given by its domain, template property, parameter or pivot, or the domain type of the rule it is given to (`map all` gives a `List`); a property or method its type does not have is a warning. A variable whose type is not known is `Any` and needs a cast (`(v as T).p`).
+* The expressions of a rule are typed when the transform is checked (strong typing). A variable has the type given by its domain, template property, parameter or pivot, or the domain type of the rule it is given to (`map all` gives a `List`); a property or method its type does not have is an error. A variable whose type is not known is `Any` and needs a cast (`(v as T).p`).
   A value assigned with `:=` whose type is known must conform to the property (or target variable) it is assigned to.
+* A function other than the std ones (e.g. one given in the `FunctionLib` of an accessor-mutator) is typed by the return type it declares (`CustomFunctionBuilder.returnType(..)`), and its arguments must fit its parameters. The functions are given to the check as `FunctionLib` items of the sentence context (type name `M2mTransform.functionLibItemTypeName`); `Agl.transform` gives those of its accessor-mutators. A call of a function found in neither is an error.
 * `domain d disc:Disc := Disc() { label := n }` (a *mapping* only) creates the target object and sets its properties with `:=`.
 * Any expression works on the right, e.g. `domain d l:String := 'circle ' + n`.
 

@@ -83,8 +83,9 @@ class test_m2mTransform_variableChecks {
             }
             """
         )
-        // a name in '{ p := ... }' may be a property of the created object, so only the expression is checked
-        assertEquals(emptyList(), errs)
+        // EP78: the value of '{ p := e }' is evaluated where the object is created (EP44), so 'nn' is an unbound variable there too
+        assertEquals(1, errs.size, errs.joinToString("\n"))
+        assertTrue(errs[0].contains("the variable 'nn' is used but never bound"), errs[0])
         val errs2 = errors(
             """
             top mapping AX {

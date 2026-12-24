@@ -55,6 +55,9 @@ import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.m2mTransform.processor.M2MTransformResult
 import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterCombined
 import net.akehurst.language.m2mTransform.processor.M2mCheckResult
+import net.akehurst.language.m2mTransform.processor.M2mTransform
+import net.akehurst.language.objectgraph.api.FunctionLib
+import net.akehurst.language.types.asm.StdFunctionLib
 import net.akehurst.language.objectgraph.api.ExecutionTraceListener
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
@@ -518,6 +521,10 @@ object Agl {
         return result
     }
 
+    /** EP80: the function libs of [accessorMutators] other than the std one, each once */
+    private fun functionLibsOf(accessorMutators: Map<SimpleName, ObjectGraphAccessorMutator>): List<FunctionLib> =
+        accessorMutators.values.map { it.functionLib }.filter { it !== StdFunctionLib }.distinct()
+
     /** the transform named 'name' (qualified, or simple), or the first transform when 'name' is null */
     private fun selectTransform(m2m: M2mTransformDomain, name: PossiblyQualifiedName?): M2mTransformRuleSet? = when (name) {
         null -> m2m.allTransformRuleSet.firstOrNull()
@@ -531,15 +538,21 @@ object Agl {
      *
      * @param m2m the text of the transform
      * @param typeDomains the types of each domain parameter of the transform
+     * @param functionLibs the functions, other than the std ones, that the transform calls (EP80), so that the calls are typed;
+     *   the same as those of the accessor-mutators it is run with
      * @return the parsed transforms; errors in the transform text are the issues of the result, check them before running it
      */
     fun m2mTransformDomain(
         m2m: M2mTransformString,
-        typeDomains: Map<DomainReference, TypesDomain>
+        typeDomains: Map<DomainReference, TypesDomain>,
+        functionLibs: List<FunctionLib> = emptyList()
     ): ProcessResult<M2mTransformDomain> {
         val sentenceContext = SentenceContextAny()
         typeDomains.forEach { (k, v) ->
             sentenceContext.addToScope(null, listOf(v.name.value), QualifiedName("TypesDomain"), null, v)
+        }
+        functionLibs.forEachIndexed { i, lib ->
+            sentenceContext.addToScope(null, listOf("\$functionLib$i"), M2mTransform.functionLibItemTypeName, null, lib)
         }
         return Agl.registry.agl.m2mTransform.processor!!.process(
             m2m.value,
@@ -575,7 +588,7 @@ object Agl {
         transformName: PossiblyQualifiedName? = null,
         traceListener: ExecutionTraceListener? = null
     ): M2MTransformResult {
-        val res = m2mTransformDomain(m2m, typeDomains)
+        val res = m2mTransformDomain(m2m, typeDomains, functionLibsOf(accessorMutators))
         val m2mDomain = res.asm
         // errors in the transform text are returned in the result, the transform is not run (MT8)
         if (res.allIssues.errors.isNotEmpty() || null == m2mDomain) return textIssuesResult(res, targetDomainReference)
@@ -628,7 +641,7 @@ object Agl {
         transformName: PossiblyQualifiedName? = null,
         traceListener: ExecutionTraceListener? = null
     ): M2MTransformResult {
-        val res = m2mTransformDomain(m2m, typeDomains)
+        val res = m2mTransformDomain(m2m, typeDomains, functionLibsOf(accessorMutators))
         val m2mDomain = res.asm
         // errors in the transform text are returned in the result, the transform is not run (MT8)
         if (res.allIssues.errors.isNotEmpty() || null == m2mDomain) return textIssuesResult(res, targetDomainReference)

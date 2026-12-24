@@ -125,7 +125,7 @@ class test_m2mTransform_pairInMap {
 
     // the entries of a Map are Pairs of the typed key and value (AG1): the runtime type of an entry
     private suspend fun runtimeTypeOfMapEntry(mode: Mode) {
-        val r = run(mode, $$"Item(name := Map(Pair('t', 'x')).map({ e -> e.$type.name }).join, props := Map()) {}")
+        val r = run(mode, $$"Item(name := Map(Pair('t', 'x')).map({ e -> e.$type.name }).join, props := Map() as Map<String, Any>) {}")
         assertNoIssues(r)
         assertEquals(listOf(Item("Pair", emptyMap())), r.items)
     }
