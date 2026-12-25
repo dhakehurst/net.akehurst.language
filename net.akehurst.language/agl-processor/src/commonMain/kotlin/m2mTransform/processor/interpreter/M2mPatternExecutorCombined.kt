@@ -522,10 +522,16 @@ class M2mPatternExecutorCombined(
             traversePropertyTemplateRhs(false, colVarName, lhsType, elLhsName, elType, et)
         }
 
+        // the variables of the named gaps ('v:...'), given e.g. by a 'where' call, whose elements fill the gaps
+        val gapVarNames = template.gaps.map { it?.name?.value }
+
         // 4. Map the inputs using the pre-calculated full names so the sorter behaves
         val stepInputs = mutableListOf<String>().apply {
             addAll(elementFullNames) // Wait for the children to write to their full names
-            if (template.isSubset && parentName != null) add(parentName)
+            addAll(gapVarNames.filterNotNull())
+            // an existing collection can only be read from a parent that exists before the collection is made:
+            // not when the collection is a constructor argument of the parent (setLhs is false), the parent is made from it
+            if (template.isSubset && parentName != null && setLhs) add(parentName)
             if (isColAlreadyBound) add(colVarName)
         }
 
@@ -539,7 +545,7 @@ class M2mPatternExecutorCombined(
             if (templateVarName != null) _locallyBoundVars.add(templateVarName)
         }
 
-        val listExpr = "List(${elementFullNames.joinToString(", ")})"
+        val listExpr = "List(${(0..elementFullNames.size).flatMap { i -> listOfNotNull(gapVarNames[i]?.let { "$it..." }, elementFullNames.getOrNull(i)) }.joinToString(", ")})"
         val collectionStepDescription = when {
             template.isSubset -> "Synchronize Collection $lhsFullName"
             templateVarName != null -> "$lhsFullName := $templateVarName := $listExpr"
@@ -548,9 +554,9 @@ class M2mPatternExecutorCombined(
 
         // 5. Emit the collection step using the matching elementFullNames keys.
         createStep(collectionStepDescription, stepInputs, stepOutputs, { evc ->
-            collectionTemplateBody(evc, template, elementFullNames, lhsType, elType, parentName, lhsName, lhsFullName, colVarName, templateVarName) { o, n -> o.getProperty(n) }
+            collectionTemplateBody(evc, template, elementFullNames, gapVarNames, setLhs, lhsType, elType, parentName, lhsName, lhsFullName, colVarName, templateVarName) { o, n -> o.getProperty(n) }
         }, { evc ->
-            collectionTemplateBody(evc, template, elementFullNames, lhsType, elType, parentName, lhsName, lhsFullName, colVarName, templateVarName) { o, n -> o.getPropertySuspend(n) }
+            collectionTemplateBody(evc, template, elementFullNames, gapVarNames, setLhs, lhsType, elType, parentName, lhsName, lhsFullName, colVarName, templateVarName) { o, n -> o.getPropertySuspend(n) }
         })
 
         if (setLhs) {
@@ -793,6 +799,8 @@ class M2mPatternExecutorCombined(
         evc: EvaluationContext,
         template: CollectionTemplate,
         elementFullNames: List<String>,
+        gapVarNames: List<String?>,
+        setLhs: Boolean,
         lhsType: TypeInstance,
         elType: TypeInstance,
         parentName: String?,
@@ -802,12 +810,25 @@ class M2mPatternExecutorCombined(
         templateVarName: String?,
         getProperty: (obj: TypedObject, name: String) -> TypedObject
     ) {
-        val resolvedElements = elementFullNames.map { evc.getOrInParent(it) ?: error("$it not found") }
+        // the members in order, each named gap filled with the elements of its variable's value (none if it has no value)
+        val resolvedElements = mutableListOf<TypedObject>()
+        for (i in 0..elementFullNames.size) {
+            gapVarNames[i]?.let { gv ->
+                val gapValue = evc.getOrInParent(gv)
+                when {
+                    null == gapValue || accessorMutator.isNothing(gapValue) -> Unit
+                    gapValue.type.isCollection -> accessorMutator.forEachIndexed(gapValue) { _, el -> resolvedElements.add(el) }
+                    else -> resolvedElements.add(gapValue)
+                }
+            }
+            elementFullNames.getOrNull(i)?.let { resolvedElements.add(evc.getOrInParent(it) ?: error("$it not found")) }
+        }
         targetValueCheck?.let { c -> resolvedElements.forEach { el -> c.check(el, null) { "an element of a '${lhsType.typeName.value}'" } } }
         val newElementColl = accessorMutator.createCollection(lhsType, resolvedElements)
 
         val finalCol = if (template.isSubset) {
-            val parent = parentName?.let { evc.getOrInParent(it) }
+            // a constructor argument (setLhs is false) has no existing collection, its parent is made from it
+            val parent = if (setLhs) parentName?.let { evc.getOrInParent(it) } else null
             val existingCol = when {
                 templateVarName != null -> evc.getOrInParent(templateVarName) ?: parent?.let { getProperty(it, lhsName) }
                 else -> parent?.let { getProperty(it, lhsName) }
