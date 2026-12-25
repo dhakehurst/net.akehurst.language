@@ -244,7 +244,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     description("The literal of the enum type given as type argument, e.g. 'child[1].toEnum<Kind>()', named by this String; \$nothing if there is no such literal.")
                     execution { self, args -> null }
                 }
-                methodPrimitive("removeSurrounding", "String", true) {
+                methodPrimitive("removeSurrounding", "String", false) {
                     parameter("delimiter", "String")
                     description("Remove the given string value from the start and end of this string, if present.")
                     execution { self, args -> (self as String).removeSurrounding(args[0] as CharSequence) }
@@ -523,7 +523,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         (self as List<*>)[idx.toInt()] as Any
                     }
                 }
-                methodPrimitive("separate", ListSeparated_typeName.value, true) {
+                methodPrimitive("separate", ListSeparated_typeName.value, false) {
                     description("Returns a ListSeparated version of this List.")
                     returnTypeArgument("E")
                     returnTypeArgument("E")
@@ -534,7 +534,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     }
                 }
                 // VN7 (David 2026-12-14): a ListSeparated with the same separator between every two items, e.g. List(a, b, c).separatedBy(',')
-                methodPrimitive("separatedBy", ListSeparated_typeName.value, true) {
+                methodPrimitive("separatedBy", ListSeparated_typeName.value, false) {
                     description("Returns a ListSeparated of the elements of this List as its items, with the given separator between every two items.")
                     parameter("separator", "Any")
                     returnTypeArgument("Any")

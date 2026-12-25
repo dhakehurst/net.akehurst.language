@@ -71,7 +71,7 @@ namespace net.akehurst.language.repository
       isSkip := (child[1] as Pair<Boolean, Boolean>).first
       isLeaf := (child[1] as Pair<Boolean, Boolean>).second
       name := GrammarRuleName(value := child[2]) { }
-      overrideKind := (when { child[3] == '==' -> 'SUBSTITUTION'  child[3] == '=' -> 'REPLACE'  else -> 'APPEND_ALTERNATIVE' }).toEnum<OverrideKind>()
+      overrideKind := (when { child[3] == '==' -> 'SUBSTITUTION'  child[3] == '=' -> 'REPLACE'  else -> 'APPEND_ALTERNATIVE' }).toEnum<OverrideKind>() as OverrideKind
       overriddenRhs := child[4] as RuleItem
     }
     modify (List($result.overriddenRhs).transitiveClosure({ i -> (when {

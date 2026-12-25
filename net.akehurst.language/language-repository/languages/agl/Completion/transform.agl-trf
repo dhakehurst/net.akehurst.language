@@ -219,5 +219,5 @@ namespace net.akehurst.language.repository
         description := pa.filter({ a -> a.variable.name == 'description' }).first.rhs as Expression?
       }
     }) as CompletionActionDecorate
-    depth: CompletionActionDepth() { depth := child[1].toInteger() }
+    depth: CompletionActionDepth() { depth := child[1].toInteger() as Integer }
   }

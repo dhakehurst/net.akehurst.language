@@ -104,12 +104,12 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `s.toEnum<Kind>()` | the literal of enum type `Kind` named by String `s`, typed `Kind?`; `$nothing` with a WARNING if `Kind` has no such literal; an ERROR if `Kind` is not an enum type, and a static ERROR if `s` is already of an enum type (`toEnum` is a method of String). A method call may have type arguments: `.name<T>(...)` |
 | `list.foldRight(initial, { x, acc -> expr })` | accumulates a value from the last element to the first, as Kotlin `foldRight`; e.g. nested objects from a list: `l.front.foldRight(l.last, { x, acc -> N() { v := x  n := acc } })` |
 | `+ - * / %`, `== != < <= > >=`, `and or xor` | infix operators, Kotlin precedence (tightest first): `as as?`, `* / %`, `+ -`, `is`, `< <= > >=`, `== !=`, `and`, `xor`, `or`; all left associative. `as`, `as?` and `is` are in the chain too (EP53), so `a is T or b is U` is `(a is T) or (b is U)`, `a + b as T` is `a + (b as T)` and `a + b is T` is `(a + b) is T`. Precedence is applied when the expression is evaluated or typed; the ASM keeps the chain as written (a chain of only `as`/`is`, e.g. `a as T`, is a cast or type test) |
-| `not e`, `-e` | prefix operators (EP46): `not` on a `Boolean`, `-` on an `Integer` or `Real` (the result has the same type); `not $nothing` and `-$nothing` are `$nothing`; any other operand type is an error. They bind tighter than `as`, `is`, the infix operators and `? :`, and looser than navigation: `-a.b` is `-(a.b)`, `-a + b` is `(-a) + b`, `not a and b` is `(not a) and b`, `-a as T` is `(-a) as T` |
+| `not e`, `-e` | prefix operators (EP46): `not` on a `Boolean`, `-` on an `Integer` or `Real` (the result has the same type, nullable for a nullable operand); `not $nothing` and `-$nothing` are `$nothing`; any other operand type is an error. They bind tighter than `as`, `is`, the infix operators and `? :`, and looser than navigation: `-a.b` is `-(a.b)`, `-a + b` is `(-a) + b`, `not a and b` is `(not a) and b`, `-a as T` is `(-a) as T` |
 | `a - b` on Strings | the String `x` with `x + b == a`, i.e. `b` removed from the end of `a`: `'hello.txt' - '.txt'` is `'hello'`; `$nothing` if `b` is not a suffix of `a` (`'abc' - 'x'`) |
 | `Integer` with `Real` | the `Integer` is promoted to `Real`: `1 + 2.5` is `3.5`, `7.0 / 2` is `3.5`, `1 == 1.0` is `true`; `Integer` with `Integer` stays `Integer` (`7 / 2` is `3`) |
 | operators with `$nothing` | `$nothing` is an absent value: an operator gives a result only if it is the same for every value the operand could have had, otherwise `$nothing` (no issue). So `true or $nothing` is `true`, `false and $nothing` is `false`, `0 * $nothing` is `0`, `$nothing % 1` is `0`; `1 + $nothing`, `'a' + $nothing`, `1 < $nothing` and any other mix are `$nothing`. `==` and `!=` test for absence: `$nothing == $nothing` is `true`, `x == $nothing` is `false` for any value `x` |
-| `c ? a : b` | `a` if `c` is true, else `b` |
-| `when { c1 -> e1 ... else -> e }` | first true condition wins. In the option `X is T -> e`, `X` (a name, or a navigation of properties such as `a.b`) has type `T` inside `e`; the same in `X is T and e`, also as a `when` condition (IS1). There is no narrowing after `or` or `not`, in the other options or in `else`; where `X` already has a type that conforms to `T` it keeps that type; a lambda parameter with the same name as `X` is not narrowed |
+| `c ? a : b` | `a` if `c` is true, else `b`; `c` must be a `Boolean` (see [Conditions](#conditions)) |
+| `when { c1 -> e1 ... else -> e }` | first true condition wins; each condition must be a `Boolean` (see [Conditions](#conditions)). In the option `X is T -> e`, `X` (a name, or a navigation of properties such as `a.b`) has type `T` inside `e`; the same in `X is T and e`, also as a `when` condition (IS1). There is no narrowing after `or` or `not`, in the other options or in `else`; where `X` already has a type that conforms to `T` it keeps that type; a lambda parameter with the same name as `X` is not narrowed |
 | `when (s) { v1 -> e1 ... else -> e }` | `s` is evaluated once, the first option whose value `== s` wins (EP52); a `$nothing` subject matches no option. A negative literal value can be written `-1` or `(-1)`. In [asm-transform](asm-transform.md#alternatives-of-a-choice-ep52), `when (X.$alternative)` types each option from that alternative of the choice `X` |
 | `{ x -> expr }` | lambda, e.g. for `map` and `filter` |
 | `{ expr }` | lambda with the implicit parameter `it`, when given to a method, e.g. `item.map({ it.name })` (a block with no assignments); written anywhere else it is a block |
@@ -133,7 +133,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `typeNamed('a.b.T')` | the type named by a `String`, `$nothing` if there is none, see [Reflection](#reflection) |
 
 When an expression has no value it is `$nothing`. If the operation is not defined for the types of its operands
-(e.g. `1 and true`, an unknown type name, a non-Boolean condition) that is an error;
+(e.g. `1 and true`, an unknown type name, a non-Boolean condition) that is an error, found statically (see [Typing](#typing));
 if the operation is defined for the types but not for the given value (e.g. `x / 0`, an index out of range, a failed `as`,
 `'abc' - 'x'`) that is a warning.
 
@@ -145,6 +145,49 @@ Special names: `$self` (current object), `$nothing`, `.$type` (of every value), 
 `$matchedText`, `$alternative`; in [references](references.md) also `$container`, `$owner`, `$root`, `$previous`; in [format](format.md) `$EOL`.
 
 Keywords (`and as else fun in is not or tuple when with xor true false`) can also be used as names of properties and variables, e.g. `a.when.b`, `T() { with := 1 }`, `as as B` (the property `as` cast to `B`); the parser chooses the meaning from the context. `true` and `false` on their own are the literals, use `$self.true` for a property of that name.
+
+## Typing
+
+Every expression has a static type, and the issues below are found before anything is evaluated (strong typing).
+
+### Nullable types
+
+A type `T` never holds `$nothing`; `T?` holds a `T` or `$nothing`. A `T` can be given where a `T?` is expected, but not the other way round:
+a `T?` value given to a `T` property, parameter or variable is an ERROR. `$nothing` itself has the type `Nothing`, which conforms only to nullable types.
+Every type conforms to `Any`, and every nullable type to `Any?`.
+
+Navigation on a nullable value gives a nullable result: if `o: C?` then `o.name` is a `String?` (and `$nothing` when `o` is).
+To give such a value to a `T`, first make it a `T`, e.g. with `as` (below), or keep the receiving side nullable.
+A `when` with a `$nothing` option is nullable: `when { c -> x else -> $nothing }` is a `T?` for `x: T`.
+
+Other conformance rules: a tuple type conforms to another with the same field names (in any order) whose field types conform;
+a type conforms to a union if it conforms to one of its alternatives (e.g. `List<String>` to `union U { List<String> | Integer }`),
+and a union conforms to a type if all its alternatives do; collections are compared by their element types (`List<A>` conforms to `List<C>` when `A` conforms to `C`).
+
+### Operand types of infix operators
+
+Each infix operator is defined only for some operand types; any other operand types are a static ERROR, e.g. `1 and true` or `'a' * 2`:
+
+| Operator | Operands | Result |
+|---|---|---|
+| `==`, `!=` | any | `Boolean`, never nullable |
+| `and`, `or`, `xor` | `Boolean`, `Boolean` | `Boolean` |
+| `<`, `<=`, `>`, `>=` | two numbers (`Integer`, `Real`) or two `String`s | `Boolean` |
+| `+` | two numbers; a `String` and any value (its text is appended); two collections | the number type (`Real` if either is), `String`, the collection kind of the left operand |
+| `-` | two numbers; two `String`s | the number type; `String?` (`$nothing` if the right is not a suffix of the left) |
+| `*`, `/`, `%` | two numbers | the number type |
+
+An operand may also be nullable (or `$nothing`), and the result is then nullable, except for `==` and `!=`: `1 + x` with `x: Integer?` is an `Integer?`.
+The error's hint says what the operator needs: compare a value to get a `Boolean` (e.g. `x == 1`), or convert an operand (e.g. `s.toInteger()`).
+
+### Conditions
+
+`Boolean` has the two values `true` and `false`. `Boolean?` also has `$nothing`, read as *unknown*: `and`, `or`, `xor` and `not` on it follow three-valued (Kleene) logic,
+e.g. `true or $nothing` is `true`, `true and $nothing` is `$nothing`. `==` and `!=` always give a `Boolean`.
+
+A condition must be a `Boolean`: the conditions of `when { c -> ... }`, `c ? a : b`, and the lambdas of `filter` and `count`.
+A `Boolean?` condition is a static ERROR, because it would not say what to do when it is unknown; write `c == true` to treat `$nothing` as false
+(or `c != false` to treat it as true). A condition of any other type is also an ERROR.
 
 ## Values
 
