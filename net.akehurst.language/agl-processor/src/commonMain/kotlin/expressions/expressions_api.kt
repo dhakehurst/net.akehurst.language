@@ -34,6 +34,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypesNamespace
 
 interface ExpressionsDomain : Domain<ExpressionsNamespace, FunctionDefinition>, Expression {
 
@@ -267,6 +268,14 @@ interface TypeReference : Formatable {
     val type: TypeInstance?
 
     fun resolveTypes(tm: TypesDomain): List<LanguageIssue>
+
+    /**
+     * as [resolveTypes], but a simple name is looked up as seen from [namespace] (David 25 Dec 2026, m2m templates):
+     * its own types, then the namespaces it imports ('std' last); if more than one imported namespace has the name it is an ERROR.
+     * A name that [namespace] does not see is looked up in all namespaces of [tm], again an ERROR if more than one has it.
+     * A qualified name, or a null [namespace], is resolved as by [resolveTypes].
+     */
+    fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue>
 }
 
 interface GroupExpression : Expression {

@@ -29,6 +29,7 @@ import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypesNamespace
 
 interface M2mTransformDomain : Domain<M2mTransformNamespace, M2mTransformRuleSet> {
     override val namespace: List<M2mTransformNamespace>
@@ -237,7 +238,8 @@ interface TableRow {
 interface PropertyTemplateRhs : Formatable {
     val identifier: SimpleName?
     fun setIdentifierValue(value: SimpleName)
-    fun resolveTypes(tm: TypesDomain): List<LanguageIssue> //TODO: use generic Issues ! and move this to semanticAnalyser
+    /** resolves the type names of the template; a simple name is looked up as seen from [namespace] if given (see TypeReference.resolveTypesIn) */
+    fun resolveTypes(tm: TypesDomain, namespace: TypesNamespace? = null): List<LanguageIssue> //TODO: use generic Issues ! and move this to semanticAnalyser
 }
 
 interface ObjectTemplate : PropertyTemplateRhs {
