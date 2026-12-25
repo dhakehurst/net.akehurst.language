@@ -6231,14 +6231,206 @@ class test_AllDefault {
         }
     }
 
-    @Test
+    @Test // S = a | b c ;
     fun _760_where_root_is_UnnamedSuperType() {
-        TODO()
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = a | b c ;
+                leaf a = 'a' ;
+                leaf b = 'b' ;
+                leaf c = 'c' ;
+            }
+        """.trimIndent()
+        val expectedRrs = ruleSet("test.Test") {
+            choiceLongest("S") {
+                ref("a")
+                concatenation { ref("b"); ref("c") }
+            }
+            literal("a", "a")
+            literal("b", "b")
+            literal("c", "c")
+        }
+        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
+            grammarTypeNamespace("test.Test") {
+                unionFor("S", "S") {
+                    typeRef("String")
+                    tupleType {
+                        typeRef("b", "String", false)
+                        typeRef("c", "String", false)
+                    }
+                }
+                stringTypeFor("a")
+                stringTypeFor("b")
+                stringTypeFor("c")
+            }
+        }
+        val expectedTr = asmGrammarTransform(
+            "Test",
+            "test.Test",
+            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
+                grammarTypeNamespace("test.Test") {}
+            }.also { it.resolveImports() },
+            true
+        ) {
+            unionRule(
+                "S", "S", $$"""
+                    when {
+                        0 == $alternative -> with(child[0]) $self
+                        1 == $alternative -> tuple { b := child[0] c := child[1] }
+                        else -> $nothing
+                    }
+                """.trimIndent()
+            ) {
+                typeRef("String")
+                tupleType {
+                    typeRef("b", "String", false)
+                    typeRef("c", "String", false)
+                }
+            }
+            leafStringRule("a")
+            leafStringRule("b")
+            leafStringRule("c")
+        }
+        test(
+            grammarStr = grammarStr,
+            expectedRrs = expectedRrs,
+            expectedTm = expectedTm,
+            expectedTr = expectedTr
+        ) {
+            define(sentence = "a", sppt = "S { a:'a' }") {
+                asmSimple {
+                    string("a")
+                }
+            }
+            define(sentence = "bc", sppt = "S { b:'b' c:'c' }") {
+                asmSimple {
+                    tuple {
+                        propertyString("b", "b")
+                        propertyString("c", "c")
+                    }
+                }
+            }
+        }
     }
 
-    @Test
+    @Test // S = a (b (c | d e)) f ;
     fun _761_group_where_tuple_property_is_UnnamedSuperType() {
-        TODO()
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = a (b (c | d e)) f ;
+                leaf a = 'a' ;
+                leaf b = 'b' ;
+                leaf c = 'c' ;
+                leaf d = 'd' ;
+                leaf e = 'e' ;
+                leaf f = 'f' ;
+            }
+        """.trimIndent()
+        val expectedRrs = ruleSet("test.Test") {
+            concatenation("S") { ref("a"); ref("§S§group1"); ref("f") }
+            concatenation("§S§group1", isPseudo = true) { ref("b"); ref("§S§choice1") }
+            choiceLongest("§S§choice1", isPseudo = true) {
+                ref("c")
+                concatenation { ref("d"); ref("e") }
+            }
+            literal("a", "a")
+            literal("b", "b")
+            literal("c", "c")
+            literal("d", "d")
+            literal("e", "e")
+            literal("f", "f")
+        }
+        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
+            grammarTypeNamespace("test.Test") {
+                dataFor("S", "S") {
+                    propertyPrimitiveType("a", "String", false)
+                    propertyTupleType("\$group", false) {
+                        typeRef("b", "String", false)
+                        typeRef("\$choice", "S\$1", false)
+                    }
+                    propertyPrimitiveType("f", "String", false)
+                }
+                union("S$1") {
+                    typeRef("String")
+                    tupleType {
+                        typeRef("d", "String", false)
+                        typeRef("e", "String", false)
+                    }
+                }
+                stringTypeFor("a")
+                stringTypeFor("b")
+                stringTypeFor("c")
+                stringTypeFor("d")
+                stringTypeFor("e")
+                stringTypeFor("f")
+            }
+        }
+        val expectedTr = asmGrammarTransform(
+            "Test",
+            "test.Test",
+            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
+                grammarTypeNamespace("test.Test") {}
+            }.also { it.resolveImports() },
+            true
+        ) {
+            createObject("S", "S") {
+                assignment("a", "child[0]")
+                assignment("\$group", $$"""
+                    with(child[1]) tuple {
+                        b := child[0]
+                        $choice := with(child[1]) when {
+                            0 == $alternative -> with(child[0]) $self
+                            1 == $alternative -> tuple { d := child[0] e := child[1] }
+                            else -> $nothing
+                        }
+                    }
+                """
+                )
+                assignment("f", "child[2]")
+            }
+            leafStringRule("a")
+            leafStringRule("b")
+            leafStringRule("c")
+            leafStringRule("d")
+            leafStringRule("e")
+            leafStringRule("f")
+        }
+        test(
+            grammarStr = grammarStr,
+            expectedRrs = expectedRrs,
+            expectedTm = expectedTm,
+            expectedTr = expectedTr
+        ) {
+            define(sentence = "abcf", sppt = "S { a:'a' §S§group1 { b:'b' §S§choice1 { c:'c' } } f:'f' }") {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("S") {
+                        propertyString("a", "a")
+                        propertyTuple("\$group") {
+                            propertyString("b", "b")
+                            propertyString("\$choice", "c")
+                        }
+                        propertyString("f", "f")
+                    }
+                }
+            }
+            define(sentence = "abdef", sppt = "S { a:'a' §S§group1 { b:'b' §S§choice1 { d:'d' e:'e' } } f:'f' }") {
+                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
+                    element("S") {
+                        propertyString("a", "a")
+                        propertyTuple("\$group") {
+                            propertyString("b", "b")
+                            propertyTuple("\$choice") {
+                                propertyString("d", "d")
+                                propertyString("e", "e")
+                            }
+                        }
+                        propertyString("f", "f")
+                    }
+                }
+            }
+        }
     }
 
     @Test
