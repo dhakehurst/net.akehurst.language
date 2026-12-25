@@ -36,6 +36,7 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypesNamespace
 import net.akehurst.language.types.asm.StdFunctionLib
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeParameterMultiple.name
@@ -676,16 +677,34 @@ data class TypeReferenceDefault(
     private var _resolvedType: TypeInstance? = null
     override val type: TypeInstance? get() = _resolvedType
 
-    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
+    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> = resolveTypesIn(tm, null)
+
+    override fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue> {
         val issues = mutableListOf<LanguageIssue>()
+        val tn = this.typeName
         // a name (the key, RQ10) is looked up in [tm]; a reference that is already resolved keeps its target when [tm] does not have the name
         // (e.g. a reference set by '&typeDefinition := \'std.String\'', resolved when it was set) or when it has no name (made from the type definition itself)
         val td = when {
-            typeDefinition.reference.part.isNotEmpty() -> tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.typeName) ?: typeDefinition.resolved
-            else -> typeDefinition.resolved
+            typeDefinition.reference.part.isEmpty() -> typeDefinition.resolved
+            null != namespace && tn is SimpleName -> {
+                val candidates = visibleTypesNamed(tm, namespace, tn)
+                when {
+                    candidates.size > 1 -> {
+                        val names = candidates.joinToString { "'${it.qualifiedName.value}'" }
+                        val msg = "Type name '${tn.value}' is ambiguous as seen from namespace '${namespace.qualifiedName.value}', it could be any of $names; use the qualified name."
+                        issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, msg, null))
+                        // not resolved, but no second (not found) issue
+                        return issues
+                    }
+
+                    else -> candidates.firstOrNull() ?: typeDefinition.resolved
+                }
+            }
+
+            else -> tm.findFirstDefinitionByPossiblyQualifiedNameOrNull(tn) ?: typeDefinition.resolved
         }
         val targs = typeArguments.mapNotNull {
-            issues .addAll(it.resolveTypes(tm))
+            issues.addAll(it.resolveTypesIn(tm, namespace))
             it.type?.asTypeArgument
         }
 
@@ -714,6 +733,24 @@ data class TypeReferenceDefault(
     }
 
     override fun toString(): String = "${typeName.value}: $typeArguments ${if (isNullable) "?" else ""}"
+}
+
+/**
+ * the types named [name] as seen from [namespace]: its own type; else those of the namespaces it imports, except 'std'
+ * (more than one = ambiguous); else the 'std' type; else those of all namespaces of [tm], except 'std' (more than one = ambiguous); else the 'std' type
+ */
+private fun visibleTypesNamed(tm: TypesDomain, namespace: TypesNamespace, name: SimpleName): List<TypeDefinition> {
+    namespace.findOwnedTypeOrNull(name)?.let { return listOf(it) }
+    val stdQn = StdLibDefault.qualifiedName
+    val std = (tm.findNamespaceOrNull(stdQn) as? TypesNamespace)?.findOwnedTypeOrNull(name)
+    val imported = namespace.import.map { it.asQualifiedName }.filter { it != stdQn }.distinct()
+        .mapNotNull { (tm.findNamespaceOrNull(it) as? TypesNamespace)?.findOwnedTypeOrNull(name) }.distinct()
+    if (imported.isNotEmpty()) return imported
+    val importsStd = namespace.import.any { it.asQualifiedName == stdQn }
+    if (importsStd && null != std) return listOf(std)
+    val all = tm.namespace.filter { it.qualifiedName != stdQn }.mapNotNull { it.findOwnedTypeOrNull(name) }.distinct()
+    if (all.isNotEmpty()) return all
+    return listOfNotNull(std)
 }
 
 class GroupExpressionDefault(

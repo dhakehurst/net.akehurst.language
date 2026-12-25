@@ -202,6 +202,51 @@ abstract class test_SysML_v2_0_2026_04_metamodel_references(
         }
     }
 
+    /**
+     * The ends of an interface usage are end features (isEnd, not composite), as the ends of a connection usage,
+     * and the features their reference subsettings name are resolved (the related features of the interface)
+     */
+    @Test
+    fun interface_usage__ends_are_end_features_and_resolved() {
+        val defs = "port def PP; interface def PI { end a : PP; end b : ~PP; } part def X { port p : PP; } part def Y { port q : ~PP; }"
+        for (connect in listOf("interface i : PI connect a ::> x.p to b ::> y.q;", "interface i : PI connect x.p to y.q;", "connection i connect x.p to y.q;")) {
+            val text = "package P { $defs part def Z { part x : X; part y : Y; $connect } }"
+            val result = processor.process(text, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+            assertEquals(emptyList(), result.allIssues.errors.map { it.message }, text)
+            val typeOf = { el: Any? -> (el as? AsmStructure)?.typeName?.value?.substringAfterLast('.') ?: el.toString() }
+            fun valueOf(el: AsmStructure, name: String): Any? = el.property.values.firstOrNull { it.name.value == name }?.value.let { (it as? AsmPrimitive)?.value ?: it }
+            fun elementsOf(v: Any?): Collection<Any?> = when (v) {
+                is AsmCollection -> v.elements
+                is Collection<*> -> v
+                else -> emptyList()
+            }
+            val all = mutableListOf<AsmStructure>()
+            fun walk(v: Any?) {
+                when (v) {
+                    is AsmStructure -> {
+                        all.add(v)
+                        v.property.values.filter { it.isReference.not() }.forEach { walk(it.value) }
+                    }
+                    else -> elementsOf(v).forEach { walk(it) }
+                }
+            }
+            result.asm!!.root.forEach { walk(it) }
+            val i = all.single { valueOf(it, "declaredName") == "i" }
+            val ends = elementsOf(valueOf(i, "ownedRelationship")).filter { typeOf(it) == "EndFeatureMembership" }
+                .flatMap { elementsOf(valueOf(it as AsmStructure, "ownedRelatedElement")) }.map { it as AsmStructure }
+            assertEquals(2, ends.size, text)
+            for (e in ends) {
+                assertEquals(true, valueOf(e, "isEnd"), "$text: ${typeOf(e)} is not an end feature")
+                assertEquals(false, valueOf(e, "isComposite"), "$text: ${typeOf(e)} is composite")
+            }
+            // the features the ends reference: x.p and y.q (the last feature of each chain)
+            val endParts = ends.map { e -> mutableListOf<AsmStructure>().also { acc -> fun w(v: Any?) { when (v) { is AsmStructure -> { acc.add(v); v.property.values.filter { it.isReference.not() }.forEach { w(it.value) } } else -> elementsOf(v).forEach { w(it) } } }; w(e) }.toSet() }
+            val resolved = result.semanticAnalysis!!.resolvedReferences
+            val referenced = endParts.map { parts -> resolved.filter { r -> parts.any { it === r.source } }.map { r -> (r.target as? AsmStructure)?.let { valueOf(it, "declaredName") } } }
+            assertEquals(listOf(listOf("x", "p"), listOf("y", "q")), referenced, text)
+        }
+    }
+
     @Test
     fun references_examples() {
         val libCtx = libraryContext()
