@@ -14,6 +14,7 @@ import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.types.api.*
+import net.akehurst.language.types.asm.TypeParameterReference
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.types.asm.StdFunctionLib
@@ -37,6 +38,7 @@ private const val FOLD_TYPING_MAX_PASSES = 8
 /** std Collection aggregates, their result types follow the type of the lambda (see ExpressionTypeResolver.typeOfAggregate) */
 const val METHOD_GROUP_BY = "groupBy"
 const val METHOD_COUNT = "count"
+const val METHOD_FILTER = "filter"
 const val METHOD_SUM = "sum"
 const val METHOD_AVERAGE = "average"
 const val METHOD_MIN = "min"
@@ -115,6 +117,12 @@ class ExpressionTypeResolver(
         const val TO_ENUM_ON_ENUM = "toEnumOnEnum"
         /** data of the ERROR for a method that the (known) receiver type does not have, or a Map key of the wrong type (reported also by resolvers with their own issue holder) */
         const val UNKNOWN_METHOD_OR_KEY = "unknownMethodOrKey"
+
+        /** issue data: an infix operator with operands of types it is not defined for (F10) */
+        const val INFIX_OPERAND_TYPES = "infixOperandTypes"
+
+        /** issue data: a condition that is not a Boolean, e.g. a Boolean? (Q7) */
+        const val CONDITION_NOT_BOOLEAN = "conditionNotBoolean"
 
         private fun isWrittenNameType(t: TypeInstance): Boolean = t.conformsTo(StdLibDefault.String.nullable())
                 || (t.resolvedDefinitionOrNull == StdLibDefault.List && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true)
@@ -402,6 +410,13 @@ class ExpressionTypeResolver(
         }
     }
 
+    /** this type made nullable; an unresolved type (already reported) or a type parameter stays as it is if it cannot be */
+    private fun TypeInstance.nullableIfResolved(): TypeInstance = when {
+        this.isNullable -> this
+        this is TypeParameterReference || this is TupleTypeInstance || null != this.resolvedDefinitionOrNull -> this.nullable()
+        else -> this
+    }
+
     /** the type of navigating [parts] from [start] */
     private fun typeOfPartsFor(start: TypeInstance, parts: List<NavigationPart>): TypeInstance {
         var acc: TypeInstance = start
@@ -416,7 +431,10 @@ class ExpressionTypeResolver(
                     continue
                 }
             }
+            // Q4 (David 25 Dec 2026): navigation on a nullable receiver gives a nullable result
+            val receiverNullable = acc.isNullable && acc != StdLibDefault.NothingType
             acc = part.typeOfNavigationPartFor(acc)
+            if (receiverNullable && acc != StdLibDefault.NothingType) acc = acc.nullableIfResolved()
             i++
         }
         return acc
@@ -636,6 +654,11 @@ class ExpressionTypeResolver(
                 StdLibDefault.List.type(listOf(et.asTypeArgument))
             }
 
+            // Q7: a 'filter' predicate must give a Boolean
+            null != lambdaType && this.methodName == METHOD_FILTER -> {
+                if (strict) checkCondition(lambdaType, "the lambda of 'filter'")
+                meth.returnType
+            }
             // EP78: 'c.plus(d)' is the '+' operator, so typed as it is
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType)
@@ -713,7 +736,8 @@ class ExpressionTypeResolver(
         }
         return when (name) {
             METHOD_GROUP_BY -> StdLibDefault.Map.type(listOf(lambdaType.asTypeArgument, StdLibDefault.List.type(listOf(elementType.asTypeArgument)).asTypeArgument))
-            METHOD_COUNT -> if (isNothing || null != oneOf(StdLibDefault.Boolean)) declaredReturnType else wrongLambda("a Boolean")
+            // Q7: the lambda is a predicate, it must give a Boolean (not a Boolean?)
+            METHOD_COUNT -> if (isNothing || null != oneOf(StdLibDefault.Boolean)) declaredReturnType.also { if (strict) checkCondition(lambdaType, "the lambda of 'count'") } else wrongLambda("a Boolean")
             METHOD_SUM -> when {
                 isNothing -> StdLibDefault.Integer
                 isNumber -> if (lambdaType.isNullable) number!!.nullable() else number!! // AG2 (b): a \$nothing value gives \$nothing
@@ -834,7 +858,11 @@ class ExpressionTypeResolver(
     fun WhenExpression.typeOfWhenExpressionFor(self: TypeInstance): TypeInstance {
         val subj = this.subject
         if (null != subj) subj.typeOfExpressionFor(self) // for its issues
-        if (strict) this.options.forEach { it.condition.typeOfExpressionFor(self) } // for its issues
+        if (strict) this.options.forEach {
+            val ct = it.condition.typeOfExpressionFor(self) // for its issues
+            // Q7: without a subject each option's condition must be a Boolean (with a subject the options are values compared to it)
+            if (null == subj) checkCondition(ct, "the condition of a 'when' option")
+        }
         // EP52 (David 2026-12-10): in 'when (X.\$alternative) { k -> e }', X is narrowed to alternative k of its choice inside e
         val alternativeSubject = subj?.let { alternativeSubjectOrNull(it, self) }
         val opts = this.options.map { opt ->
@@ -856,9 +884,26 @@ class ExpressionTypeResolver(
                 else -> opt.expression.typeOfExpressionFor(self)
             }
         } + this.elseOption.expression.typeOfExpressionFor(self)
-        // a '\$nothing' option does not contribute to the type, unless all options are '\$nothing'
-        val notNothing = opts.filter { it != StdLibDefault.NothingType }
-        return commonSuperTypeOf(notNothing.ifEmpty { opts })
+        // Q4 (David 25 Dec 2026): a '\$nothing' option makes the type nullable (commonSuperTypeOf: Nothing and T give T?)
+        return commonSuperTypeOf(opts)
+    }
+
+    /**
+     * Q7 (David 25 Dec 2026): a condition ('when' options, '? :', 'filter'/'count' predicates) must be a Boolean;
+     * a Boolean? (three-valued) is an ERROR whose hint is 'c == true' (\$nothing is then false)
+     */
+    private fun checkCondition(t: TypeInstance, what: String) {
+        when {
+            // not known (e.g. an unknown property, already reported)
+            t == StdLibDefault.NothingType || null == t.resolvedDefinitionOrNull -> Unit
+            t.conformsTo(StdLibDefault.Boolean) -> Unit
+            t.conformsTo(StdLibDefault.Boolean.nullable()) -> issues.error(
+                _location,
+                "The type of $what is '${t.signature(contextNamespace, 0)}', a condition must be a 'Boolean'; write 'c == true' to treat \$nothing as false",
+                CONDITION_NOT_BOOLEAN
+            )
+            else -> issues.error(_location, "The type of $what is '${t.signature(contextNamespace, 0)}', a condition must be a 'Boolean'", CONDITION_NOT_BOOLEAN)
+        }
     }
 
     /** the type given by [typing] with [narrowings] added to the enclosing narrowings (EP52, EP69) */
@@ -927,7 +972,7 @@ class ExpressionTypeResolver(
     }
 
     fun TernaryConditionExpression.typeOfTernaryConditionFor(self: TypeInstance): TypeInstance {
-        if (strict) condition.typeOfExpressionFor(self) // for its issues
+        if (strict) checkCondition(condition.typeOfExpressionFor(self), "the condition of '? :'")
         val opts = listOf(
             trueExpression.typeOfExpressionFor(self),
             falseExpression.typeOfExpressionFor(self),
@@ -962,8 +1007,9 @@ class ExpressionTypeResolver(
         val t = this.expression.typeOfExpressionFor(self)
         fun isA(st: TypeInstance) = t.conformsTo(st.nullable())
         return when {
-            t == StdLibDefault.NothingType -> if (PrefixExpressionDefault.NOT == this.operator) StdLibDefault.Boolean else StdLibDefault.NothingType
-            PrefixExpressionDefault.NOT == this.operator && isA(StdLibDefault.Boolean) -> StdLibDefault.Boolean
+            // Q7 (David 25 Dec 2026): 'not \$nothing' is unknown, a Boolean?
+            t == StdLibDefault.NothingType -> if (PrefixExpressionDefault.NOT == this.operator) StdLibDefault.Boolean.nullable() else StdLibDefault.NothingType
+            PrefixExpressionDefault.NOT == this.operator && isA(StdLibDefault.Boolean) -> if (t.isNullable) StdLibDefault.Boolean.nullable() else StdLibDefault.Boolean
             PrefixExpressionDefault.MINUS == this.operator && (isA(StdLibDefault.Integer) || isA(StdLibDefault.Real)) -> t
             else -> {
                 issues.error(_location, "'${this.operator}' not supported for type '${t.signature(contextNamespace, 0)}'")
@@ -972,22 +1018,83 @@ class ExpressionTypeResolver(
         }
     }
 
-    private fun typeOfInfixOperator(lhs: TypeInstance, op: String, rhs: TypeInstance): TypeInstance = when (op) {
-        "==", "!=", "<", "<=", ">", ">=", "and", "or", "xor" -> StdLibDefault.Boolean
-        // EP6: an Integer is promoted to Real
-        "+", "-", "*", "/", "%" -> when {
-            // EP7: an absent operand, the result has the type of the other operand (or is $nothing)
-            lhs == StdLibDefault.NothingType -> rhs
-            (lhs == StdLibDefault.Integer && rhs == StdLibDefault.Real) || (lhs == StdLibDefault.Real && rhs == StdLibDefault.Integer) -> StdLibDefault.Real
-            // collections concatenated: the collection kind of lhs, of the least common supertype of the element types (EP71)
-            "+" == op && lhs.resolvedDefinitionOrNull is CollectionType && rhs.resolvedDefinitionOrNull is CollectionType
-                    && 1 == lhs.typeArguments.size && 1 == rhs.typeArguments.size -> {
-                val el = commonSuperTypeOf(listOf(lhs.typeArguments[0].type, rhs.typeArguments[0].type))
-                lhs.resolvedDefinition.type(listOf(el.asTypeArgument), lhs.isNullable)
-            }
-            else -> lhs
+    /**
+     * F9/F10 (formal typing, David 25 Dec 2026): each infix operator has a signature, an operand of another type is a static ERROR;
+     * the result is nullable if an operand is (\$nothing is an absent value, EP7), except for '==' and '!=' which always give a Boolean;
+     * 'and'/'or'/'xor' on Boolean? are three-valued (Q7). EP6: an Integer is promoted to Real.
+     *  - '==', '!=': any operands, Boolean
+     *  - 'and', 'or', 'xor': Boolean, Boolean
+     *  - '<', '<=', '>', '>=': Integer/Real, Integer/Real or String, String; Boolean
+     *  - '+': Integer/Real (numeric), String + any value (its text), Collection + Collection (EP71)
+     *  - '-': Integer/Real, or String - String (EP10: String?, \$nothing if not a suffix)
+     *  - '*', '/', '%': Integer/Real
+     */
+    private fun typeOfInfixOperator(lhs: TypeInstance, op: String, rhs: TypeInstance): TypeInstance {
+        if ("==" == op || "!=" == op) return StdLibDefault.Boolean
+        val lhsNothing = lhs == StdLibDefault.NothingType
+        val rhsNothing = rhs == StdLibDefault.NothingType
+        // an operand whose type is not known (already reported) is not checked
+        val unknown = (lhsNothing.not() && null == lhs.resolvedDefinitionOrNull) || (rhsNothing.not() && null == rhs.resolvedDefinitionOrNull)
+        val nullable = lhsNothing || rhsNothing || lhs.isNullable || rhs.isNullable
+        fun result(t: TypeInstance) = if (nullable) t.nullable() else t
+        // an operand is a T: of type T or T?, or \$nothing
+        fun isA(t: TypeInstance, st: TypeInstance) = t == StdLibDefault.NothingType || (null != t.resolvedDefinitionOrNull && t.notNullable().conformsTo(st))
+        fun isNumber(t: TypeInstance) = isA(t, StdLibDefault.Integer) || isA(t, StdLibDefault.Real)
+        fun numeric(): TypeInstance = when {
+            lhsNothing && rhsNothing -> StdLibDefault.NothingType
+            (lhsNothing || isA(lhs, StdLibDefault.Integer)) && (rhsNothing || isA(rhs, StdLibDefault.Integer)) -> result(StdLibDefault.Integer)
+            else -> result(StdLibDefault.Real)
         }
-        else -> error("Unsupported Operator '$op'")
+        val ok: TypeInstance? = when (op) {
+            "and", "or", "xor" -> if (isA(lhs, StdLibDefault.Boolean) && isA(rhs, StdLibDefault.Boolean)) result(StdLibDefault.Boolean) else null
+            "<", "<=", ">", ">=" -> when {
+                isNumber(lhs) && isNumber(rhs) -> result(StdLibDefault.Boolean)
+                isA(lhs, StdLibDefault.String) && isA(rhs, StdLibDefault.String) -> result(StdLibDefault.Boolean)
+                else -> null
+            }
+            "+" -> when {
+                lhsNothing && rhsNothing -> StdLibDefault.NothingType
+                // collections concatenated: the collection kind of lhs, of the least common supertype of the element types (EP71)
+                lhs.resolvedDefinitionOrNull is CollectionType && rhs.resolvedDefinitionOrNull is CollectionType && 1 == lhs.typeArguments.size && 1 == rhs.typeArguments.size -> {
+                    val el = commonSuperTypeOf(listOf(lhs.typeArguments[0].type, rhs.typeArguments[0].type))
+                    lhs.resolvedDefinition.type(listOf(el.asTypeArgument), nullable)
+                }
+                lhsNothing && rhs.resolvedDefinitionOrNull is CollectionType -> rhs.nullable()
+                rhsNothing && lhs.resolvedDefinitionOrNull is CollectionType -> lhs.nullable()
+                // a String followed by the text of any value
+                isA(lhs, StdLibDefault.String) && lhsNothing.not() -> result(StdLibDefault.String)
+                isNumber(lhs) && isNumber(rhs) -> numeric()
+                lhsNothing && isA(rhs, StdLibDefault.String) -> StdLibDefault.String.nullable()
+                else -> null
+            }
+            "-" -> when {
+                // EP10: \$nothing when rhs is not a suffix of lhs
+                isA(lhs, StdLibDefault.String) && isA(rhs, StdLibDefault.String) && (lhsNothing && rhsNothing).not() -> StdLibDefault.String.nullable()
+                isNumber(lhs) && isNumber(rhs) -> numeric()
+                else -> null
+            }
+            "*", "/", "%" -> if (isNumber(lhs) && isNumber(rhs)) numeric() else null
+            else -> error("Unsupported Operator '$op'")
+        }
+        return when {
+            null != ok -> ok
+            unknown -> result(if (op in setOf("and", "or", "xor", "<", "<=", ">", ">=")) StdLibDefault.Boolean else if (lhsNothing) rhs else lhs)
+            else -> {
+                val l = lhs.signature(contextNamespace, 0)
+                val r = rhs.signature(contextNamespace, 0)
+                issues.error(_location, "'$op' is not defined for operands of type '$l' and '$r'; ${infixOperatorHint(op)}", INFIX_OPERAND_TYPES)
+                StdLibDefault.NothingType
+            }
+        }
+    }
+
+    /** the hint given with an operand type ERROR (standing rule, David 25 Dec 2026), see docs 'Operand types of infix operators' */
+    private fun infixOperatorHint(op: String): String = when (op) {
+        "and", "or", "xor" -> "it needs two Boolean operands, compare a value to get a Boolean (e.g. 'x == 1')"
+        "<", "<=", ">", ">=" -> "it compares two numbers (Integer, Real) or two Strings, convert an operand (e.g. 'toInteger')"
+        "+" -> "it adds two numbers (Integer, Real), appends a value to a String, or concatenates two collections"
+        "-" -> "it subtracts two numbers (Integer, Real) or removes a String suffix"
+        else -> "it needs two numbers (Integer, Real), convert an operand (e.g. 'toInteger')"
     }
 
     fun CreateObjectExpression.typeOfCreateObjectExpressionFor(self: TypeInstance): TypeInstance {
@@ -1117,12 +1224,15 @@ class ExpressionTypeResolver(
         return StdLibDefault.Type.type()
     }
 
+    /** Q4 (David 25 Dec 2026): 'e as T' is typed T (a failed cast is an ERROR that propagates), 'e as? T' is typed T? (a failed cast gives \$nothing) */
     fun CastExpression.typeOfCastExpressionFor(self: TypeInstance): TypeInstance {
-        if (strict) {
+        val target = if (strict) {
             this.expression.typeOfExpressionFor(self) // for its issues
-            return resolvedOrIssue(this.targetType.typeOfTypeReference()) ?: StdLibDefault.NothingType
+            resolvedOrIssue(this.targetType.typeOfTypeReference()) ?: return StdLibDefault.NothingType
+        } else {
+            this.targetType.typeOfTypeReference()
         }
-        return this.targetType.typeOfTypeReference()
+        return if (this.isSafe) target.nullableIfResolved() else target
     }
 
     /**

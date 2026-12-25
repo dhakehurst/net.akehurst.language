@@ -467,7 +467,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             trs.options.createTypes && typeDecl is StructuredType -> {
                                 var propType = exprTypeResolver.typeFor(ms.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
                                 if (propType == StdLibDefault.NothingType) {
-                                    propType = StdLibDefault.AnyType
+                                    // not known here (e.g. a type created later): Any?, a value that is \$nothing included (Q4)
+                                    propType = StdLibDefault.AnyType.nullable()
                                 }
                                 // 'cmp' decided once all types are built (TP4/TP20/TP21), see finaliseBuilderComposite
                                 typeDecl.appendPropertyStored(propName, propType, compositeIfCanHoldObject(propType)).also {
@@ -1345,7 +1346,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 val pName = TmParameterName(ass.variable.name)
                                 var pType = exprTypeResolver.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
                                 if (pType == StdLibDefault.NothingType) {
-                                    pType = StdLibDefault.AnyType
+                                    // not known here (e.g. a type created later): Any?, a value that is \$nothing included (Q4)
+                                    pType = StdLibDefault.AnyType.nullable()
                                 }
                                 ParameterDefinitionSimple(pName, pType, null)
                             }
@@ -1355,7 +1357,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 val propName = PropertyName(ass.variable.name)
                                 var propType = exprTypeResolver.typeFor(ass.rhs, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
                                 if (propType == StdLibDefault.NothingType) {
-                                    propType = StdLibDefault.AnyType
+                                    // not known here (e.g. a type created later): Any?, a value that is \$nothing included (Q4)
+                                    propType = StdLibDefault.AnyType.nullable()
                                 }
                                 val existingProp = t.findOwnedPropertyOrNull(propName)
                                 when {

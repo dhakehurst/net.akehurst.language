@@ -443,29 +443,77 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         }
     }
 
-    override fun conformsTo(other: TypeInstance): Boolean = when {
+    /**
+     * Subtyping (the formal types core, rules S-*): with strict nullability (Q4, David 25 Dec 2026) a nullable type conforms only to a nullable type,
+     * Nothing (the type of \$nothing) only to nullable types; every type conforms to Any (Any? if nullable);
+     * a type conforms to a union if it conforms to one alternative, a union to a type if all its alternatives do;
+     * tuples compare field by field by name (order free, no extra fields); type arguments are compared covariantly.
+     */
+    override fun conformsTo(other: TypeInstance): Boolean = conformsTo(other, mutableSetOf())
+
+    /**
+     * [assumed]: the pairs being compared further up; a recursive type (e.g. a union with a tuple alternative holding the union)
+     * meets a pair again, which is then assumed to conform (subtyping of recursive types is the greatest fixed point)
+     */
+    private fun conformsTo(other: TypeInstance, assumed: MutableSet<Pair<TypeInstance, TypeInstance>>): Boolean = when {
         other === this -> true // fast option
-        this == StdLibDefault.NothingType -> other.isNullable
-        other == StdLibDefault.NothingType -> false
-        other == StdLibDefault.AnyType -> true
-        other.resolvedDefinitionOrNull.let { null != it && it == StdLibDefault.AnyType.resolvedDefinitionOrNull } -> true // every type conforms to Any and Any?
-        // an unresolvable type (e.g. from an incomplete types definition) conforms to nothing (other than Any, above)
-        this.resolvedDefinitionOrNull.let { d -> null == d || other.resolvedDefinitionOrNull.let { o -> null == o || d.conformsTo(o).not() } } -> false
-        // a subtype with type arguments (e.g. ListSeparated<E, I, S> : List<E>): compare the arguments of the supertype it is seen as
-        this.resolvedDefinition != other.resolvedDefinition && other.typeArguments.isNotEmpty() ->
-            this.asSupertypeOrNull(other.resolvedDefinition)?.let { it.typeArguments.size == other.typeArguments.size && it.conformsTo(other) } ?: false
-        this.typeArguments.size != other.typeArguments.size -> false
-        else -> {
-            var result = true
-            for (i in this.typeArguments.indices) {
-                if (this.typeArguments[i].conformsTo(other.typeArguments[i])) {
-                    continue
-                } else {
-                    result = false
-                    break
+        this.isNothingType -> other.isNullable || other.isNothingType
+        other.isNothingType -> false
+        this.isNullable && other.isNullable.not() -> false
+        assumed.add(Pair(this, other)).not() -> true
+        else -> conformsToIgnoringNullability(other, assumed)
+    }
+
+    private fun TypeInstance.conformsTo(other: TypeInstance, assumed: MutableSet<Pair<TypeInstance, TypeInstance>>): Boolean =
+        (this as? TypeInstanceAbstract)?.conformsTo(other, assumed) ?: this.conformsTo(other)
+
+    private val TypeInstance.isNothingType: Boolean get() = this == StdLibDefault.NothingType || this == StdLibDefault.NothingType.nullable()
+
+    /** S-* rules once the nullability markers are known to agree */
+    private fun conformsToIgnoringNullability(other: TypeInstance, assumed: MutableSet<Pair<TypeInstance, TypeInstance>>): Boolean {
+        val otherDef = other.resolvedDefinitionOrNull
+        val anyDef = StdLibDefault.AnyType.resolvedDefinitionOrNull
+        return when {
+            // every type conforms to Any and Any?
+            null != otherDef && otherDef == anyDef -> true
+            // a type parameter conforms only to itself (and Any, above)
+            this is TypeParameterReference -> other is TypeParameterReference && this.context == other.context && this.typeParameterName == other.typeParameterName
+            other is TypeParameterReference -> false
+            else -> {
+                val thisDef = this.resolvedDefinitionOrNull
+                when {
+                    // an unresolvable type (e.g. from an incomplete types definition) conforms to nothing (other than Any, above)
+                    null == thisDef || null == otherDef -> false
+                    // S-App on a union: the same union (reflexive, also when an alternative does not resolve)
+                    thisDef is UnionType && thisDef == otherDef -> true
+                    // S-UnionL: each alternative, with this nullability, conforms
+                    thisDef is UnionType -> thisDef.alternatives.isNotEmpty() && thisDef.alternatives.all { alt ->
+                        val a = if (this.isNullable) alt.nullable() else alt
+                        null != alt.resolvedDefinitionOrNull && a.conformsTo(other, assumed)
+                    }
+                    // S-UnionR: conforms to one alternative, with the union's nullability
+                    otherDef is UnionType -> otherDef.alternatives.any { alt ->
+                        val a = if (other.isNullable) alt.nullable() else alt
+                        null != alt.resolvedDefinitionOrNull && this.conformsTo(a, assumed)
+                    }
+                    // S-Tuple: the same field names, each field type conforms
+                    this is TupleTypeInstance || other is TupleTypeInstance -> {
+                        if (this !is TupleTypeInstance || other !is TupleTypeInstance) return false
+                        val otherFields = other.typeArguments.associateBy { it.name }
+                        this.typeArguments.size == otherFields.size && this.typeArguments.all { f ->
+                            otherFields[f.name]?.let { o -> f.type.conformsTo(o.type, assumed) } ?: false
+                        }
+                    }
+                    // S-App/S-Sup: this seen as the definition of other, then the type arguments compared
+                    else -> {
+                        val view = this.asSupertypeOrNull(otherDef) ?: return false
+                        when {
+                            view.typeArguments.size != other.typeArguments.size -> false
+                            else -> view.typeArguments.indices.all { i -> view.typeArguments[i].type.conformsTo(other.typeArguments[i].type, assumed) }
+                        }
+                    }
                 }
             }
-            result
         }
     }
 
@@ -580,10 +628,6 @@ class TypeParameterReference(
     override val resolvedDefinitionOrNull: TypeDefinition? = null
 
     override val resolvedDefinition: TypeDefinition get() = error("TypeParameterReference does not have a declaration")
-
-    override fun conformsTo(other: TypeInstance): Boolean {
-        TODO("not implemented")
-    }
 
     override fun signature(context: TypesNamespace?, currentDepth: Int): String = if (isNullable) "${typeParameterName.value}?" else typeParameterName.value
 
@@ -1421,7 +1465,7 @@ class SingletonTypeSimple(
 
     override fun hashCode(): Int = qualifiedName.hashCode()
     override fun equals(other: Any?): Boolean = when {
-        other !is SpecialTypeSimple -> false
+        other !is SingletonType -> false
         this.qualifiedName != other.qualifiedName -> false
         else -> true
     }
@@ -1523,7 +1567,7 @@ class EnumTypeSimple(
 
     override fun hashCode(): Int = qualifiedName.hashCode()
     override fun equals(other: Any?): Boolean = when {
-        other !is PrimitiveType -> false
+        other !is EnumType -> false
         this.qualifiedName != other.qualifiedName -> false
         else -> true
     }

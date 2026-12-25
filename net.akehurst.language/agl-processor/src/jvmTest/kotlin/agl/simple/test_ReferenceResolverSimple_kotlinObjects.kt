@@ -94,7 +94,7 @@ class RejectingReference(private val inner: ResolvableReference<ReferenceKey, An
 
 /** a reference whose key its owner changes to '_gen1' once it is resolved (as a model may re-key a reference to its target's identity) */
 class RekeyingReference(private val inner: ResolvableReference<ReferenceKey, Any>) : ResolvableReference<ReferenceKey, Any> by inner {
-    override val reference: ReferenceKey get() = if (null == inner.resolved) inner.reference else ReferenceKey("_gen1")
+    override val reference: ReferenceKey get() = if (null == inner.resolved) inner.reference else ReferenceKey(listOf("_gen1"))
     override var resolved: Any?
         get() = inner.resolved
         set(value) {
@@ -749,7 +749,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val unit = unitOf(r.asm)
         val ref = refOf(unit.decl[1])
         assertIs<RekeyingReference>(ref)
-        assertEquals(ReferenceKey("_gen1"), ref.reference)
+        assertEquals(ReferenceKey(listOf("_gen1")), ref.reference)
         assertSame(unit.decl[0], ref.resolved)
         assertEquals(ResolutionState.RESOLVED, ref.resolution)
     }

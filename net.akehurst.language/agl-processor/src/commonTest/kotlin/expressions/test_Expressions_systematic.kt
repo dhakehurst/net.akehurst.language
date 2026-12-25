@@ -861,8 +861,9 @@ class test_Expressions_systematic {
 
     @Test
     fun ep7_type_with_nothing() {
-        assertEquals(StdLibDefault.Integer, typeOf("0 * \$nothing"))
-        assertEquals(StdLibDefault.Integer, typeOf("\$nothing * 0"))
+        // Q4 (David 25 Dec 2026): an operand that can be \$nothing makes the result nullable (the type does not look at the value 0)
+        assertEquals(StdLibDefault.Integer.nullable(), typeOf("0 * \$nothing"))
+        assertEquals(StdLibDefault.Integer.nullable(), typeOf("\$nothing * 0"))
     }
 
     // ---------------- EP10: String a - b is the x with x + b == a ----------------
@@ -884,7 +885,8 @@ class test_Expressions_systematic {
 
     @Test
     fun ep10_type_of_string_minus() {
-        assertEquals(StdLibDefault.String, typeOf("str - 'c'"))
+        // Q6 (David 25 Dec 2026): documented to give \$nothing when 'c' is not a suffix, so String?
+        assertEquals(StdLibDefault.String.nullable(), typeOf("str - 'c'"))
     }
 
     // ---------------- EP12: type errors give an error, out-of-domain values a warning, both $nothing ----------------
@@ -1014,7 +1016,7 @@ class test_Expressions_systematic {
         assertEquals(StdLibDefault.Real, typeOf("-real"))
         assertEquals(StdLibDefault.Real, typeOf("-1.5"))
         assertEquals(StdLibDefault.Boolean, typeOf("not flag"))
-        assertEquals(StdLibDefault.Boolean, typeOf("not \$nothing"))
+        assertEquals(StdLibDefault.Boolean.nullable(), typeOf("not \$nothing")) // Q7: unknown, Boolean?
         assertEquals(StdLibDefault.Integer, typeOf("-num + 1"))
         assertEquals(emptyList(), typeErrorsOf("-num"))
         assertEquals(emptyList(), typeErrorsOf("not flag"))

@@ -42,6 +42,7 @@ import net.akehurst.language.types.api.SingletonType
 import net.akehurst.language.types.api.TupleType
 import net.akehurst.language.types.api.CollectionType
 import net.akehurst.language.types.api.PropertyCharacteristic
+import net.akehurst.language.types.api.StructuredType
 import net.akehurst.language.types.asm.TypeInstanceSimple
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.SimpleName
@@ -341,6 +342,46 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         locationMap?.get(ref.item) ?: locationMap?.get(ref.owner),
                         "Type '${n.value}' ${ref.usedAs} needs $expected type argument(s), $given given"
                     )
+                }
+            }
+            return issues
+        }
+
+        /**
+         * F11 (formal typing, David 25 Dec 2026): a property with the name of an inherited property redefines it; its type must conform
+         * to the inherited type (so a value read through the supertype has the type the supertype says),
+         * and be the same type if either property is 'var' (a value written through the supertype must fit the redefined type).
+         * Checked on [complete] (once std and the grammar types are added), reported at the property of [definition].
+         * A type that does not resolve (reported elsewhere) or names a type parameter is not checked.
+         */
+        fun checkRedefinedProperties(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.filterIsInstance<StructuredType>().forEach { dtd ->
+                    val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) as? StructuredType ?: dtd
+                    td.property.forEach { p ->
+                        val pt = p.typeInstance
+                        if (null == pt.resolvedDefinitionOrNull) return@forEach
+                        td.supertypes.forEach { st ->
+                            val inherited = if (null == st.resolvedDefinitionOrNull) null else st.findAllResolvedPropertyOrNull(p.name)
+                            val it = inherited?.typeInstance
+                            if (null != inherited && null != it && null != it.resolvedDefinitionOrNull) {
+                                val invariant = p.isReadWrite || inherited.isReadWrite
+                                val ok = pt.conformsTo(it) && (invariant.not() || it.conformsTo(pt))
+                                if (ok.not()) {
+                                    val ptS = pt.signature(ns, 0)
+                                    val itS = it.signature(ns, 0)
+                                    val sts = st.signature(ns, 0)
+                                    val need = if (invariant) "the same type as" else "a type that conforms to"
+                                    val hint = if (invariant) "give it the type '$itS' (a 'var' property can be written through '$sts')" else "give it '$itS' or a subtype of it"
+                                    issues.error(
+                                        locationMap?.get(dtd.findOwnedPropertyOrNull(p.name) ?: dtd) ?: locationMap?.get(dtd),
+                                        "Property '${p.name.value}' of '${td.name.value}' redefines property '${p.name.value}' of '$sts' and must have $need '$itS', it has '$ptS'; $hint"
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             return issues

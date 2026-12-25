@@ -187,6 +187,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkImportsFound(definition, locMap, complete))
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkTypeReferencesFound(refs, locMap, complete))
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap))
+                addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedProperties(definition, locMap, complete))
             }
         }
         td

@@ -79,7 +79,7 @@ class test_ExpressionTypeResolver_typeTestNarrowing {
 
     @Test
     fun when_option_narrows_bare_root_name() =
-        test("when { r is Subclassification -> r else -> \$nothing }", sub.type())
+        test("when { r is Subclassification -> r else -> \$nothing }", sub.type(emptyList(), true)) // Q4: the $nothing option makes it nullable
 
     @Test
     fun when_option_narrows_navigation() =
