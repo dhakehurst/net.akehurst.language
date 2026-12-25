@@ -36,6 +36,7 @@ import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.m2mTransform.api.*
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypesNamespace
 import kotlin.collections.component1
 import kotlin.collections.component2
 import kotlin.math.exp
@@ -519,8 +520,8 @@ data class ObjectTemplateDefault(
         this.identifier = value
     }
 
-    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
-        return  typeRef.resolveTypes(tm) + propertyTemplate.flatMap { it.rhs.resolveTypes(tm) }
+    override fun resolveTypes(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue> {
+        return typeRef.resolveTypesIn(tm, namespace) + propertyTemplate.flatMap { it.rhs.resolveTypes(tm, namespace) }
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -558,8 +559,8 @@ data class CollectionTemplateDefault(
         this.identifier = value
     }
 
-    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
-        return elements.flatMap { it.resolveTypes(tm) }
+    override fun resolveTypes(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue> {
+        return elements.flatMap { it.resolveTypes(tm, namespace) }
     }
 
     override fun asString(indent: Indent, imports: List<Import>): String {
@@ -597,7 +598,7 @@ class PropertyTemplateExpressionDefault(
         this.identifier = value
     }
 
-    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> {
+    override fun resolveTypes(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue> {
         //TODO:
         return emptyList()
     }

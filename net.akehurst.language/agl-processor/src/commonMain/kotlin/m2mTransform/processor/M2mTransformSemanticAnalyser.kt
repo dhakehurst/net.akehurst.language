@@ -153,7 +153,9 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     } else {
                                          // TODO: check that a template value conforms to its property type, e.g. an object template
                                          //  'key == Key {..}' for a collection property 'key: Set<Key>' is not reported
-                                         val typeIssues = rhs.resolveTypes(typesDomain)
+                                         // simple type names are looked up as seen from the namespace of the domain variable's type (David 25 Dec 2026)
+                                         val homeNamespace = v.domainSignatureByDomain[dr]?.variable?.type?.resolvedDefinitionOrNull?.namespace
+                                         val typeIssues = rhs.resolveTypes(typesDomain, homeNamespace)
                                          _issues.addAll(withRuleLocation(typeIssues, def, v))
                                          checkTemplateProperties(def, k, rhs)
                                     }
