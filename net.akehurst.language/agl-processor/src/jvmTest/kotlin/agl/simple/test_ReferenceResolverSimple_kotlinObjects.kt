@@ -358,7 +358,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         val unit = unitOf(r.asm)
         val ref = refOf(unit.decl[1])
-        assertEquals(ReferenceKey("A"), ref.reference)
+        assertEquals(ReferenceKey(listOf("A")), ref.reference)
         assertSame(unit.decl[0], ref.resolved)
         assertEquals(ResolutionState.RESOLVED, ref.resolution)
     }
@@ -483,7 +483,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
 
     @Test
     fun holder__set__resolved_through_the_holder() {
-        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey("A"))
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("A")))
         val (unit, sr) = withHolder(holder)
         assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
         assertSame(unit.decl[0], holder.resolved)
@@ -500,7 +500,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
 
     @Test
     fun holder__not_found__reference_failed() {
-        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey("X"))
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("X")))
         val (_, sr) = withHolder(holder)
         assertTrue(sr.issues.errors.isNotEmpty(), sr.issues.toString())
         assertEquals(net.akehurst.kotlinx.utils.ResolutionState.FAILED, holder.resolution)
@@ -508,7 +508,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
 
     @Test
     fun holder__immutable__error_not_resolved() {
-        val holder = net.akehurst.kotlinx.utils.ReferenceHolderImmutable<ReferenceKey, Any>(ReferenceKey("A"))
+        val holder = net.akehurst.kotlinx.utils.ReferenceHolderImmutable<ReferenceKey, Any>(ReferenceKey(listOf("A")))
         val (_, sr) = withHolder(holder)
         assertTrue(sr.issues.errors.any { it.message.contains("can't be changed") }, sr.issues.toString())
         assertEquals(null, holder.resolved)
@@ -517,7 +517,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
     @Test
     fun holder__computed__error_not_resolved() {
         // kotlinx ReferenceHolderComputed (e5743fe): read-only, nothing is resolved into it; a target found for it is an ERROR (no silent skipping)
-        val holder = net.akehurst.kotlinx.utils.ReferenceHolderComputed<ReferenceKey, Any> { net.akehurst.kotlinx.utils.ReferenceImmutable(ReferenceKey("A"), null) }
+        val holder = net.akehurst.kotlinx.utils.ReferenceHolderComputed<ReferenceKey, Any> { net.akehurst.kotlinx.utils.ReferenceImmutable(ReferenceKey(listOf("A")), null) }
         val (_, sr) = withHolder(holder)
         assertTrue(sr.issues.errors.any { it.message.contains("held by a ReferenceHolderComputed, which can't be changed") }, sr.issues.toString())
         assertEquals(null, holder.resolved)
@@ -540,7 +540,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
 
     @Test
     fun required__holder_set__resolved() {
-        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey("A"))
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("A")))
         val (unit, sr) = withHolder(holder, processorRequired)
         assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
         assertSame(unit.decl[0], holder.resolved)
@@ -549,7 +549,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
     @Test
     fun holder__managed_wrong_kotlin_type__error_not_resolved() {
         // a ManagedReference that only accepts a KUse: the target found (a KPkg) is refused (CN10: an ERROR, left unresolved)
-        val holder = net.akehurst.kotlinx.utils.ManagedReference<ReferenceKey, Any>(ReferenceKey("A"), "type", KUse::class)
+        val holder = net.akehurst.kotlinx.utils.ManagedReference<ReferenceKey, Any>(ReferenceKey(listOf("A")), "type", KUse::class)
         val (_, sr) = withHolder(holder)
         assertTrue(sr.issues.errors.any { it.message.contains("to 'KPkg'") }, sr.issues.toString())
         assertEquals(null, holder.resolved)
@@ -559,7 +559,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
     @Test
     fun managed_resolvable_reference_wrong_kotlin_type__not_accepted__error_and_failed() {
         // kotlinx ResolvableReference.accepts (inwork-2.4.10 df1cd92): checked before setting the target, nothing is thrown
-        val ref = net.akehurst.kotlinx.utils.ManagedResolvableReference<ReferenceKey, Any>(ReferenceKey("A"), "type", KUse::class)
+        val ref = net.akehurst.kotlinx.utils.ManagedResolvableReference<ReferenceKey, Any>(ReferenceKey(listOf("A")), "type", KUse::class)
         val (_, sr) = withHolder(ref)
         assertTrue(sr.issues.errors.any { it.message.contains("to 'KPkg': the reference does not accept a 'KPkg'") }, sr.issues.toString())
         assertEquals(null, ref.resolved)
@@ -575,7 +575,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val unit = unitOf(r.asm)
         val ref = (unit.decl[1] as KUse).type
         assertTrue(ref is ResolvableReference<*, *>, "${ref?.let { it::class.simpleName }}")
-        assertEquals(ReferenceKey("A"), ref.reference)
+        assertEquals(ReferenceKey(listOf("A")), ref.reference)
         assertSame(unit.decl[0], ref.resolved)
     }
 
@@ -588,7 +588,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertEquals("u", byName[0])
         val nameRef = byName[1]
         assertTrue(nameRef is ResolvableReference<*, *>, "${nameRef?.let { it::class.simpleName }}")
-        assertEquals(ReferenceKey("A"), nameRef.reference)
+        assertEquals(ReferenceKey(listOf("A")), nameRef.reference)
         assertEquals(null, nameRef.resolved)
         val pkg = KPkg()
         val objRef = net.akehurst.language.expressions.processor.orderedConstructorArgs(con, mapOf("name" to "u", "type" to pkg))[1]
@@ -629,7 +629,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(pkg, og.typeFor(pkg, net.akehurst.language.types.asm.StdLibDefault.AnyType)))
         assertSame(pkg, use.type)
         // a reference resolved to an object is given as its target
-        og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey("A"), pkg), net.akehurst.language.types.asm.StdLibDefault.AnyType))
+        og.setProperty(og.toTypedObject(use, og.typeFor(use, net.akehurst.language.types.asm.StdLibDefault.AnyType)), "type", og.toTypedObject(net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("A")), pkg), net.akehurst.language.types.asm.StdLibDefault.AnyType))
         assertSame(pkg, use.type)
     }
 
@@ -644,7 +644,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
 
     @Test
     fun holder__read_by_expression__value_and_reference() {
-        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey("A"))
+        val holder = net.akehurst.kotlinx.utils.MutableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("A")))
         val (unit, _) = withHolder(holder)
         val og = net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection(
             processor.typesDomain, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault(), ObjectMappingPolicy.reflection(processor.typesDomain)
@@ -665,7 +665,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val r = process("pkg A { } use u : A")
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         val unit = unitOf(r.asm)
-        val ref = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey("_gen1"), target(unit))
+        val ref = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("_gen1")), target(unit))
         (unit.decl[1] as KUse).type = ref
         val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()); resolvedReferenceHandling(handling) } })
         return Triple(unit, ref, sr)
@@ -769,8 +769,8 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
         val unit = unitOf(r.asm)
         val dep = unit.decl[2] as KDep
-        val rekeyed = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey("_gen1"), unit.decl[0])
-        dep.client = listOf(rekeyed, net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey("C")))
+        val rekeyed = net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("_gen1")), unit.decl[0])
+        dep.client = listOf(rekeyed, net.akehurst.kotlinx.utils.ResolvableReferenceDefault<ReferenceKey, Any>(ReferenceKey(listOf("C"))))
         val sr = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()); resolvedReferenceHandling(ResolvedReferenceHandling.SKIP_RESOLVED) } })
         assertTrue(sr.issues.errors.isEmpty(), sr.issues.toString())
         assertSame(unit.decl[0], rekeyed.resolved)
@@ -819,7 +819,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
         val dep = assertIs<KDep>(unit.decl[2])
         assertEquals(2, dep.client.size)
         val refs = dep.client.map { assertIs<ResolvableReference<*, *>>(it) }
-        assertEquals(ReferenceKey("A", "B"), refs[0].reference)
+        assertEquals(ReferenceKey(listOf("A", "B")), refs[0].reference)
         assertSame(a.decl[0], refs[0].resolved)
         assertSame(unit.decl[1], refs[1].resolved)
         assertTrue(refs.all { it.resolution == ResolutionState.RESOLVED })

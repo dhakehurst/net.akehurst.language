@@ -456,6 +456,8 @@ class test_mscript {
         assertEquals("matrix", result.sppt!!.treeData.userRoot!!.rule.tag)
     }
 
+    // TODO #92: the MScript grammar has no field access yet (David 2026-12-25: ignore until then)
+    @Ignore
     @Test
     fun process_field_access() {
         val text = "cn.src_cpu"

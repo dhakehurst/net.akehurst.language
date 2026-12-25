@@ -312,12 +312,12 @@ class test_ObjectMappings {
         og.setProperty(p, "friend", str(og, "bob"))
         val ref = (p.self as Person).friend
         assertIs<ResolvableReferenceDefault<*, *>>(ref)
-        assertEquals(ReferenceKey("bob"), ref.reference)
+        assertEquals(ReferenceKey(listOf("bob")), ref.reference)
         assertEquals(null, ref.resolved)
         // unresolved: the referred element is \$nothing, '&' gives the reference
         assertTrue(og.isNothing(og.getProperty(p, "friend")))
         val r = og.getPropertyAsReference(p, "friend")
-        assertEquals(ReferenceKey("bob"), og.getProperty(r, "reference").self)
+        assertEquals(ReferenceKey(listOf("bob")), og.getProperty(r, "reference").self)
         // resolved by the owner of the Kotlin objects
         val bob = Person("bob")
         @Suppress("UNCHECKED_CAST")
@@ -339,7 +339,7 @@ class test_ObjectMappings {
         val refs = (p.self as Person).colleague
         assertEquals(2, refs.size)
         refs.forEach { assertIs<ResolvableReferenceDefault<*, *>>(it) }
-        assertEquals(listOf(ReferenceKey("P", "bob"), ReferenceKey("sue")), refs.map { (it as ResolvableReferenceDefault<*, *>).reference })
+        assertEquals(listOf(ReferenceKey(listOf("P", "bob")), ReferenceKey(listOf("sue"))), refs.map { (it as ResolvableReferenceDefault<*, *>).reference })
         assertTrue(issues.errors.isEmpty(), issues.toString())
     }
 
