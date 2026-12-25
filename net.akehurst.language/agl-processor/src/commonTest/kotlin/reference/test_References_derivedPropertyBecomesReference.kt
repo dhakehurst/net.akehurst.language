@@ -93,6 +93,25 @@ class test_References_derivedPropertyBecomesReference {
         assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
     }
 
+    // the types are the same whatever was called before: reading typesDomain first gives the 'ref' properties too
+    @Test
+    fun derived_property__is_ref_when_typesDomain_is_read_first() {
+        val res = processor(
+            """
+            namespace test.Test
+                identify A by id
+                references {
+                    in One { property id refers-to A }
+                }
+            """
+        )
+        val proc = res.processor!!
+        val oneId = property(proc, "test.Test.One", "id")
+        assertTrue(oneId.isReference, oneId.toString())
+        assertEquals("A", oneId.typeInstance.typeName.value)
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+    }
+
     @Test
     fun given_type__referring_property_not_ref__error() {
         val res = processor(

@@ -50,7 +50,7 @@ class test_CompletionProviderSimple {
             assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
             val proc = res.processor!!
             data.additionalTypesDomain?.let {
-                proc.typesDomain.addAllNamespaceAndResolveImports(it.namespace)
+                proc.transformDomain.typesDomain!!.addAllNamespaceAndResolveImports(it.namespace) // before the references definition is analysed (reading typesDomain analyses it)
             }
             proc.typesDomain
             proc.crossReferenceDomain
