@@ -448,6 +448,7 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         this == StdLibDefault.NothingType -> other.isNullable
         other == StdLibDefault.NothingType -> false
         other == StdLibDefault.AnyType -> true
+        other.resolvedDefinitionOrNull.let { null != it && it == StdLibDefault.AnyType.resolvedDefinitionOrNull } -> true // every type conforms to Any and Any?
         // an unresolvable type (e.g. from an incomplete types definition) conforms to nothing (other than Any, above)
         this.resolvedDefinitionOrNull.let { d -> null == d || other.resolvedDefinitionOrNull.let { o -> null == o || d.conformsTo(o).not() } } -> false
         // a subtype with type arguments (e.g. ListSeparated<E, I, S> : List<E>): compare the arguments of the supertype it is seen as
