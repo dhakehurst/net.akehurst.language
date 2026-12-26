@@ -422,7 +422,7 @@ internal class ParseRecovery(
         val base = parseFailureMessage(sentence, rules, pos)
         val message = if (null == hint) base else "$base, possible fix: $hint"
         val expected = cands?.terminals?.map { it.tag }?.toSet() ?: emptySet<String>()
-        issues.error(location, message, expected)
+        issues.error(location, null, message, data = expected)
     }
 
     /**
@@ -473,7 +473,7 @@ internal class ParseRecovery(
             val cands = candidates(input, f)
             if (repairs >= maxRepairs) {
                 if (f >= input.length) report(input, f, cands, null, 0) // the last error, reported as without recovery
-                else issues.error(sentence.locationFor(input.toOriginal(f), 0), IssueMessage.parseRecoveryStopped(maxRepairs))
+                else issues.error(sentence.locationFor(input.toOriginal(f), 0), null, IssueMessage.parseRecoveryStopped(maxRepairs))
                 return Result(null, true)
             }
             if (f >= input.length) return endOfText(input, f, cands)

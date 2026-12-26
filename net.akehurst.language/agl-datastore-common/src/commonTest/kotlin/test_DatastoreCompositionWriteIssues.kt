@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import net.akehurst.datastore.api.DataItem
+import net.akehurst.datastore.api.DatastoreIssues
 import net.akehurst.datastore.api.DataItemIdentity
 import net.akehurst.datastore.api.Datastore
 import net.akehurst.datastore.api.DatastoreComposition
@@ -224,6 +225,8 @@ class test_DatastoreCompositionWriteIssues {
         assertTrue(messages[0].startsWith("Setting property 'note' of 'src.Source' failed"), messages[0])
         assertTrue(messages[1].startsWith("Setting property 'text' of 'src.Source' failed"), messages[1])
         assertEquals("Connection 'target': the assignment of end 'text' (text) could not be undone after a later assignment failed, so the source may be partly updated", messages[2])
+        assertEquals(DatastoreIssues.DSC_005_UNDO_FAILED.code, actual[0].issues.errors[2].code)
+        assertEquals(DatastoreIssues.DSC_005_UNDO_FAILED.hint, actual[0].issues.errors[2].hint)
         assertEquals("A", src.text)
     }
 

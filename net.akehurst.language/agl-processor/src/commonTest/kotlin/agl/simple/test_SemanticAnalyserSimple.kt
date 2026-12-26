@@ -85,7 +85,7 @@ class test_SemanticAnalyserSimple {
             LanguageIssue(
                 LanguageIssueKind.INFORMATION,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null,
+                null, null,
                 "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context."
             )
         )
@@ -141,7 +141,7 @@ class test_SemanticAnalyserSimple {
             LanguageIssue(
                 LanguageIssueKind.INFORMATION,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null,
+                null, null,
                 "Semantic Analysis option 'checkReferences' is off, references not checked."
             )
         )
@@ -197,7 +197,7 @@ class test_SemanticAnalyserSimple {
             LanguageIssue(
                 LanguageIssueKind.INFORMATION,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null,
+                null, null,
                 "The language has no references definition (CrossReferenceDomain is empty), so no references are checked or resolved."
             )
         )
@@ -355,7 +355,7 @@ class test_SemanticAnalyserSimple {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(0, 1, 1, 5, null),
+                InputLocation(0, 1, 1, 5, null), null,
                 "Cannot create a local reference in '/' for item with type 'test.Test.S' because there is no scope defined for the type, although its identifying expression evaluates to a List<String>"
             )
         )
@@ -437,7 +437,7 @@ class test_SemanticAnalyserSimple {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(1, 2, 1, 5, null),
+                InputLocation(1, 2, 1, 5, null), null,
                 "Cannot create a local reference in '/r' for item with type 'test.Test.S' because the type has no identifying expression in the scope (which should evaluate to a List<String>)"
             )
         )
@@ -474,7 +474,7 @@ class test_SemanticAnalyserSimple {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(0, 1, 1, 5, null),
+                InputLocation(0, 1, 1, 5, null), null,
                 "Cannot create a local reference in '/' for item with type 'test.Test.S' because the identifying expression is different in the scope and the parent scope"
             )
         )

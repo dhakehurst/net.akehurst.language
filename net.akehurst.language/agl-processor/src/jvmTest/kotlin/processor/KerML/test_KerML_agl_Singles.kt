@@ -181,8 +181,8 @@ class test_KerML_agl_Singles {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(17, 1, 2, 16, null),
-                "'String' with type 'net.akehurst.language.kerML.KerMLv1_1.DataType' already exists in scope /", null
+                InputLocation(17, 1, 2, 16, null), null,
+                "'String' with type 'net.akehurst.language.kerML.KerMLv1_1.DataType' already exists in scope /", data = null
             )
         )
 

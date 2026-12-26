@@ -288,7 +288,7 @@ class M2mTransformInterpreterSuspending(
 
         val result = when {
             targetTransform.topRule.isEmpty() -> {
-                _issues.error(null, "No conforming top rule found for target domain '${targetDomainRef.value}'")
+                _issues.error(null, null, "No conforming top rule found for target domain '${targetDomainRef.value}'")
                 emptyList()
             }
 
@@ -340,7 +340,7 @@ class M2mTransformInterpreterSuspending(
         val domToListOfAlts = matchSourceVariables(rule, targetDomainRef, source, objectGraph)
         val res = when {
             domToListOfAlts.isEmpty() -> {
-                _issues.warn(null, "No matches found in source domains.")
+                _issues.warn(null, null, "No matches found in source domains.")
                 emptyList()
             }
 
@@ -351,7 +351,7 @@ class M2mTransformInterpreterSuspending(
                     .cartesianProduct()
                 when {
                     altSources.isEmpty() -> {
-                        _issues.warn(null, "Match not found for all source domains.")
+                        _issues.warn(null, null, "Match not found for all source domains.")
                         emptyList()
                     }
 //                    1 < altSources.size -> error("Cannot execute mapping if multiple alternative top mapping matches for a single root object")
@@ -359,7 +359,7 @@ class M2mTransformInterpreterSuspending(
                         val expression = rule.expression[targetDomainRef]
                         when (expression) {
                             null -> {
-                                _issues.error(null, "No expression found for target domain ref '$targetDomainRef'")
+                                _issues.error(null, null, "No expression found for target domain ref '$targetDomainRef'")
                                 emptyMap()
                             }
 
@@ -401,7 +401,7 @@ class M2mTransformInterpreterSuspending(
         val domToListOfAlts = matchSourceVariables(rule, targetDomainRef, source, objectGraph)
         val res = when {
             domToListOfAlts.isEmpty() -> {
-                _issues.warn(null, "No matches found in source domains.")
+                _issues.warn(null, null, "No matches found in source domains.")
                 emptyList()
             }
 
@@ -627,7 +627,7 @@ class M2mTransformInterpreterSuspending(
                         val targetArg = where.arguments.getOrNull(targetDomainRefIdx)
                         when (targetArg) {
                             null -> {
-                                _issues.error(null, "Argument for target domain '${targetDomainRef.value}' not found in rule call '${where.possiblyQualifiedName}' in 'where' clause of TransformRuleSet '${targetTransform.name}'.")
+                                _issues.error(null, null, "Argument for target domain '${targetDomainRef.value}' not found in rule call '${where.possiblyQualifiedName}' in 'where' clause of TransformRuleSet '${targetTransform.name}'.")
                                 matchedVariables
                             }
 
@@ -647,21 +647,21 @@ class M2mTransformInterpreterSuspending(
                             }
 
                             else -> {
-                                _issues.warn(null, "Argument for target domain '${targetDomainRef.value}' is not a variable rule call '${where.possiblyQualifiedName}' in 'where' clause of TransformRuleSet '${targetTransform.name}'.")
+                                _issues.warn(null, null, "Argument for target domain '${targetDomainRef.value}' is not a variable rule call '${where.possiblyQualifiedName}' in 'where' clause of TransformRuleSet '${targetTransform.name}'.")
                                 matchedVariables
                             }
                         }
                     }
 
                     else -> {
-                        _issues.error(null, "In 'where' clause, cannot find rule '${where.possiblyQualifiedName}' in TransformRuleSet '${targetTransform.name}'.")
+                        _issues.error(null, null, "In 'where' clause, cannot find rule '${where.possiblyQualifiedName}' in TransformRuleSet '${targetTransform.name}'.")
                         matchedVariables
                     }
                 }
             }
 
             else -> {
-                _issues.error(null, "Cannot execute the 'where' clause.")
+                _issues.error(null, null, "Cannot execute the 'where' clause.")
                 matchedVariables
             }
         }

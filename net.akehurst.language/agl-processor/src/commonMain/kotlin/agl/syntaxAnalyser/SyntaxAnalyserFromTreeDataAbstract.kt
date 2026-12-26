@@ -201,7 +201,7 @@ abstract class SyntaxAnalyserFromTreeDataAbstract<AsmType : Any> : SyntaxAnalyse
     protected fun <DT : Definition<DT>> addDefinitionOrReport(namespace: Namespace<DT>, definition: DT, location: InputLocation?) {
         when {
             null != namespace.findOwnedDefinitionOrNull(definition.name) -> issues.error(
-                location,
+                location, null,
                 "Namespace '${namespace.qualifiedName.value}' already contains a definition named '${definition.name.value}', the later one is ignored"
             )
 
@@ -213,10 +213,10 @@ abstract class SyntaxAnalyserFromTreeDataAbstract<AsmType : Any> : SyntaxAnalyse
         if (options.isNotEmpty()) {
             when (holder) {
                 is OptionHolderDefault -> holder.addAll(options).forEach { name ->
-                    issues.error(location, "The option '$name' of $what is given again with a different value, the first value '${holder.options[name]}' is used")
+                    issues.error(location, null, "The option '$name' of $what is given again with a different value, the first value '${holder.options[name]}' is used")
                 }
 
-                else -> issues.error(location, "The options of $what cannot be combined")
+                else -> issues.error(location, null, "The options of $what cannot be combined")
             }
         }
     }

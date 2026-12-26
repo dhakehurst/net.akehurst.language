@@ -1,0 +1,205 @@
+# Grammar issue codes (GRM)
+
+Issues found in a grammar (see [the grammar DSL](../dsl/grammar.md)), raised by the grammar semantic analyser.
+The code and hint of each are defined in `AglGrammarIssues`
+(`agl-processor/src/commonMain/kotlin/grammar/processor/AglGrammarIssues.kt`). See [Issue codes](README.md).
+
+### GRM-001
+
+**No ContextFromGrammarRegistry was given (warning).**
+Hint: Give a ContextFromGrammarRegistry as the sentence context of the semantic analysis options.
+
+A grammar can refer to other grammars, by `extends` and by embedded rules (`Other::rule`). These are looked up in the
+sentence context. Without one, no such reference is resolved. Processors made by `Agl` give the context themselves;
+this warning comes when the grammar semantic analyser is called directly without it.
+
+### GRM-002
+
+**A grammar named by `extends` or an embedded rule is not found (error).**
+Hint: Check the qualified name, and that the grammar is in the same text or in the grammar registry given as context.
+
+```agl
+namespace test
+grammar Ext : Bse {   // Bse is not defined: GRM-002
+    S = 'a' ;
+}
+```
+
+### GRM-003
+
+**The value of the option `#scanner` is not a scanner kind (warning).**
+Hint: Use `#scanner: OnDemand` or `#scanner: Classic`.
+
+The default scanner (`OnDemand`) is used. See [Options](../dsl/grammar.md#options).
+
+### GRM-004
+
+**The value of the option `#regexEngine` is not a regex engine kind (warning).**
+Hint: Use `#regexEngine: PLATFORM` or `#regexEngine: AGL`.
+
+The default engine (`PLATFORM`) is used. See [Options](../dsl/grammar.md#options).
+
+### GRM-005
+
+**A leaf rule is a choice with an alternative that can match texts of different lengths (warning).**
+Hint: Put the alternatives that can match more text first, or write the choice as one pattern.
+
+A leaf is matched by the scanner as one regular expression. For a choice whose alternatives are all literals, the
+longest literal wins whatever the order. When an alternative is a pattern that can match texts of different lengths,
+the alternatives are tried in order and the first that matches is taken, as in a regular expression:
+
+```agl
+leaf NUM = "[0-9]+" | "[0-9]+\.[0-9]+" ;   // GRM-005: in "1.5" NUM matches only '1'
+leaf NUM = "[0-9]+\.[0-9]+" | "[0-9]+" ;   // NUM matches '1.5', and '1'
+```
+
+### GRM-006
+
+**A leaf rule can match the empty text (warning).**
+Hint: Make the leaf match non-empty text and make its use optional instead.
+
+A scanner never gives an empty token, so the leaf only ever matches non-empty text, and the empty case never happens.
+
+```agl
+S = 'a' E 'b' ;
+leaf E = 'x'? ;     // "ab" does not parse: GRM-006
+```
+
+Write `S = 'a' E? 'b' ; leaf E = 'x' ;` instead.
+
+### GRM-007
+
+**A pattern can match the empty text (warning).**
+Hint: Make the pattern match non-empty text and make its use optional instead.
+
+As [GRM-006](#grm-006), for a pattern used in a rule, e.g. `S = 'a' "[0-9]*" 'b' ;`; write `S = 'a' "[0-9]+"? 'b' ;`.
+
+### GRM-008
+
+**An item after a list can never match (warning).**
+Hint: Change the list item so that it cannot match what the following item matches, or give the list a maximum.
+
+Lists are greedy (see [Lists are greedy](../dsl/grammar.md#lists-are-greedy)): a list takes everything it can match.
+When the list before an item matches everything the item can contain, the item can only ever be empty or never match.
+
+```agl
+S = v* oa ;       // oa never matches anything: GRM-008
+oa = 'a'? ;
+leaf v = "[a-z]" ;
+```
+
+### GRM-009
+
+**A separated list with no maximum, whose item and separator can both be empty (warning).**
+Hint: Make the item or the separator match non-empty text, or give the list a maximum.
+
+Such a list can match the empty text any number of times, so a sentence has infinitely many trees.
+For example `S = [A / C]* ; A = 'a'? ; C = ','? ;`.
+
+### GRM-010
+
+**A list with no maximum, whose item can be empty (warning).**
+Hint: Make the item match non-empty text, or give the list a maximum.
+
+As [GRM-009](#grm-009), for a simple list, e.g. `S = A* ; A = 'a'? ;`. Write `S = A* ; A = 'a' ;`.
+
+### GRM-011
+
+**A rule derives itself through single-item steps without consuming input (warning).**
+Hint: Break the cycle: change one of its rules so that it consumes input or is not a single item.
+
+```agl
+A = B | 'a' ;
+B = A ;     // A -> B -> A: GRM-011
+```
+
+A sentence then has infinitely many trees (`A`, `A { B { A } }`, ...).
+
+### GRM-012
+
+**A rule can never match any text (warning).**
+Hint: Add an alternative that does not need the rule itself, so that the recursion can end.
+
+Every way to match the rule needs a rule that can never finish, e.g. `L = '(' L ')' ;` has no alternative that ends
+the recursion. Write `L = '(' L ')' | 'x' ;`.
+
+### GRM-013
+
+**A rule is not used by any other rule of the grammar (warning).** No hint.
+
+The rule is not the goal and no other rule refers to it. Remove it, or use it, or ignore the warning if it is meant
+as a goal for some parses.
+
+### GRM-014
+
+**A rule is marked `override`, but no extended grammar has a rule with its name (error).**
+Hint: Remove `override`, or check that the grammar extends the grammar that defines the rule.
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-015
+
+**More than one rule has the same name (error).**
+Hint: Rename one of the rules; to replace an inherited rule, mark it `override`.
+
+Also raised when a grammar inherits rules with the same name from two grammars it extends; then choose one with
+`override r == Base.r ;` (see [Extending a grammar](../dsl/grammar.md#extending-a-grammar)).
+
+### GRM-016
+
+**A list has a maximum of 0 (error).**
+Hint: Give the list a maximum of 1 or more, or remove the list.
+
+E.g. `S = 'b' 'a'0 ;`, where `'a'0` can only match the empty text.
+
+### GRM-017
+
+**A non-terminal names a rule that is not found (error).**
+Hint: Check the spelling, or define the rule.
+
+The rule is looked up in the grammar and the grammars it extends.
+
+### GRM-018
+
+**A pattern is not a valid regular expression (error).**
+Hint: Patterns use the syntax of Kotlin regular expressions; escape characters such as `(` or `[` that are meant literally.
+
+The message gives the first line of the regex engine's own message. E.g. `leaf X = "a(b" ;` (unclosed group).
+
+### GRM-019
+
+**A terminal after `on` in a preference rule is not used in the grammar (error).**
+Hint: Use a terminal that the competing alternatives contain.
+
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-020
+
+**A rule after `on` in a preference rule is not found, or is not a leaf rule (error).**
+Hint: After `on` use terminals, or leaf rules of the grammar.
+
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-021
+
+**A preference rule names an alternative that is not found (error).**
+Hint: Check the spelling of the alternative.
+
+Each line of a preference rule starts with the name of a rule that is an alternative of the choice being decided.
+
+### GRM-022
+
+**A preference line has the wrong option indicator for the kind of its rule (error).**
+Hint: A choice rule needs a choice number, a list rule needs ITEM or EMPTY, any other rule none.
+
+E.g. for an alternative that is a separated list (`add = [E / '+']2+ ;`) write `add ITEM on '+' left`.
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-023
+
+**Two parse actions compete on the same lookahead (warning).**
+Hint: If only one reading is wanted, add a preference rule or change the grammar.
+
+Raised only when ambiguity analysis is switched on (semantic analysis option `OPTIONS_KEY_AMBIGUITY_ANALYSIS`).
+The grammar is ambiguous at that point, or needs more lookahead; the parser still handles it, but a sentence may have
+more than one tree. See [Choice](../dsl/grammar.md#choice) and [Preference rules](../dsl/grammar.md#preference-rules).

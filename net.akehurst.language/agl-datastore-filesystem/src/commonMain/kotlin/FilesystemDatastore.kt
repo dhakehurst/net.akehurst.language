@@ -1,5 +1,6 @@
 package net.akehurst.datastore.filesystem
 
+import net.akehurst.datastore.api.DatastoreIssues
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -181,7 +182,7 @@ open class FilesystemDatastore(
                 else -> DataItemDefault(
                     item.parent, item.identity, item.data, provenanceFor(item, null),
                     net.akehurst.kotlinx.issues.ram.IssueHolder<DataItemIssueLocation>(
-                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, FilesystemIssueLocation(null), null, "the write input to a FilesystemDatastore must be a FileHandle.")
+                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, FilesystemIssueLocation(null), DatastoreIssues.DS_001_INPUT_TYPE.code, "the write input to a FilesystemDatastore must be a FileHandle.")
                     )
                 )
             }

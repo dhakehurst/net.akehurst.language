@@ -121,7 +121,7 @@ class test_Processor {
                     is PredefinedValue -> {
                         asm.value = context?.predefined?.get(asm.name)
                         if (null ==asm.value) {
-                            issues.error(null, "Predefined value '${asm.name}' not found in context")
+                            issues.error(null, null, "Predefined value '${asm.name}' not found in context")
                         }
                     }
                 }

@@ -222,7 +222,7 @@ class ScopeCreator(
                 }
 
                 else -> {
-                    issues.error(this.locationMap[el], "Cannot create a child scope in '$parentScope' for '$el' because its identifying expression evaluates to $refInParent")
+                    issues.error(this.locationMap[el], null, "Cannot create a child scope in '$parentScope' for '$el' because its identifying expression evaluates to $refInParent")
                     parentScope
                 }
             }
@@ -256,21 +256,21 @@ class ScopeCreator(
                 when {
                     scopeDefined.not() -> {
                         issues.error(
-                            this.locationMap[el],
+                            this.locationMap[el], null,
                             "Cannot create a local reference in '$scope' for item with type '${elTypeName}' because there is no scope defined for the type, although its identifying expression evaluates to a List<String>"
                         )
                     }
 
                     scopeDefined && null == idExprDefinedInScope -> {
                         issues.error(
-                            this.locationMap[el],
+                            this.locationMap[el], null,
                             "Cannot create a local reference in '$scope' for item with type '${elTypeName}' because the type has no identifying expression in the scope (which should evaluate to a List<String>)"
                         )
                     }
 
                     scopeDefined && exp != idExprDefinedInScope -> {
                         issues.error(
-                            this.locationMap[el],
+                            this.locationMap[el], null,
                             "Cannot create a local reference in '$scope' for item with type '${elTypeName}' because the identifying expression is different in the scope and the parent scope"
                         )
                     }
@@ -288,7 +288,7 @@ class ScopeCreator(
 
             else -> {
                 issues.error(
-                    this.locationMap[el],
+                    this.locationMap[el], null,
                     "Cannot create a local reference in '$scope' for '$el' because its identifying expression evaluates to a ${scopeLocalReference}"
                 )
             }
@@ -322,7 +322,7 @@ class ScopeCreator(
                 this.ifItemAlreadyExistsInScopeIssueKind?.let {
                     issues.raise(
                         it, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                        this.locationMap[el], "'$referableName' with type '${elTypeName}' already exists in scope $scope"
+                        this.locationMap[el], null, "'$referableName' with type '${elTypeName}' already exists in scope $scope"
                     )
                 }
             }
@@ -341,7 +341,7 @@ class ScopeCreator(
                 this.ifItemAlreadyExistsInScopeIssueKind?.let {
                     issues.raise(
                         it, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                        this.locationMap[el], "'$referableName' with type '${elTypeName}' already exists in scope $scope"
+                        this.locationMap[el], null, "'$referableName' with type '${elTypeName}' already exists in scope $scope"
                     )
                 }
             }

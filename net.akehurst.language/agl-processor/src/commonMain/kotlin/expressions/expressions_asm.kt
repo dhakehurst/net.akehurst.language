@@ -692,7 +692,7 @@ data class TypeReferenceDefault(
                     candidates.size > 1 -> {
                         val names = candidates.joinToString { "'${it.qualifiedName.value}'" }
                         val msg = "Type name '${tn.value}' is ambiguous as seen from namespace '${namespace.qualifiedName.value}', it could be any of $names; use the qualified name."
-                        issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, msg, null))
+                        issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, null, msg, data = null))
                         // not resolved, but no second (not found) issue
                         return issues
                     }
@@ -711,7 +711,7 @@ data class TypeReferenceDefault(
         if (null == td) {
             typeDefinition.resolutionFailed()
             val msg = "Type '${this.typeName.value}' not found in TypesDomain '${tm.name.value}'."
-            issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, msg, null))
+            issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, null, msg, data = null))
         } else {
             typeDefinition.resolved = td
             _resolvedType = td.type(targs, isNullable)

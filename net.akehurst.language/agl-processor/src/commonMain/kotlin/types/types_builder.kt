@@ -478,7 +478,8 @@ abstract class StructuredTypeBuilder(
         val itemType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(itemTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedDataTypeOrCreate(SimpleName(itemTypeName))
         val separatorType = _namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(separatorTypeName.asPossiblyQualifiedName) ?: _namespace.findOwnedDataTypeOrCreate(SimpleName(separatorTypeName))
         val collType = StdLibDefault.ListSeparated
-        val propType = collType.type(listOf(itemType.type().asTypeArgument, separatorType.type().asTypeArgument), isNullable)
+        // ListSeparated<E, I, S>, E the join of the item and separator types
+        val propType = collType.type(listOf(itemType.type().commonSuperType(separatorType.type()).asTypeArgument, itemType.type().asTypeArgument, separatorType.type().asTypeArgument), isNullable)
         return property(propertyName, propType)
     }
 

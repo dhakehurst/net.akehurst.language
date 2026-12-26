@@ -101,12 +101,12 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
 
     private fun issueWarn(item: Any?, message: String, data: Any?) {
         val location = this._locationMap?.get(item)
-        _issues.warn(location, message, data)
+        _issues.warn(location, null, message, data = data)
     }
 
     private fun issueError(item: Any, message: String, data: Any?) {
         val location = this._locationMap?.get(item)
-        _issues.error(location, message, data)
+        _issues.error(location, null, message, data = data)
     }
 
     private fun checkFormatDomain(context: SentenceContext?, domain: AglFormatDomain) {
@@ -258,7 +258,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()
         resolver.typeFor(rule.formatExpression, selfType, location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.error(i.location ?: location, "Format rule for '${rule.forTypeName.typeName.value}': ${i.message}", i.data)
+            _issues.error(i.location ?: location, null, "Format rule for '${rule.forTypeName.typeName.value}': ${i.message}", data = i.data)
         }
     }
 

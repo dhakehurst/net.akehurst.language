@@ -258,7 +258,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
     fun issueError(obj: Any?, message: String, data: Any? = null) {
         val loc = obj?.let { locationMap[obj] }
-        issues.error(loc, message, data)
+        issues.error(loc, null, message, data = data)
     }
 
     fun issueErrorReturnNothing(obj: Any?, message: String, data: Any? = null): TypedObject {
@@ -268,7 +268,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
     fun issueWarningReturnNothing(obj: Any?, message: String): TypedObject {
         val loc = obj?.let { locationMap[obj] }
-        issues.warn(loc, message)
+        issues.warn(loc, null, message)
         return nothing()
     }
 
@@ -480,9 +480,9 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
             StdLibDefault.ListSeparated.qualifiedName -> {
                 val list = collection.toList()
-                val elType = collectionType.typeArguments.getOrNull(0)?.type ?: StdLibDefault.AnyType
-                val sepType = collectionType.typeArguments.getOrNull(1)?.type ?: StdLibDefault.AnyType
-                typedAs(list.toSeparatedList(), StdLibDefault.ListSeparated.type(listOf(elType.asTypeArgument, sepType.asTypeArgument)))
+                // ListSeparated<E, I, S>: element, item and separator types
+                val typeArgs = (0..2).map { collectionType.typeArguments.getOrNull(it)?.type ?: StdLibDefault.AnyType }
+                typedAs(list.toSeparatedList(), StdLibDefault.ListSeparated.type(typeArgs.map { it.asTypeArgument }))
             }
 
             StdLibDefault.OrderedSet.qualifiedName -> {
@@ -518,7 +518,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
     override fun createCollectionFromQualifiedName(qualifiedTypeName: QualifiedName, collection: Iterable<TypedObject>): TypedObject {
         val colType = when (qualifiedTypeName) {
             StdLibDefault.List.qualifiedName -> StdLibDefault.List.type(listOf(StdLibDefault.AnyType.asTypeArgument))
-            StdLibDefault.ListSeparated.qualifiedName -> StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument))
+            StdLibDefault.ListSeparated.qualifiedName -> StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
             StdLibDefault.Set.qualifiedName -> StdLibDefault.Set.type(listOf(StdLibDefault.AnyType.asTypeArgument))
             StdLibDefault.OrderedSet.qualifiedName -> StdLibDefault.OrderedSet.type(listOf(StdLibDefault.AnyType.asTypeArgument))
             StdLibDefault.Bag.qualifiedName, StdLibDefault.Collection.qualifiedName -> StdLibDefault.Bag.type(listOf(StdLibDefault.AnyType.asTypeArgument))

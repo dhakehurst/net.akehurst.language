@@ -301,7 +301,7 @@ class SemanticAnalyserSimple(
         val context = options.sentenceContext
         this._locationMap = locationMap ?: LocationMapDefault()
         when {
-            null == context -> _issues.info(null, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
+            null == context -> _issues.info(null, null, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
             else -> {
                 buildScope(options, sentenceIdentity, asm, context)
                 checkAndResolveReferences(options, sentenceIdentity, asm, _locationMap, context)
@@ -368,13 +368,13 @@ class SemanticAnalyserSimple(
 
     private  fun checkAndResolveReferences(options: SemanticAnalysisOptions<SentenceContext>, sentenceIdentity: Any?, asm: Asm, locationMap: LocationMap, context: SentenceContext) {
         when {
-            options.checkReferences.not() -> _issues.info(null, "Semantic Analysis option 'checkReferences' is off, references not checked.")
-            crossReferenceDomain.isEmpty -> _issues.info(null, "The language has no references definition (CrossReferenceDomain is empty), so no references are checked or resolved.")
+            options.checkReferences.not() -> _issues.info(null, null, "Semantic Analysis option 'checkReferences' is off, references not checked.")
+            crossReferenceDomain.isEmpty -> _issues.info(null, null, "The language has no references definition (CrossReferenceDomain is empty), so no references are checked or resolved.")
             else -> {
                 val resolve = if (options.resolveReferences) {
                     true
                 } else {
-                    _issues.info(null, "Semantic Analysis option 'resolveReferences' is off, references checked but not resolved.")
+                    _issues.info(null, null, "Semantic Analysis option 'resolveReferences' is off, references checked but not resolved.")
                     false
                 }
                 this.walkReferences(sentenceIdentity, asm, _locationMap, context, resolve, options.resolvedReferenceHandling)
@@ -412,7 +412,7 @@ class SemanticAnalyserSimple(
             _specialValuesFor = NO_SPECIAL_VALUES
             _resolvedReferences = resolver.resolvedReferences
         } else {
-            _issues.info(null, "Scope for sentence with Identity '${sentenceId}' not found, so cannot resolve references.")
+            _issues.info(null, null, "Scope for sentence with Identity '${sentenceId}' not found, so cannot resolve references.")
             false
         }
     }
@@ -456,7 +456,7 @@ class SemanticAnalyserSimple(
             when {
                 match.candidates.isEmpty() -> Unit
                 match.isAmbiguous -> _issues.error(
-                    _locationMap[el],
+                    _locationMap[el], null,
                     "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally-identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
                 )
                 else -> {
@@ -481,7 +481,7 @@ class SemanticAnalyserSimple(
             for ((path, els) in byPath) {
                 if (els.size > 1 && els.any { it in declared }) {
                     els.forEach { el ->
-                        _issues.error(_locationMap[el], "The global identity '${path.joinToString("/")}' of this '${el.qualifiedTypeName.value}' is also the identity of ${els.size - 1} other element(s)")
+                        _issues.error(_locationMap[el], null, "The global identity '${path.joinToString("/")}' of this '${el.qualifiedTypeName.value}' is also the identity of ${els.size - 1} other element(s)")
                     }
                 }
             }
@@ -490,7 +490,7 @@ class SemanticAnalyserSimple(
 
     private  fun buildScope(options: SemanticAnalysisOptions<SentenceContext>, sentenceIdentity: Any?, asm: Asm, context: SentenceContext) {
         when {
-            options.buildScope.not() -> _issues.info(null, "Semantic Analysis option 'buildScope' is off, scope is not built.")
+            options.buildScope.not() -> _issues.info(null, null, "Semantic Analysis option 'buildScope' is off, scope is not built.")
             else -> {
                 val scopeCreator = ScopeCreator(
                     typesDomain,
@@ -520,7 +520,7 @@ class SemanticAnalyserSimple(
 
     private fun identifyingValueInFor(inScopeForTypeQualifiedName: QualifiedName, self: Any): Any? =
         identifyingValueInFor(_interpreter, crossReferenceDomain, inScopeForTypeQualifiedName, self, _specialValuesFor) { msg ->
-            _issues.error(_locationMap[self], msg)
+            _issues.error(_locationMap[self], null, msg)
         }
 
 }

@@ -352,7 +352,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     val (existing, conflict) = owner.existingConstructorPropertyOrConflict(pn, tp, characteristics)
                     when {
                         null != conflict -> {
-                            issues.error(locationForNode(sentence, nodeInfo.node), conflict)
+                            issues.error(locationForNode(sentence, nodeInfo.node), null, conflict)
                             null
                         }
                         else -> existing ?: owner.appendPropertyStored(pn, tp, characteristics + PropertyCharacteristic.CONSTRUCTOR)
@@ -386,7 +386,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 // TD1/TD2: an issue, not an exception; the first declaration is kept
                 null != existing -> {
                     val what = if (existing.isConstructor) "a constructor parameter" else "a property"
-                    issues.error(locationForNode(sentence, nodeInfo.node), "Property '${name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
+                    issues.error(locationForNode(sentence, nodeInfo.node), null, "Property '${name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
                     existing
                 }
                 // as the types builder does (derivedPropertyOf), the expression is not part of the text
@@ -400,7 +400,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun addTypeParameterOrReport(owner: TypeDefinition, tp: TypeParameter, nodeInfo: SpptDataNodeInfo, sentence: Sentence) {
         when {
             owner.typeParameters.any { it.name == tp.name } -> issues.error(
-                locationForNode(sentence, nodeInfo.node),
+                locationForNode(sentence, nodeInfo.node), null,
                 "Type parameter '${tp.name.value}' of '${owner.qualifiedName.value}' is already declared"
             )
 
@@ -417,7 +417,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             when {
                 // as TD1: an issue, not an exception; the first declaration is kept
                 null != owner.findOwnedMethodOrNull(name) -> {
-                    issues.error(locationForNode(sentence, nodeInfo.node), "Method '${name.value}' of '${owner.qualifiedName.value}' is already declared")
+                    issues.error(locationForNode(sentence, nodeInfo.node), null, "Method '${name.value}' of '${owner.qualifiedName.value}' is already declared")
                     null
                 }
 
@@ -538,7 +538,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             }
             val endType = domain.findTypeDefinitionOrNull(ns, elementRef.name) as? DataType
             if (null == endType) {
-                issues.error(info.location, "Association end '${e.name}': type '${elementRef.name.value}' is not found or is not a data type")
+                issues.error(info.location, null, "Association end '${e.name}': type '${elementRef.name.value}' is not found or is not a data type")
                 return
             }
             AssociationEnd(PropertyName(e.name), endType, elementRef.isNullable, collectionTypeName, e.characteristics, true, e.ownedByAssociation)

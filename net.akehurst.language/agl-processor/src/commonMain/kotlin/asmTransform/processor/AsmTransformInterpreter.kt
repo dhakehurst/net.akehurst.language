@@ -64,7 +64,7 @@ class AsmTransformInterpreter(
         val CHILDREN = PropertyName("children")
         val MATCHED_TEXT = PropertyName("\$matchedText")
         val LIST_OF_ANY = StdLibDefault.List.type(listOf(StdLibDefault.AnyType.nullable().asTypeArgument))
-        val SLIST_OF_ANY = StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument))
+        val SLIST_OF_ANY = StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
         val CMP_STR_MEM = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED)
         // a value (path, alternative, leaf text): neither 'cmp' nor 'ref'
         val STR_MEM = setOf(PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.STORED)
@@ -181,7 +181,7 @@ class AsmTransformInterpreter(
         val typeDef = exprInterpreter.typeLookup?.invoke(clause.typeDefinition.key.asPossiblyQualifiedName)
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(clause.typeDefinition.key.asPossiblyQualifiedName)
         if (null == typeDef) {
-            issues.error(null, "Type not found ${clause.typeDefinition.key.asString(".")}, in '$clause'")
+            issues.error(null, null, "Type not found ${clause.typeDefinition.key.asString(".")}, in '$clause'")
             return
         }
         val t = typeDef.type()

@@ -104,9 +104,9 @@ class test_SemanticAnalyser {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(31, 3, 3, 1, null),
+                InputLocation(31, 3, 3, 1, null), null,
                 "Grammar Rule 'X' not found for style rule",
-                null
+                data = null
             )
         )
         testFail(grammarStr, sentence, sentence.length, expected)
@@ -145,7 +145,7 @@ class test_SemanticAnalyser {
             }
         """.trimIndent()
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), "Terminal Literal 'x' not found for style rule", null)
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), null, "Terminal Literal 'x' not found for style rule", data = null)
         )
         testFail(grammarStr, sentence, sentence.length, expected)
     }
@@ -183,7 +183,7 @@ class test_SemanticAnalyser {
             }
         """.trimIndent()
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), "Terminal Pattern \"x\" not found for style rule", null)
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), null, "Terminal Pattern \"x\" not found for style rule", data = null)
         )
         testFail(grammarStr, sentence, sentence.length, expected)
     }
@@ -242,7 +242,7 @@ class test_SemanticAnalyser {
         """.trimIndent()
         val expected = listOf(
             LanguageIssue(
-                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(15, 1, 2, 22, null),
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(15, 1, 2, 22, null), null,
                 "Style set 'test.Tset' is not named after a grammar of the language, so its rules are not used. Expected one of 'test.Test'"
             )
         )
@@ -411,8 +411,8 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertEquals(
             listOf(
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(29, 15, 2, 1, null), "StyleSet 'A' not found"),
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(35, 4, 3, 1, null), "StyleSet 'B' not found"),
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(29, 15, 2, 1, null), null, "StyleSet 'A' not found"),
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(35, 4, 3, 1, null), null, "StyleSet 'B' not found"),
             ),
             actual.allIssues.errors.toList()
         )

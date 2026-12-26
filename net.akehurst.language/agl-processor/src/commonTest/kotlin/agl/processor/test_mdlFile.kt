@@ -120,7 +120,7 @@ grammar Mdl {
                 }
                 //row = [literal / ',']+ | literal+ ;
                 unionFor("row","Row") {
-                    listSeparatedType(false) { ref("String");ref("String") }
+                    listSeparatedType(false) { ref("String"); ref("String"); ref("String") }
                     listType(false) { ref("String") }
                 }
 
