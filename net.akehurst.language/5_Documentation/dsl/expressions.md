@@ -187,12 +187,14 @@ Where some values are expected not to be a `T`, use `as?`, which gives `$nothing
 Some operations are not defined for every value of their operand types. Their types stay as written (`x / y` is an `Integer` for two `Integer`s),
 and using one outside its domain fails the evaluation in the same way as a failed `as` (see [Failed casts](#failed-casts)): an ERROR,
 and `$nothing` at the nearest place whose declared type is nullable, or the whole expression fails:
-- `x / 0` and `x % 0` for `Integer`s (for a `Real` the result is the floating point value, e.g. infinity);
+- `x / 0` and `x % 0`, for `Integer`s and for `Real`s;
+- an arithmetic operation on `Real`s whose result is not finite (e.g. `'1.0E308'.toReal() * 10`): a `Real` is always finite, there is no infinity and no NaN;
 - an index out of range: `l[i]` or `l.get(i)` with `i < 0` or `i >= l.size`;
 - `first` and `last` of an empty `List` or `OrderedSet`.
 
 Check the value first where it may be outside the domain, e.g. `d == 0 ? $nothing : x / d`, `l.isEmpty ? $nothing : l.first` (both nullable).
 The operations that are defined to give `$nothing` for some values keep their nullable types: `toInteger`, `toReal`, `sub`, `indexOf`, `String -`, `Map[k]`.
+`toReal` gives `$nothing` for a text that is not a finite number, e.g. `'NaN'`, `'Infinity'` or `'1.0E400'`.
 
 ### Operand types of infix operators
 

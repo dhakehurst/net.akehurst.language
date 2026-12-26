@@ -179,6 +179,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         throw EvaluationFailedException(message)
     }
 
+    /**
+     * the Real [value] given by the infix operator [op] (David 26 Dec 2026: a Real is always finite):
+     * a result that is not finite (infinity or NaN) fails the evaluation (Q6), as division by zero when the divisor [rhsv] is zero, otherwise as overflow
+     */
+    private fun realResult(op: String, value: Double, rhsv: Double): TypedObject = when {
+        value.isFinite() -> objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, value)
+        ("/" == op || "%" == op) && 0.0 == rhsv -> failEvaluation(null, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "Division by zero in '$op'")
+        else -> failEvaluation(null, ExpressionsIssues.EXP_124_REAL_NOT_FINITE, "The result of '$op' is not a finite Real")
+    }
+
     /** true if the property [name] of [type] has a nullable type; a property that is not found counts as not nullable */
     private fun propertyIsNullable(type: TypeInstance, name: String): Boolean =
         type.allResolvedProperty.firstOrNull { it.name.value == name }?.typeInstance?.isNullable ?: false
@@ -813,7 +823,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv / rhsv)
+                realResult("/", lhsv / rhsv, rhsv)
             }
 
             else -> {
@@ -837,7 +847,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv * rhsv)
+                realResult("*", lhsv * rhsv, rhsv)
             }
 
             else -> {
@@ -865,7 +875,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv % rhsv)
+                realResult("%", lhsv % rhsv, rhsv)
             }
 
             else -> {
@@ -909,7 +919,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv + rhsv)
+                realResult("+", lhsv + rhsv, rhsv)
             }
 
             else -> {
@@ -943,7 +953,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv - rhsv)
+                realResult("-", lhsv - rhsv, rhsv)
             }
 
             else -> {
