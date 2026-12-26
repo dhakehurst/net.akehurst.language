@@ -1,5 +1,6 @@
 package net.akehurst.datastore.generic.zip
 
+import net.akehurst.datastore.api.DatastoreIssues
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -248,6 +249,7 @@ class test_ZipDatastore {
 
         assertEquals(1, actual.size)
         assertTrue(actual[0].issues.errors.single().message.contains("more than the limit of 2"))
+        assertEquals(DatastoreIssues.DS_005_ZIP_TOO_MANY_ENTRIES.code, actual[0].issues.errors.single().code)
     }
 
     @Test
@@ -256,6 +258,8 @@ class test_ZipDatastore {
         val actual = read(sut, plainZip)
 
         assertEquals(listOf(1, 0, 0), actual.map { it.issues.errors.size })
+        assertEquals(DatastoreIssues.DS_007_ZIP_ENTRY_TOO_LARGE.code, actual[0].issues.errors.single().code)
+        assertEquals("If the archive is trusted, raise 'config.max-entry-size' in the datastore configuration.", actual[0].issues.errors.single().hint)
         assertNull(actual[0].contentAsString())
         assertEquals("AAA", actual[1].contentAsString())
     }

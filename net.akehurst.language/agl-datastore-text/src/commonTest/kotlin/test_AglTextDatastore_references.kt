@@ -1,5 +1,6 @@
 package net.akehurst.datastore.text
 
+import net.akehurst.datastore.api.DatastoreIssues
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -181,6 +182,7 @@ class test_AglTextDatastore_references {
 
         assertTrue(actual[0].issues.errors.isEmpty(), actual[0].issues.toString())
         assertTrue(actual[1].issues.errors.any { it.message.contains("same identity") }, actual[1].issues.toString())
+        assertTrue(actual[1].issues.errors.any { it.code == DatastoreIssues.DS_011_TEXT_DUPLICATE_UNIT.code }, actual[1].issues.toString())
     }
 
     @Test
