@@ -14,7 +14,8 @@ marked withdrawn.
 
 | Prefix | Issues of | File |
 |--------|-----------|------|
-| ATR | asm-transform definitions | [asm-transform.md](asm-transform.md) |
+| AGL | agl itself: loading languages from folders, building and running processors, syntax analysis common to all DSLs | [agl.md](agl.md) |
+| ATR | asm-transform definitions, and running an asm-transform in syntax analysis | [asm-transform.md](asm-transform.md) |
 | CMP | completion definitions | [completion.md](completion.md) |
 | EXP | expressions, in every DSL that uses them | [expressions.md](expressions.md) |
 | FMT | format definitions, and formatting | [format.md](format.md) |

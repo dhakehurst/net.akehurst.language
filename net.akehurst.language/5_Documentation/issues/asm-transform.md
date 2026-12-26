@@ -1,6 +1,7 @@
 # Asm-transform issue codes (ATR)
 
-Issues found in an asm-transform definition (see [the asm-transform DSL](../dsl/asm-transform.md)).
+Issues found in an asm-transform definition (see [the asm-transform DSL](../dsl/asm-transform.md)), ATR-001..,
+and when an asm-transform is run by the syntax analysis of a sentence, ATR-101..
 The code and hint of each are defined in `AsmTransformIssues`
 (`agl-processor/src/commonMain/kotlin/asmTransform/processor/AsmTransformIssues.kt`). See [Issue codes](README.md).
 The examples are asm-transforms for the [Shapes language](../GETTING_STARTED.md#the-example-language), unless they give
@@ -434,3 +435,41 @@ asm-transform Shapes { circle: Circle() { name := child[1] } }
 ```
 
 The first asm-transform is kept, the second is ignored.
+
+## Issues found when the asm-transform runs
+
+These are found by the syntax analysis of a sentence, which runs the asm-transform on its parse tree.
+
+### ATR-101
+
+**There is no asm-transform for the target grammar (error).**
+Hint: Give the asm-transform the namespace and name of the grammar.
+
+```agl
+namespace drawing
+asm-transform Shapes { }
+```
+
+The grammar is `example.Shapes`, so its asm-transform must be `asm-transform Shapes` in `namespace example`.
+The processor has no syntax analyser, so no sentence is analysed.
+
+### ATR-102
+
+**There is no asm-transform for an embedded grammar (error).**
+Hint: Add an asm-transform with the namespace and name of the embedded grammar.
+
+The embedded part of the sentence gives `$nothing`.
+
+### ATR-103
+
+**A grammar rule has no transformation rule (error).**
+Hint: Fix the errors of the asm-transform definition, or add a rule for the grammar rule.
+
+The node of the grammar rule gives `$nothing`. It is reported once per grammar rule and sentence. A rule that the
+asm-transform does not give is normally made by the default transform, so this is seen when the asm-transform has errors.
+
+### ATR-104
+
+**The parse tree could not be walked (error).**
+Hint: none. The message says where in the tree. Please report it, as it is an error in agl.
+
