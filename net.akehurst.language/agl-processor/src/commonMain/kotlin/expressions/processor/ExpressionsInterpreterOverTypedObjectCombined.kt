@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import kotlin.time.Instant
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmCollection
@@ -1700,18 +1701,20 @@ internal fun lambdaBindings(expression: LambdaExpression, arg: TypedObject): Map
 
 /**
  * The comparison operators '<', '<=', '>', '>=' on Integer and Real values (an Integer is compared with a Real as a Real),
- * and on String values (lexicographic, as Kotlin String.compareTo).
+ * on String values (lexicographic, as Kotlin String.compareTo), and on Timestamp values (earlier is less).
  */
 internal fun evaluateComparisonOperator(objectGraph: ObjectGraphAccessorMutatorCommon, lhs: TypedObject, op: String, rhs: TypedObject): TypedObject {
     val isNumber = { o: TypedObject -> o.type.conformsTo(StdLibDefault.Integer) || o.type.conformsTo(StdLibDefault.Real) }
     val isString = { o: TypedObject -> o.type.conformsTo(StdLibDefault.String) }
+    val isTimestamp = { o: TypedObject -> o.type.conformsTo(StdLibDefault.Timestamp) }
     return when {
-        (isNumber(lhs) && isNumber(rhs)) || (isString(lhs) && isString(rhs)) -> {
+        (isNumber(lhs) && isNumber(rhs)) || (isString(lhs) && isString(rhs)) || (isTimestamp(lhs) && isTimestamp(rhs)) -> {
             val lhsv = objectGraph.untyped(lhs)
             val rhsv = objectGraph.untyped(rhs)
             val cmp = when {
                 lhsv is String && rhsv is String -> lhsv.compareTo(rhsv)
                 lhsv is Long && rhsv is Long -> lhsv.compareTo(rhsv)
+                lhsv is Instant && rhsv is Instant -> lhsv.compareTo(rhsv)
                 else -> (lhsv as Number).toDouble().compareTo((rhsv as Number).toDouble())
             }
             val res = when (op) {

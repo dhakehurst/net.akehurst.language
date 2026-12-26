@@ -145,6 +145,11 @@ class test_ExpressionsInterpreter_aggregates {
             "items.min({ e -> e.category })" to "A",
             "items.min({ e -> e.date })" to d3,
             "items.max({ e -> e.date })" to d2,
+            // Timestamp comparisons: earlier is less
+            "items.filter({ e -> e.date >= items.first.date }).map({ e -> e.name })" to listOf("a1", "b1", "c1"),
+            "items.filter({ e -> e.date < items.first.date }).map({ e -> e.name })" to listOf("a2"),
+            "items.count({ e -> e.date > e.date })" to 0L,
+            "items.count({ e -> e.date <= e.date })" to 4L,
             "items.max({ e -> when { e.flag -> e.amount else -> e.price } })" to 3L,
             "empty.min({ e -> e.amount })" to null,
             "empty.max({ e -> e.name })" to null,
@@ -222,6 +227,7 @@ class test_ExpressionsInterpreter_aggregates {
         assertType("Real?", "items.max({ e -> e.price })")
         assertType("String?", "items.max({ e -> e.name })")
         assertType("Timestamp?", "items.min({ e -> e.date })")
+        assertType("Boolean", "items.first.date < items.last.date")
         assertType("List<Item>", "items.sortedBy({ e -> e.amount })")
         assertType("List<Item>", "items.sortedByDescending({ e -> e.name })")
         assertTrue(typeFailures.isEmpty(), typeFailures.joinToString("\n"))

@@ -1057,6 +1057,7 @@ class ExpressionTypeResolver(
             "<", "<=", ">", ">=" -> when {
                 isNumber(lhs) && isNumber(rhs) -> result(StdLibDefault.Boolean)
                 isA(lhs, StdLibDefault.String) && isA(rhs, StdLibDefault.String) -> result(StdLibDefault.Boolean)
+                isA(lhs, StdLibDefault.Timestamp) && isA(rhs, StdLibDefault.Timestamp) -> result(StdLibDefault.Boolean)
                 else -> null
             }
             "+" -> when {
@@ -1098,7 +1099,7 @@ class ExpressionTypeResolver(
     /** the hint given with an operand type ERROR (standing rule, David 25 Dec 2026), see docs 'Operand types of infix operators' */
     private fun infixOperatorHint(op: String): String = when (op) {
         "and", "or", "xor" -> "It needs two Boolean operands, compare a value to get a Boolean (e.g. 'x == 1')"
-        "<", "<=", ">", ">=" -> "It compares two numbers (Integer, Real) or two Strings, convert an operand (e.g. 'toInteger')"
+        "<", "<=", ">", ">=" -> "It compares two numbers (Integer, Real), two Strings or two Timestamps, convert an operand (e.g. 'toInteger')"
         "+" -> "It adds two numbers (Integer, Real), appends a value to a String, or concatenates two collections"
         "-" -> "It subtracts two numbers (Integer, Real) or removes a String suffix"
         else -> "It needs two numbers (Integer, Real), convert an operand (e.g. 'toInteger')"

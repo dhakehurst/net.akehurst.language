@@ -201,7 +201,7 @@ Each infix operator is defined only for some operand types; any other operand ty
 |---|---|---|
 | `==`, `!=` | any | `Boolean`, never nullable |
 | `and`, `or`, `xor` | `Boolean`, `Boolean` | `Boolean` |
-| `<`, `<=`, `>`, `>=` | two numbers (`Integer`, `Real`) or two `String`s | `Boolean` |
+| `<`, `<=`, `>`, `>=` | two numbers (`Integer`, `Real`), two `String`s (lexicographic) or two `Timestamp`s (earlier is less) | `Boolean` |
 | `+` | two numbers; a `String` and any value (its text is appended); two collections | the number type (`Real` if either is), `String`, the collection kind of the left operand |
 | `-` | two numbers; two `String`s | the number type; `String?` (`$nothing` if the right is not a suffix of the left) |
 | `*`, `/`, `%` | two numbers | the number type |
