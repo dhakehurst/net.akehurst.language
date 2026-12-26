@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
@@ -397,8 +398,9 @@ grammar SQL {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(83, 8, 7, 4, null), null,
-                "Reference 'col7' not resolved, to type(s) [ColumnDefinition] in scope '/'" // the scope of the referring element, as in the other resolver tests
+                InputLocation(83, 8, 7, 4, null), ReferencesIssues.REF_037_NOT_RESOLVED.code,
+                "Reference 'col7' not resolved, to type(s) [ColumnDefinition] in scope '/'", // the scope of the referring element, as in the other resolver tests
+                ReferencesIssues.REF_037_NOT_RESOLVED.hint
             )
         )
 

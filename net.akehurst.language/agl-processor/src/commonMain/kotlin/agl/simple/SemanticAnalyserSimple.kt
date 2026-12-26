@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
@@ -301,7 +302,7 @@ class SemanticAnalyserSimple(
         val context = options.sentenceContext
         this._locationMap = locationMap ?: LocationMapDefault()
         when {
-            null == context -> _issues.info(null, null, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
+            null == context -> _issues.info(null, ReferencesIssues.REF_026_NO_CONTEXT, "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.")
             else -> {
                 buildScope(options, sentenceIdentity, asm, context)
                 checkAndResolveReferences(options, sentenceIdentity, asm, _locationMap, context)
@@ -368,13 +369,13 @@ class SemanticAnalyserSimple(
 
     private  fun checkAndResolveReferences(options: SemanticAnalysisOptions<SentenceContext>, sentenceIdentity: Any?, asm: Asm, locationMap: LocationMap, context: SentenceContext) {
         when {
-            options.checkReferences.not() -> _issues.info(null, null, "Semantic Analysis option 'checkReferences' is off, references not checked.")
-            crossReferenceDomain.isEmpty -> _issues.info(null, null, "The language has no references definition (CrossReferenceDomain is empty), so no references are checked or resolved.")
+            options.checkReferences.not() -> _issues.info(null, ReferencesIssues.REF_027_STEP_SWITCHED_OFF, "Semantic Analysis option 'checkReferences' is off, references not checked.")
+            crossReferenceDomain.isEmpty -> _issues.info(null, ReferencesIssues.REF_028_NO_REFERENCES_DEFINITION, "The language has no references definition (CrossReferenceDomain is empty), so no references are checked or resolved.")
             else -> {
                 val resolve = if (options.resolveReferences) {
                     true
                 } else {
-                    _issues.info(null, null, "Semantic Analysis option 'resolveReferences' is off, references checked but not resolved.")
+                    _issues.info(null, ReferencesIssues.REF_027_STEP_SWITCHED_OFF, "Semantic Analysis option 'resolveReferences' is off, references checked but not resolved.")
                     false
                 }
                 this.walkReferences(sentenceIdentity, asm, _locationMap, context, resolve, options.resolvedReferenceHandling)
@@ -412,7 +413,7 @@ class SemanticAnalyserSimple(
             _specialValuesFor = NO_SPECIAL_VALUES
             _resolvedReferences = resolver.resolvedReferences
         } else {
-            _issues.info(null, null, "Scope for sentence with Identity '${sentenceId}' not found, so cannot resolve references.")
+            _issues.info(null, ReferencesIssues.REF_029_SENTENCE_SCOPE_NOT_FOUND, "Scope for sentence with Identity '${sentenceId}' not found, so cannot resolve references.")
             false
         }
     }
@@ -456,7 +457,7 @@ class SemanticAnalyserSimple(
             when {
                 match.candidates.isEmpty() -> Unit
                 match.isAmbiguous -> _issues.error(
-                    _locationMap[el], null,
+                    _locationMap[el], ReferencesIssues.REF_033_AMBIGUOUS_IDENTITY,
                     "The global identity of '${el.qualifiedTypeName.value}' is ambiguous, more than one 'globally-identify' applies: ${match.candidates.joinToString { "'${it.asString()}'" }}"
                 )
                 else -> {
@@ -481,7 +482,7 @@ class SemanticAnalyserSimple(
             for ((path, els) in byPath) {
                 if (els.size > 1 && els.any { it in declared }) {
                     els.forEach { el ->
-                        _issues.error(_locationMap[el], null, "The global identity '${path.joinToString("/")}' of this '${el.qualifiedTypeName.value}' is also the identity of ${els.size - 1} other element(s)")
+                        _issues.error(_locationMap[el], ReferencesIssues.REF_034_DUPLICATE_GLOBAL_IDENTITY, "The global identity '${path.joinToString("/")}' of this '${el.qualifiedTypeName.value}' is also the identity of ${els.size - 1} other element(s)")
                     }
                 }
             }
@@ -490,7 +491,7 @@ class SemanticAnalyserSimple(
 
     private  fun buildScope(options: SemanticAnalysisOptions<SentenceContext>, sentenceIdentity: Any?, asm: Asm, context: SentenceContext) {
         when {
-            options.buildScope.not() -> _issues.info(null, null, "Semantic Analysis option 'buildScope' is off, scope is not built.")
+            options.buildScope.not() -> _issues.info(null, ReferencesIssues.REF_027_STEP_SWITCHED_OFF, "Semantic Analysis option 'buildScope' is off, scope is not built.")
             else -> {
                 val scopeCreator = ScopeCreator(
                     typesDomain,
@@ -520,7 +521,7 @@ class SemanticAnalyserSimple(
 
     private fun identifyingValueInFor(inScopeForTypeQualifiedName: QualifiedName, self: Any): Any? =
         identifyingValueInFor(_interpreter, crossReferenceDomain, inScopeForTypeQualifiedName, self, _specialValuesFor) { msg ->
-            _issues.error(_locationMap[self], null, msg)
+            _issues.error(_locationMap[self], ReferencesIssues.REF_035_IDENTITY_EVALUATION, msg)
         }
 
 }

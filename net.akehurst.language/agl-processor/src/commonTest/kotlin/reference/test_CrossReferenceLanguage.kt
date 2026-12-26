@@ -17,6 +17,7 @@
 package net.akehurst.language.agl.language.reference
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.agl.grammarTypeModel.GrammarTypeModelTest
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
 import net.akehurst.language.asmTransform.asm.AsmTransformDomainDefault
@@ -221,8 +222,8 @@ class test_CrossReferenceLanguage {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(30, 11, 2, 5, null), null,
-                "Scope type 'RuleX' not found"
+                InputLocation(30, 11, 2, 5, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
+                "Scope type 'RuleX' not found", ReferencesIssues.REF_011_TYPE_NOT_FOUND.hint
             )
         )
 
@@ -287,8 +288,8 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(55, 18, 3, 5, null), null,
-                "Type to identify 'RuleX' not found"
+                InputLocation(55, 18, 3, 5, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
+                "Type to identify 'RuleX' not found", ReferencesIssues.REF_011_TYPE_NOT_FOUND.hint
             )
         )
 
@@ -332,8 +333,8 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 27, 3, 5, null), null,
-                "In scope for type 'Rule1', 'ruleX' not found for identifying property of 'Rule2'"
+                InputLocation(64, 27, 3, 5, null), ReferencesIssues.REF_013_PROPERTY_NOT_FOUND.code,
+                "In scope for type 'Rule1', 'ruleX' not found for identifying property of 'Rule2'", ReferencesIssues.REF_013_PROPERTY_NOT_FOUND.hint
             )
         )
 
@@ -404,8 +405,8 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(48, 12, 3, 5, null), null,
-                "Referring type 'RuleX' not found"
+                InputLocation(48, 12, 3, 5, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
+                "Referring type 'RuleX' not found", ReferencesIssues.REF_011_TYPE_NOT_FOUND.hint
             )
         )
 
@@ -475,13 +476,13 @@ class test_CrossReferenceLanguage {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(93, 38, 4, 15, null), null,
-                "For references in 'Rule2', referred to type 'AnExternalType1' not found"
+                InputLocation(93, 38, 4, 15, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
+                "For references in 'Rule2', referred to type 'AnExternalType1' not found", ReferencesIssues.REF_011_TYPE_NOT_FOUND.hint
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(111, 56, 4, 15, null), null,
-                "For references in 'Rule2', referred to type 'AnExternalType2' not found"
+                InputLocation(111, 56, 4, 15, null), ReferencesIssues.REF_011_TYPE_NOT_FOUND.code,
+                "For references in 'Rule2', referred to type 'AnExternalType2' not found", ReferencesIssues.REF_011_TYPE_NOT_FOUND.hint
             )
         )
 

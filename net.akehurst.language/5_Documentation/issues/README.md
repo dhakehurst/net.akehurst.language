@@ -15,3 +15,4 @@ marked withdrawn.
 | Prefix | Issues of | File |
 |--------|-----------|------|
 | GRM | grammars | [grammar.md](grammar.md) |
+| REF | references definitions, and scoping and resolving references | [references.md](references.md) |

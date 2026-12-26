@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.language.reference
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.agl.simple.contextAsmSimple
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
@@ -124,8 +125,8 @@ class test_BasicTutorial {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 7, 6, 3, null), null,
-                "Reference 'Ann' not resolved, to type(s) [TargetDef] in scope '/'"
+                InputLocation(64, 7, 6, 3, null), ReferencesIssues.REF_037_NOT_RESOLVED.code,
+                "Reference 'Ann' not resolved, to type(s) [TargetDef] in scope '/'", ReferencesIssues.REF_037_NOT_RESOLVED.hint
             )
         )
 

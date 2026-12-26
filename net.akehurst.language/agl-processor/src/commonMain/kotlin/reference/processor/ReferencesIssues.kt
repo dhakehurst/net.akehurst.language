@@ -1,0 +1,163 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+package net.akehurst.language.reference.processor
+
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+
+/**
+ * The sorts of issue found in a references definition, and when references of a sentence are scoped and resolved
+ * (codes REF-nnn), each with its hint.
+ * Each code is explained in 5_Documentation/issues/references.md, in the section named after it;
+ * when a hint changes, change its section there too. A number is never reused.
+ */
+object ReferencesIssues {
+    // --- the references definition ---
+
+    /** The references of a namespace are given a second time; the second definition is ignored. */
+    val REF_001_NAMESPACE_DEFINED_TWICE = LanguageIssueDefinition("REF-001", "Put all references of a namespace in one 'namespace' block.")
+
+    /** More than one 'scope T { }' block for the same type in a namespace. */
+    val REF_002_DUPLICATE_SCOPE = LanguageIssueDefinition("REF-002", "Merge the blocks into one.")
+
+    /** More than one 'in T { }' block for the same type in a namespace. */
+    val REF_003_DUPLICATE_IN = LanguageIssueDefinition("REF-003", "Merge the blocks into one.")
+
+    /** More than one 'type-union' with the same name in a namespace. */
+    val REF_004_DUPLICATE_TYPE_UNION = LanguageIssueDefinition("REF-004", "Rename one of them, or merge them.")
+
+    /** More than one 'global-prefix' in a namespace. */
+    val REF_005_DUPLICATE_GLOBAL_PREFIX = LanguageIssueDefinition("REF-005", "Keep one 'global-prefix'.")
+
+    /** An empty 'global-prefix'. */
+    val REF_006_EMPTY_GLOBAL_PREFIX = LanguageIssueDefinition("REF-006", "Give a non-empty prefix, or remove the 'global-prefix'.")
+
+    /** More than one 'globally-identify' for the same type in a namespace. */
+    val REF_007_DUPLICATE_GLOBALLY_IDENTIFY = LanguageIssueDefinition("REF-007", "Keep one 'globally-identify' for the type.")
+
+    /** A property name or a navigation was expected, e.g. after 'property'. */
+    val REF_008_NOT_A_NAVIGATION = LanguageIssueDefinition("REF-008", "Write a property name, or a navigation such as 'a.b'.")
+
+    /** In 'property p when { }' the 'else' option is not the last. */
+    val REF_009_ELSE_NOT_LAST = LanguageIssueDefinition("REF-009", "Move the 'else' option to the end.")
+
+    /** A namespace to import is not found. */
+    val REF_010_IMPORT_NOT_FOUND = LanguageIssueDefinition("REF-010", "Check the qualified name of the imported namespace.")
+
+    /** A type named in the references definition is not found. */
+    val REF_011_TYPE_NOT_FOUND = LanguageIssueDefinition("REF-011", "Check the type name, and that its namespace is imported.")
+
+    /** A type after 'refers-to' is not a data type or an interface. */
+    val REF_012_REFERRED_TYPE_NOT_REFERABLE = LanguageIssueDefinition("REF-012", "Refer to a data type or an interface.")
+
+    /** An identifying or scope expression reads a property that the type does not have. */
+    val REF_013_PROPERTY_NOT_FOUND = LanguageIssueDefinition("REF-013", "Use a property of the type, or of one of its supertypes.")
+
+    /** An identifying expression does not give a name (String), a name path (List<String>) or a ReferenceKey. */
+    val REF_014_IDENTITY_TYPE = LanguageIssueDefinition("REF-014", "Make the expression give a String, a List<String> or a ReferenceKey.")
+
+    /** More than one 'property' line for the same property in a block. */
+    val REF_015_DUPLICATE_PROPERTY_LINE = LanguageIssueDefinition("REF-015", "Use one line: 'property p when { <condition> -> refers-to ... else -> refers-to ... }'.")
+
+    /** A 'forall' expression does not give a collection or a single value. */
+    val REF_016_FORALL_TYPE = LanguageIssueDefinition("REF-016", null)
+
+    /** The of-type of a 'forall' is not a subtype of the type of the loop variable. */
+    val REF_017_OF_TYPE_NOT_SUBTYPE = LanguageIssueDefinition("REF-017", "Use a subtype of the elements of the collection.")
+
+    /** 'refers-to entry' is used with 'by global-identifier'. */
+    val REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER = LanguageIssueDefinition("REF-018", "Use one of them.")
+
+    /** 'else' is used where there is no 'from $previous...'; it is ignored. */
+    val REF_019_ELSE_WITHOUT_FROM_PREVIOUS = LanguageIssueDefinition("REF-019", "Remove the 'else'.")
+
+    /** The referring property is not found. */
+    val REF_020_REFERRING_PROPERTY_NOT_FOUND = LanguageIssueDefinition("REF-020", "Check the property name, or the navigation to it.")
+
+    /** The referring property is not declared 'ref' in the types. */
+    val REF_021_REFERRING_PROPERTY_NOT_REF = LanguageIssueDefinition("REF-021", "Declare the property 'ref' in the types definition.")
+
+    /** 'by global-identifier' is used with 'from'. */
+    val REF_022_GLOBAL_IDENTIFIER_WITH_FROM = LanguageIssueDefinition("REF-022", "Remove the 'from': a global identity is not looked up in scopes.")
+
+    /** 'by global-identifier' is used for a type that has no 'globally-identify'. */
+    val REF_023_NO_GLOBAL_IDENTITY = LanguageIssueDefinition("REF-023", "Add a 'globally-identify' for the type or one of its supertypes.")
+
+    /** A global identity used to look up references reads a reference. */
+    val REF_024_GLOBAL_IDENTITY_READS_REFERENCE = LanguageIssueDefinition("REF-024", "Read the written name of the reference with '&p.reference' instead.")
+
+    /** A 'type-union' uses itself. */
+    val REF_025_TYPE_UNION_CYCLE = LanguageIssueDefinition("REF-025", "Remove the cycle.")
+
+    // --- scoping and resolving the references of a sentence ---
+
+    /** No sentence context was given, so references are not built, checked or resolved. */
+    val REF_026_NO_CONTEXT = LanguageIssueDefinition("REF-026", "Give a sentence context in the semantic analysis options, or switch semantic analysis off.")
+
+    /** A semantic analysis option switches a step off (information). */
+    val REF_027_STEP_SWITCHED_OFF = LanguageIssueDefinition("REF-027", null)
+
+    /** The language has no references definition, so no references are checked or resolved (information). */
+    val REF_028_NO_REFERENCES_DEFINITION = LanguageIssueDefinition("REF-028", null)
+
+    /** The scope of a sentence is not found, so its references are not resolved (information). */
+    val REF_029_SENTENCE_SCOPE_NOT_FOUND = LanguageIssueDefinition("REF-029", null)
+
+    /** An identifying value is not a name (String) or a name path (List<String>). */
+    val REF_030_IDENTIFYING_VALUE = LanguageIssueDefinition("REF-030", "Make the identifying expression give a String or a List<String> for this element.")
+
+    /** A child scope or a local reference cannot be made for an element. */
+    val REF_031_CANNOT_CREATE_SCOPE = LanguageIssueDefinition("REF-031", null)
+
+    /** An element is identified with a name that already exists in the scope. */
+    val REF_032_ALREADY_IN_SCOPE = LanguageIssueDefinition("REF-032", "Give the elements different names.")
+
+    /** More than one identifying or global identifying expression applies to a type. */
+    val REF_033_AMBIGUOUS_IDENTITY = LanguageIssueDefinition("REF-033", "Make one definition apply, e.g. by naming the type itself rather than two of its supertypes.")
+
+    /** Two elements have the same global identity. */
+    val REF_034_DUPLICATE_GLOBAL_IDENTITY = LanguageIssueDefinition("REF-034", "Give the elements different identities.")
+
+    /** Evaluating an identifying expression failed. */
+    val REF_035_IDENTITY_EVALUATION = LanguageIssueDefinition("REF-035", null)
+
+    /** A referring value is not a name (String) or a name path (List<String>). */
+    val REF_036_REFERRING_VALUE = LanguageIssueDefinition("REF-036", null)
+
+    /** A reference is not resolved: no element of the referred-to type(s) has that name in the scope. */
+    val REF_037_NOT_RESOLVED = LanguageIssueDefinition("REF-037", "Check the name, that the element is defined, and that it is visible from here (scopes, imports).")
+
+    /** More than one element matches a reference. */
+    val REF_038_AMBIGUOUS_REFERENCE = LanguageIssueDefinition("REF-038", "Qualify the name, or give the elements different names.")
+
+    /** The referred-to element is not an element of the model. */
+    val REF_039_TARGET_NOT_ELEMENT = LanguageIssueDefinition("REF-039", null)
+
+    /** A required reference of an object is not set. */
+    val REF_040_REQUIRED_REFERENCE_NOT_SET = LanguageIssueDefinition("REF-040", null)
+
+    /** The target of a reference cannot be set in the object. */
+    val REF_041_CANNOT_SET_TARGET = LanguageIssueDefinition("REF-041", null)
+
+    /** An element named in 'inherit named' is not found; nothing is inherited from it. */
+    val REF_042_INHERIT_NAMED_NOT_FOUND = LanguageIssueDefinition("REF-042", "Check the name of the element to inherit from.")
+
+    /** In 'from <navigation>', the result is not an element, or has no scope. */
+    val REF_043_FROM_NAVIGATION = LanguageIssueDefinition("REF-043", null)
+
+    /** The type of a 'forall' expression cannot be determined, so its references are not type checked. */
+    val REF_044_FORALL_TYPE_UNKNOWN = LanguageIssueDefinition("REF-044", null)
+}

@@ -17,6 +17,7 @@
 package net.akehurst.language.agl.processor.vistraq
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.agl.processor.ProcessResultDefault
 import net.akehurst.language.agl.processor.contextFromGrammarRegistry
 import net.akehurst.language.agl.semanticAnalyser.TestContextSimple
@@ -167,13 +168,13 @@ class test_Vistraq_References {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(62, 5, 4, 21, null), null,
-                "Reference 'C' not resolved, to type(s) [NodeType] in scope '/CD'", data = null
+                InputLocation(62, 5, 4, 21, null), ReferencesIssues.REF_037_NOT_RESOLVED.code,
+                "Reference 'C' not resolved, to type(s) [NodeType] in scope '/CD'", ReferencesIssues.REF_037_NOT_RESOLVED.hint, data = null
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(62, 5, 4, 21, null), null,
-                "Reference 'D' not resolved, to type(s) [NodeType] in scope '/CD'", data = null
+                InputLocation(62, 5, 4, 21, null), ReferencesIssues.REF_037_NOT_RESOLVED.code,
+                "Reference 'D' not resolved, to type(s) [NodeType] in scope '/CD'", ReferencesIssues.REF_037_NOT_RESOLVED.hint, data = null
             )
         )
 
@@ -223,8 +224,8 @@ class test_Vistraq_References {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(6, 7, 1, 1, null), null,
-                "Reference 'B' not resolved, to type(s) [NodeType] in scope '/'",
+                InputLocation(6, 7, 1, 1, null), ReferencesIssues.REF_037_NOT_RESOLVED.code,
+                "Reference 'B' not resolved, to type(s) [NodeType] in scope '/'", ReferencesIssues.REF_037_NOT_RESOLVED.hint,
                 data = null
             )
         )
@@ -254,9 +255,9 @@ class test_Vistraq_References {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(6, 7, 1, 1, null), null, // 'B' in "MATCH B ..." (was the location of 'A': both MATCH elements had the same embedded parse path)
+                InputLocation(6, 7, 1, 1, null), ReferencesIssues.REF_037_NOT_RESOLVED.code, // 'B' in "MATCH B ..." (was the location of 'A': both MATCH elements had the same embedded parse path)
                 "Reference 'B' not resolved, to type(s) [NodeType] in scope '/'",
-                null
+                ReferencesIssues.REF_037_NOT_RESOLVED.hint
             )
         )
 

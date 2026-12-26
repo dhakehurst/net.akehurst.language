@@ -3,6 +3,7 @@
 The references DSL says which ASM properties are names that refer to other objects, and where to look them up.
 Semantic analysis then resolves each reference, or reports an error.
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_References.kt`.
+The errors and warnings, with their codes and remedies, are explained in [References issue codes](../issues/references.md).
 
 ## Example
 

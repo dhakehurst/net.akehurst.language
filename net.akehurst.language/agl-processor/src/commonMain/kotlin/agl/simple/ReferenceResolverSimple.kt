@@ -17,6 +17,8 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.kotlinx.utils.ReferenceKey
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.language.expressions.processor.ReferenceToObject
@@ -137,9 +139,9 @@ class ReferenceResolverSimple(
 
     val resolvedReferences = mutableListOf<ResolvedReference>()
 
-    private fun raiseError(element: Any, message: String) {
+    private fun raiseError(element: Any, definition: LanguageIssueDefinition, message: String) {
         _issues.error(
-            _locationMap.get(element), null,//TODO: should be property location
+            _locationMap.get(element), definition,//TODO: should be property location
             message
         )
     }
@@ -204,10 +206,10 @@ class ReferenceResolverSimple(
                     }
 
                     // EC5: an issue, not TODO(); the enclosing scope is used
-                    else -> parentScope.also { raiseError(value, "The identifying value '$refInParent' of '${inTypeName}' element is not a String or a list of Strings, the enclosing scope is used") }
+                    else -> parentScope.also { raiseError(value, ReferencesIssues.REF_030_IDENTIFYING_VALUE, "The identifying value '$refInParent' of '${inTypeName}' element is not a String or a list of Strings, the enclosing scope is used") }
                 }
 
-                else -> parentScope.also { raiseError(value, "The identifying value '$refInParent' of '${inTypeName}' element is not a String or a list of Strings, the enclosing scope is used") }
+                else -> parentScope.also { raiseError(value, ReferencesIssues.REF_030_IDENTIFYING_VALUE, "The identifying value '$refInParent' of '${inTypeName}' element is not a String or a list of Strings, the enclosing scope is used") }
             }
         }
         return elScope
@@ -339,7 +341,7 @@ class ReferenceResolverSimple(
                 }
 
                 match.isAmbiguous -> raiseError(
-                    value,
+                    value, ReferencesIssues.REF_033_AMBIGUOUS_IDENTITY,
                     "Ambiguous references for type '${valueTypeName.value}', candidates: ${match.candidates.joinToString(separator = ", ") { "'${it.asString().trim()}'" }}"
                 )
 
@@ -411,7 +413,7 @@ class ReferenceResolverSimple(
                     // David 21 Dec 2026 (no silent skipping): a required reference of an object (e.g. an unset kotlinx ReferenceHolder) is an ERROR
                     requiredReferencePropertyOf(self, refExpr)?.let { propName ->
                         _issues.error(
-                            _locationMap.getPropertyLocation(self, propName) ?: _locationMap[self], null,
+                            _locationMap.getPropertyLocation(self, propName) ?: _locationMap[self], ReferencesIssues.REF_040_REQUIRED_REFERENCE_NOT_SET,
                             "The required reference in property '$propName' of '${self::class.simpleName}' is not set"
                         )
                     }
@@ -473,7 +475,7 @@ class ReferenceResolverSimple(
                         skipsResolved(self, element) -> keepResolved(self, elType, refExpr, element as Reference<*, *>, index)
                         true == qname?.isEmpty() -> Unit
                         else -> when (qname) {
-                        null -> raiseError(self, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
+                        null -> raiseError(self, ReferencesIssues.REF_036_REFERRING_VALUE, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
                         else -> handleCreateReference(scope, exprContext.scope, fromScopes, chain, self, elType, refExpr, qname, index)
                         }
                     }
@@ -518,7 +520,7 @@ class ReferenceResolverSimple(
                     handleCreateReference(scope, exprContext.scope, fromScopes, chain, self, elType, refExpr, qname)
                 }
 
-                else -> raiseError(self, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}=$referringValue' on element $self is not a String or List<String>")
+                else -> raiseError(self, ReferencesIssues.REF_036_REFERRING_VALUE, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}=$referringValue' on element $self is not a String or List<String>")
             }
         } else {
             //issue already raised ?
@@ -745,7 +747,7 @@ class ReferenceResolverSimple(
                     else -> self.toString()
                 }
                  */
-                raiseError(self, "Reference '${qName.joinToString(".")}' not resolved, to type(s) ${refExpr.refersToTypeDefinition.map { it.name }} in scope '${(chainScope ?: contextScope).scopeIdentity}'")//of element '$selfId'")
+                raiseError(self, ReferencesIssues.REF_037_NOT_RESOLVED, "Reference '${qName.joinToString(".")}' not resolved, to type(s) ${refExpr.refersToTypeDefinition.map { it.name }} in scope '${(chainScope ?: contextScope).scopeIdentity}'")//of element '$selfId'")
                 //raiseError(self, "No target of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} found for referring value '${list}' in scope of element '$self'")
                 val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
@@ -753,7 +755,7 @@ class ReferenceResolverSimple(
 
             1 < targets.size -> {
                 val msg = "Multiple target of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} found for referring value '${qName.joinToString(".")}' in scope of element '$self': $targets"
-                raiseError(self, msg)
+                raiseError(self, ReferencesIssues.REF_038_AMBIGUOUS_REFERENCE, msg)
                 val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
                 createReference(self, referringProperty, null, qName)
             }
@@ -776,7 +778,7 @@ class ReferenceResolverSimple(
                         val ref = if (refExpr.refersToEntry) referred else resolveFunction.invoke(referred)
                         when (ref) {
                             null -> this.raiseError(
-                                self,
+                                self, ReferencesIssues.REF_039_TARGET_NOT_ELEMENT,
                                 "Asm does not contain element '$referred' as reference for '${type.typeName.value}.${refExpr.referringPropertyPath}'"
                             )
 
@@ -786,7 +788,7 @@ class ReferenceResolverSimple(
                                     createReference(self, referringProperty, ref, qName)
                                 }
 
-                                else -> this.raiseError(self, "Asm element '$referred' is not a reference to a structured element of the asm")
+                                else -> this.raiseError(self, ReferencesIssues.REF_039_TARGET_NOT_ELEMENT, "Asm element '$referred' is not a reference to a structured element of the asm")
                             }
                         }
                     }
@@ -832,12 +834,12 @@ class ReferenceResolverSimple(
         val referringProperty = refExpr.referringPropertyPath.propertyFor(self, type, index)
         when {
             targets.isEmpty() -> {
-                raiseError(self, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} has that global identity")
+                raiseError(self, ReferencesIssues.REF_037_NOT_RESOLVED, "Reference '${qName.joinToString("/")}' not resolved, no element of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} has that global identity")
                 createReference(self, referringProperty, null, qName)
             }
 
             1 < targets.size -> {
-                raiseError(self, "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} have that global identity")
+                raiseError(self, ReferencesIssues.REF_038_AMBIGUOUS_REFERENCE, "Reference '${qName.joinToString("/")}' is ambiguous, ${targets.size} elements of type(s) ${refExpr.refersToTypeDefinition.map { it.name }} have that global identity")
                 createReference(self, referringProperty, null, qName)
             }
 
@@ -1162,18 +1164,18 @@ class ReferenceResolverSimple(
         }
         val el = when (v) {
             is Reference<*, *> -> v.resolved ?: run {
-                raiseError(self, "Cannot resolve reference to ${referenceText(v)}")
+                raiseError(self, ReferencesIssues.REF_037_NOT_RESOLVED, "Cannot resolve reference to ${referenceText(v)}")
                 return null
             }
 
             else -> structuresIn(v).singleOrNull()
         }
         if (null == el) {
-            raiseError(self, "In 'from ${nav.asString()}', the result is not an element")
+            raiseError(self, ReferencesIssues.REF_043_FROM_NAVIGATION, "In 'from ${nav.asString()}', the result is not an element")
             return null
         }
         return scopeOfAnyElement(el) ?: run {
-            raiseError(self, "In 'from ${nav.asString()}', the element has no scope")
+            raiseError(self, ReferencesIssues.REF_043_FROM_NAVIGATION, "In 'from ${nav.asString()}', the element has no scope")
             null
         }
     }
@@ -1272,7 +1274,7 @@ class ReferenceResolverSimple(
             val start = sentenceContext.scopeForSentence.values.flatMap { root -> ownedItems(root, named.first(), Access.INSIDE) }
             val found = resolveRest(start, named.drop(1)).mapNotNull { elementOf(it.item) }.distinct()
             if (found.isEmpty() && _namedNotFound.add(si)) {
-                _issues.warn(_locationMap[ownerEl], null, "Element '${named.joinToString(".")}' of 'inherit named' for type '${_elements.typeNameOf(ownerEl).value}' not found in the context, nothing is inherited from it")
+                _issues.warn(_locationMap[ownerEl], ReferencesIssues.REF_042_INHERIT_NAMED_NOT_FOUND, "Element '${named.joinToString(".")}' of 'inherit named' for type '${_elements.typeNameOf(ownerEl).value}' not found in the context, nothing is inherited from it")
             }
             found
         }
@@ -1909,7 +1911,7 @@ class ReferenceResolverSimple(
             if (null != notSet) {
                 runCatching { ref.resolutionFailed() }
                 _issues.error(
-                    _locationMap.getPropertyLocation(rp.owner, rp.propertyName) ?: _locationMap[rp.owner], null,
+                    _locationMap.getPropertyLocation(rp.owner, rp.propertyName) ?: _locationMap[rp.owner], ReferencesIssues.REF_041_CANNOT_SET_TARGET,
                     "Cannot set the target of the reference in property '${rp.propertyName}' of '${rp.owner::class.simpleName}' to '${refersTo::class.simpleName}': $notSet"
                 )
                 return Pair(ref, false)
@@ -2004,7 +2006,7 @@ class ReferenceResolverSimple(
      */
     private fun NavigationExpression.propertyFor(root: Any, type: TypeInstance, index: Int? = null): ReferringProperty? {
         val rootEl = (root as? TypedObject)?.self ?: root
-        val notFound = { why: String -> null.also { raiseError(root, "Cannot find the referring property '$this' of '${type.typeName.value}': $why, the reference is not created") } }
+        val notFound = { why: String -> null.also { raiseError(root, ReferencesIssues.REF_020_REFERRING_PROPERTY_NOT_FOUND, "Cannot find the referring property '$this' of '${type.typeName.value}': $why, the reference is not created") } }
         return when {
             rootEl is AsmNothing -> notFound("the element is '\$nothing'")
             this.parts.isEmpty() -> {

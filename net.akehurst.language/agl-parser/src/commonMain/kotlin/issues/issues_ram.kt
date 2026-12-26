@@ -93,6 +93,10 @@ class IssueHolder(
     fun error(location: InputLocation?, code: IssueCode?, message: String, hint: String? = null, data: Any? = null) =
         raise(LanguageIssueKind.ERROR, defaultPhase, location, code, message, hint, data)
 
+    /** raises an issue of the sort [definition] (its code and hint) */
+    fun raise(kind: LanguageIssueKind, phase: LanguageProcessorPhase, location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(kind, phase, location, definition.code, message, definition.hint, data)
+
     /** raises an issue of the sort [definition] (its code and hint) in the default phase of this holder */
     fun raise(kind: LanguageIssueKind, location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
         raise(kind, defaultPhase, location, definition.code, message, definition.hint, data)

@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.api.processor.ProcessOptions
@@ -85,8 +86,8 @@ class test_SemanticAnalyserSimple {
             LanguageIssue(
                 LanguageIssueKind.INFORMATION,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null, null,
-                "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context."
+                null, ReferencesIssues.REF_026_NO_CONTEXT.code,
+                "No context provided, references not built, checked or resolved, switch off semanticAnalysis or provide a context.", ReferencesIssues.REF_026_NO_CONTEXT.hint
             )
         )
         test_issues(grammarStr, referenceModelStr, sentence, options, expected)
@@ -141,8 +142,8 @@ class test_SemanticAnalyserSimple {
             LanguageIssue(
                 LanguageIssueKind.INFORMATION,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null, null,
-                "Semantic Analysis option 'checkReferences' is off, references not checked."
+                null, ReferencesIssues.REF_027_STEP_SWITCHED_OFF.code,
+                "Semantic Analysis option 'checkReferences' is off, references not checked.", ReferencesIssues.REF_027_STEP_SWITCHED_OFF.hint
             )
         )
         test_issues(grammarStr, referenceModelStr, sentence, options, expected)
@@ -197,8 +198,8 @@ class test_SemanticAnalyserSimple {
             LanguageIssue(
                 LanguageIssueKind.INFORMATION,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null, null,
-                "The language has no references definition (CrossReferenceDomain is empty), so no references are checked or resolved."
+                null, ReferencesIssues.REF_028_NO_REFERENCES_DEFINITION.code,
+                "The language has no references definition (CrossReferenceDomain is empty), so no references are checked or resolved.", ReferencesIssues.REF_028_NO_REFERENCES_DEFINITION.hint
             )
         )
         test_issues(grammarStr, referenceModelStr, sentence, options, expected)
@@ -355,8 +356,8 @@ class test_SemanticAnalyserSimple {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(0, 1, 1, 5, null), null,
-                "Cannot create a local reference in '/' for item with type 'test.Test.S' because there is no scope defined for the type, although its identifying expression evaluates to a List<String>"
+                InputLocation(0, 1, 1, 5, null), ReferencesIssues.REF_031_CANNOT_CREATE_SCOPE.code,
+                "Cannot create a local reference in '/' for item with type 'test.Test.S' because there is no scope defined for the type, although its identifying expression evaluates to a List<String>", ReferencesIssues.REF_031_CANNOT_CREATE_SCOPE.hint
             )
         )
         test_issues(grammarStr, referenceModelStr, sentence, options, expected)
@@ -437,8 +438,8 @@ class test_SemanticAnalyserSimple {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(1, 2, 1, 5, null), null,
-                "Cannot create a local reference in '/r' for item with type 'test.Test.S' because the type has no identifying expression in the scope (which should evaluate to a List<String>)"
+                InputLocation(1, 2, 1, 5, null), ReferencesIssues.REF_031_CANNOT_CREATE_SCOPE.code,
+                "Cannot create a local reference in '/r' for item with type 'test.Test.S' because the type has no identifying expression in the scope (which should evaluate to a List<String>)", ReferencesIssues.REF_031_CANNOT_CREATE_SCOPE.hint
             )
         )
         test_issues(grammarStr, referenceModelStr, sentence, options, expected)
@@ -474,8 +475,8 @@ class test_SemanticAnalyserSimple {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(0, 1, 1, 5, null), null,
-                "Cannot create a local reference in '/' for item with type 'test.Test.S' because the identifying expression is different in the scope and the parent scope"
+                InputLocation(0, 1, 1, 5, null), ReferencesIssues.REF_031_CANNOT_CREATE_SCOPE.code,
+                "Cannot create a local reference in '/' for item with type 'test.Test.S' because the identifying expression is different in the scope and the parent scope", ReferencesIssues.REF_031_CANNOT_CREATE_SCOPE.hint
             )
         )
         test_issues(grammarStr, referenceModelStr, sentence, options, expected)
