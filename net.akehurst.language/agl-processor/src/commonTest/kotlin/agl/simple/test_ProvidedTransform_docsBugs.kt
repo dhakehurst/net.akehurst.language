@@ -388,7 +388,7 @@ class test_ProvidedTransform_docsBugs {
         val proc = result.processor!!
         proc.crossReferenceDomain // build it
         val messages = proc.allIssues.errors.map { it.message }
-        assertTrue(messages.any { it.contains("Cannot resolve type 'Info' in namespace 'example.Shapes', is an import needed?") }, messages.toString())
+        assertTrue(messages.any { it.contains("Cannot resolve type 'Info' in namespace 'example.Shapes'") }, messages.toString())
     }
 
     @Test

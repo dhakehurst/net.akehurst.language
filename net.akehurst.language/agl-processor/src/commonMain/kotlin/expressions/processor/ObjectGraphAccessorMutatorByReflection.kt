@@ -218,7 +218,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         }
 
         is Mapped.Failed -> {
-            issueError(obj, answer.message, answer.cause)
+            issueError(obj, ExpressionsIssues.EXP_130_MAPPING_FAILED, answer.message, answer.cause)
             Mapped.Handled(failedValue)
         }
 
@@ -349,7 +349,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             when {
                 null != decl.execution -> decl.execution!!.invoke(args)
                 // D11
-                else -> issueErrorReturnNothing(null, "Function '${decl.name.value}' has only a suspend binding, it cannot be used by a non-suspending call.")
+                else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_131_SUSPEND_BINDING, "Function '${decl.name.value}' has only a suspend binding, it cannot be used by a non-suspending call.")
             }
         }
 
@@ -560,7 +560,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     allArgs.map { (k, v) -> Pair(k, untyped(v)) }.toMap()
                 ) as? Mapped.Handled)?.value
                 when {
-                    null == v -> issueErrorReturnNothing(null, "Creating Structure '${typeDef.qualifiedName.value}' results in null.")
+                    null == v -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_132_CREATED_NULL, "Creating Structure '${typeDef.qualifiedName.value}' results in null.")
                     // \$nothing, from a mapping that reported why
                     Unit == v -> return nothing()
                     else -> v
@@ -612,7 +612,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     is Map<*, *> -> {
                         val value = (obj as Map<String, Any>)[propertyName]
                         value?.let { toTypedObject(it, StdLibDefault.AnyType) } ?: issueWarningReturnNothing(
-                            null,
+                            null, ExpressionsIssues.EXP_135_PROPERTY_NULL,
                             "Executing property '$propertyName' on Tuple results in null."
                         )
                     }
@@ -621,10 +621,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         val propType = tobj.type.typeArguments.firstOrNull { ta -> ta is TypeArgumentNamed && ta.name.value == propertyName }?.type ?: StdLibDefault.AnyType
                         val pv = obj.getPropertyOrNull(PropertyValueName(propertyName))
                         pv?.let { toTypedObject(it.resolvedOrSelf(), propType) }
-                            ?: issueErrorReturnNothing(null, "Property '$propertyName' on Tuple not found.")
+                            ?: issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' on Tuple not found.")
                     }
 
-                    else -> issueErrorReturnNothing(null, "Executing property '$propertyName' on Tuple, expected a Map, got '${obj::class.simpleName}'.")
+                    else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_134_TUPLE_NOT_A_MAP, "Executing property '$propertyName' on Tuple, expected a Map, got '${obj::class.simpleName}'.")
                 }
             }
 
@@ -655,7 +655,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 // the key of a kotlinx reference is the name as written: a relative 'scope:' locator
                                 REFERENCE_PROPERTY_LOCATOR -> (obj.reference.let { k -> if (k is ReferenceKey) k.part else k } as? List<*>)?.takeIf { l -> l.isNotEmpty() && l.all { it is String } }
                                     ?.let { l -> toTypedObject(ReferenceLocator(ReferenceLocator.Kind.SCOPE, false, l.map { it as String }).asString(), StdLibDefault.String) } ?: nothing()
-                                else -> issueErrorReturnNothing(null, "Property '$propertyName' not found on a Reference.")
+                                else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' not found on a Reference.")
                             }
                         }
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
@@ -733,7 +733,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
 
             // BT2 (David 11 Dec 2026): a Kotlin object's property that is not set (its accessor gives null) is \$nothing, as for an AsmStructure
             obj !is AsmStructure -> nothing()
-            else -> issueErrorReturnNothing(null, "Executing property '$propertyName' on '${(obj as AsmStructure).typeName.value}' results in null.")
+            else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_135_PROPERTY_NULL, "Executing property '$propertyName' on '${(obj as AsmStructure).typeName.value}' results in null.")
         }
     }
 
@@ -777,7 +777,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         } ?: return null
         val tn = targetType?.signature(null, 0) ?: "Any"
         return issueErrorReturnNothing(
-            null,
+            null, ExpressionsIssues.EXP_136_REF_PROPERTY_VALUE,
             "Property '$propertyName' of '${obj::class.simpleName}' is declared 'ref' to '$tn', its value must be a '$tn' or a kotlinx Reference to one, got '${bad::class.simpleName}'."
         )
     }
@@ -798,15 +798,15 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     /** BT2: reading [propertyName] of [obj] threw [e]: an ERROR, the value is \$nothing */
     /** BT2: an exception from a bound accessor is an ERROR, the read gives \$nothing; the exception is the issue's data (A4) */
     private fun accessorFailed(obj: Any, propertyName: String, e: Throwable): TypedObject =
-        issueErrorReturnNothing(null, readingPropertyFailedMessage(obj, propertyName, e), e)
+        issueErrorReturnNothing(null, ExpressionsIssues.EXP_137_PROPERTY_READ_FAILED, readingPropertyFailedMessage(obj, propertyName, e), e)
 
     /** EP14: neither the type nor the object has property [propertyName]: a type error, without data, the value is \$nothing */
     private fun propertyNotFound(obj: Any, propertyName: String): TypedObject =
-        issueErrorReturnNothing(null, "Property '$propertyName' not found on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}'.")
+        issueErrorReturnNothing(null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND, "Property '$propertyName' not found on '${if (obj is AsmStructure) obj.typeName.value else obj::class.simpleName}'.")
 
     /** UP1 (David 24 Dec 2026): the type declares [propertyName], the Kotlin object [obj] has no property of that name: an ERROR without data, the value is \$nothing */
     private fun notOnClass(obj: Any, typeDef: TypeDefinition?, propertyName: String): TypedObject =
-        issueErrorReturnNothing(null, "Property '$propertyName' of '${typeDef?.name?.value ?: ""}' is not on class '${obj::class.simpleName}'.")
+        issueErrorReturnNothing(null, ExpressionsIssues.EXP_138_PROPERTY_NOT_ON_CLASS, "Property '$propertyName' of '${typeDef?.name?.value ?: ""}' is not on class '${obj::class.simpleName}'.")
 
     private inline fun setPropertyInternal(
         tobj: TypedObject,
@@ -857,7 +857,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         val argIssue = methRes?.let { checkMethodArguments(it, args) }
         return try {
             when {
-                null != argIssue -> issueErrorReturnNothing(null, argIssue)
+                null != argIssue -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_139_METHOD_ARGUMENTS, argIssue)
                 // typed values are passed as they are, and the result is not re-typed
                 null != methRes && hasTypedExecution(methRes.original) -> typedExecution(methRes.original, tobj, args)
                 else -> executeMethodUntypedInternal(tobj, methRes, methodName, args, call)
@@ -868,7 +868,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
         } catch (e: Throwable) {
             // as BT2 for a property read: an exception from the method (e.g. a std-lib List.get out of range) is an ERROR, the value is \$nothing
-            issueErrorReturnNothing(null, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_140_METHOD_CALL_FAILED, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
         }
     }
 
@@ -918,10 +918,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             null -> when (r) {
                 // a failed answer is already reported (see [reported])
                 is Mapped.Failed -> nothing()
-                Mapped.NotMine -> issueErrorReturnNothing(null, "Method '$methodName' not found on '${obj::class.simpleName}'.") // EP14: a type error
+                Mapped.NotMine -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_141_METHOD_NOT_FOUND, "Method '$methodName' not found on '${obj::class.simpleName}'.") // EP14: a type error
                 is Mapped.Handled -> r.value?.let { toTypedObject(it, StdLibDefault.AnyType) }
                 // could be validly null
-                    ?: issueWarningReturnNothing(null, "Calling method '$methodName' on '${obj::class.simpleName}' results in null.")
+                    ?: issueWarningReturnNothing(null, ExpressionsIssues.EXP_142_METHOD_NULL, "Calling method '$methodName' on '${obj::class.simpleName}' results in null.")
             }
 
             else -> {
@@ -931,7 +931,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     is Mapped.Handled -> r.value?.let { toTypedObject(it, methRes.returnType) }
                         ?: when {
                             methResOriginal.returnType.isNullable -> nothing()
-                            else -> issueErrorReturnNothing(null, "Calling method '$methodName' on '${obj::class.simpleName}' results in null.")
+                            else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_142_METHOD_NULL, "Calling method '$methodName' on '${obj::class.simpleName}' results in null.")
                         }
 
                     Mapped.NotMine -> when (methResOriginal) {
@@ -939,7 +939,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                         // should have found execution if there is one
                         is MethodDefinitionPrimitive -> when {
                             methResOriginal.returnType.isNullable -> nothing()
-                            else -> issueErrorReturnNothing(null, "No execution found for method '${methResOriginal}'.")
+                            else -> issueErrorReturnNothing(null, ExpressionsIssues.EXP_143_NO_METHOD_EXECUTION, "No execution found for method '${methResOriginal}'.")
                         }
 
                         else -> error("Subtype of MethodDeclaration not handled: '${this::class.simpleName}'")
@@ -991,7 +991,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
         } catch (e: Throwable) {
             // as for a method: an exception from the function is an ERROR, the value is \$nothing
-            issueErrorReturnNothing(null, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_144_FUNCTION_CALL_FAILED, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)
         }
     }
 
@@ -1004,12 +1004,12 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         return when {
             (null != function.execution) -> {
                 val value = functionExecution.invoke(function, arguments)
-                value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, "Executing function '${function.name.value}' results in null.")
+                value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, ExpressionsIssues.EXP_145_FUNCTION_NULL, "Executing function '${function.name.value}' results in null.")
             }
 
             else -> { // executionSuspend, checked by the caller
                 val value = functionExecution.invoke(function, arguments)
-                value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, "Executing function '${function.name.value}' results in null.")
+                value?.let { toTypedObject(value, returnType) } ?: issueErrorReturnNothing(null, ExpressionsIssues.EXP_145_FUNCTION_NULL, "Executing function '${function.name.value}' results in null.")
             }
         }
     }

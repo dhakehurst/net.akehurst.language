@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.m2mTransform.processor.interpreter
 
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.m2mTransform.processor.M2mTransformIssues
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
@@ -93,9 +94,9 @@ class TargetValueCheck(
         val (td, domain) = found
         val from = valueText?.let { "The value of '${it()}'" } ?: "The value"
         issues.error(
-            null, null,
+            null, M2mTransformIssues.M2M_013_SOURCE_OBJECT_IN_TARGET,
             "$from for ${what()} is, or holds, an object of type '${td.qualifiedName.value}' of source domain '${domain.name.value}'; " +
-                    "a target object must not hold source objects, create target objects instead (e.g. with 'map')"
+                    "a target object must not hold source objects"
         )
     }
 }

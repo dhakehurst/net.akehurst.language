@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.asm.simple.AsmEnumLiteralSimple
 import net.akehurst.kotlinx.collections.Bag
 import net.akehurst.kotlinx.collections.OrderedSet
@@ -256,19 +257,19 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         sharedState.clearCreatedStructures()
     }
 
-    fun issueError(obj: Any?, message: String, data: Any? = null) {
+    fun issueError(obj: Any?, definition: LanguageIssueDefinition, message: String, data: Any? = null) {
         val loc = obj?.let { locationMap[obj] }
-        issues.error(loc, null, message, data = data)
+        issues.error(loc, definition, message, data = data)
     }
 
-    fun issueErrorReturnNothing(obj: Any?, message: String, data: Any? = null): TypedObject {
-        issueError(obj, message, data)
+    fun issueErrorReturnNothing(obj: Any?, definition: LanguageIssueDefinition, message: String, data: Any? = null): TypedObject {
+        issueError(obj, definition, message, data)
         return nothing()
     }
 
-    fun issueWarningReturnNothing(obj: Any?, message: String): TypedObject {
+    fun issueWarningReturnNothing(obj: Any?, definition: LanguageIssueDefinition, message: String): TypedObject {
         val loc = obj?.let { locationMap[obj] }
-        issues.warn(loc, null, message)
+        issues.warn(loc, definition, message)
         return nothing()
     }
 
@@ -536,14 +537,14 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             is List<*> -> {
                 val el = self.getOrNull(index.toInt())
                 when (el) {
-                    null -> issueWarningReturnNothing(null, "In getFromListWithIndex argument index '$index' out of range") // EP12: out of domain
+                    null -> issueWarningReturnNothing(null, ExpressionsIssues.EXP_147_LIST_INDEX_OUT_OF_DOMAIN, "In getFromListWithIndex argument index '$index' out of range") // EP12: out of domain
 
                     else -> toTypedObject(el, StdLibDefault.AnyType)
                 }
             }
 
             else -> {
-                issueError(null, "getFromListWithIndex not supported on type '${tobj.type.typeName}'")
+                issueError(null, ExpressionsIssues.EXP_146_COLLECTION_OPERATION, "getFromListWithIndex not supported on type '${tobj.type.typeName}'")
                 nothing()
             }
         }
@@ -562,7 +563,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             }
 
             else -> {
-                issueError(null, "getFromMapWithKey not supported on type '${tobj.type.typeName}'")
+                issueError(null, ExpressionsIssues.EXP_146_COLLECTION_OPERATION, "getFromMapWithKey not supported on type '${tobj.type.typeName}'")
                 nothing()
             }
         }
@@ -581,7 +582,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
                 body(index, typedAs(Pair(key, value), StdLibDefault.Pair.type(listOf(key.type.asTypeArgument, value.type.asTypeArgument))))
             }
             else -> {
-                issueError(null, "forEachIndexed not supported on type '${tobj.type.typeName}'")
+                issueError(null, ExpressionsIssues.EXP_146_COLLECTION_OPERATION, "forEachIndexed not supported on type '${tobj.type.typeName}'")
                 nothing()
             }
         }

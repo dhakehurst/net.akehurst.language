@@ -16,8 +16,10 @@ marked withdrawn.
 |--------|-----------|------|
 | ATR | asm-transform definitions | [asm-transform.md](asm-transform.md) |
 | CMP | completion definitions | [completion.md](completion.md) |
-| FMT | format definitions | [format.md](format.md) |
+| EXP | expressions, in every DSL that uses them | [expressions.md](expressions.md) |
+| FMT | format definitions, and formatting | [format.md](format.md) |
 | GRM | grammars | [grammar.md](grammar.md) |
+| M2M | m2m transform definitions, and running a transform | [m2m-transform.md](m2m-transform.md) |
 | MTT | m2m transform tests | [m2m-transform-test.md](m2m-transform-test.md) |
 | PRS | parsing a sentence | [parser.md](parser.md) |
 | REF | references definitions, and scoping and resolving references | [references.md](references.md) |

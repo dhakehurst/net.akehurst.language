@@ -269,7 +269,7 @@ class M2mTransformExecution(
             val problems = M2mEnforceDirection.problems(rule, targetDomainRef)
             val reason = if (problems.isEmpty()) null else M2mEnforceDirection.message(rule, targetDomainRef, problems)
             _notEnforceable[rule] = reason
-            reason?.let { errorIssue(it) }
+            reason?.let { issues.error(null, M2mTransformIssues.M2M_015_NOT_ENFORCEABLE, it) }
         }
         return null != _notEnforceable[rule]
     }

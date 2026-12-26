@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.base.api.asQualifiedName
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -60,7 +61,7 @@ class test_ExpressionsInterpreter_nonNullablePropertyNoValue {
         val (v, issues) = eval(Holder(null, null), "name")
         assertEquals(Unit, v)
         assertEquals(1, issues.errors.size, issues.toString())
-        assertEquals(ExpressionsInterpreterOverTypedObjectCombined.NO_VALUE, issues.errors.first().data, issues.toString())
+        assertEquals(ExpressionsIssues.EXP_106_NO_VALUE.code, issues.errors.first().code, issues.toString())
         assertTrue(issues.errors.first().message.startsWith("Property 'name' of 'ns.Holder' has no value, and its type 'std.String' is not nullable"), issues.toString())
     }
 

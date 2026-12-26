@@ -685,7 +685,7 @@ class M2mTransformInterpreterCombined(
     private fun hasUnresolvedDomainType(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean {
         val unresolved = rule.domainSignature.filter { null == it.variable.type }
         unresolved.forEach {
-            m2mExecution.issues.error(null, null, "In ${ruleText(rule)}, the type '${it.variable.typeRef.typeName.value}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
+            m2mExecution.issues.error(null, M2mTransformIssues.M2M_101_DOMAIN_TYPE_NOT_RESOLVED, "In ${ruleText(rule)}, the type '${it.variable.typeRef.typeName.value}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
         }
         return unresolved.isNotEmpty()
     }
@@ -1021,7 +1021,7 @@ class M2mTransformInterpreterCombined(
         val ruleChecks = mutableListOf<M2mRuleCheck>()
         directions.forEach { direction ->
             when {
-                ruleSet.domainParameterByName.containsKey(direction).not() -> issues.error(null, null, "Direction '${direction.value}' is not a domain of transform '${ruleSet.qualifiedName.value}'.")
+                ruleSet.domainParameterByName.containsKey(direction).not() -> issues.error(null, M2mTransformIssues.M2M_102_NOT_A_DIRECTION, "Direction '${direction.value}' is not a domain of transform '${ruleSet.qualifiedName.value}'.")
                 else -> {
                     val m2mExecution = M2mTransformExecution(ruleSet, direction, domainAccessorMutator, issues, traceListener, allGraphs)
                     // relations and tables in every direction, a mapping only in its own direction
@@ -2963,7 +2963,7 @@ class M2mTransformInterpreterCombined(
         val tplType = objectTemplate.type
         if (null == tplType) {
             // EC3: an issue, not an exception; the object is not created
-            issues.error(null, null, "Cannot create an object for the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
+            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot create an object for the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
             return Pair(m2mExecution.targetAccessorMutator.nothing(), emptyMap())
         } else {
             val decl = tplType.resolvedDefinition
@@ -2993,7 +2993,7 @@ class M2mTransformInterpreterCombined(
 
                 else -> {
                     // EC3: an issue, not an exception; the object is not created
-                    issues.error(null, null, "Cannot create an object of type '${tplType.qualifiedTypeName.value}' from a template: only data and value types can be created.")
+                    issues.error(null, M2mTransformIssues.M2M_104_NOT_CREATABLE, "Cannot create an object of type '${tplType.qualifiedTypeName.value}' from a template: only data and value types can be created.")
                     Pair(m2mExecution.targetAccessorMutator.nothing(), emptyMap())
                 }
             }
@@ -3047,7 +3047,7 @@ class M2mTransformInterpreterCombined(
 
                     // EC3: not supported yet, an issue rather than TODO(); the existing collection is kept as it is
                     else -> {
-                        issues.error(null, null, "Matching the template of collection '${collectionTemplate.identifier?.value}' against the elements of the existing collection is not supported yet.")
+                        issues.error(null, M2mTransformIssues.M2M_105_COLLECTION_MATCH_UNSUPPORTED, "Matching the template of collection '${collectionTemplate.identifier?.value}' against the elements of the existing collection is not supported yet.")
                         Pair(existing, emptyMap())
                     }
                 }
@@ -3100,7 +3100,7 @@ class M2mTransformInterpreterCombined(
         val tplType = objectTemplate.type
         if (null == tplType) {
             // EC3: an issue, not an exception; no properties are set
-            issues.error(null, null, "Cannot set the properties of the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
+            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot set the properties of the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
         } else {
             val decl = tplType.resolvedDefinition
             return when (decl) {
@@ -3158,7 +3158,7 @@ class M2mTransformInterpreterCombined(
                 }
 
                 // EC3: not supported yet, an issue rather than TODO(); the element is skipped
-                else -> issues.error(null, null, "Setting the properties of an unnamed element of a collection template is not supported yet; name the element.")
+                else -> issues.error(null, M2mTransformIssues.M2M_106_UNNAMED_ELEMENT_UNSUPPORTED, "Setting the properties of an unnamed element of a collection template is not supported yet.")
             }
         }
     }

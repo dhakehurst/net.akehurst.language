@@ -3,6 +3,7 @@
 The expression language is used inside the other DSLs (asm-transform, references, format, completion, m2m-transform).
 It navigates and builds objects (ASM or Kotlin objects), similar to Kotlin or OCL.
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_Expressions.kt`.
+The errors and warnings reported for an expression, with their codes and remedies, are explained in [Expression issue codes](../issues/expressions.md).
 
 ## Example
 

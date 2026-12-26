@@ -17,6 +17,8 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.kotlinx.issues.api.IssueCode
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import kotlinx.coroutines.test.runTest
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -52,33 +54,33 @@ class test_ExpressionsInterpreter_partialOperations {
         }
 
         /** expression, expected value (Unit = $nothing), the data of the expected ERROR (null = no issue) */
-        val cases = listOf<Triple<String, Any?, String?>>(
+        val cases = listOf<Triple<String, Any?, IssueCode?>>(
             Triple("7 / 2", 3L, null),
-            Triple("7 / 0", Unit, ExpressionsInterpreterOverTypedObjectCombined.DIVISION_BY_ZERO),
-            Triple("7 % 0", Unit, ExpressionsInterpreterOverTypedObjectCombined.DIVISION_BY_ZERO),
-            Triple("(7 / 0) + 1", Unit, ExpressionsInterpreterOverTypedObjectCombined.DIVISION_BY_ZERO),
-            Triple("{ x: Integer? := 7 / 0 in 'caught' }", "caught", ExpressionsInterpreterOverTypedObjectCombined.DIVISION_BY_ZERO),
-            Triple("{ x := 7 / 0 in 'not caught' }", Unit, ExpressionsInterpreterOverTypedObjectCombined.DIVISION_BY_ZERO),
+            Triple("7 / 0", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("7 % 0", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("(7 / 0) + 1", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("{ x: Integer? := 7 / 0 in 'caught' }", "caught", ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("{ x := 7 / 0 in 'not caught' }", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
             Triple("List(1, 2)[1]", 2L, null),
-            Triple("List(1, 2)[2]", Unit, ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE),
-            Triple("List(1, 2)[-1]", Unit, ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE),
+            Triple("List(1, 2)[2]", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),
+            Triple("List(1, 2)[-1]", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),
             Triple("List(1, 2).get(1)", 2L, null),
-            Triple("List(1, 2).get(5)", Unit, ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE),
+            Triple("List(1, 2).get(5)", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),
             Triple("List(1, 2).first", 1L, null),
             Triple("List(1, 2).last", 2L, null),
-            Triple("List(1).filter({ x -> x == 2 }).first", Unit, ExpressionsInterpreterOverTypedObjectCombined.EMPTY_COLLECTION),
-            Triple("List(1).filter({ x -> x == 2 }).last", Unit, ExpressionsInterpreterOverTypedObjectCombined.EMPTY_COLLECTION),
-            Triple("{ x: Integer? := List(1).filter({ x -> x == 2 }).last in 'caught' }", "caught", ExpressionsInterpreterOverTypedObjectCombined.EMPTY_COLLECTION),
+            Triple("List(1).filter({ x -> x == 2 }).first", Unit, ExpressionsIssues.EXP_104_EMPTY_COLLECTION.code),
+            Triple("List(1).filter({ x -> x == 2 }).last", Unit, ExpressionsIssues.EXP_104_EMPTY_COLLECTION.code),
+            Triple("{ x: Integer? := List(1).filter({ x -> x == 2 }).last in 'caught' }", "caught", ExpressionsIssues.EXP_104_EMPTY_COLLECTION.code),
         )
 
-        fun check(expression: String, expected: Any?, errorData: String?, actual: Pair<TypedObject, IssueHolder>) {
+        fun check(expression: String, expected: Any?, errorData: IssueCode?, actual: Pair<TypedObject, IssueHolder>) {
             val (value, issues) = actual
             assertEquals(expected, value.untyped, "for '$expression': $issues")
             when (errorData) {
                 null -> assertTrue(issues.all.isEmpty(), "for '$expression': $issues")
                 else -> {
                     assertEquals(1, issues.errors.size, "for '$expression': $issues")
-                    assertEquals(errorData, issues.errors.first().data, "for '$expression': $issues")
+                    assertEquals(errorData, issues.errors.first().code, "for '$expression': $issues")
                     assertTrue(issues.warnings.isEmpty(), "for '$expression': $issues")
                 }
             }

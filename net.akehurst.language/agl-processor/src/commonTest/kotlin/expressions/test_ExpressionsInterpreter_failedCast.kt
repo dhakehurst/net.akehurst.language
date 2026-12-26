@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import kotlinx.coroutines.test.runTest
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.asm.builder.asmSimple
@@ -92,7 +93,7 @@ class test_ExpressionsInterpreter_failedCast {
             val e = r.errors[0]
             assertTrue(e.message.startsWith("Cannot cast a value of type 'ns.Item' to 'ns.Other'"), e.message)
             assertTrue(true == e.hint?.startsWith("Use 'as?'"), e.toString())
-            assertEquals(ExpressionsInterpreterOverTypedObjectCombined.CAST_FAILED, e.data)
+            assertEquals(ExpressionsIssues.EXP_101_CAST_FAILED.code, e.code)
         }
 
         /** expression, whether the value is $nothing, whether one cast ERROR is expected */

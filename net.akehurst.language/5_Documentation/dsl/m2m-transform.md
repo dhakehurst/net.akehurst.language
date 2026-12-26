@@ -5,6 +5,7 @@ Each domain is described by a [types](types.md) domain. A rule matches objects i
 *template*, binds variables, and creates or matches objects in the other domain.
 Expressions in rules use the [expressions](expressions.md) DSL.
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_M2mTransform.kt`.
+The errors and warnings reported for a transform, with their codes and remedies, are explained in [M2M transform issue codes](../issues/m2m-transform.md).
 
 The examples transform the ASM of the [Shapes language](../GETTING_STARTED.md#the-example-language),
 for the sentence `circle c r 5  square s { 1 2, 3 4 }  circle d r 50  connect c to s`,

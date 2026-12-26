@@ -1,0 +1,376 @@
+# M2M transform issue codes (M2M)
+
+Issues found in an m2m transform definition (M2M-001..) and when a transform is run (M2M-101..)
+(see [the m2m transform DSL](../dsl/m2m-transform.md)). The code and hint of each are defined in `M2mTransformIssues`
+(`agl-processor/src/commonMain/kotlin/m2mTransform/processor/M2mTransformIssues.kt`). See [Issue codes](README.md).
+An issue found in an expression of a rule is reported as `In rule 'R' of transform 'T': ...` and keeps the code and hint
+of that expression issue ([EXP](expressions.md)).
+
+The examples are rules of this transform, checked by `test_Doc_M2mTransformIssues`:
+
+```agl
+namespace example
+transform ShapesToDrawing(s:Shapes, d:Drawing) {
+  import-types shapes
+  import-types drawing
+  // the rules
+}
+```
+
+with the types domains `Shapes` and `Drawing` given in the sentence context:
+
+```
+namespace shapes
+  import std
+  data Circle { name: String  radius: Integer  tags: List<String> }
+```
+
+```
+namespace drawing
+  import std
+  data Disc { label: String  size: Integer }
+```
+
+Where an example is a whole rule, it changes one thing in this rule:
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+### M2M-001
+
+**Semantic analysis without a sentence context (warning).**
+Hint: Give a sentence context in the semantic analysis options, or switch semantic analysis off.
+
+The types domains of the domain parameters are found in the sentence context, so without one nothing can be checked.
+
+### M2M-002
+
+**The types domain of a domain parameter is not in the sentence context (error).**
+Hint: Add the types domain to the sentence context, or correct the name.
+
+```agl
+transform ShapesToDrawing(s:Shape, d:Drawing) { ... }
+```
+
+The sentence context has `Shapes`, not `Shape`.
+
+### M2M-003
+
+**The name given for a domain parameter is in the sentence context, but is not a types domain (error).**
+Hint: none.
+
+### M2M-004
+
+**A rule extends a rule that is not found (error).**
+Hint: Check the name of the extended rule.
+
+See [Extending rules](../dsl/m2m-transform.md#extending-rules).
+
+### M2M-005
+
+**A rule uses a domain that is not a domain parameter of its transform (error).**
+Hint: Use one of the domains listed in the message, or add a domain parameter to the transform.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain x disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+### M2M-006
+
+**A namespace defines two transforms of the same name (error).**
+Hint: Rename one of them, or merge them.
+
+The first one is kept.
+
+### M2M-007
+
+**A property template names a property that the type does not have (error).**
+Hint: Use one of the properties listed in the message.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { title == n }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+### M2M-008
+
+**`&p == ...` for a property that is not declared `ref` (error).**
+Hint: Write the template without '&'.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { &name == n }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+`&` is about the reference of a `ref` property.
+
+### M2M-009
+
+**`&p == ...` with an object template (error).**
+Hint: Write the template without '&' to match the referred object.
+
+`&p == ...` matches the reference (a name or a reference) of a `ref` property, and `p == T { ... }` the referred object.
+
+### M2M-010
+
+**The type of an object to create is not in the domains of the transform (error).**
+Hint: none.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Dot() { label := n }
+}
+```
+
+### M2M-011
+
+**A property assignment of a created object names a property that the type does not have (error).**
+Hint: Use one of the properties listed in the message.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := 1  colour := 'red' }
+}
+```
+
+### M2M-012
+
+**A variable is used but never bound (error).**
+Hint: Bind it in a template (e.g. 'name == v'), as a rule parameter, or with a 'when' or 'where' call.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := nn  size := 1 }
+}
+```
+
+### M2M-013
+
+**A value for a target object is, or holds, an object of a source domain (error).**
+Hint: Create target objects instead, e.g. with 'map'.
+
+A target object must not hold source objects. This is checked when the transform is checked, and again when it is run.
+
+### M2M-014
+
+**A value whose type does not conform to the type it is given to (error).**
+Hint: none.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := n }
+}
+```
+
+### M2M-015
+
+**A relation cannot be enforced towards a domain (warning; an error when the transform is run in that direction).**
+Hint: none.
+
+The message says which variables could not be found. A rule meant to go one way only is written as a mapping (see [Directions a relation cannot be enforced towards](../dsl/m2m-transform.md#directions-a-relation-cannot-be-enforced-towards)).
+
+### M2M-016
+
+**A `when` or `where` clause calls a rule that is not found (error).**
+Hint: Check the name of the called rule.
+
+See [Calling rules](../dsl/m2m-transform.md#calling-rules).
+
+### M2M-017
+
+**A rule call gives a domain that the called rule does not have (error).**
+Hint: none.
+
+### M2M-018
+
+**A rule call gives a parameter that the called rule does not have (error).**
+Hint: none.
+
+### M2M-019
+
+**A transform extends a transform that is not found (error).**
+Hint: Check the name, or add the extended transform to the sentence context.
+
+See [Extending transforms](../dsl/m2m-transform.md#extending-transforms).
+
+### M2M-020
+
+**A rule inherited from another transform uses a type that is not in the domains of the extending transform (error).**
+Hint: none.
+
+See [Extending a library transform](../dsl/m2m-transform.md#extending-a-library-transform).
+
+### M2M-021
+
+**A rule inherited from another transform uses a property that the extending transform's type does not have (error).**
+Hint: none.
+
+### M2M-022
+
+**A rule inherited from another transform uses a property whose type, in the extending transform's domain, does not conform (error).**
+Hint: none.
+
+### M2M-023
+
+**An object template has more than one template for a property (error).**
+Hint: Combine them into one template.
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n  name == m }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+### M2M-024
+
+**A rule call gives a parameter more than once (error).**
+Hint: Give each parameter once.
+
+### M2M-025
+
+**A rule call gives a domain more than once (error).**
+Hint: Give each domain once.
+
+### M2M-026
+
+**A transform has a domain parameter more than once (error).**
+Hint: Rename or remove one of them.
+
+### M2M-027
+
+**A transform defines two rules of the same name (error).**
+Hint: Rename one of them, or merge them.
+
+The first one is kept.
+
+### M2M-028
+
+**A rule declares a parameter more than once (error).**
+Hint: Rename or remove one of them.
+
+### M2M-029
+
+**A rule gives a domain more than once (error).**
+Hint: Give each domain once.
+
+### M2M-030
+
+**A rule declares a pivot more than once (error).**
+Hint: Rename or remove one of them.
+
+### M2M-031
+
+**A transform-test has a domain parameter more than once (error).**
+Hint: Rename or remove one of them.
+
+### M2M-032
+
+**A transform-test has two test-cases of the same name (error).**
+Hint: Rename one of them.
+
+### M2M-033
+
+**A test-case gives a domain more than once (error).**
+Hint: Give each domain once.
+
+### M2M-034
+
+**A transform extends itself, directly or through others (error).**
+Hint: Remove one of the 'extends' that make the cycle.
+
+### M2M-035
+
+**A transform extends a transform with different domains (error).**
+Hint: Give the transform the same domain parameters as the one it extends.
+
+### M2M-036
+
+**A rule is marked `override`, but no rule of that name is inherited (error).**
+Hint: Remove 'override', or correct the rule name.
+
+```agl
+override top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+### M2M-037
+
+**A rule replaces an inherited rule of the same name without `override` (error).**
+Hint: Mark the rule 'override', or rename it.
+
+### M2M-038
+
+**A property template gives a value of the wrong sort for a `ref` property (error).**
+Hint: none.
+
+`&p == ...` is about the reference (a name, a ReferenceKey or a reference), `p == ...` about the referred object; the message says which is wrong and what to write instead.
+
+### M2M-039
+
+**`when` or `where` in a table rule (error).**
+Hint: Write the rule as a relation or mapping to use 'when' or 'where'.
+
+See [table](../dsl/m2m-transform.md#table).
+
+### M2M-040
+
+**A namespace defines two transform-tests of the same name (error).**
+Hint: Rename one of them, or merge them.
+
+The first one is kept.
+
+### M2M-101
+
+**The type of a domain of a rule is not resolved; the rule is not run (error).**
+Hint: none.
+
+Checking the transform reports why the type is not resolved.
+
+### M2M-102
+
+**The direction asked for is not a domain of the transform (error).**
+Hint: Give one of the transform's domain names as the direction.
+
+### M2M-103
+
+**The type of an object template is not resolved (error).**
+Hint: none.
+
+### M2M-104
+
+**An object template whose type is not a data type or value type (error).**
+Hint: none.
+
+Only data and value types can be created.
+
+### M2M-105
+
+**A collection template is matched against an existing collection (error).**
+Hint: none.
+
+This is not supported yet.
+
+### M2M-106
+
+**An unnamed element of a collection template has property templates (error).**
+Hint: Name the element.
+
+This is not supported yet. See [Collection templates](../dsl/m2m-transform.md#collection-templates).
