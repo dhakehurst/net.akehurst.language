@@ -48,8 +48,8 @@ class test_M2m_docsBugs {
         const val SENTENCE = "circle c r 5  square s { 1 2, 3 4 }  circle d r 50  connect c to s"
         val DRAWING_TYPES = """
             namespace drawing
-              data Drawing { cmp discs: List<Disc> }
-              data Disc { label: String  size: String? }
+              data Drawing { cmp val discs: List<Disc> }
+              data Disc { val label: String  val size: String? }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }

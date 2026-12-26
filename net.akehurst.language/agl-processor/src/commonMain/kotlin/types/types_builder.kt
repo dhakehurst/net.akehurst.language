@@ -562,8 +562,9 @@ abstract class StructuredTypeBuilder(
      * if the type cannot hold an object with identity (a value, TP4), see [finaliseBuilderComposite]
      * (the type may not resolve yet, e.g. std is imported when the domain is built)
      */
+    // as the properties of the types generated from a grammar: 'cmp' if the type can hold an object (see finaliseBuilderComposite), and 'var'
     fun property(propertyName: String, typeUse: TypeInstance): PropertyDeclaration {
-        val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
+        val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)
         return _structuredType.appendPropertyStored(PropertyName(propertyName), typeUse, characteristics).also {
             (it as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_BUILDER_COMPOSITE, "true")
         }

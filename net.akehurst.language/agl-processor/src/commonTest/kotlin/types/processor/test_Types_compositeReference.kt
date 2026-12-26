@@ -259,7 +259,7 @@ class test_Types_compositeReference {
           data B { }
           data A {
             cmp var b: B
-            val drv c: B
+            drv c: B
           }
         """
     )
@@ -400,7 +400,7 @@ class test_Types_compositeReference {
                 """
                 namespace test.Test
                   import std
-                  data X { ref n: String }
+                  data X { ref val n: String }
                 """.trimIndent()
             )
         )

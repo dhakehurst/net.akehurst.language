@@ -173,7 +173,7 @@ class test_Dot_SyntaxAnalyser {
                 // HTML = '<' Xml::elementContent '>' ;
                 dataFor("HTML", "HTML") {
                     // a type of the imported Xml namespace, referred to by name
-                    propertyOf(setOf(PropertyCharacteristic.COMPOSITE), "elementContent", "ElementContent", false)
+                    propertyOf(setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE), "elementContent", "ElementContent", false)
                 }
                 // node_id = ID port? ;
                 dataFor("node_id", "Node_id") {

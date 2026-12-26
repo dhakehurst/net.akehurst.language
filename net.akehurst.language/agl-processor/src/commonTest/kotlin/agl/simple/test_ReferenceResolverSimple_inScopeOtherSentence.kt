@@ -55,13 +55,13 @@ class test_ReferenceResolverSimple_inScopeOtherSentence {
             """
             namespace test.Test
               import std
-              interface Referable { id: String }
+              interface Referable { val id: String }
               data Def : Referable { }
-              data Port : Referable { owner: String }
-              data View : Referable { cmp target: Rref }
-              data Rref { ref to: Referable }
-              data Qref { cmp parts: List<Rref> }
-              data Use { cmp qref: Qref }
+              data Port : Referable { val owner: String }
+              data View : Referable { cmp val target: Rref }
+              data Rref { ref val to: Referable }
+              data Qref { cmp val parts: List<Rref> }
+              data Use { cmp val qref: Qref }
             """.trimIndent()
         )
         val transformStr = AsmTransformString(

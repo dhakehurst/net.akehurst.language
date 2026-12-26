@@ -94,12 +94,12 @@ namespace $NAMESPACE_NAME
           import net.akehurst.language.m2mTransform.api
           data M2mTransformTestDefinition : Definition<M2mTransformTestDefinition> {
             constructor(ref val str namespace: M2mTransformTestNamespace, val str name: SimpleName, cmp val str transform: DefinitionReference<M2mTransformRuleSet>, cmp val str options: OptionHolder = OptionHolder() { })
-            val drv domainParameter: List<DomainParameter>
+            drv domainParameter: List<DomainParameter>
             cmp var str testCase: List<M2mTransformTestCase>
           }
           data M2mTransformTestDomain : Domain<M2mTransformTestNamespace, M2mTransformTestDefinition> {
             constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespace: List<M2mTransformTestNamespace> = List())
-            val drv allTransformTest: List<M2mTransformTestDefinition>
+            drv allTransformTest: List<M2mTransformTestDefinition>
           }
           data M2mTransformTestNamespace : Namespace<M2mTransformTestDefinition> {
             constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())

@@ -56,8 +56,8 @@ class test_TypesDefinition_typeNotFound {
             """
             namespace test.Test
               import std
-              data Person { name: String  ref friend: List<Person>  cmp s: S }
-              data Box<T> { content: T  others: List<T> }
+              data Person { val name: String  ref val friend: List<Person>  cmp val s: S }
+              data Box<T> { val content: T  val others: List<T> }
               union U { Person | Integer }
             """.trimIndent()
         )
@@ -70,7 +70,7 @@ class test_TypesDefinition_typeNotFound {
             """
             namespace test.Test
               import std
-              data Person { name: Strin }
+              data Person { val name: Strin }
             """.trimIndent()
         )
         assertEquals(1, errs.size, errs.joinToString("\n"))
@@ -83,7 +83,7 @@ class test_TypesDefinition_typeNotFound {
             """
             namespace test.Test
               import std
-              data Person : Persn { ref friend: List<Persn> }
+              data Person : Persn { ref val friend: List<Persn> }
               union U { Person | Intger }
             """.trimIndent()
         )
@@ -100,7 +100,7 @@ class test_TypesDefinition_typeNotFound {
                 """
                 namespace test.Test
                   import std
-                  data Person { name: Strin }
+                  data Person { val name: Strin }
                 """.trimIndent()
             )
         )
@@ -120,9 +120,9 @@ class test_TypesDefinition_typeNotFound {
             """
             namespace test.Test
               import std
-              data Person { friend: List  tags: Map<String> }
-              data Box<T> { content: T }
-              data Holder { cmp box: Box  cmp boxes: List<Box> }
+              data Person { val friend: List  val tags: Map<String> }
+              data Box<T> { val content: T }
+              data Holder { cmp val box: Box  cmp val boxes: List<Box> }
             """.trimIndent()
         )
         assertEquals(4, errs.size, errs.joinToString("\n"))
@@ -138,7 +138,7 @@ class test_TypesDefinition_typeNotFound {
             """
             namespace test.Test
               import std
-              data Person { name: String<Integer> }
+              data Person { val name: String<Integer> }
             """.trimIndent()
         )
         assertEquals(1, errs.size, errs.joinToString("\n"))

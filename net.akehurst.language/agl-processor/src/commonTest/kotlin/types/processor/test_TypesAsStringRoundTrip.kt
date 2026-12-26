@@ -85,7 +85,7 @@ class test_TypesAsStringRoundTrip {
             }
         }
         val text = assertRoundTrip(types)
-        assertTrue(text.contains("val drv d: String"), text)
+        assertTrue(text.contains("drv d: String"), text)
     }
 
     @Test
@@ -371,7 +371,7 @@ class test_TypesAsStringRoundTrip {
             node.appendPropertyDerived(PropertyName("size"), node.namespace.createTypeInstance(node.qualifiedName, "Integer".asPossiblyQualifiedName), "", "")
         }
         val actual = assertRoundTrip(types)
-        assertTrue(actual.contains("val drv size: Integer"), actual)
+        assertTrue(actual.contains("drv size: Integer"), actual)
         assertTrue(actual.contains("constructor(val str idn id: String, val str tags: List<String>, val str props: Map<String, String>, hint: String)"), actual)
     }
 
@@ -380,7 +380,7 @@ class test_TypesAsStringRoundTrip {
         val res = Agl.registry.agl.types.processor!!.process("""
             namespace test
               data A {
-                val drv size: Integer
+                drv size: Integer
               }
         """.trimIndent())
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
@@ -550,8 +550,8 @@ class test_TypesAsStringRoundTrip {
         val res = Agl.registry.agl.types.processor!!.process("""
             namespace test
               data A {
-                a: String
-                a: Integer
+                val a: String
+                val a: Integer
               }
         """.trimIndent())
         assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())
@@ -564,7 +564,7 @@ class test_TypesAsStringRoundTrip {
             namespace test
               data A {
                 constructor(val a: String)
-                a: String
+                val a: String
               }
         """.trimIndent())
         assertEquals(1, res.allIssues.errors.size, res.allIssues.toString())

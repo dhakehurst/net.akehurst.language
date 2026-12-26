@@ -42,8 +42,8 @@ class test_ProvidedTransform_foldRight {
         val types = """
             namespace test.model
               data N {
-                v: String
-                n: Any?
+                val v: String
+                val n: Any?
               }
         """.trimIndent()
         val transform = """

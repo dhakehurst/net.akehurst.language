@@ -127,32 +127,32 @@ class test_Doc_GettingStarted {
             namespace example.Shapes
               import std
               data Circle : Shape {
-                str name: String
-                cmp str radius: Radius?
+                var str name: String
+                cmp var str radius: Radius?
               }
               data Connection : Item {
-                str source: String
-                str target: String
+                var str source: String
+                var str target: String
               }
               data Item {
                 
               }
               data Point {
-                str number: String
-                str number2: String
+                var str number: String
+                var str number2: String
               }
               data Radius {
-                str number: String
+                var str number: String
               }
               data Shape : Item {
-                str name: String
+                var str name: String
               }
               data Square : Shape {
-                str name: String
-                cmp str point: List<Point>
+                var str name: String
+                cmp var str point: List<Point>
               }
               data Unit {
-                cmp str item: List<Item>
+                cmp var str item: List<Item>
               }
         """.trimIndent()
         assertEquals(expected, shapesProcessor.typesDomain.asString().trim())

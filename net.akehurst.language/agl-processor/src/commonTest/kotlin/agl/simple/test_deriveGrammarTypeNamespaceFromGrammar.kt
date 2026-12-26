@@ -387,7 +387,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 }
                 dataFor("mul", "Mul") {
                     supertypes("Expr")
-                    propertyOf(setOf(CMP),"expr", "ListSeparated") {
+                    propertyOf(setOf(CMP, VAR),"expr", "ListSeparated") {
                         typeArgument("Expr")
                         typeArgument("String")
                     }
@@ -395,7 +395,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 //listTypeOf("add", "Expr")
                 dataFor("add", "Add") {
                     supertypes("Expr")
-                    propertyOf(setOf(CMP),"expr", "ListSeparated") {
+                    propertyOf(setOf(CMP, VAR),"expr", "ListSeparated") {
                         typeArgument("Expr")
                         typeArgument("String")
                     }

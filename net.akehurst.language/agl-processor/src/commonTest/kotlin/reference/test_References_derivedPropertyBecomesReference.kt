@@ -125,12 +125,12 @@ class test_References_derivedPropertyBecomesReference {
             """
             namespace test.Test
               import std
-              data Unit { cmp item: List<Item> }
+              data Unit { cmp val item: List<Item> }
               data Item {}
-              data A : Item { str id: String }
-              data B : Item { str id: String }
-              data Use : Item { str id: String }
-              data One : Item { str id: String }
+              data A : Item { val str id: String }
+              data B : Item { val str id: String }
+              data Use : Item { val str id: String }
+              data One : Item { val str id: String }
             """.trimIndent()
         )
         val proc = res.processor!!
@@ -197,12 +197,12 @@ class test_References_derivedPropertyBecomesReference {
                 """
                 namespace test.Test
                   import std
-                  data Unit { cmp item: List<Item> }
+                  data Unit { cmp val item: List<Item> }
                   data Item {}
-                  data A : Item { str id: String }
-                  data B : Item { str id: String }
-                  data One : Item { str id: String }
-                  data Usage : Item { ref target: A }
+                  data A : Item { val str id: String }
+                  data B : Item { val str id: String }
+                  data One : Item { val str id: String }
+                  data Usage : Item { ref val target: A }
                 """.trimIndent()
             ),
             transformStr = net.akehurst.language.api.processor.AsmTransformString(

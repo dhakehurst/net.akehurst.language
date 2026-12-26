@@ -121,7 +121,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             cmp var str globalIdentifiable: List<GlobalIdentifiable>
             cmp var str references: List<ReferenceDefinition>
             cmp var str scopeDefinition: List<ScopeDefinition>
-            val drv name: SimpleName
+            drv name: SimpleName
             ref val str namespace: CrossReferenceNamespace
             cmp val str options: OptionHolder
           }
@@ -149,7 +149,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             constructor(expression: Expression, ofType: List<TypeDefinition>, referenceExpressionList: List<ReferenceExpression>, condition: Expression)
             cmp val str expression: Expression
             ref val str ofType: List<TypeDefinition>
-            val drv ofTypeDefinition: List<TypeDefinition>
+            drv ofTypeDefinition: List<TypeDefinition>
             cmp val str condition: Expression?
             cmp var str referenceExpressionList: List<ReferenceExpression>
           }
@@ -162,7 +162,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str refersToEntry: Boolean
             cmp val str referringPropertyNavigation: NavigationExpression
             ref val str refersTo: List<TypeDefinition>
-            val drv refersToTypeDefinition: List<TypeDefinition>
+            drv refersToTypeDefinition: List<TypeDefinition>
             cmp val str condition: Expression?
             val str whenOptionIndex: Integer
           }
@@ -177,7 +177,7 @@ object AglCrossReference : LanguageObjectAbstract<CrossReferenceDomain, Sentence
             val str kind: ScopeImportKind
             cmp val str elements: Expression
             ref val str ofType: List<TypeDefinition>
-            val drv ofTypeDefinition: List<TypeDefinition>
+            drv ofTypeDefinition: List<TypeDefinition>
             cmp val str target: NavigationExpression
             cmp val str recursive: Expression?
             cmp val str visibility: Expression?

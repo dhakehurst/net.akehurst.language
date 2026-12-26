@@ -52,18 +52,18 @@ class test_ReferencesSemanticAnalyser_forall {
             namespace test.Test
               import std
               data Unit {
-                cmp item: List<Item>
-                cmp anything: Any
-                cmp things: List<Thing>
+                cmp val item: List<Item>
+                cmp val anything: Any
+                cmp val things: List<Thing>
               }
               data Item {
-                str id: String
-                ref str link: Item?
+                val str id: String
+                ref val str link: Item?
               }
               interface Thing
               data Named : Thing {
-                str id: String
-                ref str link: Item?
+                val str id: String
+                ref val str link: Item?
               }
             """.trimIndent()
         )

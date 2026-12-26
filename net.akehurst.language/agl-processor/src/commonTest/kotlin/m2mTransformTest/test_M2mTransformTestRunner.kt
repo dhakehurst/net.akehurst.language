@@ -37,12 +37,12 @@ class test_M2mTransformTestRunner {
         val SHAPES_TYPES = """
             namespace shapes
               import std
-              data Circle { constructor(val name: String)  size: String? }
+              data Circle { constructor(val name: String)  val size: String? }
         """.trimIndent()
         val DRAWING_TYPES = """
             namespace drawing
               import std
-              data Disc { constructor(val label: String)  size: String? }
+              data Disc { constructor(val label: String)  val size: String? }
         """.trimIndent()
         val shapes by lazy { TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString(SHAPES_TYPES)).asm!! }
         val drawing by lazy { TypesDomainSimple.fromString(SimpleName("Drawing"), SentenceContextAny(), TypesString(DRAWING_TYPES)).asm!! }

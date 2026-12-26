@@ -86,8 +86,8 @@ class test_Doc_M2mTransformTest {
               }
             }
         """.trimIndent()
-        val shapes = TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString("namespace example\n  data Circle { name: String }")).asm!!
-        val drawing = TypesDomainSimple.fromString(SimpleName("Drawing"), SentenceContextAny(), TypesString("namespace example\n  data Disc { label: String }")).asm!!
+        val shapes = TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString("namespace example\n  data Circle { val name: String }")).asm!!
+        val drawing = TypesDomainSimple.fromString(SimpleName("Drawing"), SentenceContextAny(), TypesString("namespace example\n  data Disc { val label: String }")).asm!!
         val typeDomains = mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing)
         val m2mRes = Agl.m2mTransformDomain(M2mTransformString(transformText), typeDomains)
         assertTrue(m2mRes.allIssues.errors.isEmpty(), m2mRes.allIssues.toString())

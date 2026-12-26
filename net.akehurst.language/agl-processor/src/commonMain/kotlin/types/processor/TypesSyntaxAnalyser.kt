@@ -343,6 +343,8 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val typeRef = children[3] as TypeRefInfo
         val defaultValue = children[4] as String?
 
+        // a parameter with characteristics defines a stored property, which must say 'val' or 'var'
+        if (characteristics.isNotEmpty()) checkValOrVar(characteristics, "Constructor parameter '${name.value}'", nodeInfo, sentence)
         return { owner: TypeDefinition ->
             val tp = typeRef.toTypeInstance(owner)
             // as the types builder does: a parameter with characteristics sets a property, several constructors may set the same property
@@ -378,6 +380,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val characteristics = children[0] as Set<PropertyCharacteristic>
         val name = PropertyName(children[1] as String)
         val typeRef = children[3] as TypeRefInfo
+        checkValOrVar(characteristics, "Property '${name.value}'", nodeInfo, sentence)
 
        return { owner: StructuredType ->
             val typeInstance = typeRef.toTypeInstance(owner)
@@ -393,6 +396,30 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 characteristics.contains(PropertyCharacteristic.DERIVED) -> owner.appendPropertyDerived(name, typeInstance, "", "")
                 else -> owner.appendPropertyStored(name, typeInstance, characteristics)
             }.also { setLocationFor(it, nodeInfo, sentence) }
+        }
+    }
+
+    /**
+     * David 26 Dec 2026: a stored property says whether it is read only ('val') or read and write ('var'), there is no default;
+     * a derived property ('drv') is always read only and says neither.
+     */
+    private fun checkValOrVar(characteristics: Set<PropertyCharacteristic>, what: String, nodeInfo: SpptDataNodeInfo, sentence: Sentence) {
+        val valVar = characteristics.firstOrNull { it == PropertyCharacteristic.READ_ONLY || it == PropertyCharacteristic.READ_WRITE }
+        when {
+            characteristics.contains(PropertyCharacteristic.DERIVED) -> if (null != valVar) {
+                val kw = if (valVar == PropertyCharacteristic.READ_ONLY) "val" else "var"
+                issues.error(
+                    locationForNode(sentence, nodeInfo.node),
+                    "$what is derived, so it is always read only and takes neither 'val' nor 'var'; remove '$kw' (see 'Read-only and writable properties' in the types documentation)"
+                )
+            }
+
+            null == valVar -> issues.error(
+                locationForNode(sentence, nodeInfo.node),
+                "$what must say whether it is read only or can be changed; write 'val' (read only) or 'var' (read and write) before its name (see 'Read-only and writable properties' in the types documentation)"
+            )
+
+            else -> Unit
         }
     }
 
@@ -523,6 +550,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val characteristics = children[2] as Set<PropertyCharacteristic>
         val name = children[3] as String
         val typeRef = children[5] as TypeRefInfo
+        checkValOrVar(characteristics, "Association end '$name'", nodeInfo, sentence)
         return AssociationEndInfo(owned, characteristics, name, typeRef)
     }
 

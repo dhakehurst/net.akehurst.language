@@ -61,13 +61,15 @@ fun TypesDomain.resolveTypeDefinitionOrNull(typeInstance: TypeInstance): TypeDef
 
 /**
  * the characteristics as written in the AglTypes language,
- * CONSTRUCTOR is not written (it is given by a constructor parameter), nor is PRIMITIVE (only used in std)
+ * CONSTRUCTOR is not written (it is given by a constructor parameter), nor is PRIMITIVE (only used in std);
+ * a derived property is always read only and says neither 'val' nor 'var' (David 26 Dec 2026)
  */
 internal fun Set<PropertyCharacteristic>.asTypesString(): String = listOf(
     PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.REFERENCE,
     PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.READ_WRITE,
     PropertyCharacteristic.STORED, PropertyCharacteristic.DERIVED, PropertyCharacteristic.IDENTITY
-).filter { this.contains(it) }.joinToString(separator = " ") { it.asString() }
+).filter { this.contains(it) }
+    .filter { this.contains(PropertyCharacteristic.DERIVED).not() || (it != PropertyCharacteristic.READ_ONLY && it != PropertyCharacteristic.READ_WRITE) }.joinToString(separator = " ") { it.asString() }
 
 /**
  * a name as written in the AglTypes language: as it is, there is no quoting (TD-Q2).

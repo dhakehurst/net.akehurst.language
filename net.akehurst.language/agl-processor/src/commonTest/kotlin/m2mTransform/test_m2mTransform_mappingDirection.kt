@@ -58,7 +58,7 @@ class test_m2mTransform_mappingDirection {
                 """
                 namespace l
                   import std
-                  data LDoc { constructor(val prefix: String) cmp block: List<LBlock> }
+                  data LDoc { constructor(val prefix: String) cmp val block: List<LBlock> }
                   data LBlock { constructor(val text: String) }
                   data LSection : LBlock { constructor(val text: String) }
                 """.trimIndent()
@@ -69,7 +69,7 @@ class test_m2mTransform_mappingDirection {
                 """
                 namespace r
                   import std
-                  data RDoc { constructor(val prefix: String) cmp rule: List<RRule> }
+                  data RDoc { constructor(val prefix: String) cmp val rule: List<RRule> }
                   data RRule { constructor(val name: String) }
                   data RSection : RRule { constructor(val name: String) }
                 """.trimIndent()

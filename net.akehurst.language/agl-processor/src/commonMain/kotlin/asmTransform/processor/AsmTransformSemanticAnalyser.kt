@@ -471,7 +471,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                     propType = StdLibDefault.AnyType.nullable()
                                 }
                                 // 'cmp' decided once all types are built (TP4/TP20/TP21), see finaliseBuilderComposite
-                                typeDecl.appendPropertyStored(propName, propType, compositeIfCanHoldObject(propType)).also {
+                                // 'var', as the properties of the types generated from a grammar (a stored property says 'val' or 'var', David 26 Dec 2026)
+                                typeDecl.appendPropertyStored(propName, propType, compositeIfCanHoldObject(propType) + PropertyCharacteristic.READ_WRITE).also {
                                     (it as? PropertyDeclarationStored)?.metaInfo?.set(META_INFO_BUILDER_COMPOSITE, "true")
                                 }
                             }
@@ -1363,7 +1364,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                 val existingProp = t.findOwnedPropertyOrNull(propName)
                                 when {
                                     null == existingProp -> {
-                                        val characteristics = compositeIfCanHoldObject(propType)
+                                        // 'var', as the properties of the types generated from a grammar (a stored property says 'val' or 'var', David 26 Dec 2026)
+                                        val characteristics = compositeIfCanHoldObject(propType) + PropertyCharacteristic.READ_WRITE
                                         val pd = t.appendPropertyStored(propName, propType, characteristics)
                                         // 'cmp' decided once all types are built (TP4/TP20/TP21), see finaliseBuilderComposite
                                         (pd as? PropertyDeclarationStored)?.metaInfo?.set(META_INFO_BUILDER_COMPOSITE, "true")

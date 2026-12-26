@@ -51,12 +51,12 @@ class test_m2mTransform_referenceTemplate {
         val SHAPES_TYPES = """
             namespace shapes
               import std
-              data Circle { constructor(val name: String)  ref other: Circle? }
+              data Circle { constructor(val name: String)  ref val other: Circle? }
         """.trimIndent()
         val DRAWING_TYPES = """
             namespace drawing
               import std
-              data Disc { constructor(val label: String)  ref other: Disc?  note: String? }
+              data Disc { constructor(val label: String)  ref val other: Disc?  val note: String? }
         """.trimIndent()
 
         val shapes by lazy { TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString(SHAPES_TYPES)).asm!! }

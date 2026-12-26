@@ -98,7 +98,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
           import net.akehurst.language.expressions.api
           data AglFormatDomain : Domain<FormatNamespace, FormatDefinition> {
             constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespaces: List<FormatNamespace> = List())
-            val drv defaultWhiteSpace: String
+            drv defaultWhiteSpace: String
           }
           data AglFormatRule {
             constructor(cmp val str forTypeName: TypeReference, cmp val str formatExpression: Expression)
@@ -119,27 +119,27 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
             cmp val str parameters: List<FunctionParameter>
             cmp val str returnTypeReference: TypeReference?
             cmp val str body: Expression?
-            val drv options: OptionHolder
+            drv options: OptionHolder
           }
           data FormatNamespace : Namespace<FormatDefinition> {
             constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
-            val drv function: List<FormatFunctionDefinition>
-            val drv formatSet: List<FormatSet>
+            drv function: List<FormatFunctionDefinition>
+            drv formatSet: List<FormatSet>
           }
           data FormatSeparatedList {
             constructor(cmp val str listExpression: Expression, cmp val str separator: Expression, cmp val str via: PossiblyQualifiedName?)
           }
           data FormatSet : FormatDefinition {
             constructor(ref val str namespace: FormatNamespace, val str name: SimpleName, cmp val str extends: List<DefinitionReference<FormatSet>>, cmp val str options: OptionHolder = OptionHolder() { }, cmp val str rules: List<AglFormatRule>, cmp val str parameters: List<FunctionParameter> = List())
-            val drv allRules: List<AglFormatRule>
+            drv allRules: List<AglFormatRule>
           }
           data FormatWhenOption : WhenOption {
             constructor(cmp val str condition: Expression, cmp val str format: FormatExpression)
-            val drv expression: Expression
+            drv expression: Expression
           }
           data FormatWhenOptionElse : WhenOptionElse {
             constructor(cmp val str format: FormatExpression)
-            val drv expression: Expression
+            drv expression: Expression
           }
           data TemplateElementExpressionEmbedded : TemplateElement {
             constructor(cmp val str expression: FormatExpression)

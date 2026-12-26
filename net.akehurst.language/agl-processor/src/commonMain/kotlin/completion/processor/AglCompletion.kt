@@ -118,7 +118,7 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
           import net.akehurst.language.api.processor
           data AglCompletionDomain : Domain<CompletionNamespace, CompletionDefinition> {
             constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespaces: List<CompletionNamespace> = List())
-            val drv allCompletionRules: List<CompletionRule>
+            drv allCompletionRules: List<CompletionRule>
           }
           data CompletionActionAdd : CompletionAction {
             constructor(cmp val str items: List<CompletionItemDefinition>)
@@ -137,7 +137,7 @@ object AglCompletion : LanguageObjectAbstract<AglCompletionDomain, SentenceConte
           }
           data CompletionNamespace : Namespace<CompletionDefinition> {
             constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
-            val drv completionSet: List<CompletionSet>
+            drv completionSet: List<CompletionSet>
           }
           data CompletionRule {
             constructor(context: GrammarRule?, forItem: GrammarSymbol, cmp val str action: CompletionAction, val str forLiteral: Boolean = false)

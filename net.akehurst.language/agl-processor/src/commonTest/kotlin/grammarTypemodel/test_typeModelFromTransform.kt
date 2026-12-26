@@ -105,7 +105,7 @@ class test_typemodelFromTransform {
         val typesStr = """
             namespace types
               import std
-              data S2 { a: String }
+              data S2 { val a: String }
         """.trimIndent()
         val transformStr = """
             namespace test
@@ -124,7 +124,7 @@ class test_typemodelFromTransform {
         val typesStr = """
             namespace types
               import std
-              data S2 { a: String  b: String? }
+              data S2 { val a: String  val b: String? }
         """.trimIndent()
         val transformStr = """
             namespace test
@@ -152,7 +152,7 @@ class test_typemodelFromTransform {
                 """
                 namespace types
                   import std
-                  data S2 { x: String }
+                  data S2 { val x: String }
                 """.trimIndent()
             ),
             transformStr = AsmTransformString(

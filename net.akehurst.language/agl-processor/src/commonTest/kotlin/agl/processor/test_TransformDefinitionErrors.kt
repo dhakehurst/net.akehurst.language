@@ -51,7 +51,7 @@ class test_TransformDefinitionErrors {
             #override-default-types
             namespace test.Test
               import std
-              interface Definition { name: String }
+              interface Definition { val name: String }
               data A : Definition { }
               data B : Definition { }
         """.trimIndent()

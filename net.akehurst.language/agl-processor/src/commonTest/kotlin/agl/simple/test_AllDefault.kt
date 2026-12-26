@@ -8821,7 +8821,7 @@ class test_AllDefault {
             namespace test.Test
               import std
               data S {
-                str ${'$'}list: ListSeparated<TupleType<id:String, id2:String>, TupleType<sep:String?>>
+                var str ${'$'}list: ListSeparated<TupleType<id:String, id2:String>, TupleType<sep:String?>>
               }
         """.trimIndent()
         assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())
@@ -8873,7 +8873,7 @@ class test_AllDefault {
             namespace test.Test
               import std
               data S {
-                str ${'$'}list: List<TupleType<id:String, id2:String>>
+                var str ${'$'}list: List<TupleType<id:String, id2:String>>
               }
         """.trimIndent()
         assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())

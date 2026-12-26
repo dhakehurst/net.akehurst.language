@@ -183,7 +183,7 @@ grammar $NAME : Base {
           }
           data CollectionTemplate : PropertyTemplateRhs {
             constructor(cmp val str elements: List<PropertyTemplateRhs>, cmp val str gaps: List<CollectionTemplateGap?>)
-            val drv isSubset: Boolean
+            drv isSubset: Boolean
           }
           data CollectionTemplateGap {
             constructor(val str name: SimpleName?)
@@ -216,24 +216,24 @@ grammar $NAME : Base {
           }
           data M2mTransformDomain : Domain<M2mTransformNamespace, M2mTransformRuleSet> {
             constructor(val str name: SimpleName, options: OptionHolder = OptionHolder() { }, namespace: List<M2mTransformNamespace> = List())
-            val drv allTransformRuleSet: List<M2mTransformRuleSet>
-            val drv allTransformTest: List<M2mTransformTest>
+            drv allTransformRuleSet: List<M2mTransformRuleSet>
+            drv allTransformTest: List<M2mTransformTest>
           }
           data M2mTransformNamespace : Namespace<M2mTransformRuleSet> {
             constructor(val str qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import> = List())
-            val drv testDefinition: List<M2mTransformTest>
+            drv testDefinition: List<M2mTransformTest>
           }
           data M2mTransformRuleSet : M2MTransformDefinition {
             constructor(ref val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, argExtends: List<DefinitionReference<M2mTransformRuleSet>> = List(), cmp val str options: OptionHolder = OptionHolder() { })
             cmp var str extends: List<DefinitionReference<M2mTransformRuleSet>>
             var str importTypes: List<Import>
             cmp var str rule: List<M2mTransformRule>
-            val drv topRule: List<M2mTransformRule>
-            val drv allRule: List<M2mTransformRule>
+            drv topRule: List<M2mTransformRule>
+            drv allRule: List<M2mTransformRule>
           }
           data M2mTransformTest {
             constructor(ref val str namespace: M2mTransformNamespace, val str name: SimpleName, cmp val str domainParameter: List<DomainParameter>, cmp val str options: OptionHolder = OptionHolder() { })
-            val drv qualifiedName: QualifiedName
+            drv qualifiedName: QualifiedName
             cmp var str testCase: List<M2mTransformTestCase>
           }
           data M2mTransformTestCase {

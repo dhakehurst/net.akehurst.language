@@ -52,9 +52,9 @@ class test_ReferenceResolverSimple_reportsIssues {
             """
             namespace test.Test
               import std
-              data Def { id: String }
-              data Rref { ref to: Def }
-              data Use { cmp target: Rref? }
+              data Def { val id: String }
+              data Rref { ref val to: Def }
+              data Use { cmp val target: Rref? }
             """.trimIndent()
         )
         val transformStr = AsmTransformString(

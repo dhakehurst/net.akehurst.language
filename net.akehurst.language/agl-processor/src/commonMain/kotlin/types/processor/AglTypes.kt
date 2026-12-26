@@ -228,7 +228,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             cmp var str typeArguments: List<TypeArgumentNamed>
             val str isNullable: Boolean
             ref val str namespace: TypesNamespace
-            val drv resolvedDefinition: TypeDefinition
+            drv resolvedDefinition: TypeDefinition
           }
           data TypeArgument {
             constructor(type: TypeInstance)
@@ -272,7 +272,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           interface TypeDefinition : Definition<TypeDefinition> {
             var str metaInfo:Map<String, String>
             ref var str method:List<MethodDefinition>
-            val drv options:OptionHolder
+            drv options:OptionHolder
             cmp var str property:List<PropertyDeclaration>
             ref var str subtypes:List<TypeInstance>
             cmp var str supertypes:List<TypeInstance>
@@ -315,7 +315,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
           data PropertyDeclarationStored : PropertyDeclaration {
             constructor(owner: StructuredType, name: PropertyName, typeInstance: TypeInstance, characteristics: Set<PropertyCharacteristic>)
             var str characteristics: Set<PropertyCharacteristic>
-            val drv description: String
+            drv description: String
             val str name: PropertyName
             ref val str owner: StructuredType
             cmp val str typeInstance: TypeInstance
@@ -332,7 +332,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(context: TypeDefinition, typeParameterName: SimpleName, isNullable: Boolean)
             ref val str context: TypeDefinition
             val str isNullable: Boolean
-            val drv resolvedDefinitionOrNull: TypeDefinition?
+            drv resolvedDefinitionOrNull: TypeDefinition?
             cmp var str typeArguments: List<TypeArgument>
             val str typeParameterName: SimpleName
           }

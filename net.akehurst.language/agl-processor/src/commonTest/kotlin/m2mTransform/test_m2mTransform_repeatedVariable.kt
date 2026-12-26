@@ -47,8 +47,8 @@ class test_m2mTransform_repeatedVariable {
     private companion object {
         val DRAWING_TYPES = """
             namespace drawing
-              data Drawing { cmp discs: List<Disc> }
-              data Disc { label: String  size: String? }
+              data Drawing { cmp val discs: List<Disc> }
+              data Disc { val label: String  val size: String? }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }

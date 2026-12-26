@@ -18,7 +18,7 @@ is used by the default transform: the properties you declare are kept, the missi
 ```kotlin
 val types = """
     namespace example.Shapes
-      data Circle { name: String  colour: String? }
+      data Circle { val name: String  val colour: String? }
 """
 val processor = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = TypesString(types)).processor!!
 // Circle has the properties name, colour and (generated) radius
@@ -28,15 +28,15 @@ val processor = Agl.processorFromStringSimple(GrammarString(grammar), typeStr = 
 
 ```agl
 namespace shapes.model
-  data Model { cmp items: List<Item> }
+  data Model { cmp val items: List<Item> }
   interface Item
-  data Circle : Item { name: String  radius: Integer? }
-  data Square : Item { name: String }
-  data Link : Item { ref from: Item  ref to: Item }
+  data Circle : Item { val name: String  val radius: Integer? }
+  data Square : Item { val name: String }
+  data Link : Item { ref val from: Item  ref val to: Item }
   enum Colour { RED, GREEN }
   value Size(val n: Integer)
   union Number { Integer | Real }
-  data Pair2<A,B> { a: A  b: B }
+  data Pair2<A,B> { val a: A  val b: B }
 ```
 
 ```kotlin
@@ -55,13 +55,14 @@ val typesDomain = Agl.registry.agl.types.processor!!.process(types).asm!!
 | `data Name<T> : Super { constructor(...) properties methods }` | a class with properties and methods |
 | `interface Name : Super { properties methods }` | an interface |
 | `union Name { A \| B }` | one of the listed types |
-| `association { end a: A  end b: B }` | a two-way link between two types |
+| `association { end val a: A  end var b: B }` | a two-way link between two types |
 
 A property is `characteristics name: Type`, where `Type?` is nullable and `List<T>` is a list.
+A stored property must say `val` or `var` (see [Read-only and writable properties](#read-only-and-writable-properties)).
 
 A constructor parameter is `characteristics name: Type`, optionally followed by `= expression`, a default value in agl expression notation,
 e.g. `constructor(val name: String, val options: Options = Options() { }, val tags: List<String> = List())`.
-A constructor parameter with characteristics (`val`, `var`, `cmp`, `ref`, ...) defines the property of that name, which takes the value of the parameter;
+A constructor parameter with characteristics (`val`, `var`, `cmp`, `ref`, ...) defines the property of that name, which takes the value of the parameter, and so must say `val` or `var`;
 a parameter without characteristics is only an argument of the constructor and is not linked to a property of the same name
 (2_architecture/references-and-keys.md RQ2), e.g. `constructor(ref val str typeDefinition: TypeDefinition, ...)`.
 When an object is created without an argument for a parameter that has a default value (by an expression such as `Thing(name := 'a') { }`, or by an m2m object template),
@@ -72,7 +73,7 @@ A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method;
 | Characteristic | Meaning |
 |---|---|
 | `cmp` / `ref` | composite (the object owns the objects the property holds) / reference (it refers to them) |
-| `val` / `var` | read only / read and write |
+| `val` / `var` | read only / read and write; a stored property must say one of them, a derived one says neither |
 | `str` / `drv` | stored / derived (stored is the default) |
 | `idn` | part of the identity |
 
@@ -93,6 +94,21 @@ A type found by its simple name is searched for in the namespace's own types, th
 so a type of a language hides a `std` type with the same name (e.g. KerML `Type` and `std.Type`); use the qualified name `std.Type` for the std one.
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
 A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.
+
+## Read-only and writable properties
+
+A stored property (a property, an association end, or a constructor parameter that defines a property) says whether it is read only, `val`,
+or can be changed, `var`; there is no default, so leaving out both is an ERROR. A `val` property is set when its object is created.
+A derived property (`drv`) is computed from other properties, so it can never be changed: it is always read only and says neither,
+and writing `val` or `var` on it is an ERROR.
+
+```
+data Person {
+    val str name: String         // read only
+    var str nickname: String?    // can be changed
+    drv initials: String         // derived, read only
+}
+```
 
 ## Redefined properties
 

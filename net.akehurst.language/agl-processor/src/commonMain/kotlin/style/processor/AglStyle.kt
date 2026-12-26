@@ -127,7 +127,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           data AglStyleTerminalSelector : AglStyleSelector {
             constructor(terminalSymbol: TerminalSymbol)
             ref val str terminalSymbol: TerminalSymbol
-            val drv isPattern: Boolean
+            drv isPattern: Boolean
           }
           data AglStyleValueLiteral : AglStyleValue {
             constructor(asWritten: String, unescaped: String)
@@ -137,11 +137,11 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
           data AglStyleValueToken : AglStyleValue {
             constructor(asWritten: String)
             val str asWritten: String
-            val drv unescaped: String
+            drv unescaped: String
           }
           data StyleNamespace : Namespace<StyleSet> {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
-            val drv styleSet: List<StyleSet>
+            drv styleSet: List<StyleSet>
             val str qualifiedName: QualifiedName
             var str import: List<Import>
           }
@@ -151,9 +151,9 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             cmp val str extends: List<DefinitionReference<StyleSet>>
             var str importTypes: List<Import>
             cmp var str rules: List<AglStyleRule>
-            val drv metaRules: List<AglStyleMetaRule>
-            val drv tagRules: List<AglStyleTagRule>
-            val drv allRules: List<AglStyleRule>
+            drv metaRules: List<AglStyleMetaRule>
+            drv tagRules: List<AglStyleTagRule>
+            drv allRules: List<AglStyleRule>
             val str name: SimpleName
           }
           enum AglStyleSemanticKind { TYPE, IDENTIFY, REFERS_TO }
@@ -161,7 +161,7 @@ object AglStyle : LanguageObjectAbstract<AglStyleDomain, SentenceContext>() {
             cmp val str declaration:List<AglStyleDeclaration>
           }
           interface AglStyleSelector {
-            val drv matchTag:String
+            drv matchTag:String
           }
           interface AglStyleValue {
             val str asWritten:String

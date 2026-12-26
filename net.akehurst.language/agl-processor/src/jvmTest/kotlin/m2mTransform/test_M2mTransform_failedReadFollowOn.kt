@@ -81,7 +81,7 @@ class test_M2mTransform_failedReadFollowOn {
                 """
                 namespace mock.tgt
                   import std
-                  data Box { constructor(val title: String)  cmp labels: List<Label> }
+                  data Box { constructor(val title: String)  cmp val labels: List<Label> }
                   data Label { constructor(val text: String) }
                 """.trimIndent()
             )

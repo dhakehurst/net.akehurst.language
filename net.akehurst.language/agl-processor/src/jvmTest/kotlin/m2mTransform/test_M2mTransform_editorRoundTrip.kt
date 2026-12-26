@@ -58,7 +58,7 @@ class test_M2mTransform_editorRoundTrip {
                 """
                 namespace ed
                   import std
-                  data EdDoc { constructor(val namespace: String, val name: String) cmp param: List<EdParam>  cmp block: List<EdBlock> }
+                  data EdDoc { constructor(val namespace: String, val name: String) cmp val param: List<EdParam>  cmp val block: List<EdBlock> }
                   data EdParam { constructor(val name: String, val domain: String) }
                   data EdBlock { constructor(val text: String) }
                   data EdAbstract : EdBlock { constructor(val text: String, val name: String) }

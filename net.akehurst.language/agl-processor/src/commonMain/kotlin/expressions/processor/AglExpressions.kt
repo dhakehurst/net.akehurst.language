@@ -267,9 +267,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             constructor(locator: String, targetType: TypeReference)
             val str locator: String
             cmp val str targetType: TypeReference
-            val drv possiblyQualifiedTypeName: PossiblyQualifiedName
-            val drv constructorArguments: List<VariableAssignmentStatement>
-            val drv typeArguments: List<TypeReference>
+            drv possiblyQualifiedTypeName: PossiblyQualifiedName
+            drv constructorArguments: List<VariableAssignmentStatement>
+            drv typeArguments: List<TypeReference>
           }
           data RootExpression : Expression {
             constructor(name: String, asReference: Boolean = false)

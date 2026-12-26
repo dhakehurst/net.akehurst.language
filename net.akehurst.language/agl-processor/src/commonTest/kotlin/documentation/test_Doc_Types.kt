@@ -32,15 +32,15 @@ class test_Doc_Types {
         // types.md: "Example"
         val types = """
             namespace shapes.model
-              data Model { cmp items: List<Item> }
+              data Model { cmp val items: List<Item> }
               interface Item
-              data Circle : Item { name: String  radius: Integer? }
-              data Square : Item { name: String }
-              data Link : Item { ref from: Item  ref to: Item }
+              data Circle : Item { val name: String  val radius: Integer? }
+              data Square : Item { val name: String }
+              data Link : Item { ref val from: Item  ref val to: Item }
               enum Colour { RED, GREEN }
               value Size(val n: Integer)
               union Number { Integer | Real }
-              data Pair2<A,B> { a: A  b: B }
+              data Pair2<A,B> { val a: A  val b: B }
         """.trimIndent()
         val result = Agl.registry.agl.types.processor!!.process(types)
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
@@ -49,22 +49,22 @@ class test_Doc_Types {
             namespace shapes.model
               
               data Circle : Item {
-                str name: String
-                str radius: Integer?
+                val str name: String
+                val str radius: Integer?
               }
               data Link : Item {
-                ref str from: Item
-                ref str to: Item
+                ref val str from: Item
+                ref val str to: Item
               }
               data Model {
-                cmp str items: List<Item>
+                cmp val str items: List<Item>
               }
               data Pair2<A,B> {
-                str a: A
-                str b: B
+                val str a: A
+                val str b: B
               }
               data Square : Item {
-                str name: String
+                val str name: String
               }
               enum Colour { RED, GREEN }
               interface Item {
@@ -91,7 +91,7 @@ class test_Doc_Types {
         // types.md: "Giving a processor your own types"
         val types = """
             namespace example.Shapes
-              data Circle { name: String  colour: String? }
+              data Circle { val name: String  val colour: String? }
         """.trimIndent()
         val result = Agl.processorFromStringSimple(
             net.akehurst.language.api.processor.GrammarString(test_Doc_GettingStarted.SHAPES_GRAMMAR),

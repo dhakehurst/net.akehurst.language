@@ -58,7 +58,7 @@ class test_m2mTransform_libraryExtends {
         val LIB_SRC_TYPES = """
             namespace src
               import std
-              interface Item { name: String  kind: String }
+              interface Item { val name: String  val kind: String }
               data Circle : Item { constructor(val name: String, val kind: String) }
         """.trimIndent()
 
@@ -66,17 +66,17 @@ class test_m2mTransform_libraryExtends {
         val USER_SRC_TYPES = """
             namespace src
               import std
-              interface Item { name: String  kind: String }
-              data Circle : Item { constructor(val name: String, val kind: String)  radius: Integer? }
+              interface Item { val name: String  val kind: String }
+              data Circle : Item { constructor(val name: String, val kind: String)  val radius: Integer? }
               data Square : Item { constructor(val name: String, val kind: String) }
-              data Group { constructor(val name: String)  cmp member: List<Circle> }
+              data Group { constructor(val name: String)  cmp val member: List<Circle> }
         """.trimIndent()
 
         // the types of another kind of project: Item has no 'kind'
         val OTHER_SRC_TYPES = """
             namespace src
               import std
-              interface Item { name: String }
+              interface Item { val name: String }
               data Circle : Item { constructor(val name: String) }
         """.trimIndent()
 
@@ -84,7 +84,7 @@ class test_m2mTransform_libraryExtends {
         val DRAWING_TYPES = """
             namespace drawing
               import std
-              data Disc { constructor(val label: String)  size: String? }
+              data Disc { constructor(val label: String)  val size: String? }
         """.trimIndent()
 
         fun types(name: String, text: String): TypesDomain = TypesDomainSimple.fromString(SimpleName(name), SentenceContextAny(), TypesString(text)).let {
@@ -397,7 +397,7 @@ class test_m2mTransform_libraryExtends {
             namespace example
               import lib
             transform RMine(s:Src, d:Drawing) : RBase { }
-        """, types("Src", "namespace src\n  import std\n  interface Item { name: String  kind: String }"), library()
+        """, types("Src", "namespace src\n  import std\n  interface Item { val name: String  val kind: String }"), library()
         )
         assertTrue(res.allIssues.errors.any { it.message == "Rule 'ItemDisc' of transform 'RBase' (extended by transform 'RMine'): type 'src.Circle' is not in the types domain 'Src' of domain 's'." }, res.allIssues.toString())
     }
@@ -418,7 +418,7 @@ class test_m2mTransform_libraryExtends {
     @Test
     fun property_type_not_conforming_is_error() {
         val lib = library(LIBRARY_KIND)
-        val src = types("Src", "namespace src\n  import std\n  interface Item { name: String  kind: Integer }")
+        val src = types("Src", "namespace src\n  import std\n  interface Item { val name: String  val kind: Integer }")
         val res = process("namespace example\n  import lib\ntransform Mine(s:Src, d:Drawing) : Kinds { }", src, lib)
         assertTrue(
             res.allIssues.errors.any { it.message == "Rule 'ItemToDisc' of transform 'Kinds' (extended by transform 'Mine'): property 'kind' of type 'src.Item' in the types domain 'Src' of domain 's' has type 'std.Integer', which does not conform to 'std.String'." },

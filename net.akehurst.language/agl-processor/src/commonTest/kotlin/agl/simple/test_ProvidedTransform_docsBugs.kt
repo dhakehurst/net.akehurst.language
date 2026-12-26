@@ -102,7 +102,7 @@ class test_ProvidedTransform_docsBugs {
     fun types_string_with_transform__std_resolved() {
         val types = """
             namespace my.model
-              data Disc { name: String }
+              data Disc { val name: String }
         """.trimIndent()
         val transform = """
             namespace example
@@ -155,7 +155,7 @@ class test_ProvidedTransform_docsBugs {
     fun types_string_in_grammar_namespace__used_by_default_transform() {
         val types = """
             namespace example.Shapes
-              data Circle { name: String  colour: String? }
+              data Circle { val name: String  val colour: String? }
         """.trimIndent()
         val result = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types))
         assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
@@ -188,7 +188,7 @@ class test_ProvidedTransform_docsBugs {
         // the types string declares an interface with the name of the object the transform creates
         val types = """
             namespace example.Shapes
-              interface Shape { name: String }
+              interface Shape { val name: String }
         """.trimIndent()
         val transform = """
             #override-default-transform
@@ -262,7 +262,7 @@ class test_ProvidedTransform_docsBugs {
         """.trimIndent()
         val types = """
             namespace example.Exprs
-              data InState { kind: String }
+              data InState { val kind: String }
         """.trimIndent()
         val transform = """
             #override-default-transform
@@ -322,7 +322,7 @@ class test_ProvidedTransform_docsBugs {
         // ('as String' in the transform finds std.String, EP49: std is always looked up last)
         val types = """
             namespace example.Shapes
-              data Radius { number: Integer }
+              data Radius { val number: Integer }
         """.trimIndent()
         val transform = """
             #create-missing-types
@@ -369,7 +369,7 @@ class test_ProvidedTransform_docsBugs {
         // 'Info' is not defined (e.g. a missing import), the references check must not throw
         val types = """
             namespace example.Shapes
-              data Connection { name: Info  name2: Info }
+              data Connection { val name: Info  val name2: Info }
         """.trimIndent()
         val references = """
             namespace example.Shapes

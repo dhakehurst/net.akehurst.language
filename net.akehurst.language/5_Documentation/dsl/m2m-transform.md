@@ -12,8 +12,8 @@ into this *Drawing* types domain:
 
 ```
 namespace drawing
-  data Drawing { cmp discs: List<Disc> }
-  data Disc { label: String  size: String? }
+  data Drawing { cmp val discs: List<Disc> }
+  data Disc { val label: String  val size: String? }
 ```
 
 ## A first transform

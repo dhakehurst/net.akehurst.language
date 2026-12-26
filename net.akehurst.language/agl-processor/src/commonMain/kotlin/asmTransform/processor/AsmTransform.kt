@@ -99,15 +99,15 @@ grammar $NAME : Base {
             cmp var str extends: List<DefinitionReference<AsmTransformRuleSet>>
             var str importTypes: List<Import>
             cmp var str rule: List<AsmTransformationRule>
-            val drv modifyObjectRules: List<ModifyObjectRule>
+            drv modifyObjectRules: List<ModifyObjectRule>
           }
           data AsmTransformationRule {
             constructor(cmp val str expression: Expression)
             ref var str grammarRule: GrammarRule
             cmp var str modifyClauses: List<ModifyClause>
-            val drv isResolved: Boolean
-            val drv resolvedType: TypeInstance
-            val drv unionMemberIndexByOption: List<Integer>
+            drv isResolved: Boolean
+            drv resolvedType: TypeInstance
+            drv unionMemberIndexByOption: List<Integer>
           }
           data ModifyClause {
             constructor(cmp val str target: Expression, val str variableName: String?, typeDefinition: TypeDefinition, cmp val str modifyStatements: List<VariableAssignmentStatement>)
@@ -116,7 +116,7 @@ grammar $NAME : Base {
           data ModifyObjectRule : AsmTransformationRule {
             constructor(typeDefinition: TypeDefinition, cmp val str modifyStatements: List<VariableAssignmentStatement>, val str variableName: String? = ${'$'}nothing)
             ref val str typeDefinition: TypeDefinition
-            val drv expression: Expression
+            drv expression: Expression
           }
           interface SelfStatement {
             

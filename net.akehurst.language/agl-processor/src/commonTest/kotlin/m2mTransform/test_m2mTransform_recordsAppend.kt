@@ -53,8 +53,8 @@ class test_m2mTransform_recordsAppend {
         val DRAWING_TYPES = """
             namespace drawing
               import std
-              data Drawing { cmp discs: List<Disc> }
-              data Disc { constructor(val label: String)  size: String? }
+              data Drawing { cmp val discs: List<Disc> }
+              data Disc { constructor(val label: String)  val size: String? }
         """.trimIndent()
 
         val shapes by lazy { shapesProcessor.typesDomain }

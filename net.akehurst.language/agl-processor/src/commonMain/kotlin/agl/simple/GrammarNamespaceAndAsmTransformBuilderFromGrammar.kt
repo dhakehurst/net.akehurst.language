@@ -878,7 +878,8 @@ internal class Grammar2TransformRuleSet(
     private fun createUniquePropertyDeclaration(et: StructuredType, name: PropertyName, type: TypeInstance, childIndex: Int): PropertyDeclaration {
         val uniqueName = createUniquePropertyNameFor(et, name)
         // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
-        val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
+        // 'var': a stored property says 'val' or 'var' (David 26 Dec 2026), the properties of generated types can be changed
+        val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         val pd = et.findOwnedPropertyOrNull(uniqueName)
             ?: et.appendPropertyStored(uniqueName, type, characteristics).also { markDerived(it); markBuilderComposite(it) }
@@ -1865,7 +1866,8 @@ internal class Grammar2TransformRuleSet(
     ): VariableAssignmentStatement {
         val uniqueName = createUniquePropertyNameFor(et, name)
         // 'cmp' is removed once all types are built if the type cannot hold an object with identity (TP4), see finaliseBuilderComposite
-        val characteristics = setOf(PropertyCharacteristic.COMPOSITE)
+        // 'var': a stored property says 'val' or 'var' (David 26 Dec 2026), the properties of generated types can be changed
+        val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)
         // a property already declared by the user (types given for the grammar namespace) is used as declared
         if (null == et.findOwnedPropertyOrNull(uniqueName)) {
             et.appendPropertyStored(uniqueName, type, characteristics).also { markDerived(it); markBuilderComposite(it) }

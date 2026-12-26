@@ -71,7 +71,7 @@ class test_AsmTransformSemanticAnalyser_importCreatedNamespace {
             namespace test.Common
               import std
               import test.Struct
-              data Reference { to: String }
+              data Reference { val to: String }
               union Target { Entity | Interface }
         """.trimIndent()
     }
@@ -97,7 +97,7 @@ class test_AsmTransformSemanticAnalyser_importCreatedNamespace {
             namespace test.Common
               import std
               import test.Unknown
-              data Reference { to: String }
+              data Reference { val to: String }
         """.trimIndent()
         val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(TRANSFORM))
         assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())

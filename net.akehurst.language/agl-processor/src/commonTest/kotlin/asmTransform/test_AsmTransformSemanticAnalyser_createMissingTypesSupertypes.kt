@@ -79,7 +79,7 @@ class test_AsmTransformSemanticAnalyser_createMissingTypesSupertypes {
             #override-default-types
             namespace test.Test
               import std
-              interface Definition { name: String }
+              interface Definition { val name: String }
               data A : Definition { }
         """.trimIndent()
         val pr = Agl.processorFromStringSimple(GrammarString(GRAMMAR), typeStr = TypesString(types), transformStr = AsmTransformString(TRANSFORM))
@@ -117,7 +117,7 @@ class test_AsmTransformSemanticAnalyser_createMissingTypesSupertypes {
             #override-default-types
             namespace test.Test
               import std
-              interface Definition { name: String }
+              interface Definition { val name: String }
               data A : Definition { }
         """.trimIndent()
         val transform = TRANSFORM.replace("C: C() {", "C: Cee() {")

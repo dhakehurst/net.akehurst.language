@@ -48,14 +48,14 @@ class test_m2mTransform_check {
         val SHAPES_TYPES = """
             namespace shapes
               import std
-              data Circle { constructor(val name: String)  size: String?  cmp child: Circle? }
-              data Group { constructor(val name: String)  cmp list: List<Circle>  cmp set: Set<Circle> }
+              data Circle { constructor(val name: String)  val size: String?  cmp val child: Circle? }
+              data Group { constructor(val name: String)  cmp val list: List<Circle>  cmp val set: Set<Circle> }
         """.trimIndent()
         val DRAWING_TYPES = """
             namespace drawing
               import std
-              data Disc { constructor(val label: String)  size: String?  cmp child: Disc? }
-              data Stack { constructor(val label: String)  cmp list: List<Disc>  cmp set: Set<Disc> }
+              data Disc { constructor(val label: String)  val size: String?  cmp val child: Disc? }
+              data Stack { constructor(val label: String)  cmp val list: List<Disc>  cmp val set: Set<Disc> }
         """.trimIndent()
 
         val shapes by lazy { TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString(SHAPES_TYPES)).asm!! }
@@ -703,7 +703,7 @@ class test_m2mTransform_check {
 
     private class CadDb(rules: String) {
         companion object {
-            val CAD = TypesDomainSimple.fromString(SimpleName("Cad"), SentenceContextAny(), TypesString("namespace cad\n  import std\n  data Product { partNumber: String  mass: String? }")).asm!!
+            val CAD = TypesDomainSimple.fromString(SimpleName("Cad"), SentenceContextAny(), TypesString("namespace cad\n  import std\n  data Product { val partNumber: String  val mass: String? }")).asm!!
             val DB = TypesDomainSimple.fromString(SimpleName("Db"), SentenceContextAny(), TypesString("namespace db\n  import std\n  data Unit { UNIT_ID: String  MASS_KG: Real? }")).asm!!
             val C = DomainReference("c")
             val D = DomainReference("d")

@@ -121,7 +121,7 @@ object AglBase : LanguageObjectAbstract<Any, SentenceContext>() {
           interface Definition<DT> : Formatable {
             ref val str namespace:Namespace<DT>
             val str name:SimpleName
-            val drv qualifiedName:QualifiedName
+            drv qualifiedName:QualifiedName
             cmp val str options:OptionHolder
           }
           interface Domain<NT,DT> : Formatable {

@@ -51,7 +51,7 @@ class test_m2mTransform_enforceDirection {
         val CAD_TYPES = """
             namespace cad
               import std
-              data Product { partNumber: String  mass: String? }
+              data Product { val partNumber: String  val mass: String? }
         """.trimIndent()
         val DB_TYPES = """
             namespace db

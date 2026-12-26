@@ -176,7 +176,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean)
             ref val str grammar: Grammar
             val str isLeaf: Boolean
-            val drv isOverride: Boolean
+            drv isOverride: Boolean
             val str isSkip: Boolean
             val str name: GrammarRuleName
             cmp var str rhs: RuleItem
@@ -189,12 +189,12 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             constructor(grammar: Grammar, name: GrammarRuleName, isSkip: Boolean, isLeaf: Boolean, overrideKind: OverrideKind)
             ref val str grammar: Grammar
             val str isLeaf: Boolean
-            val drv isOverride: Boolean
+            drv isOverride: Boolean
             val str isSkip: Boolean
             val str name: GrammarRuleName
             cmp var str overriddenRhs: RuleItem
             val str overrideKind: OverrideKind
-            val drv rhs: RuleItem
+            drv rhs: RuleItem
           }
           data PreferenceOption : Formatable {
             constructor(spine: Spine, choiceIndicator: ChoiceIndicator, choiceNumber: Integer, onTerminals: List<SimpleItem>, associativity: Associativity)
@@ -230,7 +230,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
           data Terminal : TangibleItem {
             constructor(escapedValue: EscapedValue, isPattern: Boolean)
             cmp val str escapedValue: EscapedValue
-            val drv id: String
+            drv id: String
             val str isPattern: Boolean
           }
           data TerminalSymbol : GrammarSymbol {
