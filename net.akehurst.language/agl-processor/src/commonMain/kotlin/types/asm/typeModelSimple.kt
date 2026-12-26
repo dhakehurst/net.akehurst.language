@@ -451,7 +451,25 @@ abstract class TypeInstanceAbstract() : TypeInstance {
      * a type conforms to a union if it conforms to one alternative, a union to a type if all its alternatives do;
      * tuples compare field by field by name (order free, no extra fields); type arguments are compared covariantly.
      */
-    override fun conformsTo(other: TypeInstance): Boolean = conformsTo(other, mutableSetOf())
+    override fun conformsTo(other: TypeInstance): Boolean = conformsToNonGenericOrNull(other) ?: conformsTo(other, mutableSetOf())
+
+    /**
+     * fast path (performance): two non-generic, non-union, non-tuple types compare by their definitions alone (S-Sup without type arguments),
+     * without the set of assumed pairs; null if the full rules are needed
+     */
+    private fun conformsToNonGenericOrNull(other: TypeInstance): Boolean? {
+        if (other === this) return true
+        if (this.typeArguments.isNotEmpty() || other.typeArguments.isNotEmpty()) return null
+        if (this is TypeParameterReference || other is TypeParameterReference || this is TupleTypeInstance || other is TupleTypeInstance) return null
+        val thisDef = this.resolvedDefinitionOrNull ?: return null
+        val otherDef = other.resolvedDefinitionOrNull ?: return null
+        if (thisDef is UnionType || otherDef is UnionType || otherDef.typeParameters.isNotEmpty()) return null
+        if (this.isNothingType || other.isNothingType) return null
+        return when {
+            this.isNullable && other.isNullable.not() -> false
+            else -> thisDef.conformsTo(otherDef)
+        }
+    }
 
     /**
      * [assumed]: the pairs being compared further up; a recursive type (e.g. a union with a tuple alternative holding the union)
@@ -508,6 +526,8 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                     }
                     // S-App/S-Sup: this seen as the definition of other, then the type arguments compared
                     else -> {
+                        // performance: the definitions must conform before the supertype with its type arguments is computed
+                        if (thisDef !== otherDef && thisDef.conformsTo(otherDef).not()) return false
                         val view = this.asSupertypeOrNull(otherDef) ?: return false
                         when {
                             view.typeArguments.size != other.typeArguments.size -> false

@@ -20,6 +20,7 @@ package net.akehurst.language.agl.syntaxAnalyser
 // (owner.property.getOrNull(i) / owner.property.indexOf(p)), which is not the same: not every child gives a property.
 
 //import net.akehurst.language.asm.simple.*
+import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.kotlinx.collections.mutableStackOf
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
@@ -289,7 +290,8 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
         }
-        treeData.traverseTreeDepthFirst(walker, false)
+        // lookups on types are cached while the tree is walked: the transform rules evaluate expressions for every node
+        objectGraph.withTypeCache { treeData.traverseTreeDepthFirst(walker, false) }
     }
 
     internal fun setAsm(value: AsmType) {
