@@ -18,6 +18,7 @@
 package net.akehurst.language.documentation
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.api.processor.GrammarString
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -189,7 +190,7 @@ class test_Doc_Grammar {
         """
         val errors = Agl.processorFromStringSimple(GrammarString(grammar.trimIndent())).issues.errors
         assertEquals(1, errors.size, errors.toString())
-        assertTrue(errors.first().message.contains("see grammar.md 'References inside a leaf rule'"), errors.first().message)
+        assertEquals(AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE.code, errors.first().code, errors.toString())
     }
 
     @Test

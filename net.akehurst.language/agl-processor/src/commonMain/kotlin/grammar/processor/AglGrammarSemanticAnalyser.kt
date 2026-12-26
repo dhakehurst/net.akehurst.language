@@ -198,9 +198,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     else -> "references rule '${cycle.last().name}', which references itself"
                 }
                 issueError(
-                    reportOn,
-                    "Leaf rule '${rule.name}' $what ($chain), but a leaf is one regular expression with the rules it references inlined as text, so they cannot go round a cycle. Write the repetition as a list (e.g. 'a'+) or make '${rule.name}' a normal rule; see grammar.md 'References inside a leaf rule'.",
-                    null
+                    reportOn, AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE,
+                    "Leaf rule '${rule.name}' $what ($chain), but a leaf is one regular expression with the rules it references inlined as text, so they cannot go round a cycle."
                 )
             }
         }

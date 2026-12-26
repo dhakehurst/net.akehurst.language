@@ -99,7 +99,7 @@ In an extending grammar, a leaf uses the overriding version of a rule it referen
 (see [Extending a grammar](#extending-a-grammar)).
 
 Because the rules are inlined, the references of a leaf cannot go round a cycle: `leaf X = 'a' X? ;`, or
-`leaf X = 'a' y ; y = X? 'b' ;`, is an error. Write the repetition as a list (e.g. `leaf X = 'a'+ ;`), or make the rule
+`leaf X = 'a' y ; y = X? 'b' ;`, is an error ([GRM-024](../issues/grammar.md#grm-024)). Write the repetition as a list (e.g. `leaf X = 'a'+ ;`), or make the rule
 a normal rule, if a tree with nested nodes is what is wanted.
 
 ## Choice
