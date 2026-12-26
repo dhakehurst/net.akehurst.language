@@ -16,9 +16,11 @@
 
 package net.akehurst.language.issues.ram
 
+import net.akehurst.kotlinx.issues.api.IssueCode
 import net.akehurst.language.agl.util.ReentrantLockCommon
 import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.sentence.api.InputLocation
@@ -70,8 +72,8 @@ class IssueHolder(
         locked { _issues.clear() }
     }
 
-    fun raise(kind: LanguageIssueKind, phase: LanguageProcessorPhase, location: InputLocation?, message: String, data: Any? = null) {
-        val issue = LanguageIssue(kind, phase, location, message, data)
+    fun raise(kind: LanguageIssueKind, phase: LanguageProcessorPhase, location: InputLocation?, code: IssueCode?, message: String, hint: String? = null, data: Any? = null) {
+        val issue = LanguageIssue(kind, phase, location, code, message, hint, data)
         locked {
             _issues.add(issue)
             _raised[kind.ordinal]++
@@ -79,17 +81,30 @@ class IssueHolder(
     }
 
     /** raises an issue in the default phase of this holder */
-    fun raise(kind: LanguageIssueKind, location: InputLocation?, message: String, data: Any? = null) =
-        raise(kind, defaultPhase, location, message, data)
+    fun raise(kind: LanguageIssueKind, location: InputLocation?, code: IssueCode?, message: String, hint: String? = null, data: Any? = null) =
+        raise(kind, defaultPhase, location, code, message, hint, data)
 
-    fun info(location: InputLocation?, message: String, data: Any? = null) =
-        raise(LanguageIssueKind.INFORMATION, defaultPhase, location, message, data)
+    fun info(location: InputLocation?, code: IssueCode?, message: String, hint: String? = null, data: Any? = null) =
+        raise(LanguageIssueKind.INFORMATION, defaultPhase, location, code, message, hint, data)
 
-    fun warn(location: InputLocation?, message: String, data: Any? = null) =
-        raise(LanguageIssueKind.WARNING, defaultPhase, location, message, data)
+    fun warn(location: InputLocation?, code: IssueCode?, message: String, hint: String? = null, data: Any? = null) =
+        raise(LanguageIssueKind.WARNING, defaultPhase, location, code, message, hint, data)
 
-    fun error(location: InputLocation?, message: String, data: Any? = null) =
-        raise(LanguageIssueKind.ERROR, defaultPhase, location, message, data)
+    fun error(location: InputLocation?, code: IssueCode?, message: String, hint: String? = null, data: Any? = null) =
+        raise(LanguageIssueKind.ERROR, defaultPhase, location, code, message, hint, data)
+
+    /** raises an issue of the sort [definition] (its code and hint) in the default phase of this holder */
+    fun raise(kind: LanguageIssueKind, location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(kind, defaultPhase, location, definition.code, message, definition.hint, data)
+
+    fun info(location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(LanguageIssueKind.INFORMATION, location, definition, message, data)
+
+    fun warn(location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(LanguageIssueKind.WARNING, location, definition, message, data)
+
+    fun error(location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(LanguageIssueKind.ERROR, location, definition, message, data)
 
     fun addAll(issues: Iterable<LanguageIssue>) {
         val list = issues.toList()

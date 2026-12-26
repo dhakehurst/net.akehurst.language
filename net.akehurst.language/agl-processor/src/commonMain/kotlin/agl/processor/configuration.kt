@@ -164,7 +164,7 @@ internal class LanguageProcessorConfigurationSimple(
         when (trs) {
             // e.g. the asm-transform has another namespace or name than the grammar (AT-Q3), an error rather than an exception
             null -> ProcessResultDefault<SyntaxAnalyser<Asm>>(null, processIssues = IssueHolder(LanguageProcessorPhase.ALL).also {
-                it.error(null, "No asm-transform rule set for the target grammar '${tg?.qualifiedName?.value ?: "<none>"}', the namespace and name of an asm-transform must be those of its grammar")
+                it.error(null, null, "No asm-transform rule set for the target grammar '${tg?.qualifiedName?.value ?: "<none>"}', the namespace and name of an asm-transform must be those of its grammar")
             })
 
             else -> ProcessResultDefault(

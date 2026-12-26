@@ -1,0 +1,17 @@
+# Issue codes
+
+Every sort of issue (error, warning or information) that agl reports about user input has a stable code,
+e.g. `GRM-015`, and, when the remedy is known, a short hint. Both are fields of the issue (`LanguageIssue.code`,
+`LanguageIssue.hint`), separate from its message.
+
+Each code is explained in the file for its prefix, in the section named after the code, so the code is also the
+anchor of the section: `GRM-015` is [grammar.md#grm-015](grammar.md#grm-015). A section says what the issue
+means, gives an example, and repeats the hint with the reasons behind it.
+
+The code and hint of each sort of issue are defined together in one Kotlin object per prefix (e.g. `AglGrammarIssues`);
+when a hint changes, change its section here too. A number is never reused; a code that is no longer raised stays,
+marked withdrawn.
+
+| Prefix | Issues of | File |
+|--------|-----------|------|
+| GRM | grammars | [grammar.md](grammar.md) |

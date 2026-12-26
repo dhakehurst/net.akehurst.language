@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.agl.grammarTypeModel.GrammarTypeModelTest
 import net.akehurst.language.agl.processor.LanguageProcessorAbstract
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
@@ -2765,8 +2766,8 @@ class test_AllDefault {
             expectedTr = expectedTr,
             expectedProcessorIssues = setOf(
                 LanguageIssue(
-                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null),
-                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees."
+                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null), AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.code,
+                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees.", AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.hint
                 )
             )
         ) {
@@ -8181,11 +8182,11 @@ class test_AllDefault {
                     propertyListTypeOf("attr_list", "Attr_list", false)
                 }
                 dataFor("attr_list", "Attr_list") {
-                    propertyListSeparatedType("attr_list_content", false) { ref("Attr"); ref("Sep") }
+                    propertyListSeparatedType("attr_list_content", false) { ref("Any"); ref("Attr"); ref("Sep") }
                 }
                 // the separator is a rule (not a literal), so the separators are kept
                 dataFor("attr_list_content", "Attr_list_content") {
-                    propertyListSeparatedType("attr", false) { ref("Attr"); ref("Sep") }
+                    propertyListSeparatedType("attr", false) { ref("Any"); ref("Attr"); ref("Sep") }
                 }
                 dataFor("sep", "Sep") {
                     propertyPrimitiveType("a_list_sep", "String", true)
@@ -8821,7 +8822,7 @@ class test_AllDefault {
             namespace test.Test
               import std
               data S {
-                var str ${'$'}list: ListSeparated<TupleType<id:String, id2:String>, TupleType<sep:String?>>
+                var str ${'$'}list: ListSeparated<Any, TupleType<id:String, id2:String>, TupleType<sep:String?>>
               }
         """.trimIndent()
         assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())

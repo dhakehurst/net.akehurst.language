@@ -260,7 +260,7 @@ class test_ProjectIT_singles {
 
         assertEquals(
             setOf(
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(20, 1, 2, 1, null), "^]", setOf("<EOT>"))
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(20, 1, 2, 1, null), null, "^]", data = setOf("<EOT>"))
             ),
             result.issues.all
         )
@@ -276,7 +276,7 @@ class test_ProjectIT_singles {
         val result = processor.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertEquals(
             setOf(
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(20, 1, 2, 1, null), "Failed to match {<GOAL>} at: ^]", setOf("<EOT>", "literal", "escapedChar", "'\${'"))
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(20, 1, 2, 1, null), null, "Failed to match {<GOAL>} at: ^]", data = setOf("<EOT>", "literal", "escapedChar", "'\${'"))
             ),
             result.issues.all
         )

@@ -40,8 +40,8 @@ class test_SemanticAnalyser {
         override fun analyse(sentenceIdentity:Any?,asm: Any, locationMap: LocationMap?,options: SemanticAnalysisOptions< Any>): SemanticAnalysisResult {
             val ih = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             when (asm) {
-                "error" -> ih.error(null, "error")
-                "warning" -> ih.warn(null, "warning")
+                "error" -> ih.error(null, null, "error")
+                "warning" -> ih.warn(null, null, "warning")
                 else -> throw RuntimeException("Test Error")
             }
             return SemanticAnalysisResultDefault(emptyList(),ih)
@@ -55,7 +55,7 @@ class test_SemanticAnalyser {
         val sares = sut.analyse(null,asm, options = SemanticAnalysisOptionsDefault())
         assertFalse(sares.issues.isEmpty())
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS,null,"warning")
+            LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS,null, null,"warning")
         )
         assertEquals(expected, sares.issues.toList())
     }
@@ -67,7 +67,7 @@ class test_SemanticAnalyser {
         val sares = sut.analyse(null,asm, options = SemanticAnalysisOptionsDefault())
         assertFalse(sares.issues.isEmpty())
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,null,"error")
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,null, null,"error")
         )
         assertEquals(expected, sares.issues.toList())
     }

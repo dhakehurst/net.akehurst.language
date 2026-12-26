@@ -21,6 +21,7 @@ import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.regex.api.RegexEngineKind
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.scanner.api.ScannerKind
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -62,14 +63,14 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     // Grammar -> Set<Rules>, used rules have an entry in the set
     private val _unusedRules = mutableMapOf<Grammar, MutableSet<GrammarRule>>()
 
-    private fun issueWarn(item: Any?, message: String, data: Any?) {
+    private fun issueWarn(item: Any?, definition: LanguageIssueDefinition, message: String) {
         val location = this._locationMap?.get(item)
-        _issues.warn(location, message, data)
+        _issues.warn(location, definition, message)
     }
 
-    private fun issueError(item: Any, message: String, data: Any?) {
+    private fun issueError(item: Any, definition: LanguageIssueDefinition, message: String) {
         val location = this._locationMap?.get(item)
-        _issues.error(location, message, data)
+        _issues.error(location, definition, message)
     }
 
     override fun clear() {
@@ -90,7 +91,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         this._analyseAmbiguities = options.other[OPTIONS_KEY_AMBIGUITY_ANALYSIS] as Boolean? == true
 
         if (null == context) {
-            issueWarn(null, "No ContextFromGrammarRegistry supplied, grammar references cannot be resolved", null)
+            issueWarn(null, AglGrammarIssues.GRM_001_NO_CONTEXT, "No ContextFromGrammarRegistry supplied, grammar references cannot be resolved")
         } else {
             asm.allDefinitions.forEach {
                 context.addToScope(sentenceIdentity, it.qualifiedName.parts.map { it.value }, QualifiedName("Grammar"), null, it)
@@ -153,7 +154,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     private fun checkGrammarExistsAndResolve(context: SentenceContext?, ref: DefinitionReference<Grammar>) {
         val g = context?.let { findGrammarOrNull(it, ref.localNamespace.qualifiedName, ref.reference.asPossiblyQualifiedName) }
         if (null == g) {
-            this.issueError(ref, "Grammar '${ref.reference.asString(".")}' not found", null)
+            this.issueError(ref, AglGrammarIssues.GRM_002_GRAMMAR_NOT_FOUND, "Grammar '${ref.reference.asString(".")}' not found")
         } else {
             ref.resolved = g
         }
@@ -167,11 +168,11 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     private fun checkOptions(grammar: Grammar) {
         val scanner = grammar.options.get<Any>(AglGrammar.OPTION_scanner)
         if (null != scanner && null == ScannerKind.entries.firstOrNull { it.name == scanner.toString() }) {
-            issueWarn(grammar, "Grammar option '${AglGrammar.OPTION_scanner}' has value '$scanner', expected one of ${ScannerKind.entries.joinToString { it.name }}, the default is used", null)
+            issueWarn(grammar, AglGrammarIssues.GRM_003_SCANNER_OPTION, "Grammar option '${AglGrammar.OPTION_scanner}' has value '$scanner', expected one of ${ScannerKind.entries.joinToString { it.name }}, the default is used")
         }
         val regexEngine = grammar.options.get<Any>(AglGrammar.OPTION_regexEngine)
         if (null != regexEngine && null == RegexEngineKind.entries.firstOrNull { it.name == regexEngine.toString() }) {
-            issueWarn(grammar, "Grammar option '${AglGrammar.OPTION_regexEngine}' has value '$regexEngine', expected one of ${RegexEngineKind.entries.joinToString { it.name }}, the default is used", null)
+            issueWarn(grammar, AglGrammarIssues.GRM_004_REGEX_ENGINE_OPTION, "Grammar option '${AglGrammar.OPTION_regexEngine}' has value '$regexEngine', expected one of ${RegexEngineKind.entries.joinToString { it.name }}, the default is used")
         }
     }
 
@@ -182,9 +183,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 val lengths = rhs.alternative.map { GrammarRuleAbstract.leafLength(it) }
                 if (lengths.any { it.isFixed.not() }) {
                     issueWarn(
-                        rule,
-                        "Leaf rule '${rule.name}' is a choice with an alternative that can match a varying number of characters, the first alternative that matches is taken, not the longest.",
-                        null
+                        rule, AglGrammarIssues.GRM_005_LEAF_CHOICE_FIRST_MATCH,
+                        "Leaf rule '${rule.name}' is a choice with an alternative that can match a varying number of characters, the first alternative that matches is taken, not the longest."
                     )
                 }
             }
@@ -202,9 +202,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 val leaf = runCatching { rule.compressedLeaf }.getOrNull()
                 if (null != leaf && canMatchEmpty(leaf)) {
                     issueWarn(
-                        rule,
-                        "Leaf rule '${rule.name.value}' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the leaf match non-empty text and make its use optional instead.",
-                        null
+                        rule, AglGrammarIssues.GRM_006_LEAF_MATCHES_EMPTY,
+                        "Leaf rule '${rule.name.value}' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text."
                     )
                 }
             } else {
@@ -216,9 +215,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 for (t in written.allTerminal) {
                     if (canMatchEmpty(t)) {
                         issueWarn(
-                            t,
-                            "Pattern ${t.id} in rule '${rule.name.value}' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the pattern match non-empty text and make its use optional instead.",
-                            null
+                            t, AglGrammarIssues.GRM_007_PATTERN_MATCHES_EMPTY,
+                            "Pattern ${t.id} in rule '${rule.name.value}' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text."
                         )
                     }
                 }
@@ -258,9 +256,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                             while (j < concat.items.size && isCoveredOptional(listTerminal, concat.items[j])) {
                                 val after = concat.items[j]
                                 issueWarn(
-                                    after,
-                                    "In rule '${rule.name}', '${itemText(after)}' can never match anything: lists are greedy and the list '${itemText(before)}' before it matches everything '${itemText(after)}' can contain.",
-                                    null
+                                    after, AglGrammarIssues.GRM_008_UNREACHABLE_AFTER_LIST,
+                                    "In rule '${rule.name}', '${itemText(after)}' can never match anything: lists are greedy and the list '${itemText(before)}' before it matches everything '${itemText(after)}' can contain."
                                 )
                                 j++
                             }
@@ -286,9 +283,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 is SeparatedList -> {
                     if (-1 == item.max && nullable(item.item) && nullable(item.separator)) {
                         issueWarn(
-                            item,
-                            "In rule '${rule.name}', the separated list of '${itemText(item.item)}' has no maximum and both its item and separator can be empty: a sentence has infinitely many trees.",
-                            null
+                            item, AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES,
+                            "In rule '${rule.name}', the separated list of '${itemText(item.item)}' has no maximum and both its item and separator can be empty: a sentence has infinitely many trees."
                         )
                     }
                     check(rule, item.item, v)
@@ -298,9 +294,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 is ListOfItems -> {
                     if (-1 == item.max && nullable(item.item)) {
                         issueWarn(
-                            item,
-                            "In rule '${rule.name}', the list of '${itemText(item.item)}' has no maximum and its item can be empty: a sentence has infinitely many trees.",
-                            null
+                            item, AglGrammarIssues.GRM_010_LIST_INFINITE_TREES,
+                            "In rule '${rule.name}', the list of '${itemText(item.item)}' has no maximum and its item can be empty: a sentence has infinitely many trees."
                         )
                     }
                     check(rule, item.item, v)
@@ -358,9 +353,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 while (c != rule) { path.add(0, c); c = parent[c]!! }
                 path.add(0, rule)
                 issueWarn(
-                    rule,
-                    "Rule '${rule.name}' derives itself by single-item steps without consuming input (${path.joinToString(" -> ") { it.name.toString() }}): a sentence has infinitely many trees.",
-                    null
+                    rule, AglGrammarIssues.GRM_011_UNIT_CYCLE,
+                    "Rule '${rule.name}' derives itself by single-item steps without consuming input (${path.joinToString(" -> ") { it.name.toString() }}): a sentence has infinitely many trees."
                 )
             }
         }
@@ -401,9 +395,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         }
         grammar.grammarRule.filter { resolved.contains(it) && productive.contains(it).not() }.forEach { rule ->
             issueWarn(
-                rule,
-                "Rule '${rule.name}' can never match any text: every way to match it needs a rule that can never finish (e.g. recursion without an option that ends it).",
-                null
+                rule, AglGrammarIssues.GRM_012_RULE_NEVER_MATCHES,
+                "Rule '${rule.name}' can never match any text: every way to match it needs a rule that can never finish (e.g. recursion without an option that ends it)."
             )
         }
     }
@@ -572,7 +565,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         _unusedRules[grammar]?.forEach {
             when {
                 it is OverrideRule -> Unit // don't report it may be overriding something used in a base rule, TODO: check this
-                else -> issueWarn(it, "Rule '${it.name}' is not used in grammar ${grammar.name}.", null)
+                else -> issueWarn(it, AglGrammarIssues.GRM_013_RULE_NOT_USED, "Rule '${it.name}' is not used in grammar ${grammar.name}.")
             }
         }
     }
@@ -604,9 +597,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     val overridden = grammar.findInheritedGrammarRuleList(it.name)
                     when {
                         overridden.isEmpty() -> issueError(
-                            it,
-                            "Rule '${it.name}' is defined as override, but no rule with same name is found in extended grammars of '${grammar.name}'",
-                            null
+                            it, AglGrammarIssues.GRM_014_OVERRIDE_NOTHING,
+                            "Rule '${it.name}' is defined as override, but no rule with same name is found in extended grammars of '${grammar.name}'"
                         )
 
                         else -> when (val rhs = rhsOrNull(it)) {
@@ -634,7 +626,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             when {
                 1 < it.size -> {
                     val r = it.last() //can't get location because id is the same
-                    issueError(r, "More than one rule named '${r.name}' found in grammar '${grammar.name}'", null)
+                    issueError(r, AglGrammarIssues.GRM_015_DUPLICATE_RULE, "More than one rule named '${r.name}' found in grammar '${grammar.name}'")
                 }
 
                 else -> Unit //OK
@@ -666,7 +658,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     when (or) {
                         null -> {
                             it.forEach {
-                                issueError(it, "More than one rule named '${it.name}' found in grammar '${grammar.name}'", null)
+                                issueError(it, AglGrammarIssues.GRM_015_DUPLICATE_RULE, "More than one rule named '${it.name}' found in grammar '${grammar.name}'")
                             }
                         }
 
@@ -689,12 +681,12 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
             is Group -> analyseRuleItem(context, grammar, rhs.groupedContent)
             is OptionalItem -> analyseRuleItem(context, grammar, rhs.item)
             is SimpleList -> {
-                if (0 == rhs.max) issueError(rhs, "A list must have a maximum greater than 0", null)
+                if (0 == rhs.max) issueError(rhs, AglGrammarIssues.GRM_016_LIST_MAX_ZERO, "A list must have a maximum greater than 0")
                 analyseRuleItem(context, grammar, rhs.item)
             }
 
             is SeparatedList -> {
-                if (0 == rhs.max) issueError(rhs, "A list must have a maximum greater than 0", null)
+                if (0 == rhs.max) issueError(rhs, AglGrammarIssues.GRM_016_LIST_MAX_ZERO, "A list must have a maximum greater than 0")
                 analyseRuleItem(context, grammar, rhs.item)
                 analyseRuleItem(context, grammar, rhs.separator)
             }
@@ -708,7 +700,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 //    .toSet() //convert result to set so that same rule from same grammar is not repeated
                 when {
                     null == rule -> {
-                        issueError(rhs, "GrammarRule '${rhs.ruleReference}' not found in grammar '${grammar.name}'", null)
+                        issueError(rhs, AglGrammarIssues.GRM_017_RULE_NOT_FOUND, "GrammarRule '${rhs.ruleReference}' not found in grammar '${grammar.name}'")
                     }
 
                     else -> {
@@ -736,7 +728,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     try {
                         Regex(t.unescapedValue.value)
                     } catch (e: Throwable) {
-                        issueError(t, "Pattern ${t.id} in rule '${rule.name.value}' is not a valid regular expression: ${e.message?.lines()?.firstOrNull() ?: e::class.simpleName}", null)
+                        issueError(t, AglGrammarIssues.GRM_018_INVALID_PATTERN, "Pattern ${t.id} in rule '${rule.name.value}' is not a valid regular expression: ${e.message?.lines()?.firstOrNull() ?: e::class.simpleName}")
                     }
                 }
             }
@@ -753,14 +745,14 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         for (term in po.onTerminals) {
             when (term) {
                 is Terminal -> if (term.id !in terminalIds) {
-                    issueError(po, "Preference option: the terminal ${term.id} after 'on' is not used in grammar '${grammar.name}'", null)
+                    issueError(po, AglGrammarIssues.GRM_019_PREFERENCE_TERMINAL_NOT_USED, "Preference option: the terminal ${term.id} after 'on' is not used in grammar '${grammar.name}'")
                 }
 
                 is NonTerminal -> {
                     val r = grammar.findAllGrammarRuleOrNull(term.ruleReference)
                     when {
-                        null == r -> issueError(po, "Preference option: rule '${term.ruleReference.value}' after 'on' is not found in grammar '${grammar.name}'", null)
-                        r.isLeaf.not() -> issueError(po, "Preference option: rule '${term.ruleReference.value}' after 'on' is not a leaf rule, only terminals and leaf rules can be used after 'on'", null)
+                        null == r -> issueError(po, AglGrammarIssues.GRM_020_PREFERENCE_ON_RULE, "Preference option: rule '${term.ruleReference.value}' after 'on' is not found in grammar '${grammar.name}'")
+                        r.isLeaf.not() -> issueError(po, AglGrammarIssues.GRM_020_PREFERENCE_ON_RULE, "Preference option: rule '${term.ruleReference.value}' after 'on' is not a leaf rule, only terminals and leaf rules can be used after 'on'")
                         else -> Unit
                     }
                 }
@@ -776,7 +768,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 checkPreferenceOnTerminals(grammar, po)
                 for (part in po.spine.parts) {
                     if (null == grammar.findAllGrammarRuleOrNull(part.ruleReference)) {
-                        issueError(po, "Preference option refers to rule '${part.ruleReference.value}', which is not found in grammar '${grammar.name}'", null)
+                        issueError(po, AglGrammarIssues.GRM_021_PREFERENCE_RULE_NOT_FOUND, "Preference option refers to rule '${part.ruleReference.value}', which is not found in grammar '${grammar.name}'")
                         continue
                     }
                     val refRuleRhs = part.referencedRule(grammar).rhs
@@ -785,7 +777,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                             when {
                                 po.choiceIndicator == ChoiceIndicator.NUMBER -> Unit
                                 po.choiceNumber >= 0 -> Unit
-                                else -> issueError(po, "Preference option for Choice Rule '${part.ruleReference.value}' must have a valid choice number {NUMBER}", null)
+                                else -> issueError(po, AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "Preference option for Choice Rule '${part.ruleReference.value}' must have a valid choice number {NUMBER}")
                             }
                         }
 
@@ -793,7 +785,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                             when {
                                 po.choiceIndicator == ChoiceIndicator.NUMBER -> Unit
                                 po.choiceIndicator == ChoiceIndicator.ITEM -> Unit
-                                else -> issueError(po, "Preference option for List(Simple) Rule '${part.ruleReference.value}' must have a valid option indicator {EMPTY,ITEM}", null)
+                                else -> issueError(po, AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "Preference option for List(Simple) Rule '${part.ruleReference.value}' must have a valid option indicator {EMPTY,ITEM}")
                             }
                         }
 
@@ -801,7 +793,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                             when {
                                 po.choiceIndicator == ChoiceIndicator.NUMBER -> Unit
                                 po.choiceIndicator == ChoiceIndicator.ITEM -> Unit
-                                else -> issueError(po, "Preference option for List(Separated) Rule '${part.ruleReference.value}' must have a valid option indicator {EMPTY,ITEM}", null)
+                                else -> issueError(po, AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "Preference option for List(Separated) Rule '${part.ruleReference.value}' must have a valid option indicator {EMPTY,ITEM}")
                             }
                         }
 
@@ -809,7 +801,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                             when {
                                 po.choiceIndicator == ChoiceIndicator.NONE -> Unit
                                 po.choiceNumber < 0 -> Unit
-                                else -> issueError(po, "Preference option for Rule '${part.ruleReference.value}' must have no option indicator {NONE}", null)
+                                else -> issueError(po, AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "Preference option for Rule '${part.ruleReference.value}' must have no option indicator {NONE}")
                             }
                         }
                     }
@@ -861,7 +853,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                                         val or2 = ori2?.owningRule
                                         val lhStr = lhi.fullContent.map { it.tag }
                                         val msg = "Ambiguity: [${tr1.action}/${tr2.action}] conflict from '${orF?.name}' into '${or1?.name}/${or2?.name}' on $lhStr"
-                                        issueWarn(ori1, msg, null)
+                                        issueWarn(ori1, AglGrammarIssues.GRM_023_AMBIGUITY, msg)
                                         //issueWarn(ori2, msg, null)
                                     }
                                 }

@@ -133,7 +133,7 @@ internal class LanguageFolderLoader(
                 folder.failed -> Unit
                 folder.dependency.any { it.failed } -> {
                     folder.failed = true
-                    issues.error(null, "The language of folder '${folder.path}' is not built, because a language it uses has errors: ${folder.dependency.filter { it.failed }.joinToString { "'${it.path}'" }}")
+                    issues.error(null, null, "The language of folder '${folder.path}' is not built, because a language it uses has errors: ${folder.dependency.filter { it.failed }.joinToString { "'${it.path}'" }}")
                 }
 
                 else -> build(folder, registryGrammarContext)?.let { built.add(it) }
@@ -193,7 +193,7 @@ internal class LanguageFolderLoader(
 
     private fun fail(folder: Folder, location: InputLocation?, message: String) {
         folder.failed = true
-        issues.error(location, message)
+        issues.error(location, null, message)
     }
 
     // --- per file ---
@@ -293,7 +293,7 @@ internal class LanguageFolderLoader(
                 f in onPath -> {
                     val cycle = onPath.subList(onPath.indexOf(f), onPath.size) + f
                     cycle.toSet().forEach { it.failed = true }
-                    issues.error(null, "The languages of these folders use each other: ${cycle.joinToString(" -> ") { "'${it.path}'" }}")
+                    issues.error(null, null, "The languages of these folders use each other: ${cycle.joinToString(" -> ") { "'${it.path}'" }}")
                 }
 
                 else -> {
@@ -392,7 +392,7 @@ internal class LanguageFolderLoader(
         val defIssues = IssueHolder(LanguageProcessorPhase.ALL)
         if (null == proc) {
             defIssues.addAllFrom(definition.issues)
-            defIssues.error(null, "No processor could be built for the language of folder '${folder.path}'")
+            defIssues.error(null, null, "No processor could be built for the language of folder '${folder.path}'")
         } else {
             proc.typesDomain
             proc.crossReferenceDomain

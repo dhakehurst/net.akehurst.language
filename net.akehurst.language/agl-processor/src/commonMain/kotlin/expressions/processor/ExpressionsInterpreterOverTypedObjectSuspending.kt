@@ -42,7 +42,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
 
     fun issueError(item: Any?, message: String, data: Any? = null) {
         val location = item?.let { this.locationMap[item] }
-        issues.error(location, message, data)
+        issues.error(location, null, message, data = data)
     }
 
     fun issueErrorReturnNothing(item: Any?, message: String, data: Any? = null): TypedObject {
@@ -89,7 +89,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
         return when {
             expression.isNothing -> objectGraph.nothing()
             expression.isSelf -> {
-                //_issues.error(null, "evaluation of 'self' only works if self is a String, got an object of type '${self::class.simpleName}'")
+                //_issues.error(null, null, "evaluation of 'self' only works if self is a String, got an object of type '${self::class.simpleName}'")
                 evc.self
                     ?: error("No '\$self' value defined in Evaluation Context: $evc")
             }
@@ -98,7 +98,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             else -> evc.getOrInParent(expression.name)
                 ?: evc.self?.let { evaluatePropertyName(it, PropertyName(expression.name)) }
                 ?: let {
-                    issues.error(null, "Evaluation Context does not contain '${expression.name}' and there is no 'self' object with that property name")
+                    issues.error(null, null, "Evaluation Context does not contain '${expression.name}' and there is no 'self' object with that property name")
                     objectGraph.nothing()
                 }
         }
@@ -179,7 +179,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             obj.type.resolvedDefinition.conformsTo(StdLibDefault.List) -> evaluateIndexOperationOnList(evc, obj, indices)
             obj.type.resolvedDefinition.conformsTo(StdLibDefault.Map) -> evaluateIndexOperationOnMap(evc, obj, indices)
             else -> {
-                issues.error(null, "Index operation on non List value is not possible: ${obj.asString()}")
+                issues.error(null, null, "Index operation on non List value is not possible: ${obj.asString()}")
                 objectGraph.nothing()
             }
         }
@@ -201,7 +201,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
                                 val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
                                 when {
                                     null == elemType -> {
-                                        issues.error(null, "Cannot find type '${elem.type.qualifiedTypeName}' of List element '$elem'")
+                                        issues.error(null, null, "Cannot find type '${elem.type.qualifiedTypeName}' of List element '$elem'")
                                         objectGraph.cast(elem, listElementType)
                                     }
 
@@ -209,7 +209,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
                                     elemType.conformsTo(listElementType) -> objectGraph.cast(elem, elemType)
                                     else -> {
                                         issues.error(
-                                            null,
+                                            null, null,
                                             "List element '$elem' of type '${elem.type.qualifiedTypeName}' does not conform to the expected List element type of '${listElementType}'"
                                         )
                                         objectGraph.cast(elem, elemType)
@@ -220,14 +220,14 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
                     }
 
                     else -> {
-                        issues.error(null, "Index value must evaluate to an Integer for Lists")
+                        issues.error(null, null, "Index value must evaluate to an Integer for Lists")
                         objectGraph.nothing()
                     }
                 }
             }
 
             else -> {
-                issues.error(null, "Only one index value should be used for Lists")
+                issues.error(null, null, "Only one index value should be used for Lists")
                 objectGraph.nothing()
             }
         }
@@ -241,12 +241,12 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
                 val valueType = obj.type.typeArguments.getOrNull(1)?.type
                 when {
                     null == keyType -> {
-                        issues.error(null, "Key type not found for object with type '${obj.type.signature(null, 0)}'")
+                        issues.error(null, null, "Key type not found for object with type '${obj.type.signature(null, 0)}'")
                         objectGraph.nothing()
                     }
 
                     null == valueType -> {
-                        issues.error(null, "Value type not found for object with type '${obj.type.signature(null, 0)}'")
+                        issues.error(null, null, "Value type not found for object with type '${obj.type.signature(null, 0)}'")
                         objectGraph.nothing()
                     }
 
@@ -258,7 +258,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
                                 val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
                                 when {
                                     null == elemType -> {
-                                        issues.error(null, "Cannot find type '${elem.type.qualifiedTypeName}' of Map element '$elem'")
+                                        issues.error(null, null, "Cannot find type '${elem.type.qualifiedTypeName}' of Map element '$elem'")
                                         objectGraph.cast(elem, valueType)
                                     }
 
@@ -266,7 +266,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
                                     elemType.conformsTo(valueType) -> objectGraph.cast(elem, elemType)
                                     else -> {
                                         issues.warn(
-                                            null,
+                                            null, null,
                                             "Map element '$elem' does not conform to the expected Map element value type of '${valueType}', using '$elemType'."
                                         )
                                         objectGraph.cast(elem, elemType)
@@ -277,14 +277,14 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
                     }
 
                     else -> {
-                        issues.error(null, "Index value of type '${idx.type.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'")
+                        issues.error(null, null, "Index value of type '${idx.type.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'")
                         objectGraph.nothing()
                     }
                 }
             }
 
             else -> {
-                issues.error(null, "Only one index value should be used for Maps")
+                issues.error(null, null, "Only one index value should be used for Maps")
                 objectGraph.nothing()
             }
         }
@@ -336,7 +336,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -355,7 +355,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -371,7 +371,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -421,7 +421,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -440,7 +440,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -459,7 +459,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -487,7 +487,7 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -506,13 +506,13 @@ open class ExpressionsInterpreterOverTypedObjectSuspending(
             }
 
             else -> {
-                issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
 
         else -> {
-            issues.error(null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+            issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
             objectGraph.nothing()
         }
     }

@@ -90,7 +90,8 @@ class test_ExpressionsInterpreter_failedCast {
         fun assertOneCastError(r: Result, expression: String) {
             assertEquals(1, r.errors.size, "for '$expression': ${r.issues}")
             val e = r.errors[0]
-            assertTrue(e.message.startsWith("Cannot cast a value of type 'ns.Item' to 'ns.Other'; use 'as?'"), e.message)
+            assertTrue(e.message.startsWith("Cannot cast a value of type 'ns.Item' to 'ns.Other'"), e.message)
+            assertTrue(true == e.hint?.startsWith("Use 'as?'"), e.toString())
             assertEquals(ExpressionsInterpreterOverTypedObjectCombined.CAST_FAILED, e.data)
         }
 

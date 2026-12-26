@@ -119,7 +119,7 @@ class ScannerClassic(
             res
         } else {
 //            val len = res?.nextInputPosition?.let { it - position } ?: 1
-//            issues.error(sentence.locationFor(position, len), "Expecting ${terminalRule.tag} bu got ${res?.rule?.tag}", terminalRule)
+//            issues.error(sentence.locationFor(position, len), null, "Expecting ${terminalRule.tag} bu got ${res?.rule?.tag}", data = terminalRule)
             null
         }
     }

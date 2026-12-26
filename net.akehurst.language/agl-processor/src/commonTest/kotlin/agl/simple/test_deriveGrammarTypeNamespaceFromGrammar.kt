@@ -387,7 +387,9 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 }
                 dataFor("mul", "Mul") {
                     supertypes("Expr")
-                    propertyOf(setOf(CMP, VAR),"expr", "ListSeparated") {
+                    // not marked 'cmp': the element type is Any (TP20 d), it is treated as 'cmp'
+                    propertyOf(setOf(VAR),"expr", "ListSeparated") {
+                        typeArgument("Any")
                         typeArgument("Expr")
                         typeArgument("String")
                     }
@@ -395,7 +397,9 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 //listTypeOf("add", "Expr")
                 dataFor("add", "Add") {
                     supertypes("Expr")
-                    propertyOf(setOf(CMP, VAR),"expr", "ListSeparated") {
+                    // not marked 'cmp': the element type is Any (TP20 d), it is treated as 'cmp'
+                    propertyOf(setOf(VAR),"expr", "ListSeparated") {
+                        typeArgument("Any")
                         typeArgument("Expr")
                         typeArgument("String")
                     }
@@ -522,5 +526,126 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val sentence = result.processor!!.process("xqd", Agl.options { parse { goalRuleName("S") } })
         assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
         assertEquals("test.Derived.S", (sentence.asm!!.root[0] as net.akehurst.language.asm.api.AsmStructure).qualifiedTypeName.value)
+    }
+
+    private fun typeArgNames(t: net.akehurst.language.types.api.TypeInstance) = t.typeArguments.map { it.type.resolvedDefinition.name.value }
+
+    @Test
+    fun separatedList__element_type_is_join_of_item_and_separator() {
+        // ListSeparated<E, I, S>: E the least common supertype of the item and separator types,
+        // here X, made by a choice rule that comes after the list rule
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = [a / op]2+ ;
+                a = N ;
+                op = O ;
+                x = a | op ;
+                leaf N = "[0-9]+" ;
+                leaf O = '+' ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
+        val pt = s.property.single().typeInstance
+        assertEquals(StdLibDefault.ListSeparated, pt.resolvedDefinition)
+        assertEquals(listOf("X", "A", "Op"), typeArgNames(pt))
+
+        // items are typed as the item type, separators as the separator type
+        val sentence = result.processor!!.process("1+2+3")
+        assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
+        val list = (sentence.asm!!.root[0] as net.akehurst.language.asm.api.AsmStructure).property.values.single().value as net.akehurst.kotlinx.collections.ListSeparated<*, *, *>
+        assertEquals(listOf("test.Test.A", "test.Test.Op", "test.Test.A", "test.Test.Op", "test.Test.A"), list.elements.map { (it as net.akehurst.language.asm.api.AsmStructure).qualifiedTypeName.value })
+    }
+
+    @Test
+    fun separatedList__element_type_without_common_supertype_is_Any() {
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = [a / O]2+ ;
+                a = N ;
+                leaf N = "[0-9]+" ;
+                leaf O = '+' ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
+        val pt = s.property.single().typeInstance
+        assertEquals(listOf("Any", "A", "String"), typeArgNames(pt))
+    }
+
+    @Test
+    fun choice_of_lists__rule__is_list_of_join_of_element_types() {
+        // a choice whose alternatives are all lists is a List of the least common supertype of their element types,
+        // here X, made by a choice rule that comes after the list choice
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = l ;
+                l = a+ | b+ ;
+                a = 'a' N ;
+                b = 'b' N ;
+                x = a | b ;
+                leaf N = "[0-9]+" ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
+        val pt = s.property.single().typeInstance
+        assertEquals(StdLibDefault.List, pt.resolvedDefinition)
+        assertEquals(listOf("X"), typeArgNames(pt))
+    }
+
+    @Test
+    fun choice_of_lists__item__is_list_of_join_of_element_types() {
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = 'p' (a+ | b+) ;
+                a = 'a' N ;
+                b = 'b' N ;
+                x = a | b ;
+                leaf N = "[0-9]+" ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
+        val pt = s.property.single().typeInstance
+        assertEquals(StdLibDefault.List, pt.resolvedDefinition)
+        assertEquals(listOf("X"), typeArgNames(pt))
+    }
+
+    @Test
+    fun choice_of_lists__no_common_supertype__is_list_of_Any() {
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = l ;
+                l = a+ | b+ ;
+                a = 'a' N ;
+                b = 'b' N ;
+                leaf N = "[0-9]+" ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
+        val pt = s.property.single().typeInstance
+        assertEquals(listOf("Any"), typeArgNames(pt))
     }
 }

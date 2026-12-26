@@ -89,11 +89,11 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
         _locationMap = locationMap ?: LocationMapDefault()
         val sentenceContext = options.sentenceContext
         when (sentenceContext) {
-            null -> _issues.warn(null, "No sentence context provided, either provide one (e.g. contextFromM2mTransformDomain) or switch off Semantic Analysis.")
+            null -> _issues.warn(null, null, "No sentence context provided, either provide one (e.g. contextFromM2mTransformDomain) or switch off Semantic Analysis.")
             else -> asm.allTransformTest.forEach { test ->
                 val transform = findTransformUnderTest(sentenceContext, test)
                 when (transform) {
-                    null -> _issues.error(_locationMap[test], "Transform '${test.transform.reference.asString(".")}' not found for transform-test '${test.name.value}'.")
+                    null -> _issues.error(_locationMap[test], null, "Transform '${test.transform.reference.asString(".")}' not found for transform-test '${test.name.value}'.")
                     else -> {
                         test.transform.resolved = transform
                         checkTestCases(test, transform)
@@ -110,11 +110,11 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
     private fun checkUniqueNames(asm: M2mTransformTestDomain) {
         asm.allTransformTest.forEach { test ->
             test.testCase.laterDuplicateList { it.name }.forEach { tc ->
-                _issues.error(_locationMap[tc] ?: _locationMap[test], "transform-test '${test.name.value}' already contains a test-case named '${tc.name.value}'.")
+                _issues.error(_locationMap[tc] ?: _locationMap[test], null, "transform-test '${test.name.value}' already contains a test-case named '${tc.name.value}'.")
             }
             test.testCase.forEach { tc ->
                 tc.domain.laterDuplicateList { it.domainRef }.map { it.domainRef }.distinct().forEach { dr ->
-                    _issues.error(_locationMap[tc], "test-case '${tc.name.value}' gives domain '${dr.value}' more than once.")
+                    _issues.error(_locationMap[tc], null, "test-case '${tc.name.value}' gives domain '${dr.value}' more than once.")
                 }
             }
         }
@@ -125,7 +125,7 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
             tc.domain.map { it.domainRef }.forEach { dr ->
                 if ((null == transform.findOwnedDomainParameterOrNull(dr))) {
                     _issues.error(
-                        _locationMap[tc],
+                        _locationMap[tc], null,
                         "In test-case '${tc.name.value}' of transform-test '${test.name.value}', '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'."
                     )
                 }
@@ -143,15 +143,15 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
                     ex.relation?.let { rn ->
                         val rule = transform.findAllRuleOrNull(rn)
                         when {
-                            null == rule -> _issues.error(_locationMap[ex], "$inTc, transform '${transform.qualifiedName.value}' has no relation named '${rn.value}'.")
-                            rule !is M2MTransformRelation -> _issues.error(_locationMap[ex], "$inTc, rule '${rn.value}' of transform '${transform.qualifiedName.value}' is not a relation.")
-                            rule.isTop.not() -> _issues.error(_locationMap[ex], "$inTc, relation '${rn.value}' of transform '${transform.qualifiedName.value}' is not a top relation.")
+                            null == rule -> _issues.error(_locationMap[ex], null, "$inTc, transform '${transform.qualifiedName.value}' has no relation named '${rn.value}'.")
+                            rule !is M2MTransformRelation -> _issues.error(_locationMap[ex], null, "$inTc, rule '${rn.value}' of transform '${transform.qualifiedName.value}' is not a relation.")
+                            rule.isTop.not() -> _issues.error(_locationMap[ex], null, "$inTc, relation '${rn.value}' of transform '${transform.qualifiedName.value}' is not a top relation.")
                             else -> Unit
                         }
                     }
                     ex.direction?.let { dr ->
                         if ((null == transform.findOwnedDomainParameterOrNull(dr))) {
-                            _issues.error(_locationMap[ex], "$inTc, direction '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
+                            _issues.error(_locationMap[ex], null, "$inTc, direction '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
                         }
                     }
                 }
@@ -160,23 +160,23 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
                     val dr = ex.domain
                     when {
                         (null == transform.findOwnedDomainParameterOrNull(dr)) ->
-                            _issues.error(_locationMap[ex], "$inTc, target '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
+                            _issues.error(_locationMap[ex], null, "$inTc, target '${dr.value}' is not a domain of transform '${transform.qualifiedName.value}'.")
 
                         null != tc.findOwnedDomainOrNull(dr) ->
-                            _issues.error(_locationMap[ex], "$inTc, domain '${dr.value}' is given and also expected as target.")
+                            _issues.error(_locationMap[ex], null, "$inTc, domain '${dr.value}' is given and also expected as target.")
 
                         targetDomains.add(dr).not() ->
-                            _issues.error(_locationMap[ex], "$inTc, target '${dr.value}' is expected more than once.")
+                            _issues.error(_locationMap[ex], null, "$inTc, target '${dr.value}' is expected more than once.")
                     }
                 }
             }
         }
         val hasHolds = tc.expectation.any { it is M2mTransformTestExpectHolds }
         if (hasHolds && targetDomains.isNotEmpty()) {
-            _issues.error(_locationMap[tc], "$inTc, 'expect target' cannot be combined with 'expect holds' or 'expect not holds'.")
+            _issues.error(_locationMap[tc], null, "$inTc, 'expect target' cannot be combined with 'expect holds' or 'expect not holds'.")
         }
         if (tc.domain.size + targetDomains.size < 2) {
-            _issues.error(_locationMap[tc], "$inTc, at least two domains must be given (or one domain and an 'expect target').")
+            _issues.error(_locationMap[tc], null, "$inTc, at least two domains must be given (or one domain and an 'expect target').")
         }
     }
 }

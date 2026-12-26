@@ -212,7 +212,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         is Mapped.Handled -> {
             if (answer.issues.isNotEmpty()) {
                 val loc = obj?.let { locationMap[it] }
-                answer.issues.forEach { issues.raise(it.kind, loc, it.message, it.data) }
+                answer.issues.forEach { issues.raise(it.kind, loc, null, it.message, data = it.data) }
             }
             answer
         }

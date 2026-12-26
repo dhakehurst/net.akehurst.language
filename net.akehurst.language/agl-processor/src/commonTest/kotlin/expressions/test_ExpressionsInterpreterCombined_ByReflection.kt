@@ -187,7 +187,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Property 'prop2' not found on 'TestObj', in the expression 'prop2'",
                 // EP14 (app report, 24 Dec 2026): a property the object does not have is a type error, without data
                 null
@@ -224,7 +224,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index operation on non List value is not possible: 'strValue', in the expression 'prop1[0]'"
             )
         )
@@ -246,7 +246,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Only one index value should be used for Lists, in the expression 'propList[0, 1, 2]'"
             )
         )
@@ -268,7 +268,7 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index value must evaluate to an Integer for Lists, in the expression 'propList['a']'"
             )
         )
@@ -290,8 +290,9 @@ class test_ExpressionsInterpreterCombined_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, // Q6: a partial operation outside its domain is an ERROR
-                null,
-                "Index 4 is out of range for a List of size 3; check the index against 'size' first (see 'Partial operations' in the expressions documentation), in the expression 'propList[4]'",
+                null, null,
+                "Index 4 is out of range for a List of size 3, in the expression 'propList[4]'",
+                "Check the index against 'size' first (see 'Partial operations' in the expressions documentation).",
                 ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE
             )
         )

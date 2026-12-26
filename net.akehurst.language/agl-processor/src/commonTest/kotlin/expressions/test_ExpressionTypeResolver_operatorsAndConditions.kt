@@ -65,7 +65,8 @@ class test_ExpressionTypeResolver_operatorsAndConditions {
     private fun error(expression: String, messagePart: String) {
         val (_, issues) = resolve(expression)
         assertEquals(1, issues.errors.size, "$expression: $issues")
-        assertTrue(issues.errors.first().message.contains(messagePart), "$expression: $issues")
+        val e = issues.errors.first()
+        assertTrue(e.message.contains(messagePart) || true == e.hint?.contains(messagePart), "$expression: $issues")
     }
 
     // --- F9 result types ---

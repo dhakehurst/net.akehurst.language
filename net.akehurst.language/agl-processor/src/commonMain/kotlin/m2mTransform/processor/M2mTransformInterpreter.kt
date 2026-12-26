@@ -369,15 +369,15 @@ class M2mTransformExecution(
     }
 
     fun errorIssue(msg: String) {
-        issues.error(null, msg)
+        issues.error(null, null, msg)
     }
 
     fun warnIssue(msg: String) {
-        issues.warn(null, msg)
+        issues.warn(null, null, msg)
     }
 
     fun infoIssue(msg: String) {
-        issues.info(null, msg)
+        issues.info(null, null, msg)
     }
 
     /**
