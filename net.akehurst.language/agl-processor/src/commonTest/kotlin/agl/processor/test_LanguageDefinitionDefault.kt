@@ -17,6 +17,7 @@
 package net.akehurst.language.agl.processor
 
 import net.akehurst.language.base.api.key
+import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.simple.contextAsmSimple
@@ -260,8 +261,8 @@ class test_LanguageDefinitionDefault {
                 LanguageIssue(
                     LanguageIssueKind.ERROR,
                     LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                    InputLocation(26, 27, 1, 4, null), null,
-                    "Grammar 'XX' not found",
+                    InputLocation(26, 27, 1, 4, null), AglGrammarIssues.GRM_002_GRAMMAR_NOT_FOUND.code,
+                    "Grammar 'XX' not found", AglGrammarIssues.GRM_002_GRAMMAR_NOT_FOUND.hint,
                     data = null
                 )
             ), sut.issues.all
@@ -290,7 +291,7 @@ class test_LanguageDefinitionDefault {
             setOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                    InputLocation(32, 33, 1, 1, null), null, "GrammarRule 'b' not found in grammar 'Test'",
+                    InputLocation(32, 33, 1, 1, null), AglGrammarIssues.GRM_017_RULE_NOT_FOUND.code, "GrammarRule 'b' not found in grammar 'Test'", AglGrammarIssues.GRM_017_RULE_NOT_FOUND.hint,
                     data = null
                 )
             ), sut.issues.all
