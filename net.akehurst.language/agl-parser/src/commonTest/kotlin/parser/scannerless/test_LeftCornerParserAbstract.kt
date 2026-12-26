@@ -16,6 +16,7 @@
 
 package net.akehurst.language.parser.leftcorner
 
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.parser.leftcorner.parseFailureMessage
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.issues.api.IssueCollection
@@ -200,12 +201,12 @@ abstract class test_LeftCornerParserAbstract(val build: Boolean = false) {
     protected fun parseError(location: InputLocation, sentence: String, tryingFor:Set<String>, expected: Set<String>):LanguageIssue {
         val failed = tryingFor.sorted().joinToString(separator = " | ")
         val message = parseFailureMessage(SentenceDefault(sentence, null), failed, location.position)
-        return LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, location, null, message, data = expected)
+        return LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, location, ParserIssues.PRS_001_PARSE_FAILED.code, message, data = expected)
     }
 
     @Deprecated("", ReplaceWith("parseError(InputLocation, sentence, tryingFor, expected)"))
     protected fun parseError(location: InputLocation, message: String, expected: Set<String>) =
-        LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, location, null, message, data = expected)
+        LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, location, ParserIssues.PRS_001_PARSE_FAILED.code, message, data = expected)
 
     /*
     fun test(rrsb:RuntimeRuleSetBuilder, goal:String, sentence:String, vararg expectedTrees:String) : SharedPackedParseTree {

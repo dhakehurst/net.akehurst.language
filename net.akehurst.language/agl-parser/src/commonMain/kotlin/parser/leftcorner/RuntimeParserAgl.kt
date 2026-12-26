@@ -17,6 +17,7 @@
 package net.akehurst.language.parser.leftcorner
 
 
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.kotlinx.collections.lazyMutableMapNotNull
 import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
 import net.akehurst.language.agl.runtime.graph.PrevClass
@@ -2223,7 +2224,7 @@ internal class RuntimeParserAgl(
             else -> ambigStr.joinToString(prefix = "\n    ", separator = "\n    ", postfix = "\n") { it }
         }
         val loc = sentence.locationFor(runtimeContext.head.nextInputPositionAfterSkip, 1)
-        _issues.raise(LanguageIssueKind.WARNING, LanguageProcessorPhase.GRAMMAR, loc, null, "Ambiguity in parse (on $ambigOnStr):\n  ($from) into $into", data = ambigOn)
+        _issues.raise(LanguageIssueKind.WARNING, LanguageProcessorPhase.GRAMMAR, loc, ParserIssues.PRS_006_AMBIGUITY, "Ambiguity in parse (on $ambigOnStr):\n  ($from) into $into", data = ambigOn)
     }
 
     private fun failedReasonsClear(beforePosition: Int) {

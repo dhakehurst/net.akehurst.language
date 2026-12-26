@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.base.api.key
 import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.agl.Agl
@@ -234,7 +235,7 @@ class test_LanguageDefinitionDefault {
         assertNull(sut.processor)
         assertEquals(
             setOf(
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(0, 1, 1, 1, null), null, "Failed to match {<GOAL>} at: ^xxxxx", data = setOf("'#'","<EOT>","'namespace'"))
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(0, 1, 1, 1, null), ParserIssues.PRS_001_PARSE_FAILED.code, "Failed to match {<GOAL>} at: ^xxxxx", data = setOf("'#'","<EOT>","'namespace'"))
             ), sut.issues.all
         )
         assertEquals(listOf(Pair<GrammarString?, GrammarString?>(null, g)), grammarStrObserverCalled)

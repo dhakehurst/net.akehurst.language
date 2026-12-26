@@ -19,6 +19,7 @@ marked withdrawn.
 | FMT | format definitions | [format.md](format.md) |
 | GRM | grammars | [grammar.md](grammar.md) |
 | MTT | m2m transform tests | [m2m-transform-test.md](m2m-transform-test.md) |
+| PRS | parsing a sentence | [parser.md](parser.md) |
 | REF | references definitions, and scoping and resolving references | [references.md](references.md) |
 | STY | style definitions | [style.md](style.md) |
 | TYP | types definitions | [types.md](types.md) |

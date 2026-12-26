@@ -16,6 +16,7 @@
 
 package net.akehurst.language.parser.leftcorner
 
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
@@ -420,9 +421,9 @@ internal class ParseRecovery(
         val ruleNames = cands?.rules?.map { if (it.isGoal) goalRuleName else it.tag }?.toSet()?.takeIf { it.isNotEmpty() } ?: setOf(goalRuleName)
         val rules = ruleNames.sorted().joinToString(separator = " | ")
         val base = parseFailureMessage(sentence, rules, pos)
-        val message = if (null == hint) base else "$base, possible fix: $hint"
+        // the repair found is the hint of the issue, not part of its message
         val expected = cands?.terminals?.map { it.tag }?.toSet() ?: emptySet<String>()
-        issues.error(location, null, message, data = expected)
+        issues.error(location, ParserIssues.PRS_001_PARSE_FAILED.code, base, hint?.let { "Possible fix: $it" }, data = expected)
     }
 
     /**
@@ -473,7 +474,7 @@ internal class ParseRecovery(
             val cands = candidates(input, f)
             if (repairs >= maxRepairs) {
                 if (f >= input.length) report(input, f, cands, null, 0) // the last error, reported as without recovery
-                else issues.error(sentence.locationFor(input.toOriginal(f), 0), null, IssueMessage.parseRecoveryStopped(maxRepairs))
+                else issues.error(sentence.locationFor(input.toOriginal(f), 0), ParserIssues.PRS_002_RECOVERY_STOPPED, IssueMessage.parseRecoveryStopped(maxRepairs))
                 return Result(null, true)
             }
             if (f >= input.length) return endOfText(input, f, cands)

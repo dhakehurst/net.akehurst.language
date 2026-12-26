@@ -7,6 +7,7 @@ Pass it to `Agl.processorFromStringSimple(GrammarString(...))`, see [Getting sta
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_Grammar.kt`.
 The file layout (namespace, import, options, comments) is described in [base](base.md).
 The errors and warnings reported for a grammar, with their codes and remedies, are explained in [Grammar issue codes](../issues/grammar.md).
+The issues reported when a sentence is parsed are explained in [Parser issue codes](../issues/parser.md).
 
 ## Minimal example
 
