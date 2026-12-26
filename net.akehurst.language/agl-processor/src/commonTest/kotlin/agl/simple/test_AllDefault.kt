@@ -8181,11 +8181,11 @@ class test_AllDefault {
                     propertyListTypeOf("attr_list", "Attr_list", false)
                 }
                 dataFor("attr_list", "Attr_list") {
-                    propertyListSeparatedType("attr_list_content", false) { ref("Attr"); ref("Sep") }
+                    propertyListSeparatedType("attr_list_content", false) { ref("Any"); ref("Attr"); ref("Sep") }
                 }
                 // the separator is a rule (not a literal), so the separators are kept
                 dataFor("attr_list_content", "Attr_list_content") {
-                    propertyListSeparatedType("attr", false) { ref("Attr"); ref("Sep") }
+                    propertyListSeparatedType("attr", false) { ref("Any"); ref("Attr"); ref("Sep") }
                 }
                 dataFor("sep", "Sep") {
                     propertyPrimitiveType("a_list_sep", "String", true)
@@ -8821,7 +8821,7 @@ class test_AllDefault {
             namespace test.Test
               import std
               data S {
-                str ${'$'}list: ListSeparated<TupleType<id:String, id2:String>, TupleType<sep:String?>>
+                str ${'$'}list: ListSeparated<Any, TupleType<id:String, id2:String>, TupleType<sep:String?>>
               }
         """.trimIndent()
         assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())

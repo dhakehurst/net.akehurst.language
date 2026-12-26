@@ -496,7 +496,8 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
         // nodes map to runtime-rules, not user-rules
         // if user-rule only had one slist item, then runtime-rule is 'compressed, i.e. no pseudo rule for the slist
         if (Debug.CHECK) check(parentTypeUsage.resolvedDefinition == StdLibDefault.ListSeparated)
-        val index = nodeInfo.child.index % 2
+        // ListSeparated<E, I, S>: items (even child index) are I, separators (odd) are S
+        val index = 1 + nodeInfo.child.index % 2
         val childTypeUse = parentTypeUsage.typeArguments[index]
         return childTypeUse as TypeInstance
     }

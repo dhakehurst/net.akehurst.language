@@ -157,6 +157,8 @@ internal class GrammarDomain2TransformDomain(
         val g2ts = g2ns.map { it.build() }
         g2ts.forEach { it.buildTypesForRules() }
         g2ts.forEach { it.build() }
+        // all types and their supertypes now exist: the type arguments that are a join
+        g2ts.forEach { it.completeJoinTypeArguments() }
         // all types now exist: a generated property whose type cannot hold an object with identity is not 'cmp' (TP4)
         finaliseBuilderComposite(typesDomain)
         pullUpCommonProperties(g2ts.flatMap { it.choiceSupertypes })
@@ -311,6 +313,46 @@ internal class Grammar2TransformRuleSet(
 
     /** the data types made as the supertype of the alternatives of a grammar choice (EP22) */
     val choiceSupertypes = mutableListOf<DataType>()
+
+    /**
+     * type arguments that are the join (least common supertype, EP71) of other types: the element type of a separated list
+     * and of a choice of lists. The join depends on supertypes that later rules may add (e.g. a choice rule),
+     * so each is given Any until all types of all grammars exist, then set by [completeJoinTypeArguments]
+     */
+    private val _joinTypeArguments = mutableListOf<() -> Unit>()
+
+    /** the type argument at [index] of [typeArgs] (given Any until then) becomes the join of [types] once all types exist */
+    private fun joinTypeArgumentLater(typeArgs: MutableList<TypeArgument>, index: Int, types: () -> List<TypeInstance>) {
+        while (typeArgs.size <= index) typeArgs.add(StdLibDefault.AnyType.asTypeArgument)
+        typeArgs[index] = StdLibDefault.AnyType.asTypeArgument
+        _joinTypeArguments.add { typeArgs[index] = joinOf(types()).asTypeArgument }
+    }
+
+    private fun joinOf(types: List<TypeInstance>): TypeInstance = when {
+        types.isEmpty() -> StdLibDefault.AnyType
+        else -> types.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+    }
+
+    /** in the order they were made, so a join of types that are themselves joins (nested lists) sees them complete */
+    fun completeJoinTypeArguments() {
+        _joinTypeArguments.forEach { it.invoke() }
+        _joinTypeArguments.clear()
+    }
+
+    /** a separated list is ListSeparated<E, I, S>, I the item type, S the separator type, E (of the elements, items and separators) their join */
+    private fun setListSeparatedTypeArguments(typeArgs: MutableList<TypeArgument>, itemType: TypeInstance, separatorType: TypeInstance) {
+        typeArgs.clear()
+        joinTypeArgumentLater(typeArgs, 0) { listOf(itemType, separatorType) }
+        typeArgs.add(itemType.asTypeArgument)
+        typeArgs.add(separatorType.asTypeArgument)
+    }
+
+    /** a choice whose alternatives are all lists is a List of the join of their element types */
+    private fun listOfJoinedElementTypes(listTypes: List<TypeInstance>): TypeInstance {
+        val typeArgs = mutableListOf<TypeArgument>()
+        joinTypeArgumentLater(typeArgs, 0) { listTypes.map { it.typeArguments.getOrNull(0)?.type ?: StdLibDefault.AnyType } }
+        return StdLibDefault.List.type(typeArgs)
+    }
 
     /**
      * EP30/EP31 (b) (David 2026-12-03): inherited rules whose type is derived again in this grammar, because a rule they use
@@ -541,11 +583,7 @@ internal class Grammar2TransformRuleSet(
 
                         else -> createOrFindDefaultTypeForRule(choiceRule)
                     }
-                    subtypeTypes.all { it.resolvedDefinition == StdLibDefault.List } -> { //=== PrimitiveType.LIST } -> {
-                        val itemType = StdLibDefault.AnyType//TODO: compute better elementType ?
-                        val choiceType = StdLibDefault.List.type(listOf(itemType.asTypeArgument))
-                        choiceType
-                    }
+                    subtypeTypes.all { it.resolvedDefinition == StdLibDefault.List } -> listOfJoinedElementTypes(subtypeTypes)
 
                     subtypeTypes.all { it.resolvedDefinition is TupleType } -> when {
                         subtypeTypes.allTupleTypesMatch() -> {
@@ -679,11 +717,7 @@ internal class Grammar2TransformRuleSet(
                 unionType.type()
             }
 
-            subtypeTypes.all{ it.resolvedDefinition == StdLibDefault.List} -> {
-                val itemType = StdLibDefault.AnyType//TODO: compute better elementType ?
-                val choiceType = StdLibDefault.List.type(listOf(itemType.asTypeArgument))
-                choiceType
-            }
+            subtypeTypes.all { it.resolvedDefinition == StdLibDefault.List } -> listOfJoinedElementTypes(subtypeTypes)
 
             subtypeTypes.all{ it.resolvedDefinition is TupleType} && subtypeTypes.allTupleTypesMatch() -> {
                 val t = subtypeTypes.first()
@@ -752,8 +786,7 @@ internal class Grammar2TransformRuleSet(
             }
 
             else -> {
-                typeArgs.add(typeForItem.asTypeArgument)
-                typeArgs.add(typeForSep.asTypeArgument)
+                setListSeparatedTypeArguments(typeArgs, typeForItem, typeForSep)
                 type
             }
         }
@@ -1049,11 +1082,7 @@ internal class Grammar2TransformRuleSet(
                             })
                     )
 
-                    subtypeTransforms.all { it.resolvedType.resolvedDefinition == StdLibDefault.List } -> { //=== PrimitiveType.LIST } -> {
-                        val itemType = StdLibDefault.AnyType//TODO: compute better elementType ?
-                        val choiceType = StdLibDefault.List.type(listOf(itemType.asTypeArgument))
-                        choiceType.toSubtypeTrRule()
-                    }
+                    subtypeTransforms.all { it.resolvedType.resolvedDefinition == StdLibDefault.List } -> listOfJoinedElementTypes(subtypeTransforms.map { it.resolvedType }).toSubtypeTrRule()
 
                     subtypeTransforms.all { it.resolvedType.resolvedDefinition is TupleType } -> when {
                         subtypeTransforms.allTrTupleTypesMatch() -> {
@@ -1291,11 +1320,7 @@ internal class Grammar2TransformRuleSet(
                 unionType.type().toSubtypeTrRule()
             }
 
-            subtypeTransforms.allOfType(StdLibDefault.List) -> { //=== PrimitiveType.LIST } -> {
-                val itemType = StdLibDefault.AnyType//TODO: compute better elementType ?
-                val choiceType = StdLibDefault.List.type(listOf(itemType.asTypeArgument))
-                choiceType.toSubtypeTrRule() //TODO: ??
-            }
+            subtypeTransforms.allOfType(StdLibDefault.List) -> listOfJoinedElementTypes(subtypeTransforms.map { it.resolvedType }).toSubtypeTrRule()
 
             subtypeTransforms.allOfTypeIs(TupleType::class) && subtypeTransforms.allTrTupleTypesMatch() -> {
                 val t = subtypeTransforms.first()
@@ -1484,8 +1509,7 @@ internal class Grammar2TransformRuleSet(
             // a group item or separator is a pseudo node, its value comes from its own transform (TF5),
             // rule and leaf items/separators already have their values
             ruleItem.item is Group || ruleItem.separator is Group -> {
-                typeArgs.add(trRuleForItem.resolvedType.asTypeArgument)
-                typeArgs.add(trRuleForSep.resolvedType.asTypeArgument)
+                setListSeparatedTypeArguments(typeArgs, trRuleForItem.resolvedType, trRuleForSep.resolvedType)
                 fun mapLambda(tr: AsmTransformationRule) = LambdaExpressionDefault(listOf("it"), WithExpressionDefault(RootExpressionDefault("it"), tr.expression))
                 val exp = NavigationExpressionDefault(
                     RootExpressionDefault("children"),
@@ -1497,8 +1521,7 @@ internal class Grammar2TransformRuleSet(
             }
 
             else -> {
-                typeArgs.add(trRuleForItem.resolvedType.asTypeArgument)
-                typeArgs.add(trRuleForSep.resolvedType.asTypeArgument)
+                setListSeparatedTypeArguments(typeArgs, trRuleForItem.resolvedType, trRuleForSep.resolvedType)
                 t
             }
         }

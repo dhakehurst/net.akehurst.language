@@ -38,11 +38,11 @@ class test_mscript {
         val expected = grammarTypeModel("com.yakindu.modelviewer.parser.MScript", "Mscript") {
             // script = statementList ;
             dataFor("script", "Script") {
-                propertyListSeparatedType("statementList", false) { ref("Line"); ref("String") }
+                propertyListSeparatedType("statementList", false) { ref("Any"); ref("Line"); ref("String") }
             }
             // statementList = [line / EOL]* ;  the separator is a leaf, so the separators are kept
             dataFor("statementList", "StatementList") {
-                propertyListSeparatedType("line", false) { ref("Line"); ref("String") }
+                propertyListSeparatedType("line", false) { ref("Any"); ref("Line"); ref("String") }
             }
             // line = [statement / ';']* ';'? ;
             dataFor("line", "Line") {
@@ -67,8 +67,8 @@ class test_mscript {
             dataFor("conditional", "Conditional") {
                 supertypes("Statement")
                 propertyDataTypeOf("expression", "Expression", false)
-                propertyListSeparatedType("statementList", false) { ref("Line"); ref("String") }
-                propertyListSeparatedType("statementList2", false) { ref("Line"); ref("String") }
+                propertyListSeparatedType("statementList", false) { ref("Any"); ref("Line"); ref("String") }
+                propertyListSeparatedType("statementList2", false) { ref("Any"); ref("Line"); ref("String") }
             }
             // expressionStatement = expression ;
             dataFor("expressionStatement", "ExpressionStatement") {
@@ -108,7 +108,7 @@ class test_mscript {
             // infixExpression = [ expression / infixOperator ]2+ ;  the operators are kept
             dataFor("infixExpression", "InfixExpression") {
                 supertypes("Expression")
-                propertyListSeparatedType("expression", false) { ref("Expression"); ref("String") }
+                propertyListSeparatedType("expression", false) { ref("Any"); ref("Expression"); ref("String") }
             }
             // colonOperator = COLON ;
             dataFor("colonOperator", "ColonOperator") {
@@ -122,7 +122,7 @@ class test_mscript {
             }
             // row = [expression / rowSep ]+ ;  the separator is a rule, so the separators are kept
             dataFor("row", "Row") {
-                propertyListSeparatedType("expression", false) { ref("Expression"); ref("RowSep") }
+                propertyListSeparatedType("expression", false) { ref("Any"); ref("Expression"); ref("RowSep") }
             }
             // rowSep = ','? ;
             dataFor("rowSep", "RowSep") {
