@@ -614,11 +614,11 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             }
         }
 
-        /** 'children' of a separated list: ListSeparated<Any, item, separator> */
+        /** 'children' of a separated list: ListSeparated<E, item, separator>, E the join of the item and separator types */
         fun separatedChildrenType(list: net.akehurst.language.grammar.api.SeparatedList): TypeInstance? {
             val it = valueType(list.item) ?: return null
             val st = valueType(list.separator) ?: return null
-            return StdLibDefault.ListSeparated.type(listOf(StdLibDefault.AnyType.asTypeArgument, it.asTypeArgument, st.asTypeArgument))
+            return StdLibDefault.ListSeparated.type(listOf(it.commonSuperType(st).asTypeArgument, it.asTypeArgument, st.asTypeArgument))
         }
 
         /** the types of the children of a parse node holding alternative [alt] of a choice */
