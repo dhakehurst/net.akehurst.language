@@ -17,6 +17,7 @@
 package net.akehurst.language.m2mTransform.processor
 
 import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.EnumType
 import net.akehurst.language.types.api.InterfaceType
 import net.akehurst.language.types.api.ValueType
 import java.io.File
@@ -73,6 +74,16 @@ class test_M2mTransform_typesMatchKotlin {
                     td.constructors.forEach { c ->
                         val names = c.parameters.map { it.name.value }
                         if (kinterface.constructors.none { kc -> kc.parameters.map { it.name } == names }) problems.add("'$qn' has no Kotlin constructor (${names.joinToString()})")
+                    }
+                }
+
+                // an enum type is the Kotlin enum class itself, with the same constants
+                td is EnumType -> {
+                    val constants = kinterface.java.enumConstants?.map { (it as Enum<*>).name }
+                    when {
+                        null == constants -> problems.add("enum type '$qn' is not a Kotlin enum class")
+                        td.implementation != kinterface -> problems.add("enum type '$qn' has implementation ${td.implementation?.simpleName}, not its own class")
+                        td.literals.map { td.literalImplementation[it] ?: it } != constants -> problems.add("enum type '$qn' has literals ${td.literals}, the Kotlin enum $constants")
                     }
                 }
 

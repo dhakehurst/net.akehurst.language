@@ -533,7 +533,11 @@ class M2mPatternExecutorCombined(
             addAll(gapVarNames.filterNotNull())
             // an existing collection can only be read from a parent that exists before the collection is made:
             // not when the collection is a constructor argument of the parent (setLhs is false), the parent is made from it
-            if (template.isSubset && parentName != null && setLhs) add(parentName)
+            val keepsExisting = when (template.combination) {
+                null -> template.isSubset
+                else -> template.gaps.any { null != it && null == it.name }
+            }
+            if (keepsExisting && parentName != null && setLhs) add(parentName)
             if (isColAlreadyBound) add(colVarName)
         }
 
@@ -547,8 +551,12 @@ class M2mPatternExecutorCombined(
             if (templateVarName != null) _locallyBoundVars.add(templateVarName)
         }
 
-        val listExpr = "List(${(0..elementFullNames.size).flatMap { i -> listOfNotNull(gapVarNames[i]?.let { "$it..." }, elementFullNames.getOrNull(i)) }.joinToString(", ")})"
+        val listExpr = when (template.combination) {
+            null -> "List(${(0..elementFullNames.size).flatMap { i -> listOfNotNull(gapVarNames[i]?.let { "$it..." }, elementFullNames.getOrNull(i)) }.joinToString(", ")})"
+            else -> template.asString().replace(Regex("\\s+"), " ")
+        }
         val collectionStepDescription = when {
+            null != template.combination -> "$lhsFullName := $listExpr"
             template.isSubset -> "Synchronize Collection $lhsFullName"
             templateVarName != null -> "$lhsFullName := $templateVarName := $listExpr"
             else -> "$lhsFullName := $listExpr"
@@ -797,6 +805,35 @@ class M2mPatternExecutorCombined(
         return fresh
     }
 
+    /** the elements a segment variable gives: those of its collection value, or the value itself, none if it has no value */
+    private fun segmentElements(evc: EvaluationContext, gv: String?): List<TypedObject> {
+        val gapValue = gv?.let { evc.getOrInParent(it) }
+        val els = mutableListOf<TypedObject>()
+        when {
+            null == gapValue || accessorMutator.isNothing(gapValue) -> Unit
+            gapValue.type.isCollection -> accessorMutator.forEachIndexed(gapValue) { _, el -> els.add(el) }
+            else -> els.add(gapValue)
+        }
+        return els
+    }
+
+    /** RL2-RL9 (David 26 Dec 2026), enforce by creation: the parts left to right; '|' keeps an object that is in several parts once (RL11) */
+    private fun buildCombination(evc: EvaluationContext, p: CollectionPart, elementFullNames: List<String>, gapVarNames: List<String?>): List<TypedObject> = when (p) {
+        is CollectionPartElement -> listOf(evc.getOrInParent(elementFullNames[p.elementIndex]) ?: error("${elementFullNames[p.elementIndex]} not found"))
+        is CollectionPartSegment -> segmentElements(evc, gapVarNames[p.segmentIndex])
+        is CollectionPartCombination -> when (p.kind) {
+            CollectionCombinationKind.UNION -> {
+                val res = mutableListOf<TypedObject>()
+                p.part.forEach { pt -> buildCombination(evc, pt, elementFullNames, gapVarNames).forEach { el -> if (res.none { accessorMutator.untyped(it) === accessorMutator.untyped(el) }) res.add(el) } }
+                res
+            }
+
+            else -> p.part.flatMap { buildCombination(evc, it, elementFullNames, gapVarNames) }
+        }
+
+        else -> error("Unsupported collection part '$p'")
+    }
+
     private inline fun collectionTemplateBody(
         evc: EvaluationContext,
         template: CollectionTemplate,
@@ -812,23 +849,27 @@ class M2mPatternExecutorCombined(
         templateVarName: String?,
         getProperty: (obj: TypedObject, name: String) -> TypedObject
     ) {
-        // the members in order, each named gap filled with the elements of its variable's value (none if it has no value)
+        val combination = template.combination
         val resolvedElements = mutableListOf<TypedObject>()
-        for (i in 0..elementFullNames.size) {
-            gapVarNames[i]?.let { gv ->
-                val gapValue = evc.getOrInParent(gv)
-                when {
-                    null == gapValue || accessorMutator.isNothing(gapValue) -> Unit
-                    gapValue.type.isCollection -> accessorMutator.forEachIndexed(gapValue) { _, el -> resolvedElements.add(el) }
-                    else -> resolvedElements.add(gapValue)
-                }
+        if (null == combination) {
+            // the members in order, each named gap filled with the elements of its variable's value (none if it has no value)
+            for (i in 0..elementFullNames.size) {
+                gapVarNames[i]?.let { gv -> resolvedElements.addAll(segmentElements(evc, gv)) }
+                elementFullNames.getOrNull(i)?.let { resolvedElements.add(evc.getOrInParent(it) ?: error("$it not found")) }
             }
-            elementFullNames.getOrNull(i)?.let { resolvedElements.add(evc.getOrInParent(it) ?: error("$it not found")) }
+        } else {
+            resolvedElements.addAll(buildCombination(evc, combination, elementFullNames, gapVarNames))
         }
         targetValueCheck?.let { c -> resolvedElements.forEach { el -> c.check(el, null) { "an element of a '${lhsType.typeName.value}'" } } }
         val newElementColl = accessorMutator.createCollection(lhsType, resolvedElements)
 
-        val finalCol = if (template.isSubset) {
+        // with a combination, existing elements are kept only for an unnamed remainder segment ('...'), as for a template without one
+        // TODO #93 update an existing collection of a combination (keep valid positions, unmatched elements)
+        val keepExisting = when (combination) {
+            null -> template.isSubset
+            else -> template.gaps.any { null != it && null == it.name }
+        }
+        val finalCol = if (keepExisting) {
             // a constructor argument (setLhs is false) has no existing collection, its parent is made from it
             val parent = if (setLhs) parentName?.let { evc.getOrInParent(it) } else null
             val existingCol = when {
