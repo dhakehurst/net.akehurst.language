@@ -159,14 +159,23 @@ namespace net.akehurst.language.repository
     indexList: ((children as ListSeparated<Any, Expression, String>).items) as List<Expression>
     propertyReference: child[0] as String
     methodReference: child[0] as String
-    typeReference: TypeReference() {
+    typeReference: (with((children as ListSeparated<Any, TypeReference, String>).items) when {
+      size == 1 -> first
+      else -> UnionTypeReference() { alternatives := $self  isNullable := false }
+    }) as TypeReference
+    typeReferenceItem: child[0] as TypeReference
+    groupedTypeReference: (when {
+      child[3] == $nothing -> child[1]
+      else -> UnionTypeReference() { alternatives := List(child[1])  isNullable := true }
+    }) as TypeReference
+    namedTypeReference: NamedTypeReference() {
       possiblyQualifiedName := child[0] as PossiblyQualifiedName
       typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeReference>
       isNullable := (with(child[2]) child[0]) != $nothing
     }
     typeArgumentList: ((with(child[1]) children as ListSeparated<Any, TypeReference, String>).items) as List<TypeReference>
     typeLiteral: TypeLiteralExpression() {
-      targetType := TypeReference() {
+      targetType := NamedTypeReference() {
         possiblyQualifiedName := child[0] as PossiblyQualifiedName
         typeArguments := child[1].typeArguments
         isNullable := child[1].isNullable

@@ -145,6 +145,27 @@ object M2mTransformIssues {
     /** A namespace defines two transform-tests of the same name. */
     val M2M_040_DUPLICATE_TRANSFORM_TEST = LanguageIssueDefinition("M2M-040", "Rename one of them, or merge them.")
 
+    /** A segment of a collection template with ',', '&' or '|' is given by more than one 'where' call. */
+    val M2M_041_SEGMENT_SEVERAL_CALLS = LanguageIssueDefinition("M2M-041", "Give each call its own segment, e.g. '[ a:... & b:... ]', so the template says how the parts combine.")
+
+    /** ',' (concatenation) between parts of a template on an unordered collection (Set, Bag, Collection). */
+    val M2M_042_CONCATENATION_UNORDERED = LanguageIssueDefinition("M2M-042", "Use '&' (partition) or '|' (union): an unordered collection has no order to concatenate in.")
+
+    /** Two parts side by side in a concatenation whose split cannot be determined (segments not given by a 'where' call). */
+    val M2M_043_UNDETERMINED_SPLIT = LanguageIssueDefinition("M2M-043", "Give the segments to 'where' calls, or put a member template between them.")
+
+    /** More than one part of an '&' or '|' group can hold the remaining elements (unguided segments). */
+    val M2M_044_SEVERAL_REMAINDERS = LanguageIssueDefinition("M2M-044", "Keep one remainder segment ('...') in the group.")
+
+    /** Two parts of a ',' or '&' combination are given by calls whose templates can match the same element. */
+    val M2M_045_PARTS_MAY_OVERLAP = LanguageIssueDefinition("M2M-045", "Make the called rules' templates exclusive (e.g. different literal values of a property), or use '|' if an element may be in both parts.")
+
+    /** The called rule's domain type does not conform to the element type of the collection the segment is in. */
+    val M2M_046_SEGMENT_ELEMENT_TYPE = LanguageIssueDefinition("M2M-046", "Call a rule whose domain type is the collection's element type, or a subtype of it.")
+
+    /** A segment of a collection template with ',', '&' or '|' is given by a 'relate' or 'map' call that is not 'all'. */
+    val M2M_047_SEGMENT_CALL_NOT_ALL = LanguageIssueDefinition("M2M-047", "Use 'relate all' or 'map all': a segment holds a list of elements.")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */
@@ -164,4 +185,7 @@ object M2mTransformIssues {
 
     /** An unnamed element of a collection template with property templates (not supported yet). */
     val M2M_106_UNNAMED_ELEMENT_UNSUPPORTED = LanguageIssueDefinition("M2M-106", "Name the element.")
+
+    /** An element of a collection is matched by more than one part of a ',' or '&' combination of the template. */
+    val M2M_107_ELEMENT_IN_SEVERAL_PARTS = LanguageIssueDefinition("M2M-107", "Make the called rules' templates exclusive, or use '|' if an element may be in several parts.")
 }

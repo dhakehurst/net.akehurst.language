@@ -146,18 +146,24 @@ object M2mTransformTestRunner {
         val interpreter = M2mTransformInterpreterCombined(M2mTransformDomainDefault(SimpleName("test")), ogByName, traceListener = traceListener)
         val expectations = tc.expectation.ifEmpty { listOf(null) } // no expectation = 'expect holds'
         val holdsExpectations = expectations.filter { null == it || it is M2mTransformTestExpectHolds }
+        // only the directions that the expectations ask about are checked; an expectation without a direction (or no expectation) needs all
+        val allDirections = ruleSet.domainParameter.map { it.name }
+        val directionsOf = { ex: M2mTransformTestExpectHolds? -> ex?.direction?.let { listOf(it) } ?: allDirections }
+        val directions = allDirections.filter { d -> holdsExpectations.any { d in directionsOf(it as M2mTransformTestExpectHolds?) } }
+        // each direction is checked on its own, so that an error in one direction fails only the expectations that include it
+        val checkByDirection = directions.associateWith { d -> interpreter.check(ruleSet, domainGraphs, setOf(d), ruleArguments) }
         val checkResult = when {
             holdsExpectations.isEmpty() -> null
-            else -> interpreter.check(ruleSet, domainGraphs, ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
+            else -> M2mCheckResult(
+                IssueHolder(LanguageProcessorPhase.INTERPRET).also { ih -> checkByDirection.values.forEach { ih.addAllFrom(it.issues) } },
+                checkByDirection.values.flatMap { it.ruleCheck }
+            )
         }
         if (null != checkResult) {
-            checkResult.issues.errors.forEach { failures.add("Check error: ${it.message}") }
             holdsExpectations.forEach { ex ->
                 val expectHolds = (ex as M2mTransformTestExpectHolds?)?.holds ?: true
                 val relation = ex?.relation
                 val direction = ex?.direction
-                val selected = checkResult.ruleCheck.filter { (null == relation || it.rule.name == relation) && (null == direction || it.direction == direction) }
-                val holds = selected.all { it.holds }
                 val text = buildString {
                     append("expect ")
                     if (expectHolds.not()) append("not ")
@@ -165,6 +171,13 @@ object M2mTransformTestRunner {
                     relation?.let { append(" ${it.value}") }
                     direction?.let { append(" direction ${it.value}") }
                 }
+                val errors = directionsOf(ex).flatMap { d -> checkByDirection[d]?.issues?.errors ?: emptyList() }.distinct()
+                if (errors.isNotEmpty()) {
+                    failures.add("'$text' failed:\n" + errors.joinToString(separator = "\n") { "    Check error: ${it.message}" })
+                    return@forEach
+                }
+                val selected = checkResult.ruleCheck.filter { (null == relation || it.rule.name == relation) && (null == direction || it.direction == direction) }
+                val holds = selected.all { it.holds }
                 when {
                     expectHolds && holds.not() -> failures.add(
                         "'$text' failed:\n" + selected.flatMap { rc ->

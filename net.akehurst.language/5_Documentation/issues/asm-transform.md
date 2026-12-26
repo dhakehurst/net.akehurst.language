@@ -340,7 +340,7 @@ With the types
 ```
 namespace example.model
   import std
-  union Figure { String | Integer }
+  union Figure = String | Integer
 ```
 
 ```agl

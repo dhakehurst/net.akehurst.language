@@ -350,6 +350,13 @@ internal class Grammar2TransformRuleSet(
     private val _uniquePropertyNames = mutableMapOf<Pair<StructuredType, PropertyName>, Int>()
     private val _grRuleNameToType = mutableMapOf<GrammarRuleName, TypeInstance>()
     private val _grRuleItemToType = mutableMapOf<RuleItem, TypeInstance>()
+
+    /**
+     * the tuple types of concatenations whose fields are still being made: a choice that refers to one through a recursive rule
+     * (e.g. 'e = ... | instate ; instate = e 'is' e | ...') sees it with no fields yet, which does not mean it has none
+     */
+    private val _tuplesInProgress = mutableListOf<TypeInstance>()
+    private fun TypeInstance.isTupleInProgress() = _tuplesInProgress.any { it === this }
     private val _grRuleNameToTrRule = mutableMapOf<GrammarRuleName, AsmTransformationRule>()
 
     /** the data types made as the supertype of the alternatives of a grammar choice (EP22) */
@@ -362,7 +369,7 @@ internal class Grammar2TransformRuleSet(
     val overrideSupertypeCandidates = mutableListOf<Pair<DataType, DataType>>()
 
     /**
-     * type arguments that are the join (least common supertype, EP71) of other types: the element type of a separated list
+     * type arguments that are the join (the normalised union, see UnionTypes.join) of other types: the element type of a separated list
      * and of a choice of lists. The join depends on supertypes that later rules may add (e.g. a choice rule),
      * so each is given Any until all types of all grammars exist, then set by [completeJoinTypeArguments]
      */
@@ -377,7 +384,7 @@ internal class Grammar2TransformRuleSet(
 
     private fun joinOf(types: List<TypeInstance>): TypeInstance = when {
         types.isEmpty() -> StdLibDefault.AnyType
-        else -> types.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+        else -> types.reduce { acc, t -> if (acc == t) acc else acc.join(t) }
     }
 
     /** in the order they were made, so a join of types that are themselves joins (nested lists) sees them complete */
@@ -648,7 +655,8 @@ internal class Grammar2TransformRuleSet(
                     subtypeTypes.all { it.isListOrListSeparated } -> typeForChoiceOfLists(subtypeTypes)
 
                     subtypeTypes.all { it.resolvedDefinition is TupleType } -> when {
-                        subtypeTypes.allTupleTypesMatch() -> {
+                        // a tuple whose fields are still being made (a recursive rule) can't be compared yet: a union of the alternatives
+                        subtypeTypes.none { it.isTupleInProgress() } && subtypeTypes.allTupleTypesMatch() -> {
                             val t = subtypeTypes.first()
                             when {
                                 (t as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType
@@ -753,7 +761,9 @@ internal class Grammar2TransformRuleSet(
                 TODO("not implemented")
             }
         }
+        _tuplesInProgress.add(ti)
         val props = items.mapIndexedNotNull { idx, it -> createPropertyDeclaration(ttSub, it, idx) }
+        _tuplesInProgress.removeAll { it === ti }
         typeArgs.addAll(props.map { TypeArgumentNamedSimple(it.name, it.typeInstance, compositeIfCanHoldObject(it.typeInstance)) })
 
         return when {
@@ -781,7 +791,7 @@ internal class Grammar2TransformRuleSet(
 
             subtypeTypes.all { it.isListOrListSeparated } -> typeForChoiceOfLists(subtypeTypes)
 
-            subtypeTypes.all{ it.resolvedDefinition is TupleType} && subtypeTypes.allTupleTypesMatch() -> {
+            subtypeTypes.all{ it.resolvedDefinition is TupleType} && subtypeTypes.none { it.isTupleInProgress() } && subtypeTypes.allTupleTypesMatch() -> {
                 val t = subtypeTypes.first()
                 val rt = t
                 when {

@@ -120,7 +120,11 @@ namespace net.akehurst.language.repository
     indexOperation = '[' indexList ']' ;
     indexList = [expression / ',']+ ;
     
-    typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    // a union of types when more than one ('A | B'), 'A | B?' is the same as '(A | B)?' (with a warning)
+    typeReference = [typeReferenceItem / '|']+ ;
+    typeReferenceItem = namedTypeReference | groupedTypeReference ;
+    namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
+    groupedTypeReference = '(' typeReference ')' '?'? ;
     typeArgumentList = '<' [ typeReference / ',']+ '>' ;
     
     // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
@@ -167,11 +171,11 @@ namespace net.akehurst.language.repository
     ;
     interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
     interfaceBody = '{' property* method* '}' ;
-    // TODO #71: type parameters on unions, e.g. 'union Name<T> { A<T> | B }'
-    unionDefinition = 'union' name '{' alternatives '}' ;
-    alternatives = [typeReference / '|']+ ;
+    // TODO #71: type parameters on unions, e.g. 'union Name<T> = A<T> | B'
+    // a name for the union type on the right (union types are structural)
+    unionDefinition = 'union' name '=' typeReference ;
     typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
-    supertypes = ':' [typeReference / ',']+ ;
+    supertypes = ':' [namedTypeReference / ',']+ ;
     constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
     // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
     constructorParameter = characteristics name ':' typeReference defaultValue? ;
@@ -181,7 +185,11 @@ namespace net.akehurst.language.repository
     // a method declaration, its implementation is given by the (Kotlin) mapping of the type
     method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
     methodParameter = name ':' typeReference ;
-    typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    // a union of types when more than one, 'A | B?' is the same as '(A | B)?' (with a warning)
+    typeReference = [typeReferenceItem / '|']+ ;
+    typeReferenceItem = namedTypeReference | groupedTypeReference ;
+    namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
+    groupedTypeReference = '(' typeReference ')' '?'? ;
     typeArgumentList = '<' [ typeArgument / ',']* '>' ;
     typeArgument = typeArgumentName? typeReference ;
     // a named type argument is a tuple field, which says whether it owns or refers to the objects it holds

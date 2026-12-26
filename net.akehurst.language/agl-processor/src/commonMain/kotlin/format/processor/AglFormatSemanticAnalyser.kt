@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
@@ -44,6 +45,8 @@ import net.akehurst.language.formatter.api.TemplateElementExpressionEmbedded
 import net.akehurst.language.formatter.api.FormatEmbeddedExpression
 import net.akehurst.language.formatter.api.FormatExpressionWhen
 import net.akehurst.language.formatter.api.FormatExpression
+import net.akehurst.language.expressions.api.NamedTypeReference
+import net.akehurst.language.expressions.api.UnionTypeReference
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
@@ -151,6 +154,13 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
     }
 
     private fun typeOfParameterType(typesDomains: List<TypesDomain>, def: FormatSet, paramName: String, typeRef: TypeReference, report: Boolean): TypeInstance {
+        if (typeRef is UnionTypeReference) {
+            // union types design (David 26 Dec 2026): the normalised union of the alternatives
+            val alts = typeRef.alternatives.map { typeOfParameterType(typesDomains, def, paramName, it, report) }
+            val u = UnionTypes.unionOf(alts.first().namespace, alts)
+            return if (typeRef.isNullable) u.nullable() else u
+        }
+        typeRef as NamedTypeReference
         val pqn = typeRef.typeName
         val td = typesDomains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) }
             ?: StdLibDefault.findVisibleTypeByPossiblyQualifiedNameOrNull(pqn)

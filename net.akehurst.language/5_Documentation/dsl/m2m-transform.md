@@ -34,6 +34,7 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
 * `domain s c:Circle { ... }` is a template. It matches an object of type `Circle`, and calls it `c`.
 * `name == n` matches the property `name`. If `n` is not yet bound, it is bound to the value of `name`; otherwise the value must equal `n`.
 * `radius == Radius { ... }` matches a nested object; if `radius` has no value, the template does not match. `prop == 'text'` matches a literal value.
+* An object template names one type: `p == A | B { }` is an error, because a target template creates its object. A variable or a cast may have a union type (`v: A | B`, `x as A | B`, see [Union types](types.md#union-types)).
 * For a property declared `ref p: P`, `p == e` is about the referred object, so `e` must be a `P` (a name is an error), and `&p == e` is about the reference itself,
   so `e` must be a name (`String` or `List<String>`) or a reference (EP73, the same rule as `p := e` / `&p := e` in [expressions](expressions.md#references)).
   In a source template `&p == 'a'` matches when the reference has the name `a` (resolved or not), and `&p == r` binds `r` to the reference (a `Reference<P>`);
@@ -436,9 +437,52 @@ In a bag (a collection that can hold the same value twice) each occurrence is a 
 
 A gap can be named, `name:...`: the name is bound to a collection (of the same type) of the elements in the gap,
 e.g. `point == [ p:Point { number == x } rest:... ]` binds `rest` to the points after the first.
-A template on an unordered collection can name at most one gap.
+A template on an unordered collection can name at most one gap, unless the parts are combined with `&` or `|` (below).
 A member that is only a variable matches any one element, e.g. `[p, x ...]` is "`p` then at least one more element".
 The whole collection can be named too, `point == ps:[ ... ]`.
+
+### Combining parts of a collection
+
+A template can say how the collection is made up of parts. A part is a member template, a segment (a named gap) `name:...`, the remainder `...`,
+or a group in `( )`. The parts are combined by:
+
+| Operator | Name | The collection is |
+|---|---|---|
+| `a, b` | concatenation | the elements of `a`, then those of `b` (only for `List` and `OrderedSet`) |
+| `a & b` | partition (interleave) | the elements of `a` and those of `b`; each element is in exactly one part, and on a `List` the order within each part is kept |
+| `a \| b` | union | the elements of `a` and those of `b`; each element is in at least one part, an object in both is in the collection once |
+
+`,` binds more tightly than `&`, and `&` more tightly than `|`: `[ a, b & c | d ]` is `[ ((a, b) & c) | d ]`. Use parentheses where it helps the reader.
+This follows the notation of RELAX NG compact syntax (`,` sequence, `&` interleave, `|` choice).
+
+A segment that is the target of a `where` call is given by that call: it holds the elements that the called rule's template for that domain matches.
+So two lists related to one are written:
+
+```
+top relation PictureSheet {
+  domain s p:Picture { circle == cs  square == sq }
+  domain d sh:Sheet { disc == [ cd:... & sd:... ] }
+  where {
+    relate all CircleDisc { s := cs  d := cd }
+    relate all SquareDisc { s := sq  d := sd }
+  }
+}
+relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+relation SquareDisc { domain s q:Square { name == n }  domain d disc:Disc { label == n  size == 2 } }
+```
+
+* Checking: the discs of size 1 are `cd`, those of size 2 are `sd`, in any mixed order; a disc of another size means the relation does not hold.
+  With `[ cd:..., sd:... ]` all discs of size 1 must come first. With `[ cd:... & sd:... & ... ]` other discs are allowed.
+* Enforcing towards `d` makes `disc` from the parts left to right: all the discs of `cd`, then those of `sd`.
+  `|` keeps an object that is in several parts once.
+* Going the other way, the discs are split between `cd` and `sd` by their template, and each call relates its part.
+
+An element that no guided segment accepts goes to the remainder `...`; an element that a guided segment accepts is never in the remainder.
+Each segment must be given by at most one `relate all` or `map all` call. A group of `&` or `|` can have at most one part that can hold
+the remaining elements. If the templates of two calls in a `,` or `&` can match the same element, a warning is given, and when an element
+is matched by both, an error ([M2M-041 to M2M-047, M2M-107](../issues/m2m-transform.md#collection-templates-with-combined-parts)).
+
+Updating an existing target collection (keeping its elements where they are valid) is not implemented yet: enforcing creates the collection.
 
 ### Differences from QVT Relations
 
@@ -446,7 +490,8 @@ The whole collection can be named too, `point == ps:[ ... ]`.
   So a `List` cannot be matched as a set (members in any order); write two templates, or name a gap and use `when`.
   An explicit kind, e.g. `set[...]`, could be added later.
 * QVT has one rest variable, after the members (`++ rest`), and on a sequence the members match the head of the sequence.
-  Here gaps can be anywhere, and there can be several.
+  Here gaps can be anywhere, and there can be several. QVT has no way to say how the elements of several calls make up one collection
+  (`,`, `&`, `|` above).
 * QVT's `_` (any element, ignored) is written as a variable that is not used, or as a gap.
 
 ## Other parts

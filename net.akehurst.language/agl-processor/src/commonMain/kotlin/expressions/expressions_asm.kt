@@ -16,6 +16,7 @@
 
 package net.akehurst.language.expressions.asm
 
+import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.base.api.ReferenceKeyExt.asReferenceKey
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.types.api.TypeDefinition
@@ -638,7 +639,7 @@ fun typeReferenceFromStringOrNull(text: String): TypeReference? {
             if (accept('>').not()) return null
         }
         val isNullable = accept('?')
-        return TypeReferenceDefault(names.joinToString(".").asPossiblyQualifiedName, targs, isNullable)
+        return NamedTypeReferenceDefault(names.joinToString(".").asPossiblyQualifiedName, targs, isNullable)
     }
     val tr = typeReferenceOrNull()
     skipWs()
@@ -646,7 +647,7 @@ fun typeReferenceFromStringOrNull(text: String): TypeReference? {
 }
 
 class TypeLiteralExpressionDefault(
-    override val targetType: TypeReference
+    override val targetType: NamedTypeReference
 ) : TypeLiteralExpression {
     override fun asString(indent: Indent, imports: List<Import>): String = "${targetType.asString(indent, imports)}.${PropertyCallDefault.SELF}"
     override fun toString(): String = "$targetType.${PropertyCallDefault.SELF}"
@@ -664,11 +665,11 @@ class TypeTestExpressionDefault(
     override fun toString(): String = "$expression is $targetType"
 }
 
-data class TypeReferenceDefault(
+data class NamedTypeReferenceDefault(
     override val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>,
     override val typeArguments: List<TypeReference>,
     override val isNullable: Boolean
-) : TypeReference {
+) : NamedTypeReference {
 
     /** a reference, not yet resolved, to the type definition named [possiblyQualifiedName] */
     constructor(possiblyQualifiedName: PossiblyQualifiedName, typeArguments: List<TypeReference>, isNullable: Boolean)
@@ -733,6 +734,47 @@ data class TypeReferenceDefault(
     }
 
     override fun toString(): String = "${typeName.value}: $typeArguments ${if (isNullable) "?" else ""}"
+}
+
+/** the type reference as written, for messages */
+val TypeReference.asWritten: String get() = this.asString(Indent(), emptyList())
+
+/**
+ * a union type written without a name ('A | B'), union types design (David 26 Dec 2026);
+ * its type is the normalised union of its alternatives (see [net.akehurst.language.types.asm.UnionTypes])
+ */
+data class UnionTypeReferenceDefault(
+    override val alternatives: List<TypeReference>,
+    override val isNullable: Boolean
+) : UnionTypeReference {
+
+    private var _resolvedType: TypeInstance? = null
+    override val type: TypeInstance? get() = _resolvedType
+
+    override fun resolveTypes(tm: TypesDomain): List<LanguageIssue> = resolveTypesIn(tm, null)
+
+    override fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue> {
+        val issues = alternatives.flatMap { it.resolveTypesIn(tm, namespace) }
+        val types = alternatives.map { it.type }
+        if (types.all { null != it }) {
+            val ns = namespace ?: types.first()!!.namespace
+            val u = UnionTypes.unionOf(ns, types.map { it!! })
+            _resolvedType = if (isNullable) u.nullable() else u
+        }
+        return issues
+    }
+
+    override fun asString(indent: Indent, imports: List<Import>): String {
+        val alts = alternatives.joinToString(separator = " | ") {
+            when (it) {
+                is UnionTypeReference -> if (it.isNullable) it.asString(indent, imports) else "(${it.asString(indent, imports)})"
+                else -> it.asString(indent, imports)
+            }
+        }
+        return if (isNullable) "($alts)?" else alts
+    }
+
+    override fun toString(): String = asString(Indent(), emptyList())
 }
 
 /**
