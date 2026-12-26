@@ -30,6 +30,10 @@ transform-test ShapesToDrawingTest for ShapesToDrawing {
   * `... direction d` (after any of the above): only in direction `d`, that is with `d` as the domain checked against the others.
   * `expect target d := expression`: transforming the given domains towards domain `d` creates the value of `expression`.
     Domain `d` must not also be given with `domain d`, and a test case cannot combine `expect target` with `expect holds` / `expect not holds`.
+* Only the directions that the expectations ask about are checked: `expect holds R direction d` checks direction `d` only, so an
+  error that only happens in another direction (e.g. a `when` that cannot be evaluated there) does not fail it.
+  An expectation without a direction, or a test case without an expectation, checks every direction.
+  An error in a direction fails each expectation that includes that direction, and no other.
 
 ```
 transform-test ShapesToDrawingTest for ShapesToDrawing {
