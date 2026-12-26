@@ -1,5 +1,7 @@
 package net.akehurst.datastore.generic.zip
 
+import net.akehurst.datastore.api.DatastoreIssueDefinition
+import net.akehurst.datastore.api.DatastoreIssues
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.map
@@ -98,7 +100,7 @@ class ZipEntry internal constructor(
         return try {
             file.readBytes()
         } catch (e: ZipException) {
-            issues.error(ZipIssueLocation(path), null, e.message ?: "'$path' cannot be read")
+            issues.error(ZipIssueLocation(path), DatastoreIssues.DS_004_ZIP_UNREADABLE.code, e.message ?: "'$path' cannot be read")
             null
         }
     }
@@ -207,7 +209,7 @@ open class ZipDatastore(
             when (val self = item.data.self) {
                 is ZipArchive -> emitEntries(item, self, options, 0, Budget(options))
                 is ByteArray -> emitEntries(item, ZipArchive(self), options, 0, Budget(options))
-                else -> emit(archiveErrorItem(item, "The read input to a ZipDatastore must be a ZipArchive or a Binary (the bytes of a zip archive)."))
+                else -> emit(archiveErrorItem(item, DatastoreIssues.DS_001_INPUT_TYPE, "The read input to a ZipDatastore must be a ZipArchive or a Binary (the bytes of a zip archive)."))
             }
         }
     }
@@ -224,28 +226,28 @@ open class ZipDatastore(
     private suspend fun FlowCollector<DataItem>.emitEntries(archiveItem: DataItem, archive: ZipArchive, options: ReadOptions, depth: Long, budget: Budget) {
         val bytes = archive.bytes
         if (looksLikeZip(bytes).not()) {
-            emit(archiveErrorItem(archiveItem, "The input is not a zip archive (it does not start with 'PK\\u0003\\u0004', or 'PK\\u0005\\u0006' for an empty archive)."))
+            emit(archiveErrorItem(archiveItem, DatastoreIssues.DS_003_NOT_A_ZIP, "The input is not a zip archive (it does not start with 'PK\\u0003\\u0004', or 'PK\\u0005\\u0006' for an empty archive)."))
             return
         }
         val entries = try {
             val root = ZipFileSystem.open(bytes, archiveItem.identity.value, ZipOptions(maxEntrySize = options.maxEntrySize))
             walk(root)
         } catch (e: ZipException) {
-            emit(archiveErrorItem(archiveItem, e.message ?: "The archive cannot be read."))
+            emit(archiveErrorItem(archiveItem, DatastoreIssues.DS_004_ZIP_UNREADABLE, e.message ?: "The archive cannot be read."))
             return
         }
         // for a nested archive, the limits are what the archives it is nested in left of them
         val nestedNote = if (depth > 0) " left by the archives it is nested in" else ""
         if (entries.size > budget.entries) {
             val limit = if (depth > 0) "${budget.entries} (of ${options.maxEntries})" else "${options.maxEntries}"
-            emit(archiveErrorItem(archiveItem, "The archive has ${entries.size} entries, more than the limit of $limit$nestedNote; it is not read."))
+            emit(archiveErrorItem(archiveItem, DatastoreIssues.DS_005_ZIP_TOO_MANY_ENTRIES, "The archive has ${entries.size} entries, more than the limit of $limit$nestedNote; it is not read."))
             return
         }
         val withMetadata = entries.map { (path, handle) -> Triple(path, handle, metadataOf(handle)) }
         val total = withMetadata.sumOf { it.third.size ?: 0L }
         if (total > budget.totalSize || total < 0) {
             val limit = if (depth > 0) "${budget.totalSize} (of ${options.maxTotalSize})" else "${options.maxTotalSize}"
-            emit(archiveErrorItem(archiveItem, "The entries of the archive are $total bytes uncompressed, more than the limit of $limit$nestedNote; it is not read."))
+            emit(archiveErrorItem(archiveItem, DatastoreIssues.DS_006_ZIP_TOTAL_TOO_LARGE, "The entries of the archive are $total bytes uncompressed, more than the limit of $limit$nestedNote; it is not read."))
             return
         }
         budget.entries -= entries.size
@@ -324,33 +326,33 @@ open class ZipDatastore(
         val compressedSize = metadata.compressedSize ?: 0L
         var readable = true
         if (handle is FileHandleZip && handle.isEncrypted) {
-            issues.error(loc, null, "'$path' is encrypted, which is not supported.")
+            issues.error(loc, DatastoreIssues.DS_009_ZIP_ENCRYPTED.code, "'$path' is encrypted, which is not supported.", DatastoreIssues.DS_009_ZIP_ENCRYPTED.hint)
             readable = false
         }
         if (handle is FileHandleZip && handle.compressionMethod != 0 && handle.compressionMethod != 8) {
-            issues.error(loc, null, "'$path' uses compression method ${handle.compressionMethod}, which is not supported (only stored and deflated).")
+            issues.error(loc, DatastoreIssues.DS_010_ZIP_COMPRESSION_METHOD.code, "'$path' uses compression method ${handle.compressionMethod}, which is not supported (only stored and deflated).", DatastoreIssues.DS_010_ZIP_COMPRESSION_METHOD.hint)
             readable = false
         }
         if (size > options.maxEntrySize || size < 0) {
-            issues.error(loc, null, "'$path' is $size bytes uncompressed, more than the limit of ${options.maxEntrySize}; its content is not read.")
+            issues.error(loc, DatastoreIssues.DS_007_ZIP_ENTRY_TOO_LARGE.code, "'$path' is $size bytes uncompressed, more than the limit of ${options.maxEntrySize}; its content is not read.", DatastoreIssues.DS_007_ZIP_ENTRY_TOO_LARGE.hint)
             readable = false
         }
         if (size > ZipProvider.COMPRESSION_RATIO_MIN_SIZE) {
             val ratio = if (compressedSize <= 0) Long.MAX_VALUE else size / compressedSize
             if (ratio > options.maxCompressionRatio) {
-                issues.error(loc, null, "'$path' has a compression ratio of $ratio, more than the limit of ${options.maxCompressionRatio}; its content is not read.")
+                issues.error(loc, DatastoreIssues.DS_008_ZIP_COMPRESSION_RATIO.code, "'$path' has a compression ratio of $ratio, more than the limit of ${options.maxCompressionRatio}; its content is not read.", DatastoreIssues.DS_008_ZIP_COMPRESSION_RATIO.hint)
                 readable = false
             }
         }
         return readable
     }
 
-    private suspend fun archiveErrorItem(input: DataItem, message: String): DataItem = DataItemDefault(
+    private suspend fun archiveErrorItem(input: DataItem, definition: DatastoreIssueDefinition, message: String): DataItem = DataItemDefault(
         parent = input,
         identity = DataItemIdentity("zipArchive"),
         data = accessorMutator().nothing(),
         provenance = provenanceFor(input, null),
-        issues = IssueHolder<DataItemIssueLocation>(listOf(IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), null, message)))
+        issues = IssueHolder<DataItemIssueLocation>(listOf(IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), definition.code, message, definition.hint)))
     )
 
     /**
@@ -361,7 +363,7 @@ open class ZipDatastore(
             DataItemDefault(
                 item.parent, item.identity, item.data, provenanceFor(item, null),
                 IssueHolder<DataItemIssueLocation>(
-                    item.issues.all.toList() + IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), null, "A ZipDatastore is read only; it cannot write.")
+                    item.issues.all.toList() + IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), DatastoreIssues.DS_002_READ_ONLY.code, "A ZipDatastore is read only; it cannot write.")
                 )
             )
         }

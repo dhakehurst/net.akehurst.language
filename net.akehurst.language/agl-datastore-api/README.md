@@ -123,6 +123,7 @@ Status: **done** = implemented on `2.4.0-inwork`; **todo** = agreed, not yet imp
 | E1 | Failures follow the agl error handling principles, [`2_architecture/error-handling.md`](../2_architecture/error-handling.md): a bug or illegal state throws a standard exception; an expected problem with an item is an issue on that item (`DataItem.issues`). | done |
 | E2 | A composition commit that fails after some parts had committed (C10) throws `PartialCommitException`, the datastore API's only special exception (it passes EH4). It extends `IllegalStateException`, and names the committed and the rolled back datastores. | done |
 | E3 | `provide` on a platform the provider does not support (P13) throws a standard `UnsupportedOperationException` whose message names the provider, the platform and the supported platforms. | done |
+| E4 | An issue with a known remedy or useful background has a stable code and, if there is a remedy, a short hint, as separate fields of the kotlinx `Issue` (not part of the message). Codes are `DS-nnn` for all datastores and `DSC-nnn` for the composition (David, 2026-12-26); a number is never reused. They are defined, with their hints, in `DatastoreIssues` (`datastore-issues.kt`), and each is explained in the section of [`ISSUES.md`](ISSUES.md) named after it. Issues copied from agl (text datastore, composition evaluation) keep agl's code and hint: todo, waiting for agl's `LanguageIssue` to have them. | done |
 
 ### Example uses
 

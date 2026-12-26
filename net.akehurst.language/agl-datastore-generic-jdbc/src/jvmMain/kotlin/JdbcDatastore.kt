@@ -1,5 +1,6 @@
 package net.akehurst.datastore.generic.jdbc
 
+import net.akehurst.datastore.api.DatastoreIssues
 import kotlinx.coroutines.Dispatchers
 import net.akehurst.kotlinx.utils.Reference
 import kotlinx.coroutines.NonCancellable
@@ -633,7 +634,7 @@ open class JdbcDatastore(
                 when (error) {
                     null -> item.issues
                     else -> IssueHolder<DataItemIssueLocation>(
-                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, JdbcIssueLocation(row?.table?.name, null), null, error)
+                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, JdbcIssueLocation(row?.table?.name, null), DatastoreIssues.DS_013_JDBC_WRITE_FAILED.code, error)
                     )
                 }
             )

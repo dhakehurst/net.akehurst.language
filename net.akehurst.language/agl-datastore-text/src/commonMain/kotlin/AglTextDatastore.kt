@@ -1,5 +1,6 @@
 package net.akehurst.datastore.text
 
+import net.akehurst.datastore.api.DatastoreIssues
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -339,7 +340,7 @@ open class AglTextDatastore(
 
     private suspend fun notAUnitItem(item: DataItem): DataItem = DataItemDefault(
         item, DataItemIdentity("parsableUnit"), accessorMutator().nothing(), provenanceFor(item, null),
-        issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), null, "the read input to an AglTextDatastore must be a ParsableUnit or a String."))
+        issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), DatastoreIssues.DS_001_INPUT_TYPE.code, "the read input to an AglTextDatastore must be a ParsableUnit or a String."))
     )
 
     /** the qualified identity of the item read will output for 'unit': the sentence identity of the unit's text */
@@ -474,8 +475,9 @@ open class AglTextDatastore(
                             net.akehurst.kotlinx.issues.ram.IssueHolder(
                                 listOf(
                                     IssueDefault<DataItemIssueLocation>(
-                                        IssueKind.ERROR, AglTextIssueLocation(null), null,
-                                        "Another unit in this read has the same identity ${p.sentenceIdentity}, so references are resolved within this unit only."
+                                        IssueKind.ERROR, AglTextIssueLocation(null), DatastoreIssues.DS_011_TEXT_DUPLICATE_UNIT.code,
+                                        "Another unit in this read has the same identity ${p.sentenceIdentity}, so references are resolved within this unit only.",
+                                        DatastoreIssues.DS_011_TEXT_DUPLICATE_UNIT.hint
                                     )
                                 ) + single.issues.all
                             )
@@ -667,10 +669,10 @@ open class AglTextDatastore(
         val unit = item.data.self as? ParsableUnit
             ?: return DataItemDefault(
                 item.parent, item.identity, item.data, provenanceFor(item, null),
-                issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), null, "the write input to an AglTextDatastore must be a ParsableUnit."))
+                issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), DatastoreIssues.DS_001_INPUT_TYPE.code, "the write input to an AglTextDatastore must be a ParsableUnit."))
             )
         val root = unit.asm
-            ?: return unitItem(item, unit, issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), null, "the ParsableUnit has no asm to format.")))
+            ?: return unitItem(item, unit, issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), DatastoreIssues.DS_012_TEXT_NO_ASM.code, "the ParsableUnit has no asm to format.", DatastoreIssues.DS_012_TEXT_NO_ASM.hint)))
         val asm = AsmSimple(am)
         asm.addRoot(root)
         val res = _parsedConfig.processor().formatAsm(
