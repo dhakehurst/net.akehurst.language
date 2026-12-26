@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.expressions.asm.asWritten
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
@@ -685,7 +686,7 @@ class M2mTransformInterpreterCombined(
     private fun hasUnresolvedDomainType(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean {
         val unresolved = rule.domainSignature.filter { null == it.variable.type }
         unresolved.forEach {
-            m2mExecution.issues.error(null, M2mTransformIssues.M2M_101_DOMAIN_TYPE_NOT_RESOLVED, "In ${ruleText(rule)}, the type '${it.variable.typeRef.typeName.value}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
+            m2mExecution.issues.error(null, M2mTransformIssues.M2M_101_DOMAIN_TYPE_NOT_RESOLVED, "In ${ruleText(rule)}, the type '${it.variable.typeRef.asWritten}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
         }
         return unresolved.isNotEmpty()
     }
@@ -3010,7 +3011,7 @@ class M2mTransformInterpreterCombined(
         val tplType = objectTemplate.type
         if (null == tplType) {
             // EC3: an issue, not an exception; the object is not created
-            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot create an object for the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
+            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot create an object for the template of type '${objectTemplate.typeRef.asWritten}': the type is not resolved.")
             return Pair(m2mExecution.targetAccessorMutator.nothing(), emptyMap())
         } else {
             val decl = tplType.resolvedDefinition
@@ -3147,7 +3148,7 @@ class M2mTransformInterpreterCombined(
         val tplType = objectTemplate.type
         if (null == tplType) {
             // EC3: an issue, not an exception; no properties are set
-            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot set the properties of the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
+            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot set the properties of the template of type '${objectTemplate.typeRef.asWritten}': the type is not resolved.")
         } else {
             val decl = tplType.resolvedDefinition
             return when (decl) {

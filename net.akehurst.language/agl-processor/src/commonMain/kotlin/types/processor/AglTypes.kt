@@ -94,11 +94,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             ;
             interfaceDefinition = 'interface' name typeParameterList? supertypes? interfaceBody? ;
             interfaceBody = '{' property* method* '}' ;
-            // TODO #71: type parameters on unions, e.g. 'union Name<T> { A<T> | B }'
-            unionDefinition = 'union' name '{' alternatives '}' ;
-            alternatives = [typeReference / '|']+ ;
+            // TODO #71: type parameters on unions, e.g. 'union Name<T> = A<T> | B'
+            // a name for the union type on the right (union types are structural)
+            unionDefinition = 'union' name '=' typeReference ;
             typeParameterList = '<' [IDENTIFIER / ',']+ '>' ;
-            supertypes = ':' [typeReference / ',']+ ;
+            supertypes = ':' [namedTypeReference / ',']+ ;
             constructor = 'constructor' '(' [constructorParameter / ',']* ')' ;
             // a default value is used when an object is created (e.g. by an expression or an m2m template) without that argument
             constructorParameter = characteristics name ':' typeReference defaultValue? ;
@@ -108,7 +108,11 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             // a method declaration, its implementation is given by the (Kotlin) mapping of the type
             method = 'fun' name '(' [methodParameter / ',']* ')' ':' typeReference ;
             methodParameter = name ':' typeReference ;
-            typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+            // a union of types when more than one, 'A | B?' is the same as '(A | B)?' (with a warning)
+            typeReference = [typeReferenceItem / '|']+ ;
+            typeReferenceItem = namedTypeReference | groupedTypeReference ;
+            namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
+            groupedTypeReference = '(' typeReference ')' '?'? ;
             typeArgumentList = '<' [ typeArgument / ',']* '>' ;
             typeArgument = typeArgumentName? typeReference ;
             // a named type argument is a tuple field, which says whether it owns or refers to the objects it holds
@@ -344,6 +348,12 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(qualifiedName: QualifiedName, options: OptionHolder, import: List<Import>)
             val str qualifiedName: QualifiedName
           }
+          data UnionTypeInstance : TypeInstance {
+            constructor(namespace: TypesNamespace, writtenAlternatives: List<TypeInstance>, writtenNullable: Boolean)
+            ref val str namespace: TypesNamespace
+            cmp val str writtenAlternatives: List<TypeInstance>
+            val str writtenNullable: Boolean
+          }
           singleton StdLibDefault
           singleton TypeParameterMultiple
         namespace net.akehurst.language.grammarTypemodel.api
@@ -401,6 +411,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             class TypeInstanceSimple {
                 // must be explicitly cmp because it is declared an interface
                 cmp qualifiedOrImportedTypeName
+            }
+            class UnionTypeInstance {
+                cmp writtenAlternatives
             }
         
         namespace net.akehurst.language.grammarTypemodel.api
@@ -469,10 +482,9 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     }
                     concatenation("interfaceDefinition") { lit("interface"); ref("name"); opt { ref("typeParameterList") }; opt { ref("supertypes") }; opt { ref("interfaceBody") } }
                     concatenation("interfaceBody") { lit("{"); lst(0, -1) { ref("property") }; lst(0, -1) { ref("method") }; lit("}") }
-                    concatenation("unionDefinition") { lit("union"); ref("name"); lit("{"); ref("alternatives"); lit("}") }
-                    separatedList("alternatives", 1, -1) { ref("typeReference"); lit("|") }
+                    concatenation("unionDefinition") { lit("union"); ref("name"); lit("="); ref("typeReference") }
                     concatenation("typeParameterList") { lit("<"); spLst(1, -1) { ref("IDENTIFIER"); lit(",") }; lit(">"); }
-                    concatenation("supertypes") { lit(":"); spLst(1, -1) { ref("typeReference"); lit(",") } }
+                    concatenation("supertypes") { lit(":"); spLst(1, -1) { ref("namedTypeReference"); lit(",") } }
                     concatenation("constructor") { lit("constructor"); lit("("); spLst(0, -1) { ref("constructorParameter"); lit(",") }; lit(")") }
                     concatenation("constructorParameter") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference"); opt { ref("defaultValue") } }
                     concatenation("defaultValue") { lit("="); ref("expression") }
@@ -480,7 +492,13 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     concatenation("property") { ref("characteristics"); ref("name"); lit(":"); ref("typeReference") }
                     concatenation("method") { lit("fun"); ref("name"); lit("("); spLst(0, -1) { ref("methodParameter"); lit(",") }; lit(")"); lit(":"); ref("typeReference") }
                     concatenation("methodParameter") { ref("name"); lit(":"); ref("typeReference") }
-                    concatenation("typeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
+                    separatedList("typeReference", 1, -1) { ref("typeReferenceItem"); lit("|") }
+                    choice("typeReferenceItem") {
+                        ref("namedTypeReference")
+                        ref("groupedTypeReference")
+                    }
+                    concatenation("namedTypeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
+                    concatenation("groupedTypeReference") { lit("("); ref("typeReference"); lit(")"); opt { lit("?") } }
                     concatenation("typeArgumentList") { lit("<"); spLst(0, -1) { ref("typeArgument"); lit(",") }; lit(">") }
                     concatenation("typeArgument") { opt { ref("typeArgumentName") }; ref("typeReference") }
                     concatenation("typeArgumentName") { opt { ref("cmp_ref") }; ref("name"); lit(":") }
@@ -870,6 +888,19 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                         parameter(setOf(), "import", "List") { typeArgument("Import") }
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
+                }
+                data("UnionTypeInstance", UnionTypeInstance::class) {
+                    supertype("TypeInstance")
+                    constructor_ {
+                        parameter(setOf(), "namespace", "TypesNamespace")
+                        parameter(setOf(), "writtenAlternatives", "List") { typeArgument("TypeInstance") }
+                        parameter(setOf(), "writtenNullable", "Boolean")
+                    }
+                    propertyOf(setOf(VAL, REF, STR), "namespace", "TypesNamespace", false)
+                    propertyOf(setOf(VAL, CMP, STR), "writtenAlternatives", "List", false) {
+                        typeArgument("TypeInstance")
+                    }
+                    propertyOf(setOf(VAL, STR), "writtenNullable", "Boolean", false)
                 }
                 data("TypeInstanceSimple", TypeInstanceSimple::class) {
                     supertype("TypeInstance")

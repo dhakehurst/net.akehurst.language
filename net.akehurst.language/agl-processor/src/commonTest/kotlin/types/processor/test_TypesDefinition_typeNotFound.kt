@@ -58,7 +58,7 @@ class test_TypesDefinition_typeNotFound {
               import std
               data Person { val name: String  ref val friend: List<Person>  cmp val s: S }
               data Box<T> { val content: T  val others: List<T> }
-              union U { Person | Integer }
+              union U = Person | Integer
             """.trimIndent()
         )
         assertEquals(emptyList(), errs)
@@ -84,7 +84,7 @@ class test_TypesDefinition_typeNotFound {
             namespace test.Test
               import std
               data Person : Persn { ref val friend: List<Persn> }
-              union U { Person | Intger }
+              union U = Person | Intger
             """.trimIndent()
         )
         assertEquals(3, errs.size, errs.joinToString("\n"))

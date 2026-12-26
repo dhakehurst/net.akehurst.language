@@ -16,6 +16,7 @@
 
 package net.akehurst.language.types.test
 
+import net.akehurst.language.types.asm.UnionTypeInstance
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.*
 import kotlin.test.assertEquals
@@ -64,6 +65,11 @@ object TypesDomainTest {
             expected is TypeParameterReference && actual is TypeParameterReference -> tmAssertEquals(expected, actual, source)
             expected is TupleTypeInstance && actual is TupleTypeInstance -> tmAssertEquals(expected, actual, source)
            //expected is UnnamedSupertypeTypeInstance && actual is UnnamedSupertypeTypeInstance -> tmAssertEquals(expected, actual, source)
+            // unions are structural: equal alternatives (in any order) and nullability
+            expected is UnionTypeInstance && actual is UnionTypeInstance -> {
+                assertEquals(expected.isNullable, actual.isNullable, "$source.isNullable")
+                assertEquals(expected.alternatives.map { it.signature(null, 0) }.toSet(), actual.alternatives.map { it.signature(null, 0) }.toSet(), "$source.alternatives")
+            }
             expected==null || actual==null || expected::class != actual::class -> fail("expected an actual are different types: $source")
             else -> fail("Unsupported subtypes of TypeInstance")
         }
