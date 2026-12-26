@@ -387,9 +387,9 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 }
                 dataFor("mul", "Mul") {
                     supertypes("Expr")
-                    // not marked 'cmp': the element type is Any (TP20 d), it is treated as 'cmp'
-                    propertyOf(setOf(VAR),"expr", "ListSeparated") {
-                        typeArgument("Any")
+                    // the element type is the join of item and separator, 'Expr | String', which holds objects, so 'cmp'
+                    propertyOf(setOf(VAR, CMP),"expr", "ListSeparated") {
+                        unionTypeArgument("Expr", "String")
                         typeArgument("Expr")
                         typeArgument("String")
                     }
@@ -397,9 +397,9 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
                 //listTypeOf("add", "Expr")
                 dataFor("add", "Add") {
                     supertypes("Expr")
-                    // not marked 'cmp': the element type is Any (TP20 d), it is treated as 'cmp'
-                    propertyOf(setOf(VAR),"expr", "ListSeparated") {
-                        typeArgument("Any")
+                    // the element type is the join of item and separator, 'Expr | String', which holds objects, so 'cmp'
+                    propertyOf(setOf(VAR, CMP),"expr", "ListSeparated") {
+                        unionTypeArgument("Expr", "String")
                         typeArgument("Expr")
                         typeArgument("String")
                     }
@@ -529,11 +529,12 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
     }
 
     private fun typeArgNames(t: net.akehurst.language.types.api.TypeInstance) = t.typeArguments.map { it.type.resolvedDefinition.name.value }
+    private fun typeArgSignatures(t: net.akehurst.language.types.api.TypeInstance) = t.typeArguments.map { it.type.signature(null, 0) }
 
     @Test
     fun separatedList__element_type_is_join_of_item_and_separator() {
-        // ListSeparated<E, I, S>: E the least common supertype of the item and separator types,
-        // here X, made by a choice rule that comes after the list rule
+        // ListSeparated<E, I, S>: E the join of the item and separator types, their normalised union (union types design, David 26 Dec 2026),
+        // also when a choice rule (x) makes a common supertype of them: a union is not collapsed to a common supertype (UN2)
         val grammarStr = """
             namespace test
             grammar Test {
@@ -552,7 +553,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
         val pt = s.property.single().typeInstance
         assertEquals(StdLibDefault.ListSeparated, pt.resolvedDefinition)
-        assertEquals(listOf("X", "A", "Op"), typeArgNames(pt))
+        assertEquals(listOf("test.Test.A | test.Test.Op", "test.Test.A", "test.Test.Op"), typeArgSignatures(pt))
 
         // items are typed as the item type, separators as the separator type
         val sentence = result.processor!!.process("1+2+3")
@@ -562,7 +563,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
     }
 
     @Test
-    fun separatedList__element_type_without_common_supertype_is_Any() {
+    fun separatedList__element_type_without_common_supertype_is_union() {
         val grammarStr = """
             namespace test
             grammar Test {
@@ -578,13 +579,13 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
         val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
         val pt = s.property.single().typeInstance
-        assertEquals(listOf("Any", "A", "String"), typeArgNames(pt))
+        assertEquals(listOf("test.Test.A | std.String", "test.Test.A", "std.String"), typeArgSignatures(pt))
     }
 
     @Test
     fun choice_of_lists__rule__is_list_of_join_of_element_types() {
-        // a choice whose alternatives are all lists is a List of the least common supertype of their element types,
-        // here X, made by a choice rule that comes after the list choice
+        // a choice whose alternatives are all lists is a List of the join of their element types (their normalised union),
+        // also when a choice rule (x) makes a common supertype of them (UN2)
         val grammarStr = """
             namespace test
             grammar Test {
@@ -603,7 +604,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
         val pt = s.property.single().typeInstance
         assertEquals(StdLibDefault.List, pt.resolvedDefinition)
-        assertEquals(listOf("X"), typeArgNames(pt))
+        assertEquals(listOf("test.Test.A | test.Test.B"), typeArgSignatures(pt))
     }
 
     @Test
@@ -625,11 +626,11 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
         val pt = s.property.single().typeInstance
         assertEquals(StdLibDefault.List, pt.resolvedDefinition)
-        assertEquals(listOf("X"), typeArgNames(pt))
+        assertEquals(listOf("test.Test.A | test.Test.B"), typeArgSignatures(pt))
     }
 
     @Test
-    fun choice_of_lists__no_common_supertype__is_list_of_Any() {
+    fun choice_of_lists__no_common_supertype__is_list_of_union() {
         val grammarStr = """
             namespace test
             grammar Test {
@@ -646,7 +647,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
         val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
         val pt = s.property.single().typeInstance
-        assertEquals(listOf("Any"), typeArgNames(pt))
+        assertEquals(listOf("test.Test.A | test.Test.B"), typeArgSignatures(pt))
     }
 
     @Test
@@ -675,7 +676,7 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
         val pt = s.property.single().typeInstance
         assertEquals(StdLibDefault.ListSeparated, pt.resolvedDefinition)
-        assertEquals(listOf("Any", "X", "Y"), typeArgNames(pt))
+        assertEquals(listOf("test.Test.A | test.Test.B | test.Test.Op | test.Test.Op2", "test.Test.A | test.Test.B", "test.Test.Op | test.Test.Op2"), typeArgSignatures(pt))
 
         val sentence = result.processor!!.process("a1+a2")
         assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
@@ -706,5 +707,28 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             val sentence = result.processor!!.process(sen)
             assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
         }
+    }
+
+    @Test
+    fun recursive_choice_of_concatenations__is_not_Nothing() {
+        // 'instate' refers back to 'expression' while its tuple types are being made; it was typed Nothing inside 'expression',
+        // which a union reads as "nullable" (union types design, David 26 Dec 2026)
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                expression = root | instate ;
+                root = NAME ;
+                instate = expression 'is' 'in' 'state' expression | expression 'is' 'in' 'observable' 'state' expression ;
+                leaf NAME = "[a-z]+" ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val expression = ns.findOwnedTypeOrNull(SimpleName("Expression")) as net.akehurst.language.types.api.UnionType
+        assertEquals(listOf("Root", "Instate"), expression.alternatives.map { it.typeName.value })
+        assertTrue(expression.alternatives.none { it.isNullable })
     }
 }

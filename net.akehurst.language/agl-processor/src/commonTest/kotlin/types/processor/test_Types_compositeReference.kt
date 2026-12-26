@@ -151,7 +151,7 @@ class test_Types_compositeReference {
         """
           interface I { }
           data B : I { }
-          union U { String | B }
+          union U = String | B
           data A {
             cmp var b: B
             ref var i: I?
@@ -238,7 +238,7 @@ class test_Types_compositeReference {
     fun unmarked_mixed_union__error() = assertOneError(
         """
           data B { }
-          union U { String | B }
+          union U = String | B
           data A { var u: U }
         """,
         "Property 'u' of 'A' must be marked 'cmp' or 'ref'"
@@ -269,7 +269,7 @@ class test_Types_compositeReference {
     fun ref_on_mixed_union__error() = assertOneError(
         """
           data B { }
-          union U { String | B }
+          union U = String | B
           data A { ref var u: U }
         """,
         "Property 'u' of 'A' is marked 'ref', but its type 'U' can hold values as well as objects"
@@ -279,7 +279,7 @@ class test_Types_compositeReference {
     fun ref_on_collection_of_mixed_union__error() = assertOneError(
         """
           data B { }
-          union U { String | B }
+          union U = String | B
           data A { ref var l: List<U> }
         """,
         "Property 'l' of 'A' is marked 'ref', but its type 'List<U>' can hold values as well as objects"
@@ -290,7 +290,7 @@ class test_Types_compositeReference {
         """
           data B { }
           data C { }
-          union U { B | C }
+          union U = B | C
           data A { ref var u: U  ref var l: List<U> }
         """
     )
@@ -299,7 +299,7 @@ class test_Types_compositeReference {
     fun cmp_on_union_of_values__error() = assertOneError(
         """
           enum E { X, Y }
-          union U { String | E }
+          union U = String | E
           data A { cmp var u: U }
         """,
         "Property 'u' of 'A' is marked 'cmp'"

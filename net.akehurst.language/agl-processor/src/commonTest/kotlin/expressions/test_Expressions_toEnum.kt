@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.expressions.api.NamedTypeReference
 import net.akehurst.language.base.api.key
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.AsmTransformString
@@ -79,7 +80,7 @@ class test_Expressions_toEnum {
         val nav = assertIs<NavigationExpression>(r.asm)
         val mc = assertIs<MethodCall>(nav.parts.single())
         assertEquals("toEnum", mc.methodName)
-        assertEquals("a.B", mc.typeArguments.single().typeDefinition.key.asString("."))
+        assertEquals("a.B", (mc.typeArguments.single() as NamedTypeReference).typeDefinition.key.asString("."))
         assertEquals("x.toEnum<a.B>()", r.asm!!.asString())
     }
 

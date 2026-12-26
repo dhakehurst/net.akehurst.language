@@ -29,7 +29,7 @@ import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.language.base.asm.optionsAsString
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
-import net.akehurst.language.expressions.asm.TypeReferenceDefault
+import net.akehurst.language.expressions.asm.NamedTypeReferenceDefault
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -508,7 +508,7 @@ data class ObjectTemplateDefault(
 ) : ObjectTemplate {
 
     // used when type is known
-    constructor(type: TypeInstance, propertyTemplate: List<PropertyTemplate>) : this(TypeReferenceDefault(type.qualifiedTypeName, emptyList(), type.isNullable), propertyTemplate)
+    constructor(type: TypeInstance, propertyTemplate: List<PropertyTemplate>) : this(NamedTypeReferenceDefault(type.qualifiedTypeName, emptyList(), type.isNullable), propertyTemplate)
 
     override fun findOwnedPropertyTemplateOrNull(propertyName: SimpleName): PropertyTemplate? = propertyTemplate.firstOrNull { it.propertyName == propertyName }
 

@@ -36,7 +36,8 @@ namespace net.akehurst.language.repository
     PrefixExpression -> "$operator${when { operator == 'not' or expression is PrefixExpression -> ' ' else -> '' }}$expression"
     TypeTestExpression -> "$expression is $targetType"
     TypeReferenceExpression -> "$targetType"
-    TypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    NamedTypeReference -> "${possiblyQualifiedName.value}${when { typeArguments.isEmpty -> '' else -> "${$self via TypeArgs}" }}"
+    UnionTypeReference -> "${when { isNullable -> "($[alternatives sep ' | '])?" else -> "$[alternatives sep ' | ']" }}"
     GroupExpression -> "($expression)"
   }
   format ObjectOneLine {
@@ -51,7 +52,7 @@ namespace net.akehurst.language.repository
   }
   format TypeArgs {
     MethodCall -> "<$[typeArguments sep ', ' via Expressions]>"
-    TypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
+    NamedTypeReference -> "<$[typeArguments sep ', ' via Expressions]>"
   }
   format LambdaVars {
     LambdaExpression -> "$[variables sep ', '] -> "

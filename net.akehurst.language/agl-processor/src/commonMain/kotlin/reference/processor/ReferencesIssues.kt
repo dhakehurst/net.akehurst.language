@@ -160,4 +160,10 @@ object ReferencesIssues {
 
     /** The type of a 'forall' expression cannot be determined, so its references are not type checked. */
     val REF_044_FORALL_TYPE_UNKNOWN = LanguageIssueDefinition("REF-044", null)
+
+    /** A type named in an identifying expression ('as', 'as?', 'is') is not found. */
+    val REF_045_TYPE_IN_EXPRESSION_NOT_FOUND = LanguageIssueDefinition("REF-045", "Check the type name, and that its namespace is imported.")
+
+    /** In 'identify T by e as A | b', 'b' is read as a second alternative of the union type 'A | b', but is not a type. */
+    val REF_046_UNION_ALTERNATIVE_NOT_A_TYPE = LanguageIssueDefinition("REF-046", "To separate identifying expressions, write (e as A) | b.")
 }

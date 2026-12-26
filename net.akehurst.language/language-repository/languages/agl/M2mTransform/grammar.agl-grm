@@ -120,7 +120,11 @@ namespace net.akehurst.language.repository
     indexOperation = '[' indexList ']' ;
     indexList = [expression / ',']+ ;
     
-    typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    // a union of types when more than one ('A | B'), 'A | B?' is the same as '(A | B)?' (with a warning)
+    typeReference = [typeReferenceItem / '|']+ ;
+    typeReferenceItem = namedTypeReference | groupedTypeReference ;
+    namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
+    groupedTypeReference = '(' typeReference ')' '?'? ;
     typeArgumentList = '<' [ typeReference / ',']+ '>' ;
     
     // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)

@@ -69,7 +69,7 @@ class test_Doc_TypesIssues {
     fun TYP_003() = assertRaises(TypesIssues.TYP_003_CHARACTERISTIC_ON_ANY, "data Box { cmp content: Any }")
 
     @Test
-    fun TYP_004() = assertRaises(TypesIssues.TYP_004_REF_ON_MIXED_TYPE, "data Item { }\nunion Value { String | Item }\ndata Box { ref content: Value }")
+    fun TYP_004() = assertRaises(TypesIssues.TYP_004_REF_ON_MIXED_TYPE, "data Item { }\nunion Value = String | Item\ndata Box { ref content: Value }")
 
     @Test
     fun TYP_005() = assertRaises(TypesIssues.TYP_005_CHARACTERISTIC_MISSING, "data Item { }\ndata Box { content: Item }")
@@ -100,4 +100,7 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_014() = assertRaises(TypesIssues.TYP_014_DUPLICATE_TYPE, "data Person { name: String }\ndata Person { age: Integer }")
+
+    @Test
+    fun TYP_015() = assertRaises(TypesIssues.TYP_015_NULLABLE_UNION_ALTERNATIVE, "data Circle { }\ndata Square { }\ndata Drawing { var shape: Circle | Square? }")
 }

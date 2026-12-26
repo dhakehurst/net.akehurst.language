@@ -244,11 +244,32 @@ interface TypeReferenceExpression : Expression {
  * The type is checked statically; a root name that is a variable or a property of self is an ERROR (RQ7).
  */
 interface TypeLiteralExpression : Expression {
-    val targetType: TypeReference
+    val targetType: NamedTypeReference
 }
 
-/** asString gives the type reference as written in the expression language */
+/**
+ * A type as written in the expression language (asString gives it as written):
+ * a [NamedTypeReference] ('a.b.T', 'List<String>', 'T?') or a [UnionTypeReference] ('A | B', '(A | B)?'), union types design (David 26 Dec 2026).
+ */
 interface TypeReference : Formatable {
+    val isNullable: Boolean
+
+    /** the type referred to, once resolved */
+    val type: TypeInstance?
+
+    fun resolveTypes(tm: TypesDomain): List<LanguageIssue>
+
+    /**
+     * as [resolveTypes], but a simple name is looked up as seen from [namespace] (David 25 Dec 2026, m2m templates):
+     * its own types, then the namespaces it imports ('std' last); if more than one imported namespace has the name it is an ERROR.
+     * A name that [namespace] does not see is looked up in all namespaces of [tm], again an ERROR if more than one has it.
+     * A qualified name, or a null [namespace], is resolved as by [resolveTypes].
+     */
+    fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue>
+}
+
+/** a type referred to by its name, with type arguments ('a.b.T', 'List<String>', 'T?') */
+interface NamedTypeReference : TypeReference {
     /** the type definition referred to, by its name as written (TP6 a, TP7: named after its target) */
     val typeDefinition: ResolvableReference<ReferenceKey, TypeDefinition>
 
@@ -264,18 +285,12 @@ interface TypeReference : Formatable {
             }
         }
     val typeArguments: List<TypeReference>
-    val isNullable: Boolean
-    val type: TypeInstance?
+}
 
-    fun resolveTypes(tm: TypesDomain): List<LanguageIssue>
-
-    /**
-     * as [resolveTypes], but a simple name is looked up as seen from [namespace] (David 25 Dec 2026, m2m templates):
-     * its own types, then the namespaces it imports ('std' last); if more than one imported namespace has the name it is an ERROR.
-     * A name that [namespace] does not see is looked up in all namespaces of [tm], again an ERROR if more than one has it.
-     * A qualified name, or a null [namespace], is resolved as by [resolveTypes].
-     */
-    fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue>
+/** a union type written without a name ('A | B'); nullable if written '(A | B)?' or if an alternative is nullable */
+interface UnionTypeReference : TypeReference {
+    /** the alternatives as written */
+    val alternatives: List<TypeReference>
 }
 
 interface GroupExpression : Expression {

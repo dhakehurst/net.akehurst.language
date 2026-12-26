@@ -33,6 +33,7 @@ transform ShapesToDrawing(s:Shapes, d:Drawing) {
 * `domain s c:Circle { ... }` is a template. It matches an object of type `Circle`, and calls it `c`.
 * `name == n` matches the property `name`. If `n` is not yet bound, it is bound to the value of `name`; otherwise the value must equal `n`.
 * `radius == Radius { ... }` matches a nested object; if `radius` has no value, the template does not match. `prop == 'text'` matches a literal value.
+* An object template names one type: `p == A | B { }` is an error, because a target template creates its object. A variable or a cast may have a union type (`v: A | B`, `x as A | B`, see [Union types](types.md#union-types)).
 * For a property declared `ref p: P`, `p == e` is about the referred object, so `e` must be a `P` (a name is an error), and `&p == e` is about the reference itself,
   so `e` must be a name (`String` or `List<String>`) or a reference (EP73, the same rule as `p := e` / `&p := e` in [expressions](expressions.md#references)).
   In a source template `&p == 'a'` matches when the reference has the name `a` (resolved or not), and `&p == r` binds `r` to the reference (a `Reference<P>`);

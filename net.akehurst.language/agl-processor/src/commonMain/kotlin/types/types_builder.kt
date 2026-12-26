@@ -1010,6 +1010,12 @@ class TypeInstanceArgBuilder(
         _args.add(ti.asTypeArgument)
     }
 
+    /** a type argument that is the union of the named types, e.g. union("A", "String") for 'A | String' (union types design, David 26 Dec 2026) */
+    fun union(vararg alternativeTypeNames: String, nullable: Boolean = false) {
+        val alts = alternativeTypeNames.map { TypeInstanceArgBuilder(context, _namespace, it.asPossiblyQualifiedName, false, _typeReferences).build() }
+        _args.add(UnionTypeInstance(_namespace, alts, nullable).asTypeArgument)
+    }
+
     /*
         fun unnamedSuperTypeOf(vararg subtypeNames: String) {
             val subtypes = subtypeNames.map { _namespace.createTypeInstance(context, it.asPossiblyQualifiedName, emptyList(), false) }
@@ -1110,6 +1116,12 @@ class TypeArgumentBuilder(
 //            }
 //        }
         list.add(ti.asTypeArgument)
+    }
+
+    /** the union type of the named types, e.g. unionTypeArgument("A", "String") for 'A | String' (union types design, David 26 Dec 2026) */
+    fun unionTypeArgument(vararg alternativeTypeNames: String, nullable: Boolean = false) {
+        val alts = alternativeTypeNames.map { it.asTypeParameterReferenceOrNewTypeInstance(_namespace, _context, emptyList(), false) }
+        list.add(UnionTypeInstance(_namespace, alts, nullable).asTypeArgument)
     }
 
     fun build(): List<TypeArgument> {

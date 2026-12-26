@@ -217,4 +217,33 @@ class test_m2mTransform_expressionTypes {
     fun type_name_in_expression_of_domain_found_in_that_domain_first() {
         assertEquals(emptyList(), errors("top mapping ML { domain d1 s:Link {}  domain d2 k:Link := Link(type := 'uses', to := s.target) {} }"))
     }
+
+    @Test
+    fun union_type_in_expression__no_error() {
+        // union types design (David 26 Dec 2026): 'A | B' in an expression type, a property of every alternative can be read
+        assertEquals(
+            emptyList(),
+            errors(
+                """
+                top mapping AX {
+                  domain d1 a:A { name == n }
+                  domain d2 l:String := (a as A | P).name
+                }
+                """
+            )
+        )
+    }
+
+    @Test
+    fun union_type_object_template__error() {
+        val errs = errors(
+            """
+            top mapping AX {
+              domain d1 q:Q { chosen == r:R | P { } }
+              domain d2 l:String := q.label
+            }
+            """
+        )
+        assertTrue(errs.any { it.contains("has a union type, an object template must name one type") }, errs.toString())
+    }
 }

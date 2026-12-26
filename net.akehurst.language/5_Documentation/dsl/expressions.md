@@ -163,8 +163,26 @@ To give such a value to a `T`, first make it a `T`, e.g. with `as` (below), or k
 A `when` with a `$nothing` option is nullable: `when { c -> x else -> $nothing }` is a `T?` for `x: T`.
 
 Other conformance rules: a tuple type conforms to another with the same field names (in any order) whose field types conform;
-a type conforms to a union if it conforms to one of its alternatives (e.g. `List<String>` to `union U { List<String> | Integer }`),
+a type conforms to a union if it conforms to one of its alternatives (e.g. `List<String>` to `List<String> | Integer`),
 and a union conforms to a type if all its alternatives do; collections are compared by their element types (`List<A>` conforms to `List<C>` when `A` conforms to `C`).
+
+### Union types
+
+A type in an expression may be a union of types, as in the types DSL (see [Union types](types.md#union-types)):
+`x as Circle | Square`, `x is Circle | Square`, `v: (Circle | Square)? := e`, `List<Circle | Square>()`.
+`( )` groups types, so `(A | B)?` is the nullable union. `A | B?` means the same, but gives a warning with the hint to write `(A | B)?`.
+Union types are structural and normalised, e.g. `Square | Circle` is the same type as `Circle | Square`.
+
+On a value typed with a union, only a property of every alternative can be read. A value cast to a union keeps its own type at run time,
+e.g. a `Circle` cast to `Circle | Square` is still a `Circle`.
+
+The type of an expression whose value may come from several expressions (a `when` or `?:` with options of different types,
+the elements of `List(a, b)`, `Set(..)`, collection `+`, `foldRight`) is the join of their types, their normalised union:
+`when { c -> circle else -> square }` is a `Circle | Square`. A property read on a union is a property of every alternative,
+and its type is the join of its types in the alternatives.
+
+In the references DSL, `identify T by e1 | e2` separates identifying expressions with `|`. A `|` after `as` or `is` is read as part of a union type,
+as everywhere else, so write `(e as A) | b` for two expressions.
 
 ### Failed casts
 

@@ -874,8 +874,14 @@ object UnionTypes {
                 j != i && conforms(a, flat[j]) && (conforms(flat[j], a).not() || j < i)
             }
         }
-        return Pair(kept.sortedBy { it.signature(null, 0) }, nullable)
+        return Pair(kept.sortedBy { sortKey(it) }, nullable)
     }
+
+    /**
+     * the fixed order of alternatives: by type name, then by signature (e.g. tuple types, type arguments);
+     * it does not depend on whether a type resolves (a types definition processed on its own may not see std)
+     */
+    private fun sortKey(t: TypeInstance): String = "${t.typeName.value} ${t.signature(null, 0)}"
 
     private fun conforms(a: TypeInstance, b: TypeInstance): Boolean =
         // an alternative that does not resolve (e.g. while types are still being built) is kept
@@ -1797,10 +1803,10 @@ class UnionTypeSimple(
     override fun asStringInContext(context: TypesNamespace): String {
         val alts = alternatives.joinToString(separator = " | ") { it.signature(context, 0) }
         return when {
-            alts.length < 80 -> "union ${signature(context)} { $alts }"
+            alts.length < 80 -> "union ${signature(context)} = $alts"
             else -> {
                 val altsnl = alternatives.joinToString(separator = "\n    | ") { it.signature(context, 0) }
-                "union ${signature(context)} {\n   ${altsnl}\n  }"
+                "union ${signature(context)} =\n    ${altsnl}"
             }
         }
 

@@ -79,7 +79,7 @@ class test_M2mTransform_collectionTemplateNamedGap {
               top relation Section2Template {
                 domain ed s: Section { id == i  children == cs }
                 domain m o: ObjectTemplate {
-                  typeRef == TypeReference { &typeDefinition == 'Section'  typeArguments == [ ]  isNullable == false }
+                  typeRef == NamedTypeReference { &typeDefinition == 'Section'  typeArguments == [ ]  isNullable == false }
                   propertyTemplate == [
                     PropertyTemplate { propertyName == SimpleName { value == 'id' }  isReference == false
                       rhs == PropertyTemplateExpression { expression == LiteralExpression { qualifiedTypeName == QualifiedName { value == 'std.String' }  value == i } } }
@@ -101,7 +101,7 @@ class test_M2mTransform_collectionTemplateNamedGap {
 
         val SECTION = "Section(id := 's1', children := List(Child(name := 'a') { }, Child(name := 'b') { })) { }"
         val TEMPLATE = "ObjectTemplate(" +
-                "typeRef := TypeReference(&typeDefinition := 'Section', typeArguments := List(), isNullable := false) { }, " +
+                "typeRef := NamedTypeReference(&typeDefinition := 'Section', typeArguments := List(), isNullable := false) { }, " +
                 "propertyTemplate := List(${ptText("id", "s1")}, ${ptText("a", "")}, ${ptText("b", "")})" +
                 ") { }"
 

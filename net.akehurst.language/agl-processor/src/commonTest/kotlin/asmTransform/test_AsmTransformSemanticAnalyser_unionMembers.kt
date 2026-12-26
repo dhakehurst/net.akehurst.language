@@ -74,7 +74,7 @@ class test_AsmTransformSemanticAnalyser_unionMembers {
             #override-default-types
             namespace test.Test
               import std
-              union V { String | Group | Pair }
+              union V = String | Group | Pair
         """.trimIndent()
         val transform = """
             #override-default-transform
@@ -100,7 +100,7 @@ class test_AsmTransformSemanticAnalyser_unionMembers {
             #override-default-types
             namespace test.Test
               import std
-              union V { String | Pair }
+              union V = String | Pair
         """.trimIndent()
         val transform = """
             #override-default-transform

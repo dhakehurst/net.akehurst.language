@@ -34,6 +34,19 @@ import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.NavigationExpression
 import net.akehurst.language.expressions.api.RootExpression
+import net.akehurst.language.expressions.api.CastExpression
+import net.akehurst.language.expressions.api.InfixExpression
+import net.akehurst.language.expressions.api.PropertyCall
+import net.akehurst.language.expressions.api.TypeReference
+import net.akehurst.language.expressions.api.TypeReferenceExpression
+import net.akehurst.language.expressions.api.TypeTestExpression
+import net.akehurst.language.expressions.api.UnionTypeReference
+import net.akehurst.language.expressions.asm.CastExpressionDefault
+import net.akehurst.language.expressions.asm.InfixExpressionDefault
+import net.akehurst.language.expressions.asm.NamedTypeReferenceDefault
+import net.akehurst.language.expressions.asm.TypeReferenceExpressionDefault
+import net.akehurst.language.expressions.asm.TypeTestExpressionDefault
+import net.akehurst.language.expressions.asm.UnionTypeReferenceDefault
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.processor.ExpressionsSyntaxAnalyser
@@ -247,7 +260,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
     // identifiable = 'identify' possiblyQualifiedTypeReference 'by' identifyingExpressions inScope? visibility? aliasFor? entry? ;
     private fun identifiable(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): IdentifiableDefault {
         val simpleTypeName = children[1] as PossiblyQualifiedName
-        val alternatives = children[3] as List<Expression>
+        val alternatives = unionAfterTypeOperator(children[3] as List<Expression>)
         val expression = alternatives.first()
         val inScope = children[4] as Expression?
         val visibility = children[5] as Expression?
@@ -260,6 +273,67 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
 //        locationMap[PropertyValue(identifiable, "simpleTypeName")] = locationMap[simpleTypeName]!!
 //        locationMap[PropertyValue(identifiable, "expression")] = locationMap[expression]!!
         return identifiable
+    }
+
+    /**
+     * UN5/UN7 (union types design, David 26 Dec 2026): in 'identify T by e1 | e2' a '|' after 'as', 'as?' or 'is' is part of a union type,
+     * as everywhere else, so 'e as A | B' is one expression, a cast to 'A | B'; two expressions are written '(e as A) | b'.
+     * The grammar is ambiguous there (an identifying expression can be a name), so the reading is decided here:
+     * an expression that is a type name, after one that ends with an unbracketed type operand, is another alternative of that type.
+     */
+    private fun unionAfterTypeOperator(expressions: List<Expression>): List<Expression> {
+        val result = mutableListOf<Expression>()
+        for (e in expressions) {
+            val last = result.lastOrNull()
+            val tn = typeNameOrNull(e)
+            val merged = if (null != last && null != tn) withUnionAlternative(last, NamedTypeReferenceDefault(tn, emptyList(), false)) else null
+            when (merged) {
+                null -> result.add(e)
+                else -> {
+                    locationMap[last]?.let { loc -> locationMap.add(ParsePath(), merged, loc) }
+                    result[result.lastIndex] = merged
+                }
+            }
+        }
+        return result
+    }
+
+    /** the type name that [e] could also be read as: a name, or names separated by '.' (a navigation of plain property calls) */
+    private fun typeNameOrNull(e: Expression): PossiblyQualifiedName? = when (e) {
+        is RootExpression -> when {
+            e.isNothing || e.isSelf || e.asReference || e.name.startsWith("$") -> null
+            else -> SimpleName(e.name)
+        }
+
+        is NavigationExpression -> {
+            val start = typeNameOrNull(e.start)
+            val parts = e.parts.map { (it as? PropertyCall)?.takeIf { pc -> pc.asReference.not() }?.propertyName }
+            when {
+                null == start || start !is SimpleName || parts.any { it == null } -> null
+                else -> (listOf(start.value) + parts.filterNotNull()).joinToString(".").asPossiblyQualifiedName
+            }
+        }
+
+        else -> null
+    }
+
+    /** [e] with [alt] added to the union of its last, unbracketed, type operand; null if [e] does not end with one */
+    private fun withUnionAlternative(e: Expression, alt: TypeReference): Expression? {
+        fun union(tr: TypeReference): TypeReference = when (tr) {
+            is UnionTypeReference -> UnionTypeReferenceDefault(tr.alternatives + alt, tr.isNullable)
+            else -> UnionTypeReferenceDefault(listOf(tr, alt), false)
+        }
+        return when (e) {
+            is CastExpression -> CastExpressionDefault(e.expression, union(e.targetType), e.isSafe)
+            is TypeTestExpression -> TypeTestExpressionDefault(e.expression, union(e.targetType))
+            // EP53: 'a or b is T' keeps the type operand as the last item of the chain
+            is InfixExpression -> when (val lastOperand = e.expressions.last()) {
+                is TypeReferenceExpression -> InfixExpressionDefault(e.expressions.dropLast(1) + TypeReferenceExpressionDefault(union(lastOperand.targetType)), e.operators)
+                else -> null
+            }
+
+            else -> null
+        }
     }
 
     // inScope = 'in-scope' expression ;

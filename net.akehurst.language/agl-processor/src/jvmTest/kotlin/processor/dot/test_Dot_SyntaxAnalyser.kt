@@ -155,12 +155,12 @@ class test_Dot_SyntaxAnalyser {
                 }
                 // edge_list = [edge_end / EDGEOP ]2+ ;
                 dataFor("edge_list", "Edge_list") {
-                    propertyListSeparatedType("edge_end", false) { ref("Any"); ref("Edge_end"); ref("std.String") }
+                    propertyListSeparatedType("edge_end", false) { union("Edge_end", "std.String"); ref("Edge_end"); ref("std.String") }
                 }
                 // edge_stmt =	edge_list attr_lists? ;
                 dataFor("edge_stmt", "Edge_stmt") {
                     supertypes("Stmt")
-                    propertyListSeparatedType("edge_list", false) { ref("Any"); ref("Edge_end"); ref("std.String") }
+                    propertyListSeparatedType("edge_list", false) { union("Edge_end", "std.String"); ref("Edge_end"); ref("std.String") }
                     propertyDataTypeOf("attr_lists", "Attr_lists", true)
                 }
                 // graph = STRICT? type ID? '{' stmt_list '}' ;

@@ -4,4 +4,4 @@ namespace test.Common
   import std
   import test.Struct
   data Reference { to: String }
-  union Target { Entity | Interface }
+  union Target = Entity | Interface

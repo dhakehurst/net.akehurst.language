@@ -855,9 +855,15 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             }
 
             fun typeRef(tr: TypeReference?) {
-                if (null == tr) return
-                report(tr.typeName)
-                tr.typeArguments.forEach { typeRef(it) }
+                when (tr) {
+                    null -> Unit
+                    is NamedTypeReference -> {
+                        report(tr.typeName)
+                        tr.typeArguments.forEach { typeRef(it) }
+                    }
+
+                    is UnionTypeReference -> tr.alternatives.forEach { typeRef(it) }
+                }
             }
 
             fun expr(e: Expression?, isRuleExpression: Boolean = false) {
@@ -1403,7 +1409,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         }
 
                         expr is CreateTupleExpression -> StdLibDefault.TupleType.qualifiedName
-                        expr is CastExpression -> expr.targetType.typeName
+                        // a cast to a union ('as A | B') has no single type to find or create
+                        expr is CastExpression -> (expr.targetType as? NamedTypeReference)?.typeName
                         else -> null // error issue given in typeFor
                     }
                     exprPqn?.let { findOrCloneFromDefaultTypeForTransformRule(exprPqn, trs, trr) }

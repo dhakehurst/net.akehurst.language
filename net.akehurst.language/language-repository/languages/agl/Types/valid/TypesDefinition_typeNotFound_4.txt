@@ -1,4 +1,4 @@
 namespace test.Test
   import std
   data Person : Persn { friend: List<Persn> }
-  union U { Person | Intger }
+  union U = Person | Intger

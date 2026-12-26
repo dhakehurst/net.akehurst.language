@@ -17,11 +17,13 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmCollection
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
+import net.akehurst.language.expressions.asm.asWritten
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -531,27 +533,50 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Looks up the type in 'preferredTypesDomain' (if given), then in the types domain of the objectGraph, then in 'otherTypesDomains'.
      * For 'is' and 'as' the preferred one is the types domain of the object tested or cast.
      */
-    fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance {
-        val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = typeLookup?.invoke(typeReference.typeName)
-            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
-            ?: run {
-                // EC3: an issue, not an exception; evaluation goes on with 'Any'
-                issueError(typeReference, "Type not found ${typeReference.typeName.value}, using 'Any'")
-                return StdLibDefault.AnyType.resolvedDefinition.type(emptyList(), typeReference.isNullable)
+    fun evaluateTypeReference(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance = when (typeReference) {
+        // union types design (David 26 Dec 2026): the normalised union of the alternatives
+        is UnionTypeReference -> unionTypeOf(typeReference, typeReference.alternatives.map { evaluateTypeReference(it, preferredTypesDomain) })
+        is NamedTypeReference -> {
+            val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
+            val decl = typeLookup?.invoke(typeReference.typeName)
+                ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
+            when (decl) {
+                null -> {
+                    // EC3: an issue, not an exception; evaluation goes on with 'Any'
+                    issueError(typeReference, "Type not found ${typeReference.typeName.value}, using 'Any'")
+                    StdLibDefault.AnyType.resolvedDefinition.type(emptyList(), typeReference.isNullable)
+                }
+
+                else -> {
+                    val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
+                    decl.type(targs, typeReference.isNullable)
+                }
             }
-        val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
-        return decl.type(targs, typeReference.isNullable)
+        }
+
+        else -> error("Unsupported TypeReference ${typeReference::class.simpleName}")
+    }
+
+    /** the normalised union of [alternatives] (the types of the alternatives of [typeReference]), nullable if [typeReference] is */
+    private fun unionTypeOf(typeReference: UnionTypeReference, alternatives: List<TypeInstance>): TypeInstance {
+        val ns = alternatives.firstOrNull()?.namespace ?: StdLibDefault.AnyType.namespace
+        val u = UnionTypes.unionOf(ns, alternatives)
+        return if (typeReference.isNullable) u.nullable() else u
     }
 
     /** as [evaluateTypeReference], but null if the type (or a type argument) is not found */
-    protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? {
-        val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
-        val decl = typeLookup?.invoke(typeReference.typeName)
-            ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
-            ?: return null
-        val targs = typeReference.typeArguments.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain)?.asTypeArgument ?: return null }
-        return decl.type(targs, typeReference.isNullable)
+    protected fun evaluateTypeReferenceOrNull(typeReference: TypeReference, preferredTypesDomain: TypesDomain?): TypeInstance? = when (typeReference) {
+        is UnionTypeReference -> unionTypeOf(typeReference, typeReference.alternatives.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain) ?: return null })
+        is NamedTypeReference -> {
+            val domains = (listOfNotNull(preferredTypesDomain, typesDomain) + otherTypesDomains).distinct()
+            val decl = typeLookup?.invoke(typeReference.typeName)
+                ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
+                ?: return null
+            val targs = typeReference.typeArguments.map { evaluateTypeReferenceOrNull(it, preferredTypesDomain)?.asTypeArgument ?: return null }
+            decl.type(targs, typeReference.isNullable)
+        }
+
+        else -> null
     }
 
     /** qualified name with the type arguments, e.g. 'std.List<std.Any>' */
@@ -574,6 +599,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         if (objectGraph.isNothing(obj)) return tgtType.isNullable
         if (obj.type.conformsTo(tgtType)) return true
         val tgtDecl = tgtType.resolvedDefinitionOrNull ?: return false
+        // a value of a union type is a value of one of its alternatives
+        if (tgtDecl is UnionType) return tgtDecl.alternatives.any { valueConformsTo(obj, it) }
         val objDecl = obj.type.resolvedDefinitionOrNull ?: return false
         if (objDecl.conformsTo(tgtDecl).not()) return false
         val tArgs = tgtType.typeArguments.map { it.type }
@@ -1244,7 +1271,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val name = objectGraph.valueOf(obj)
         return when {
             null == enumType -> {
-                issues.error(null, null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeName.value}' is not")
+                issues.error(null, null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.asWritten}' is not")
                 objectGraph.nothing()
             }
 
@@ -1467,11 +1494,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeName.value}")
+            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.asWritten}")
         // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning.
         // 'e as? T' gives $nothing with no warning, for a cast that is expected to fail for some values (e.g. a choice of alternatives)
         return when {
             objectGraph.isNothing(exprResult) -> exprResult
+            // a value cast to a union keeps its own (more precise) type: a union type has no properties of its own
+            tgtType.resolvedDefinitionOrNull is UnionType && valueConformsTo(exprResult, tgtType) -> exprResult
             exprResult.type.conformsTo(tgtType) -> objectGraph.cast(exprResult, tgtType)
             // NC6 (a): the type of a collection at run time may not say what its elements are (e.g. List<Any>),
             // so 'c as List<T>' is defined when c is a List and every element is a T
@@ -1495,7 +1524,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeName.value}")
+            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.asWritten}")
         // EP56: the same check as 'as' (looking into collections, Maps, Pairs whose run-time type arguments are not precise)
         val res = exprResult.type.conformsTo(tgtType) || (objectGraph.isNothing(exprResult).not() && valueConformsTo(exprResult, tgtType))
         return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, res)

@@ -33,7 +33,7 @@ import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.FunctionParameter
 import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.asm.FunctionDefinitionAbstract
-import net.akehurst.language.expressions.asm.TypeReferenceDefault
+import net.akehurst.language.expressions.asm.NamedTypeReferenceDefault
 import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.objectgraph.api.TypedLambda
 import net.akehurst.language.objectgraph.api.TypedObject
@@ -59,7 +59,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["Pair"] = FunctionDefinitionPrimitive(
             SimpleName("Pair"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Pair.qualifiedName, emptyList(), false),
+            NamedTypeReferenceDefault(StdLibDefault.Pair.qualifiedName, emptyList(), false),
             null
         ).also {
             it.execution = { args -> Pair(args[0], args[1]) }
@@ -67,7 +67,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["Set"] = FunctionDefinitionPrimitive(
             SimpleName("Set"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Set.qualifiedName, emptyList(), false),
+            NamedTypeReferenceDefault(StdLibDefault.Set.qualifiedName, emptyList(), false),
             null
         ).also {
             it.execution = { args -> args.toSet() }
@@ -75,7 +75,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["List"] = FunctionDefinitionPrimitive(
             SimpleName("List"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.List.qualifiedName, emptyList(), false),
+            NamedTypeReferenceDefault(StdLibDefault.List.qualifiedName, emptyList(), false),
             null
         ).also {
             it.execution = { args -> args }
@@ -84,7 +84,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["OrderedSet"] = FunctionDefinitionPrimitive(
             SimpleName("OrderedSet"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.OrderedSet.qualifiedName, emptyList(), false),
+            NamedTypeReferenceDefault(StdLibDefault.OrderedSet.qualifiedName, emptyList(), false),
             null
         ).also {
             it.execution = { args -> args.toOrderedSet() }
@@ -92,7 +92,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["Bag"] = FunctionDefinitionPrimitive(
             SimpleName("Bag"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Bag.qualifiedName, emptyList(), false),
+            NamedTypeReferenceDefault(StdLibDefault.Bag.qualifiedName, emptyList(), false),
             null
         ).also {
             it.execution = { args -> args.toBag() }
@@ -101,7 +101,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["ListSeparated"] = FunctionDefinitionPrimitive(
             SimpleName("ListSeparated"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.ListSeparated.qualifiedName, emptyList(), false),
+            NamedTypeReferenceDefault(StdLibDefault.ListSeparated.qualifiedName, emptyList(), false),
             null
         ).also {
             it.execution = { args ->
@@ -114,7 +114,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["typeNamed"] = FunctionDefinitionPrimitive(
             SimpleName("typeNamed"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Type.qualifiedName, emptyList(), true),
+            NamedTypeReferenceDefault(StdLibDefault.Type.qualifiedName, emptyList(), true),
             null
         ).also {
             it.execution = { _ -> null }
@@ -122,7 +122,7 @@ object StdFunctionLib : FunctionLib {
         _declaration["Map"] = FunctionDefinitionPrimitive(
             SimpleName("Map"),
             listOf(), //TODO
-            TypeReferenceDefault(StdLibDefault.Map.qualifiedName, emptyList(), false),
+            NamedTypeReferenceDefault(StdLibDefault.Map.qualifiedName, emptyList(), false),
             null
         ).also {
             it.execution = { args -> args.associate { a -> a as Pair<*, *> } }

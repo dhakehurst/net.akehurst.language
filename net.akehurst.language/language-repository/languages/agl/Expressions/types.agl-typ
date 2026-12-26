@@ -7,7 +7,7 @@ namespace net.akehurst.language.base.api
   value SimpleName(val value: String)
   value QualifiedName(val value: String)
   value Import(val value: String)
-  union PossiblyQualifiedName { QualifiedName | SimpleName }
+  union PossiblyQualifiedName = QualifiedName | SimpleName
   data Formatable { }
   data OptionHolder {
     ref var parent: OptionHolder?
@@ -158,9 +158,14 @@ namespace net.akehurst.language.expressions.api
   data TypeLiteralExpression : Expression {
     cmp var targetType: TypeReference
   }
-  data TypeReference {
+  data TypeReference { }
+  data NamedTypeReference : TypeReference {
     var possiblyQualifiedName: PossiblyQualifiedName
     cmp var typeArguments: List<TypeReference>
+    var isNullable: Boolean
+  }
+  data UnionTypeReference : TypeReference {
+    cmp var alternatives: List<TypeReference>
     var isNullable: Boolean
   }
   data GroupExpression : Expression {
@@ -202,5 +207,6 @@ namespace net.akehurst.language.expressions.asm
   data TypeTestExpressionDefault : TypeTestExpression { }
   data TypeReferenceExpressionDefault : TypeReferenceExpression { }
   data TypeLiteralExpressionDefault : TypeLiteralExpression { }
-  data TypeReferenceDefault : TypeReference { }
+  data NamedTypeReferenceDefault : NamedTypeReference { }
+  data UnionTypeReferenceDefault : UnionTypeReference { }
   data GroupExpressionDefault : GroupExpression { }

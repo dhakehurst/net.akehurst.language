@@ -27,6 +27,7 @@ import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.asm.OptionHolderDefault
 import net.akehurst.kotlinx.collections.toSeparatedList
+import net.akehurst.language.expressions.api.NamedTypeReference
 import net.akehurst.language.expressions.api.VariableAssignmentStatement
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.FunctionParameter
@@ -146,9 +147,9 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         return extended
     }
 
-    //formatRule = typeReference '->' expression ;
+    //formatRule = namedTypeReference '->' expression ;
     fun formatRule(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AglFormatRule {
-        val forTypeName = children[0] as TypeReference
+        val forTypeName = children[0] as NamedTypeReference
         val expression = children[2] as Expression
         return AglFormatRuleDefault(forTypeName, expression).also { setLocationFor(it, nodeInfo, sentence) }
     }

@@ -65,4 +65,7 @@ object TypesIssues {
 
     /** A namespace defines two types of the same name. */
     val TYP_014_DUPLICATE_TYPE = LanguageIssueDefinition("TYP-014", "Rename one of them, or remove the duplicate.")
+
+    /** A union type has a '?' on one alternative ('A | B?'), which makes the whole union nullable ('(A | B)?'). */
+    val TYP_015_NULLABLE_UNION_ALTERNATIVE = LanguageIssueDefinition("TYP-015", "Write (A | B)? to show that the whole union is nullable.")
 }

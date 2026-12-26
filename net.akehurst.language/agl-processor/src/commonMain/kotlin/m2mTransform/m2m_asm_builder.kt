@@ -30,7 +30,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
-import net.akehurst.language.expressions.asm.TypeReferenceDefault
+import net.akehurst.language.expressions.asm.NamedTypeReferenceDefault
 import net.akehurst.language.regex.api.UnescapedPattern
 import net.akehurst.language.m2mTransform.api.*
 import net.akehurst.language.m2mTransform.asm.*
@@ -156,14 +156,14 @@ class M2MTransformTableBuilder internal constructor(
     }
 
     fun parameter(name: String, typeName: String) {
-        val tr = TypeReferenceDefault(typeName.asPossiblyQualifiedName, emptyList(), false)
+        val tr = NamedTypeReferenceDefault(typeName.asPossiblyQualifiedName, emptyList(), false)
         val vd = VariableDefinitionDefault(SimpleName(name), tr)
         _parameters.add(vd)
     }
 
     fun signatures(domainReference: String, name: String, typeName: String) { //TODO handle type args - via typeArgBuilder
         val dr = DomainReference(domainReference)
-        val tr = TypeReferenceDefault(typeName.asPossiblyQualifiedName, emptyList(), false)
+        val tr = NamedTypeReferenceDefault(typeName.asPossiblyQualifiedName, emptyList(), false)
         val vd = VariableDefinitionDefault(SimpleName(name), tr)
         val ds = DomainSignatureDefault(dr, vd)
         _sigDomains.add(ds)
@@ -228,7 +228,7 @@ class PropertyTemplateRhsBuilder(
     }
 
     fun object_(targetName: String?, typeName:String, init: ObjectTemplateBuilder.() -> Unit) {
-        val typeRef = TypeReferenceDefault(typeName.asPossiblyQualifiedName, emptyList(), false)
+        val typeRef = NamedTypeReferenceDefault(typeName.asPossiblyQualifiedName, emptyList(), false)
         val b = ObjectTemplateBuilder(_typesDomain,targetName, typeRef)
         b.init()
         _template = b.build()

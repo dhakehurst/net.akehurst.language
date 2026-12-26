@@ -1,5 +1,6 @@
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
@@ -1389,19 +1390,31 @@ class ExpressionTypeResolver(
         }
     }
 
-    fun TypeReference.typeOfTypeReference(): TypeInstance {
-        val td = typeLookup?.invoke(this.typeName)
-        if (null != td) {
-            return td.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }, this.isNullable)
-        }
-        // not found by typeLookup: an unresolved type instance (not checked further), the user of the resolver reports the name
-        val targs = this.typeArguments.map {
-            val argTArgs = it.typeArguments.map { it.typeOfTypeReference().asTypeArgument }
-            contextNamespace.createTypeInstance(null, it.typeName, argTArgs, it.isNullable)
-                .asTypeArgument
-        }
-        return contextNamespace.createTypeInstance(null, this.typeName, targs, this.isNullable)
+    fun TypeReference.typeOfTypeReference(): TypeInstance = when (this) {
+        // union types design (David 26 Dec 2026): the normalised union of the alternatives
+        is UnionTypeReference -> UnionTypes.unionOf(contextNamespace, alternatives.map { it.typeOfTypeReference() }).let { if (isNullable) it.nullable() else it }
+        is NamedTypeReference -> {
+            val td = typeLookup?.invoke(this.typeName)
+            when {
+                null != td -> td.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }, this.isNullable)
+                else -> {
+                    // not found by typeLookup: an unresolved type instance (not checked further), the user of the resolver reports the name
+                    val targs = this.typeArguments.map {
+                        when (it) {
+                            is NamedTypeReference -> {
+                                val argTArgs = it.typeArguments.map { it.typeOfTypeReference().asTypeArgument }
+                                contextNamespace.createTypeInstance(null, it.typeName, argTArgs, it.isNullable).asTypeArgument
+                            }
 
+                            else -> it.typeOfTypeReference().asTypeArgument
+                        }
+                    }
+                    contextNamespace.createTypeInstance(null, this.typeName, targs, this.isNullable)
+                }
+            }
+        }
+
+        else -> error("Unsupported TypeReference ${this::class.simpleName}")
     }
 
     fun joinOf(types: List<TypeInstance>): TypeInstance {

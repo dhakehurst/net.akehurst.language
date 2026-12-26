@@ -36,7 +36,7 @@ namespace shapes.model
   data Link : Item { ref val from: Item  ref val to: Item }
   enum Colour { RED, GREEN }
   value Size(val n: Integer)
-  union Number { Integer | Real }
+  union Number = Integer | Real
   data Pair2<A,B> { val a: A  val b: B }
 ```
 
@@ -55,10 +55,10 @@ val typesDomain = Agl.registry.agl.types.processor!!.process(types).asm!!
 | `collection Name<E> : Super<E> { properties methods }` | a collection type, the supertypes and body are optional |
 | `data Name<T> : Super { constructor(...) properties methods }` | a class with properties and methods |
 | `interface Name : Super { properties methods }` | an interface |
-| `union Name { A \| B }` | one of the listed types |
+| `union Name = A \| B` | a name for the union type `A \| B` (see [Union types](#union-types)) |
 | `association { end val a: A  end var b: B }` | a two-way link between two types |
 
-A property is `characteristics name: Type`, where `Type?` is nullable and `List<T>` is a list.
+A property is `characteristics name: Type`, where `Type?` is nullable, `List<T>` is a list and `A | B` is a union (see [Union types](#union-types)).
 A stored property must say `val` or `var` (see [Read-only and writable properties](#read-only-and-writable-properties)).
 
 A constructor parameter is `characteristics name: Type`, optionally followed by `= expression`, a default value in agl expression notation,
@@ -96,6 +96,38 @@ A type found by its simple name is searched for in the namespace's own types, th
 so a type of a language hides a `std` type with the same name (e.g. KerML `Type` and `std.Type`); use the qualified name `std.Type` for the std one.
 A type named in the types definition of a language (a property, constructor parameter, supertype, union alternative or type argument) that is not found this way, once the types from the grammar are added, is an error.
 A name with `$` (for example the property names `$value`, `$list` or the type name `Rule$1`) is generated, e.g. by the default transform created from a grammar. Such a name can't be defined by a user: it is an error, unless the semantic analysis option `AglTypes.OPTIONS_KEY_ALLOW_GENERATED_NAMES` is set, which allows the text written by `asString()` for generated types to be parsed back.
+
+## Union types
+
+A union type `A | B` holds a value of any of its alternatives. It can be written wherever a type is written
+(a property, constructor or method parameter, method result, type argument, union definition), in the types DSL and in agl expressions
+(and so in the asm-transform and m2m DSLs, e.g. `x as A | B`, `v: A | B`).
+`( )` groups types: `(A | B)?` is the nullable union, and `List<(A | B)?>` a list of them.
+A supertype is always a named type.
+
+Union types are structural: a union type is its alternatives, in any order, as a tuple type is its fields.
+`union Name = A | B` gives a name to the union type `A | B`, so `Name`, `A | B` and `B | A` are the same type.
+A named union has nothing of its own (no supertypes, properties or methods).
+In the references DSL a union is named with `type-union Name = A | B`.
+
+A union is normalised, so that unions with the same values are equal and print the same:
+
+1. nested and named unions are flattened: `A | (B | C)` is `A | B | C`
+2. a `?` on any alternative, or a `Nothing` alternative, makes the whole union nullable: `A | B?` is `(A | B)?`
+3. an alternative that conforms to another is dropped (so are duplicates, and `Any` absorbs everything): `A | C` is `C` when `A` is a subtype of `C`
+4. collections of the same kind are not merged: `List<A> | List<B>` stays as it is
+5. a union with one alternative is that type: `A | A?` is `A?`
+6. `asString` prints the alternatives in a fixed order (by name)
+
+`A | B | C` is not the same type as a common supertype `X` of `A`, `B` and `C`, even when they are all of its subtypes
+(another subtype may be added later), but it conforms to `X`.
+
+Writing `A | B?` is accepted, but gives a warning ([TYP-015](../issues/types.md#typ-015)): it is the union `(A | B)?`, which is clearer written that way.
+
+The type of a value that is one of several types (e.g. a `when` with options of different types, or the elements of `List(a, b)`)
+is the join of their types: the normalised union, e.g. `Circle | Square`; for two collections of the same kind,
+the collection of the join of their element types (`List<A>` and `List<B>` give `List<A | B>`).
+The same join is used by all agl DSLs, and by the types generated from a grammar (e.g. the element type of a separated list).
 
 ## Read-only and writable properties
 

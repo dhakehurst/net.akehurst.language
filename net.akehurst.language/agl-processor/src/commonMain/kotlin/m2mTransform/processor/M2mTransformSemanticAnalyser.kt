@@ -65,6 +65,7 @@ import net.akehurst.language.m2mTransform.api.PropertyTemplate
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.*
+import net.akehurst.language.expressions.asm.asWritten
 import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.m2mTransform.api.PropertyTemplateExpression
 import net.akehurst.language.types.api.TypeInstance
@@ -226,6 +227,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         when (rhs) {
             is ObjectTemplate -> {
                 val td = rhs.type?.resolvedDefinition
+                // union types design (David 26 Dec 2026): an object template creates objects (enforce), so it names one type
+                if (rhs.typeRef is UnionTypeReference) {
+                    _issues.error(
+                        ruleLocation(def, ruleName), null,
+                        "In rule '${ruleName.value}' of transform '${def.name.value}', the object template for '${rhs.typeRef.asWritten}' has a union type, an object template must name one type",
+                        "Write one template, or one rule, for each type of the union."
+                    )
+                }
                 if (td is DataType || td is InterfaceType || td is ValueType) {
                     val props = templateNameTypes(td.type())
                     rhs.propertyTemplateByName.forEach { (pn, pt) ->

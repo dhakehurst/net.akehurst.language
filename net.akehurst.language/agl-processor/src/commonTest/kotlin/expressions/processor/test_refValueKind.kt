@@ -38,8 +38,8 @@ class test_refValueKind {
           import std
           data B { }
           data C { }
-          union Objects { B | C }
-          union Mixed { String | B }
+          union Objects = B | C
+          union Mixed = String | B
           data A {
             ref var b: B
             ref var o: Objects

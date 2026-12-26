@@ -7,7 +7,7 @@ namespace net.akehurst.language.base.api
   value SimpleName(val value: String)
   value QualifiedName(val value: String)
   value Import(val value: String)
-  union PossiblyQualifiedName { QualifiedName | SimpleName }
+  union PossiblyQualifiedName = QualifiedName | SimpleName
   data Formatable { }
   data OptionHolder {
     ref var parent: OptionHolder?
@@ -130,6 +130,10 @@ namespace net.akehurst.language.types.asm
   data TypeArgumentNamedSimple : TypeArgumentNamed { }
   data TypeInstanceSimple : TypeInstance {
     var qualifiedOrImportedTypeName: PossiblyQualifiedName
+  }
+  data UnionTypeInstance : TypeInstance {
+    cmp var writtenAlternatives: List<TypeInstance>
+    var writtenNullable: Boolean
   }
   data SingletonTypeSimple : SingletonType { }
   data PrimitiveTypeSimple : PrimitiveType { }

@@ -63,7 +63,7 @@ class test_M2mTransform_siblingBoundVariable {
               top relation Block2Template {
                 domain ed b: Block { id == i }
                 domain m o: ObjectTemplate {
-                  typeRef == TypeReference { &typeDefinition == 'TableBlock'  typeArguments == [ ]  isNullable == false }
+                  typeRef == NamedTypeReference { &typeDefinition == 'TableBlock'  typeArguments == [ ]  isNullable == false }
                   propertyTemplate == [
                     PropertyTemplate { propertyName == SimpleName { value == 'id' }  isReference == false
                       rhs == PropertyTemplateExpression { expression == LiteralExpression { qualifiedTypeName == QualifiedName { value == 'std.String' }  value == i } } },
@@ -77,7 +77,7 @@ class test_M2mTransform_siblingBoundVariable {
 
         val BLOCK = "Block(id := 'reqs') { }"
         val TEMPLATE = "ObjectTemplate(" +
-                "typeRef := TypeReference(&typeDefinition := 'TableBlock', typeArguments := List(), isNullable := false) { }, " +
+                "typeRef := NamedTypeReference(&typeDefinition := 'TableBlock', typeArguments := List(), isNullable := false) { }, " +
                 "propertyTemplate := List(" +
                 "PropertyTemplate(propertyName := SimpleName(value := 'id') { }, rhs := PropertyTemplateExpression(expression := LiteralExpression(qualifiedTypeName := QualifiedName(value := 'std.String') { }, value := 'reqs') { }) { }, isReference := false) { }, " +
                 "PropertyTemplate(propertyName := SimpleName(value := 'row') { }, rhs := PropertyTemplateExpression(expression := RootExpression(name := 'rows_reqs', asReference := false) { }) { }, isReference := false) { }" +

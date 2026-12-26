@@ -96,6 +96,18 @@ class test_Doc_ReferencesIssues {
     """))
 
     @Test
+    fun REF_045() = assertHas(ReferencesIssues.REF_045_TYPE_IN_EXPRESSION_NOT_FOUND, definitionIssues("""
+        namespace example.Shapes
+            identify Circle by name as Text
+    """))
+
+    @Test
+    fun REF_046() = assertHas(ReferencesIssues.REF_046_UNION_ALTERNATIVE_NOT_A_TYPE, definitionIssues("""
+        namespace example.Shapes
+            identify Circle by name as String | name
+    """))
+
+    @Test
     fun REF_013() = assertHas(ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, definitionIssues("""
         namespace example.Shapes
             identify Circle by nme

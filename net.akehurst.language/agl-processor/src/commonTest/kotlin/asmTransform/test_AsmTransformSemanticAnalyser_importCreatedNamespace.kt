@@ -72,7 +72,7 @@ class test_AsmTransformSemanticAnalyser_importCreatedNamespace {
               import std
               import test.Struct
               data Reference { val to: String }
-              union Target { Entity | Interface }
+              union Target = Entity | Interface
         """.trimIndent()
     }
 

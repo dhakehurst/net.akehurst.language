@@ -27,6 +27,7 @@ import net.akehurst.language.base.asm.DefinitionAbstract
 import net.akehurst.language.base.asm.DomainAbstract
 import net.akehurst.language.base.asm.NamespaceAbstract
 import net.akehurst.language.base.asm.OptionHolderDefault
+import net.akehurst.language.expressions.api.NamedTypeReference
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.FunctionParameter
@@ -179,7 +180,7 @@ class FormatSetDefault(
 }
 
 class AglFormatRuleDefault(
-    override val forTypeName: TypeReference,
+    override val forTypeName: NamedTypeReference,
     override val formatExpression: Expression
 ) : AglFormatRule {
 }

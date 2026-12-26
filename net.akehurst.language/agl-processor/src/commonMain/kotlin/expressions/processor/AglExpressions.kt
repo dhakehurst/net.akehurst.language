@@ -165,7 +165,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             // the syntax analyser, this rule gives the forms a navigation cannot have: 'List<String>.$self', 'T?.$self'
             typeLiteral = possiblyQualifiedName typeLiteralSuffix '.' '$self' ;
             typeLiteralSuffix = typeArgumentList '?'? | '?' ;
-            typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+            // a union of types when more than one ('A | B'), 'A | B?' is the same as '(A | B)?' (with a warning)
+            typeReference = [typeReferenceItem / '|']+ ;
+            typeReferenceItem = namedTypeReference | groupedTypeReference ;
+            namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
+            groupedTypeReference = '(' typeReference ')' '?'? ;
             typeArgumentList = '<' [ typeReference / ',']+ '>' ;
             
             // EP47 (David 2026-12-07): number literals are unsigned, '-' is the prefix operator (so '-3' is prefix '-' applied to 3)
@@ -287,9 +291,14 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp val str trueExpression: Expression
             cmp val str falseExpression: Expression
           }
-          data TypeReference {
+          data NamedTypeReference : TypeReference {
             constructor(ref val str typeDefinition: TypeDefinition, typeArguments: List<TypeReference>, isNullable: Boolean)
             cmp val str typeArguments: List<TypeReference>
+            val str isNullable: Boolean
+          }
+          data UnionTypeReference : TypeReference {
+            constructor(alternatives: List<TypeReference>, isNullable: Boolean)
+            cmp val str alternatives: List<TypeReference>
             val str isNullable: Boolean
           }
           data TypeReferenceExpression : Expression {
@@ -297,7 +306,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             cmp val str targetType: TypeReference
           }
           data TypeLiteralExpression : Expression {
-            constructor(cmp val str targetType: TypeReference)
+            constructor(cmp val str targetType: NamedTypeReference)
           }
           data TypeTestExpression : Expression {
             constructor(expression: Expression, targetType: TypeReference)
@@ -339,6 +348,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             
           }
           interface NavigationPart {
+            
+          }
+          interface TypeReference {
             
           }
     """.trimIndent()
@@ -429,8 +441,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             interface TypeLiteralExpression {
                 cmp targetType
             }
-            interface TypeReference {
+            interface NamedTypeReference {
                 cmp typeArguments
+            }
+            interface UnionTypeReference {
+                cmp alternatives
             }
             interface GroupExpression {
                 cmp expression
@@ -635,7 +650,13 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         concat { ref("typeArgumentList"); opt { lit("?") } }
                         concat { lit("?") }
                     }
-                    concatenation("typeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
+                    separatedList("typeReference", 1, -1) { ref("typeReferenceItem"); lit("|") }
+                    choice("typeReferenceItem") {
+                        ref("namedTypeReference")
+                        ref("groupedTypeReference")
+                    }
+                    concatenation("namedTypeReference") { ref("possiblyQualifiedName"); opt { ref("typeArgumentList") }; opt { lit("?") } }
+                    concatenation("groupedTypeReference") { lit("("); ref("typeReference"); lit(")"); opt { lit("?") } }
                     concatenation("typeArgumentList") {
                         lit("<"); spLst(1, -1) { ref("typeReference"); lit(",") }; lit(">")
                     }
@@ -672,6 +693,7 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             grammarTypeNamespace("net.akehurst.language.expressions.api", listOf("std", "net.akehurst.language.base.api", "net.akehurst.language.types.api")) {
                 interface_("Expression") {}
                 interface_("NavigationPart") {}
+                interface_("TypeReference") {}
                 data("RootExpression", RootExpressionDefault::class) {
                     supertype("Expression")
                     constructor_ {
@@ -912,10 +934,11 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                 data("TypeLiteralExpression", TypeLiteralExpressionDefault::class) {
                     supertype("Expression")
                     constructor_ {
-                        parameter(setOf(VAL, CMP, STR), "targetType", "TypeReference")
+                        parameter(setOf(VAL, CMP, STR), "targetType", "NamedTypeReference")
                     }
                 }
-                data("TypeReference", TypeReferenceDefault::class) {
+                data("NamedTypeReference", NamedTypeReferenceDefault::class) {
+                    supertype("TypeReference")
                     constructor_ {
                         // RQ2: the parameter defines the 'ref' property (a plain parameter would only be an argument)
                         parameter(setOf(VAL, REF, STR), "typeDefinition", "TypeDefinition", kotlinHoldsReference = true)
@@ -923,6 +946,15 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         parameter(setOf(), "isNullable", "Boolean")
                     }
                     propertyOf(setOf(VAL, CMP, STR), "typeArguments", "List", false) { typeArgument("TypeReference") }
+                    propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
+                }
+                data("UnionTypeReference", UnionTypeReferenceDefault::class) {
+                    supertype("TypeReference")
+                    constructor_ {
+                        parameter(setOf(), "alternatives", "List") { typeArgument("TypeReference") }
+                        parameter(setOf(), "isNullable", "Boolean")
+                    }
+                    propertyOf(setOf(VAL, CMP, STR), "alternatives", "List", false) { typeArgument("TypeReference") }
                     propertyOf(setOf(VAL, STR), "isNullable", "Boolean", false)
                 }
                 data("GroupExpression", GroupExpressionDefault::class) {

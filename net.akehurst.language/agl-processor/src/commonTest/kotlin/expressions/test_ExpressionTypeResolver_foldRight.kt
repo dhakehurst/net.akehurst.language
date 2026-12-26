@@ -17,7 +17,9 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.base.api.SimpleName
+import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.TypeInstance
@@ -28,7 +30,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * EP72: 'foldRight(initial, { e, acc -> body })' has the type R, the least type with R = commonSuperType(initial, body with acc: R)
+ * EP72: 'foldRight(initial, { e, acc -> body })' has the type R, the least type with R = join(initial, body with acc: R),
+ * the join being the normalised union (union types design, David 26 Dec 2026)
  */
 class test_ExpressionTypeResolver_foldRight {
 
@@ -48,6 +51,7 @@ class test_ExpressionTypeResolver_foldRight {
     private val dt = tm.findFirstDefinitionOrNull(SimpleName("Test"))!!
     private fun t(n: String) = tm.findFirstDefinitionOrNull(SimpleName(n))!!.type()
     private fun list(e: TypeInstance) = StdLibDefault.List.type(listOf(e.asTypeArgument))
+    private fun union(vararg n: String) = UnionTypes.unionOf(tm.findNamespaceOrNull(QualifiedName("test"))!!, n.map { t(it) })
 
     private fun check(expression: String, expected: TypeInstance) {
         for (strict in listOf(true, false)) {
@@ -65,10 +69,10 @@ class test_ExpressionTypeResolver_foldRight {
     fun acc_is_typed_with_the_result_type() = check("names.foldRight('', { x, acc -> acc.uppercase })", StdLibDefault.String)
 
     @Test
-    fun result_is_common_supertype_of_initial_and_body() = check("as.foldRight(b, { x, acc -> x })", t("C"))
+    fun result_is_join_of_initial_and_body() = check("as.foldRight(b, { x, acc -> x })", union("A", "B"))
 
     @Test
-    fun list_accumulator_from_typed_list() = check("as.foldRight(List(b), { x, acc -> acc + List(x) })", list(t("C")))
+    fun list_accumulator_from_typed_list() = check("as.foldRight(List(b), { x, acc -> acc + List(x) })", list(union("A", "B")))
 
     @Test
     fun list_accumulator_from_empty_list() {
@@ -78,7 +82,7 @@ class test_ExpressionTypeResolver_foldRight {
 
     @Test
     fun nested_foldRight_on_result() =
-        check("as.foldRight(List(b), { x, acc -> acc + List(x) }).foldRight(b, { x, acc -> x })", t("C"))
+        check("as.foldRight(List(b), { x, acc -> acc + List(x) }).foldRight(b, { x, acc -> x })", union("A", "B"))
 
     @Test
     fun issues_of_the_last_pass_only() {

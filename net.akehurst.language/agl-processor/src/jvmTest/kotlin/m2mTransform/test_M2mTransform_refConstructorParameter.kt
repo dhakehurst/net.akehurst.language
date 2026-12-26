@@ -23,7 +23,7 @@ import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.api.processor.M2mTransformString
 import net.akehurst.language.api.processor.TypesString
 import net.akehurst.language.base.api.SimpleName
-import net.akehurst.language.expressions.api.TypeReference
+import net.akehurst.language.expressions.api.NamedTypeReference
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
@@ -66,13 +66,13 @@ class test_M2mTransform_refConstructorParameter {
     private fun ogM2m(issues: IssueHolder) =
         ObjectGraphAccessorMutatorByReflection(M2M, issues, LocationMapDefault(), ObjectMappingPolicy.reflection(M2M), StdFunctionLib)
 
-    private fun create(expression: String): TypeReference {
+    private fun create(expression: String): NamedTypeReference {
         val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
         val og = ogM2m(issues)
         val interp = ExpressionsInterpreterOverTypedObjectCombined(og)
         val r = interp.evaluateStr(EvaluationContext.of(emptyMap()), expression)
         assertTrue(issues.errors.isEmpty(), issues.toString())
-        return og.untyped(r) as TypeReference
+        return og.untyped(r) as NamedTypeReference
     }
 
     private fun staticErrors(expression: String): List<String> {
@@ -83,7 +83,7 @@ class test_M2mTransform_refConstructorParameter {
 
     @Test
     fun TypeReference_from_type_definition() {
-        val expr = $$"TypeReference(typeDefinition := String.$self.definition, typeArguments := List() as List<TypeReference>, isNullable := false) { }"
+        val expr = $$"NamedTypeReference(typeDefinition := String.$self.definition, typeArguments := List() as List<TypeReference>, isNullable := false) { }"
         assertEquals(emptyList(), staticErrors(expr))
         val tr = create(expr)
         assertEquals(StdLibDefault.String.resolvedDefinition, tr.typeDefinition.resolved)
@@ -93,14 +93,14 @@ class test_M2mTransform_refConstructorParameter {
 
     @Test
     fun TypeReference_from_typeNamed() {
-        val tr = create("TypeReference(typeDefinition := typeNamed('std.String').definition as TypeDefinition, typeArguments := List(), isNullable := false) { }")
+        val tr = create("NamedTypeReference(typeDefinition := typeNamed('std.String').definition as TypeDefinition, typeArguments := List(), isNullable := false) { }")
         assertEquals(StdLibDefault.String.resolvedDefinition, tr.typeDefinition.resolved)
     }
 
     @Test
     fun TypeReference_from_name_with_ampersand() {
         // RQ3: '&' on a constructor argument sets the reference by name
-        val expr = "TypeReference(&typeDefinition := 'std.String', typeArguments := List() as List<TypeReference>, isNullable := false) { }"
+        val expr = "NamedTypeReference(&typeDefinition := 'std.String', typeArguments := List() as List<TypeReference>, isNullable := false) { }"
         assertEquals(emptyList(), staticErrors(expr))
         val tr = create(expr)
         assertEquals("std.String", tr.typeName.value)
@@ -110,7 +110,7 @@ class test_M2mTransform_refConstructorParameter {
 
     @Test
     fun TypeReference_from_name_without_ampersand__static_error() {
-        val e = staticErrors("TypeReference(typeDefinition := 'std.String', typeArguments := List() as List<TypeReference>, isNullable := false) { }")
+        val e = staticErrors("NamedTypeReference(typeDefinition := 'std.String', typeArguments := List() as List<TypeReference>, isNullable := false) { }")
         assertEquals(1, e.size, e.toString())
         assertTrue(e[0].contains("&typeDefinition"), e[0])
     }
@@ -122,7 +122,7 @@ class test_M2mTransform_refConstructorParameter {
             transform EdToM2m(ed: Ed, m: M2mTransform) {
               top relation TextToNamed {
                 domain ed x: Text { value == 'byName' }
-                domain m o: TypeReference { &typeDefinition == 'Paragraph'  typeArguments == [ ]  isNullable == false }
+                domain m o: NamedTypeReference { &typeDefinition == 'Paragraph'  typeArguments == [ ]  isNullable == false }
               }
             }
         """.trimIndent()
@@ -131,7 +131,7 @@ class test_M2mTransform_refConstructorParameter {
             transform-test T for EdToM2m {
               test-case ByName {
                 domain ed := Text(value := 'byName') {}
-                expect target m := TypeReference(&typeDefinition := 'Paragraph', typeArguments := List(), isNullable := false) { }
+                expect target m := NamedTypeReference(&typeDefinition := 'Paragraph', typeArguments := List(), isNullable := false) { }
               }
             }
         """.trimIndent()
