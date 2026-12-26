@@ -5,6 +5,7 @@ Without one, AGL generates it from the grammar, see
 [What the default ASM looks like](../GETTING_STARTED.md#what-the-default-asm-looks-like).
 `processor.transformDomain.asString()` prints the generated transform in this DSL, which is a good starting point.
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_AsmTransform.kt`.
+The errors and warnings reported for an asm-transform, with their codes and remedies, are explained in [Asm-transform issue codes](../issues/asm-transform.md).
 
 ## Example
 

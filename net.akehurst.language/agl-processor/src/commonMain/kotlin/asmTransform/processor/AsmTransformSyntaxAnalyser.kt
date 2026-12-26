@@ -88,7 +88,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         options.filter { it.first !in KNOWN_OPTIONS }.forEach { opt ->
             issues.warn(
                 // the option node may include following skip text, so the location is that of '#name'
-                locationMap[opt]?.let { InputLocation(it.position, it.column, it.line, 1 + opt.first.length, it.sentenceIdentity) }, null,
+                locationMap[opt]?.let { InputLocation(it.position, it.column, it.line, 1 + opt.first.length, it.sentenceIdentity) }, AsmTransformIssues.ATR_001_UNKNOWN_OPTION,
                 "Unknown option '#${opt.first}', the asm-transform options are ${KNOWN_OPTIONS.joinToString(separator = " and ") { "'#$it'" }}"
             )
         }
@@ -118,7 +118,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         val options = children[2] as List<Pair<String, String>>
         warnUnknownOptions(options)
         val imports = children[3] as List<Import>
-        val transformBuilders = children[4] as List<(AsmTransformNamespaceDefault) -> AsmTransformRuleSet>
+        val transformBuilders = children[4] as List<(AsmTransformNamespaceDefault) -> AsmTransformRuleSet?>
 
         val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, target.node)) { optHolder, imps ->
             AsmTransformNamespaceDefault(nsName, optHolder, imps)
@@ -134,7 +134,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
     */
 
     // transform = 'asm-transform' IDENTIFIER extends? '{' option* typeImport* transformRule+ '} ;
-    private fun asmTransform(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (AsmTransformNamespace) -> AsmTransformRuleSet {
+    private fun asmTransform(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (AsmTransformNamespace) -> AsmTransformRuleSet? {
         val name = SimpleName(children[1] as String)
         val extends = children[2] as List<PossiblyQualifiedName>? ?: emptyList()
         val options = children[4] as List<Pair<String, String>>
@@ -143,13 +143,21 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         val rules = children[6] as List<AsmTransformationRule>
 
         val optHolder = OptionHolderDefault(null, options.toMap())
-        return { namespace ->
+        return returnLambda@{ namespace ->
+            // the namespace's add function throws on a duplicate name, so it is checked here and reported (2_architecture/keyed-collections.md KL7); the first is kept
+            if (null != namespace.findOwnedDefinitionOrNull(name)) {
+                issues.error(
+                    locationForNode(sentence, nodeInfo.node), AsmTransformIssues.ATR_026_DUPLICATE_TRANSFORM,
+                    "Namespace '${namespace.qualifiedName.value}' already contains an asm-transform named '${name.value}'"
+                )
+                return@returnLambda null
+            }
             val extendRefs = extends.map { DefinitionReferenceDefault<AsmTransformRuleSet>(namespace, it) }
             // only one rule for a grammar rule (AT-Q4): the first is used, each further one is an error
             val firstRules = rules.distinctBy { it.grammarRule.key.asGrammarRuleName }
             rules.filter { r -> firstRules.none { it === r } }.forEach { dup ->
                 issues.error(
-                    locationMap.getPropertyLocation(dup, "grammarRuleName"), null,
+                    locationMap.getPropertyLocation(dup, "grammarRuleName"), AsmTransformIssues.ATR_002_DUPLICATE_RULE,
                     "Rule '${dup.grammarRule.key.asGrammarRuleName.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
                 )
             }

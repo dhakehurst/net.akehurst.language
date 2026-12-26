@@ -135,7 +135,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         __asm = asm
         checkOneRulePerGrammarRule(asm)
         if (null == _context) {
-            _issues.warn(null, null, "No sentence context provided, semantic analysis cannot be performed")
+            _issues.warn(null, AsmTransformIssues.ATR_003_NO_CONTEXT, "No sentence context provided, semantic analysis cannot be performed")
         } else {
             (asm as AsmTransformDomainDefault).typesDomain = _typesDomain
             for (trns in asm.namespace) {
@@ -162,7 +162,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     for (ref in trs.extends) {
                         val resolved = asm.resolveReference(ref)
                         when (resolved) {
-                            null -> _issues.error(_locationMap?.get(trs), null, "Cannot resolve '${ref.reference.asString(".")}' in the context of '${ref.localNamespace.qualifiedName}'")
+                            null -> _issues.error(_locationMap?.get(trs), AsmTransformIssues.ATR_004_EXTENDS_NOT_FOUND, "Cannot resolve '${ref.reference.asString(".")}' in the context of '${ref.localNamespace.qualifiedName}'")
                         }
                     }
                     for (trr in trs.rule) {
@@ -195,7 +195,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             // in case new namespaces/types were created TODO: maybe only if OPTION_CREATE_TYPES specified
             _typesDomain.resolveImports()
         }
-        asm.reportDuplicateDefinitionName(_issues, locationMap)
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "asm-transform", AsmTransformIssues.ATR_026_DUPLICATE_TRANSFORM)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 
@@ -233,7 +233,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         else -> {
                             _typeOnlyRulesInError.add(trr)
                             _issues.error(
-                                locationOfRuleName(trr), null,
+                                locationOfRuleName(trr), AsmTransformIssues.ATR_005_TYPE_NAME_OF_OTHER_RULE,
                                 "Cannot change the type of rule '${trr.grammarRule.key.asGrammarRuleName.value}' to '${tn.value}', it is the type of rule '${other.name.value}'"
                             )
                         }
@@ -259,7 +259,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         for (trs in asm.allDefinitions) {
             trs.rule.laterDuplicateList { it.grammarRule.key.asGrammarRuleName }.forEach { dup ->
                 _rulesNotUsed.add(dup)
-                _issues.error(locationOfRuleName(dup), null, "Rule '${dup.grammarRule.key.asGrammarRuleName.value}' is already transformed in '${trs.qualifiedName.value}'")
+                _issues.error(locationOfRuleName(dup), AsmTransformIssues.ATR_002_DUPLICATE_RULE, "Rule '${dup.grammarRule.key.asGrammarRuleName.value}' is already transformed in '${trs.qualifiedName.value}'")
             }
         }
     }
@@ -269,7 +269,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         when (grammar) {
             // the namespace and name of a rule set are those of its grammar (AT-Q3)
             null -> _issues.error(
-                _locationMap?.get(trs), null,
+                _locationMap?.get(trs), AsmTransformIssues.ATR_006_NO_GRAMMAR,
                 "No grammar '${trs.qualifiedName.value}' for asm-transform '${trs.name.value}' in namespace '${trs.namespace.qualifiedName.value}', the namespace and name of an asm-transform must be those of its grammar (grammars: ${_grammarDomain.allDefinitions.joinToString { it.qualifiedName.value }})"
             )
 
@@ -279,7 +279,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 if (null == gr) {
                     _rulesNotUsed.add(trr)
                     _issues.error(
-                        locationOfRuleName(trr), null,
+                        locationOfRuleName(trr), AsmTransformIssues.ATR_007_RULE_NOT_IN_GRAMMAR,
                         "Grammar '${grammar.qualifiedName.value}' has no rule '${trr.grammarRule.key.asGrammarRuleName.value}' (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                     )
                 }
@@ -309,8 +309,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             .filter { (null != trs.findOwnedRuleForGrammarRuleOrNull(it.name)).not() && extendedRules.contains(it.name).not() }
                         missing.forEach { gr ->
                             _issues.error(
-                                _locationMap?.get(trs), null,
-                                "No transformation rule for grammar rule '${gr.name.value}' in '${trs.qualifiedName.value}', write one or use '#${OPTION_OVERRIDE_DEFAULT}'"
+                                _locationMap?.get(trs), AsmTransformIssues.ATR_008_MISSING_RULE,
+                                "No transformation rule for grammar rule '${gr.name.value}' in '${trs.qualifiedName.value}'"
                             )
                         }
                     }
@@ -356,8 +356,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         else -> {
                             _typeOnlyRulesInError.add(trr)
                             _issues.error(
-                                locationOfRuleName(trr), null,
-                                "Cannot change only the type of rule '${trr.grammarRule.key.asGrammarRuleName.value}' to '${expr.name}', its default type is '${displayName(defRule.resolvedType)}', which is not a type of its own, use 'child[0] as ${expr.name}' or '${expr.name}() { ... }'"
+                                locationOfRuleName(trr), AsmTransformIssues.ATR_009_RETYPE_NOT_OWN_TYPE,
+                                "Cannot change only the type of rule '${trr.grammarRule.key.asGrammarRuleName.value}' to '${expr.name}', its default type is '${displayName(defRule.resolvedType)}', which is not a type of its own"
                             )
                         }
                     }
@@ -366,7 +366,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
             else -> when {
                 rulesToConvert.isNotEmpty() -> {
-                    _issues.error(locationOfRuleName(rulesToConvert.first()), null, "Transformation rules in '${trs.qualifiedName}' rewrite their type, but '${OPTION_OVERRIDE_DEFAULT}' is not specified")
+                    _issues.error(locationOfRuleName(rulesToConvert.first()), AsmTransformIssues.ATR_010_OVERRIDE_DEFAULT_MISSING, "Transformation rules in '${trs.qualifiedName}' rewrite their type, but '${OPTION_OVERRIDE_DEFAULT}' is not specified")
                 }
             }
         }
@@ -418,8 +418,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         if (mismatches.isNotEmpty()) {
             _typeOnlyRulesInError.add(trr)
             _issues.error(
-                locationOfRuleName(trr), null,
-                "Cannot change only the type of rule '${trr.grammarRule.key.asGrammarRuleName.value}' to '${existing.qualifiedName.value}': ${mismatches.joinToString(", ")}; use '${existing.name.value}() { ... }'"
+                locationOfRuleName(trr), AsmTransformIssues.ATR_011_RETYPE_PROPERTIES_DIFFER,
+                "Cannot change only the type of rule '${trr.grammarRule.key.asGrammarRuleName.value}' to '${existing.qualifiedName.value}': ${mismatches.joinToString(", ")}"
             )
             return
         }
@@ -455,8 +455,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             }
             when (typeDecl) {
                 null -> _issues.error(
-                    locationOfRuleName(trr), null,
-                    "Type '${pqn.value}' not found (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'), use '#${OPTION_CREATE_TYPES}' to create it"
+                    locationOfRuleName(trr), AsmTransformIssues.ATR_012_TYPE_NOT_FOUND,
+                    "Type '${pqn.value}' not found (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                 )
 
                 else -> {
@@ -476,8 +476,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                             }
 
                             else -> _issues.error(
-                                _locationMap?.get(ms) ?: locationOfRuleName(trr), null,
-                                "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'), use '#${OPTION_CREATE_TYPES}' to create it"
+                                _locationMap?.get(ms) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
+                                "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                             )
                         }
                     }
@@ -501,8 +501,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 val propName = PropertyName(ass.variable.name)
                 if (null == typeDecl.findAllPropertyOrNull(propName)) {
                     _issues.error(
-                        _locationMap?.get(ass) ?: locationOfRuleName(trr), null,
-                        "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'), use '#${OPTION_CREATE_TYPES}' to create it"
+                        _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND,
+                        "Type '${typeDecl.qualifiedName.value}' has no property '${propName.value}' (set in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                     )
                 }
             }
@@ -705,12 +705,12 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 resIssues.errors.filter {
                     it.data == ExpressionTypeResolver.NOT_AN_ALTERNATIVE || it.data == ExpressionTypeResolver.TO_ENUM_ON_ENUM || it.data == ExpressionTypeResolver.UNKNOWN_METHOD_OR_KEY
                 }.forEach {
-                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), null, "${it.message} (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')")
+                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), it.code, "${it.message} (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')", it.hint)
                 }
                 // '&p := e' sets the reference of a 'ref' property, 'p := e' its value (David 2026-12-18, TP14 a)
                 val refIssue = ExpressionTypeResolver.referenceAssignmentIssueOrNull(ass.isReference, vt, pd, typeDecl.name.value)
                 if (null != refIssue) {
-                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), null, "$refIssue (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')")
+                    _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT, "$refIssue (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')")
                     continue
                 }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
@@ -720,8 +720,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                 if (!ok) {
                     _issues.error(
-                        _locationMap?.get(ass) ?: locationOfRuleName(trr), null,
-                        "The value of '${ass.variable.name}' in the rule for '${trr.grammarRule.key.asGrammarRuleName.value}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDecl.name.value}.${pd.name.value}', use a conversion (e.g. toOrderedSet(), toEnum<E>()) or 'as'"
+                        _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_014_VALUE_TYPE,
+                        "The value of '${ass.variable.name}' in the rule for '${trr.grammarRule.key.asGrammarRuleName.value}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDecl.name.value}.${pd.name.value}'"
                     )
                 }
             }
@@ -749,9 +749,10 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             if (trr is ModifyObjectRule) trr.variableName?.let { res.rootTypes = res.rootTypes + (it to trr.resolvedType) }
             resIssues.clear()
             res.typeFor(trr.expression, AsmTransformInterpreter.PARSE_NODE_TYPE_BRANCH_SIMPLE)
-            resIssues.errors.map { "${it.message} (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')" }.distinct()
-                .filter { it !in reported }
-                .forEach { _issues.error(locationOfRuleName(trr), null, it) }
+            // each keeps the code and hint of the expression issue
+            resIssues.errors.map { Pair("${it.message} (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')", it) }.distinctBy { it.first }
+                .filter { it.first !in reported }
+                .forEach { (msg, i) -> _issues.error(locationOfRuleName(trr), i.code, msg, i.hint) }
         }
     }
 
@@ -773,7 +774,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 val typeDef = lookup(clause.typeDefinition.key.asPossiblyQualifiedName)
                 if (null != typeDef) clause.typeDefinition.resolved = typeDef else clause.typeDefinition.resolutionFailed()
                 if (null == typeDef) {
-                    _issues.error(loc, null, "Type '${clause.typeDefinition.key.asString(".")}' not found ($rule)")
+                    _issues.error(loc, AsmTransformIssues.ATR_016_MODIFY_TYPE_NOT_FOUND, "Type '${clause.typeDefinition.key.asString(".")}' not found ($rule)")
                     continue
                 }
                 val t = typeDef.type()
@@ -790,14 +791,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         || elDecl == StdLibDefault.AnyType.resolvedDefinitionOrNull
                         || t.conformsTo(elementType.notNullable()) || elementType.notNullable().conformsTo(t)
                 if (!canMatch) {
-                    _issues.error(loc, null, "The target of the modify clause gives '${elementType.signature(null, 0)}', which can never be a '${typeDef.qualifiedName.value}' ($rule)")
+                    _issues.error(loc, AsmTransformIssues.ATR_018_MODIFY_TARGET_TYPE, "The target of the modify clause gives '${elementType.signature(null, 0)}', which can never be a '${typeDef.qualifiedName.value}' ($rule)")
                 }
                 val st = typeDef as? StructuredType
                 clause.variableName?.let { res.rootTypes = res.rootTypes + (it to t) }
                 for (ass in clause.modifyStatements) {
                     val pd = st?.findAllPropertyOrNull(PropertyName(ass.variable.name))
                     if (null == pd) {
-                        _issues.error(_locationMap?.get(ass) ?: loc, null, "Type '${typeDef.qualifiedName.value}' has no property '${ass.variable.name}' ($rule)")
+                        _issues.error(_locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_017_MODIFY_PROPERTY_NOT_FOUND, "Type '${typeDef.qualifiedName.value}' has no property '${ass.variable.name}' ($rule)")
                         continue
                     }
                     resIssues.clear()
@@ -805,14 +806,14 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     // '&p := e' sets the reference of a 'ref' property, 'p := e' its value (David 2026-12-18, TP14 a)
                     val refIssue = ExpressionTypeResolver.referenceAssignmentIssueOrNull(ass.isReference, vt, pd, typeDef.name.value)
                     if (null != refIssue) {
-                        _issues.error(_locationMap?.get(ass) ?: loc, null, "$refIssue ($rule)")
+                        _issues.error(_locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT, "$refIssue ($rule)")
                         continue
                     }
                     val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
                             || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                     if (!ok) {
                         _issues.error(
-                            _locationMap?.get(ass) ?: loc, null,
+                            _locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_014_VALUE_TYPE,
                             "The value of '${ass.variable.name}' has type '${vt.signature(null, 0)}', which does not conform to the type '${pd.typeInstance.signature(null, 0)}' of property '${typeDef.name.value}.${pd.name.value}' ($rule)"
                         )
                     }
@@ -839,15 +840,15 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     val pd = st.findAllPropertyOrNull(PropertyName(ass.variable.name)) ?: continue // unknown property: reported elsewhere
                     if (pd.isDerived) {
                         _issues.error(
-                            _locationMap?.get(ass) ?: locationOfRuleName(trr), null,
-                            "Property '${st.name.value}.${pd.name.value}' is derived, it cannot be set (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'), set the properties it is derived from"
+                            _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_019_DERIVED_PROPERTY_SET,
+                            "Property '${st.name.value}.${pd.name.value}' is derived, it cannot be set (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')"
                         )
                     }
                 }
             }
             fun report(name: PossiblyQualifiedName) {
                 if (null == lookup(name) && reported.add(name.value)) {
-                    _issues.error(locationOfRuleName(trr), null, "Type '${name.value}' not found (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')")
+                    _issues.error(locationOfRuleName(trr), AsmTransformIssues.ATR_012_TYPE_NOT_FOUND, "Type '${name.value}' not found (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')")
                 }
             }
 
@@ -962,8 +963,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
                     else -> {
                         _issues.error(
-                            locationOfRuleName(trr), null,
-                            "Type '${expr.possiblyQualifiedTypeName.value}' for rule '${trr.grammarRule.key.asGrammarRuleName.value}' not found, define it or use '#${OPTION_CREATE_TYPES}'"
+                            locationOfRuleName(trr), AsmTransformIssues.ATR_012_TYPE_NOT_FOUND,
+                            "Type '${expr.possiblyQualifiedTypeName.value}' for rule '${trr.grammarRule.key.asGrammarRuleName.value}' not found"
                         )
                         StdLibDefault.NothingType
                     }
@@ -980,8 +981,8 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
 
     private fun unsupportedRuleExpression(trr: AsmTransformationRule): TypeInstance {
         _issues.error(
-            locationOfRuleName(trr), null,
-            "The type of rule '${trr.grammarRule.key.asGrammarRuleName.value}' cannot be determined from '${trr.expression}', use 'Type() { ... }', 'tuple { ... }' or '<expression> as Type'"
+            locationOfRuleName(trr), AsmTransformIssues.ATR_020_RULE_TYPE_UNKNOWN,
+            "The type of rule '${trr.grammarRule.key.asGrammarRuleName.value}' cannot be determined from '${trr.expression}'"
         )
         return StdLibDefault.NothingType
     }
@@ -1171,7 +1172,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                     val ot = optionType[i]
                     if (-1 == m && null != ot) {
                         _issues.error(
-                            locationOfRuleName(trr), null,
+                            locationOfRuleName(trr), AsmTransformIssues.ATR_021_NOT_UNION_MEMBER,
                             "Option ${i} of rule '${trr.grammarRule.key.asGrammarRuleName.value}' has type '${displayName(ot)}', which is not a member of union '${union.qualifiedName.value}'"
                         )
                     }
@@ -1196,7 +1197,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
             ns.options.overrideDefault -> {
                 val grmNs = transformFromGrammar.value.findNamespaceOrNull(ns.qualifiedName)
                 when (grmNs) {
-                    null -> _issues.error(_locationMap?.get(ns), null, "No default namespace with name '${ns.qualifiedName}' found, can't override it")
+                    null -> _issues.error(_locationMap?.get(ns), AsmTransformIssues.ATR_022_NO_DEFAULT_NAMESPACE, "No default namespace with name '${ns.qualifiedName}' found, can't override it")
                     else -> {
                         for (grmTrs in grmNs.definition) {
                             when {
@@ -1257,7 +1258,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 when (grmRs) {
                     null -> when (_grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)) {
                         null -> Unit // no grammar for the rule set, error given in checkRulesNameGrammarRules
-                        else -> _issues.error(_locationMap?.get(trs), null, "No default ruleset with name '${trs.qualifiedName}' found")
+                        else -> _issues.error(_locationMap?.get(trs), AsmTransformIssues.ATR_023_NO_DEFAULT_RULESET, "No default ruleset with name '${trs.qualifiedName}' found")
                     }
                     else -> {
                         val ownRuleNames = _grammarDomain.findDefinitionByQualifiedNameOrNull(trs.qualifiedName)?.grammarRule?.map { it.name }?.toSet() ?: emptySet()
@@ -1328,7 +1329,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         expr is CreateObjectExpression && isNotDataType(findOrCreateGrammarTypeNamespace(trs.qualifiedName), expr) -> {
                             val existing = findOrCreateGrammarTypeNamespace(trs.qualifiedName).findOwnedTypeOrNull(expr.possiblyQualifiedTypeName.simpleName)
                             _issues.error(
-                                locationOfRuleName(trr), null,
+                                locationOfRuleName(trr), AsmTransformIssues.ATR_024_CANNOT_CREATE,
                                 "Cannot create an object of '${expr.possiblyQualifiedTypeName.value}' (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}'): ${if (existing is InterfaceType) "it is an interface" else "it is not a data type"}"
                             )
                             null
@@ -1387,7 +1388,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                                         //     //TODO
                                         // }
                                         else -> _issues.error(
-                                            _locationMap?.get(ass) ?: locationOfRuleName(trr), null,
+                                            _locationMap?.get(ass) ?: locationOfRuleName(trr), AsmTransformIssues.ATR_025_INCOMPATIBLE_CREATED_PROPERTY,
                                             "Trying to create missing property '${propName}: ${displayName(propType)}', '${t.qualifiedName}' already contains incompatible property '${existingProp.name}: ${displayName(existingProp.typeInstance)}'."
                                         )
                                     }

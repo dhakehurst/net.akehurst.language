@@ -154,7 +154,7 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
     @Test
     fun leaf__error() {
         assertEquals(
-            listOf("Cannot change only the type of rule 'ID' to 'Name', its default type is 'std.String', which is not a type of its own, use 'child[0] as Name' or 'Name() { ... }'"),
+            listOf("Cannot change only the type of rule 'ID' to 'Name', its default type is 'std.String', which is not a type of its own"),
             transformErrors(
                 """
                 #override-default-transform
@@ -170,7 +170,7 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
     @Test
     fun choice_of_literals__error() {
         assertEquals(
-            listOf("Cannot change only the type of rule 'colour' to 'Colour2', its default type is 'std.String', which is not a type of its own, use 'child[0] as Colour2' or 'Colour2() { ... }'"),
+            listOf("Cannot change only the type of rule 'colour' to 'Colour2', its default type is 'std.String', which is not a type of its own"),
             transformErrors(
                 """
                 #override-default-transform

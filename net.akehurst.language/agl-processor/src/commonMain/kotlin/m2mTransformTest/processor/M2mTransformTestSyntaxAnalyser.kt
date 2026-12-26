@@ -91,7 +91,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
             val def = create.invoke(ns)
             when {
                 null != ns.findOwnedDefinitionOrNull(def.name) -> issues.error(
-                    locationForNode(sentence, defNode.node), null,
+                    locationForNode(sentence, defNode.node), M2mTransformTestIssues.MTT_015_DUPLICATE_TRANSFORM_TEST,
                     "namespace '${ns.qualifiedName.value}' already contains a transform-test named '${def.name.value}'."
                 )
 
@@ -116,7 +116,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
                 testCases.forEach { (tc, tcNode) ->
                     when {
                         null != def.findOwnedTestCaseOrNull(tc.name) -> issues.error(
-                            locationForNode(sentence, tcNode.node), null,
+                            locationForNode(sentence, tcNode.node), M2mTransformTestIssues.MTT_003_DUPLICATE_TEST_CASE,
                             "transform-test '${name.value}' already contains a test-case named '${tc.name.value}'."
                         )
 
@@ -138,7 +138,7 @@ class M2mTransformTestSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstrac
         testDomains.forEach { (dr, exp) ->
             when {
                 null != tc.findOwnedDomainOrNull(dr) -> issues.error(
-                    locationForNode(sentence, nodeInfo.node), null,
+                    locationForNode(sentence, nodeInfo.node), M2mTransformTestIssues.MTT_004_DUPLICATE_DOMAIN,
                     "test-case '${name.value}' gives domain '${dr.value}' more than once."
                 )
 

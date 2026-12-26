@@ -170,7 +170,7 @@ class test_typemodelFromTransform {
         // issues of the transform definition are given when the processor is used
         val errs = res.processor!!.process("a").allIssues.errors.map { it.message }
         assertEquals(
-            listOf("In the transform definition of the language: Cannot change only the type of rule 'S' to 'types.S2': it has no property 'a'; use 'S2() { ... }'"),
+            listOf("In the transform definition of the language: Cannot change only the type of rule 'S' to 'types.S2': it has no property 'a'"),
             errs.filter { it.contains("Cannot change only the type") },
             errs.joinToString("\n")
         )

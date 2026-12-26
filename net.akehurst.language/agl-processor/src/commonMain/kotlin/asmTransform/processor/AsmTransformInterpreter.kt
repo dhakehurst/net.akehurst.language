@@ -181,7 +181,7 @@ class AsmTransformInterpreter(
         val typeDef = exprInterpreter.typeLookup?.invoke(clause.typeDefinition.key.asPossiblyQualifiedName)
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(clause.typeDefinition.key.asPossiblyQualifiedName)
         if (null == typeDef) {
-            issues.error(null, null, "Type not found ${clause.typeDefinition.key.asString(".")}, in '$clause'")
+            issues.error(null, AsmTransformIssues.ATR_016_MODIFY_TYPE_NOT_FOUND, "Type not found ${clause.typeDefinition.key.asString(".")}, in '$clause'")
             return
         }
         val t = typeDef.type()

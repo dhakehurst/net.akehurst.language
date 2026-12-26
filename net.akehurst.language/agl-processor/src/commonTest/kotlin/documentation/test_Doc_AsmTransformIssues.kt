@@ -1,0 +1,361 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.documentation
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.api.processor.AsmTransformString
+import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.asmTransform.processor.AsmTransformIssues
+import net.akehurst.language.documentation.test_Doc_GettingStarted.Companion.SHAPES_GRAMMAR
+import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.fail
+
+/**
+ * The examples in 5_Documentation/issues/asm-transform.md: each raises its code, with its hint.
+ * They are asm-transforms for the Shapes language, unless they give their own grammar.
+ */
+class test_Doc_AsmTransformIssues {
+
+    private companion object {
+        fun issuesOf(transform: String, types: String? = null, grammar: String = SHAPES_GRAMMAR): List<LanguageIssue> {
+            val pr = Agl.processorFromStringSimple(GrammarString(grammar.trimIndent()), typeStr = types?.let { TypesString(it.trimIndent()) }, transformStr = AsmTransformString(transform.trimIndent()))
+            val proc = pr.processor
+            return pr.issues.all.toList() + (proc?.let { p -> p.transformDomain; p.allIssues.all.toList() + p.process("circle c r 5 connect c to c").allIssues.all.toList() } ?: emptyList())
+        }
+
+        fun assertIn(definition: LanguageIssueDefinition, issues: List<LanguageIssue>) {
+            val found = issues.filter { it.code == definition.code }
+            if (found.isEmpty()) fail("expected an issue $definition, got:\n${issues.joinToString("\n")}")
+            found.forEach { assertEquals(definition.hint, it.hint) }
+        }
+
+        fun assertRaises(definition: LanguageIssueDefinition, transform: String, types: String? = null, grammar: String = SHAPES_GRAMMAR) =
+            assertIn(definition, issuesOf(transform, types, grammar))
+    }
+
+    @Test
+    fun ATR_001() = assertRaises(
+        AsmTransformIssues.ATR_001_UNKNOWN_OPTION, """
+        #override-default
+        namespace example
+        asm-transform Shapes { }
+        """
+    )
+
+    @Test
+    fun ATR_002() = assertRaises(
+        AsmTransformIssues.ATR_002_DUPLICATE_RULE, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            radius: child[1] as String
+            radius: child[0] as String
+        }
+        """
+    )
+
+    @Test
+    fun ATR_003() {
+        val res = Agl.registry.agl.asmTransform.processor!!.process("namespace example\nasm-transform Shapes { radius: child[1] as String }")
+        assertIn(AsmTransformIssues.ATR_003_NO_CONTEXT, res.allIssues.all.toList())
+    }
+
+    @Test
+    fun ATR_004() = assertRaises(
+        AsmTransformIssues.ATR_004_EXTENDS_NOT_FOUND, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes : Bse { }
+        """
+    )
+
+    @Test
+    fun ATR_005() = assertRaises(
+        AsmTransformIssues.ATR_005_TYPE_NAME_OF_OTHER_RULE, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            circle: Square
+        }
+        """
+    )
+
+    @Test
+    fun ATR_006() = assertRaises(
+        AsmTransformIssues.ATR_006_NO_GRAMMAR, """
+        #override-default-transform
+        namespace example
+        asm-transform Shape { }
+        """
+    )
+
+    @Test
+    fun ATR_007() = assertRaises(
+        AsmTransformIssues.ATR_007_RULE_NOT_IN_GRAMMAR, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            radios: child[1] as String
+        }
+        """
+    )
+
+    @Test
+    fun ATR_008() = assertRaises(
+        AsmTransformIssues.ATR_008_MISSING_RULE, """
+        namespace example
+        asm-transform Shapes {
+            radius: child[1] as String
+        }
+        """
+    )
+
+    @Test
+    fun ATR_009() = assertRaises(
+        AsmTransformIssues.ATR_009_RETYPE_NOT_OWN_TYPE, """
+        #override-default-transform
+        namespace example
+        asm-transform Kinds {
+            kind: Kind
+        }
+        """,
+        grammar = """
+        namespace example
+        grammar Kinds {
+            skip leaf WS = "\s+" ;
+            S = kind* ;
+            kind = 'a' | 'b' ;
+        }
+        """
+    )
+
+    @Test
+    fun ATR_010() = assertRaises(
+        AsmTransformIssues.ATR_010_OVERRIDE_DEFAULT_MISSING, """
+        namespace example
+        asm-transform Shapes {
+            circle: Disc
+        }
+        """
+    )
+
+    @Test
+    fun ATR_011() = assertRaises(
+        AsmTransformIssues.ATR_011_RETYPE_PROPERTIES_DIFFER, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            import-types example.model
+            circle: Disc
+        }
+        """,
+        types = """
+        namespace example.model
+          import std
+          data Disc { label: String }
+        """
+    )
+
+    @Test
+    fun ATR_012() = assertRaises(
+        AsmTransformIssues.ATR_012_TYPE_NOT_FOUND, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            connection: Link() { from := child[1] }
+        }
+        """
+    )
+
+    @Test
+    fun ATR_013() = assertRaises(
+        AsmTransformIssues.ATR_013_PROPERTY_NOT_FOUND, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            connection: Connection() { from := child[1] }
+        }
+        """
+    )
+
+    @Test
+    fun ATR_014() = assertRaises(
+        AsmTransformIssues.ATR_014_VALUE_TYPE, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            circle: Circle() { name := 5 }
+        }
+        """
+    )
+
+    @Test
+    fun ATR_015() = assertRaises(
+        AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            import-types example.model
+            connection: Link() { &from := child[1] }
+        }
+        """,
+        types = """
+        namespace example.model
+          import std
+          data Link { var str from: String }
+        """
+    )
+
+    @Test
+    fun ATR_016() = assertRaises(
+        AsmTransformIssues.ATR_016_MODIFY_TYPE_NOT_FOUND, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            unit: Unit() { item := children } modify (${'$'}result.item) { c: Circl -> name := 'x' }
+        }
+        """
+    )
+
+    @Test
+    fun ATR_017() = assertRaises(
+        AsmTransformIssues.ATR_017_MODIFY_PROPERTY_NOT_FOUND, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            unit: Unit() { item := children } modify (${'$'}result.item) { c: Circle -> label := 'x' }
+        }
+        """
+    )
+
+    @Test
+    fun ATR_018() = assertRaises(
+        AsmTransformIssues.ATR_018_MODIFY_TARGET_TYPE, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            circle: Circle() { name := child[1] } modify (${'$'}result.name) { c: Circle -> name := 'x' }
+        }
+        """
+    )
+
+    @Test
+    fun ATR_019() = assertRaises(
+        AsmTransformIssues.ATR_019_DERIVED_PROPERTY_SET, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            import-types example.model
+            circle: Disc() { name := child[1]  hasRadius := true }
+        }
+        """,
+        types = """
+        namespace example.model
+          import std
+          data Disc {
+            var str name: String
+            drv hasRadius: Boolean
+          }
+        """
+    )
+
+    @Test
+    fun ATR_020() = assertRaises(
+        AsmTransformIssues.ATR_020_RULE_TYPE_UNKNOWN, """
+        #override-default-transform
+        #create-missing-types
+        namespace example
+        asm-transform Shapes {
+            radius: child[1]
+        }
+        """
+    )
+
+    @Test
+    fun ATR_021() = assertRaises(
+        AsmTransformIssues.ATR_021_NOT_UNION_MEMBER, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            import-types example.model
+            item: child[0] as Figure
+        }
+        """,
+        types = """
+        namespace example.model
+          import std
+          union Figure { String | Integer }
+        """
+    )
+
+    @Test
+    fun ATR_022() = assertRaises(
+        AsmTransformIssues.ATR_022_NO_DEFAULT_NAMESPACE, """
+        #override-default-transform
+        namespace other
+        asm-transform Shapes { }
+        """
+    )
+
+    @Test
+    fun ATR_024() = assertRaises(
+        AsmTransformIssues.ATR_024_CANNOT_CREATE, """
+        #override-default-transform
+        #create-missing-types
+        namespace example
+        asm-transform Shapes {
+            circle: Shape() { name := child[1] }
+        }
+        """,
+        types = """
+        namespace example.Shapes
+          interface Shape { name: String }
+        """
+    )
+
+    @Test
+    fun ATR_025() = assertRaises(
+        AsmTransformIssues.ATR_025_INCOMPATIBLE_CREATED_PROPERTY, """
+        #override-default-transform
+        #create-missing-types
+        namespace example
+        asm-transform Shapes {
+            radius: Radius() { number := child[1] as String }
+        }
+        """,
+        types = """
+        namespace example.Shapes
+          import std
+          data Radius { number: Integer }
+        """
+    )
+
+    @Test
+    fun ATR_026() = assertRaises(
+        AsmTransformIssues.ATR_026_DUPLICATE_TRANSFORM, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes { radius: child[1] as String }
+        asm-transform Shapes { circle: Circle() { name := child[1] } }
+        """
+    )
+}
