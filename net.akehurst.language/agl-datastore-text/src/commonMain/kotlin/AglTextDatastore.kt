@@ -379,7 +379,7 @@ open class AglTextDatastore(
 
     /** [issues] as item issues; an issue with no location gets [defaultLocation] */
     private fun toItemIssues(issues: Iterable<LanguageIssue>, defaultLocation: InputLocation? = null) =
-        issues.map { IssueDefault<DataItemIssueLocation>(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location ?: defaultLocation), null, it.message, data = it.data) }
+        issues.map { IssueDefault<DataItemIssueLocation>(it.kind, AglTextIssueLocation(it.location ?: defaultLocation), it.code, it.message, it.hint, it.data) }
 
     /** a unit being read */
     private class Parsed(
@@ -680,7 +680,7 @@ open class AglTextDatastore(
             //TODO: options
         )
         val issues = net.akehurst.kotlinx.issues.ram.IssueHolder<DataItemIssueLocation>(
-            res.issues.all.map { IssueDefault(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location), null, it.message, data = it.data) }
+            res.issues.all.map { IssueDefault(it.kind, AglTextIssueLocation(it.location), it.code, it.message, it.hint, it.data) }
         )
         if (res.issues.errors.isEmpty()) {
             unit.text = res.sentence ?: ""
