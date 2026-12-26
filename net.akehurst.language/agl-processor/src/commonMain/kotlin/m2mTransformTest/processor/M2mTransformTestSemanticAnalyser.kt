@@ -42,6 +42,10 @@ import net.akehurst.language.m2mTransform.api.M2mTransformTestExpectTarget
 import net.akehurst.language.m2mTransform.api.M2mTransformRuleSet
 import net.akehurst.language.m2mTransformTest.api.M2mTransformTestDefinition
 import net.akehurst.language.m2mTransformTest.api.M2mTransformTestDomain
+import net.akehurst.language.m2mTransform.processor.M2mTypeNames
+import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.expressions.processor.ExpressionTypeResolver
+import net.akehurst.language.types.asm.StdLibDefault
 
 /**
  * a sentence context holding the transforms of [m2m], for the semantic analysis of transform tests
@@ -131,7 +135,39 @@ class M2mTransformTestSemanticAnalyser : SemanticAnalyser<M2mTransformTestDomain
                 }
             }
             checkExpectations(test, transform, tc)
+            checkTypeNames(test, transform, tc)
         }
+    }
+
+    /**
+     * the type names in the objects of a test case mean what they would mean in the transform under test (David 26 Dec 2026):
+     * through its 'import-types', the types of the object's domain first (see M2mTypeNames); more than one candidate is an ERROR (MTT-016)
+     */
+    private fun checkTypeNames(test: M2mTransformTestDefinition, transform: M2mTransformRuleSet, tc: M2mTransformTestCase) {
+        val names = M2mTypeNames(transform)
+        val reported = mutableSetOf<String>()
+        fun check(dr: DomainReference, expression: Expression, location: Any) {
+            val first = transform.domainParameterResolved[dr] ?: return
+            val domains = (listOf(first) + transform.domainParameterResolved.values).distinct()
+            val ns = first.namespace.firstOrNull { it.qualifiedName != StdLibDefault.qualifiedName } ?: first.namespace.firstOrNull() ?: return
+            // only the type names are checked here, the other typing issues are not reported
+            val resolver = ExpressionTypeResolver(
+                first, ns, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), checkCreatedObjectProperties = false, unknownFunctionIsError = false,
+                typeLookup = { pqn ->
+                    val candidates = names.candidates(pqn, domains)
+                    if (candidates.size > 1 && reported.add(pqn.value)) {
+                        _issues.error(
+                            _locationMap[location], M2mTransformTestIssues.MTT_016_AMBIGUOUS_TYPE_NAME,
+                            "In test-case '${tc.name.value}' of transform-test '${test.name.value}', the type name '${pqn.value}' is ambiguous, it could be any of ${candidates.joinToString { "'${it.qualifiedName.value}'" }}"
+                        )
+                    }
+                    candidates.firstOrNull()
+                }
+            )
+            resolver.typeFor(expression, StdLibDefault.AnyType, null)
+        }
+        tc.domain.forEach { check(it.domainRef, it.expression, tc) }
+        tc.expectation.filterIsInstance<M2mTransformTestExpectTarget>().forEach { check(it.domain, it.expression, it) }
     }
 
     private fun checkExpectations(test: M2mTransformTestDefinition, transform: M2mTransformRuleSet, tc: M2mTransformTestCase) {

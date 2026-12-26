@@ -68,4 +68,7 @@ object M2mTransformTestIssues {
 
     /** A namespace has two transform tests of the same name. */
     val MTT_015_DUPLICATE_TRANSFORM_TEST = LanguageIssueDefinition("MTT-015", "Rename one of them, or merge them.")
+
+    /** A simple type name in a test object is the name of types in more than one namespace (as M2M-048, with the 'import-types' of the transform under test). */
+    val MTT_016_AMBIGUOUS_TYPE_NAME = LanguageIssueDefinition("MTT-016", "Write the qualified name of the type, or name only one of its namespaces with 'import-types' in the transform.")
 }

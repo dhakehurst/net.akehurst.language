@@ -182,3 +182,18 @@ transform-test T for ShapesToDrawing { }
 ```
 
 The first transform test is kept.
+
+### MTT-016
+
+**A simple type name in a test object is the name of types in more than one namespace (error).**
+Hint: Write the qualified name of the type, or name only one of its namespaces with 'import-types' in the transform.
+
+A type name in a test object means what it would mean in the transform under test (see [M2M-048](m2m-transform.md#m2m-048)):
+the type of a namespace named with `import-types` in the transform, else of any namespace of the domain's types domain.
+If `Drawing` had a second namespace `sketch` that also has a type `Disc`:
+
+```
+test-case OneCircle { domain s := Circle() { name := 'c' }  domain d := Disc() { label := 'c' } }
+```
+
+Write `example.Disc()`, or add `import-types example` to the transform.

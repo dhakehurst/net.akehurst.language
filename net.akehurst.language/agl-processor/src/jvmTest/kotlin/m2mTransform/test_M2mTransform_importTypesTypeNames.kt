@@ -255,6 +255,60 @@ class test_M2mTransform_importTypesTypeNames {
         }
     }
 
+    // ---- transform-test objects (David 26 Dec 2026: they use the import-types of the transform) ----
+
+    @Test
+    fun test_object_simple_name_is_type_of_imported_namespace() {
+        val test = """
+            namespace test
+            transform-test TT for T {
+              test-case Different {
+                domain s := Doc() { subject := 'x' }
+                domain c := Item() { id := 'y' }
+                expect not holds R direction c
+              }
+              test-case Same {
+                domain s := Doc() { subject := 'y' }
+                domain c := Item() { id := 'y' }
+                expect holds R direction c
+              }
+              test-case ToS {
+                domain c := Item() { id := 'y' }
+                expect target s := Doc() { subject := 'y' }
+              }
+            }
+        """.trimIndent()
+        for (aFirst in ORDERS) {
+            runTest(relationTransform(listOf("b"), "Doc", "subject"), test, s(aFirst), orderText(aFirst))
+        }
+    }
+
+    @Test
+    fun test_object_simple_name_in_two_namespaces_is_ambiguous() {
+        val test = """
+            namespace test
+            transform-test TT for T {
+              test-case Ambiguous {
+                domain s := Doc() { name := 'y' }
+                domain c := Item() { id := 'y' }
+              }
+            }
+        """.trimIndent()
+        for (aFirst in ORDERS) {
+            // the transform names b.Doc qualified, so its 'import-types' do not include a or b
+            val (m2m, errors) = analyse(relationTransform(emptyList(), "b.Doc", "name"), s(aFirst))
+            assertTrue(errors.isEmpty(), "${orderText(aFirst)}: $errors")
+            val res = Agl.registry.agl.m2mTransformTest.processor!!.process(
+                test,
+                Agl.options { semanticAnalysis { sentenceContext(contextFromM2mTransformDomain(m2m!!)) } }
+            )
+            assertTrue(
+                res.allIssues.errors.any { it.code == net.akehurst.language.m2mTransformTest.processor.M2mTransformTestIssues.MTT_016_AMBIGUOUS_TYPE_NAME.code },
+                "${orderText(aFirst)}: ${res.allIssues}"
+            )
+        }
+    }
+
     // ---- running: transform creating a Doc ----
 
     @Test
