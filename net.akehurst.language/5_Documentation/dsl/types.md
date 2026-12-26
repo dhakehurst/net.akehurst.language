@@ -69,6 +69,7 @@ When an object is created without an argument for a parameter that has a default
 the default value is used. It is evaluated with no variables, each time it is used.
 
 A method is `fun name(p1: T1, p2: T2): ReturnType`. It declares only the method; its implementation comes from the Kotlin mapping of the type, given in code.
+A method must not change the state of its object or of its arguments: it computes a result (see [Type parameters and variance](#type-parameters-and-variance)).
 
 | Characteristic | Meaning |
 |---|---|
@@ -108,6 +109,19 @@ data Person {
     var str nickname: String?    // can be changed
     drv initials: String         // derived, read only
 }
+```
+
+## Type parameters and variance
+
+A generic type `G<A>` conforms to `G<B>` when `A` conforms to `B` (the type parameter is covariant), so `List<Circle>` can be used where a
+`List<Shape>` is expected. A type parameter that is used by the type of a `var` property (e.g. `var content: T` or `var items: List<T>`),
+of the type itself or inherited from a supertype, is invariant: `G<A>` conforms to `G<B>` only when `A` and `B` are the same type,
+because a `Shape` could otherwise be written into a `G<Circle>` through a `G<Shape>`. `val` and derived properties, and method parameters,
+do not make a type parameter invariant (a method does not change the state of its object or its arguments).
+
+```
+data Box<T> { val content: T }    // Box<Circle> conforms to Box<Shape>
+data Cell<T> { var content: T }   // Cell<Circle> does not conform to Cell<Shape>
 ```
 
 ## Redefined properties

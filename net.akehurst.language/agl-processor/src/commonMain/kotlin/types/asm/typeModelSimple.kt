@@ -511,7 +511,16 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                         val view = this.asSupertypeOrNull(otherDef) ?: return false
                         when {
                             view.typeArguments.size != other.typeArguments.size -> false
-                            else -> view.typeArguments.indices.all { i -> view.typeArguments[i].type.conformsTo(other.typeArguments[i].type, assumed) }
+                            else -> {
+                                // Q5 (David 26 Dec 2026): a type parameter is covariant, unless a 'var' property uses it (then invariant);
+                                // method parameters do not count, a method does not change the state of its object or its arguments
+                                val invariant by lazy { otherDef.invariantTypeParameterNames() }
+                                view.typeArguments.indices.all { i ->
+                                    val v = view.typeArguments[i].type
+                                    val o = other.typeArguments[i].type
+                                    v.conformsTo(o, assumed) && (otherDef.typeParameters.getOrNull(i)?.name !in invariant || o.conformsTo(v, assumed))
+                                }
+                            }
                         }
                     }
                 }
@@ -2173,7 +2182,8 @@ class PropertyDeclarationPrimitive(
     override val description: String
 ) : PropertyDeclarationAbstract() {
 
-    override val characteristics: Set<PropertyCharacteristic> get() = setOf(PropertyCharacteristic.READ_WRITE, PropertyCharacteristic.PRIMITIVE)
+    // only an accessor (computed by Kotlin), it can not be set: read only (Q5, so it does not make a type parameter invariant)
+    override val characteristics: Set<PropertyCharacteristic> get() = setOf(PropertyCharacteristic.READ_ONLY, PropertyCharacteristic.PRIMITIVE)
 
     override fun findInOrCloneTo(other: TypesDomain): PropertyDeclaration =
         owner.findInOrCloneTo(other).findOwnedPropertyOrNull(this.name)
@@ -2352,4 +2362,32 @@ class ParameterDefinitionSimple(
     }
 
     override fun toString(): String = "${name}: ${typeInstance}${if (null != defaultValue) " = $defaultValue" else ""}"
+}
+
+/**
+ * Q5 (David 26 Dec 2026): the type parameters of this definition that are invariant: those used by the type of a 'var' property
+ * (owned, or inherited through a supertype whose corresponding type parameter is invariant); the others are covariant.
+ * Method parameters do not count: a method does not change the state of its object or its arguments.
+ */
+internal fun TypeDefinition.invariantTypeParameterNames(visiting: MutableSet<TypeDefinition> = mutableSetOf()): Set<SimpleName> {
+    if (this.typeParameters.isEmpty() || visiting.add(this).not()) return emptySet()
+    val result = mutableSetOf<SimpleName>()
+    this.property.filter { it.isReadWrite }.forEach { p -> result.addAll(typeParameterNamesUsedBy(p.typeInstance, this)) }
+    this.supertypes.forEach { st ->
+        val sd = st.resolvedDefinitionOrNull
+        if (null != sd) {
+            val inv = sd.invariantTypeParameterNames(visiting)
+            sd.typeParameters.forEachIndexed { j, tp ->
+                if (tp.name in inv) st.typeArguments.getOrNull(j)?.let { result.addAll(typeParameterNamesUsedBy(it.type, this)) }
+            }
+        }
+    }
+    visiting.remove(this)
+    return result
+}
+
+/** the names of the type parameters of [context] that [type] uses, anywhere in it (e.g. 'T' in 'List<T>') */
+private fun typeParameterNamesUsedBy(type: TypeInstance, context: TypeDefinition): Set<SimpleName> = when {
+    type is TypeParameterReference -> if (type.context == context) setOf(type.typeParameterName) else emptySet()
+    else -> type.typeArguments.flatMap { typeParameterNamesUsedBy(it.type, context) }.toSet()
 }
