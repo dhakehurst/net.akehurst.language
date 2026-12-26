@@ -108,4 +108,10 @@ object DatastoreIssues {
         "DSC-004",
         "Write items that a connection of the composition links to a source object, such as items that the composition read."
     )
+
+    /** After an assignment in a composition write failed, an earlier assignment to the same source object could not be undone. */
+    val DSC_005_UNDO_FAILED = DatastoreIssueDefinition(
+        "DSC-005",
+        "Check the source object: the ends named may still hold the values being written, so correct them or read the source again."
+    )
 }

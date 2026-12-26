@@ -132,3 +132,12 @@ Example: an end `owner` with the expression `partner`, for an item that has no p
 Hint: *Write items that a connection of the composition links to a source object, such as items that the composition read.*
 
 A composition writes an item back through the connections that created it; an item that none of them created cannot be written.
+
+### DSC-005
+
+**After an assignment in a composition write failed, an earlier assignment to the same source object could not be undone.**
+Hint: *Check the source object: the ends named may still hold the values being written, so correct them or read the source again.*
+
+A composition write assigns each end of a connection to the source object in turn. When one fails, the ones already made
+are undone; this error is raised for each that cannot be, in addition to the error of the failed assignment.
+Example: end `a` is assigned, end `b`'s setter throws, and then `a`'s setter throws when given back its old value.

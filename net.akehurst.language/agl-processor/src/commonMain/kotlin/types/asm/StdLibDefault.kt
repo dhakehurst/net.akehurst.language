@@ -859,7 +859,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         val itemLambda = typedLambdaArgument(methodName, listOf(args[0]))
         val sepLambda = typedLambdaArgument(methodName, listOf(args[1]))
         val result = typedElements(self).mapIndexed { i, el -> if (0 == i % 2) invoke(itemLambda, el) else invoke(sepLambda, el) }
-        return self.accessor.createCollection(ListSeparated.type(listOf(AnyType.asTypeArgument, AnyType.asTypeArgument)), result)
+        return self.accessor.createCollection(ListSeparated.type(listOf(AnyType.asTypeArgument, AnyType.asTypeArgument, AnyType.asTypeArgument)), result)
     }
 
     private inline fun Collection_mapTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
