@@ -93,7 +93,8 @@ object AglGrammarIssues {
     /** Ambiguity analysis found two parse actions that compete on the same lookahead. */
     val GRM_023_AMBIGUITY = LanguageIssueDefinition("GRM-023", "If only one reading is wanted, add a preference rule or change the grammar.")
 
-    // GRM-024 is used by the check of rules inlined into a leaf rule
+    /** The references of a leaf rule go round a cycle, so the referenced rules cannot be inlined into one regular expression. */
+    val GRM_024_LEAF_REFERENCE_CYCLE = LanguageIssueDefinition("GRM-024", "Write the repetition as a list (e.g. 'a'+), or make the rule a normal (non-leaf) rule.")
 
     /** A namespace defines two grammars of the same name. */
     val GRM_025_DUPLICATE_GRAMMAR = LanguageIssueDefinition("GRM-025", "Rename one of them, or remove the duplicate.")

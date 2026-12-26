@@ -121,6 +121,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 // the structural checks need the rhs of every rule; an override that cannot be resolved
                 // (e.g. nothing to override, TF4) has already been reported as an error by analyseGrammar
                 if (allRhsResolvable(grammar)) {
+                    this.checkLeafReferenceCycles(grammar)
                     this.checkLeafChoices(grammar)
                     this.checkTerminalsMatchingEmpty(grammar)
                     this.checkOptionalsCoveredByList(grammar)
@@ -173,6 +174,34 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         val regexEngine = grammar.options.get<Any>(AglGrammar.OPTION_regexEngine)
         if (null != regexEngine && null == RegexEngineKind.entries.firstOrNull { it.name == regexEngine.toString() }) {
             issueWarn(grammar, AglGrammarIssues.GRM_004_REGEX_ENGINE_OPTION, "Grammar option '${AglGrammar.OPTION_regexEngine}' has value '$regexEngine', expected one of ${RegexEngineKind.entries.joinToString { it.name }}, the default is used")
+        }
+    }
+
+    /**
+     * A leaf rule is one regular expression: the rules it references are inlined as text, resolved in [grammar]
+     * (so an override in [grammar] of a rule that an inherited leaf references is used). Inlining cannot finish
+     * when the references go round a cycle, so that is an error. It is reported on the leaf rule when the leaf is
+     * written in [grammar], otherwise on the rule of [grammar] (an override) that closes the cycle;
+     * a cycle wholly inside an extended grammar is reported there.
+     */
+    private fun checkLeafReferenceCycles(grammar: Grammar) {
+        for (rule in grammar.allResolvedGrammarRule) {
+            if (rule.isLeaf) {
+                val cycle = GrammarRuleAbstract.leafReferenceCycle(rule, grammar) ?: continue
+                val reportOn = when {
+                    rule.grammar == grammar -> rule
+                    else -> cycle.firstOrNull { it.grammar == grammar }
+                } ?: continue
+                val chain = cycle.joinToString(" -> ") { it.name.value }
+                val what = when {
+                    cycle.last() == rule -> "references itself"
+                    else -> "references rule '${cycle.last().name}', which references itself"
+                }
+                issueError(
+                    reportOn, AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE,
+                    "Leaf rule '${rule.name}' $what ($chain), but a leaf is one regular expression with the rules it references inlined as text, so they cannot go round a cycle."
+                )
+            }
         }
     }
 

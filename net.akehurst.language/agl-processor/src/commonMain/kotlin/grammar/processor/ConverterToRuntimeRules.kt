@@ -127,7 +127,7 @@ internal class ConverterToRuntimeRules(
     private fun findEmbedded(item: Embedded): RuntimeRule? = this._embeddedRules[item]
 
     private fun buildCompressedRule(target: GrammarRule, isSkip: Boolean): RuntimeRule {
-        val ci = target.compressedLeaf
+        val ci = target.compressedLeafFor(grammar)
         val rule = if (ci.isPattern) {
             this.terminalRule(target.name.value, ci.escapedValue, RuntimeRuleKind.TERMINAL, true, isSkip)
         } else {
