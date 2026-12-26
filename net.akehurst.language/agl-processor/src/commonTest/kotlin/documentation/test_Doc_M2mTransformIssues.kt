@@ -46,6 +46,8 @@ class test_Doc_M2mTransformIssues {
             namespace shapes
               import std
               data Circle { name: String  radius: Integer  tags: List<String> }
+              data Square { name: String }
+              data Picture { circle: List<Circle>  square: List<Square> }
             """
         )
         val drawing = types(
@@ -53,6 +55,8 @@ class test_Doc_M2mTransformIssues {
             namespace drawing
               import std
               data Disc { label: String  size: Integer }
+              data Label { text: String }
+              data Sheet { disc: List<Disc>  mark: Set<Disc> }
             """
         )
 
@@ -81,6 +85,30 @@ class test_Doc_M2mTransformIssues {
         }
 
         fun assertRaises(definition: LanguageIssueDefinition, rules: String, params: String = "s:Shapes, d:Drawing") = assertIn(definition, issuesOf(transform(rules, params)))
+
+        /** a picture's circles and squares related to a sheet's discs; the examples of M2M-041..047 change one thing in it */
+        fun pictureRules(discs: String = "disc == [ cd:... & sd:... ]", squareCall: String = "relate all SquareDisc { s := sq  d := sd }", squareSize: String = "2") = """
+            top relation PictureSheet {
+              domain s p:Picture { circle == cs  square == sq }
+              domain d sh:Sheet { $discs }
+              where {
+                relate all CircleDisc { s := cs  d := cd }
+                $squareCall
+              }
+            }
+            relation CircleDisc {
+              domain s c:Circle { name == n }
+              domain d disc:Disc { label == n  size == 1 }
+            }
+            relation SquareDisc {
+              domain s q:Square { name == n }
+              domain d disc:Disc { label == n  size == $squareSize }
+            }
+            relation SquareLabel {
+              domain s q:Square { name == n }
+              domain d l:Label { text == n }
+            }
+        """
 
         const val OK_RULE = """
             top mapping CircleToDisc {
@@ -191,4 +219,31 @@ class test_Doc_M2mTransformIssues {
         }
         """
     )
+
+    @Test
+    fun M2M_041_to_047_none_for_the_correct_rules() {
+        val issues = issuesOf(transform(pictureRules()))
+        assertEquals(emptyList(), issues.filter { (it.code?.value ?: "") in (41..47).map { n -> "M2M-0$n" } }, issues.joinToString("\n"))
+    }
+
+    @Test
+    fun M2M_041() = assertRaises(M2mTransformIssues.M2M_041_SEGMENT_SEVERAL_CALLS, pictureRules(squareCall = "relate all SquareDisc { s := sq  d := cd }"))
+
+    @Test
+    fun M2M_042() = assertRaises(M2mTransformIssues.M2M_042_CONCATENATION_UNORDERED, pictureRules(discs = "mark == [ cd:..., sd:... ]"))
+
+    @Test
+    fun M2M_043() = assertRaises(M2mTransformIssues.M2M_043_UNDETERMINED_SPLIT, pictureRules(discs = "disc == [ (cd:... & sd:...) | (x:..., y:...) ]"))
+
+    @Test
+    fun M2M_044() = assertRaises(M2mTransformIssues.M2M_044_SEVERAL_REMAINDERS, pictureRules(discs = "disc == [ cd:... & sd:... & x:... & ... ]"))
+
+    @Test
+    fun M2M_045() = assertRaises(M2mTransformIssues.M2M_045_PARTS_MAY_OVERLAP, pictureRules(squareSize = "1"))
+
+    @Test
+    fun M2M_046() = assertRaises(M2mTransformIssues.M2M_046_SEGMENT_ELEMENT_TYPE, pictureRules(squareCall = "relate all SquareLabel { s := sq  d := sd }"))
+
+    @Test
+    fun M2M_047() = assertRaises(M2mTransformIssues.M2M_047_SEGMENT_CALL_NOT_ALL, pictureRules(squareCall = "relate SquareDisc { s := sq  d := sd }"))
 }

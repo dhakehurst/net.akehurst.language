@@ -81,7 +81,7 @@ class test_M2mTransform_templateTypeNames {
                   domainRef == DomainReference { value == v }
                   variable == VariableDefinition {
                     name == SimpleName { value == 'g' }
-                    typeRef == TypeReference { &typeDefinition == 'String'  typeArguments == [ ]  isNullable == false }
+                    typeRef == NamedTypeReference { &typeDefinition == 'String'  typeArguments == [ ]  isNullable == false }
                   }
                 }
               }

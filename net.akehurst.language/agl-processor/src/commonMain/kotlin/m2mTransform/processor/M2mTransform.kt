@@ -40,10 +40,14 @@ import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.OverrideKind
 import net.akehurst.language.grammar.builder.grammarDomain
 import net.akehurst.language.grammar.processor.contextFromGrammar
+import net.akehurst.language.m2mTransform.api.CollectionCombinationKind
 import net.akehurst.language.m2mTransform.api.M2mTransformDomain
 import net.akehurst.language.m2mTransform.asm.ArgumentAssignmentDefault
 import net.akehurst.language.m2mTransform.asm.CollectionTemplateDefault
 import net.akehurst.language.m2mTransform.asm.CollectionTemplateGapDefault
+import net.akehurst.language.m2mTransform.asm.CollectionPartCombinationDefault
+import net.akehurst.language.m2mTransform.asm.CollectionPartElementDefault
+import net.akehurst.language.m2mTransform.asm.CollectionPartSegmentDefault
 import net.akehurst.language.m2mTransform.asm.DomainAssignmentDefault
 import net.akehurst.language.m2mTransform.asm.DomainParameterDefault
 import net.akehurst.language.m2mTransform.asm.DomainSignatureDefault
@@ -157,8 +161,16 @@ grammar $NAME : Base {
   objectTemplate = ( variableName ':' )? typeReference propertyTemplateBlock ;
   propertyTemplateBlock = '{' propertyTemplate* '}' ;
   propertyTemplate = '&'? propertyReference '==' propertyTemplateRhs ; //TODO: support navigations on lhs
-  collectionTemplate = ( variableName ':' )? '[' collectionGap? [propertyTemplateRhs / collectionSeparator]* collectionGap? ']' ;
-  collectionSeparator = ',' | collectionGap ;
+  // RL2-RL9 (David 26 Dec 2026): parts combined by ',' (concatenation), '&' (partition/interleave), '|' (union),
+  // precedence ',' over '&' over '|', parentheses allowed; a ',' next to a gap may be left out
+  collectionTemplate = ( variableName ':' )? '[' collectionUnion? ']' ;
+  collectionUnion = [collectionInterleave / '|']+ ;
+  collectionInterleave = [collectionSequence / '&']+ ;
+  collectionSequence = collectionGapRun | collectionGapRun? collectionElementRun ( collectionGapRun collectionElementRun )* collectionGapRun? ;
+  collectionGapRun = ','? [collectionGap / ',']+ ','? ;
+  collectionElementRun = [collectionElement / ',']+ ;
+  collectionElement = propertyTemplateRhs | collectionGroup ;
+  collectionGroup = '(' collectionUnion ')' ;
   collectionGap = ( variableName ':' )? '...' ;
   leaf domainReference = IDENTIFIER ;
   leaf ruleName = IDENTIFIER ;
@@ -181,12 +193,27 @@ grammar $NAME : Base {
           data ArgumentAssignment {
             constructor(val str name: SimpleName, cmp val str expression: Expression)
           }
+          enum CollectionCombinationKind { CONCATENATION, INTERLEAVE, UNION }
+          interface CollectionPart {
+
+          }
+          data CollectionPartCombination : CollectionPart {
+            constructor(val str kind: CollectionCombinationKind, cmp val str part: List<CollectionPart>)
+          }
+          data CollectionPartElement : CollectionPart {
+            constructor(val str elementIndex: Integer)
+          }
+          data CollectionPartSegment : CollectionPart {
+            constructor(val str segmentIndex: Integer)
+          }
           data CollectionTemplate : PropertyTemplateRhs {
-            constructor(cmp val str elements: List<PropertyTemplateRhs>, cmp val str gaps: List<CollectionTemplateGap?>)
+            constructor(cmp val str elements: List<PropertyTemplateRhs>, cmp val str gaps: List<CollectionTemplateGap?>, cmp val str combination: CollectionPartCombination? = ${'$'}nothing)
             drv isSubset: Boolean
           }
           data CollectionTemplateGap {
             constructor(val str name: SimpleName?)
+            ref var str guide: RuleCall?
+            var str guideDomain: DomainReference?
           }
           data DomainAssignment {
             constructor(val str domainRef: DomainReference, cmp val str expression: Expression)
@@ -330,9 +357,13 @@ grammar $NAME : Base {
                 cmp name
                 cmp expression
             }
+            interface CollectionPartCombination {
+                cmp part
+            }
             interface CollectionTemplate {
                 cmp elements
                 cmp gaps
+                cmp combination
             }
             interface CollectionTemplateGap {
                 cmp name
@@ -422,6 +453,7 @@ grammar $NAME : Base {
             class CollectionTemplateDefault {
                 cmp elements
                 cmp identifier
+                cmp combination
             }
             class CollectionTemplateGapDefault {
                 cmp name
@@ -763,12 +795,23 @@ grammar $NAME : Base {
                     concatenation("propertyTemplateBlock") { lit("{"); lst(0, -1) { ref("propertyTemplate") }; lit("}") }
                     concatenation("propertyTemplate") { opt { lit("&") }; ref("propertyReference"); lit("=="); ref("propertyTemplateRhs") }
                     concatenation("collectionTemplate") {
-                        opt { grp { ref("variableName"); lit(":") } }; lit("["); opt { ref("collectionGap") }; spLst(0, -1) { ref("propertyTemplateRhs"); ref("collectionSeparator") }; opt { ref("collectionGap") }; lit("]")
+                        opt { grp { ref("variableName"); lit(":") } }; lit("["); opt { ref("collectionUnion") }; lit("]")
                     }
-                    choice("collectionSeparator") {
-                        lit(",")
-                        ref("collectionGap")
+                    separatedList("collectionUnion", 1, -1) { ref("collectionInterleave"); lit("|") }
+                    separatedList("collectionInterleave", 1, -1) { ref("collectionSequence"); lit("&") }
+                    choice("collectionSequence") {
+                        ref("collectionGapRun")
+                        concat {
+                            opt { ref("collectionGapRun") }; ref("collectionElementRun"); lst(0, -1) { grp { ref("collectionGapRun"); ref("collectionElementRun") } }; opt { ref("collectionGapRun") }
+                        }
                     }
+                    concatenation("collectionGapRun") { opt { lit(",") }; spLst(1, -1) { ref("collectionGap"); lit(",") }; opt { lit(",") } }
+                    separatedList("collectionElementRun", 1, -1) { ref("collectionElement"); lit(",") }
+                    choice("collectionElement") {
+                        ref("propertyTemplateRhs")
+                        ref("collectionGroup")
+                    }
+                    concatenation("collectionGroup") { lit("("); ref("collectionUnion"); lit(")") }
                     concatenation("collectionGap") { opt { grp { ref("variableName"); lit(":") } }; lit("...") }
 
                     concatenation("domainReference", isLeaf = true) { ref("IDENTIFIER") }
@@ -814,6 +857,30 @@ grammar $NAME : Base {
                         parameter(setOf(CMP, VAL, STR), "expression", "Expression")
                     }
                 }
+                enum("CollectionCombinationKind", listOf("CONCATENATION", "INTERLEAVE", "UNION"), CollectionCombinationKind::class)
+                interface_("CollectionPart") {
+                }
+                data("CollectionPartCombination", CollectionPartCombinationDefault::class) {
+                    supertype("CollectionPart")
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "kind", "CollectionCombinationKind")
+                        parameter(setOf(CMP, VAL, STR), "part", "List") {
+                            typeArgument("CollectionPart")
+                        }
+                    }
+                }
+                data("CollectionPartElement", CollectionPartElementDefault::class) {
+                    supertype("CollectionPart")
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "elementIndex", "Integer")
+                    }
+                }
+                data("CollectionPartSegment", CollectionPartSegmentDefault::class) {
+                    supertype("CollectionPart")
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "segmentIndex", "Integer")
+                    }
+                }
                 data("CollectionTemplate", CollectionTemplateDefault::class) {
                     supertype("PropertyTemplateRhs")
                     constructor_ {
@@ -823,6 +890,7 @@ grammar $NAME : Base {
                         parameter(setOf(CMP, VAL, STR), "gaps", "List") {
                             typeArgument("CollectionTemplateGap", true)
                         }
+                        parameter(setOf(CMP, VAL, STR), "combination", "CollectionPartCombination", true, defaultValue = "\$nothing")
                     }
                     propertyOf(setOf(VAL, DER), "isSubset", "Boolean", false)
                 }
@@ -830,6 +898,8 @@ grammar $NAME : Base {
                     constructor_ {
                         parameter(setOf(VAL, STR), "name", "SimpleName", true)
                     }
+                    propertyOf(setOf(VAR, REF, STR), "guide", "RuleCall", true)
+                    propertyOf(setOf(VAR, STR), "guideDomain", "DomainReference", true)
                 }
                 data("DomainAssignment", DomainAssignmentDefault::class) {
                     constructor_ {

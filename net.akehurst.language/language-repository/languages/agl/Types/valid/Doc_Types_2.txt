@@ -22,5 +22,5 @@ namespace shapes.model
   interface Item {
     
   }
-  union Number { Integer | Real }
+  union Number = Integer | Real
   value Size ( val str n:Integer )

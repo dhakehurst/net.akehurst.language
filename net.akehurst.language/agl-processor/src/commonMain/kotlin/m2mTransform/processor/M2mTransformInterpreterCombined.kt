@@ -17,6 +17,7 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.expressions.asm.asWritten
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.asm.api.AsmStructure
@@ -685,7 +686,7 @@ class M2mTransformInterpreterCombined(
     private fun hasUnresolvedDomainType(m2mExecution: M2mTransformExecution, rule: M2mTransformRule): Boolean {
         val unresolved = rule.domainSignature.filter { null == it.variable.type }
         unresolved.forEach {
-            m2mExecution.issues.error(null, M2mTransformIssues.M2M_101_DOMAIN_TYPE_NOT_RESOLVED, "In ${ruleText(rule)}, the type '${it.variable.typeRef.typeName.value}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
+            m2mExecution.issues.error(null, M2mTransformIssues.M2M_101_DOMAIN_TYPE_NOT_RESOLVED, "In ${ruleText(rule)}, the type '${it.variable.typeRef.asWritten}' of domain '${it.domainRef.value}' is not resolved, the rule is not run.")
         }
         return unresolved.isNotEmpty()
     }
@@ -2357,7 +2358,7 @@ class M2mTransformInterpreterCombined(
                 accessorMutator.forEachIndexed(src) { idx, el -> elements.add(el) } //TODO: find a way not to 'collect' the list
                 when {
                     // without '...' the collection must match exactly, a different size is no match
-                    collectionTemplate.isSubset.not() && elements.size != collectionTemplate.elements.size -> emptyList()
+                    null == collectionTemplate.combination && collectionTemplate.isSubset.not() && elements.size != collectionTemplate.elements.size -> emptyList()
                     else -> matchVariablesFromCollectionTemplateToElementsIn(m2mExecution, evc, collectionTemplate, accessorMutator, src.type, elements)
                 }
             }
@@ -2387,6 +2388,53 @@ class M2mTransformInterpreterCombined(
         val gaps = collectionTemplate.gaps
         val rd = collectionType.resolvedDefinition
         val ordered = rd == StdLibDefault.List || rd == StdLibDefault.OrderedSet || rd.conformsTo(StdLibDefault.List) || rd.conformsTo(StdLibDefault.OrderedSet)
+        val combination = collectionTemplate.combination
+        if (null != combination) {
+            // RL2-RL9 (David 26 Dec 2026): parts combined by ',', '&', '|'; a guided segment holds the elements its call's rule template matches
+            // (what each member and each guide accepts is found first, as the matching itself is not suspending)
+            val noVars = EvaluationContext.of(emptyMap())
+            val memberResults = members.map { mt -> elements.map { el -> matchVariablesFromRhs(m2mExecution, evc, accessorMutator, el, mt).alternatives.filter { it.isMatch } } }
+            val guideAccepts = gaps.map { gap ->
+                val call = gap?.guide
+                val dr = gap?.guideDomain
+                val rule = call?.let { m2mExecution.ruleFor(it) }
+                when {
+                    null == rule || null == dr -> null
+                    else -> {
+                        val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
+                        val type = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
+                        elements.map { el ->
+                            when {
+                                el.isNothing -> false
+                                null != type && el.type.conformsTo(type).not() -> false
+                                null == tpl -> true
+                                // expressions over variables that the guide's other domains bind are not compared here
+                                else -> deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, noVars, accessorMutator, el, tpl) }.alternatives.any { it.isMatch }
+                            }
+                        }
+                    }
+                }
+            }
+            val templateText = collectionTemplate.asString().replace(Regex("\\s+"), " ")
+            val matches = M2mTransformInterpreterHelpers.combinationMatches(
+                combination, elements.size, ordered,
+                segmentGuided = { si -> null != guideAccepts[si] },
+                segmentAccepts = { si, ei -> guideAccepts[si]?.get(ei) ?: false },
+                memberMatches = { mi, ei -> memberResults[mi][ei] },
+                onSeveralParts = { ei ->
+                    m2mExecution.issues.error(
+                        null, M2mTransformIssues.M2M_107_ELEMENT_IN_SEVERAL_PARTS,
+                        "Element $ei (${elements[ei].type.typeName.value}) of the collection is matched by more than one part of the template '$templateText'."
+                    )
+                }
+            )
+            return matches.map { cm ->
+                val segVars = cm.segmentElements.mapNotNull { (si, els) ->
+                    gaps[si]?.name?.let { n -> TemplateMatchResult(true, mapOf(n.value to accessorMutator.createCollection(collectionType, els.map { elements[it] }))) }
+                }
+                (cm.memberResults.values.toList() + segVars).merge()
+            }.filter { it.isMatch }
+        }
         val namedGapIndices = gaps.indices.filter { null != gaps[it]?.name }
         if (ordered.not() && namedGapIndices.size > 1) {
             m2mExecution.errorIssue("A template on an unordered collection (${rd.name.value}) can name at most one gap, found ${namedGapIndices.size}.")
@@ -2963,7 +3011,7 @@ class M2mTransformInterpreterCombined(
         val tplType = objectTemplate.type
         if (null == tplType) {
             // EC3: an issue, not an exception; the object is not created
-            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot create an object for the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
+            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot create an object for the template of type '${objectTemplate.typeRef.asWritten}': the type is not resolved.")
             return Pair(m2mExecution.targetAccessorMutator.nothing(), emptyMap())
         } else {
             val decl = tplType.resolvedDefinition
@@ -3100,7 +3148,7 @@ class M2mTransformInterpreterCombined(
         val tplType = objectTemplate.type
         if (null == tplType) {
             // EC3: an issue, not an exception; no properties are set
-            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot set the properties of the template of type '${objectTemplate.typeRef.typeName.value}': the type is not resolved.")
+            issues.error(null, M2mTransformIssues.M2M_103_TEMPLATE_TYPE_NOT_RESOLVED, "Cannot set the properties of the template of type '${objectTemplate.typeRef.asWritten}': the type is not resolved.")
         } else {
             val decl = tplType.resolvedDefinition
             return when (decl) {

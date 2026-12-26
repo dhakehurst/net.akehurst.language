@@ -29,10 +29,11 @@ namespace net.akehurst.language.repository
         $[constructors sep '' via Constructor]$[property.filter({ p -> p.characteristics.filter({ c -> c == PropertyCharacteristic.CONSTRUCTOR }).isEmpty }) sep $EOL]$[method sep '' via Method]
       }
     "
-    UnionType -> "union ${name.value} { $[alternatives sep ' | '] }"
+    UnionType -> "union ${name.value} = $[alternatives sep ' | ']"
     PropertyDeclaration -> "${$self via Characteristics}${name.value}: $typeInstance"
     MethodDefinition -> "fun ${name.value}($[parameters sep ', ']): $returnType"
     ParameterDeclaration -> "${name.value}: $typeInstance"
+    UnionTypeInstance -> "${when { writtenNullable -> "($[writtenAlternatives sep ' | '])?" else -> "$[writtenAlternatives sep ' | ']" }}"
     TypeInstanceSimple -> "${qualifiedOrImportedTypeName.value}${when { typeArguments.isEmpty -> '' else -> "<$[typeArguments sep ', ']>" }}${when { isNullable -> '?' else -> '' }}"
     TypeArgumentNamed -> "${when { characteristics.filter({ c -> c == PropertyCharacteristic.COMPOSITE }).isEmpty -> '' else -> 'cmp ' }}${when { characteristics.filter({ c -> c == PropertyCharacteristic.REFERENCE }).isEmpty -> '' else -> 'ref ' }}${name.value}: $type"
     TypeArgument -> "$type"

@@ -303,7 +303,7 @@ class test_Doc_AsmTransformIssues {
         types = """
         namespace example.model
           import std
-          union Figure { String | Integer }
+          union Figure = String | Integer
         """
     )
 

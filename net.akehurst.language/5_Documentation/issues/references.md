@@ -192,6 +192,27 @@ Hint: Remove the cycle.
 
 Its references are resolved on the actual objects, but only their referred-to type names are checked statically.
 
+### REF-045
+
+**A type named in an identifying expression is not found (error).**
+Hint: Check the type name, and that its namespace is imported.
+
+```
+identify Circle by name as Text
+```
+
+### REF-046
+
+**A union alternative after `as` or `is` in an identifying expression is not a type (error).**
+Hint: To separate identifying expressions, write (e as A) | b.
+
+```
+identify Circle by name as String | name
+```
+
+A `|` after `as`, `as?` or `is` is part of a union type, as everywhere in agl (see [Union types](../dsl/expressions.md#union-types)),
+so this is one expression, `name` cast to `String | name`. Write `(name as String) | name` for two identifying expressions.
+
 ## Scoping and resolving the references of a sentence
 
 ### REF-026

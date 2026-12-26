@@ -9,7 +9,7 @@ import net.akehurst.language.expressions.api.TypeReference
 import net.akehurst.language.expressions.asm.FunctionDefinitionFloatingDefault
 import net.akehurst.language.expressions.asm.FunctionParameterDefault
 import net.akehurst.language.expressions.asm.RootExpressionDefault
-import net.akehurst.language.expressions.asm.TypeReferenceDefault
+import net.akehurst.language.expressions.asm.NamedTypeReferenceDefault
 import net.akehurst.language.types.asm.StdLibDefault
 
 @DslMarker
@@ -21,7 +21,7 @@ class CustomFunctionBuilder(
 
     private var _name: SimpleName = SimpleName(name)
     private var _parameters = mutableListOf<FunctionParameter>()
-    private var _returnTypeRef: TypeReference = TypeReferenceDefault(StdLibDefault.NothingType.qualifiedTypeName, emptyList(), false)
+    private var _returnTypeRef: TypeReference = NamedTypeReferenceDefault(StdLibDefault.NothingType.qualifiedTypeName, emptyList(), false)
     private var _bodyExpr: Expression  = RootExpressionDefault.NOTHING
     private var _execution: ((args: List<*>) -> Any?)? = null
     private var _executionSuspend: (suspend (args: List<*>) -> Any?)? = null
@@ -53,7 +53,7 @@ class CustomFunctionBuilder(
 }
 
 private fun typeReference(typeName: String, nullable: Boolean, typeArguments: TypeReferenceArgumentBuilder.() -> Unit): TypeReference =
-    TypeReferenceDefault(typeName.asPossiblyQualifiedName, TypeReferenceArgumentBuilder().apply(typeArguments).build(), nullable)
+    NamedTypeReferenceDefault(typeName.asPossiblyQualifiedName, TypeReferenceArgumentBuilder().apply(typeArguments).build(), nullable)
 
 @ExpressionsDslMarker
 class TypeReferenceArgumentBuilder {

@@ -87,6 +87,9 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::indexOperation)
         super.register(this::indexList)
         super.register(this::typeReference)
+        super.register(this::typeReferenceItem)
+        super.register(this::namedTypeReference)
+        super.register(this::groupedTypeReference)
         super.register(this::typeArgumentList)
         super.register(this::literal)
     }
@@ -202,7 +205,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         if (nameParts.any { it !is PropertyCall || it.asReference || it.propertyName.startsWith("\$") }) return null
         if ((parts[selfIndex] as PropertyCall).asReference) return null
         val name = (listOf(root.name) + nameParts.map { (it as PropertyCall).propertyName }).joinToString(".")
-        val literal = TypeLiteralExpressionDefault(TypeReferenceDefault(name.asPossiblyQualifiedName, emptyList(), false))
+        val literal = TypeLiteralExpressionDefault(NamedTypeReferenceDefault(name.asPossiblyQualifiedName, emptyList(), false))
         val rest = parts.subList(selfIndex + 1, parts.size)
         return when {
             rest.isEmpty() -> literal
@@ -214,7 +217,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun typeLiteral(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeLiteralExpression {
         val pqn = children[0] as PossiblyQualifiedName
         val (targs, isNullable) = children[1] as Pair<List<TypeReference>, Boolean>
-        return TypeLiteralExpressionDefault(TypeReferenceDefault(pqn, targs, isNullable))
+        return TypeLiteralExpressionDefault(NamedTypeReferenceDefault(pqn, targs, isNullable))
     }
 
     // typeLiteralSuffix = typeArgumentList '?'? | '?' ;
@@ -493,12 +496,47 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
     private fun methodReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence) =
         children[0] as String
 
-    // typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    // typeReference = [typeReferenceItem / '|']+ ;
     private fun typeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeReference {
+        val items = (children as List<Any>).toSeparatedList<Any, TypeReference, String>().items
+        return when (items.size) {
+            1 -> items[0]
+            else -> {
+                // 'A | B?' is the union '(A | B)?', but does not read like it (union types design, David 26 Dec 2026)
+                if (items.any { it.isNullable && it !is UnionTypeReference }) {
+                    issues.warn(
+                        locationForNode(sentence, nodeInfo.node), null,
+                        "A '?' on one alternative makes the whole union nullable",
+                        "Write (A | B)? to show that the whole union is nullable (see 'Union types' in the expressions documentation)."
+                    )
+                }
+                UnionTypeReferenceDefault(items, false)
+            }
+        }
+    }
+
+    // typeReferenceItem = namedTypeReference | groupedTypeReference ;
+    private fun typeReferenceItem(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeReference =
+        children[0] as TypeReference
+
+    // namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
+    private fun namedTypeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeReference {
         val pqn = children[0] as PossiblyQualifiedName
         val targs = (children[1] as List<TypeReference>?) ?: emptyList()
         val isNullable = children[2] != null
-        return TypeReferenceDefault(pqn, targs, isNullable)
+        return NamedTypeReferenceDefault(pqn, targs, isNullable)
+    }
+
+    // groupedTypeReference = '(' typeReference ')' '?'? ;
+    private fun groupedTypeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeReference {
+        val tr = children[1] as TypeReference
+        val isNullable = children[3] != null
+        return when {
+            isNullable.not() || tr.isNullable -> tr
+            tr is UnionTypeReference -> UnionTypeReferenceDefault(tr.alternatives, true)
+            tr is NamedTypeReference -> NamedTypeReferenceDefault(tr.typeDefinition, tr.typeArguments, true)
+            else -> tr
+        }
     }
 
     // typeArgumentList = '<' [ typeReference / ',']+ '>' ;

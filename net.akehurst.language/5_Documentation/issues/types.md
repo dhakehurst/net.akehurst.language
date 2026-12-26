@@ -50,7 +50,7 @@ Hint: Mark it 'cmp', or change the type so that it holds only objects with ident
 
 ```
 data Item { }
-union Value { String | Item }
+union Value = String | Item
 data Box { ref content: Value }
 ```
 
@@ -178,3 +178,17 @@ data Person { age: Integer }
 ```
 
 The first type is kept.
+
+### TYP-015
+
+**A union type has a `?` on one alternative (warning).**
+Hint: Write (A | B)? to show that the whole union is nullable.
+
+```
+data Circle { }
+data Square { }
+data Drawing { var shape: Circle | Square? }
+```
+
+A nullable alternative makes the whole union nullable, so `Circle | Square?` is the type `(Circle | Square)?`.
+It is accepted, but `(Circle | Square)?` says what it means. See [Union types](../dsl/types.md#union-types).

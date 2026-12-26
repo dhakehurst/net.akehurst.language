@@ -16,6 +16,7 @@
 
 package net.akehurst.language.formatter.api
 
+import net.akehurst.language.expressions.api.NamedTypeReference
 import net.akehurst.language.expressions.api.FunctionParameter
 
 import net.akehurst.language.base.api.*
@@ -59,7 +60,8 @@ interface FormatSet : FormatDefinition {
 }
 
 interface AglFormatRule {
-    val forTypeName: TypeReference
+    /** a format rule is for one named type */
+    val forTypeName: NamedTypeReference
     val formatExpression: Expression
 }
 
