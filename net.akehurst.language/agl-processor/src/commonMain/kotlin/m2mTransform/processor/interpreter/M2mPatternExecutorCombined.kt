@@ -54,7 +54,9 @@ class M2mPatternExecutorCombined(
     /** if given, told about each expression node evaluated by the steps; null means no tracing */
     traceListener: ExecutionTraceListener? = null,
     /** if given, each value put into a target object is checked to hold no source objects (D13) */
-    val targetValueCheck: TargetValueCheck? = null
+    val targetValueCheck: TargetValueCheck? = null,
+    /** if given, how type names in expressions are looked up (m2m 'import-types', see M2mTypeNames) */
+    typeLookup: ((net.akehurst.language.base.api.PossiblyQualifiedName) -> net.akehurst.language.types.api.TypeDefinition?)? = null
 ) {
 
     companion object {
@@ -100,7 +102,7 @@ class M2mPatternExecutorCombined(
     internal val _harvestSources = mutableMapOf<String, HarvestSource>()
     val executionPlan get() = _executions.topologicalSort(::compareExecutions)
 
-    private val _exprInterp = ExpressionsInterpreterOverTypedObjectCombined(accessorMutator, null, otherTypesDomains, traceListener)
+    private val _exprInterp = ExpressionsInterpreterOverTypedObjectCombined(accessorMutator, null, otherTypesDomains, traceListener).also { it.typeLookup = typeLookup }
 
     fun addExecution(value: ExecutionStepCombined) {
         value.index = _executions.size

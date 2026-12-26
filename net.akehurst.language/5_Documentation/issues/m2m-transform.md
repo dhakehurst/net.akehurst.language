@@ -337,6 +337,26 @@ Hint: Rename one of them, or merge them.
 
 The first one is kept.
 
+### M2M-048
+
+**A simple type name is the name of types in more than one namespace (error).**
+Hint: Write the qualified name of the type, or name only one of its namespaces with 'import-types'.
+
+A simple type name (of a domain variable, a constructor, `is`, `as`, a rule parameter or a pivot) means the type
+of a namespace named with `import-types`. If no such namespace has it, it means the type of any namespace of the
+types domain (`std` last). In both cases it must be the name of one type only.
+If `Drawing` also had a namespace `sketch` with a type `Disc`, and the transform also had `import-types sketch`:
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+Write `drawing.Disc`, or remove `import-types sketch`. Object templates are an exception: a simple name in a
+template is seen from the namespace of the domain variable's type (its own types, then the namespaces it imports).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**

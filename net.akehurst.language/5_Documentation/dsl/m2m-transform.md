@@ -460,6 +460,6 @@ The whole collection can be named too, `point == ps:[ ... ]`.
     domain d disc:Disc { label == n }
   }
   ```
-* `import-types ns` (first in the transform, after any options) imports the types used in the transform; `import ns` (in the namespace) makes the transforms of namespace `ns` usable by simple name in `extends`, from the text or from the sentence context (see [Extending a library transform](#extending-a-library-transform)). Rules are only looked up in the transform itself and in the transforms it extends.
+* `import-types ns` (first in the transform, after any options) imports the types used in the transform: a simple type name means the type of an imported namespace, else of any namespace of the types domain, and must name one type only ([M2M-048](../issues/m2m-transform.md#m2m-048)); `import ns` (in the namespace) makes the transforms of namespace `ns` usable by simple name in `extends`, from the text or from the sentence context (see [Extending a library transform](#extending-a-library-transform)). Rules are only looked up in the transform itself and in the transforms it extends.
 * `#name : value` sets a transform option (the option syntax of all agl DSLs). No options are defined yet.
 * Tests of a transform are written in their own language, see [m2m-transform-test](m2m-transform-test.md).

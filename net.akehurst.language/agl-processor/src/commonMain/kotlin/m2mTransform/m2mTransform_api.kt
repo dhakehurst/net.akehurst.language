@@ -73,8 +73,8 @@ interface M2mTransformRuleSet : M2MTransformDefinition {
     val extends: List<DefinitionReference<M2mTransformRuleSet>>
 
     /**
-     * Types in these namespaces can be referenced non-qualified
-     * ordered so that 'first' imported name takes priority
+     * Types in these namespaces can be referenced non-qualified; a simple name that more than one of them has is ambiguous
+     * (an ERROR, M2M-048). A name none of them has is looked up in all namespaces of the types domain (see M2mTypeNames).
      */
     val importTypes: List<Import>
 

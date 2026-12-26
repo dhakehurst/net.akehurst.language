@@ -250,6 +250,9 @@ class M2mTransformExecution(
 ) {
     val checkOnly: Boolean get() = null != checkDomainGraphs
 
+    /** how type names of the transform are resolved, as by the semantic analyser (m2m 'import-types') */
+    val typeNames: M2mTypeNames by lazy { M2mTypeNames(targetTransform) }
+
     /**
      * while true, template matching defers a property template whose expression uses a variable that has no value yet
      * (see [TemplateDeferredCheck]); set only while the domains of a rule are matched: in check mode (TX1 b) the domains of a checked relation,

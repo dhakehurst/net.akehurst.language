@@ -145,6 +145,9 @@ object M2mTransformIssues {
     /** A namespace defines two transform-tests of the same name. */
     val M2M_040_DUPLICATE_TRANSFORM_TEST = LanguageIssueDefinition("M2M-040", "Rename one of them, or merge them.")
 
+    /** A simple type name is the name of types in more than one namespace (those named by 'import-types', else those of the types domain). */
+    val M2M_048_AMBIGUOUS_TYPE_NAME = LanguageIssueDefinition("M2M-048", "Write the qualified name of the type, or name only one of its namespaces with 'import-types'.")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */
