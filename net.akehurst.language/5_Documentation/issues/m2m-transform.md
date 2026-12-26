@@ -23,12 +23,16 @@ with the types domains `Shapes` and `Drawing` given in the sentence context:
 namespace shapes
   import std
   data Circle { name: String  radius: Integer  tags: List<String> }
+  data Square { name: String }
+  data Picture { circle: List<Circle>  square: List<Square> }
 ```
 
 ```
 namespace drawing
   import std
   data Disc { label: String  size: Integer }
+  data Label { text: String }
+  data Sheet { disc: List<Disc>  mark: Set<Disc> }
 ```
 
 Where an example is a whole rule, it changes one thing in this rule:
@@ -337,6 +341,114 @@ Hint: Rename one of them, or merge them.
 
 The first one is kept.
 
+### Collection templates with combined parts
+
+The examples of M2M-041 to M2M-047 change one thing in these rules
+(see [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection)):
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { circle == cs  square == sq }
+  domain d sh:Sheet { disc == [ cd:... & sd:... ] }
+  where {
+    relate all CircleDisc { s := cs  d := cd }
+    relate all SquareDisc { s := sq  d := sd }
+  }
+}
+relation CircleDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc { label == n  size == 1 }
+}
+relation SquareDisc {
+  domain s q:Square { name == n }
+  domain d disc:Disc { label == n  size == 2 }
+}
+relation SquareLabel {
+  domain s q:Square { name == n }
+  domain d l:Label { text == n }
+}
+```
+
+### M2M-041
+
+**A segment of a collection template is given by more than one `where` call (error).**
+Hint: Give each call its own segment, e.g. '[ a:... & b:... ]', so the template says how the parts combine.
+
+```agl
+relate all SquareDisc { s := sq  d := cd }
+```
+
+`cd` is given by both calls. Calls that should share a collection each get a segment, and `&`, `|` or `,` says how the segments make up the collection.
+
+### M2M-042
+
+**`,` joins parts of a template on an unordered collection (error).**
+Hint: Use '&' (partition) or '|' (union): an unordered collection has no order to concatenate in.
+
+```agl
+domain d sh:Sheet { mark == [ cd:..., sd:... ] }
+```
+
+`mark` is a `Set`.
+
+### M2M-043
+
+**Where one part of a `,` ends and the next starts cannot be determined (error).**
+Hint: Give the segments to 'where' calls, or put a member template between them.
+
+```agl
+domain d sh:Sheet { disc == [ (cd:... & sd:...) | (x:..., y:...) ] }
+```
+
+`x` and `y` are not given by calls, so any split of the elements between them would do.
+A segment given by a call holds the elements its rule's template matches, and a member template fixes one element, so either determines the split.
+
+### M2M-044
+
+**More than one part of an `&` or `|` group can hold the remaining elements (error).**
+Hint: Keep one remainder segment ('...') in the group.
+
+```agl
+domain d sh:Sheet { disc == [ cd:... & sd:... & x:... & ... ] }
+```
+
+`x` and `...` are not given by calls: an element that no call matches could be in either.
+
+### M2M-045
+
+**Two parts of a `,` or `&` may match the same element (warning).**
+Hint: Make the called rules' templates exclusive (e.g. different literal values of a property), or use '|' if an element may be in both parts.
+
+```agl
+relation SquareDisc {
+  domain s q:Square { name == n }
+  domain d disc:Disc { label == n  size == 1 }
+}
+```
+
+The templates of `CircleDisc` and `SquareDisc` now both match a `Disc` of size 1. If an element is matched by both when the transform runs, that is [M2M-107](#m2m-107).
+Templates are exclusive when they have different types that are not subtypes of each other, or give different literal values for the same property.
+
+### M2M-046
+
+**The rule that gives a segment has a domain type that does not conform to the collection's element type (error).**
+Hint: Call a rule whose domain type is the collection's element type, or a subtype of it.
+
+```agl
+relate all SquareLabel { s := sq  d := sd }
+```
+
+`SquareLabel` makes a `Label`, but `disc` holds `Disc`.
+
+### M2M-047
+
+**A segment is given by a call that is not `all` (error).**
+Hint: Use 'relate all' or 'map all': a segment holds a list of elements.
+
+```agl
+relate SquareDisc { s := sq  d := sd }
+```
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
@@ -374,6 +486,14 @@ This is not supported yet.
 Hint: Name the element.
 
 This is not supported yet. See [Collection templates](../dsl/m2m-transform.md#collection-templates).
+
+### M2M-107
+
+**An element of a collection is matched by more than one part of an `&` or `,` (error).**
+Hint: Make the called rules' templates exclusive, or use '|' if an element may be in several parts.
+
+In `disc == [ cd:... & sd:... ]` each disc must be in exactly one of `cd` and `sd`. When the templates of the two calls both match a disc,
+which part it is in cannot be decided, so the relation is not checked. [M2M-045](#m2m-045) warns of this when the transform is checked.
 
 ### M2M-108
 

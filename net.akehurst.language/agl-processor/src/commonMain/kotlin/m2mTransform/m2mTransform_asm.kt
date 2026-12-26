@@ -533,12 +533,29 @@ data class ObjectTemplateDefault(
 data class CollectionTemplateGapDefault(
     override val name: SimpleName?
 ) : CollectionTemplateGap {
+    override var guide: RuleCall? = null
+    override var guideDomain: DomainReference? = null
+    override fun setGuide(call: RuleCall?, domain: DomainReference?) {
+        this.guide = call
+        this.guideDomain = domain
+    }
+
     override fun toString(): String = name?.let { "${it.value}:..." } ?: "..."
 }
 
+data class CollectionPartElementDefault(override val elementIndex: Int) : CollectionPartElement
+
+data class CollectionPartSegmentDefault(override val segmentIndex: Int) : CollectionPartSegment
+
+data class CollectionPartCombinationDefault(
+    override val kind: CollectionCombinationKind,
+    override val part: List<CollectionPart>
+) : CollectionPartCombination
+
 data class CollectionTemplateDefault(
     override val elements: List<PropertyTemplateRhs>,
-    override val gaps: List<CollectionTemplateGap?>
+    override val gaps: List<CollectionTemplateGap?>,
+    override val combination: CollectionPartCombination? = null
 ) : CollectionTemplate {
     companion object {
         /** without gaps (isSubset false), or with one unnamed gap before the members (isSubset true) */
@@ -549,7 +566,10 @@ data class CollectionTemplateDefault(
     }
 
     init {
-        check(gaps.size == elements.size + 1) { "gaps must have one more entry than elements" }
+        when (combination) {
+            null -> check(gaps.size == elements.size + 1) { "gaps must have one more entry than elements" }
+            else -> check(gaps.all { null != it }) { "the segments of a combination are not null" }
+        }
     }
 
     override val isSubset: Boolean get() = gaps.any { null != it }
@@ -566,6 +586,9 @@ data class CollectionTemplateDefault(
     override fun asString(indent: Indent, imports: List<Import>): String {
         val id = identifier?.let { "${it.value}:" } ?: ""
         val elIndent = indent.inc
+        if (null != combination) {
+            return "$id[\n$elIndent${partAsString(combination, elIndent, imports, null)}\n$indent]"
+        }
         // a gap takes the place of the ',' between members
         val lines = mutableListOf<String>()
         for (i in 0..elements.size) {
@@ -579,6 +602,25 @@ data class CollectionTemplateDefault(
             lines.isEmpty() -> "$id[ ]"
             else -> "$id[\n" + lines.joinToString(separator = "\n") + "\n$indent]"
         }
+    }
+
+    /** a combination is put in parentheses when it is a part of a combination of a different kind (RL7: clear, whatever the precedence) */
+    private fun partAsString(part: CollectionPart, indent: Indent, imports: List<Import>, parentKind: CollectionCombinationKind?): String = when (part) {
+        is CollectionPartElement -> elements[part.elementIndex].asString(indent, imports)
+        is CollectionPartSegment -> gaps[part.segmentIndex].toString()
+        is CollectionPartCombination -> {
+            val sep = when (part.kind) {
+                CollectionCombinationKind.CONCATENATION -> ",\n$indent"
+                else -> "\n$indent${part.kind.separator} "
+            }
+            val inner = part.part.joinToString(separator = sep) { partAsString(it, indent, imports, part.kind) }
+            when (parentKind) {
+                null -> inner
+                else -> "( $inner )"
+            }
+        }
+
+        else -> error("Unsupported collection part '$part'")
     }
 }
 
