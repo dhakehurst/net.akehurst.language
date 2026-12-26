@@ -31,8 +31,9 @@ import net.akehurst.language.types.asm.StdLibDefault
  *
  * Looked up in [domains] (given in order of preference by the caller):
  *  - a qualified name: the type with that name, in the first of the domains that has it.
- *  - a simple name: the types of that name in the namespaces named by the 'import-types' of the transform;
+ *  - a simple name: domain by domain, the types of that name in the namespaces of the domain named by the 'import-types' of the transform;
  *    else, domain by domain, those of all namespaces of the domain except 'std'; else the 'std' type.
+ *    (So in an expression of a domain, a type of that domain comes first, as before; two namespaces of one domain with the name are ambiguous.)
  *
  * More than one candidate is ambiguous: the semantic analyser reports it (M2M-048) and asks for the qualified name.
  * Object templates are not resolved here: their simple names are seen from the namespace of the domain variable's type (432d04e1).
@@ -56,8 +57,10 @@ class M2mTypeNames(val ruleSet: M2mTransformRuleSet) {
 
     private fun findSimple(name: SimpleName, domains: List<TypesDomain>): List<TypeDefinition> {
         val stdQn = StdLibDefault.qualifiedName
-        val imported = _imports.flatMap { qn -> domains.mapNotNull { it.findNamespaceOrNull(qn)?.findOwnedTypeOrNull(name) } }.distinct()
-        if (imported.isNotEmpty()) return imported
+        for (d in domains) {
+            val imported = _imports.mapNotNull { qn -> d.findNamespaceOrNull(qn)?.findOwnedTypeOrNull(name) }.distinct()
+            if (imported.isNotEmpty()) return imported
+        }
         for (d in domains) {
             val inDomain = d.namespace.filter { it.qualifiedName != stdQn }.mapNotNull { it.findOwnedTypeOrNull(name) }.distinct()
             if (inDomain.isNotEmpty()) return inDomain
