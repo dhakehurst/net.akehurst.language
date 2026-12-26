@@ -86,7 +86,7 @@ internal object SentenceCompletion {
         is NonTerminal -> {
             val rule = CompletionProviderAbstract.referencedRuleFor(item, targetGrammar)
             when {
-                rule.isLeaf -> shortest(rule.compressedLeaf, targetGrammar, visiting)
+                rule.isLeaf -> shortest(targetGrammar?.let { rule.compressedLeafFor(it) } ?: rule.compressedLeaf, targetGrammar, visiting)
                 rule in visiting -> null
                 else -> shortest(rule.rhs, targetGrammar, visiting + rule)
             }

@@ -235,7 +235,7 @@ abstract class GrammarAbstract(
     override val allResolvedTerminal: Set<Terminal> by lazy {
         this.allResolvedGrammarRule.toSet().flatMap {
             when (it.isLeaf) {
-                true -> setOf(it.compressedLeaf)
+                true -> setOf(it.compressedLeafFor(this))
                 false -> it.rhs.allTerminal
             }
         }.toSet()
