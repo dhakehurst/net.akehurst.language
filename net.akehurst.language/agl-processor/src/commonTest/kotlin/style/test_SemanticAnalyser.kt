@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.grammar.style
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.style.processor.AglStyleIssues
 import net.akehurst.language.agl.processor.contextFromRegistryStyles
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.style.api.AglStyleTagRule
@@ -104,8 +105,8 @@ class test_SemanticAnalyser {
         val expected = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(31, 3, 3, 1, null), null,
-                "Grammar Rule 'X' not found for style rule",
+                InputLocation(31, 3, 3, 1, null), AglStyleIssues.STY_010_RULE_NOT_FOUND.code,
+                "Grammar Rule 'X' not found for style rule", AglStyleIssues.STY_010_RULE_NOT_FOUND.hint,
                 data = null
             )
         )
@@ -145,7 +146,7 @@ class test_SemanticAnalyser {
             }
         """.trimIndent()
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), null, "Terminal Literal 'x' not found for style rule", data = null)
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), AglStyleIssues.STY_009_TERMINAL_NOT_FOUND.code, "Terminal Literal 'x' not found for style rule", AglStyleIssues.STY_009_TERMINAL_NOT_FOUND.hint, data = null)
         )
         testFail(grammarStr, sentence, sentence.length, expected)
     }
@@ -183,7 +184,7 @@ class test_SemanticAnalyser {
             }
         """.trimIndent()
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), null, "Terminal Pattern \"x\" not found for style rule", data = null)
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(31, 3, 3, 3, null), AglStyleIssues.STY_009_TERMINAL_NOT_FOUND.code, "Terminal Pattern \"x\" not found for style rule", AglStyleIssues.STY_009_TERMINAL_NOT_FOUND.hint, data = null)
         )
         testFail(grammarStr, sentence, sentence.length, expected)
     }
@@ -242,8 +243,8 @@ class test_SemanticAnalyser {
         """.trimIndent()
         val expected = listOf(
             LanguageIssue(
-                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(15, 1, 2, 22, null), null,
-                "Style set 'test.Tset' is not named after a grammar of the language, so its rules are not used. Expected one of 'test.Test'"
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(15, 1, 2, 22, null), AglStyleIssues.STY_003_NOT_NAMED_AFTER_GRAMMAR.code,
+                "Style set 'test.Tset' is not named after a grammar of the language, so its rules are not used. Expected one of 'test.Test'", AglStyleIssues.STY_003_NOT_NAMED_AFTER_GRAMMAR.hint
             )
         )
         test(grammarStr, sentence, sentence.length, expected)
@@ -411,8 +412,8 @@ class test_SemanticAnalyser {
         val actual = processWithGrammar(grammarAB, sentence)
         assertEquals(
             listOf(
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(29, 15, 2, 1, null), null, "StyleSet 'A' not found"),
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(35, 4, 3, 1, null), null, "StyleSet 'B' not found"),
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(29, 15, 2, 1, null), AglStyleIssues.STY_005_STYLE_SET_NOT_FOUND.code, "StyleSet 'A' not found", AglStyleIssues.STY_005_STYLE_SET_NOT_FOUND.hint),
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(35, 4, 3, 1, null), AglStyleIssues.STY_005_STYLE_SET_NOT_FOUND.code, "StyleSet 'B' not found", AglStyleIssues.STY_005_STYLE_SET_NOT_FOUND.hint),
             ),
             actual.allIssues.errors.toList()
         )

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.syntaxAnalyser
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.agl.processor.SyntaxAnalysisResultDefault
 import net.akehurst.language.api.processor.SyntaxAnalysisResult
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
@@ -197,12 +198,16 @@ abstract class SyntaxAnalyserFromTreeDataAbstract<AsmType : Any> : SyntaxAnalyse
         }
     }
 
-    /** adds [definition] to [namespace], or reports an error at [location] when the namespace already has a definition with its name */
-    protected fun <DT : Definition<DT>> addDefinitionOrReport(namespace: Namespace<DT>, definition: DT, location: InputLocation?) {
+    /**
+     * adds [definition] to [namespace], or reports an error at [location] when the namespace already has a definition with its name;
+     * [issue] gives the code and hint of the DSL
+     */
+    protected fun <DT : Definition<DT>> addDefinitionOrReport(namespace: Namespace<DT>, definition: DT, location: InputLocation?, issue: LanguageIssueDefinition? = null) {
         when {
             null != namespace.findOwnedDefinitionOrNull(definition.name) -> issues.error(
-                location, null,
-                "Namespace '${namespace.qualifiedName.value}' already contains a definition named '${definition.name.value}', the later one is ignored"
+                location, issue?.code,
+                "Namespace '${namespace.qualifiedName.value}' already contains a definition named '${definition.name.value}', the later one is ignored",
+                issue?.hint
             )
 
             else -> namespace.addDefinition(definition)

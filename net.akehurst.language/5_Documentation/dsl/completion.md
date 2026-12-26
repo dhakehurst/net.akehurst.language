@@ -3,6 +3,7 @@
 `processor.expectedItemsAt(sentence, position)` gives the items that may come next at `position` (code completion).
 By default the items come from the grammar. A completion definition changes them.
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_Completion.kt`.
+The errors reported for a completion definition, with their codes and remedies, are explained in [Completion issue codes](../issues/completion.md).
 
 ## Without a completion definition
 

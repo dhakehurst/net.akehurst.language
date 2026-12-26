@@ -17,6 +17,7 @@
 
 package net.akehurst.language.style.processor
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.grammar.api.GrammarRuleNameExt.asGrammarRuleName
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
@@ -92,13 +93,13 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             checkStyleSetNames(asm, sentenceContext)
          }
 
-        asm.reportDuplicateDefinitionName(_issues, locationMap, "style set")
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "style set", AglStyleIssues.STY_001_DUPLICATE_STYLE_SET)
         return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
     }
 
-    private fun issueError(item: Any, message: String, data: Any?) {
+    private fun issueError(item: Any, definition: LanguageIssueDefinition, message: String, data: Any?) {
         val location = this._locationMap?.get(item)
-        _issues.error(location, null, message, data = data)
+        _issues.error(location, definition, message, data = data)
     }
 
     /**
@@ -116,7 +117,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             ns.definition.forEach { ss ->
                 if (!grammarNames.contains(ss.qualifiedName.value) && !extended.contains(ss.qualifiedName)) {
                     _issues.warn(
-                        this._locationMap?.get(ss), null,
+                        this._locationMap?.get(ss), AglStyleIssues.STY_003_NOT_NAMED_AFTER_GRAMMAR,
                         "Style set '${ss.qualifiedName.value}' is not named after a grammar of the language, so its rules are not used. Expected one of ${grammarNames.sorted().joinToString { "'$it'" }}"
                     )
                 }
@@ -151,9 +152,9 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
         }
         when {
             null != resolvedSS && extendsOrIs(resolvedSS, styleSet, mutableSetOf()) ->
-                this.issueError(ref, "StyleSet '${styleSet.qualifiedName.value}' extends itself (via '${ref.reference.asString(".")}')", null)
+                this.issueError(ref, AglStyleIssues.STY_004_EXTENDS_ITSELF, "StyleSet '${styleSet.qualifiedName.value}' extends itself (via '${ref.reference.asString(".")}')", null)
             null != resolvedSS -> ref.resolved = resolvedSS
-            null != sentenceContext -> this.issueError(ref, "StyleSet '${ref.reference.asString(".")}' not found", null)
+            null != sentenceContext -> this.issueError(ref, AglStyleIssues.STY_005_STYLE_SET_NOT_FOUND, "StyleSet '${ref.reference.asString(".")}' not found", null)
             else -> Unit
         }
     }
@@ -171,13 +172,13 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
         val regex = try {
             Regex(rule.pattern.unescapedFromAgl.value)
         } catch (e: Throwable) {
-            _issues.error(loc, null, "Meta rule pattern \"${rule.pattern.value}\" is not a valid regular expression: ${e.message}")
+            _issues.error(loc, AglStyleIssues.STY_006_INVALID_META_PATTERN, "Meta rule pattern \"${rule.pattern.value}\" is not a valid regular expression: ${e.message}")
             null
         }
         if (null != regex) {
             val terminals = sentenceContext.findOwnedItemList { it == TERMINAL_SYMBOL_TYPE_NAME }
             if (terminals.none { regex.matches(it.referableName) }) {
-                _issues.warn(loc, null, "Meta rule pattern \"${rule.pattern.value}\" matches no terminal")
+                _issues.warn(loc, AglStyleIssues.STY_007_META_PATTERN_MATCHES_NOTHING, "Meta rule pattern \"${rule.pattern.value}\" matches no terminal")
             }
         }
     }
@@ -204,7 +205,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
             when (type) {
                 null -> {
                     sel.typeDefinition.resolutionFailed()
-                    _issues.error(loc, null, "Type '${name.value}' not found for style rule")
+                    _issues.error(loc, AglStyleIssues.STY_008_TYPE_NOT_FOUND, "Type '${name.value}' not found for style rule")
                 }
 
                 else -> sel.typeDefinition.resolved = type
@@ -225,7 +226,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
                         null -> {
                             sel.terminalSymbol.resolutionFailed()
                             val what = if (sel.isPattern) "Pattern" else "Literal"
-                            _issues.error(loc, null, "Terminal $what $key not found for style rule")
+                            _issues.error(loc, AglStyleIssues.STY_009_TERMINAL_NOT_FOUND, "Terminal $what $key not found for style rule")
                         }
 
                         else -> sel.terminalSymbol.resolved = ts
@@ -239,7 +240,7 @@ class AglStyleSemanticAnalyser() : SemanticAnalyser<AglStyleDomain, SentenceCont
                     when (gr) {
                         null -> {
                             sel.grammarRule.resolutionFailed()
-                            _issues.error(loc, null, "Grammar Rule '${key.value}' not found for style rule")
+                            _issues.error(loc, AglStyleIssues.STY_010_RULE_NOT_FOUND, "Grammar Rule '${key.value}' not found for style rule")
                         }
 
                         else -> sel.grammarRule.resolved = gr

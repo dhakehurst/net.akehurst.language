@@ -2,6 +2,7 @@
 
 A format definition prints an ASM as text: the opposite of parsing (model-to-text).
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_Format.kt`.
+The errors and warnings reported for a format definition, with their codes and remedies, are explained in [Format issue codes](../issues/format.md).
 
 ## Example
 

@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.format.processor.AglFormatIssues
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
 import net.akehurst.language.agl.completionProvider.SpineDefault
@@ -553,7 +554,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             null == configuration.formatResolver -> error("the processor for grammar '${this.targetGrammar?.qualifiedName}' was not configured with a Formatter")
             else -> {
                 val issues = IssueHolder(LanguageProcessorPhase.FORMAT)
-                issues.error(null, null, "The format definition of the language has errors, nothing is formatted.")
+                issues.error(null, AglFormatIssues.FMT_012_DEFINITION_HAS_ERRORS, "The format definition of the language has errors, nothing is formatted.")
                 _formatDefinitionErrors.forEach { issues.addAll(listOf(it.copy(message = "In the format definition of the language: ${it.message}"))) }
                 FormatResultDefault(emptyMap(), issues)
             }

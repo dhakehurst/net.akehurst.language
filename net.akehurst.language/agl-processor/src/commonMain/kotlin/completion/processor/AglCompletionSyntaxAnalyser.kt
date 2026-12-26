@@ -91,7 +91,7 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
         }
         definition.forEach {
             val def = it.invoke(ns)
-            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node), AglCompletionIssues.CMP_010_DUPLICATE_DEFINITION)
         }
         return ns
     }
@@ -178,17 +178,17 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
                 val kind = CompletionItemKind.entries.firstOrNull { it.name == kindName }
                 when {
                     null == kindName -> {
-                        issues.error(location, null, "Value of 'kind' must be a literal string, one of ${CompletionItemKind.entries.joinToString { it.name }}")
+                        issues.error(location, AglCompletionIssues.CMP_001_KIND_NOT_LITERAL, "Value of 'kind' must be a literal string, one of ${CompletionItemKind.entries.joinToString { it.name }}")
                         null
                     }
 
                     null == kind -> {
-                        issues.error(location, null, "Unknown kind '$kindName', expected one of ${CompletionItemKind.entries.joinToString { it.name }}")
+                        issues.error(location, AglCompletionIssues.CMP_002_UNKNOWN_KIND, "Unknown kind '$kindName', expected one of ${CompletionItemKind.entries.joinToString { it.name }}")
                         null
                     }
 
                     null == values["text"] -> {
-                        issues.error(location, null, "A $ITEM_TYPE_NAME needs a 'text'")
+                        issues.error(location, AglCompletionIssues.CMP_003_ITEM_WITHOUT_TEXT, "A $ITEM_TYPE_NAME needs a 'text'")
                         null
                     }
 
@@ -197,7 +197,7 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
             }
 
             else -> {
-                issues.error(location, null, "Expected '$ITEM_TYPE_NAME() { ... }', found '$exp'")
+                issues.error(location, AglCompletionIssues.CMP_004_NOT_AN_ITEM, "Expected '$ITEM_TYPE_NAME() { ... }', found '$exp'")
                 null
             }
         }
@@ -214,8 +214,8 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
             val name = asg.variable.name
             val rhs = asg.rhs
             when {
-                name !in allowed -> issues.error(location, null, "Unknown property '$name', expected one of ${allowed.joinToString()}")
-                rhs is LiteralExpression && rhs.value !is String -> issues.error(location, null, "Value of '$name' must be a String")
+                name !in allowed -> issues.error(location, AglCompletionIssues.CMP_005_UNKNOWN_PROPERTY, "Unknown property '$name', expected one of ${allowed.joinToString()}")
+                rhs is LiteralExpression && rhs.value !is String -> issues.error(location, AglCompletionIssues.CMP_006_VALUE_NOT_STRING_LITERAL, "Value of '$name' must be a String")
                 else -> result[name] = rhs
             }
         }

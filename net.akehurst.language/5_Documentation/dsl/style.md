@@ -3,6 +3,7 @@
 A style definition gives colours and fonts to parts of a sentence, for syntax highlighting in an editor.
 AGL parses and checks the styles; the [AGL editor](https://github.com/dhakehurst/net.akehurst.language.editor) applies them.
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_Style.kt`.
+The errors and warnings reported for a style definition, with their codes and remedies, are explained in [Style issue codes](../issues/style.md).
 
 ## Example
 

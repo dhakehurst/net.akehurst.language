@@ -14,6 +14,9 @@ marked withdrawn.
 
 | Prefix | Issues of | File |
 |--------|-----------|------|
+| CMP | completion definitions | [completion.md](completion.md) |
+| FMT | format definitions | [format.md](format.md) |
 | GRM | grammars | [grammar.md](grammar.md) |
 | REF | references definitions, and scoping and resolving references | [references.md](references.md) |
+| STY | style definitions | [style.md](style.md) |
 | TYP | types definitions | [types.md](types.md) |

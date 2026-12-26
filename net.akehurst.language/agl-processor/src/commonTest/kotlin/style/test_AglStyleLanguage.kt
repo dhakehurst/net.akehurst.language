@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.grammar.style
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.style.processor.AglStyleIssues
 import net.akehurst.language.grammar.processor.contextFromGrammar
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageIssueKind
@@ -235,8 +236,8 @@ class test_AglStyleLanguage {
             setOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                    InputLocation(31, 3, 3, 3, null), null,
-                    "Grammar Rule 'xxx' not found for style rule",
+                    InputLocation(31, 3, 3, 3, null), AglStyleIssues.STY_010_RULE_NOT_FOUND.code,
+                    "Grammar Rule 'xxx' not found for style rule", AglStyleIssues.STY_010_RULE_NOT_FOUND.hint,
                     data = null
                 )
             ), result.allIssues.all
@@ -398,8 +399,8 @@ class test_AglStyleLanguage {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(59, 1, 5, 45, null), null,
-                    "namespace 'test' already contains a style set named 'Test'."
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(59, 1, 5, 45, null), AglStyleIssues.STY_001_DUPLICATE_STYLE_SET.code,
+                    "namespace 'test' already contains a style set named 'Test'.", AglStyleIssues.STY_001_DUPLICATE_STYLE_SET.hint
                 )
             ),
             result.allIssues.errors.toList()
@@ -424,8 +425,8 @@ class test_AglStyleLanguage {
         val result = process(text)
         assertEquals(
             listOf(
-                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(71, 9, 5, 17, null), null, "Style 'foreground' is declared more than once in this rule, the last value is used"),
-                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(134, 40, 7, 20, null), null, "Style 'font-weight' is declared more than once in this rule, the last value is used"),
+                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(71, 9, 5, 17, null), AglStyleIssues.STY_002_DUPLICATE_DECLARATION.code, "Style 'foreground' is declared more than once in this rule, the last value is used", AglStyleIssues.STY_002_DUPLICATE_DECLARATION.hint),
+                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(134, 40, 7, 20, null), AglStyleIssues.STY_002_DUPLICATE_DECLARATION.code, "Style 'font-weight' is declared more than once in this rule, the last value is used", AglStyleIssues.STY_002_DUPLICATE_DECLARATION.hint),
             ),
             result.allIssues.toList()
         )

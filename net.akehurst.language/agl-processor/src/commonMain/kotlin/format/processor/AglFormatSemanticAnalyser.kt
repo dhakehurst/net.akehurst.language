@@ -17,6 +17,7 @@
 
 package net.akehurst.language.format.processor
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
@@ -91,22 +92,22 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         this._locationMap = locationMap ?: LocationMapDefault()
         val context = options.sentenceContext
         if (null == context) {
-            issueWarn(null, "No ContextFromGrammarRegistry supplied, grammar references cannot be resolved", null)
+            issueWarn(null, AglFormatIssues.FMT_001_NO_CONTEXT, "No ContextFromGrammarRegistry supplied, grammar references cannot be resolved", null)
         } else {
             checkFormatDomain(context,asm)
         }
-        asm.reportDuplicateDefinitionName(_issues, locationMap)
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "format set", AglFormatIssues.FMT_011_DUPLICATE_FORMAT_SET)
         return SemanticAnalysisResultDefault(emptyList(), _issues)
     }
 
-    private fun issueWarn(item: Any?, message: String, data: Any?) {
+    private fun issueWarn(item: Any?, definition: LanguageIssueDefinition, message: String, data: Any?) {
         val location = this._locationMap?.get(item)
-        _issues.warn(location, null, message, data = data)
+        _issues.warn(location, definition, message, data = data)
     }
 
-    private fun issueError(item: Any, message: String, data: Any?) {
+    private fun issueError(item: Any, definition: LanguageIssueDefinition, message: String, data: Any?) {
         val location = this._locationMap?.get(item)
-        _issues.error(location, null, message, data = data)
+        _issues.error(location, definition, message, data = data)
     }
 
     private fun checkFormatDomain(context: SentenceContext?, domain: AglFormatDomain) {
@@ -141,8 +142,8 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val result = linkedMapOf<String, TypeInstance>()
         def.parameters.forEach { p ->
             if (report) {
-                if (result.containsKey(p.name)) issueError(def, "Parameter '${p.name}' of format set '${def.qualifiedName.value}' is declared more than once", null)
-                if (null != p.defaultValueExpression) issueError(def, "Parameter '${p.name}' of format set '${def.qualifiedName.value}' has a default value, format set parameters have no default values", null)
+                if (result.containsKey(p.name)) issueError(def, AglFormatIssues.FMT_002_DUPLICATE_PARAMETER, "Parameter '${p.name}' of format set '${def.qualifiedName.value}' is declared more than once", null)
+                if (null != p.defaultValueExpression) issueError(def, AglFormatIssues.FMT_003_PARAMETER_DEFAULT_VALUE, "Parameter '${p.name}' of format set '${def.qualifiedName.value}' has a default value, format set parameters have no default values", null)
             }
             result[p.name] = typeOfParameterType(typesDomains, def, p.name, p.typeRef, report)
         }
@@ -160,7 +161,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         return when (td) {
             null -> {
                 if (report && typesDomains.isNotEmpty()) {
-                    issueError(def, "Type '${pqn.value}' of parameter '$paramName' of format set '${def.qualifiedName.value}' not found in the types of the language", null)
+                    issueError(def, AglFormatIssues.FMT_004_PARAMETER_TYPE_NOT_FOUND, "Type '${pqn.value}' of parameter '$paramName' of format set '${def.qualifiedName.value}' not found in the types of the language", null)
                 }
                 StdLibDefault.AnyType
             }
@@ -182,13 +183,13 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
             val userType = userTypes[name]
             when {
                 null == userType -> issueError(
-                    item,
-                    "Format set '${user.qualifiedName.value}' $how '${target.qualifiedName.value}', which needs parameter '$name: ${targetType.signature(ns, 0)}', declare it in format set '${user.name.value}'",
+                    item, AglFormatIssues.FMT_005_NEEDED_PARAMETER_MISSING,
+                    "Format set '${user.qualifiedName.value}' $how '${target.qualifiedName.value}', which needs parameter '$name: ${targetType.signature(ns, 0)}', format set '${user.name.value}' does not declare it",
                     null
                 )
 
                 userType.conformsTo(targetType).not() -> issueError(
-                    item,
+                    item, AglFormatIssues.FMT_006_NEEDED_PARAMETER_TYPE,
                     "Format set '${user.qualifiedName.value}' $how '${target.qualifiedName.value}', which needs parameter '$name: ${targetType.signature(ns, 0)}', but parameter '$name' of format set '${user.name.value}' has type '${userType.signature(ns, 0)}'",
                     null
                 )
@@ -223,7 +224,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 else -> rule.forTypeName.typeDefinition.resolved = ruleType
             }
             when {
-                null == ruleType || null == domain -> issueError(rule, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
+                null == ruleType || null == domain -> issueError(rule, AglFormatIssues.FMT_007_RULE_TYPE_NOT_FOUND, "Type '${typeName.value}' of format rule '${typeName.value} -> ...' not found in the types of the language", null)
                 else -> {
                     val vias = mutableListOf<PossiblyQualifiedName>()
                     checkRuleExpressionTypes(formatDomain, rule, domain, ruleType, paramTypes, vias)
@@ -258,7 +259,7 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val selfType = with(resolver) { rule.forTypeName.typeOfTypeReference() }.takeIf { null != it.resolvedDefinitionOrNull } ?: td.type()
         resolver.typeFor(rule.formatExpression, selfType, location)
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.error(i.location ?: location, null, "Format rule for '${rule.forTypeName.typeName.value}': ${i.message}", data = i.data)
+            _issues.error(i.location ?: location, i.code, "Format rule for '${rule.forTypeName.typeName.value}': ${i.message}", i.hint, data = i.data)
         }
     }
 
@@ -333,8 +334,8 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
                 }
                 if (ambiguous.isNotEmpty()) {
                     issueWarn(
-                        ruleTypes[b].second,
-                        "In format set '${def.qualifiedName.value}' the rules for '${ta.name.value}' and '${tb.name.value}' both match ${ambiguous.joinToString { "'${it.name.value}'" }}, the rule for '${ta.name.value}' is used; add a rule for each of these types to choose",
+                        ruleTypes[b].second, AglFormatIssues.FMT_008_AMBIGUOUS_RULES,
+                        "In format set '${def.qualifiedName.value}' the rules for '${ta.name.value}' and '${tb.name.value}' both match ${ambiguous.joinToString { "'${it.name.value}'" }}, the rule for '${ta.name.value}' is used",
                         null
                     )
                 }
@@ -352,9 +353,9 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         val fs = domain.findDefinitionByQualifiedNameOrNull(qname) as? FormatSet
             ?: context?.let { findFormatSetOrNull(it, ref.localNamespace.qualifiedName, ref.reference.asPossiblyQualifiedName) }
         when {
-            null == fs -> this.issueError(ref, "FormatSet '${ref.reference.asString(".")}' to extend not found", null)
+            null == fs -> this.issueError(ref, AglFormatIssues.FMT_009_FORMAT_SET_NOT_FOUND, "FormatSet '${ref.reference.asString(".")}' to extend not found", null)
             fs == def || extendsTransitively(fs, def, mutableSetOf()) ->
-                this.issueError(ref, "FormatSet '${def.qualifiedName.value}' cannot extend '${ref.reference.asString(".")}', it would extend itself", null)
+                this.issueError(ref, AglFormatIssues.FMT_010_EXTENDS_ITSELF, "FormatSet '${def.qualifiedName.value}' cannot extend '${ref.reference.asString(".")}', it would extend itself", null)
 
             else -> ref.resolved = fs
         }
