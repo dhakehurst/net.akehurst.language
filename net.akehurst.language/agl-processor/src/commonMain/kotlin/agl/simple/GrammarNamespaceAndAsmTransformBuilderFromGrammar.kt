@@ -162,6 +162,7 @@ internal class GrammarDomain2TransformDomain(
         // all types now exist: a generated property whose type cannot hold an object with identity is not 'cmp' (TP4)
         finaliseBuilderComposite(typesDomain)
         pullUpCommonProperties(g2ts.flatMap { it.choiceSupertypes })
+        addCompatibleOverrideSupertypes(g2ts.flatMap { it.overrideSupertypeCandidates })
         return transDomain
     }
 
@@ -206,6 +207,38 @@ private fun pullUpCommonProperties(choiceSupertypes: List<DataType>) {
                     if (others.all { "true" == it!!.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] }) {
                         (pulledUp as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")
                     }
+                    changed = true
+                }
+            }
+        }
+    }
+}
+
+/**
+ * (David 26 Dec 2026) the type of a replacing override is a subtype of the overridden rule's type only if it is compatible with it:
+ * it has every property of that type, with a conforming type (the same type if the inherited property is var), see 'Redefined properties'
+ * in the types documentation. Otherwise it would inherit properties its objects never get; it is then not a subtype, and the rules that use
+ * the overridden rule already have their own types in the overriding grammar (EP30/EP31 b).
+ * Repeated until nothing changes, as a new supertype can make a property type conform.
+ */
+private fun addCompatibleOverrideSupertypes(candidates: List<Pair<DataType, DataType>>) {
+    fun compatible(sub: DataType, overridden: DataType): Boolean = overridden.allProperty.all { op ->
+        val sp = sub.findAllPropertyOrNull(op.name)
+        null != sp && sp.typeInstance.conformsTo(op.typeInstance) && (op.isReadWrite.not() || op.typeInstance.conformsTo(sp.typeInstance))
+    }
+    val remaining = candidates.distinct().toMutableList()
+    var changed = true
+    while (changed) {
+        changed = false
+        val iter = remaining.iterator()
+        while (iter.hasNext()) {
+            val (sub, overridden) = iter.next()
+            when {
+                sub.supertypes.any { it.resolvedDefinition == overridden } -> iter.remove()
+                compatible(sub, overridden) -> {
+                    sub.addSupertype(overridden.namespace.createTypeInstance(null, overridden.qualifiedName))
+                    overridden.addSubtype(sub.type())
+                    iter.remove()
                     changed = true
                 }
             }
@@ -321,6 +354,12 @@ internal class Grammar2TransformRuleSet(
 
     /** the data types made as the supertype of the alternatives of a grammar choice (EP22) */
     val choiceSupertypes = mutableListOf<DataType>()
+
+    /**
+     * (subtype, overridden type) for a replacing override: the type of the override (or, for a union, each alternative owned by this grammar)
+     * becomes a subtype of the overridden rule's type only if it is compatible with it, see [addCompatibleOverrideSupertypes]
+     */
+    val overrideSupertypeCandidates = mutableListOf<Pair<DataType, DataType>>()
 
     /**
      * type arguments that are the join (least common supertype, EP71) of other types: the element type of a separated list
@@ -1066,12 +1105,10 @@ internal class Grammar2TransformRuleSet(
                             _grRuleNameToTrRule[choiceRule.name] = tr
                             val overridden = overriddenDataTypeOrNull(choiceRule)
                             if (null != overridden) {
-                                val oti = overridden.namespace.createTypeInstance(null, overridden.qualifiedName)
                                 subtypeTransforms.forEach {
                                     val subType = it.resolvedType.resolvedDefinition as DataType
                                     if (subType.namespace == grammarTypeNamespace && subType != overridden && subType.supertypes.none { it.resolvedDefinition == overridden }) {
-                                        subType.addSupertype(oti)
-                                        overridden.addSubtype(subType.type())
+                                        overrideSupertypeCandidates.add(Pair(subType, overridden))
                                     }
                                 }
                             }
@@ -1097,11 +1134,10 @@ internal class Grammar2TransformRuleSet(
                                     subType.addSupertype(dti)
                                     dt.addSubtype(subType.type())
                                 }
-                                // a replacing override rule's type is a subtype of the type of the overridden rule
+                                // a replacing override rule's type is a subtype of the type of the overridden rule, if compatible with it
                                 val overridden = overriddenDataTypeOrNull(choiceRule)
                                 if (null != overridden && overridden != dt && dt.supertypes.none { it.resolvedDefinition == overridden }) {
-                                    dt.addSupertype(overridden.namespace.createTypeInstance(null, overridden.qualifiedName))
-                                    overridden.addSubtype(dt.type())
+                                    overrideSupertypeCandidates.add(Pair(dt, overridden))
                                 }
                             })
                     )

@@ -734,4 +734,36 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         assertTrue(prop("C", "e").isReadWrite)
         assertTrue(prop("B", "e").isReadWrite)
     }
+
+    @Test
+    fun replacing_override_not_compatible__not_a_subtype() {
+        // (David 26 Dec 2026) the override's type (here each alternative of its choice) is a subtype of the overridden type only if compatible:
+        // Base.L has 'e: Base.E', the overriding choice type Derived.L does not (its alternatives Derived.E and B have no such property),
+        // so Derived.L is not a subtype of Base.L, and Derived.E does not inherit an 'e' that its objects never get
+        val grammarStr = """
+            namespace test
+            grammar Base {
+                S = 'x' L ;
+                L = E ;
+                E = 'e' F? ;
+                F = '(' L ')' ;
+            }
+            grammar Derived : Base {
+                override L = E | B ;
+                B = 'b' ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val td = result.processor!!.typesDomain
+        val baseL = td.findNamespaceOrNull(QualifiedName("test.Base"))!!.findOwnedTypeOrNull(SimpleName("L"))!!
+        val derivedNs = td.findNamespaceOrNull(QualifiedName("test.Derived"))!!
+        val derivedL = derivedNs.findOwnedTypeOrNull(SimpleName("L")) as DataType
+        val derivedE = derivedNs.findOwnedTypeOrNull(SimpleName("E")) as DataType
+        assertTrue(derivedL.supertypes.none { it.resolvedDefinition == baseL }, derivedL.supertypes.toString())
+        assertEquals(null, derivedE.findAllPropertyOrNull(net.akehurst.language.types.api.PropertyName("e")))
+        val redefinitionErrors = net.akehurst.language.types.processor.TypesSemanticAnalyser.checkRedefinedProperties(td, null, td).errors
+        assertTrue(redefinitionErrors.isEmpty(), redefinitionErrors.toString())
+    }
 }
