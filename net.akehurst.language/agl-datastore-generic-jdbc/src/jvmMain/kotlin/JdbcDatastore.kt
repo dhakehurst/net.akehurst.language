@@ -633,7 +633,7 @@ open class JdbcDatastore(
                 when (error) {
                     null -> item.issues
                     else -> IssueHolder<DataItemIssueLocation>(
-                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, JdbcIssueLocation(row?.table?.name, null), error)
+                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, JdbcIssueLocation(row?.table?.name, null), null, error)
                     )
                 }
             )

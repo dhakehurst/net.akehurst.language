@@ -339,7 +339,7 @@ open class AglTextDatastore(
 
     private suspend fun notAUnitItem(item: DataItem): DataItem = DataItemDefault(
         item, DataItemIdentity("parsableUnit"), accessorMutator().nothing(), provenanceFor(item, null),
-        issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), "the read input to an AglTextDatastore must be a ParsableUnit or a String."))
+        issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), null, "the read input to an AglTextDatastore must be a ParsableUnit or a String."))
     )
 
     /** the qualified identity of the item read will output for 'unit': the sentence identity of the unit's text */
@@ -378,7 +378,7 @@ open class AglTextDatastore(
 
     /** [issues] as item issues; an issue with no location gets [defaultLocation] */
     private fun toItemIssues(issues: Iterable<LanguageIssue>, defaultLocation: InputLocation? = null) =
-        issues.map { IssueDefault<DataItemIssueLocation>(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location ?: defaultLocation), it.message, it.data) }
+        issues.map { IssueDefault<DataItemIssueLocation>(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location ?: defaultLocation), null, it.message, data = it.data) }
 
     /** a unit being read */
     private class Parsed(
@@ -474,7 +474,7 @@ open class AglTextDatastore(
                             net.akehurst.kotlinx.issues.ram.IssueHolder(
                                 listOf(
                                     IssueDefault<DataItemIssueLocation>(
-                                        IssueKind.ERROR, AglTextIssueLocation(null),
+                                        IssueKind.ERROR, AglTextIssueLocation(null), null,
                                         "Another unit in this read has the same identity ${p.sentenceIdentity}, so references are resolved within this unit only."
                                     )
                                 ) + single.issues.all
@@ -667,10 +667,10 @@ open class AglTextDatastore(
         val unit = item.data.self as? ParsableUnit
             ?: return DataItemDefault(
                 item.parent, item.identity, item.data, provenanceFor(item, null),
-                issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), "the write input to an AglTextDatastore must be a ParsableUnit."))
+                issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), null, "the write input to an AglTextDatastore must be a ParsableUnit."))
             )
         val root = unit.asm
-            ?: return unitItem(item, unit, issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), "the ParsableUnit has no asm to format.")))
+            ?: return unitItem(item, unit, issuesOf(IssueDefault(IssueKind.ERROR, AglTextIssueLocation(null), null, "the ParsableUnit has no asm to format.")))
         val asm = AsmSimple(am)
         asm.addRoot(root)
         val res = _parsedConfig.processor().formatAsm(
@@ -678,7 +678,7 @@ open class AglTextDatastore(
             //TODO: options
         )
         val issues = net.akehurst.kotlinx.issues.ram.IssueHolder<DataItemIssueLocation>(
-            res.issues.all.map { IssueDefault(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location), it.message, it.data) }
+            res.issues.all.map { IssueDefault(IssueKind.valueOf(it.kind.name), AglTextIssueLocation(it.location), null, it.message, data = it.data) }
         )
         if (res.issues.errors.isEmpty()) {
             unit.text = res.sentence ?: ""

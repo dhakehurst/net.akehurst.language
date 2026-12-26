@@ -68,7 +68,7 @@ class test_DatastoreCompositionErrorItem {
             val am = accessorMutator()
             emits.forEach { e ->
                 val data = e.text?.let { am.toTypedObject(Source(it), StdLibDefault.AnyType) } ?: am.nothing()
-                val issues = IssueHolder<DataItemIssueLocation>(e.error?.let { listOf(IssueDefault(IssueKind.ERROR, Loc, it)) } ?: emptyList())
+                val issues = IssueHolder<DataItemIssueLocation>(e.error?.let { listOf(IssueDefault(IssueKind.ERROR, Loc, null, it)) } ?: emptyList())
                 emit(DataItemDefault(null, DataItemIdentity(e.id), data, provenanceFor(null, e.id), issues))
             }
         }

@@ -457,7 +457,7 @@ class DatastoreCompositionDefault(
                         data = data,
                         provenance = ConnectionProvenance(connection.source, connection.target, connection.identity),
                         issues = net.akehurst.kotlinx.issues.ram.IssueHolder(
-                            item.issues.all + warnings.distinct().map { IssueDefault(IssueKind.WARNING, CompositionIssueLocation(item.qualifiedIdentity), it.message, it.data) }
+                            item.issues.all + warnings.distinct().map { IssueDefault(IssueKind.WARNING, CompositionIssueLocation(item.qualifiedIdentity), null, it.message, data = it.data) }
                         )
                     )
                 )
@@ -484,7 +484,7 @@ class DatastoreCompositionDefault(
                         bypass(
                             when {
                                 errors.isEmpty() -> item
-                                else -> withIssues(item, net.akehurst.kotlinx.issues.ram.IssueHolder(errors.map { (msg, data) -> IssueDefault(IssueKind.ERROR, loc, msg, data) }))
+                                else -> withIssues(item, net.akehurst.kotlinx.issues.ram.IssueHolder(errors.map { (msg, data) -> IssueDefault(IssueKind.ERROR, loc, null, msg, data = data) }))
                             }
                         )
                     }
@@ -720,7 +720,7 @@ class DatastoreCompositionDefault(
                 notWritten.add(
                     withIssues(
                         item, net.akehurst.kotlinx.issues.ram.IssueHolder<DataItemIssueLocation>(
-                            listOf(IssueDefault(IssueKind.ERROR, CompositionIssueLocation(item.qualifiedIdentity), "the item is not linked to a source object by any connection, so it cannot be written"))
+                            listOf(IssueDefault(IssueKind.ERROR, CompositionIssueLocation(item.qualifiedIdentity), null, "the item is not linked to a source object by any connection, so it cannot be written"))
                         )
                     )
                 )
@@ -778,8 +778,8 @@ class DatastoreCompositionDefault(
     /** the errors and warnings in [issues], raised while writing [item], as issues of the item */
     private fun readIssuesOf(item: DataItem, issues: IssueHolder): List<IssueDefault<DataItemIssueLocation>> {
         val loc: DataItemIssueLocation = CompositionIssueLocation(item.qualifiedIdentity)
-        return issues.errors.map { IssueDefault(IssueKind.ERROR, loc, it.message, it.data) } +
-            issues.warnings.map { IssueDefault(IssueKind.WARNING, loc, it.message, it.data) }
+        return issues.errors.map { IssueDefault(IssueKind.ERROR, loc, null, it.message, data = it.data) } +
+            issues.warnings.map { IssueDefault(IssueKind.WARNING, loc, null, it.message, data = it.data) }
     }
 
     /** [expression] parsed by the AGL expressions processor; throws if it has errors */

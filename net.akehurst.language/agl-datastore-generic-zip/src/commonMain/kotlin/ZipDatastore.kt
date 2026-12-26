@@ -98,7 +98,7 @@ class ZipEntry internal constructor(
         return try {
             file.readBytes()
         } catch (e: ZipException) {
-            issues.error(ZipIssueLocation(path), e.message ?: "'$path' cannot be read")
+            issues.error(ZipIssueLocation(path), null, e.message ?: "'$path' cannot be read")
             null
         }
     }
@@ -324,21 +324,21 @@ open class ZipDatastore(
         val compressedSize = metadata.compressedSize ?: 0L
         var readable = true
         if (handle is FileHandleZip && handle.isEncrypted) {
-            issues.error(loc, "'$path' is encrypted, which is not supported.")
+            issues.error(loc, null, "'$path' is encrypted, which is not supported.")
             readable = false
         }
         if (handle is FileHandleZip && handle.compressionMethod != 0 && handle.compressionMethod != 8) {
-            issues.error(loc, "'$path' uses compression method ${handle.compressionMethod}, which is not supported (only stored and deflated).")
+            issues.error(loc, null, "'$path' uses compression method ${handle.compressionMethod}, which is not supported (only stored and deflated).")
             readable = false
         }
         if (size > options.maxEntrySize || size < 0) {
-            issues.error(loc, "'$path' is $size bytes uncompressed, more than the limit of ${options.maxEntrySize}; its content is not read.")
+            issues.error(loc, null, "'$path' is $size bytes uncompressed, more than the limit of ${options.maxEntrySize}; its content is not read.")
             readable = false
         }
         if (size > ZipProvider.COMPRESSION_RATIO_MIN_SIZE) {
             val ratio = if (compressedSize <= 0) Long.MAX_VALUE else size / compressedSize
             if (ratio > options.maxCompressionRatio) {
-                issues.error(loc, "'$path' has a compression ratio of $ratio, more than the limit of ${options.maxCompressionRatio}; its content is not read.")
+                issues.error(loc, null, "'$path' has a compression ratio of $ratio, more than the limit of ${options.maxCompressionRatio}; its content is not read.")
                 readable = false
             }
         }
@@ -350,7 +350,7 @@ open class ZipDatastore(
         identity = DataItemIdentity("zipArchive"),
         data = accessorMutator().nothing(),
         provenance = provenanceFor(input, null),
-        issues = IssueHolder<DataItemIssueLocation>(listOf(IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), message)))
+        issues = IssueHolder<DataItemIssueLocation>(listOf(IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), null, message)))
     )
 
     /**
@@ -361,7 +361,7 @@ open class ZipDatastore(
             DataItemDefault(
                 item.parent, item.identity, item.data, provenanceFor(item, null),
                 IssueHolder<DataItemIssueLocation>(
-                    item.issues.all.toList() + IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), "A ZipDatastore is read only; it cannot write.")
+                    item.issues.all.toList() + IssueDefault(IssueKind.ERROR, ZipIssueLocation(null), null, "A ZipDatastore is read only; it cannot write.")
                 )
             )
         }

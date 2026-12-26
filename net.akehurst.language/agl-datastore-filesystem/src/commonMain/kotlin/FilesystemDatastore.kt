@@ -181,7 +181,7 @@ open class FilesystemDatastore(
                 else -> DataItemDefault(
                     item.parent, item.identity, item.data, provenanceFor(item, null),
                     net.akehurst.kotlinx.issues.ram.IssueHolder<DataItemIssueLocation>(
-                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, FilesystemIssueLocation(null), "the write input to a FilesystemDatastore must be a FileHandle.")
+                        item.issues.all.toList() + IssueDefault(IssueKind.ERROR, FilesystemIssueLocation(null), null, "the write input to a FilesystemDatastore must be a FileHandle.")
                     )
                 )
             }
