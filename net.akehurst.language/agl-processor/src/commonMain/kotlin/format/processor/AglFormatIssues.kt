@@ -61,5 +61,50 @@ object AglFormatIssues {
     /** A sentence is formatted, but the format definition of the language has errors. */
     val FMT_012_DEFINITION_HAS_ERRORS = LanguageIssueDefinition("FMT-012", "Correct the errors of the format definition first.")
 
-    // the issues found when formatting are given codes with those of the expressions they share (FMT-1nn)
+    // ---- formatting (an issue of an expression in a format rule keeps its EXP code) ----
+
+    /** More than one format rule matches the type of an element, none more specific than the others. */
+    val FMT_101_AMBIGUOUS_RULE = LanguageIssueDefinition("FMT-101", "Add a rule for the element's own type, or remove one of the rules.")
+
+    /** The format set asked for is not found. */
+    val FMT_102_FORMAT_SET_NOT_FOUND = LanguageIssueDefinition("FMT-102", "Check the name of the format set given to the formatter.")
+
+    /** No value is given for a parameter of the format set; \$nothing is used. */
+    val FMT_103_NO_PARAMETER_VALUE = LanguageIssueDefinition("FMT-103", "Give a value for the parameter when formatting.")
+
+    /** The value given for a parameter of the format set is not of the parameter's type. */
+    val FMT_104_PARAMETER_VALUE_TYPE = LanguageIssueDefinition("FMT-104", null)
+
+    /** The option '#output' is not a literal String. */
+    val FMT_105_OUTPUT_NOT_LITERAL = LanguageIssueDefinition("FMT-105", "Write the option's value as a literal String.")
+
+    /** The type named in the option '#output' is not found. */
+    val FMT_106_OUTPUT_TYPE_NOT_FOUND = LanguageIssueDefinition("FMT-106", null)
+
+    /** The output directive of the option '#output' cannot be processed (its own issues follow). */
+    val FMT_107_OUTPUT_DIRECTIVE = LanguageIssueDefinition("FMT-107", null)
+
+    /** Two '#output' options name the same output. */
+    val FMT_108_DUPLICATE_OUTPUT = LanguageIssueDefinition("FMT-108", "Give each output its own name.")
+
+    /** No format rule for the type of an element; it is formatted by default. */
+    val FMT_109_NO_RULE = LanguageIssueDefinition("FMT-109", null)
+
+    /** An expression in a template gives null. */
+    val FMT_110_EXPRESSION_NULL = LanguageIssueDefinition("FMT-110", null)
+
+    /** An expression in a template gives a value that is not a String. */
+    val FMT_111_EXPRESSION_NOT_STRING = LanguageIssueDefinition("FMT-111", null)
+
+    /** A template loop over a value that is not a collection. */
+    val FMT_112_NOT_A_COLLECTION = LanguageIssueDefinition("FMT-112", null)
+
+    /** A 'when' condition in a template whose value is not a Boolean. */
+    val FMT_113_CONDITION_NOT_BOOLEAN = LanguageIssueDefinition("FMT-113", null)
+
+    /** A function called in a template is not found. */
+    val FMT_114_FUNCTION_NOT_FOUND = LanguageIssueDefinition("FMT-114", null)
+
+    /** A function called in a template cannot be executed. */
+    val FMT_115_FUNCTION_FAILED = LanguageIssueDefinition("FMT-115", null)
 }

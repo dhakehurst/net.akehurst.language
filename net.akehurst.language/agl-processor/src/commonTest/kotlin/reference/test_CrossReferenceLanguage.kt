@@ -17,6 +17,7 @@
 package net.akehurst.language.agl.language.reference
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.agl.grammarTypeModel.GrammarTypeModelTest
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
@@ -327,9 +328,9 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 27, 3, 5, null), null,
+                InputLocation(64, 27, 3, 5, null), ExpressionsIssues.EXP_001_NO_PROPERTY.code,
                 "Type 'Rule2' has no property 'ruleX'"
-            ),
+            , ExpressionsIssues.EXP_001_NO_PROPERTY.hint),
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,

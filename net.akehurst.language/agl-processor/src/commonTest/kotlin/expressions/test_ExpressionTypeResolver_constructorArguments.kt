@@ -66,7 +66,7 @@ class test_ExpressionTypeResolver_constructorArguments {
     fun argument_of_wrong_type__error() {
         for (strict in listOf(true, false)) {
             val e = errors("Disc(label := count) { }", strict)
-            assertEquals(listOf("Constructor argument 'label' of 'test.Disc' has type 'String' but the value has type 'Integer', use 'as' to narrow"), e, "strict=$strict")
+            assertEquals(listOf("Constructor argument 'label' of 'test.Disc' has type 'String' but the value has type 'Integer'"), e, "strict=$strict")
         }
     }
 

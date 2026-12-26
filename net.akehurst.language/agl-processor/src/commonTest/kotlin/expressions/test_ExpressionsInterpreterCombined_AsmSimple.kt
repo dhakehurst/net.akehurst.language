@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
 import net.akehurst.language.objectgraph.api.EvaluationContext
 import net.akehurst.language.asm.api.AsmValue
@@ -198,9 +199,9 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null, null,
+                null, ExpressionsIssues.EXP_117_NOT_INDEXABLE.code,
                 "Index operation on non List value is not possible: 'strValue', in the expression 'prop1[0]'"
-            )
+            , ExpressionsIssues.EXP_117_NOT_INDEXABLE.hint)
         )
         test_fail(tm, self, "ns.Test","prop1[0]", expectedIssues)
     }
@@ -224,9 +225,9 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null, null,
+                null, ExpressionsIssues.EXP_116_INDEX_COUNT.code,
                 "Only one index value should be used for Lists, in the expression 'prop1[0, 1, 2]'"
-            )
+            , ExpressionsIssues.EXP_116_INDEX_COUNT.hint)
         )
         test_fail(tm, self, "ns.Test","prop1[0,1,2]", expectedIssues)
     }
@@ -250,9 +251,9 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null, null,
+                null, ExpressionsIssues.EXP_118_INDEX_NOT_INTEGER.code,
                 "Index value must evaluate to an Integer for Lists, in the expression 'prop1['a']'"
-            )
+            , ExpressionsIssues.EXP_118_INDEX_NOT_INTEGER.hint)
         )
         test_fail(tm, self, "ns.Test","prop1['a']", expectedIssues)
     }
@@ -276,10 +277,9 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, // Q6: a partial operation outside its domain is an ERROR
-                null, null,
+                null, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code,
                 "Index 4 is out of range for a List of size 1, in the expression 'prop1[4]'",
-                "Check the index against 'size' first (see 'Partial operations' in the expressions documentation).",
-                ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE
+                "Check the index against 'size' first (see 'Partial operations' in the expressions documentation)."
             )
         )
         test_fail(tm, self, "ns.Test","prop1[4]", expectedIssues)

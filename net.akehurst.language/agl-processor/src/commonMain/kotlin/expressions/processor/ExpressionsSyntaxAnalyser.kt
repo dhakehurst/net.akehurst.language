@@ -121,7 +121,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         }
         definition.forEach {
             val def = it.invoke(ns)
-            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node), ExpressionsIssues.EXP_032_DUPLICATE_DEFINITION)
         }
         return ns
     }

@@ -59,6 +59,7 @@ import net.akehurst.language.expressions.api.CreateTupleExpression
 import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.CreateObjectExpressionDefault
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.expressions.processor.TypeInstanceWithIndexedProperties
 import net.akehurst.language.grammar.api.GrammarDomain
 import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
@@ -80,6 +81,12 @@ import net.akehurst.language.util.cached
 class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, SentenceContext> {
 
     companion object {
+        /** the codes of the expression issues that are found only when the rule's expressions are typed here (EP52, EP63) */
+        private val CHECKED_EXPRESSION_ISSUES = setOf(
+            ExpressionsIssues.EXP_018_NOT_AN_ALTERNATIVE, ExpressionsIssues.EXP_008_TO_ENUM_NOT_ON_STRING,
+            ExpressionsIssues.EXP_009_NO_METHOD, ExpressionsIssues.EXP_010_METHOD_ARGUMENT_COUNT, ExpressionsIssues.EXP_017_MAP_KEY_TYPE
+        ).map { it.code }.toSet()
+
         const val OPTION_CREATE_TYPES = "create-missing-types"
         const val OPTION_OVERRIDE_DEFAULT = "override-default-transform"
 
@@ -705,7 +712,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 // EP52: a 'k' that is not an alternative in 'when (X.\$alternative) { k -> ... }' (the values are typed only here)
                 // EP52: ...; 'toEnum' called on an enum-typed value (strong typing); EP63: a method the receiver type does not have, a Map key of the wrong type
                 resIssues.errors.filter {
-                    it.data == ExpressionTypeResolver.NOT_AN_ALTERNATIVE || it.data == ExpressionTypeResolver.TO_ENUM_ON_ENUM || it.data == ExpressionTypeResolver.UNKNOWN_METHOD_OR_KEY
+                    it.code in CHECKED_EXPRESSION_ISSUES
                 }.forEach {
                     _issues.error(_locationMap?.get(ass) ?: locationOfRuleName(trr), it.code, "${it.message} (in the transformation rule for '${trr.grammarRule.key.asGrammarRuleName.value}')", it.hint)
                 }

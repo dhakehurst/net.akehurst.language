@@ -55,7 +55,7 @@ class ExpressionsSemanticAnalyser(
         options: SemanticAnalysisOptions<SentenceContext>
     ): SemanticAnalysisResult {
         // the goal 'unit' gives a domain of namespaces of definitions, other goals an expression
-        ((asm as Any) as? Domain<*, *>)?.reportDuplicateDefinitionName(_issues, locationMap)
+        ((asm as Any) as? Domain<*, *>)?.reportDuplicateDefinitionName(_issues, locationMap, definition = ExpressionsIssues.EXP_032_DUPLICATE_DEFINITION)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 
