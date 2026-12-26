@@ -648,4 +648,63 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val pt = s.property.single().typeInstance
         assertEquals(listOf("Any"), typeArgNames(pt))
     }
+
+    @Test
+    fun choice_of_separated_lists__is_separated_list_of_joins() {
+        // all alternatives separated lists: ListSeparated<join of E, join of I, join of S>
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = l ;
+                l = [a / op]2+ | [b / op2]2+ ;
+                a = 'a' N ;
+                b = 'b' N ;
+                op = O ;
+                op2 = P ;
+                x = a | b ;
+                y = op | op2 ;
+                leaf N = "[0-9]+" ;
+                leaf O = '+' ;
+                leaf P = '-' ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
+        val pt = s.property.single().typeInstance
+        assertEquals(StdLibDefault.ListSeparated, pt.resolvedDefinition)
+        assertEquals(listOf("Any", "X", "Y"), typeArgNames(pt))
+
+        val sentence = result.processor!!.process("a1+a2")
+        assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
+    }
+
+    @Test
+    fun choice_of_separated_list_and_list__is_list_of_join() {
+        // a separated list is a List of its elements, so with a list the choice is a List of the join of the element types
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = l ;
+                l = [N / ',']2+ | N+ ;
+                leaf N = "[0-9]+" ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        val s = ns.findOwnedTypeOrNull(SimpleName("S")) as DataType
+        val pt = s.property.single().typeInstance
+        assertEquals(StdLibDefault.List, pt.resolvedDefinition)
+        assertEquals(listOf("String"), typeArgNames(pt))
+
+        for (sen in listOf("1,2", "1 2")) {
+            val sentence = result.processor!!.process(sen)
+            assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
+        }
+    }
 }
