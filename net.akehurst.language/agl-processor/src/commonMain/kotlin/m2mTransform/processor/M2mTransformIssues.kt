@@ -164,4 +164,7 @@ object M2mTransformIssues {
 
     /** An unnamed element of a collection template with property templates (not supported yet). */
     val M2M_106_UNNAMED_ELEMENT_UNSUPPORTED = LanguageIssueDefinition("M2M-106", "Name the element.")
+
+    /** MT-Q35: in a check, the 'when' of a relation uses a variable that has no value in the direction checked; the relation is skipped there. */
+    val M2M_108_NOT_CHECKABLE = LanguageIssueDefinition("M2M-108", "In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.")
 }

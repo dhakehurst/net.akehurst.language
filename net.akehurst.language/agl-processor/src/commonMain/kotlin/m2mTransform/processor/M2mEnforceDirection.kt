@@ -96,10 +96,10 @@ object M2mEnforceDirection {
         return "Relation '${rule.name.value}' cannot be enforced towards domain '${target.value}': $reasons. A rule meant to go one way only is written as a mapping."
     }
 
-    private fun plainVariable(e: RootExpression) = !e.isSelf && !e.isNothing && !e.name.startsWith("$")
+    internal fun plainVariable(e: RootExpression) = !e.isSelf && !e.isNothing && !e.name.startsWith("$")
 
     /** the variables a (source) template binds when it is matched */
-    private fun bindIn(rhs: PropertyTemplateRhs, bound: MutableSet<String>) {
+    internal fun bindIn(rhs: PropertyTemplateRhs, bound: MutableSet<String>) {
         rhs.identifier?.let { bound.add(it.value) }
         when (rhs) {
             is ObjectTemplate -> rhs.propertyTemplate.forEach { bindIn(it.rhs, bound) }
