@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.agl.grammarTypeModel.GrammarTypeModelTest
 import net.akehurst.language.agl.processor.LanguageProcessorAbstract
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
@@ -2765,8 +2766,8 @@ class test_AllDefault {
             expectedTr = expectedTr,
             expectedProcessorIssues = setOf(
                 LanguageIssue(
-                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null), null,
-                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees."
+                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null), AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.code,
+                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees.", AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.hint
                 )
             )
         ) {

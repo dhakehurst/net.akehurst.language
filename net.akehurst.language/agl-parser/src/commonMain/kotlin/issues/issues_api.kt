@@ -79,6 +79,17 @@ data class LanguageIssue(
     }
 }
 
+/**
+ * One sort of issue: its stable [code] (e.g. EXP-012), which names the section of the agl docs that explains it,
+ * and the [hint], a short sentence with the known remedy, or null if there is none.
+ * Defined once per sort of issue, so that the code and hint stay in step with their docs section
+ * (raise it with e.g. IssueHolder.error(location, definition, message)).
+ */
+class LanguageIssueDefinition(code: String, val hint: String?) {
+    val code: IssueCode = IssueCode(code)
+    override fun toString(): String = code.value
+}
+
 interface IssueCollection<T : Any> : Collection<T> {
     val all: Set<T>
     val errors: List<T>
