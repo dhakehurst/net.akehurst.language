@@ -209,7 +209,14 @@ interface GrammarRule : GrammarItem, GrammarSymbol {
     val isOneEmbedded: Boolean
     val rhs: RuleItem
 
+    /** a leaf rule as one terminal, its references resolved in the grammar that defines this rule */
     val compressedLeaf: Terminal
+
+    /**
+     * a leaf rule as one terminal, its references resolved in [targetGrammar]:
+     * when [targetGrammar] extends the grammar of this rule and overrides a rule this leaf references, the override is used.
+     */
+    fun compressedLeafFor(targetGrammar: Grammar): Terminal
 }
 
 interface NormalRule : GrammarRule {
