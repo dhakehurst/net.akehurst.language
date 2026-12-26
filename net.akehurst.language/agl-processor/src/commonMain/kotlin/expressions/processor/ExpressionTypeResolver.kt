@@ -668,7 +668,7 @@ class ExpressionTypeResolver(
 
     /**
      * EP72 (David 2026-12-18): 'foldRight(initial, { e, acc -> body })' on a collection of E has the type R, the least type with
-     * R = commonSuperType(type of initial, type of body with acc: R): starting from the type of initial, the body is typed again
+     * R = join(type of initial, type of body with acc: R): starting from the type of initial, the body is typed again
      * until R no longer changes (Any if it has not settled after [FOLD_TYPING_MAX_PASSES]). Only the last pass reports issues.
      * Null if the arguments are not an initial value and a lambda with two parameters (the issues of that are reported elsewhere).
      */
@@ -684,7 +684,7 @@ class ExpressionTypeResolver(
                 _variables.removeAt(_variables.lastIndex)
             }
         }
-        fun join(a: TypeInstance, b: TypeInstance) = if (a == b) a else a.commonSuperType(b)
+        fun join(a: TypeInstance, b: TypeInstance) = if (a == b) a else a.join(b)
         // the passes before the last are typed without keeping their issues (acc may not yet have its final type)
         val kept = issues.all.toSet()
         val keptEnum = enumLiteralIssues?.all?.toSet()
@@ -788,7 +788,7 @@ class ExpressionTypeResolver(
             when {
                 alts.isEmpty() || alts.any { null == it } -> null
                 alts.map { it!!.signature(null, 0).removeSuffix("?") }.toSet().size == 1 -> alts.firstOrNull { it!!.isNullable } ?: alts.first()
-                else -> commonSuperTypeOf(alts.map { it!! })
+                else -> joinOf(alts.map { it!! })
             }
         }
 
@@ -884,8 +884,8 @@ class ExpressionTypeResolver(
                 else -> opt.expression.typeOfExpressionFor(self)
             }
         } + this.elseOption.expression.typeOfExpressionFor(self)
-        // Q4 (David 25 Dec 2026): a '\$nothing' option makes the type nullable (commonSuperTypeOf: Nothing and T give T?)
-        return commonSuperTypeOf(opts)
+        // Q4 (David 25 Dec 2026): a '\$nothing' option makes the type nullable (joinOf: Nothing and T give T?)
+        return joinOf(opts)
     }
 
     /**
@@ -984,7 +984,7 @@ class ExpressionTypeResolver(
             trueExpression.typeOfExpressionFor(self),
             falseExpression.typeOfExpressionFor(self),
         )
-        return commonSuperTypeOf(opts)
+        return joinOf(opts)
     }
 
     //TODO: add operator functions to StdLib
@@ -1032,7 +1032,7 @@ class ExpressionTypeResolver(
      *  - '==', '!=': any operands, Boolean
      *  - 'and', 'or', 'xor': Boolean, Boolean
      *  - '<', '<=', '>', '>=': Integer/Real, Integer/Real or String, String; Boolean
-     *  - '+': Integer/Real (numeric), String + any value (its text), Collection + Collection (EP71)
+     *  - '+': Integer/Real (numeric), String + any value (its text), Collection + Collection (element type: the join)
      *  - '-': Integer/Real, or String - String (EP10: String?, \$nothing if not a suffix)
      *  - '*', '/', '%': Integer/Real
      */
@@ -1061,9 +1061,9 @@ class ExpressionTypeResolver(
             }
             "+" -> when {
                 lhsNothing && rhsNothing -> StdLibDefault.NothingType
-                // collections concatenated: the collection kind of lhs, of the least common supertype of the element types (EP71)
+                // collections concatenated: the collection kind of lhs, of the join of the element types
                 lhs.resolvedDefinitionOrNull is CollectionType && rhs.resolvedDefinitionOrNull is CollectionType && 1 == lhs.typeArguments.size && 1 == rhs.typeArguments.size -> {
-                    val el = commonSuperTypeOf(listOf(lhs.typeArguments[0].type, rhs.typeArguments[0].type))
+                    val el = joinOf(listOf(lhs.typeArguments[0].type, rhs.typeArguments[0].type))
                     lhs.resolvedDefinition.type(listOf(el.asTypeArgument), nullable)
                 }
                 lhsNothing && rhs.resolvedDefinitionOrNull is CollectionType -> rhs.nullable()
@@ -1287,7 +1287,7 @@ class ExpressionTypeResolver(
             val notNothing = argTypes.filter { it != StdLibDefault.NothingType }
             return when {
                 argTypes.isEmpty() -> StdLibDefault.AnyType
-                else -> commonSuperTypeOf(notNothing.ifEmpty { argTypes })
+                else -> joinOf(notNothing.ifEmpty { argTypes })
             }
         }
         val funcName = this.possiblyQualifiedName.value
@@ -1301,7 +1301,7 @@ class ExpressionTypeResolver(
                 // items and separators alternate: ListSeparated<E, I, S>, E the common supertype of all, I of the items, S of the separators
                 fun common(ts: List<TypeInstance>): TypeInstance = when {
                     ts.isEmpty() -> StdLibDefault.AnyType
-                    else -> commonSuperTypeOf(ts.filter { it != StdLibDefault.NothingType }.ifEmpty { ts })
+                    else -> joinOf(ts.filter { it != StdLibDefault.NothingType }.ifEmpty { ts })
                 }
                 val items = argTypes.filterIndexed { i, _ -> 0 == i % 2 }
                 val seps = argTypes.filterIndexed { i, _ -> 1 == i % 2 }
@@ -1313,8 +1313,8 @@ class ExpressionTypeResolver(
                 val known = pairs.isNotEmpty() && pairs.all { it.resolvedDefinitionOrNull == StdLibDefault.Pair && 2 == it.typeArguments.size }
                 when {
                     known -> StdLibDefault.Map.type(listOf(
-                        commonSuperTypeOf(pairs.map { it.typeArguments[0].type }).asTypeArgument,
-                        commonSuperTypeOf(pairs.map { it.typeArguments[1].type }).asTypeArgument
+                        joinOf(pairs.map { it.typeArguments[0].type }).asTypeArgument,
+                        joinOf(pairs.map { it.typeArguments[1].type }).asTypeArgument
                     ))
                     else -> StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument))
                 }
@@ -1404,10 +1404,10 @@ class ExpressionTypeResolver(
 
     }
 
-    fun commonSuperTypeOf(types: List<TypeInstance>): TypeInstance {
+    fun joinOf(types: List<TypeInstance>): TypeInstance {
         return when {
             types.toSet().size == 1 -> types.first()
-            else -> types.reduce { acc, it -> acc.commonSuperType(it) }
+            else -> types.reduce { acc, it -> acc.join(it) }
         }
     }
 }

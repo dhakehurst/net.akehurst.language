@@ -968,7 +968,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         val notNothing = argTypes.filter { it != StdLibDefault.NothingType }.ifEmpty { argTypes }
         val elementType = when {
             notNothing.isEmpty() -> StdLibDefault.AnyType
-            else -> notNothing.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+            else -> notNothing.reduce { acc, t -> if (acc == t) acc else acc.join(t) }
         }
         return createCollection(collectionType.type(listOf(elementType.asTypeArgument)), args)
     }

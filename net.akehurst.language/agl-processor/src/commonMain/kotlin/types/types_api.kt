@@ -275,7 +275,11 @@ interface TypeInstance {
      */
     fun conformsTo(other: TypeInstance): Boolean
 
-    fun commonSuperType(other: TypeInstance): TypeInstance
+    /**
+     * the join (least upper bound) of this and [other], used by all agl DSLs: their normalised union (union types are structural),
+     * for two collections of the same kind the collection of the joins of the type arguments (List<A>, List<B> gives List<A | B>)
+     */
+    fun join(other: TypeInstance): TypeInstance
     fun possiblyQualifiedNameInContext(context: TypesNamespace): Any
 
     fun findInOrCloneTo(other: TypesDomain): TypeInstance

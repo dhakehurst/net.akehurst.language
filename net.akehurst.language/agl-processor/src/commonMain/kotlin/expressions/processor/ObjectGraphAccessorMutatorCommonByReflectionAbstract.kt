@@ -466,7 +466,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
                         when (first) {
                             null -> StdLibDefault.AnyType
                             else -> collection
-                                .runningFold(first.type) { acc, it -> acc.commonSuperType(it.type) }
+                                .runningFold(first.type) { acc, it -> acc.join(it.type) }
                                 .takeWhile { it != StdLibDefault.AnyType }
                                 .last()
                         }

@@ -91,7 +91,7 @@ class GrammarTypeNamespaceBuilder(
 
     fun listSeparatedTypeFor(grammarRuleName: String, itemType: TypeInstance, separatorType: TypeInstance) {
         // ListSeparated<E, I, S>, E the join of the item and separator types
-        val t = StdLibDefault.ListSeparated.type(listOf(itemType.commonSuperType(separatorType).asTypeArgument, itemType.asTypeArgument, separatorType.asTypeArgument))
+        val t = StdLibDefault.ListSeparated.type(listOf(itemType.join(separatorType).asTypeArgument, itemType.asTypeArgument, separatorType.asTypeArgument))
         _grammarNamespace.setTypeForGrammarRule(GrammarRuleName(grammarRuleName), t)
     }
 

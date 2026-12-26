@@ -315,7 +315,7 @@ internal class Grammar2TransformRuleSet(
     val choiceSupertypes = mutableListOf<DataType>()
 
     /**
-     * type arguments that are the join (least common supertype, EP71) of other types: the element type of a separated list
+     * type arguments that are the join (the normalised union, see UnionTypes.join) of other types: the element type of a separated list
      * and of a choice of lists. The join depends on supertypes that later rules may add (e.g. a choice rule),
      * so each is given Any until all types of all grammars exist, then set by [completeJoinTypeArguments]
      */
@@ -330,7 +330,7 @@ internal class Grammar2TransformRuleSet(
 
     private fun joinOf(types: List<TypeInstance>): TypeInstance = when {
         types.isEmpty() -> StdLibDefault.AnyType
-        else -> types.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+        else -> types.reduce { acc, t -> if (acc == t) acc else acc.join(t) }
     }
 
     /** in the order they were made, so a join of types that are themselves joins (nested lists) sees them complete */

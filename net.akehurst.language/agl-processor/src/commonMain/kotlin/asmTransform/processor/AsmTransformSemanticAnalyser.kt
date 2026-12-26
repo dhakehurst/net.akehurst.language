@@ -620,7 +620,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
         fun separatedChildrenType(list: net.akehurst.language.grammar.api.SeparatedList): TypeInstance? {
             val it = valueType(list.item) ?: return null
             val st = valueType(list.separator) ?: return null
-            return StdLibDefault.ListSeparated.type(listOf(it.commonSuperType(st).asTypeArgument, it.asTypeArgument, st.asTypeArgument))
+            return StdLibDefault.ListSeparated.type(listOf(it.join(st).asTypeArgument, it.asTypeArgument, st.asTypeArgument))
         }
 
         /** the types of the children of a parse node holding alternative [alt] of a choice */
@@ -636,7 +636,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 val ts = alts.map { it.getOrNull(i) }
                 when {
                     ts.isEmpty() || ts.any { null == it } -> null
-                    else -> ts.map { it!! }.reduce { acc, t -> if (acc == t) acc else acc.commonSuperType(t) }
+                    else -> ts.map { it!! }.reduce { acc, t -> if (acc == t) acc else acc.join(t) }
                 }
             }
         }

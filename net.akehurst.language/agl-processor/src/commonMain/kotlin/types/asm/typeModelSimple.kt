@@ -540,52 +540,8 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         return null
     }
 
-    /**
-     * EP71 (David 2026-12-18): the least common supertype (the join of the type lattice):
-     * one type if the other conforms to it, else the nearest supertype both have (Any if there is none, or several),
-     * with the type arguments both give it; a collection is covariant in its type arguments (collections are values),
-     * so List<A> and List<B> give List<C>, C the least common supertype of A and B. Nullable if either is.
-     */
-    override fun commonSuperType(other: TypeInstance): TypeInstance {
-        val result = when {
-            other.conformsTo(this) -> this
-            this.conformsTo(other) -> other
-            this == StdLibDefault.NothingType -> other.nullable()
-            other == StdLibDefault.NothingType -> this.nullable()
-            else -> leastCommonSupertypeOrNull(other) ?: StdLibDefault.AnyType
-        }
-        val nullable = (this.isNullable && this != StdLibDefault.NothingType) || (other.isNullable && other != StdLibDefault.NothingType)
-        return if (nullable && result.isNullable.not()) result.nullable() else result
-    }
-
-    private fun leastCommonSupertypeOrNull(other: TypeInstance): TypeInstance? {
-        val d1 = this.resolvedDefinitionOrNull ?: return null
-        val d2 = other.resolvedDefinitionOrNull ?: return null
-        val anyDef = StdLibDefault.AnyType.resolvedDefinitionOrNull
-        val common = supertypeDefinitionsOf(d1).intersect(supertypeDefinitionsOf(d2)) - setOfNotNull(anyDef)
-        val nearest = common.filter { c -> common.none { o -> o != c && o.conformsTo(c) } }
-        val d = nearest.singleOrNull() ?: return null
-        val a = this.asSupertypeOrNull(d) ?: return null
-        val b = (other as? TypeInstanceAbstract)?.asSupertypeOrNull(d) ?: return null
-        val nullable = this.isNullable || other.isNullable
-        return when {
-            a.typeArguments.size != b.typeArguments.size -> null
-            a.typeArguments.indices.all { a.typeArguments[it].type == b.typeArguments[it].type } -> d.type(a.typeArguments, nullable)
-            d is CollectionType -> d.type(a.typeArguments.indices.map { a.typeArguments[it].type.commonSuperType(b.typeArguments[it].type).asTypeArgument }, nullable)
-            else -> null
-        }
-    }
-
-    /** [def] and all its (direct and indirect) supertypes */
-    private fun supertypeDefinitionsOf(def: TypeDefinition): Set<TypeDefinition> {
-        val result = mutableSetOf<TypeDefinition>()
-        fun add(d: TypeDefinition) {
-            if (!result.add(d)) return
-            d.supertypes.forEach { st -> st.resolvedDefinitionOrNull?.let { add(it) } }
-        }
-        add(def)
-        return result
-    }
+    /** the join used by all agl DSLs: the normalised union, see [UnionTypes.join] */
+    override fun join(other: TypeInstance): TypeInstance = UnionTypes.join(this.namespace, this, other)
 
     abstract override fun hashCode(): Int
 
@@ -865,6 +821,201 @@ class TupleTypeInstanceSimple(
         val args = typeArguments.joinToString(separator = ", ") { "${it.name}: ${it.type.signature(null, 0)}" }
         return "${typeName}<$args>"
     }
+}
+
+/**
+ * Union types are structural (design 'union types across agl DSLs', David 26 Dec 2026):
+ * a union type is identified by its alternatives, in any order, as tuple types are; a named union ('union N = A | B') is only a name for its union type.
+ * Every union is normalised (UN3), until nothing changes:
+ *  1. nested and named unions are flattened: A | (B | C) = A | B | C
+ *  2. every '?' and every Nothing alternative becomes one '?' on the whole union: A | B? = (A | B)?, A | Nothing = A?
+ *  3. an alternative that conforms to another is dropped (also duplicates; Any absorbs everything)
+ *  4. collections of the same kind are not merged: List<A> | List<B> stays as it is
+ *  5. a single alternative is that type: A | A? = A?
+ *  6. the order does not matter for equality; asString prints the alternatives in a fixed order (by their signature)
+ * There is no choice-supertype rule (UN2): A | B | C does not become X because A, B and C are exactly the subtypes of X.
+ */
+object UnionTypes {
+
+    /** the union of [types] (normalised): one type if one alternative remains, Nothing (nullable if any type is) if none */
+    fun unionOf(namespace: TypesNamespace, types: List<TypeInstance>): TypeInstance {
+        val (alts, nullable) = normalise(types)
+        return when (alts.size) {
+            0 -> if (nullable) StdLibDefault.NothingType.nullable() else StdLibDefault.NothingType
+            1 -> withNullability(alts[0], nullable)
+            else -> UnionTypeInstance(namespace, alts, nullable)
+        }
+    }
+
+    /** the normalised alternatives of the union of [types] (none nullable, in the fixed order), and whether the union is nullable */
+    fun normalise(types: List<TypeInstance>): Pair<List<TypeInstance>, Boolean> {
+        var nullable = false
+        val flat = mutableListOf<TypeInstance>()
+        val visited = mutableSetOf<TypeDefinition>()
+        fun flatten(t: TypeInstance) {
+            if (t.isNullable) nullable = true
+            when {
+                t is UnionTypeInstance -> t.writtenAlternatives.forEach { flatten(it) }
+                isNothingType(t) -> nullable = true
+                else -> {
+                    val def = t.resolvedDefinitionOrNull
+                    when {
+                        // a named union (without type arguments, type parameters on unions are issue #71) counts as its alternatives
+                        def is UnionType && t.typeArguments.isEmpty() -> if (visited.add(def)) def.alternatives.forEach { flatten(it) }
+                        else -> withNullability(t, false).let { nn -> if (flat.none { it == nn }) flat.add(nn) }
+                    }
+                }
+            }
+        }
+        types.forEach { flatten(it) }
+        // drop an alternative that conforms to another; of two that conform to each other the first is kept
+        val kept = flat.filterIndexed { i, a ->
+            flat.indices.none { j ->
+                j != i && conforms(a, flat[j]) && (conforms(flat[j], a).not() || j < i)
+            }
+        }
+        return Pair(kept.sortedBy { it.signature(null, 0) }, nullable)
+    }
+
+    private fun conforms(a: TypeInstance, b: TypeInstance): Boolean =
+        // an alternative that does not resolve (e.g. while types are still being built) is kept
+        (a is TypeParameterReference || null != a.resolvedDefinitionOrNull) && (b is TypeParameterReference || null != b.resolvedDefinitionOrNull) && a.conformsTo(b)
+
+    private fun isNothingType(t: TypeInstance) = t == StdLibDefault.NothingType || t == StdLibDefault.NothingType.nullable()
+
+    /** [t] with the given nullability, also when its definition does not resolve (yet) */
+    fun withNullability(t: TypeInstance, nullable: Boolean): TypeInstance = when {
+        t.isNullable == nullable -> t
+        t is TypeInstanceSimple -> TypeInstanceSimple(t.contextQualifiedTypeName, t.namespace, t.qualifiedOrImportedTypeName, t.typeArguments, nullable)
+        t is TupleTypeInstanceSimple -> TupleTypeInstanceSimple(t.namespace, t.typeArguments, nullable)
+        nullable -> t.nullable()
+        else -> t.notNullable()
+    }
+
+    /**
+     * the join (least upper bound used by all agl DSLs, replaces EP71): the normalised union of [a] and [b];
+     * for two collections of the same kind, neither conforming to the other, the collection of the joins of their type arguments
+     * (List<A>, List<B> gives List<A | B>), an upper bound of the two that keeps the collection kind
+     */
+    fun join(namespace: TypesNamespace, a: TypeInstance, b: TypeInstance): TypeInstance {
+        val ad = a.resolvedDefinitionOrNull
+        val bd = b.resolvedDefinitionOrNull
+        return when {
+            a is UnionTypeInstance || b is UnionTypeInstance -> unionOf(namespace, listOf(a, b))
+            ad is CollectionType && ad == bd && a.typeArguments.size == b.typeArguments.size && a.conformsTo(b).not() && b.conformsTo(a).not() -> {
+                val args = a.typeArguments.indices.map { join(namespace, a.typeArguments[it].type, b.typeArguments[it].type).asTypeArgument }
+                ad.type(args, a.isNullable || b.isNullable)
+            }
+
+            else -> unionOf(namespace, listOf(a, b))
+        }
+    }
+
+    /** the join of all [types] (Nothing if there are none) */
+    fun joinOf(namespace: TypesNamespace, types: List<TypeInstance>): TypeInstance = when {
+        types.isEmpty() -> StdLibDefault.NothingType
+        else -> types.reduce { acc, t -> if (acc == t) acc else join(namespace, acc, t) }
+    }
+}
+
+/**
+ * A union type written or computed without a name, e.g. 'A | B' in a type position or the join of two types (see [UnionTypes]).
+ * [writtenAlternatives] are as given; the alternatives are normalised when used, since a written alternative may not resolve until all types exist.
+ */
+class UnionTypeInstance(
+    override val namespace: TypesNamespace,
+    val writtenAlternatives: List<TypeInstance>,
+    val writtenNullable: Boolean
+) : TypeInstanceAbstract() {
+
+    /** nullable if written so, or if an alternative is nullable or Nothing (normalisation step 2) */
+    override val isNullable: Boolean get() = writtenNullable || UnionTypes.normalise(writtenAlternatives).second
+
+    /** the normalised alternatives (none nullable), in the fixed order */
+    val alternatives: List<TypeInstance> get() = UnionTypes.normalise(writtenAlternatives).first
+
+    override val typeArguments: List<TypeArgument> get() = emptyList()
+    override val typeName: SimpleName get() = UnionTypeAnonymous.NAME
+    override val qualifiedTypeName: QualifiedName get() = namespace.qualifiedName.append(UnionTypeAnonymous.NAME)
+    override val isNothing: Boolean get() = false
+    override val isPrimitive: Boolean get() = false
+    override val isCollection: Boolean get() = false
+
+    override val resolvedDefinitionOrNull: TypeDefinition get() = UnionTypeAnonymous(namespace, alternatives)
+    override val resolvedDefinition: TypeDefinition get() = resolvedDefinitionOrNull
+
+    override fun resolved(resolvingTypeArguments: Map<TypeParameter, TypeInstance>): TypeInstance =
+        UnionTypes.unionOf(namespace, writtenAlternatives.map { it.resolved(resolvingTypeArguments) }).let { UnionTypes.withNullability(it, it.isNullable || writtenNullable) }
+
+    override fun notNullable(): TypeInstance = UnionTypeInstance(namespace, alternatives, false)
+    override fun nullable(): TypeInstance = UnionTypeInstance(namespace, writtenAlternatives, true)
+
+    /** 'A | B', or '(A | B)?' when nullable (UN agreed: asString prints the group) */
+    override fun signature(context: TypesNamespace?, currentDepth: Int): String = when {
+        currentDepth >= TypeDefinitionSimpleAbstract.maxDepth -> "..."
+        else -> {
+            val alts = alternatives.joinToString(separator = " | ") { it.signature(context, currentDepth + 1) }
+            if (isNullable) "($alts)?" else alts
+        }
+    }
+
+    override fun possiblyQualifiedNameInContext(context: TypesNamespace): Any = signature(context, 0)
+
+    override fun findInOrCloneTo(other: TypesDomain): TypeInstance =
+        UnionTypeInstance(namespace.findInOrCloneTo(other), writtenAlternatives.map { it.findInOrCloneTo(other) }, writtenNullable)
+
+    // structural: the same (normalised) alternatives, in any order
+    override fun hashCode(): Int = UnionTypeAnonymous.NAME.hashCode() // the alternatives may resolve (and normalise) later
+    override fun equals(other: Any?): Boolean = when {
+        other !is UnionTypeInstance -> false
+        this.isNullable != other.isNullable -> false
+        else -> this.alternatives.toSet() == other.alternatives.toSet()
+    }
+
+    override fun toString(): String = signature(null, 0)
+}
+
+/**
+ * The definition of a [UnionTypeInstance]: not owned by (added to) its namespace, compared by its alternatives.
+ */
+class UnionTypeAnonymous(
+    override val namespace: TypesNamespace,
+    override val alternatives: List<TypeInstance>
+) : TypeDefinitionSimpleAbstract(), UnionType {
+
+    companion object {
+        val NAME = SimpleName("\$Union")
+    }
+
+    override val name: SimpleName get() = NAME
+
+    override fun addAlternative(value: TypeInstance) = error("The alternatives of an unnamed union type cannot be changed")
+    override fun replaceAlternative(index: Int, value: TypeInstance) = error("The alternatives of an unnamed union type cannot be changed")
+    override fun setAlternatives(value: List<TypeInstance>) = error("The alternatives of an unnamed union type cannot be changed")
+
+    override fun type(typeArguments: List<TypeArgument>, isNullable: Boolean): TypeInstance = UnionTypeInstance(namespace, alternatives, isNullable)
+
+    override fun signature(context: TypesNamespace?, currentDepth: Int): String = alternatives.joinToString(separator = " | ") { it.signature(context, currentDepth + 1) }
+
+    override fun conformsTo(other: TypeDefinition): Boolean = when {
+        this === other -> true
+        other == StdLibDefault.NothingType.resolvedDefinition -> false
+        other == StdLibDefault.AnyType.resolvedDefinition -> true
+        alternatives.isEmpty() -> false
+        else -> alternatives.all { alt -> alt.resolvedDefinitionOrNull?.conformsTo(other) ?: false }
+    }
+
+    override fun findInOrCloneTo(other: TypesDomain): UnionType = UnionTypeAnonymous(namespace.findInOrCloneTo(other), alternatives.map { it.findInOrCloneTo(other) })
+
+    override fun asStringInContext(context: TypesNamespace): String = signature(context, 0)
+
+    override fun hashCode(): Int = NAME.hashCode()
+    override fun equals(other: Any?): Boolean = when {
+        other !is UnionTypeAnonymous -> false
+        else -> this.alternatives.toSet() == other.alternatives.toSet()
+    }
+
+    override fun toString(): String = signature(null, 0)
 }
 
 /*
@@ -1626,7 +1777,8 @@ class UnionTypeSimple(
         this === other -> true
         other == StdLibDefault.NothingType.resolvedDefinition -> false
         other == StdLibDefault.AnyType.resolvedDefinition -> true
-        other is UnionType && this.alternatives == other.alternatives -> true
+        // union types are structural: the same (normalised) alternatives, in any order
+        other is UnionType && UnionTypes.normalise(this.alternatives) == UnionTypes.normalise(other.alternatives) -> true
         // a union conforms to a type when each of its alternatives does
         this.alternatives.isEmpty() -> false
         else -> this.alternatives.all { alt -> alt.resolvedDefinitionOrNull?.conformsTo(other) ?: false } // an unresolvable alternative conforms to nothing
