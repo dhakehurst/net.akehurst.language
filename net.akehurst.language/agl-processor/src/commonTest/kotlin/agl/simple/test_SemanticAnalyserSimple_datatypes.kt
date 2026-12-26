@@ -18,6 +18,7 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.agl.semanticAnalyser.contextFromTypesDomain
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
@@ -197,8 +198,8 @@ class test_SemanticAnalyserSimple_datatypes {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(21, 9, 2, 6, null), null,
-                "Reference 'String' not resolved, to type(s) [Primitive, Datatype, Collection] in scope '/A/a'"
+                InputLocation(21, 9, 2, 6, null), ReferencesIssues.REF_037_NOT_RESOLVED.code,
+                "Reference 'String' not resolved, to type(s) [Primitive, Datatype, Collection] in scope '/A/a'", ReferencesIssues.REF_037_NOT_RESOLVED.hint
             )
         )
         println(result.asm!!.asString())
@@ -311,7 +312,7 @@ class test_SemanticAnalyserSimple_datatypes {
         })
 
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(0, 1, 1, 16, 2), null,"'String' with type 'test.Test.Primitive' already exists in scope /"),
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(0, 1, 1, 16, 2), ReferencesIssues.REF_032_ALREADY_IN_SCOPE.code,"'String' with type 'test.Test.Primitive' already exists in scope /", ReferencesIssues.REF_032_ALREADY_IN_SCOPE.hint),
         )
 
         assertEquals(expected, result2.allIssues.all)
@@ -328,7 +329,7 @@ class test_SemanticAnalyserSimple_datatypes {
     fun duplicate_in_one_sentence__fail() {
         val sentence = "primitive String\nprimitive String"
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(17, 1, 2, 16, null), null, "'String' with type 'test.Test.Primitive' already exists in scope /"),
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(17, 1, 2, 16, null), ReferencesIssues.REF_032_ALREADY_IN_SCOPE.code, "'String' with type 'test.Test.Primitive' already exists in scope /", ReferencesIssues.REF_032_ALREADY_IN_SCOPE.hint),
         )
         assertEquals(expected, errorsFor(sentence))
         // same with a sentence identity

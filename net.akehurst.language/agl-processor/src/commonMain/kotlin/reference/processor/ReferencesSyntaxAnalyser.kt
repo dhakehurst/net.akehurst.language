@@ -128,7 +128,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         }
         when {
             // the references of a namespace are one definition, they are given once (in one block, of one file)
-            ns.definition.isNotEmpty() -> issues.error(nsLocation, null, "The references of namespace '${ns.qualifiedName.value}' are already given, these are ignored")
+            ns.definition.isNotEmpty() -> issues.error(nsLocation, ReferencesIssues.REF_001_NAMESPACE_DEFINED_TWICE, "The references of namespace '${ns.qualifiedName.value}' are already given, these are ignored")
             else -> {
                 locationMap[qualifiedName]?.let { locationMap.add(ParsePath(), PropertyValue(ns, "qualifiedName"), it) }
                 declarations.invoke(ns)
@@ -155,7 +155,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             scopes.forEach {
                 // one 'scope' block per type: a second block for the same type is an error (it would replace the first)
                 if (null != decl.findOwnedScopeDefinitionForTypeOrNull(it.scopeForType.key.asPossiblyQualifiedName)) {
-                    issues.error(locationMap[it.scopeForType.key.asPossiblyQualifiedName], null, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
+                    issues.error(locationMap[it.scopeForType.key.asPossiblyQualifiedName], ReferencesIssues.REF_002_DUPLICATE_SCOPE, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
                 }
                 decl.setScopeDefinition(it)
             }
@@ -166,29 +166,29 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
                     if (seen.add(it.inType.key.asPossiblyQualifiedName)) {
                         decl.references.add(it)
                     } else {
-                        issues.error(locationMap[it.inType.key.asPossiblyQualifiedName], null, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
+                        issues.error(locationMap[it.inType.key.asPossiblyQualifiedName], ReferencesIssues.REF_003_DUPLICATE_IN, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
                     }
                 }
             }
             typeGroups.forEach {
                 if (null != decl.findOwnedTypeGroupOrNull(it.name)) {
-                    issues.error(locationMap[it], null, "There is more than one 'type-union ${it.name.value}' in namespace '${ns.qualifiedName.value}'", data = null)
+                    issues.error(locationMap[it], ReferencesIssues.REF_004_DUPLICATE_TYPE_UNION, "There is more than one 'type-union ${it.name.value}' in namespace '${ns.qualifiedName.value}'", data = null)
                 }
                 decl.setTypeGroup(it)
             }
             globalPrefixes.drop(1).forEach {
-                issues.error(locationMap[it], null, "There is more than one 'global-prefix' in namespace '${ns.qualifiedName.value}', only one is allowed", data = null)
+                issues.error(locationMap[it], ReferencesIssues.REF_005_DUPLICATE_GLOBAL_PREFIX, "There is more than one 'global-prefix' in namespace '${ns.qualifiedName.value}', only one is allowed", data = null)
             }
             globalPrefixes.firstOrNull()?.let { gp ->
                 when {
-                    gp.prefix.isEmpty() -> issues.error(locationMap[gp], null, "In namespace '${ns.qualifiedName.value}', the 'global-prefix' must not be empty", data = null)
+                    gp.prefix.isEmpty() -> issues.error(locationMap[gp], ReferencesIssues.REF_006_EMPTY_GLOBAL_PREFIX, "In namespace '${ns.qualifiedName.value}', the 'global-prefix' must not be empty", data = null)
                     else -> decl.globalPrefix = gp.prefix
                 }
             }
             globalIdentifiables.forEach { gid ->
                 // one 'globally-identify' per type
                 if (decl.globalIdentifiable.any { it.typeDefinition.key == gid.typeDefinition.key }) {
-                    issues.error(locationMap[gid], null, "There is more than one 'globally-identify ${gid.typeDefinition.key.asString(".")}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
+                    issues.error(locationMap[gid], ReferencesIssues.REF_007_DUPLICATE_GLOBALLY_IDENTIFY, "There is more than one 'globally-identify ${gid.typeDefinition.key.asString(".")}' in namespace '${ns.qualifiedName.value}', only one is allowed for a type", data = null)
                 } else {
                     decl.globalIdentifiable.add(gid)
                 }
@@ -363,7 +363,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         is NavigationExpression -> expr
         is RootExpression -> NavigationExpressionDefault(RootExpressionDefault(expr.name), emptyList())
         else -> {
-            issues.error(locationMap[expr], null, "Expected a navigation, got '${expr.asString()}'", data = null)
+            issues.error(locationMap[expr], ReferencesIssues.REF_008_NOT_A_NAVIGATION, "Expected a navigation, got '${expr.asString()}'", data = null)
             NavigationExpressionDefault(RootExpressionDefault.ERROR, emptyList())
         }
     }
@@ -404,7 +404,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
         val navigation = asNavigation(children[1] as Expression)
         val options = children[4] as List<WhenOption>
         options.dropLast(1).filter { null == it.condition }.forEach {
-            issues.error(locationMap[navigation], null, "In 'property ${navigation.asString()} when { }', 'else' must be the last option", data = null)
+            issues.error(locationMap[navigation], ReferencesIssues.REF_009_ELSE_NOT_LAST, "In 'property ${navigation.asString()} when { }', 'else' must be the last option", data = null)
         }
         return options.mapIndexed { i, opt ->
             ReferenceExpressionPropertyDefault(navigation, opt.typeReferences.asTypeOrGroupReferences(), opt.from?.first, opt.condition, opt.from?.second, opt.from?.third ?: false, i, opt.byGlobalIdentifier, opt.refersToEntry).also {
@@ -458,7 +458,7 @@ class ReferencesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Cros
             is NavigationExpression -> expr
             is RootExpression -> NavigationExpressionDefault(RootExpressionDefault(expr.name), emptyList())
             else -> {
-                issues.error(locationMap[expr], null, "After 'property' expected a property name or a navigation (e.g. 'a.b'), got '${expr.asString()}'", data = null)
+                issues.error(locationMap[expr], ReferencesIssues.REF_008_NOT_A_NAVIGATION, "After 'property' expected a property name or a navigation (e.g. 'a.b'), got '${expr.asString()}'", data = null)
                 NavigationExpressionDefault(RootExpressionDefault.ERROR, emptyList())
             }
         }

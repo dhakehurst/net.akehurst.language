@@ -1,0 +1,103 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package net.akehurst.language.documentation
+
+import net.akehurst.language.agl.Agl
+import net.akehurst.language.api.processor.GrammarString
+import net.akehurst.language.api.processor.TypesString
+import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+import net.akehurst.language.types.processor.TypesIssues
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.fail
+
+/**
+ * The examples in 5_Documentation/issues/types.md: each raises its code, with its hint.
+ */
+class test_Doc_TypesIssues {
+
+    private companion object {
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = 'a' NAME ;
+                leaf NAME = "[a-z]+" ;
+            }
+        """.trimIndent()
+
+        /** the issues of the types definition on its own, and as the types definition of a language */
+        fun issuesOf(types: String): List<LanguageIssue> {
+            val typesStr = "namespace test.Test\n  import std\n" + types.trimIndent().prependIndent("  ")
+            val own = Agl.registry.agl.types.processor!!.process(typesStr).allIssues.all.toList()
+            val pr = Agl.processorFromStringSimple(GrammarString(grammarStr), typeStr = TypesString(typesStr))
+            val lang = pr.issues.all.toList() + (pr.processor?.let { it.typesDomain; it.allIssues.all.toList() } ?: emptyList())
+            return own + lang
+        }
+
+        fun assertRaises(definition: LanguageIssueDefinition, types: String) {
+            val issues = issuesOf(types)
+            val found = issues.filter { it.code == definition.code }
+            if (found.isEmpty()) fail("expected an issue $definition, got:\n${issues.joinToString("\n")}")
+            found.forEach { assertEquals(definition.hint, it.hint) }
+        }
+    }
+
+    @Test
+    fun TYP_001() = assertRaises(TypesIssues.TYP_001_GENERATED_NAME, "data Rule$1 { name: String }")
+
+    @Test
+    fun TYP_002() = assertRaises(TypesIssues.TYP_002_CHARACTERISTIC_ON_VALUE_TYPE, "data Person { cmp name: String }")
+
+    @Test
+    fun TYP_003() = assertRaises(TypesIssues.TYP_003_CHARACTERISTIC_ON_ANY, "data Box { cmp content: Any }")
+
+    @Test
+    fun TYP_004() = assertRaises(TypesIssues.TYP_004_REF_ON_MIXED_TYPE, "data Item { }\nunion Value { String | Item }\ndata Box { ref content: Value }")
+
+    @Test
+    fun TYP_005() = assertRaises(TypesIssues.TYP_005_CHARACTERISTIC_MISSING, "data Item { }\ndata Box { content: Item }")
+
+    @Test
+    fun TYP_006() = assertRaises(TypesIssues.TYP_006_IMPORT_NOT_FOUND, "import shapes.common\ndata Box { name: String }")
+
+    @Test
+    fun TYP_007() = assertRaises(TypesIssues.TYP_007_TYPE_NOT_FOUND, "data Person { name: Strin }")
+
+    @Test
+    fun TYP_008() = assertRaises(TypesIssues.TYP_008_TYPE_ARGUMENT_COUNT, "data Person { names: List<String, Integer> }")
+
+    @Test
+    fun TYP_009() = assertRaises(TypesIssues.TYP_009_CONSTRUCTOR_PROPERTY_CONFLICT, "data Person {\n  constructor(val name: String)\n  constructor(val name: Integer)\n}")
+
+    @Test
+    fun TYP_010() = assertRaises(TypesIssues.TYP_010_DUPLICATE_PROPERTY, "data Person { name: String  name: String }")
+
+    @Test
+    fun TYP_011() = assertRaises(TypesIssues.TYP_011_DUPLICATE_TYPE_PARAMETER, "data Pair<A, A> { a: A }")
+
+    @Test
+    fun TYP_012() = assertRaises(TypesIssues.TYP_012_DUPLICATE_METHOD, "data Person {\n  fun greet(): String\n  fun greet(): String\n}")
+
+    @Test
+    fun TYP_013() = assertRaises(TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "data Person { }\nassociation { end owner: Person  end name: String }")
+
+    @Test
+    fun TYP_014() = assertRaises(TypesIssues.TYP_014_DUPLICATE_TYPE, "data Person { name: String }\ndata Person { age: Integer }")
+}

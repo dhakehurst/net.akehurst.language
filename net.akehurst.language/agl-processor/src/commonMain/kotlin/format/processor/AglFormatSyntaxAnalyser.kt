@@ -94,7 +94,7 @@ internal class AglFormatSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbs
         }
         definition.forEach {
             val def = it.invoke(ns)
-            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node), AglFormatIssues.FMT_011_DUPLICATE_FORMAT_SET)
         }
         return ns
     }

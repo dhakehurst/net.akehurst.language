@@ -4,6 +4,7 @@ A transform test gives, for an [m2m-transform](m2m-transform.md), test cases: ea
 domain of the transform. Transform tests are written in their own files, with the extension `.agl-mtt`
 (`M2mTransformTest.FILE_EXTENSION`). The values are written with the [expressions](expressions.md) DSL.
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_M2mTransformTest.kt`.
+The errors reported for a transform test, with their codes and remedies, are explained in [M2M transform test issue codes](../issues/m2m-transform-test.md).
 
 ```
 namespace example.test

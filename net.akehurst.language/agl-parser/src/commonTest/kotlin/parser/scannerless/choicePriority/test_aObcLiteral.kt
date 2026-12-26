@@ -16,6 +16,7 @@
 
 package net.akehurst.language.parser.leftcorner.choicePriority
 
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleChoiceKind
 import net.akehurst.language.agl.runtime.structure.runtimeRuleSet
 import net.akehurst.language.issues.api.LanguageIssue
@@ -53,7 +54,7 @@ class test_aObcLiteral : test_LeftCornerParserAbstract() {
         val (sppt,issues) = super.testFail(rrs, goal, sentence,1)
 
         val expIssues = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR,LanguageProcessorPhase.PARSE, InputLocation(0, 1, 1, 1, null), null,"Failed to match {<GOAL>} at end of text: ^",data = setOf("'a'","'b'"))
+            LanguageIssue(LanguageIssueKind.ERROR,LanguageProcessorPhase.PARSE, InputLocation(0, 1, 1, 1, null), ParserIssues.PRS_001_PARSE_FAILED.code,"Failed to match {<GOAL>} at end of text: ^",data = setOf("'a'","'b'"))
         )
         assertEquals(null, sppt)
         assertEquals(expIssues, issues.errors)
@@ -79,7 +80,7 @@ class test_aObcLiteral : test_LeftCornerParserAbstract() {
         val (sppt,issues) = super.testFail(rrs, goal, sentence,1)
 
         val expIssues = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR,LanguageProcessorPhase.PARSE, InputLocation(1, 2, 1, 1, null), null,"Failed to match {<GOAL>} at: a^b", data = setOf("<EOT>"))
+            LanguageIssue(LanguageIssueKind.ERROR,LanguageProcessorPhase.PARSE, InputLocation(1, 2, 1, 1, null), ParserIssues.PRS_001_PARSE_FAILED.code,"Failed to match {<GOAL>} at: a^b", data = setOf("<EOT>"))
         )
         assertEquals(null, sppt)
         assertEquals(expIssues, issues.errors)
@@ -92,7 +93,7 @@ class test_aObcLiteral : test_LeftCornerParserAbstract() {
         val (sppt,issues) = super.testFail(rrs, goal, sentence,1)
 
         val expIssues = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR,LanguageProcessorPhase.PARSE, InputLocation(1, 2, 1, 1, null), null,"Failed to match {<GOAL>} at: a^bc",data = setOf("<EOT>"))
+            LanguageIssue(LanguageIssueKind.ERROR,LanguageProcessorPhase.PARSE, InputLocation(1, 2, 1, 1, null), ParserIssues.PRS_001_PARSE_FAILED.code,"Failed to match {<GOAL>} at: a^bc",data = setOf("<EOT>"))
         )
         assertEquals(null, sppt)
         assertEquals(expIssues, issues.errors)

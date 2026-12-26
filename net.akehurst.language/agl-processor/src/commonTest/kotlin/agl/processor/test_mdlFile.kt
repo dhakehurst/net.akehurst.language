@@ -115,14 +115,12 @@ grammar Mdl {
                 //matrix = '['  [row / ';']*  ']' ; //strictly speaking ',' and ';' are operators in mscript for array concatination!
                 dataFor("matrix", "Matrix") {
                     propertyListType("row", false) {
-                        ref("Row")
+                        ref("List") { ref("String") }
                     }
                 }
                 //row = [literal / ',']+ | literal+ ;
-                unionFor("row","Row") {
-                    listSeparatedType(false) { ref("String"); ref("String"); ref("String") }
-                    listType(false) { ref("String") }
-                }
+                // a choice of a separated list and a list: a List of the join of the element types
+                listTypeFor("row", net.akehurst.language.types.asm.StdLibDefault.String.resolvedDefinition)
 
                 //stringList = DOUBLE_QUOTE_STRING+ ;
                 dataFor("stringList", "StringList") {

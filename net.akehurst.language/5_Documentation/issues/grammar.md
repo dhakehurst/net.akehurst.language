@@ -203,3 +203,36 @@ Hint: If only one reading is wanted, add a preference rule or change the grammar
 Raised only when ambiguity analysis is switched on (semantic analysis option `OPTIONS_KEY_AMBIGUITY_ANALYSIS`).
 The grammar is ambiguous at that point, or needs more lookahead; the parser still handles it, but a sentence may have
 more than one tree. See [Choice](../dsl/grammar.md#choice) and [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-024
+
+**The references of a leaf rule go round a cycle (error).**
+Hint: Write the repetition as a list (e.g. 'a'+), or make the rule a normal (non-leaf) rule.
+
+A leaf is one token, matched as one regular expression: every rule it references is inlined into it as text.
+When a referenced rule leads back to the leaf, or to another rule already being inlined, inlining cannot finish.
+In an extending grammar the cycle may be closed by an `override`; then the error is reported on that override.
+
+```agl
+leaf X = 'a' X? ;          // GRM-024: X -> X
+leaf X = 'a' y ;           // GRM-024: X -> y -> X
+y = X? 'b' ;
+leaf X = 'a'+ ;            // a list instead of the recursion
+```
+
+See [References inside a leaf rule](../dsl/grammar.md#references-inside-a-leaf-rule).
+
+### GRM-025
+
+**A namespace defines two grammars of the same name (error).**
+Hint: Rename one of them, or remove the duplicate.
+
+E.g.
+
+```
+namespace test
+grammar G { S = 'a' ; }
+grammar G { S = 'b' ; }
+```
+
+The second `G` is reported. A grammar that extends `G` would not know which one it means.

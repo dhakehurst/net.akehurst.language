@@ -1,0 +1,308 @@
+# References issue codes (REF)
+
+Issues found in a references definition (see [the references DSL](../dsl/references.md)), and issues found when the
+references of a sentence are scoped and resolved by semantic analysis.
+The code and hint of each are defined in `ReferencesIssues`
+(`agl-processor/src/commonMain/kotlin/reference/processor/ReferencesIssues.kt`). See [Issue codes](README.md).
+The examples use the [Shapes language](../GETTING_STARTED.md#the-example-language) and are checked by
+`test_Doc_ReferencesIssues`.
+
+## The references definition
+
+### REF-001
+
+**The references of a namespace are given a second time (error).**
+Hint: Put all references of a namespace in one `namespace` block.
+
+The second definition is ignored. (A references domain built in code, with two definitions for one namespace,
+gets this code too, with the message "Namespace '...' already contains a definition named '...'".)
+
+### REF-002
+
+**More than one `scope T { }` block for the same type in a namespace (error).**
+Hint: Merge the blocks into one.
+
+### REF-003
+
+**More than one `in T { }` block for the same type in a namespace (error).**
+Hint: Merge the blocks into one.
+
+```agl
+references {
+    in Connection { property source refers-to Circle }
+    in Connection { property target refers-to Circle }   // REF-003
+}
+```
+
+### REF-004
+
+**More than one `type-union` with the same name in a namespace (error).**
+Hint: Rename one of them, or merge them.
+
+```agl
+type-union Shape = Circle|Square
+type-union Shape = Circle          // REF-004
+```
+
+### REF-005
+
+**More than one `global-prefix` in a namespace (error).**
+Hint: Keep one `global-prefix`.
+
+### REF-006
+
+**An empty `global-prefix` (error).**
+Hint: Give a non-empty prefix, or remove the `global-prefix`.
+
+### REF-007
+
+**More than one `globally-identify` for the same type in a namespace (error).**
+Hint: Keep one `globally-identify` for the type.
+
+### REF-008
+
+**A property name or a navigation was expected (error).**
+Hint: Write a property name, or a navigation such as `a.b`.
+
+E.g. after `property`, an expression that is not a navigation, such as a literal.
+
+### REF-009
+
+**In `property p when { }` the `else` option is not the last (error).**
+Hint: Move the `else` option to the end.
+
+### REF-010
+
+**A namespace to import is not found (error).**
+Hint: Check the qualified name of the imported namespace.
+
+### REF-011
+
+**A type named in the references definition is not found (error).**
+Hint: Check the type name, and that its namespace is imported.
+
+Raised for the type after `identify`, `scope`, `in`, `refers-to`, `of-type`, `globally-identify` and `import-into-scope`.
+
+```agl
+in Connection { property source refers-to Triangle }   // REF-011: there is no type Triangle
+```
+
+### REF-012
+
+**A type after `refers-to` is not a data type or an interface (error).**
+Hint: Refer to a data type or an interface.
+
+E.g. `refers-to String`: only objects can be referred to.
+
+### REF-013
+
+**An identifying or scope expression reads a property that the type does not have (error).**
+Hint: Use a property of the type, or of one of its supertypes.
+
+```agl
+identify Circle by nme   // REF-013: Circle has no property 'nme'
+```
+
+### REF-014
+
+**An identifying expression does not give a name (error).**
+Hint: Make the expression give a String, a List<String> or a ReferenceKey.
+
+A name is a `String`; a qualified name (a name path) is a `List<String>` or a `ReferenceKey`.
+For `globally-identify` the value must be a `List<String>` or a `ReferenceKey`.
+
+### REF-015
+
+**More than one `property` line for the same property in a block (error).**
+Hint: Use one line: `property p when { <condition> -> refers-to ... else -> refers-to ... }`.
+
+```agl
+in Connection {
+    property source refers-to Circle
+    property source refers-to Square   // REF-015
+}
+```
+
+Here `property source refers-to Circle|Square` is what is meant.
+
+### REF-016
+
+**A `forall` expression does not give a collection or a single value (error).** No hint.
+
+### REF-017
+
+**The of-type of a `forall` is not a subtype of the type of the loop variable (error).**
+Hint: Use a subtype of the elements of the collection.
+
+### REF-018
+
+**`refers-to entry` is used with `by global-identifier` (error).**
+Hint: Use one of them.
+
+### REF-019
+
+**`else` is used where there is no `from $previous...` (error).**
+Hint: Remove the `else`.
+
+The `else` is ignored. It gives the scope for the first element of a `forall`, which has no previous element.
+
+### REF-020
+
+**The referring property is not found (error).**
+Hint: Check the property name, or the navigation to it.
+
+```agl
+in Connection { property sourc refers-to Circle }   // REF-020: Connection has no property 'sourc'
+```
+
+### REF-021
+
+**The referring property is not declared `ref` in the types (error).**
+Hint: Declare the property `ref` in the types definition.
+
+Types generated from a grammar are made `ref` where the references definition needs it; types written by hand are
+taken as they are, so a referring property must be declared `ref` there.
+
+### REF-022
+
+**`by global-identifier` is used with `from` (error).**
+Hint: Remove the `from`: a global identity is not looked up in scopes.
+
+### REF-023
+
+**`by global-identifier` is used for a type that has no `globally-identify` (error).**
+Hint: Add a `globally-identify` for the type or one of its supertypes.
+
+### REF-024
+
+**A global identity used to look up references reads a reference (error).**
+Hint: Read the written name of the reference with `&p.reference` instead.
+
+An identity used by `by global-identifier` is evaluated before the references are resolved, so it cannot read a
+resolved reference.
+
+### REF-025
+
+**A `type-union` uses itself (error).**
+Hint: Remove the cycle.
+
+### REF-044
+
+**The type of a `forall` expression cannot be determined (warning).** No hint.
+
+Its references are resolved on the actual objects, but only their referred-to type names are checked statically.
+
+## Scoping and resolving the references of a sentence
+
+### REF-026
+
+**No sentence context was given (information).**
+Hint: Give a sentence context in the semantic analysis options, or switch semantic analysis off.
+
+Without a context, references are not built, checked or resolved:
+
+```kotlin
+val options = Agl.options<Asm, SentenceContext> { semanticAnalysis { sentenceContext(contextAsmSimple()) } }
+processor.process(sentence, options)
+```
+
+### REF-027
+
+**A semantic analysis option switches a step off (information).** No hint.
+
+`buildScope`, `checkReferences` or `resolveReferences` is off, so that step is not done.
+
+### REF-028
+
+**The language has no references definition (information).** No hint.
+
+So no references are checked or resolved.
+
+### REF-029
+
+**The scope of a sentence is not found (information).** No hint.
+
+Its references are not resolved.
+
+### REF-030
+
+**An identifying value is not a name (error).**
+Hint: Make the identifying expression give a String or a List<String> for this element.
+
+The enclosing scope is used for the element instead.
+
+### REF-031
+
+**A child scope or a local reference cannot be made for an element (error).** No hint.
+
+The message says why, e.g. the type has no `scope` block, or its identifying expression differs between the scope
+and its parent.
+
+### REF-032
+
+**An element is identified with a name that already exists in the scope (error).**
+Hint: Give the elements different names.
+
+`circle c circle c` (two circles named `c` in the same scope).
+
+### REF-033
+
+**More than one identifying or global identifying expression applies (error).**
+Hint: Make one definition apply, e.g. by naming the type itself rather than two of its supertypes.
+
+### REF-034
+
+**Two elements have the same global identity (error).**
+Hint: Give the elements different identities.
+
+### REF-035
+
+**Evaluating an identifying expression failed (error).** No hint.
+
+The message is that of the evaluation.
+
+### REF-036
+
+**A referring value is not a name (error).** No hint.
+
+The value of the referring property is not a `String` or a `List<String>`.
+
+### REF-037
+
+**A reference is not resolved (error).**
+Hint: Check the name, that the element is defined, and that it is visible from here (scopes, imports).
+
+`circle c connect c to x` gives `Reference 'x' not resolved, to type(s) [Circle, Square] in scope '/'`.
+Also raised for `by global-identifier` when no element has that global identity.
+
+### REF-038
+
+**More than one element matches a reference (error).**
+Hint: Qualify the name, or give the elements different names.
+
+### REF-039
+
+**The referred-to element is not an element of the model (error).** No hint.
+
+### REF-040
+
+**A required reference of an object is not set (error).** No hint.
+
+For Kotlin objects: a non-nullable reference property holds an unset reference.
+
+### REF-041
+
+**The target of a reference cannot be set in the object (error).** No hint.
+
+For Kotlin objects: the reference refuses the target; the message gives its reason.
+
+### REF-042
+
+**An element named in `inherit named` is not found (warning).**
+Hint: Check the name of the element to inherit from.
+
+Nothing is inherited from it.
+
+### REF-043
+
+**In `from <navigation>`, the result is not an element, or has no scope (error).** No hint.

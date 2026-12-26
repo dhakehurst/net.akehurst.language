@@ -18,6 +18,7 @@ package net.akehurst.language.processor.java8
 
 //import com.soywiz.korio.async.runBlockingNoSuspensions
 //import com.soywiz.korio.file.std.resourcesVfs
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.processor.contextFromGrammarRegistry
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
@@ -169,7 +170,7 @@ class test_Java8_Singles_antlrOptm {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null), null,
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null), ParserIssues.PRS_001_PARSE_FAILED.code,
                     "Failed to match {<GOAL>} at: 0b01^2",
                     data = setOf(
                         "<EOT>", "'.'", "'['", "'++'", "'--'", "'*'", "'/'", "'%'", "'+'", "'-'", "'<'", "'>'", "'<='", "'>='", "INSTANCEOF",
@@ -210,7 +211,7 @@ public class BadBinaryLiterals {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(799, 28, 16, 1, null), null,
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(799, 28, 16, 1, null), ParserIssues.PRS_001_PARSE_FAILED.code,
                     "Failed to match {expression} at: ...t1 = 0b01.^01;  // no...",
                     data = setOf("IDENTIFIER", "THIS", "SUPER", "NEW", "'<'")
                 )

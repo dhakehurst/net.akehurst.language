@@ -17,6 +17,7 @@
 
 package net.akehurst.language.parser.leftcorner
 
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.agl.runtime.graph.GrowingNodeIndex
 import net.akehurst.language.agl.runtime.graph.ParseGraph
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
@@ -169,7 +170,7 @@ internal class ParseStreamer(
                     .distinct()
                 val loc = sentence.locationFor(sentUpTo, 0)
                 issues.warn(
-                    loc, null,
+                    loc, ParserIssues.PRS_007_STREAM_HELD_BACK,
                     "Streaming held back: $lag characters parsed since line ${loc.line} column ${loc.column} cannot be sent yet, " +
                             "because more than one parse is still possible. Rules still competing: ${competing.joinToString()}",
                     data = competing
@@ -204,9 +205,9 @@ internal class ParseStreamer(
             val loc = sentence.locationFor(a.firstPosition, 0)
             val times = if (a.count == 1) "" else " (${a.count} places found before stopping)"
             issues.error(
-                loc, null,
+                loc, ParserIssues.PRS_008_STREAM_AMBIGUITY,
                 "Ambiguity: text matching rule '${rule.tag}' at line ${loc.line} column ${loc.column} can be parsed in more than one way$times. " +
-                        "Streaming stopped, because only one parse can be sent. A preference rule or a priority choice in the grammar would remove the ambiguity.",
+                        "Streaming stopped, because only one parse can be sent.",
                 data = rule.tag
             )
         }

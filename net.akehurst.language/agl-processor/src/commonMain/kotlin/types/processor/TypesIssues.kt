@@ -1,0 +1,68 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+package net.akehurst.language.types.processor
+
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+
+/**
+ * The sorts of issue found in a types definition (codes TYP-nnn), each with its hint.
+ * Each code is explained in 5_Documentation/issues/types.md, in the section named after it;
+ * when a hint changes, change its section there too. A number is never reused.
+ */
+object TypesIssues {
+    /** A name in the types definition contains '$', which only generated names may contain. */
+    val TYP_001_GENERATED_NAME = LanguageIssueDefinition("TYP-001", "Rename it without '$': names with '$' are reserved for types generated from a grammar.")
+
+    /** A property or parameter marked 'cmp' or 'ref' has a type that cannot hold an object with identity. */
+    val TYP_002_CHARACTERISTIC_ON_VALUE_TYPE = LanguageIssueDefinition("TYP-002", "Remove the 'cmp' or 'ref': they are only for data and interface types, and collections or unions of them.")
+
+    /** A property or parameter marked 'cmp' or 'ref' has a type that can hold any value or object (such as Any). */
+    val TYP_003_CHARACTERISTIC_ON_ANY = LanguageIssueDefinition("TYP-003", "Leave it unmarked: it is then treated as 'cmp'.")
+
+    /** A property or parameter marked 'ref' has a type that holds values as well as objects with identity. */
+    val TYP_004_REF_ON_MIXED_TYPE = LanguageIssueDefinition("TYP-004", "Mark it 'cmp', or change the type so that it holds only objects with identity.")
+
+    /** A property or parameter whose type holds objects with identity is not marked 'cmp' or 'ref'. */
+    val TYP_005_CHARACTERISTIC_MISSING = LanguageIssueDefinition("TYP-005", "Mark it 'cmp' if it owns the object, or 'ref' if it refers to an object owned elsewhere.")
+
+    /** An imported namespace is in neither the types definition, the grammar nor the transform. */
+    val TYP_006_IMPORT_NOT_FOUND = LanguageIssueDefinition("TYP-006", "Check the spelling of the namespace, or define the namespace.")
+
+    /** A type name used in the types definition is not found. */
+    val TYP_007_TYPE_NOT_FOUND = LanguageIssueDefinition("TYP-007", "Check the spelling, or import the namespace that defines the type.")
+
+    /** A type is given more or fewer type arguments than it has type parameters. */
+    val TYP_008_TYPE_ARGUMENT_COUNT = LanguageIssueDefinition("TYP-008", "Give one type argument for each type parameter of the type.")
+
+    /** Two constructors set the same property but disagree about it, or a constructor parameter has the name of a property no constructor sets. */
+    val TYP_009_CONSTRUCTOR_PROPERTY_CONFLICT = LanguageIssueDefinition("TYP-009", "Constructors that set the same property must give it the same type and the same 'cmp', 'ref', 'val' or 'var'.")
+
+    /** A property name is declared twice in a type (as property or constructor parameter); the first is kept. */
+    val TYP_010_DUPLICATE_PROPERTY = LanguageIssueDefinition("TYP-010", "Rename one of them, or remove the duplicate.")
+
+    /** A type parameter name is declared twice in a type. */
+    val TYP_011_DUPLICATE_TYPE_PARAMETER = LanguageIssueDefinition("TYP-011", "Give each type parameter a different name.")
+
+    /** A method name is declared twice in a type; the first is kept. */
+    val TYP_012_DUPLICATE_METHOD = LanguageIssueDefinition("TYP-012", "Rename one of them, or remove the duplicate.")
+
+    /** An association end has a type that is not found or is not a data type. */
+    val TYP_013_ASSOCIATION_END_TYPE = LanguageIssueDefinition("TYP-013", "Give each end a data type, or List<T> of a data type T.")
+
+    /** A namespace defines two types of the same name. */
+    val TYP_014_DUPLICATE_TYPE = LanguageIssueDefinition("TYP-014", "Rename one of them, or remove the duplicate.")
+}

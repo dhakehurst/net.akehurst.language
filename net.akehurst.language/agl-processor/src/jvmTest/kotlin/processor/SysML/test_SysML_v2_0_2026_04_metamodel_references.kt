@@ -247,6 +247,41 @@ abstract class test_SysML_v2_0_2026_04_metamodel_references(
         }
     }
 
+    /**
+     * An unresolved conjugated port typing '~P' is reported once, also when 'general' of the ConjugatedPortTyping is the same slot as its
+     * conjugatedPortDefinition (in the metamodel, conjugatedPortDefinition redefines FeatureTyping::type, which redefines general;
+     * Kotlin objects made from the metamodel hold them in one slot)
+     */
+    @Test
+    fun conjugated_port_typing__unresolved__reported_once() {
+        val text = "package T { part def E { port p : ~P; } }"
+        for (sameSlot in listOf(false, true)) {
+            val r = processor.process(text, Agl.options { semanticAnalysis { enabled(false) } })
+            assertTrue(r.allIssues.errors.isEmpty(), r.allIssues.toString())
+            val seen = mutableListOf<Any>()
+            fun walk(v: Any?) {
+                when (v) {
+                    is AsmStructure -> {
+                        if (seen.any { it === v }) return
+                        seen.add(v)
+                        if (sameSlot && v.typeName.value.substringAfterLast('.') == "ConjugatedPortTyping") {
+                            v.setProperty(PropertyValueName("general"), v.getProperty(PropertyValueName("conjugatedPortDefinition")))
+                        }
+                        v.property.values.filter { it.isReference.not() }.forEach { walk(it.value) }
+                    }
+
+                    is AsmCollection -> v.elements.forEach { walk(it) }
+                    is Iterable<*> -> v.forEach { walk(it) }
+                    else -> Unit
+                }
+            }
+            r.asm!!.root.forEach { walk(it) }
+            val sa = processor.semanticAnalysis(r.asm!!, Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+            val errors = sa.issues.errors.map { it.message }
+            assertEquals(1, errors.size, "same slot: $sameSlot\n" + errors.joinToString("\n"))
+        }
+    }
+
     @Test
     fun references_examples() {
         val libCtx = libraryContext()

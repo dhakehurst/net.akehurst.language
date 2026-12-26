@@ -15,6 +15,7 @@
  */
 package net.akehurst.language.agl.processor.thirdparty.freon
 
+import net.akehurst.language.parsermessages.ParserIssues
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.issues.api.LanguageIssue
@@ -276,7 +277,7 @@ class test_ProjectIT_singles {
         val result = processor.parse(sentence, ParseOptionsDefault(goalRuleName = goal))
         assertEquals(
             setOf(
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(20, 1, 2, 1, null), null, "Failed to match {<GOAL>} at: ^]", data = setOf("<EOT>", "literal", "escapedChar", "'\${'"))
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(20, 1, 2, 1, null), ParserIssues.PRS_001_PARSE_FAILED.code, "Failed to match {<GOAL>} at: ^]", data = setOf("<EOT>", "literal", "escapedChar", "'\${'"))
             ),
             result.issues.all
         )

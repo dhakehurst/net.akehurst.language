@@ -16,6 +16,7 @@
 package net.akehurst.language.agl.processor.SysML
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.reference.processor.ReferencesIssues
 import net.akehurst.language.agl.processor.contextFromGrammarRegistry
 import net.akehurst.language.api.semanticAnalyser.SentenceContext
 import net.akehurst.language.agl.simple.contextAsmSimple
@@ -202,8 +203,8 @@ class test_SysML_agl_Singles {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(17, 1, 2, 16, null), null,
-                "(String,net.akehurst.language.sysML.SysMLv2_1.PartDefinition) already exists in scope", data = null
+                InputLocation(17, 1, 2, 16, null), ReferencesIssues.REF_032_ALREADY_IN_SCOPE.code,
+                "(String,net.akehurst.language.sysML.SysMLv2_1.PartDefinition) already exists in scope", ReferencesIssues.REF_032_ALREADY_IN_SCOPE.hint, data = null
             )
         )
 

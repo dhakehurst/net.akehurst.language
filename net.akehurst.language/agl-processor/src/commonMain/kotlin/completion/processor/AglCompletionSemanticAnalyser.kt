@@ -88,7 +88,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
             }
         }
         asm.allCompletionRules.forEach { rule -> checkExpressionTypes(rule) }
-        asm.reportDuplicateDefinitionName(_issues, locationMap)
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "completion definition", AglCompletionIssues.CMP_010_DUPLICATE_DEFINITION)
         return SemanticAnalysisResultDefault(emptyList(), _issues)
     }
 
@@ -102,7 +102,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         when (target) {
             null -> {
                 ref.resolutionFailed()
-                _issues.error(_locationMap?.get(rule), null, "Grammar Rule '$name' not found for completion rule")
+                _issues.error(_locationMap?.get(rule), AglCompletionIssues.CMP_007_RULE_NOT_FOUND, "Grammar Rule '$name' not found for completion rule")
             }
             else -> @Suppress("UNCHECKED_CAST") (ref as ResolvableReference<*, Any>).resolved = target
         }
@@ -120,7 +120,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         when (target) {
             null -> {
                 ref.resolutionFailed()
-                _issues.error(_locationMap?.get(rule), null, "Literal ${CompletionRuleDefault.quoteLiteral(text)} not found in the grammar for completion rule")
+                _issues.error(_locationMap?.get(rule), AglCompletionIssues.CMP_008_LITERAL_NOT_FOUND, "Literal ${CompletionRuleDefault.quoteLiteral(text)} not found in the grammar for completion rule")
             }
             else -> ref.resolved = target
         }
@@ -145,9 +145,9 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         values.forEach { e ->
             exprIssues.clear()
             val t = resolver.typeFor(e, selfType, location)
-            exprIssues.errors.distinctBy { it.message }.forEach { i -> _issues.error(i.location ?: location, null, "Completion rule for $forRule: ${i.message}", data = i.data) }
+            exprIssues.errors.distinctBy { it.message }.forEach { i -> _issues.error(i.location ?: location, i.code, "Completion rule for $forRule: ${i.message}", i.hint, data = i.data) }
             if (exprIssues.errors.isEmpty() && t.conformsTo(StdLibDefault.String).not()) {
-                _issues.error(location, null, "Completion rule for $forRule: the value '${e.asString()}' has type '${t.signature(StdLibDefault, 0)}', it must give a String", data = null)
+                _issues.error(location, AglCompletionIssues.CMP_009_VALUE_NOT_STRING, "Completion rule for $forRule: the value '${e.asString()}' has type '${t.signature(StdLibDefault, 0)}', it must give a String", data = null)
             }
         }
     }

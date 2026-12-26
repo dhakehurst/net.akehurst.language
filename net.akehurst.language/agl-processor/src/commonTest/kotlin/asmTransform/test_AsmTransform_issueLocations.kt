@@ -68,7 +68,7 @@ class test_AsmTransform_issueLocations {
             """
         )
         assertEquals(
-            listOf(Pair(InputLocation(73, 5, 4, 6, null), "Type 'NoSuchType' for rule 'circle' not found, define it or use '#create-missing-types'")),
+            listOf(Pair(InputLocation(73, 5, 4, 6, null), "Type 'NoSuchType' for rule 'circle' not found")),
             errors
         )
     }
@@ -85,7 +85,7 @@ class test_AsmTransform_issueLocations {
             """
         )
         assertEquals(
-            listOf(Pair(InputLocation(93, 25, 4, 23, null), "Type 'example.Shapes.Circle' has no property 'nosuchprop' (set in the transformation rule for 'circle'), use '#create-missing-types' to create it")),
+            listOf(Pair(InputLocation(93, 25, 4, 23, null), "Type 'example.Shapes.Circle' has no property 'nosuchprop' (set in the transformation rule for 'circle')")),
             errors
         )
     }

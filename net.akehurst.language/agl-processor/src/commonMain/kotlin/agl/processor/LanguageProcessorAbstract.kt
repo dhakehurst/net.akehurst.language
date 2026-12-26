@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.format.processor.AglFormatIssues
 import net.akehurst.language.completion.api.AglCompletionDomain
 import net.akehurst.language.agl.completionProvider.CompletionProviderAbstract
 import net.akehurst.language.agl.completionProvider.SpineDefault
@@ -555,7 +556,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             null == configuration.formatResolver -> error("the processor for grammar '${this.targetGrammar?.qualifiedName}' was not configured with a Formatter")
             else -> {
                 val issues = IssueHolder(LanguageProcessorPhase.FORMAT)
-                issues.error(null, null, "The format definition of the language has errors, nothing is formatted.")
+                issues.error(null, AglFormatIssues.FMT_012_DEFINITION_HAS_ERRORS, "The format definition of the language has errors, nothing is formatted.")
                 _formatDefinitionErrors.forEach { issues.addAll(listOf(it.copy(message = "In the format definition of the language: ${it.message}"))) }
                 FormatResultDefault(emptyMap(), issues)
             }
@@ -616,7 +617,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                     ruleItem.owningRule.isLeaf -> listOf(
                         CompletionItem(CompletionItemKind.PATTERN, ruleItem.owningRule.name.value, "<${ruleItem.owningRule.name.value}>").apply {
                             detail = ruleItem
-                            description = ruleItem.owningRule.compressedLeaf.unescapedValue.value
+                            description = ruleItem.owningRule.let { r -> targetGrammar?.let { r.compressedLeafFor(it) } ?: r.compressedLeaf }.unescapedValue.value
                         }
                     )
 
@@ -703,7 +704,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     /** the pattern (regex) of the grammar item of a PATTERN completion item, null if it has none */
     private fun patternOf(item: CompletionItem): String? = when (val d = item.detail) {
         is Terminal -> d.takeIf { it.isPattern }?.unescapedValue?.value
-        is NonTerminal -> CompletionProviderAbstract.referencedRuleFor(d, targetGrammar).takeIf { it.isLeaf }?.compressedLeaf?.unescapedValue?.value
+        is NonTerminal -> CompletionProviderAbstract.referencedRuleFor(d, targetGrammar).takeIf { it.isLeaf }?.let { r -> targetGrammar?.let { r.compressedLeafFor(it) } ?: r.compressedLeaf }?.unescapedValue?.value
         else -> null
     }
 

@@ -93,7 +93,7 @@ class test_ProvidedTransform_docsBugs {
         val proc = result.processor!!
         proc.transformDomain // build it
         assertEquals(
-            listOf("The type of rule 'radius' cannot be determined from 'child[1]', use 'Type() { ... }', 'tuple { ... }' or '<expression> as Type'"),
+            listOf("The type of rule 'radius' cannot be determined from 'child[1]'"),
             proc.allIssues.errors.map { it.message }
         )
     }
@@ -146,7 +146,7 @@ class test_ProvidedTransform_docsBugs {
         val proc = result.processor!!
         proc.transformDomain // build it
         assertEquals(
-            listOf("unit", "item", "circle", "radius").map { "No transformation rule for grammar rule '$it' in 'example.Shapes', write one or use '#override-default-transform'" },
+            listOf("unit", "item", "circle", "radius").map { "No transformation rule for grammar rule '$it' in 'example.Shapes'" },
             proc.allIssues.errors.map { it.message }
         )
     }

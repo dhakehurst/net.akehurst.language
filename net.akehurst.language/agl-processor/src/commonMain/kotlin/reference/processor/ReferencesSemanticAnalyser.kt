@@ -17,6 +17,8 @@
 
 package net.akehurst.language.reference.processor
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.agl.semanticAnalyser.laterDuplicateList
@@ -119,12 +121,12 @@ class ReferencesSemanticAnalyser(
             _issues.raise(
                 LanguageIssueKind.WARNING,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null, null,
+                null, ReferencesIssues.REF_026_NO_CONTEXT,
                 "No sentence context provided, cannot perform semantic analysis. If you do not want to do semantic analysis then switch it off."
             )
         }
 
-        asm.reportDuplicateDefinitionName(_issues, locationMap)
+        asm.reportDuplicateDefinitionName(_issues, locationMap, definition = ReferencesIssues.REF_001_NAMESPACE_DEFINED_TWICE)
         checkUniqueNames(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
     }
@@ -185,16 +187,16 @@ class ReferencesSemanticAnalyser(
         asm.declarationsForNamespace.forEach { decl ->
             val nsName = decl.namespace.qualifiedName.value
             decl.scopeDefinition.laterDuplicateList { it.scopeForType.key }.forEach {
-                _issues.error(_locationMap?.get(it.scopeForType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), null, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
+                _issues.error(_locationMap?.get(it.scopeForType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), ReferencesIssues.REF_002_DUPLICATE_SCOPE, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
             }
             decl.references.laterDuplicateList { it.inType.key }.forEach {
-                _issues.error(_locationMap?.get(it.inType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), null, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
+                _issues.error(_locationMap?.get(it.inType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), ReferencesIssues.REF_003_DUPLICATE_IN, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
             }
             decl.typeGroup.laterDuplicateList { it.name }.forEach {
-                _issues.error(_locationMap?.get(it), null, "There is more than one 'type-union ${it.name.value}' in namespace '$nsName'", data = null)
+                _issues.error(_locationMap?.get(it), ReferencesIssues.REF_004_DUPLICATE_TYPE_UNION, "There is more than one 'type-union ${it.name.value}' in namespace '$nsName'", data = null)
             }
             decl.globalIdentifiable.laterDuplicateList { it.typeDefinition.key }.forEach {
-                _issues.error(_locationMap?.get(it), null, "There is more than one 'globally-identify ${it.typeDefinition.key.asString(".")}' in namespace '$nsName', only one is allowed for a type", data = null)
+                _issues.error(_locationMap?.get(it), ReferencesIssues.REF_007_DUPLICATE_GLOBALLY_IDENTIFY, "There is more than one 'globally-identify ${it.typeDefinition.key.asString(".")}' in namespace '$nsName', only one is allowed for a type", data = null)
             }
         }
     }
@@ -204,13 +206,13 @@ class ReferencesSemanticAnalyser(
                 val importedNamespaces = it.importedNamespaces.mapNotNull { impNs ->
                     val ns = typesDomain.findNamespaceOrNull(impNs.asQualifiedName)
                     when(ns) {
-                       null -> raiseError(it, "Namespace to import not found")
+                       null -> raiseError(it, ReferencesIssues.REF_010_IMPORT_NOT_FOUND, "Namespace to import not found")
                     }
                     ns
                 }
                 val ns = typesDomain.findNamespaceOrNull(it.namespace.qualifiedName)
                 when(ns)  {
-                   null -> raiseError(ReferencesSyntaxAnalyser.PropertyValue(it.namespace, "qualifiedName"), "Namespace '${it.namespace.qualifiedName}' not found in the types domain.")
+                   null -> raiseError(ReferencesSyntaxAnalyser.PropertyValue(it.namespace, "qualifiedName"), ReferencesIssues.REF_010_IMPORT_NOT_FOUND, "Namespace '${it.namespace.qualifiedName}' not found in the types domain.")
 
                     else -> {
                         _typeResolver = ExpressionTypeResolver(typesDomain, ns, _issues)
@@ -230,14 +232,14 @@ class ReferencesSemanticAnalyser(
             }
     }
 
-    private fun raiseError(obj: Any?, message: String) {
+    private fun raiseError(obj: Any?, definition: LanguageIssueDefinition, message: String) {
         val loc = obj?.let { _locationMap?.get(obj) }
-        _issues.error(loc, null, message)
+        _issues.error(loc, definition, message)
     }
 
-    private fun raiseWarning(obj: Any?, message: String) {
+    private fun raiseWarning(obj: Any?, definition: LanguageIssueDefinition, message: String) {
         val loc = obj?.let { _locationMap?.get(obj) }
-        _issues.warn(loc, null, message)
+        _issues.warn(loc, definition, message)
     }
 
     /** checks only the referred to type names ('refers-to'), e.g. when the type of the referring element is not known */
@@ -248,7 +250,7 @@ class ReferencesSemanticAnalyser(
                 is ReferenceExpressionCollectionDefault -> {
                     writtenTypes(re.ofType).forEach { (name, type) ->
                         if (null == type) {
-                            raiseError(name, "For references in '${ref.inType.key.asString(".")}', forall '${re.expression}', the of-type '$name' is not found")
+                            raiseError(name, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For references in '${ref.inType.key.asString(".")}', forall '${re.expression}', the of-type '$name' is not found")
                         }
                     }
                     checkReferredToTypeNames(ref, re.referenceExpressionList, importedNamespaces)
@@ -260,8 +262,8 @@ class ReferencesSemanticAnalyser(
     private fun checkReferredToTypeNames(ref: ReferenceDefinitionDefault, refExpr: ReferenceExpressionPropertyDefault, importedNamespaces: List<TypesNamespace>) {
         writtenTypes(refExpr.refersTo).forEach { (n, referredTo) ->
             when {
-                null == referredTo -> raiseError(n, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' not found")
-                referredTo.isReferableType.not() -> raiseError(n, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' is not a data type or interface")
+                null == referredTo -> raiseError(n, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' not found")
+                referredTo.isReferableType.not() -> raiseError(n, ReferencesIssues.REF_012_REFERRED_TYPE_NOT_REFERABLE, "For references in '${ref.inType.key.asString(".")}', referred to type '$n' is not a data type or interface")
                 else -> Unit //OK
             }
         }
@@ -275,7 +277,7 @@ class ReferencesSemanticAnalyser(
             val scopedType = findReferredToType(scopeDef.scopeForType.key.asPossiblyQualifiedName, importedNamespaces)
             if (null == scopedType) {
                 //if (context.rootScope.isMissing(scope.scopeFor, ContextFromTypeModel.TYPE_NAME_FOR_TYPES)) {
-                raiseError(ReferencesSyntaxAnalyser.PropertyValue(scopeDef, "typeReference"), "Scope type '${scopeDef.scopeForType.key.asString(".")}' not found")
+                raiseError(ReferencesSyntaxAnalyser.PropertyValue(scopeDef, "typeReference"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Scope type '${scopeDef.scopeForType.key.asString(".")}' not found")
             } else {
                 //OK
             }
@@ -287,7 +289,7 @@ class ReferencesSemanticAnalyser(
             //val typeScope = context.rootScope.childScopes[identifiable.typeName]
             when {
                 null == identifiedType -> {
-                    raiseError(ReferencesSyntaxAnalyser.PropertyValue(identifiable, "simpleTypeName"), "Type to identify '${identifiable.typeDefinition.key.asString(".")}' not found")
+                    raiseError(ReferencesSyntaxAnalyser.PropertyValue(identifiable, "simpleTypeName"), ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to identify '${identifiable.typeDefinition.key.asString(".")}' not found")
                 }
 
                 else -> {
@@ -306,7 +308,7 @@ class ReferencesSemanticAnalyser(
                         missingProperties(identifiedBy, identifiedType).isNotEmpty() -> {
                             _typeResolver!!.typeFor(identifiedBy, identifiedType.type(), _locationMap?.get(ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression")) ?: _locationMap?.get(identifiable))
                             raiseError(
-                                ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"),
+                                ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), ReferencesIssues.REF_013_PROPERTY_NOT_FOUND,
                                 "$msgStart, '${identifiedBy}' not found for identifying property of '${identifiable.typeDefinition.key.asString(".")}'"
                             )
                         }
@@ -325,8 +327,8 @@ class ReferencesSemanticAnalyser(
             val ofTypes = writtenTypes(si.ofType).mapNotNull { (name, t) ->
                 if (null == t) {
                     when {
-                        si.intoScope -> raiseError(si, "For 'import-into-scope', the type '$name' is not found")
-                        else -> raiseError(si, "In scope for type '${scopeDef.scopeForType.key.asString(".")}', the of-type '$name' is not found")
+                        si.intoScope -> raiseError(si, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For 'import-into-scope', the type '$name' is not found")
+                        else -> raiseError(si, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "In scope for type '${scopeDef.scopeForType.key.asString(".")}', the of-type '$name' is not found")
                     }
                 }
                 t
@@ -394,19 +396,19 @@ class ReferencesSemanticAnalyser(
         val exprLoc = ReferencesSyntaxAnalyser.PropertyValue(gid, "identifiedBy").takeIf { null != _locationMap?.get(it) } ?: gid
         val identifiedType = findReferredToType(gid.typeDefinition.key.asPossiblyQualifiedName, importedNamespaces)
         when (identifiedType) {
-            null -> raiseError(typeLoc, "Type to globally-identify '${gid.typeDefinition.key.asString(".")}' not found")
+            null -> raiseError(typeLoc, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to globally-identify '${gid.typeDefinition.key.asString(".")}' not found")
             else -> {
                 val what = "In 'globally-identify ${gid.typeDefinition.key.asString(".")}'"
                 val missing = missingProperties(gid.identifiedBy, identifiedType)
                 when {
-                    missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, "$what, $it") }
+                    missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
                     else -> {
                         val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
                             .typeFor(gid.identifiedBy, identifiedType.type())
                         // RQ10, RP6: a ReferenceKey (e.g. '&target.reference') is a list of name parts too
                         val isListOfString = t.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String) == true
                                 || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
-                        if (!isListOfString) raiseError(exprLoc, "$what, '${gid.identifiedBy.asString()}' has type '${t.signature(null, 0)}', it must be a List<String> or a ReferenceKey")
+                        if (!isListOfString) raiseError(exprLoc, ReferencesIssues.REF_014_IDENTITY_TYPE, "$what, '${gid.identifiedBy.asString()}' has type '${t.signature(null, 0)}', it must be a List<String> or a ReferenceKey")
                     }
                 }
             }
@@ -420,7 +422,7 @@ class ReferencesSemanticAnalyser(
         val location = ReferencesSyntaxAnalyser.PropertyValue(identifiable, "inScope").takeIf { null != _locationMap?.get(it) } ?: identifiable
         val missing = missingProperties(expr, identifiedType)
         when {
-            missing.isNotEmpty() -> missing.forEach { raiseError(location, "$what, $it") }
+            missing.isNotEmpty() -> missing.forEach { raiseError(location, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
             else -> {
                 val t = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = true, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
                     .typeFor(expr, identifiedType.type())
@@ -428,13 +430,13 @@ class ReferencesSemanticAnalyser(
                 // RQ10, RP6: a ReferenceKey (e.g. '&owner.reference') is a name path too
                 val isNamePath = isString(t) || (t.resolvedDefinitionOrNull?.conformsTo(StdLibDefault.List) == true && t.typeArguments.singleOrNull()?.type?.let(isString) == true)
                         || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
-                if (!isNamePath) raiseError(location, "$what, '${expr.asString()}' has type '${t.signature(null, 0)}', it must be a String, a List<String> or a ReferenceKey (a name path)")
+                if (!isNamePath) raiseError(location, ReferencesIssues.REF_014_IDENTITY_TYPE, "$what, '${expr.asString()}' has type '${t.signature(null, 0)}', it must be a String, a List<String> or a ReferenceKey (a name path)")
             }
         }
     }
 
     private fun checkNavigations(expr: Expression?, selfType: TypeDefinition, what: String, location: Any) {
-        missingProperties(expr, selfType).forEach { raiseError(location, "$what, $it") }
+        missingProperties(expr, selfType).forEach { raiseError(location, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
     }
 
     /**
@@ -527,8 +529,8 @@ class ReferencesSemanticAnalyser(
             .filter { it.value.size > 1 }
             .forEach { (prop, lines) ->
                 raiseError(
-                    lines[1],
-                    "For references in '${ref.inType.key.asString(".")}'$where, property '$prop' has more than one 'property' line; use one 'property $prop when { <condition> -> refers-to ... else -> refers-to ... }'"
+                    lines[1], ReferencesIssues.REF_015_DUPLICATE_PROPERTY_LINE,
+                    "For references in '${ref.inType.key.asString(".")}'$where, property '$prop' has more than one 'property' line"
                 )
             }
     }
@@ -539,7 +541,7 @@ class ReferencesSemanticAnalyser(
         when {
             (null == contextType) -> {
                 raiseError(
-                    ReferencesSyntaxAnalyser.PropertyValue(ref, "in"),
+                    ReferencesSyntaxAnalyser.PropertyValue(ref, "in"), ReferencesIssues.REF_011_TYPE_NOT_FOUND,
                     "Referring type '${ref.inType.key.asString(".")}' not found"
                 )
             }
@@ -577,7 +579,7 @@ class ReferencesSemanticAnalyser(
         checkPropertyOnce(ref, refExpr.referenceExpressionList, ", forall '${refExpr.expression}'")
         val ofTypes = writtenTypes(refExpr.ofType).map { (name, type) ->
             when (type) {
-                null -> raiseError(name, "For references in '${ref.inType.key.asString(".")}', forall '${refExpr.expression}', the of-type '$name' is not found")
+                null -> raiseError(name, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "For references in '${ref.inType.key.asString(".")}', forall '${refExpr.expression}', the of-type '$name' is not found")
             }
             type
         }
@@ -591,14 +593,14 @@ class ReferencesSemanticAnalyser(
             // only the referred to type names can be checked
             StdLibDefault.AnyType.resolvedDefinition == collType -> {
                 raiseWarning(
-                    refExpr,
+                    refExpr, ReferencesIssues.REF_044_FORALL_TYPE_UNKNOWN,
                     "For references in '${ref.inType.key.asString(".")}', the type of forall expression '${refExpr.expression}' cannot be determined, its references are not type checked"
                 )
                 checkReferredToTypeNames(ref, refExpr.referenceExpressionList, importedNamespaces)
             }
 
             collType is SpecialType -> raiseError(
-                refExpr,
+                refExpr, ReferencesIssues.REF_016_FORALL_TYPE,
                 "For references in '${ref.inType.key.asString(".")}', forall expression '${refExpr.expression}' has type '${collType.name}', it must be a collection or a single value"
             )
 
@@ -618,7 +620,7 @@ class ReferencesSemanticAnalyser(
                         (loopVarType is DataType || loopVarType is InterfaceType) && ofType is StructuredType && (ofType == loopVarType || ofType.allSuperTypes.any { it.resolvedDefinition == loopVarType }) -> ofType //no error
                         loopVarType is UnionType && loopVarType.alternatives.any { it.resolvedDefinition == ofType } -> ofType
                         else -> {
-                            raiseError(ref, "The of-type '${ofType.name}' is not a subtype of the loop variable type '${loopVarType.name}'")
+                            raiseError(ref, ReferencesIssues.REF_017_OF_TYPE_NOT_SUBTYPE, "The of-type '${ofType.name}' is not a subtype of the loop variable type '${loopVarType.name}'")
                             null
                         }
                     }
@@ -654,12 +656,12 @@ class ReferencesSemanticAnalyser(
         checkNavigations(refExpr.fromNavigation, inType, "$what, from", refExpr)
         if (refExpr.byGlobalIdentifier) checkByGlobalIdentifier(crossReferenceDomain, refExpr, what, importedNamespaces)
         // 'refers-to entry T': the entry of a scope item; a lookup by global identity finds no scope item
-        if (refExpr.byGlobalIdentifier && refExpr.refersToEntry) raiseError(refExpr, "$what: 'refers-to entry' cannot be used with 'by global-identifier'")
+        if (refExpr.byGlobalIdentifier && refExpr.refersToEntry) raiseError(refExpr, ReferencesIssues.REF_018_ENTRY_WITH_GLOBAL_IDENTIFIER, "$what: 'refers-to entry' cannot be used with 'by global-identifier'")
         refExpr.fromElseNavigation?.let { elseNav ->
             val fromStart = refExpr.fromNavigation?.start
             when {
                 fromStart is RootExpression && fromStart.name == "\$previous" -> checkNavigations(elseNav, inType, "$what, else", refExpr)
-                else -> raiseError(refExpr, "$what: 'else' is only used with 'from \$previous...', it is ignored here")
+                else -> raiseError(refExpr, ReferencesIssues.REF_019_ELSE_WITHOUT_FROM_PREVIOUS, "$what: 'else' is only used with 'from \$previous...', it is ignored here")
             }
         }
 
@@ -671,7 +673,7 @@ class ReferencesSemanticAnalyser(
         when {
             props.isEmpty() -> {
                 raiseError(
-                    ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference"),
+                    ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference"), ReferencesIssues.REF_020_REFERRING_PROPERTY_NOT_FOUND,
                     "For references in '${ref.inType.key.asString(".")}' referring property '${refExpr.referringPropertyNavigation}' not found"
                 )
             }
@@ -686,7 +688,7 @@ class ReferencesSemanticAnalyser(
                         null != collect -> if (isDerivedFromGrammar(original)) collect.getOrPut(original) { mutableSetOf() }.addAll(referredToTypes)
                         // types given (not derived from the grammar) are taken as correct: a referring property must be declared 'ref' (EP36)
                         original.isReference.not() && isDerivedFromGrammar(original).not() -> raiseError(
-                            ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference"),
+                            ReferencesSyntaxAnalyser.PropertyValue(refExpr, "propertyReference"), ReferencesIssues.REF_021_REFERRING_PROPERTY_NOT_REF,
                             "For references in '${ref.inType.key.asString(".")}' referring property '${refExpr.referringPropertyNavigation}' of '${original.owner.qualifiedName.value}' is not declared 'ref'"
                         )
                     }
@@ -703,22 +705,22 @@ class ReferencesSemanticAnalyser(
      * each referred-to type must have a declared global identity ('globally-identify' for it or a supertype)
      */
     private fun checkByGlobalIdentifier(crossReferenceDomain: CrossReferenceDomain, refExpr: ReferenceExpressionPropertyDefault, what: String, importedNamespaces: List<TypesNamespace>) {
-        if (null != refExpr.fromNavigation) raiseError(refExpr, "$what: 'by global-identifier' is looked up by global identity, not in scopes, 'from' can't be used with it")
+        if (null != refExpr.fromNavigation) raiseError(refExpr, ReferencesIssues.REF_022_GLOBAL_IDENTIFIER_WITH_FROM, "$what: 'by global-identifier' is looked up by global identity, not in scopes, 'from' can't be used with it")
         val declared = crossReferenceDomain.declarationsForNamespace.flatMap { it.globalIdentifiable }
             .mapNotNull { gid -> findReferredToType(gid.typeDefinition.key.asPossiblyQualifiedName, importedNamespaces)?.let { Pair(gid, it) } }
         val checked = mutableSetOf<GlobalIdentifiable>()
         writtenTypes(refExpr.refersTo).forEach { (tn, type) ->
             val t = type ?: return@forEach
             if (declared.none { (_, d) -> t.conformsTo(d) }) {
-                raiseError(refExpr, "$what: 'by global-identifier' needs a global identity for '${tn.value}', but there is no 'globally-identify' for it or a supertype")
+                raiseError(refExpr, ReferencesIssues.REF_023_NO_GLOBAL_IDENTITY, "$what: 'by global-identifier' needs a global identity for '${tn.value}', but there is no 'globally-identify' for it or a supertype")
             }
             // I10 (David 15 Dec 2026): a global identity used to look up a reference is evaluated before the references are resolved,
             // so it may not read a reference; this applies to the identity of the referred type and of each of its subtypes
             declared.filter { (gid, d) -> (t.conformsTo(d) || d.conformsTo(t)) && checked.add(gid) }.forEach { (gid, d) ->
                 referencesReadBy(gid.identifiedBy, d).forEach { p ->
                     raiseError(
-                        refExpr,
-                        "$what: 'by global-identifier' looks up the global identity 'globally-identify ${gid.typeDefinition.key.asString(".")} by ${gid.identifiedBy.asString()}', which reads the reference '$p'; an identity used to look up references is evaluated before they are resolved, so it may not read one (read its written name with '&$p.reference' instead)"
+                        refExpr, ReferencesIssues.REF_024_GLOBAL_IDENTITY_READS_REFERENCE,
+                        "$what: 'by global-identifier' looks up the global identity 'globally-identify ${gid.typeDefinition.key.asString(".")} by ${gid.identifiedBy.asString()}', which reads the reference '$p'; an identity used to look up references is evaluated before they are resolved, so it may not read one"
                     )
                 }
             }
@@ -746,7 +748,7 @@ class ReferencesSemanticAnalyser(
     private fun resolveTypeReferences(decl: DeclarationsForNamespace, importedNamespaces: List<TypesNamespace>) {
         val typesDomain = _typesDomain ?: return
         decl.resolveTypeReferences(typesDomain, _grammarNamespace, importedNamespaces) { grp, path ->
-            raiseError(grp, "'type-union ${grp.name.value}' uses itself: ${path.joinToString(" -> ") { it.value }}")
+            raiseError(grp, ReferencesIssues.REF_025_TYPE_UNION_CYCLE, "'type-union ${grp.name.value}' uses itself: ${path.joinToString(" -> ") { it.value }}")
         }
     }
 

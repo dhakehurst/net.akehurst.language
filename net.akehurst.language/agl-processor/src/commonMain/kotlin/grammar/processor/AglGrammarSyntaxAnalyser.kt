@@ -121,7 +121,7 @@ internal class AglGrammarSyntaxAnalyser(
         val nsName = pqn.asQualifiedName(null)
         val options = children[2] as List<Pair<String, String>>
         val imports = children[3] as List<Import>
-        val grammarBuilders = children[4] as List<(GrammarNamespace) -> Grammar>
+        val grammarBuilders = children[4] as List<(GrammarNamespace) -> Grammar?>
 
         val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, target.node)) { optHolder, imps ->
             GrammarNamespaceDefault(nsName, optHolder, imps)
@@ -131,7 +131,7 @@ internal class AglGrammarSyntaxAnalyser(
     }
 
     // grammar : 'grammar' IDENTIFIER extends? '{' option* rule+ '}' ;
-    private fun grammar(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (GrammarNamespace) -> Grammar {
+    private fun grammar(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (GrammarNamespace) -> Grammar? {
         //val namespace = _localStore["namespace"] as GrammarNamespace
         val name = SimpleName(children[1] as String)
         val extends = (children[2] as ((GrammarNamespace) -> List<DefinitionReference<Grammar>>)?) ?: { emptyList() }
@@ -145,13 +145,26 @@ internal class AglGrammarSyntaxAnalyser(
         // _localStore["grammar"] = grmr
 
         return { namespace ->
-            val grmr = GrammarDefault(namespace, name, optHolder)
-            grmr.extends.addAll(extends.invoke(namespace))
-            val grmrRules = grmRules.map { f -> f(grmr) as GrammarRule }
-            grmr.grammarRule.addAll(grmrRules)
-            val prfRules = precRules.map { f -> f(grmr) as PreferenceRule }
-            grmr.preferenceRule.addAll(prfRules)
-            grmr.also { setLocationFor(it, target, sentence) }
+            when {
+                // the namespace's add function throws on a duplicate name, so it is checked here and reported (2_architecture/keyed-collections.md KL7); the first is kept
+                null != namespace.findOwnedDefinitionOrNull(name) -> {
+                    issues.error(
+                        locationForNode(sentence, target.node), AglGrammarIssues.GRM_025_DUPLICATE_GRAMMAR,
+                        "Namespace '${namespace.qualifiedName.value}' already contains a grammar named '${name.value}'"
+                    )
+                    null
+                }
+
+                else -> {
+                    val grmr = GrammarDefault(namespace, name, optHolder)
+                    grmr.extends.addAll(extends.invoke(namespace))
+                    val grmrRules = grmRules.map { f -> f(grmr) as GrammarRule }
+                    grmr.grammarRule.addAll(grmrRules)
+                    val prfRules = precRules.map { f -> f(grmr) as PreferenceRule }
+                    grmr.preferenceRule.addAll(prfRules)
+                    grmr.also { setLocationFor(it, target, sentence) }
+                }
+            }
         }
     }
 

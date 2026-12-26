@@ -74,7 +74,7 @@ class test_ParseRecovery {
                 p.parse(sentence, ParseOptionsDefault(goalRuleName = "unit", errorRecoveryMaxRepairs = maxRepairs))
             }
 
-        fun List<LanguageIssue>.summary() = map { "${it.location?.position}: ${it.message}" }
+        fun List<LanguageIssue>.summary() = map { "${it.location?.position}: ${it.message}" + (it.hint?.let { h -> ", $h" } ?: "") }
 
         /** the leaves of the tree (skip walked as a tree), as "tag[start,end)" with "!" for a repair */
         fun SharedPackedParseTree.leaves(): List<String> {
@@ -120,9 +120,9 @@ class test_ParseRecovery {
         val errs = r.issues.errors
         assertEquals(2, errs.size, errs.summary().joinToString("\n"))
         assertEquals(6, errs[0].location?.position)
-        assertEquals(true, errs[0].message.endsWith("possible fix: replace 'usx' with 'def'"), errs[0].message)
+        assertEquals("Possible fix: replace 'usx' with 'def'", errs[0].hint, errs[0].toString())
         assertEquals(24, errs[1].location?.position)
-        assertEquals(true, errs[1].message.endsWith("possible fix: replace 'dfe' with 'def'"), errs[1].message)
+        assertEquals("Possible fix: replace 'dfe' with 'def'", errs[1].hint, errs[1].toString())
     }
 
     @Test
@@ -134,7 +134,7 @@ class test_ParseRecovery {
         val errs = r.issues.errors
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
         assertEquals(6, errs[0].location?.position)
-        assertEquals(true, errs[0].message.endsWith("possible fix: insert ';'"), errs[0].message)
+        assertEquals("Possible fix: insert ';'", errs[0].hint, errs[0].toString())
         assertEquals(setOf("';'"), errs[0].data)
     }
 
@@ -147,7 +147,7 @@ class test_ParseRecovery {
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
         assertEquals(sentence.length, errs[0].location?.position)
         assertEquals(true, errs[0].message.contains("at end of text"), errs[0].message)
-        assertEquals(true, errs[0].message.endsWith("possible fix: insert ';'"), errs[0].message)
+        assertEquals("Possible fix: insert ';'", errs[0].hint, errs[0].toString())
     }
 
     @Test
@@ -201,7 +201,7 @@ class test_ParseRecovery {
         val sentence = "def a; def b"
         val r = parse(rrsSemi, sentence)
         val errs = r.issues.errors
-        assertEquals(listOf("${sentence.length}: Failed to match {decl} at end of text: ...f a; def b^, possible fix: insert ';'"), errs.summary())
+        assertEquals(listOf("${sentence.length}: Failed to match {decl} at end of text: ...f a; def b^, Possible fix: insert ';'"), errs.summary())
         val sppt = assertNotNull(r.sppt)
         assertEquals(sentence, sppt.asSentence)
         assertEquals("';'[12,12)!", sppt.leaves().last())
@@ -215,7 +215,7 @@ class test_ParseRecovery {
         println(r.issues.errors.summary().joinToString("\n"))
         val errs = r.issues.errors
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
-        assertEquals(true, errs[0].message.endsWith("possible fix: insert ID '}' '}'"), errs[0].message)
+        assertEquals("Possible fix: insert ID '}' '}'", errs[0].hint, errs[0].toString())
         val sppt = assertNotNull(r.sppt)
         assertEquals(sentence, sppt.asSentence)
         assertEquals(listOf("ID[7,7)!", "'}'[7,7)!", "'}'[7,7)!"), sppt.leaves().takeLast(3))
@@ -235,7 +235,7 @@ class test_ParseRecovery {
         val r = parse(rrs, "")
         val errs = r.issues.errors
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
-        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'b' 'c'"), errs[0].message)
+        assertEquals("Possible fix: insert 'b' 'c'", errs[0].hint, errs[0].toString())
         assertNotNull(r.sppt)
     }
 
@@ -267,7 +267,7 @@ class test_ParseRecovery {
         val r = parse(rrs, "a ,")
         val errs = r.issues.errors
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
-        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'a'"), errs[0].message)
+        assertEquals("Possible fix: insert 'a'", errs[0].hint, errs[0].toString())
         assertEquals("a ,", assertNotNull(r.sppt).asSentence)
     }
 
@@ -285,7 +285,7 @@ class test_ParseRecovery {
         val r = parse(rrs, "x")
         val errs = r.issues.errors
         assertEquals(1, errs.size, errs.summary().joinToString("\n"))
-        assertEquals(true, errs[0].message.endsWith("possible fix: insert 'q'"), errs[0].message)
+        assertEquals("Possible fix: insert 'q'", errs[0].hint, errs[0].toString())
     }
 
     @Test
@@ -303,7 +303,7 @@ class test_ParseRecovery {
         }
         fun fix(sentence: String) = LeftCornerParser(onDemand(rrs), rrs)
             .parse(sentence, ParseOptionsDefault(goalRuleName = "S", errorRecoveryMaxRepairs = 10))
-            .issues.errors.map { it.message.substringAfter("possible fix: ", "") }
+            .issues.errors.map { it.hint?.removePrefix("Possible fix: ") ?: "" }
         assertEquals(listOf("insert 'b' 'x'"), fix(""))
         assertEquals(listOf("insert 'x'"), fix("b x y"))
     }

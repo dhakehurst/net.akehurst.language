@@ -66,7 +66,7 @@ class test_AsmTransformSemanticAnalyser_createdObjectProperty {
             """
         )
         assertEquals(
-            listOf("Type 'example.Shapes.Circle' has no property 'nosuchprop' (set in the transformation rule for 'circle'), use '#create-missing-types' to create it"),
+            listOf("Type 'example.Shapes.Circle' has no property 'nosuchprop' (set in the transformation rule for 'circle')"),
             errors.map { it.second }
         )
         assertEquals(InputLocation(92, 24, 4, 22, null), errors[0].first)
