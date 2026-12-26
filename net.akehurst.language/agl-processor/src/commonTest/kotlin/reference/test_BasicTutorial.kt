@@ -124,7 +124,7 @@ class test_BasicTutorial {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 7, 6, 3, null),
+                InputLocation(64, 7, 6, 3, null), null,
                 "Reference 'Ann' not resolved, to type(s) [TargetDef] in scope '/'"
             )
         )

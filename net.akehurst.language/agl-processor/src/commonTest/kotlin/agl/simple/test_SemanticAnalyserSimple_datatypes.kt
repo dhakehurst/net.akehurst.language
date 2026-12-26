@@ -197,7 +197,7 @@ class test_SemanticAnalyserSimple_datatypes {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(21, 9, 2, 6, null),
+                InputLocation(21, 9, 2, 6, null), null,
                 "Reference 'String' not resolved, to type(s) [Primitive, Datatype, Collection] in scope '/A/a'"
             )
         )
@@ -311,7 +311,7 @@ class test_SemanticAnalyserSimple_datatypes {
         })
 
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(0, 1, 1, 16, 2),"'String' with type 'test.Test.Primitive' already exists in scope /"),
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(0, 1, 1, 16, 2), null,"'String' with type 'test.Test.Primitive' already exists in scope /"),
         )
 
         assertEquals(expected, result2.allIssues.all)
@@ -328,7 +328,7 @@ class test_SemanticAnalyserSimple_datatypes {
     fun duplicate_in_one_sentence__fail() {
         val sentence = "primitive String\nprimitive String"
         val expected = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(17, 1, 2, 16, null), "'String' with type 'test.Test.Primitive' already exists in scope /"),
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(17, 1, 2, 16, null), null, "'String' with type 'test.Test.Primitive' already exists in scope /"),
         )
         assertEquals(expected, errorsFor(sentence))
         // same with a sentence identity

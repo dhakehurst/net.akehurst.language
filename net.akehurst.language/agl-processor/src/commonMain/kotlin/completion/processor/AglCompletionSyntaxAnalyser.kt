@@ -178,17 +178,17 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
                 val kind = CompletionItemKind.entries.firstOrNull { it.name == kindName }
                 when {
                     null == kindName -> {
-                        issues.error(location, "Value of 'kind' must be a literal string, one of ${CompletionItemKind.entries.joinToString { it.name }}")
+                        issues.error(location, null, "Value of 'kind' must be a literal string, one of ${CompletionItemKind.entries.joinToString { it.name }}")
                         null
                     }
 
                     null == kind -> {
-                        issues.error(location, "Unknown kind '$kindName', expected one of ${CompletionItemKind.entries.joinToString { it.name }}")
+                        issues.error(location, null, "Unknown kind '$kindName', expected one of ${CompletionItemKind.entries.joinToString { it.name }}")
                         null
                     }
 
                     null == values["text"] -> {
-                        issues.error(location, "A $ITEM_TYPE_NAME needs a 'text'")
+                        issues.error(location, null, "A $ITEM_TYPE_NAME needs a 'text'")
                         null
                     }
 
@@ -197,7 +197,7 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
             }
 
             else -> {
-                issues.error(location, "Expected '$ITEM_TYPE_NAME() { ... }', found '$exp'")
+                issues.error(location, null, "Expected '$ITEM_TYPE_NAME() { ... }', found '$exp'")
                 null
             }
         }
@@ -214,8 +214,8 @@ internal class AglCompletionSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationA
             val name = asg.variable.name
             val rhs = asg.rhs
             when {
-                name !in allowed -> issues.error(location, "Unknown property '$name', expected one of ${allowed.joinToString()}")
-                rhs is LiteralExpression && rhs.value !is String -> issues.error(location, "Value of '$name' must be a String")
+                name !in allowed -> issues.error(location, null, "Unknown property '$name', expected one of ${allowed.joinToString()}")
+                rhs is LiteralExpression && rhs.value !is String -> issues.error(location, null, "Value of '$name' must be a String")
                 else -> result[name] = rhs
             }
         }

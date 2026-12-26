@@ -397,7 +397,7 @@ grammar SQL {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(83, 8, 7, 4, null),
+                InputLocation(83, 8, 7, 4, null), null,
                 "Reference 'col7' not resolved, to type(s) [ColumnDefinition] in scope '/'" // the scope of the referring element, as in the other resolver tests
             )
         )

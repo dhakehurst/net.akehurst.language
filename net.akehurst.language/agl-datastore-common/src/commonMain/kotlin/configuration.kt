@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.emitAll
 import net.akehurst.kotlinx.issues.api.IssueKind
 import net.akehurst.kotlinx.issues.ram.IssueDefault
+import net.akehurst.datastore.api.DatastoreIssueDefinition
+import net.akehurst.datastore.api.DatastoreIssues
 import net.akehurst.datastore.api.AccessCompositionConfiguration
 import net.akehurst.datastore.api.DataItem
 import net.akehurst.datastore.api.DataItemIdentity
@@ -344,8 +346,8 @@ class DatastoreCompositionDefault(
     private sealed class Adapted {
         class Item(val item: DataItem) : Adapted()
 
-        /** the source item cannot be adapted; 'error' (if not null) is added to its issues, with 'data' (e.g. the exception that caused it) */
-        class NotAdapted(val error: String?, val data: Any? = null) : Adapted()
+        /** the source item cannot be adapted; 'error' (if not null) is added to its issues, with the code and hint of 'definition' and with 'data' (e.g. the exception that caused it) */
+        class NotAdapted(val error: String?, val definition: DatastoreIssueDefinition? = null, val data: Any? = null) : Adapted()
     }
 
     /**
@@ -425,21 +427,23 @@ class DatastoreCompositionDefault(
                 }
 
                 val ctorArgs = ctorEnds.associate { end ->
-                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure, failureData)
+                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure, DatastoreIssues.DSC_001_END_NOT_EVALUATED, failureData)
                     if (value.isNothing && end.name !in nullableParams) {
                         return@adapter Adapted.NotAdapted(
                             "Connection '${connection.identity}': end '${end.name}' (${end.expression}) gives nothing for this item, " +
-                                "so '${connection.targetType}' cannot be created"
+                                "so '${connection.targetType}' cannot be created",
+                            DatastoreIssues.DSC_002_CONSTRUCTOR_END_NOTHING
                         )
                     }
                     Pair(end.name, value)
                 }
                 val endObjs = assocEnds.map { end ->
-                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure, failureData)
+                    val value = evaluate(end) ?: return@adapter Adapted.NotAdapted(failure, DatastoreIssues.DSC_001_END_NOT_EVALUATED, failureData)
                     if (value.isNothing) {
                         return@adapter Adapted.NotAdapted(
                             "Connection '${connection.identity}': end '${end.name}' (${end.expression}) gives nothing for this item, " +
-                                "so it cannot be linked to the created '${connection.targetType}'"
+                                "so it cannot be linked to the created '${connection.targetType}'",
+                            DatastoreIssues.DSC_003_ASSOCIATION_END_NOTHING
                         )
                     }
                     value
@@ -469,13 +473,13 @@ class DatastoreCompositionDefault(
                 item.data.isNothing -> bypass(item)
                 else -> {
                     var notAdapted = false
-                    val errors = mutableListOf<Pair<String, Any?>>()
+                    val errors = mutableListOf<Adapted.NotAdapted>()
                     adapters.forEach { adapter ->
                         when (val adapted = adapter.invoke(item)) {
                             is Adapted.Item -> emit(adapted.item)
                             is Adapted.NotAdapted -> {
                                 notAdapted = true
-                                adapted.error?.let { errors.add(Pair(it, adapted.data)) }
+                                if (null != adapted.error) errors.add(adapted)
                             }
                         }
                     }
@@ -484,7 +488,7 @@ class DatastoreCompositionDefault(
                         bypass(
                             when {
                                 errors.isEmpty() -> item
-                                else -> withIssues(item, net.akehurst.kotlinx.issues.ram.IssueHolder(errors.map { (msg, data) -> IssueDefault(IssueKind.ERROR, loc, null, msg, data = data) }))
+                                else -> withIssues(item, net.akehurst.kotlinx.issues.ram.IssueHolder(errors.map { na -> IssueDefault(IssueKind.ERROR, loc, na.definition?.code, na.error!!, na.definition?.hint, na.data) }))
                             }
                         )
                     }
@@ -720,7 +724,12 @@ class DatastoreCompositionDefault(
                 notWritten.add(
                     withIssues(
                         item, net.akehurst.kotlinx.issues.ram.IssueHolder<DataItemIssueLocation>(
-                            listOf(IssueDefault(IssueKind.ERROR, CompositionIssueLocation(item.qualifiedIdentity), null, "the item is not linked to a source object by any connection, so it cannot be written"))
+                            listOf(
+                                IssueDefault(
+                                    IssueKind.ERROR, CompositionIssueLocation(item.qualifiedIdentity), DatastoreIssues.DSC_004_WRITE_NOT_LINKED.code,
+                                    "the item is not linked to a source object by any connection, so it cannot be written", DatastoreIssues.DSC_004_WRITE_NOT_LINKED.hint
+                                )
+                            )
                         )
                     )
                 )
@@ -750,7 +759,7 @@ class DatastoreCompositionDefault(
                     val b = issues.errors.size
                     ownerOf(source, p).setPropertySuspend(p.last(), olds[j])
                     if (issues.errors.size > b) {
-                        issues.error(null, "Connection '${connection.identity}': the assignment of end '${end.name}' (${p.joinToString(".")}) could not be undone after a later assignment failed, so the source may be partly updated")
+                        issues.error(null, null, "Connection '${connection.identity}': the assignment of end '${end.name}' (${p.joinToString(".")}) could not be undone after a later assignment failed, so the source may be partly updated")
                     }
                 }
                 return

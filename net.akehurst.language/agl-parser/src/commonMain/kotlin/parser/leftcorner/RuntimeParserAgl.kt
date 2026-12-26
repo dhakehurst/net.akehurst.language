@@ -2223,7 +2223,7 @@ internal class RuntimeParserAgl(
             else -> ambigStr.joinToString(prefix = "\n    ", separator = "\n    ", postfix = "\n") { it }
         }
         val loc = sentence.locationFor(runtimeContext.head.nextInputPositionAfterSkip, 1)
-        _issues.raise(LanguageIssueKind.WARNING, LanguageProcessorPhase.GRAMMAR, loc, "Ambiguity in parse (on $ambigOnStr):\n  ($from) into $into", ambigOn)
+        _issues.raise(LanguageIssueKind.WARNING, LanguageProcessorPhase.GRAMMAR, loc, null, "Ambiguity in parse (on $ambigOnStr):\n  ($from) into $into", data = ambigOn)
     }
 
     private fun failedReasonsClear(beforePosition: Int) {

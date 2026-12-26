@@ -139,7 +139,7 @@ class ReferenceResolverSimple(
 
     private fun raiseError(element: Any, message: String) {
         _issues.error(
-            _locationMap.get(element),//TODO: should be property location
+            _locationMap.get(element), null,//TODO: should be property location
             message
         )
     }
@@ -411,7 +411,7 @@ class ReferenceResolverSimple(
                     // David 21 Dec 2026 (no silent skipping): a required reference of an object (e.g. an unset kotlinx ReferenceHolder) is an ERROR
                     requiredReferencePropertyOf(self, refExpr)?.let { propName ->
                         _issues.error(
-                            _locationMap.getPropertyLocation(self, propName) ?: _locationMap[self],
+                            _locationMap.getPropertyLocation(self, propName) ?: _locationMap[self], null,
                             "The required reference in property '$propName' of '${self::class.simpleName}' is not set"
                         )
                     }
@@ -1272,7 +1272,7 @@ class ReferenceResolverSimple(
             val start = sentenceContext.scopeForSentence.values.flatMap { root -> ownedItems(root, named.first(), Access.INSIDE) }
             val found = resolveRest(start, named.drop(1)).mapNotNull { elementOf(it.item) }.distinct()
             if (found.isEmpty() && _namedNotFound.add(si)) {
-                _issues.warn(_locationMap[ownerEl], "Element '${named.joinToString(".")}' of 'inherit named' for type '${_elements.typeNameOf(ownerEl).value}' not found in the context, nothing is inherited from it")
+                _issues.warn(_locationMap[ownerEl], null, "Element '${named.joinToString(".")}' of 'inherit named' for type '${_elements.typeNameOf(ownerEl).value}' not found in the context, nothing is inherited from it")
             }
             found
         }
@@ -1909,7 +1909,7 @@ class ReferenceResolverSimple(
             if (null != notSet) {
                 runCatching { ref.resolutionFailed() }
                 _issues.error(
-                    _locationMap.getPropertyLocation(rp.owner, rp.propertyName) ?: _locationMap[rp.owner],
+                    _locationMap.getPropertyLocation(rp.owner, rp.propertyName) ?: _locationMap[rp.owner], null,
                     "Cannot set the target of the reference in property '${rp.propertyName}' of '${rp.owner::class.simpleName}' to '${refersTo::class.simpleName}': $notSet"
                 )
                 return Pair(ref, false)

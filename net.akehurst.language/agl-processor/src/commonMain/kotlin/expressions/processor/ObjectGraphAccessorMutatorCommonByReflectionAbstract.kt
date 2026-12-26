@@ -258,7 +258,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
     fun issueError(obj: Any?, message: String, data: Any? = null) {
         val loc = obj?.let { locationMap[obj] }
-        issues.error(loc, message, data)
+        issues.error(loc, null, message, data = data)
     }
 
     fun issueErrorReturnNothing(obj: Any?, message: String, data: Any? = null): TypedObject {
@@ -268,7 +268,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
 
     fun issueWarningReturnNothing(obj: Any?, message: String): TypedObject {
         val loc = obj?.let { locationMap[obj] }
-        issues.warn(loc, message)
+        issues.warn(loc, null, message)
         return nothing()
     }
 

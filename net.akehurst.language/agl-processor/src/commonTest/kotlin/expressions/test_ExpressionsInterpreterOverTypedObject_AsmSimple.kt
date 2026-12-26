@@ -198,7 +198,7 @@ class test_ExpressionsInterpreterOverTypedObject_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index operation on non List value is not possible: 'strValue', in the expression 'prop1[0]'"
             )
         )
@@ -224,7 +224,7 @@ class test_ExpressionsInterpreterOverTypedObject_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Only one index value should be used for Lists, in the expression 'prop1[0, 1, 2]'"
             )
         )
@@ -250,7 +250,7 @@ class test_ExpressionsInterpreterOverTypedObject_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index value must evaluate to an Integer for Lists, in the expression 'prop1['a']'"
             )
         )
@@ -276,7 +276,7 @@ class test_ExpressionsInterpreterOverTypedObject_AsmSimple {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "In getFromListWithIndex argument index '4' out of range, in the expression 'prop1[4]'"
             )
         )

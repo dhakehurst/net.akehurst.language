@@ -186,7 +186,7 @@ class LeftCornerParser(
         val issues = IssueHolder(LanguageProcessorPhase.PARSE)
         // EC7: the goal is an option of the parse call, an unknown one is an error of the result, not an exception
         if (null == runtimeRuleSet.findRuntimeRuleOrNull(goalRuleName)) {
-            issues.error(null, "Goal rule '$goalRuleName' not found in grammar '${runtimeRuleSet.qualifiedName}'")
+            issues.error(null, null, "Goal rule '$goalRuleName' not found in grammar '${runtimeRuleSet.qualifiedName}'")
             return ParseResultDefault(null, issues)
         }
         val rp = createRuntimeParser(sentence, goalRuleName, scanner.newInstance(), automatonKind, cacheSkip, issues, options.interrupt)
@@ -237,12 +237,12 @@ class LeftCornerParser(
             }
         } catch (e: ParserWontStopException) {
             val length = if (e.position < sentence.text.length) 1 else 0
-            issues.error(sentence.locationFor(e.position, length), IssueMessage.PARSER_WONT_STOP)
+            issues.error(sentence.locationFor(e.position, length), null, IssueMessage.PARSER_WONT_STOP)
             streamer?.fail()
             return ParseResultDefault(null, issues)
         }
         catch (e: ParserInterruptedException) {
-            issues.error(sentence.locationFor(e.position, 0), IssueMessage.parserTerminated(e.reason))
+            issues.error(sentence.locationFor(e.position, 0), null, IssueMessage.parserTerminated(e.reason))
             streamer?.fail()
             return ParseResultDefault(null, issues)
         }
@@ -273,7 +273,7 @@ class LeftCornerParser(
                     try {
                         ParseRecovery(this, sentence, goalRuleNameOf(options), options, automatonKind, issues).run()
                     } catch (e: ParserInterruptedException) {
-                        issues.error(sentence.locationFor(e.position, 0), IssueMessage.parserTerminated(e.reason))
+                        issues.error(sentence.locationFor(e.position, 0), null, IssueMessage.parserTerminated(e.reason))
                         ParseRecovery.Result(null, true)
                     }
 
@@ -374,7 +374,7 @@ class LeftCornerParser(
         val p = nextExpected.map { it.elements.last().rule.tag }.toSet().sorted().joinToString(separator = " | ")
         val message = parseFailureMessage(sentence, p, location.position)
 
-        issues.error(location, message, expected)
+        issues.error(location, null, message, data = expected)
     }
 
     private fun findNextExpectedAfterError3(

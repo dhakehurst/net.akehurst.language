@@ -116,7 +116,7 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
             when {
                 // a second style set with the same name is reported, not added (the first one is kept)
                 null != ns.findOwnedDefinitionOrNull(name) -> issues.error(
-                    location,
+                    location, null,
                     "namespace '${ns.qualifiedName.value}' already contains a style set named '${name.value}'."
                 )
 
@@ -240,7 +240,7 @@ internal class AglStyleSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstra
             when (val existing = list.indexOfFirst { it.name == st.name }) {
                 -1 -> list.add(st)
                 else -> {
-                    issues.warn(locations[i], "Style '${st.name}' is declared more than once in this rule, the last value is used")
+                    issues.warn(locations[i], null, "Style '${st.name}' is declared more than once in this rule, the last value is used")
                     list[existing] = st // keeps the position of the first, as before
                 }
             }
