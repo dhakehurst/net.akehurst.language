@@ -14,7 +14,8 @@ The examples use the [Shapes language](../GETTING_STARTED.md#the-example-languag
 **The references of a namespace are given a second time (error).**
 Hint: Put all references of a namespace in one `namespace` block.
 
-The second definition is ignored.
+The second definition is ignored. (A references domain built in code, with two definitions for one namespace,
+gets this code too, with the message "Namespace '...' already contains a definition named '...'".)
 
 ### REF-002
 

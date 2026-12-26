@@ -126,7 +126,7 @@ class ReferencesSemanticAnalyser(
             )
         }
 
-        asm.reportDuplicateDefinitionName(_issues, locationMap)
+        asm.reportDuplicateDefinitionName(_issues, locationMap, definition = ReferencesIssues.REF_001_NAMESPACE_DEFINED_TWICE)
         checkUniqueNames(asm)
         return SemanticAnalysisResultDefault(_resolvedReferences,_issues)
     }

@@ -120,6 +120,15 @@ class test_Doc_GrammarIssues {
     fun GRM_022() = assertRaises(AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "E = v | add ;\nadd = [E / '+']2+ ;\nleaf v = \"[a-z]+\" ;\npreference E {\n    add on '+' left\n}")
 
     @Test
+    fun GRM_025() {
+        val grammar = "namespace test\ngrammar G { S = 'a' ; }\ngrammar G { S = 'b' ; }"
+        val issues = Agl.processorFromStringSimple(GrammarString(grammar)).issues.all
+        val found = issues.filter { it.code == AglGrammarIssues.GRM_025_DUPLICATE_GRAMMAR.code }
+        assertTrue(found.isNotEmpty(), issues.joinToString("\n"))
+        found.forEach { assertEquals(AglGrammarIssues.GRM_025_DUPLICATE_GRAMMAR.hint, it.hint) }
+    }
+
+    @Test
     fun GRM_005_first_match() {
         // grammar.md GRM-005: the first alternative that matches is taken
         assertEquals("S { NUM : '1' }", tree("S = NUM ;\nleaf NUM = \"[0-9]+\" | \"[0-9]+\\.[0-9]+\" ;", "1"))

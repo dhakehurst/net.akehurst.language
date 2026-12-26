@@ -105,7 +105,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
 //        }
 
         checkGrammar(context, asm, AutomatonKind.LOOKAHEAD_1) //TODO: how to check using user specified AutomatonKind ?
-        asm.reportDuplicateDefinitionName(_issues, locationMap, "grammar")
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "grammar", AglGrammarIssues.GRM_025_DUPLICATE_GRAMMAR)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 

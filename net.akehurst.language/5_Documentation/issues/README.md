@@ -16,3 +16,4 @@ marked withdrawn.
 |--------|-----------|------|
 | GRM | grammars | [grammar.md](grammar.md) |
 | REF | references definitions, and scoping and resolving references | [references.md](references.md) |
+| TYP | types definitions | [types.md](types.md) |

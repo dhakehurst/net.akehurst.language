@@ -3,6 +3,7 @@
 The types DSL describes the types of a model: the ASM built by syntax analysis, or any model used by
 [format](format.md), [expressions](expressions.md) or [m2m-transform](m2m-transform.md).
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_Types.kt`.
+The errors reported for a types definition, with their codes and remedies, are explained in [Types issue codes](../issues/types.md).
 
 ## Types generated from a grammar
 

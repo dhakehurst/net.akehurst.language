@@ -151,7 +151,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val pqn = children[1] as PossiblyQualifiedName
         val options = children[2] as List<Pair<String, String>>
         val imports = children[3] as List<Import>
-        val defs = children[4] as List<(namespace: TypesNamespace) -> TypeDefinition>
+        val defs = children[4] as List<(namespace: TypesNamespace) -> TypeDefinition?>
         val assocs = children[5] as List<AssociationInfo>
         val nsName = pqn.asQualifiedName(null)
         val namespace = namespaceFor(nsName, options.toMap(), imports, locationForNode(sentence, target.node)) { optHolder, imps ->
@@ -172,30 +172,48 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
               | interfaceDefinition
               | unionDefinition
               ;*/
-    private fun definition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> TypeDefinition =
-        children[0] as (namespace: TypesNamespace) -> TypeDefinition
+    private fun definition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> TypeDefinition? =
+        children[0] as (namespace: TypesNamespace) -> TypeDefinition?
+
+    /**
+     * the namespace's add function throws on a duplicate name, so it is checked here and reported (2_architecture/keyed-collections.md KL7);
+     * the first type of that name is kept
+     */
+    private fun <T : TypeDefinition> newType(name: SimpleName, nodeInfo: SpptDataNodeInfo, sentence: Sentence, create: (TypesNamespace) -> T): (TypesNamespace) -> T? = { ns ->
+        when {
+            null != ns.findOwnedDefinitionOrNull(name) -> {
+                issues.error(
+                    locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_014_DUPLICATE_TYPE,
+                    "Namespace '${ns.qualifiedName.value}' already contains a type named '${name.value}'"
+                )
+                null
+            }
+
+            else -> create(ns)
+        }
+    }
 
     // singletonDefinition = 'singleton' IDENTIFIER ;
-    private fun singletonDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> SingletonType {
+    private fun singletonDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> SingletonType? {
         val name = SimpleName(children[1] as String)
-        return { namespace: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             SingletonTypeSimple(namespace, name).also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
 
     // primitiveDefinition = 'primitive' IDENTIFIER ;
-    private fun primitiveDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> PrimitiveType {
+    private fun primitiveDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> PrimitiveType? {
         val name = SimpleName(children[1] as String)
-        return { namespace: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             PrimitiveTypeSimple(namespace, name).also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
 
     // enum = 'enum' NAME literals?;
-    private fun enumDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> EnumType {
+    private fun enumDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> EnumType? {
         val name = SimpleName(children[1] as String)
         val literals = children[2] as List<String>? ?: emptyList()
-        return { namespace: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             EnumTypeSimple(namespace, name, literals).also { setLocationFor(it, nodeInfo, sentence) }
         }
     }
@@ -207,11 +225,11 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     }
 
     // 'value' IDENTIFIER supertypes? '(' constructorParameter ')' ;
-    private fun valueDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> ValueType {
+    private fun valueDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> ValueType? {
         val name = SimpleName(children[1] as String)
         val supertypes = children[2] as List<TypeRefInfo>? ?: emptyList()
         val cParam = children[4] as (TypeDefinition) -> ParameterDeclaration
-        return { namespace: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             ValueTypeSimple(namespace, name).also { vt ->
                 setLocationFor(vt, nodeInfo, sentence)
                 supertypes.forEach { st ->
@@ -224,13 +242,13 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     }
 
     // collectionDefinition = 'collection' name typeParameterList supertypes? interfaceBody? ;
-    private fun collectionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> CollectionType {
+    private fun collectionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> CollectionType? {
         val name = SimpleName(children[1] as String)
         val tParams = (children[2] as List<String>).map { TypeParameterSimple(SimpleName((it))) }
         val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
         // TD11 (a): a collection has properties and methods, as an interface
         val body = children[4] as Pair<List<((StructuredType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
-        return { namespace: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             CollectionTypeSimple(namespace, name).also { td ->
                 tParams.forEach { addTypeParameterOrReport(td, it, nodeInfo, sentence) }
                 supertypes.forEach { td.addSupertype(createTypeInstance(namespace, td, it)) }
@@ -242,10 +260,10 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     }
 
     // unionDefinition = 'union' IDENTIFIER '{' alternatives '}' ;
-    private fun unionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> UnionType {
+    private fun unionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> UnionType? {
         val name = SimpleName(children[1] as String)
         val alternatives = (children[3] as List<Any>).toSeparatedList<Any, TypeRefInfo, String>().items
-        return { namespace: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             UnionTypeSimple(namespace, name).also { ut ->
                 alternatives.forEach { tr ->
                     val ti = tr.toTypeInstance(ut)
@@ -256,14 +274,14 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     }
 
     // interfaceDefinition = 'interface' IDENTIFIER typeParameterList? supertypes? interfaceBody? ;
-    private fun interfaceDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> InterfaceType {
+    private fun interfaceDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> InterfaceType? {
         val name = SimpleName(children[1] as String)
         val tParams = children[2] as List<String>? ?: emptyList()
         val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
         val body = children[4] as Pair<List<((InterfaceType) -> PropertyDeclaration)>, List<(StructuredType) -> MethodDefinition?>>?
         val property = body?.first ?: emptyList()
         val methods = body?.second ?: emptyList()
-        return { namespace: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             InterfaceTypeSimple(namespace, name).also { ift ->
                 tParams.forEach { tp -> addTypeParameterOrReport(ift, TypeParameterSimple(SimpleName(tp)), nodeInfo, sentence) }
                 supertypes.forEach { st ->
@@ -290,7 +308,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
           method*
        '}'
     ;*/
-    private fun dataDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> DataType {
+    private fun dataDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> DataType? {
         val name = SimpleName(children[1] as String)
         val tParams = children[2] as List<String>? ?: emptyList()
         val supertypes = children[3] as List<TypeRefInfo>? ?: emptyList()
@@ -298,7 +316,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         val property = children[6] as List<((DataType) -> PropertyDeclaration)>
         val methods = children[7] as List<(StructuredType) -> MethodDefinition?>
 
-        return { ns: TypesNamespace ->
+        return newType(name, nodeInfo, sentence) { ns: TypesNamespace ->
             val dt = DataTypeSimple(ns, name)
             tParams.forEach { tp -> addTypeParameterOrReport(dt, TypeParameterSimple(SimpleName(tp)), nodeInfo, sentence) }
             supertypes.forEach {
@@ -352,7 +370,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                     val (existing, conflict) = owner.existingConstructorPropertyOrConflict(pn, tp, characteristics)
                     when {
                         null != conflict -> {
-                            issues.error(locationForNode(sentence, nodeInfo.node), null, conflict)
+                            issues.error(locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_009_CONSTRUCTOR_PROPERTY_CONFLICT, conflict)
                             null
                         }
                         else -> existing ?: owner.appendPropertyStored(pn, tp, characteristics + PropertyCharacteristic.CONSTRUCTOR)
@@ -386,7 +404,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
                 // TD1/TD2: an issue, not an exception; the first declaration is kept
                 null != existing -> {
                     val what = if (existing.isConstructor) "a constructor parameter" else "a property"
-                    issues.error(locationForNode(sentence, nodeInfo.node), null, "Property '${name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
+                    issues.error(locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_010_DUPLICATE_PROPERTY, "Property '${name.value}' of '${owner.qualifiedName.value}' is already declared by $what")
                     existing
                 }
                 // as the types builder does (derivedPropertyOf), the expression is not part of the text
@@ -400,7 +418,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun addTypeParameterOrReport(owner: TypeDefinition, tp: TypeParameter, nodeInfo: SpptDataNodeInfo, sentence: Sentence) {
         when {
             owner.typeParameters.any { it.name == tp.name } -> issues.error(
-                locationForNode(sentence, nodeInfo.node), null,
+                locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_011_DUPLICATE_TYPE_PARAMETER,
                 "Type parameter '${tp.name.value}' of '${owner.qualifiedName.value}' is already declared"
             )
 
@@ -417,7 +435,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             when {
                 // as TD1: an issue, not an exception; the first declaration is kept
                 null != owner.findOwnedMethodOrNull(name) -> {
-                    issues.error(locationForNode(sentence, nodeInfo.node), null, "Method '${name.value}' of '${owner.qualifiedName.value}' is already declared")
+                    issues.error(locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_012_DUPLICATE_METHOD, "Method '${name.value}' of '${owner.qualifiedName.value}' is already declared")
                     null
                 }
 
@@ -538,7 +556,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             }
             val endType = domain.findTypeDefinitionOrNull(ns, elementRef.name) as? DataType
             if (null == endType) {
-                issues.error(info.location, null, "Association end '${e.name}': type '${elementRef.name.value}' is not found or is not a data type")
+                issues.error(info.location, TypesIssues.TYP_013_ASSOCIATION_END_TYPE, "Association end '${e.name}': type '${elementRef.name.value}' is not found or is not a data type")
                 return
             }
             AssociationEnd(PropertyName(e.name), endType, elementRef.isNullable, collectionTypeName, e.characteristics, true, e.ownedByAssociation)

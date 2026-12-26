@@ -65,7 +65,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         fun checkNoGeneratedNames(asm: TypesDomain, locationMap: LocationMap?): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             fun error(item: Any, owner: Any?, what: String, name: String) = issues.error(
-                locationMap?.get(item) ?: owner?.let { locationMap?.get(it) }, null,
+                locationMap?.get(item) ?: owner?.let { locationMap?.get(it) }, TypesIssues.TYP_001_GENERATED_NAME,
                 "The $what name '$name' contains '$', such names are only generated and can't be defined"
             )
             fun checkTypeInstance(item: Any, owner: Any, ti: TypeInstance) {
@@ -170,22 +170,22 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     // a type that does not (yet) resolve, or holds one that does not (e.g. std not added yet), is checked once it does
                     isFullyResolved(ti).not() -> Unit
                     null != chr && ti.canHoldObject.not() -> issues.error(
-                        loc, null,
+                        loc, TypesIssues.TYP_002_CHARACTERISTIC_ON_VALUE_TYPE,
                         "${item.what} is marked '${chr.asString()}', but its type '$sig' cannot hold an object with identity, 'cmp' and 'ref' are only for data and interface types (or collections, unions of them)"
                     )
 
                     null != chr && ti.canHoldAnything -> issues.error(
-                        loc, null,
-                        "${item.what} is marked '${chr.asString()}', but its type '$sig' can hold any value or object, so 'cmp'/'ref' cannot be checked; leave it unmarked (it is treated as 'cmp')"
+                        loc, TypesIssues.TYP_003_CHARACTERISTIC_ON_ANY,
+                        "${item.what} is marked '${chr.asString()}', but its type '$sig' can hold any value or object, so 'cmp'/'ref' cannot be checked"
                     )
 
                     chr == PropertyCharacteristic.REFERENCE && isMixedUnion(ti) -> issues.error(
-                        loc, null,
-                        "${item.what} is marked 'ref', but its type '$sig' can hold values as well as objects with identity; 'ref' is only for types that hold only objects, mark it 'cmp'"
+                        loc, TypesIssues.TYP_004_REF_ON_MIXED_TYPE,
+                        "${item.what} is marked 'ref', but its type '$sig' can hold values as well as objects with identity, and 'ref' is only for types that hold only objects"
                     )
 
                     null == chr && ti.canHoldObject && ti.canHoldAnything.not() -> issues.error(
-                        loc, null,
+                        loc, TypesIssues.TYP_005_CHARACTERISTIC_MISSING,
                         "${item.what} must be marked 'cmp' or 'ref', because its type '$sig' can hold an object with identity"
                     )
 
@@ -277,7 +277,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 ns.import.forEach { imp ->
                     if (null == complete.findNamespaceOrNull(imp.asQualifiedName)) {
                         issues.error(
-                            locationMap?.get(ns), null,
+                            locationMap?.get(ns), TypesIssues.TYP_006_IMPORT_NOT_FOUND,
                             "Import '${imp.value}' in namespace '${ns.qualifiedName.value}' is not found: there is no such namespace in the types definition, the grammar or the transform"
                         )
                     }
@@ -314,8 +314,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
                 notFound(ref.typeInstance).forEach { n ->
                     issues.error(
-                        locationMap?.get(ref.item) ?: locationMap?.get(ref.owner), null,
-                        "Type '${n.value}' ${ref.usedAs} is not found in namespace '${ref.namespace.value}', its imports, or the other namespaces of the types domain. Is the name misspelled?"
+                        locationMap?.get(ref.item) ?: locationMap?.get(ref.owner), TypesIssues.TYP_007_TYPE_NOT_FOUND,
+                        "Type '${n.value}' ${ref.usedAs} is not found in namespace '${ref.namespace.value}', its imports, or the other namespaces of the types domain"
                     )
                 }
                 // EP76 (David 2026-12-22): a generic type is always given its type arguments, e.g. 'List<String>', never 'List'
@@ -338,7 +338,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
                 wrongArgumentCount(ref.typeInstance).forEach { (n, expected, given) ->
                     issues.error(
-                        locationMap?.get(ref.item) ?: locationMap?.get(ref.owner), null,
+                        locationMap?.get(ref.item) ?: locationMap?.get(ref.owner), TypesIssues.TYP_008_TYPE_ARGUMENT_COUNT,
                         "Type '${n.value}' ${ref.usedAs} needs $expected type argument(s), $given given"
                     )
                 }
@@ -371,7 +371,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         // the others once the grammar namespaces and std are added (the same issue is only reported once)
         asm.resolveImports()
         _issues.addAllFrom(checkCompositeReference(compositeReferenceIn(asm), locationMap))
-        asm.reportDuplicateDefinitionName(_issues, locationMap, "type")
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "type", TypesIssues.TYP_014_DUPLICATE_TYPE)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 

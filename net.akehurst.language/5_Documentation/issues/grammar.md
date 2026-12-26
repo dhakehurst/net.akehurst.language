@@ -203,3 +203,19 @@ Hint: If only one reading is wanted, add a preference rule or change the grammar
 Raised only when ambiguity analysis is switched on (semantic analysis option `OPTIONS_KEY_AMBIGUITY_ANALYSIS`).
 The grammar is ambiguous at that point, or needs more lookahead; the parser still handles it, but a sentence may have
 more than one tree. See [Choice](../dsl/grammar.md#choice) and [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-025
+
+**A namespace defines two grammars of the same name (error).**
+Hint: Rename one of them, or remove the duplicate.
+
+E.g.
+
+```
+namespace test
+grammar G { S = 'a' ; }
+grammar G { S = 'b' ; }
+```
+
+The second `G` is reported. A grammar that extends `G` would not know which one it means.
+

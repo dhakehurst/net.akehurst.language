@@ -20,6 +20,7 @@ package net.akehurst.language.agl.semanticAnalyser
 import net.akehurst.language.api.syntaxAnalyser.LocationMap
 import net.akehurst.language.base.api.Domain
 import net.akehurst.language.sentence.api.InputLocation
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.ram.IssueHolder
 
 /*
@@ -45,14 +46,14 @@ internal fun LocationMap.locationOfElement(element: Any, list: List<Any?>): Inpu
 
 /**
  * reports an error for each definition ([what] names its kind in the message) of a namespace of this domain whose name an earlier definition of the same namespace already has,
- * at the location of that definition, else of its namespace
+ * at the location of that definition, else of its namespace; [definition] gives the code and hint of the DSL
  */
-internal fun Domain<*, *>.reportDuplicateDefinitionName(issues: IssueHolder, locationMap: LocationMap?, what: String = "definition") {
+internal fun Domain<*, *>.reportDuplicateDefinitionName(issues: IssueHolder, locationMap: LocationMap?, what: String = "definition", definition: LanguageIssueDefinition? = null) {
     this.namespace.forEach { ns ->
         ns.definition.laterDuplicateList { it.name }.forEach { def ->
             issues.error(
-                locationMap?.locationOfElement(def, ns.definition) ?: locationMap?.get(ns), null,
-                "Namespace '${ns.qualifiedName.value}' already contains a $what named '${def.name.value}'"
+                locationMap?.locationOfElement(def, ns.definition) ?: locationMap?.get(ns), definition?.code,
+                "Namespace '${ns.qualifiedName.value}' already contains a $what named '${def.name.value}'", definition?.hint
             )
         }
     }
