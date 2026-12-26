@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.agl.simple.contextAsmSimple
@@ -121,7 +122,7 @@ class test_ExpressionsInterpreter_asmReference {
         val (target, issues) = eval(link, "target")
         assertEquals(Unit, target.self, target.toString())
         assertEquals(1, issues.errors.size, issues.toString())
-        assertEquals(ExpressionsInterpreterOverTypedObjectCombined.UNRESOLVED_REFERENCE, issues.errors.first().data, issues.toString())
+        assertEquals(ExpressionsIssues.EXP_105_UNRESOLVED_REFERENCE.code, issues.errors.first().code, issues.toString())
         assertTrue(issues.errors.first().message.startsWith("The reference of property 'target' of 'test.Test.Link' is not resolved"), issues.toString())
         // with '&' it is the (unresolved) reference
         val (ref, _) = eval(link, "&target")

@@ -730,12 +730,12 @@ class test_Expressions_systematic {
         assertEquals(emptyList(), typeErrorsOf("{ x: String? := opt in x }"))
         assertEquals("ns.B", typeOf("{ x: B := aList[1] as B in x }").qualifiedTypeName.value)
         assertEquals(
-            listOf("Variable 'x' is declared 'String' but its value has type 'Integer', use 'as' to narrow"),
+            listOf("Variable 'x' is declared 'String' but its value has type 'Integer'"),
             typeErrorsOf("{ x: String := 2 in x }")
         )
         // no implied cast: a supertype value needs 'as'
         assertEquals(
-            listOf("Variable 'x' is declared 'B' but its value has type 'A', use 'as' to narrow"),
+            listOf("Variable 'x' is declared 'B' but its value has type 'A'"),
             typeErrorsOf("{ x: B := aList[1] in x }")
         )
     }
@@ -751,7 +751,7 @@ class test_Expressions_systematic {
         val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
         assertEquals(StdLibDefault.String, ExpressionTypeResolver(tm, ns, issues).typeOfExpressionStr("{ num := 'a' in num }", selfType))
         assertEquals(
-            listOf("Variable 'num' shadows property 'num' of 'Test' in the block, use '\$self.num' for the property"),
+            listOf("Variable 'num' shadows property 'num' of 'Test' in the block"),
             issues.warnings.map { it.message }
         )
         assertEquals(emptyList(), issues.errors.toList())
@@ -767,7 +767,7 @@ class test_Expressions_systematic {
         assertEquals(listOf("Type 'A' has no property 'nosuch'"), typeErrorsOf("A() { nosuch := 1 }"))
         assertEquals(listOf("Type 'A' has no property 'prop2'"), typeErrorsOf("A() { prop2 := 1 }")) // only the subtype B has it
         assertEquals(
-            listOf("Property 'prop1' of 'A' has type 'String' but the value has type 'Integer', use 'as' to narrow"),
+            listOf("Property 'prop1' of 'A' has type 'String' but the value has type 'Integer'"),
             typeErrorsOf("A() { prop1 := 5 }")
         )
     }

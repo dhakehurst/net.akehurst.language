@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
 import net.akehurst.language.asm.api.AsmCollection
@@ -68,22 +69,6 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     val traceListener: ExecutionTraceListener? = null
 ) {
 
-    companion object {
-        /** the data of the ERROR of a failed 'as' (Q4) */
-        const val CAST_FAILED = "castFailed"
-
-        /** the data of the ERRORs of partial operations outside their domain (Q6) */
-        const val DIVISION_BY_ZERO = "divisionByZero"
-        const val INDEX_OUT_OF_RANGE = "indexOutOfRange"
-        const val EMPTY_COLLECTION = "emptyCollection"
-
-        /** the data of the ERRORs of a read of a non-nullable property that gives \$nothing (Q4) */
-        const val UNRESOLVED_REFERENCE = "unresolvedReference"
-        const val NO_VALUE = "noValue"
-
-        private const val DIVISOR_HINT = "Check the divisor first, e.g. 'd == 0 ? \$nothing : x / d' for a nullable result (see 'Partial operations' in the expressions documentation)."
-        private const val INDEX_HINT = "Check the index against 'size' first (see 'Partial operations' in the expressions documentation)."
-    }
 
     /**
      * true for an interpreter of a processor on the referring side of references (reference resolution, formatting), where '&p'
@@ -123,13 +108,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     val locationMap: LocationMap get() = objectGraph.locationMap
     val typesDomain get() = objectGraph.typesDomain
 
-    fun issueError(item: Any?, message: String, data: Any? = null) {
+    fun issueError(item: Any?, definition: LanguageIssueDefinition, message: String, data: Any? = null) {
         val location = item?.let { this.locationMap[item] }
-        issues.error(location, null, message, data = data)
+        issues.error(location, definition, message, data = data)
     }
 
-    fun issueErrorReturnNothing(item: Any?, message: String, data: Any? = null): TypedObject {
-        issueError(item, message, data)
+    fun issueErrorReturnNothing(item: Any?, definition: LanguageIssueDefinition, message: String, data: Any? = null): TypedObject {
+        issueError(item, definition, message, data)
         return objectGraph.nothing()
     }
 
@@ -140,9 +125,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     protected open fun valueForCreatedObject(valueExpression: Expression, value: TypedObject, createdOrExpression: Any, propertyName: String) {}
 
-    fun issueWarn(item: Any?, message: String, data: Any? = null) {
+    fun issueWarn(item: Any?, definition: LanguageIssueDefinition, message: String, data: Any? = null) {
         val location = item?.let { this.locationMap[item] }
-        issues.warn(location, null, message, data = data)
+        issues.warn(location, definition, message, data = data)
     }
 
     // the depth of nested evaluateExpression calls, issues are given their context when the outermost one ends
@@ -186,10 +171,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             if (expectedIsNullable()) objectGraph.nothing() else throw failure
         }
 
-    /** raises the ERROR [message] (with [hint] and [data]) for [item] and fails the evaluation (Q4), see [catchFailureIf] */
-    private fun failEvaluation(item: Any?, message: String, hint: String?, data: Any? = null): Nothing {
+    /** raises the ERROR [definition] with [message] (and [hint], by default that of the definition) for [item] and fails the evaluation (Q4), see [catchFailureIf] */
+    private fun failEvaluation(item: Any?, definition: LanguageIssueDefinition, message: String, hint: String? = definition.hint): Nothing {
         val location = item?.let { this.locationMap[item] }
-        issues.error(location, null, message, hint, data)
+        issues.error(location, definition.code, message, hint)
         throw EvaluationFailedException(message)
     }
 
@@ -537,7 +522,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             ?: domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(typeReference.typeName) }
             ?: run {
                 // EC3: an issue, not an exception; evaluation goes on with 'Any'
-                issueError(typeReference, "Type not found ${typeReference.typeName.value}, using 'Any'")
+                issueError(typeReference, ExpressionsIssues.EXP_004_TYPE_NOT_FOUND, "Type not found ${typeReference.typeName.value}, using 'Any'")
                 return StdLibDefault.AnyType.resolvedDefinition.type(emptyList(), typeReference.isNullable)
             }
         val targs = typeReference.typeArguments.map { evaluateTypeReference(it, preferredTypesDomain).asTypeArgument }
@@ -607,7 +592,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
                 when {
                     null == elemType -> {
-                        issues.error(null, null, "Cannot find type '${elem.type.qualifiedTypeName}' of List element '$elem'")
+                        issues.error(null, ExpressionsIssues.EXP_107_ELEMENT_TYPE_NOT_FOUND, "Cannot find type '${elem.type.qualifiedTypeName}' of List element '$elem'")
                         objectGraph.cast(elem, listElementType)
                     }
 
@@ -615,7 +600,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     elemType.conformsTo(listElementType) -> objectGraph.cast(elem, elemType)
                     else -> {
                         issues.error(
-                            null, null,
+                            null, ExpressionsIssues.EXP_108_LIST_ELEMENT_TYPE,
                             "List element '$elem' of type '${elem.type.qualifiedTypeName}' does not conform to the expected List element type of '${listElementType}'"
                         )
                         objectGraph.cast(elem, elemType)
@@ -632,7 +617,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val elemType = typesDomain.findTypeByQualifiedNameOrNull(elem.type.qualifiedTypeName)?.type(elem.type.typeArguments)
                 when {
                     null == elemType -> {
-                        issues.error(null, null, "Cannot find type '${elem.type.qualifiedTypeName}' of Map element '$elem'")
+                        issues.error(null, ExpressionsIssues.EXP_107_ELEMENT_TYPE_NOT_FOUND, "Cannot find type '${elem.type.qualifiedTypeName}' of Map element '$elem'")
                         objectGraph.cast(elem, valueType)
                     }
 
@@ -640,7 +625,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     elemType.conformsTo(valueType) -> objectGraph.cast(elem, elemType)
                     else -> {
                         issues.warn(
-                            null, null,
+                            null, ExpressionsIssues.EXP_109_MAP_VALUE_TYPE,
                             "Map element '$elem' does not conform to the expected Map element value type of '${valueType}', using '$elemType'."
                         )
                         objectGraph.cast(elem, elemType)
@@ -694,7 +679,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, -(objectGraph.untyped(value) as Double))
 
         else -> {
-            issues.error(null, null, "'$op' not supported for type '${value.type.qualifiedTypeName}'")
+            issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for type '${value.type.qualifiedTypeName}'")
             objectGraph.nothing()
         }
     }
@@ -719,7 +704,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isBooleanOrNothing(lhs) && isBooleanOrNothing(rhs) -> objectGraph.nothing()
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -741,7 +726,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isBooleanOrNothing(lhs) && isBooleanOrNothing(rhs) -> objectGraph.nothing()
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -760,7 +745,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isBooleanOrNothing(lhs) && isBooleanOrNothing(rhs) -> objectGraph.nothing()
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -817,7 +802,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.valueOf(rhs) as Long
                 when (rhsv) {
                     // Q6 (David 25 Dec 2026): a partial operation outside its domain fails the evaluation, as a failed 'as' (Q4)
-                    0L -> failEvaluation(null, "Division by zero in '/'", DIVISOR_HINT, DIVISION_BY_ZERO)
+                    0L -> failEvaluation(null, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "Division by zero in '/'")
 
                     else -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv / rhsv)
                 }
@@ -831,7 +816,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -855,7 +840,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -869,7 +854,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val rhsv = objectGraph.untyped(rhs) as Long
                 when (rhsv) {
                     // Q6 (David 25 Dec 2026): a partial operation outside its domain fails the evaluation, as a failed 'as' (Q4)
-                    0L -> failEvaluation(null, "Division by zero in '%'", DIVISOR_HINT, DIVISION_BY_ZERO)
+                    0L -> failEvaluation(null, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "Division by zero in '%'")
 
                     else -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv % rhsv)
                 }
@@ -883,7 +868,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -927,7 +912,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
@@ -941,7 +926,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 when {
                     lhsv.endsWith(rhsv) -> objectGraph.createPrimitiveValue(StdLibDefault.String.qualifiedTypeName, lhsv.substring(0, lhsv.length - rhsv.length))
                     else -> {
-                        issues.warn(null, null, "'$rhsv' is not a suffix of '$lhsv'") // EP12: out of domain
+                        issues.warn(null, ExpressionsIssues.EXP_111_NOT_A_SUFFIX, "'$rhsv' is not a suffix of '$lhsv'") // EP12: out of domain
                         objectGraph.nothing()
                     }
                 }
@@ -961,13 +946,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+                issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
                 objectGraph.nothing()
             }
         }
 
         else -> {
-            issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+            issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
             objectGraph.nothing()
         }
     }
@@ -985,7 +970,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 //_issues.error(null, null, "evaluation of 'self' only works if self is a String, got an object of type '${self::class.simpleName}'")
                 // EC3: an issue, not an exception
                 evc.self
-                    ?: issueErrorReturnNothing(expression, "No '\$self' value is defined")
+                    ?: issueErrorReturnNothing(expression, ExpressionsIssues.EXP_112_NO_SELF, "No '\$self' value is defined")
             }
 
             expression.name.startsWith("\$") -> {
@@ -993,13 +978,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val name = expression.name
                 evc.getOrInParent(name)
                     ?: evc.self?.let { evaluatePropertyNameInternal(it, PropertyName(name), expression.asReference, getProperty) }
-                    ?: issueErrorReturnNothing(expression, $$"Evaluation Context does not contain special value '$$name' and there is no '$self' object with that property name") // EC3
+                    ?: issueErrorReturnNothing(expression, ExpressionsIssues.EXP_113_NO_SPECIAL_VALUE, $$"Evaluation Context does not contain special value '$$name' and there is no '$self' object with that property name") // EC3
             }
 
             else -> evc.getOrInParent(expression.name)
                 ?: evc.self?.let { evaluatePropertyNameInternal(it, PropertyName(expression.name), expression.asReference, getProperty) }
                 ?: let {
-                    issues.warn(null, null, $$"Evaluation Context does not contain root expression '$${expression.name}' and there is no '$self' object with that property name")
+                    issues.warn(null, ExpressionsIssues.EXP_114_NO_ROOT_VALUE, $$"Evaluation Context does not contain root expression '$${expression.name}' and there is no '$self' object with that property name")
                     objectGraph.nothing()
                 }
         }
@@ -1024,7 +1009,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val result = funcDefinition?.let {
             callFunction(funcDefinition, argValues) { tr -> evaluateTypeReference(tr) }
         } ?: run {
-            issueErrorReturnNothing(null, "No function named '${funcName}' was declared.")
+            issueErrorReturnNothing(null, ExpressionsIssues.EXP_030_FUNCTION_NOT_FOUND, "No function named '${funcName}' was declared.")
             objectGraph.nothing()
         }
         return result
@@ -1055,7 +1040,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val ti = tr?.let { evaluateTypeReferenceOrNull(it, null) }
         return when (ti) {
             null -> {
-                issueWarn(expression, "'${ExpressionTypeResolver.FUNCTION_TYPE_NAMED}': no type named '${text ?: args.singleOrNull()?.self}', the value is '\$nothing'")
+                issueWarn(expression, ExpressionsIssues.EXP_121_TYPE_NAMED_NOT_FOUND, "'${ExpressionTypeResolver.FUNCTION_TYPE_NAMED}': no type named '${text ?: args.singleOrNull()?.self}', the value is '\$nothing'")
                 objectGraph.nothing()
             }
             else -> objectGraph.typedAs(ti, StdLibDefault.Type.type())
@@ -1152,16 +1137,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         when {
             errorsRaised() > errorsBefore -> throw EvaluationFailedException("Reading property '${propertyName.value}' of '$typeName' failed")
             prop.isReference -> failEvaluation(
-                null,
+                null, ExpressionsIssues.EXP_105_UNRESOLVED_REFERENCE,
                 "The reference of property '${propertyName.value}' of '$typeName' is not resolved, and its type '${declaredType.signature(null, 0)}' is not nullable",
-                "Read '&${propertyName.value}' for the reference itself, or check '&${propertyName.value}.value != \$nothing' first (see 'References' in the expressions documentation).",
-                UNRESOLVED_REFERENCE
+                "Read '&${propertyName.value}' for the reference itself, or check '&${propertyName.value}.value != \$nothing' first (see 'References' in the expressions documentation)."
             )
             else -> failEvaluation(
-                null,
-                "Property '${propertyName.value}' of '$typeName' has no value, and its type '${declaredType.signature(null, 0)}' is not nullable",
-                "Declare it nullable if it may have no value (see 'Nullable types' in the expressions documentation).",
-                NO_VALUE
+                null, ExpressionsIssues.EXP_106_NO_VALUE,
+                "Property '${propertyName.value}' of '$typeName' has no value, and its type '${declaredType.signature(null, 0)}' is not nullable"
             )
         }
     }
@@ -1178,7 +1160,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     private fun failIfIndexOutOfRange(obj: TypedObject, index: Long) {
         val size = elementCountOrNull(obj) ?: return
         if (index < 0 || index >= size) {
-            failEvaluation(null, "Index $index is out of range for a List of size $size", INDEX_HINT, INDEX_OUT_OF_RANGE)
+            failEvaluation(null, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE, "Index $index is out of range for a List of size $size")
         }
     }
 
@@ -1188,9 +1170,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val def = obj.type.resolvedDefinitionOrNull ?: return
         if (def != StdLibDefault.List && def != StdLibDefault.OrderedSet) return
         if (0 == elementCountOrNull(obj)) {
-            failEvaluation(null, "'${propertyName.value}' of an empty ${def.name.value}",
-                "Check 'isEmpty' first, e.g. 'l.isEmpty ? \$nothing : l.${propertyName.value}' for a nullable result (see 'Partial operations' in the expressions documentation).",
-                EMPTY_COLLECTION
+            failEvaluation(null, ExpressionsIssues.EXP_104_EMPTY_COLLECTION, "'${propertyName.value}' of an empty ${def.name.value}",
+                "Check 'isEmpty' first, e.g. 'l.isEmpty ? \$nothing : l.${propertyName.value}' for a nullable result (see 'Partial operations' in the expressions documentation)."
             )
         }
     }
@@ -1216,7 +1197,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 return when {
                     p.propertyName in td.literals -> Pair(objectGraph.createEnumValue(td, p.propertyName), i + 1)
                     else -> {
-                        issues.error(null, null, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}'")
+                        issues.error(null, ExpressionsIssues.EXP_003_NO_ENUM_LITERAL, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}'")
                         Pair(objectGraph.nothing(), i + 1)
                     }
                 }
@@ -1244,17 +1225,17 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val name = objectGraph.valueOf(obj)
         return when {
             null == enumType -> {
-                issues.error(null, null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeName.value}' is not")
+                issues.error(null, ExpressionsIssues.EXP_016_TO_ENUM_NOT_ENUM_TYPE, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${typeArgument.typeName.value}' is not")
                 objectGraph.nothing()
             }
 
             name !is String -> {
-                issues.error(null, null, "'$METHOD_TO_ENUM' is a method of String, not of '${obj.type.typeName.value}'")
+                issues.error(null, ExpressionsIssues.EXP_008_TO_ENUM_NOT_ON_STRING, "'$METHOD_TO_ENUM' is a method of String, not of '${obj.type.typeName.value}'")
                 objectGraph.nothing()
             }
 
             name !in enumType.literals -> {
-                issues.warn(null, null, "Enum type '${enumType.name.value}' has no literal '$name'") // EP12: out of domain
+                issues.warn(null, ExpressionsIssues.EXP_115_TO_ENUM_NO_LITERAL, "Enum type '${enumType.name.value}' has no literal '$name'") // EP12: out of domain
                 objectGraph.nothing()
             }
 
@@ -1305,7 +1286,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 }
 
                 else -> {
-                    issues.error(null, null, "Only one index value should be used for Lists")
+                    issues.error(null, ExpressionsIssues.EXP_116_INDEX_COUNT, "Only one index value should be used for Lists")
                     objectGraph.nothing()
                 }
             }
@@ -1317,13 +1298,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 }
 
                 else -> {
-                    issues.error(null, null, "Only one index value should be used for Maps")
+                    issues.error(null, ExpressionsIssues.EXP_116_INDEX_COUNT, "Only one index value should be used for Maps")
                     objectGraph.nothing()
                 }
             }
 
             else -> {
-                issues.error(null, null, "Index operation on non List value is not possible: '${obj.asString()}'")
+                issues.error(null, ExpressionsIssues.EXP_117_NOT_INDEXABLE, "Index operation on non List value is not possible: '${obj.asString()}'")
                 objectGraph.nothing()
             }
         }
@@ -1339,7 +1320,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                issues.error(null, null, "Index value must evaluate to an Integer for Lists")
+                issues.error(null, ExpressionsIssues.EXP_118_INDEX_NOT_INTEGER, "Index value must evaluate to an Integer for Lists")
                 objectGraph.nothing()
             }
         }
@@ -1350,12 +1331,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val valueType = obj.type.typeArguments.getOrNull(1)?.type
         return when {
             null == keyType -> {
-                issues.error(null, null, "Key type not found for object with type '${obj.type.signature(null, 0)}'")
+                issues.error(null, ExpressionsIssues.EXP_119_MAP_TYPE_NOT_FOUND, "Key type not found for object with type '${obj.type.signature(null, 0)}'")
                 objectGraph.nothing()
             }
 
             null == valueType -> {
-                issues.error(null, null, "Value type not found for object with type '${obj.type.signature(null, 0)}'")
+                issues.error(null, ExpressionsIssues.EXP_119_MAP_TYPE_NOT_FOUND, "Value type not found for object with type '${obj.type.signature(null, 0)}'")
                 objectGraph.nothing()
             }
 
@@ -1365,7 +1346,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                issues.error(null, null, "Index value of type '${idx.type.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'")
+                issues.error(null, ExpressionsIssues.EXP_017_MAP_KEY_TYPE, "Index value of type '${idx.type.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'")
                 objectGraph.nothing()
             }
         }
@@ -1387,7 +1368,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> issueErrorReturnNothing(
-                expression.condition,
+                expression.condition, ExpressionsIssues.EXP_120_CONDITION_VALUE_NOT_BOOLEAN,
                 "Conditions/Options in a ternary condition expression must result in a Boolean value: '${expression.condition}' is of type '${condValue.type}' = ${condValue.self}"
             )
         }
@@ -1451,7 +1432,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 }
 
                 else -> return issueErrorReturnNothing(
-                    opt.condition,
+                    opt.condition, ExpressionsIssues.EXP_120_CONDITION_VALUE_NOT_BOOLEAN,
                     "Conditions/Options in a when expression must result in a Boolean value: '${opt.condition}' is of type '${condValue.type}' = ${condValue.self}"
                 )
             }
@@ -1467,7 +1448,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeName.value}")
+            ?: return issueErrorReturnNothing(expression, ExpressionsIssues.EXP_004_TYPE_NOT_FOUND, "Type not found ${expression.targetType.typeName.value}")
         // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning.
         // 'e as? T' gives $nothing with no warning, for a cast that is expected to fail for some values (e.g. a choice of alternatives)
         return when {
@@ -1479,10 +1460,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             expression.isSafe -> objectGraph.nothing()
             // Q4 (David 25 Dec 2026): a failed 'as' is an ERROR, the evaluation fails up to the nearest catch point (catchFailureIf)
             else -> failEvaluation(
-                expression,
-                "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}'",
-                "Use 'as?' where the value may be of another type, it gives \$nothing, and keep the result nullable or filter out \$nothing (see 'Failed casts' in the expressions documentation).",
-                CAST_FAILED
+                expression, ExpressionsIssues.EXP_101_CAST_FAILED,
+                "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}'"
             )
         }
     }
@@ -1495,7 +1474,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         //TODO: do we need a type check? or can we assume it is already done in semantic analysis!
         val exprResult = eval(evc, expression.expression)
         val tgtType = evaluateTypeReferenceOrNull(expression.targetType, exprResult.accessor.typesDomain)
-            ?: return issueErrorReturnNothing(expression, "Type not found ${expression.targetType.typeName.value}")
+            ?: return issueErrorReturnNothing(expression, ExpressionsIssues.EXP_004_TYPE_NOT_FOUND, "Type not found ${expression.targetType.typeName.value}")
         // EP56: the same check as 'as' (looking into collections, Maps, Pairs whose run-time type arguments are not precise)
         val res = exprResult.type.conformsTo(tgtType) || (objectGraph.isNothing(exprResult).not() && valueConformsTo(exprResult, tgtType))
         return objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, res)
@@ -1541,7 +1520,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val typeDef = typeLookup?.invoke(expression.possiblyQualifiedTypeName)
             ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(expression.possiblyQualifiedTypeName)
         return when (typeDef) {
-            null -> issueErrorReturnNothing(expression, "Type not found ${expression.possiblyQualifiedTypeName}")
+            null -> issueErrorReturnNothing(expression, ExpressionsIssues.EXP_004_TYPE_NOT_FOUND, "Type not found ${expression.possiblyQualifiedTypeName}")
             // VN5, N2: the value notation of a reference, '&{ 'scope:/a/b' : T }' (a ReferenceLiteralExpression) or 'Reference<T>() { locator := 'scope:/a/b' }':
             // an unresolved reference, its block sets the locator
             StdLibDefault.Reference -> {
@@ -1571,7 +1550,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 createStructureValue(typeDef.qualifiedName, constructorArgs)
             }
 
-            else -> issueErrorReturnNothing(expression, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")
+            else -> issueErrorReturnNothing(expression, ExpressionsIssues.EXP_122_NOT_CREATABLE, "Cannot create an object of type '${typeDef.qualifiedName.value}', it is not a data type or value type")
         }
     }
 
@@ -1610,7 +1589,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when {
             args.isEmpty() -> when {
                 constructors.isEmpty() || constructors.any { c -> c.parameters.all { null != it.defaultValue } } -> emptyMap()
-                else -> null.also { issueError(expression, "Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}") } // EC3
+                else -> null.also { issueError(expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND, "Type '${typeDef.qualifiedName.value}' has no declared constructor with 0 parameters, declared constructors are: ${declared()}") } // EC3
             }
 
             else -> {
@@ -1630,7 +1609,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                         } ?: run {
                             // EC3: an issue, not an exception
                             if (reportNotFound) issueError(
-                                expression,
+                                expression, ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND,
                                 "Constructor not found for '${typeDef.qualifiedName.value}' with arguments (${argNames.zip(args).joinToString { (n, a) -> "$n: ${a.type.signature(null, 0)}" }}), declared constructors are: ${declared()}"
                             )
                             return null
@@ -1725,7 +1704,7 @@ internal fun evaluateComparisonOperator(objectGraph: ObjectGraphAccessorMutatorC
         }
 
         else -> {
-            objectGraph.issues.error(null, null, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
+            objectGraph.issues.error(null, ExpressionsIssues.EXP_110_OPERATOR_VALUE_TYPES, "'$op' not supported for types '${lhs.type.qualifiedTypeName}' and '${rhs.type.qualifiedTypeName}'")
             objectGraph.nothing()
         }
     }

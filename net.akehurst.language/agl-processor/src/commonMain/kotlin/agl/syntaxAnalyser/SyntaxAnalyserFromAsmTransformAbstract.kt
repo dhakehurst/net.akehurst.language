@@ -740,9 +740,9 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 // the expression interpreter quotes the expression
                 val msg = "${it.message}, of the transform rule for grammar rule '${target.node.rule.tag}'"
                 when (it.kind) {
-                    LanguageIssueKind.ERROR -> super.issues.error(loc, null, msg, data = it.data)
-                    LanguageIssueKind.WARNING -> super.issues.warn(loc, null, msg, data = it.data)
-                    else -> super.issues.info(loc, null, msg, data = it.data)
+                    LanguageIssueKind.ERROR -> super.issues.error(loc, it.code, msg, it.hint, data = it.data)
+                    LanguageIssueKind.WARNING -> super.issues.warn(loc, it.code, msg, it.hint, data = it.data)
+                    else -> super.issues.info(loc, it.code, msg, it.hint, data = it.data)
                 }
             }
         }

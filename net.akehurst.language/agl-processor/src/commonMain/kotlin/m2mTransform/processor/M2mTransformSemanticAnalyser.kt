@@ -17,6 +17,8 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+import net.akehurst.kotlinx.issues.api.IssueCode
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ResolvableReference
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
@@ -96,7 +98,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val strictlyTyped = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
         checkUniqueNames(asm)
         when {
-            null == sentenceContext -> _issues.warn(null, null, "No sentence context provided, either provide one or switch off Semantic Analysis.")
+            null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
             else -> {
                 // transform extends: resolve first, the rules of a transform include the inherited ones (allRule)
                 asm.allTransformRuleSet.forEach { def -> resolveTransformExtends(asm, def, sentenceContext) }
@@ -105,8 +107,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     def.domainParameterByName.entries.forEach { (k, v) ->
                         val td = (sentenceContext.findVisibleItemList(v.value) { true }).firstOrNull()?.item
                         when (td) {
-                            null -> _issues.error(locationMap?.get(def), null, "TypesDomain '${v.value}' for parameter '${k.value}' of transform '${def.name.value}' not found in the sentence context, add it to the context or correct the name.")
-                            !is TypesDomain -> _issues.error(locationMap?.get(def), null, "'${v.value}' for parameter '${k.value}' of transform '${def.name.value}' is not a TypesDomain in the sentence context, rather a '${td::class.simpleName}'")
+                            null -> _issues.error(locationMap?.get(def), M2mTransformIssues.M2M_002_DOMAIN_NOT_FOUND, "TypesDomain '${v.value}' for parameter '${k.value}' of transform '${def.name.value}' not found in the sentence context.")
+                            !is TypesDomain -> _issues.error(locationMap?.get(def), M2mTransformIssues.M2M_003_DOMAIN_NOT_TYPES, "'${v.value}' for parameter '${k.value}' of transform '${def.name.value}' is not a TypesDomain in the sentence context, rather a '${td::class.simpleName}'")
                             else -> def.resolveDomainParameter(k, td)
                         }
                     }
@@ -117,7 +119,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                         // resolve extends references
                         v.extends.forEach { e ->
                             when (val r = def.findAllRuleOrNull(e.reference.asPossiblyQualifiedName.simpleName)) { //TODO: support qnames !
-                                null -> _issues.error(locationMap?.get(def), null, "Rule '${e.reference.asString(".")}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
+                                null -> _issues.error(locationMap?.get(def), M2mTransformIssues.M2M_004_EXTENDED_RULE_NOT_FOUND, "Rule '${e.reference.asString(".")}' extended by rule '${k.value}' in transform '${def.name.value}' not found.")
                                 else -> e.resolved = r
                             }
                         }
@@ -126,7 +128,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                             when {
                                 // an unresolved domain parameter is reported once, for the transform
                                 null == typesDomain && def.domainParameterByName.containsKey(dr) -> Unit
-                                null == typesDomain -> _issues.error(ruleLocation(def, k), null, "Domain '${dr.value}' used in rule '${k.value}' is not a parameter of transform '${def.name.value}', expected one of ${def.domainParameterByName.keys.joinToString { "'${it.value}'" }}")
+                                null == typesDomain -> _issues.error(ruleLocation(def, k), M2mTransformIssues.M2M_005_DOMAIN_NOT_PARAMETER, "Domain '${dr.value}' used in rule '${k.value}' is not a parameter of transform '${def.name.value}', expected one of ${def.domainParameterByName.keys.joinToString { "'${it.value}'" }}")
                                 else -> {
                                     val typeIssues = dv.variable.resolveType(typesDomain)
                                     _issues.addAll(withRuleLocation(typeIssues, def, v))
@@ -187,7 +189,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             }
         }
 
-        asm.reportDuplicateDefinitionName(_issues, locationMap, "transform")
+        asm.reportDuplicateDefinitionName(_issues, locationMap, "transform", M2mTransformIssues.M2M_006_DUPLICATE_TRANSFORM)
         return SemanticAnalysisResultDefault(emptyList(), _issues)
     }
 
@@ -234,17 +236,17 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                         val propDecl = td.type().findAllResolvedPropertyOrNull(PropertyName(pn.value))
                         when {
                             null == pd -> _issues.error(
-                                ruleLocation(def, ruleName), null,
+                                ruleLocation(def, ruleName), M2mTransformIssues.M2M_007_TEMPLATE_NO_PROPERTY,
                                 "In rule '${ruleName.value}' of transform '${def.name.value}', type '${td.name.value}' has no property '${pn.value}' (used in the template '${pn.value} == ...'), expected one of ${props.keys.joinToString { "'${it.value}'" }}"
                             )
                             // EP73: '&p == e' is about the reference (key) of a 'ref' property
                             pt.isReference && (null == propDecl || (propDecl.isReference.not() && "true" != propDecl.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR])) -> _issues.error(
-                                ruleLocation(def, ruleName), null,
-                                "In rule '${ruleName.value}' of transform '${def.name.value}', '&${pn.value} == ...': property '${pn.value}' of '${td.name.value}' is not declared 'ref', '&' is about the reference of a 'ref' property, use '${pn.value} == ...'"
+                                ruleLocation(def, ruleName), M2mTransformIssues.M2M_008_REF_TEMPLATE_NOT_REF,
+                                "In rule '${ruleName.value}' of transform '${def.name.value}', '&${pn.value} == ...': property '${pn.value}' of '${td.name.value}' is not declared 'ref', '&' is about the reference of a 'ref' property"
                             )
                             pt.isReference && pt.rhs is ObjectTemplate -> _issues.error(
-                                ruleLocation(def, ruleName), null,
-                                "In rule '${ruleName.value}' of transform '${def.name.value}', '&${pn.value} == ...' is about the reference of property '${pn.value}' of '${td.name.value}' (a name or a reference), so it cannot be an object template, use '${pn.value} == ...' for the referred object"
+                                ruleLocation(def, ruleName), M2mTransformIssues.M2M_009_REF_TEMPLATE_OBJECT,
+                                "In rule '${ruleName.value}' of transform '${def.name.value}', '&${pn.value} == ...' is about the reference of property '${pn.value}' of '${td.name.value}' (a name or a reference), so it cannot be an object template"
                             )
                             else -> Unit
                         }
@@ -269,7 +271,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val td = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(expr.possiblyQualifiedTypeName) }
         when {
             null == td -> _issues.error(
-                ruleLocation(def, ruleName), null,
+                ruleLocation(def, ruleName), M2mTransformIssues.M2M_010_CREATE_TYPE_NOT_FOUND,
                 "In rule '${ruleName.value}' of transform '${def.name.value}', the type '${expr.possiblyQualifiedTypeName.value}' to create for domain '${dr.value}' is not found in the domains of the transform"
             )
 
@@ -278,7 +280,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 expr.propertyAssignments.forEach { pa ->
                     if (null == props[PropertyName(pa.variable.name)]) {
                         _issues.error(
-                            ruleLocation(def, ruleName), null,
+                            ruleLocation(def, ruleName), M2mTransformIssues.M2M_011_ASSIGN_NO_PROPERTY,
                             "In rule '${ruleName.value}' of transform '${def.name.value}', type '${td.name.value}' has no property '${pa.variable.name}' (assigned in '${td.name.value}() { ${pa.variable.name} := ... }'), expected one of ${props.keys.joinToString { "'${it.value}'" }}"
                         )
                     }
@@ -331,8 +333,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val usedVariables = used.filterIndexed { i, n -> (i in enumLiteralStarts && isEnumTypeName(n)).not() }
         usedVariables.filter { it !in bound }.distinct().forEach { n ->
             _issues.error(
-                ruleLocation(def, rule.name), null,
-                "In rule '${rule.name.value}' of transform '${def.name.value}', the variable '$n' is used but never bound; bind it in a template (e.g. 'name == $n'), as a rule parameter, or with a 'when'/'where' call"
+                ruleLocation(def, rule.name), M2mTransformIssues.M2M_012_UNBOUND_VARIABLE,
+                "In rule '${rule.name.value}' of transform '${def.name.value}', the variable '$n' is used but never bound"
             )
         }
     }
@@ -405,8 +407,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             val vt = typeOf(valueExpr, true) ?: return
             val (td, domain) = TargetValueTypes.firstSourceTypeIn(vt, target, sources) ?: return
             _issues.error(
-                ruleLocation(def, rule.name), null,
-                "In rule '${rule.name.value}' of transform '${def.name.value}', the value '${valueExpr.asString()}' for $what is, or holds, objects of type '${td.qualifiedName.value}' of source domain '${domain.name.value}'; a target object must not hold source objects, create target objects instead (e.g. with 'map')"
+                ruleLocation(def, rule.name), M2mTransformIssues.M2M_013_SOURCE_OBJECT_IN_TARGET,
+                "In rule '${rule.name.value}' of transform '${def.name.value}', the value '${valueExpr.asString()}' for $what is, or holds, objects of type '${td.qualifiedName.value}' of source domain '${domain.name.value}'; a target object must not hold source objects"
             )
         }
 
@@ -421,7 +423,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             val vt = checkable(typeOf(valueExpr)) ?: return
             if (!vt.conformsTo(tt)) {
                 _issues.error(
-                    ruleLocation(def, rule.name), null,
+                    ruleLocation(def, rule.name), M2mTransformIssues.M2M_014_VALUE_TYPE,
                     "In rule '${rule.name.value}' of transform '${def.name.value}', the value '${valueExpr.asString()}' has type '${vt.typeName.value}', which does not conform to the type '${tt.typeName.value}' of $what"
                 )
             }
@@ -559,7 +561,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     private fun checkEnforceDirections(def: M2mTransformRuleSet, rule: M2MTransformRelation) {
         rule.domainSignature.map { it.domainRef }.distinct().forEach { dr ->
             val problems = M2mEnforceDirection.problems(rule, dr)
-            if (problems.isNotEmpty()) _issues.warn(ruleLocation(def, rule.name), null, M2mEnforceDirection.message(rule, dr, problems))
+            if (problems.isNotEmpty()) _issues.warn(ruleLocation(def, rule.name), M2mTransformIssues.M2M_015_NOT_ENFORCEABLE, M2mEnforceDirection.message(rule, dr, problems))
         }
     }
 
@@ -596,15 +598,15 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val location = locationMap?.get(def)
         val called = def.findAllRuleOrNull(call.ruleName)
         when (called) {
-            null -> _issues.error(location, null, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' is not found.")
+            null -> _issues.error(location, M2mTransformIssues.M2M_016_CALLED_RULE_NOT_FOUND, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' is not found.")
             else -> {
                 call.resolveAs(called)
                 call.domainArgumentByDomain.keys.filter { it !in called.domainRefs }.forEach { dr ->
-                    _issues.error(location, null, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' has no domain '${dr.value}'.")
+                    _issues.error(location, M2mTransformIssues.M2M_017_CALLED_RULE_NO_DOMAIN, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' has no domain '${dr.value}'.")
                 }
                 val paramNames = called.parameters.map { it.name }
                 call.ruleArgumentByName.keys.filter { it !in paramNames }.forEach { an ->
-                    _issues.error(location, null, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' has no parameter '${an.value}'.")
+                    _issues.error(location, M2mTransformIssues.M2M_018_CALLED_RULE_NO_PARAMETER, "In '$clause' clause of rule '${callerName.value}' in transform '${def.name.value}', the called rule '${call.ruleName.value}' has no parameter '${an.value}'.")
                 }
             }
         }
@@ -626,7 +628,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     ?: all.firstOrNull { it.name.value == name.value }
             } ?: findTransformInContext(sentenceContext, def, name)
             when (found) {
-                null -> _issues.error(null, null, "Transform '${name.value}' extended by transform '${def.name.value}' not found, neither in the text nor in the sentence context.")
+                null -> _issues.error(null, M2mTransformIssues.M2M_019_EXTENDED_TRANSFORM_NOT_FOUND, "Transform '${name.value}' extended by transform '${def.name.value}' not found, neither in the text nor in the sentence context.")
                 else -> ref.resolved = found
             }
         }
@@ -671,14 +673,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         inherited.forEach { rule ->
             val owner = libraryOwner.entries.first { it.key === rule }.value
             val reported = mutableSetOf<String>()
-            fun err(msg: String) {
-                if (reported.add(msg)) _issues.error(location, null, "Rule '${rule.name.value}' of transform '${owner.name.value}' (extended by transform '${def.name.value}'): $msg")
+            fun err(code: IssueCode?, hint: String?, msg: String) {
+                if (reported.add(msg)) _issues.error(location, code, "Rule '${rule.name.value}' of transform '${owner.name.value}' (extended by transform '${def.name.value}'): $msg", hint)
             }
             checkLibraryRule(rule, owner, def, ::err)
         }
     }
 
-    private fun checkLibraryRule(rule: M2mTransformRule, owner: M2mTransformRuleSet, def: M2mTransformRuleSet, err: (String) -> Unit) {
+    private fun checkLibraryRule(rule: M2mTransformRule, owner: M2mTransformRuleSet, def: M2mTransformRuleSet, err: (IssueCode?, String?, String) -> Unit) {
         val userDomains = def.domainParameterResolved
         val allUserDomains = userDomains.values.toList()
         fun isStd(td: TypeDefinition) = td.namespace.qualifiedName == StdLibDefault.qualifiedName
@@ -688,7 +690,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         fun checkType(t: TypeInstance?, domains: List<TypesDomain>, domainText: String) {
             val td = t?.resolvedDefinitionOrNull ?: return
             if (!isStd(td) && td !is TupleType && null == userDefinition(td, domains)) {
-                err("type '${td.qualifiedName.value}' is not in $domainText.")
+                err(M2mTransformIssues.M2M_020_LIBRARY_RULE_TYPE.code, M2mTransformIssues.M2M_020_LIBRARY_RULE_TYPE.hint, "type '${td.qualifiedName.value}' is not in $domainText.")
             }
             t.typeArguments.forEach { checkType(it.type, domains, domainText) }
         }
@@ -708,9 +710,9 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                         if (null != userDef && null != libProp) {
                             val userProp = userProps[propName]
                             when {
-                                null == userProp -> err("type '${userDef.qualifiedName.value}' in $domainText has no property '${pn.value}'.")
+                                null == userProp -> err(M2mTransformIssues.M2M_021_LIBRARY_RULE_PROPERTY.code, M2mTransformIssues.M2M_021_LIBRARY_RULE_PROPERTY.hint, "type '${userDef.qualifiedName.value}' in $domainText has no property '${pn.value}'.")
                                 userProp.typeInstance.conformsTo(libProp.typeInstance).not() ->
-                                    err("property '${pn.value}' of type '${userDef.qualifiedName.value}' in $domainText has type '${userProp.typeInstance.signature(null, 0)}', which does not conform to '${libProp.typeInstance.signature(null, 0)}'.")
+                                    err(M2mTransformIssues.M2M_022_LIBRARY_RULE_PROPERTY_TYPE.code, M2mTransformIssues.M2M_022_LIBRARY_RULE_PROPERTY_TYPE.hint, "property '${pn.value}' of type '${userDef.qualifiedName.value}' in $domainText has type '${userProp.typeInstance.signature(null, 0)}', which does not conform to '${libProp.typeInstance.signature(null, 0)}'.")
                             }
                         }
                         checkTemplate(pt.rhs, libProp?.typeInstance, domains, domainText)
@@ -745,7 +747,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             }
             val libErrors = expressionTypeErrors(owner.domainParameterResolved, rule, libTypes).map { it.message }.toSet()
             val userErrors = expressionTypeErrors(userDomains, rule, libTypes.mapValues { (_, t) -> rebase(t) })
-            userErrors.filter { it.message !in libErrors }.forEach { err(it.message) }
+            userErrors.filter { it.message !in libErrors }.forEach { err(it.code, it.hint, it.message) }
         }
     }
 
@@ -778,7 +780,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         fun checkTemplate(rhs: PropertyTemplateRhs, where: String) {
             when (rhs) {
                 is ObjectTemplate -> {
-                    rhs.propertyTemplate.reportDuplicates({ it.propertyName }) { _issues.error(_locationMap?.get(rhs), null, "$where, property '${it.value}' has more than one template in '${rhs.asString().replace(Regex("\\s+"), " ")}'.") }
+                    rhs.propertyTemplate.reportDuplicates({ it.propertyName }) { _issues.error(_locationMap?.get(rhs), M2mTransformIssues.M2M_023_DUPLICATE_PROPERTY_TEMPLATE, "$where, property '${it.value}' has more than one template in '${rhs.asString().replace(Regex("\\s+"), " ")}'.") }
                     rhs.propertyTemplate.forEach { checkTemplate(it.rhs, where) }
                 }
 
@@ -788,20 +790,20 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         }
 
         fun checkCall(call: RuleCall, where: String) {
-            call.ruleArgument.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(call), null, "$where, the call of rule '${call.ruleName.value}' gives parameter '${it.value}' more than once.") }
-            call.domainArgument.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(call), null, "$where, the call of rule '${call.ruleName.value}' gives domain '${it.value}' more than once.") }
+            call.ruleArgument.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(call), M2mTransformIssues.M2M_024_DUPLICATE_RULE_ARGUMENT, "$where, the call of rule '${call.ruleName.value}' gives parameter '${it.value}' more than once.") }
+            call.domainArgument.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(call), M2mTransformIssues.M2M_025_DUPLICATE_DOMAIN_ARGUMENT, "$where, the call of rule '${call.ruleName.value}' gives domain '${it.value}' more than once.") }
         }
 
         asm.allTransformRuleSet.forEach { def ->
             val inTransform = "transform '${def.name.value}'"
-            def.domainParameter.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(def), null, "Domain '${it.value}' is a parameter of $inTransform more than once.") }
-            def.rule.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(def), null, "Rule '${it.value}' is defined more than once in $inTransform.") }
+            def.domainParameter.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(def), M2mTransformIssues.M2M_026_DUPLICATE_DOMAIN_PARAMETER, "Domain '${it.value}' is a parameter of $inTransform more than once.") }
+            def.rule.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(def), M2mTransformIssues.M2M_027_DUPLICATE_RULE, "Rule '${it.value}' is defined more than once in $inTransform.") }
             def.rule.forEach { rule ->
                 val inRule = "In rule '${rule.name.value}' of $inTransform"
-                rule.parameters.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(rule), null, "$inRule, parameter '${it.value}' is declared more than once.") }
-                rule.domainSignature.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(rule), null, "$inRule, domain '${it.value}' is given more than once.") }
+                rule.parameters.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(rule), M2mTransformIssues.M2M_028_DUPLICATE_RULE_PARAMETER, "$inRule, parameter '${it.value}' is declared more than once.") }
+                rule.domainSignature.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(rule), M2mTransformIssues.M2M_029_DUPLICATE_RULE_DOMAIN, "$inRule, domain '${it.value}' is given more than once.") }
                 if (rule is M2mTransformPatternRule) {
-                    rule.pivot.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(rule), null, "$inRule, pivot '${it.value}' is declared more than once.") }
+                    rule.pivot.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(rule), M2mTransformIssues.M2M_030_DUPLICATE_PIVOT, "$inRule, pivot '${it.value}' is declared more than once.") }
                     rule.domainTemplate.forEach { checkTemplate(it.rhs, inRule) }
                     (listOfNotNull(rule.when_ as? RuleCall) + rule.where).forEach { checkCall(it, inRule) }
                 }
@@ -809,10 +811,10 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         }
         asm.allTransformTest.forEach { test ->
             val inTest = "transform-test '${test.name.value}'"
-            test.domainParameter.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(test), null, "Domain '${it.value}' is a parameter of $inTest more than once.") }
-            test.testCase.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(test), null, "$inTest already contains a test-case named '${it.value}'.") }
+            test.domainParameter.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(test), M2mTransformIssues.M2M_031_DUPLICATE_TEST_DOMAIN, "Domain '${it.value}' is a parameter of $inTest more than once.") }
+            test.testCase.reportDuplicates({ it.name }) { _issues.error(_locationMap?.get(test), M2mTransformIssues.M2M_032_DUPLICATE_TEST_CASE, "$inTest already contains a test-case named '${it.value}'.") }
             test.testCase.forEach { tc ->
-                tc.domain.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(tc), null, "test-case '${tc.name.value}' gives domain '${it.value}' more than once.") }
+                tc.domain.reportDuplicates({ it.domainRef }) { _issues.error(_locationMap?.get(tc), M2mTransformIssues.M2M_033_DUPLICATE_TEST_CASE_DOMAIN, "test-case '${tc.name.value}' gives domain '${it.value}' more than once.") }
             }
         }
     }
@@ -820,23 +822,23 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     private fun checkTransformExtends(def: M2mTransformRuleSet) {
         val supers = def.extends.mapNotNull { it.resolved }
         if (extendsTransitively(def, def, mutableListOf())) {
-            _issues.error(null, null, "Transform '${def.name.value}' extends itself (directly or through other transforms).")
+            _issues.error(null, M2mTransformIssues.M2M_034_EXTENDS_ITSELF, "Transform '${def.name.value}' extends itself (directly or through other transforms).")
             return
         }
         supers.forEach { sup ->
             if (sup.domainParameterByName != def.domainParameterByName) {
                 val fmt = { m: Map<DomainReference, SimpleName> -> m.entries.joinToString { "${it.key.value}:${it.value.value}" } }
-                _issues.error(null, null, "Transform '${def.name.value}' extends '${sup.name.value}', but their domains differ: (${fmt(def.domainParameterByName)}) and (${fmt(sup.domainParameterByName)}).")
+                _issues.error(null, M2mTransformIssues.M2M_035_EXTENDS_DOMAINS_DIFFER, "Transform '${def.name.value}' extends '${sup.name.value}', but their domains differ: (${fmt(def.domainParameterByName)}) and (${fmt(sup.domainParameterByName)}).")
             }
         }
         val inherited = supers.flatMap { it.allRule.map { r -> r.name } }.toSet()
         def.rule.forEach { r ->
             when {
                 r.isOverride && r.name !in inherited ->
-                    _issues.error(null, null, "Rule '${r.name.value}' in transform '${def.name.value}' is marked 'override', but no rule named '${r.name.value}' is inherited.")
+                    _issues.error(null, M2mTransformIssues.M2M_036_OVERRIDE_NOTHING, "Rule '${r.name.value}' in transform '${def.name.value}' is marked 'override', but no rule named '${r.name.value}' is inherited.")
 
                 r.isOverride.not() && r.name in inherited ->
-                    _issues.error(null, null, "Rule '${r.name.value}' in transform '${def.name.value}' replaces an inherited rule with the same name, it must be marked 'override'.")
+                    _issues.error(null, M2mTransformIssues.M2M_037_OVERRIDE_MISSING, "Rule '${r.name.value}' in transform '${def.name.value}' replaces an inherited rule with the same name, it must be marked 'override'.")
             }
         }
     }
@@ -878,7 +880,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val location = ruleLocation(def, rule.name)
         val exprTypes = expressionsByDomainOf(rule).map { (e, dr) -> Pair(e, resolverFor(dr).typeFor(e, StdLibDefault.AnyType, location)) }
         exprIssues.errors.distinctBy { it.message }.forEach { i ->
-            _issues.error(i.location ?: location, null, "In rule '${rule.name.value}' of transform '${def.name.value}': ${i.message}", data = i.data)
+            _issues.error(i.location ?: location, i.code, "In rule '${rule.name.value}' of transform '${def.name.value}': ${i.message}", i.hint, data = i.data)
         }
         checkTemplateReferenceValues(def, rule, exprTypes)
     }
@@ -903,7 +905,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                             val vt = typeOf(ptRhs.expression)
                             val issue = vt?.let { ExpressionTypeResolver.referenceAssignmentIssueOrNull(pt.isReference, it, pd, t!!.typeName.value, "==") }
                             if (null != issue) {
-                                _issues.error(ruleLocation(def, rule.name), null, "In rule '${rule.name.value}' of transform '${def.name.value}', $issue")
+                                _issues.error(ruleLocation(def, rule.name), M2mTransformIssues.M2M_038_TEMPLATE_REFERENCE_VALUE, "In rule '${rule.name.value}' of transform '${def.name.value}', $issue")
                             }
                         }
                         walk(ptRhs, templatePropertyType(pt, pd))

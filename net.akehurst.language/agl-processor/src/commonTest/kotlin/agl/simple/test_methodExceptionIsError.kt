@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.simple
 
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import net.akehurst.language.agl.Agl
 import net.akehurst.language.api.processor.CrossReferenceString
 import net.akehurst.language.api.processor.GrammarString
@@ -67,7 +68,7 @@ class test_methodExceptionIsError {
             assertTrue(it.message.startsWith("Index 0 is out of range for a List of size 0, "), it.message)
             assertTrue(true == it.hint?.startsWith("Check the index against 'size' first"), it.toString())
             assertTrue(it.message.endsWith(", in the expression 'requirement.get(0).id'"), it.message)
-            assertEquals(net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE, it.data, it.toString())
+            assertEquals(ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code, it.code, it.toString())
         }
     }
 }

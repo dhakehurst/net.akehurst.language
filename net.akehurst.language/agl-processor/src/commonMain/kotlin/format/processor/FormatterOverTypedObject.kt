@@ -147,7 +147,7 @@ class FormatterOverTypedObject(
         }
         if (mostSpecific.size > 1) {
             issueWarn(
-                mostSpecific[0].second,
+                mostSpecific[0].second, AglFormatIssues.FMT_101_AMBIGUOUS_RULE,
                 "Format rules for ${mostSpecific.joinToString { "'${it.first.typeName.value}'" }} all match type '${type.typeName.value}' in formatSet '${formatSetName.value}', using the rule for '${mostSpecific[0].first.typeName.value}'"
             )
         }
@@ -184,7 +184,7 @@ class FormatterOverTypedObject(
         }
         // EC3: an unknown format set is an issue, not an exception; nothing is formatted
         if (null == formatDomain.findFirstFormatSetByPossiblyQualifiedNameOrNull(formatSetName)) {
-            issueError(null, "Format set '${formatSetName.value}' cannot be found")
+            issueError(null, AglFormatIssues.FMT_102_FORMAT_SET_NOT_FOUND, "Format set '${formatSetName.value}' cannot be found")
             return@withLock FormatResultDefault(_output + Pair(FormatResultDefault.DEFAULT, ""), issues)
         }
         checkParameterValues(formatSetName, evc)
@@ -203,7 +203,7 @@ class FormatterOverTypedObject(
             val value = evc.getOrInParent(p.name)
             when {
                 null == value -> {
-                    issueError(formatSet, "No value for parameter '${p.name}' of format set '${formatSet.qualifiedName.value}', \$nothing is used")
+                    issueError(formatSet, AglFormatIssues.FMT_103_NO_PARAMETER_VALUE, "No value for parameter '${p.name}' of format set '${formatSet.qualifiedName.value}', \$nothing is used")
                     evc.setNamedValue(p.name, objectGraph.nothing())
                 }
 
@@ -213,7 +213,7 @@ class FormatterOverTypedObject(
                     val declaredDef = declared?.resolvedDefinitionOrNull
                     if (null != valueDef && null != declaredDef && valueDef != StdLibDefault.NothingType.resolvedDefinition && valueDef.conformsTo(declaredDef).not()) {
                         issueWarn(
-                            formatSet,
+                            formatSet, AglFormatIssues.FMT_104_PARAMETER_VALUE_TYPE,
                             "The value for parameter '${p.name}' of format set '${formatSet.qualifiedName.value}' has type '${valueDef.name.value}' but the parameter has type '${declaredDef.name.value}'"
                         )
                     }
@@ -282,12 +282,12 @@ class FormatterOverTypedObject(
             null == outputOptionAny -> resultStr // nothing needed - use result string
             else -> when {
                 outputOptionAny !is LiteralExpression -> {
-                    issueError(null, "The option '#output' must be a literal String.")
+                    issueError(null, AglFormatIssues.FMT_105_OUTPUT_NOT_LITERAL, "The option '#output' must be a literal String.")
                     ""
                 }
 
                 outputOptionAny.value !is String -> {
-                    issueError(null, "The option '#output' must be a literal String.")
+                    issueError(null, AglFormatIssues.FMT_105_OUTPUT_NOT_LITERAL, "The option '#output' must be a literal String.")
                     ""
                 }
 
@@ -297,7 +297,7 @@ class FormatterOverTypedObject(
                     val applicableType = typesDomain.findFirstDefinitionOrNull(SimpleName(applicableTypeName))
                     when {
                         null == applicableType -> {
-                            issueError(null, "The applicable type '$applicableTypeName' of the option '#output' is not found.")
+                            issueError(null, AglFormatIssues.FMT_106_OUTPUT_TYPE_NOT_FOUND, "The applicable type '$applicableTypeName' of the option '#output' is not found.")
                             ""
                         }
 
@@ -312,7 +312,7 @@ class FormatterOverTypedObject(
                             val outputFmtDom = Agl.formatDomain(FormatString(formatExpr), typesDomain)
                             when {
                                 outputFmtDom.allIssues.errors.isNotEmpty() || null == outputFmtDom.asm -> {
-                                    issueError(null, "Cannot process the output directive '$outputOption'.")
+                                    issueError(null, AglFormatIssues.FMT_107_OUTPUT_DIRECTIVE, "Cannot process the output directive '$outputOption'.")
                                     issues.addAll(outputFmtDom.allIssues)
                                 }
 
@@ -321,13 +321,13 @@ class FormatterOverTypedObject(
                                     val outputName = Agl.format(outputFmtDom.asm!!, objectGraph, self)
                                     when {
                                         outputName.issues.errors.isNotEmpty() || null == outputName.sentence -> {
-                                            issueError(null, "Cannot process the output directive '$outputOption'.")
+                                            issueError(null, AglFormatIssues.FMT_107_OUTPUT_DIRECTIVE, "Cannot process the output directive '$outputOption'.")
                                             issues.addAll(outputName.issues)
                                         }
 
                                         else -> when {
                                             _output.contains(outputName.sentence!!) -> {
-                                                issueError(null, "Output named '${outputName.sentence!!}' is already defined.")
+                                                issueError(null, AglFormatIssues.FMT_108_DUPLICATE_OUTPUT, "Output named '${outputName.sentence!!}' is already defined.")
                                             }
 
                                             else -> _output[outputName.sentence!!] = resultStr
@@ -349,7 +349,7 @@ class FormatterOverTypedObject(
             elType.isPrimitive -> Unit // not need to warn
             elType.resolvedDefinitionOrNull is EnumType -> Unit // an enum value prints as its literal
             evc.self?.self is Formatable -> Unit // MA2: an object without a format rule is printed by its asString
-            else -> issueWarn(null, "No format rule found for type '${elType.typeName.value}' in formatSet '${formatSetName.value}'.")
+            else -> issueWarn(null, AglFormatIssues.FMT_109_NO_RULE, "No format rule found for type '${elType.typeName.value}' in formatSet '${formatSetName.value}'.")
         }
         val self = evc.self
         return when (self) {
@@ -367,7 +367,7 @@ class FormatterOverTypedObject(
             is SpecialType -> when {
                 StdLibDefault.NothingType.resolvedDefinition == selfType -> ""
                 StdLibDefault.AnyType.resolvedDefinition == selfType -> {
-                    issues.warn(null, null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
+                    issues.warn(null, AglFormatIssues.FMT_109_NO_RULE, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
                     self.self.toString()
                 }
 
@@ -384,7 +384,7 @@ class FormatterOverTypedObject(
                 }
             }
             is SingletonType, is ValueType -> {
-                issues.warn(null, null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
+                issues.warn(null, AglFormatIssues.FMT_109_NO_RULE, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
                 objectGraph.valueOf(self).toString()
             }
 
@@ -437,7 +437,7 @@ class FormatterOverTypedObject(
         val value = res.self
         return when (value) {
             null -> {
-                issueError(formatExpr, "Expression should result in a value, got 'null'")
+                issueError(formatExpr, AglFormatIssues.FMT_110_EXPRESSION_NULL, "Expression should result in a value, got 'null'")
                 ""
             }
 
@@ -454,13 +454,13 @@ class FormatterOverTypedObject(
         val value = res.self
         return when (value) {
             null -> {
-                issueError(expression, "Expression should result in a value, got 'null'")
+                issueError(expression, AglFormatIssues.FMT_110_EXPRESSION_NULL, "Expression should result in a value, got 'null'")
                 ""
             }
 
             is String -> value as String
             else -> {
-                issueError(expression, "Expression should result in a String, got '${value::class.simpleName}'")
+                issueError(expression, AglFormatIssues.FMT_111_EXPRESSION_NOT_STRING, "Expression should result in a String, got '${value::class.simpleName}'")
                 "ERROR"
             }
         }
@@ -692,7 +692,7 @@ class FormatterOverTypedObject(
                     }
 
                     else -> {
-                        issueError(templateElement, "Expected a collection object but got a '${obj::class.simpleName}'")
+                        issueError(templateElement, AglFormatIssues.FMT_112_NOT_A_COLLECTION, "Expected a collection object but got a '${obj::class.simpleName}'")
                         $$"$ERROR"
                     }
                 }
@@ -725,7 +725,7 @@ class FormatterOverTypedObject(
                 }
 
                 // EC3: an issue, not an exception; the option is not used
-                else -> issueError(opt.condition, "Conditions/Options in a when expression must result in a Boolean value: '${opt.condition}'")
+                else -> issueError(opt.condition, AglFormatIssues.FMT_113_CONDITION_NOT_BOOLEAN, "Conditions/Options in a when expression must result in a Boolean value: '${opt.condition}'")
             }
         }
         return ""
@@ -782,7 +782,7 @@ class FormatterOverTypedObject(
         return when (func) {
             null -> {
                 val decl = objectGraph.functionLib.findOwnedDeclarationOrNull(expression.possiblyQualifiedName.value)
-                    ?: return issueErrorReturnNothing(expression, "Function named '${expression.possiblyQualifiedName.value}' not found.") // EC3
+                    ?: return issueErrorReturnNothing(expression, AglFormatIssues.FMT_114_FUNCTION_NOT_FOUND, "Function named '${expression.possiblyQualifiedName.value}' not found.") // EC3
                 objectGraph.callFunction(decl, argValues) { tr -> evaluateTypeReference(tr) }
             }
 
@@ -801,7 +801,7 @@ class FormatterOverTypedObject(
                 }
 
                 else -> {
-                    issueError(expression, "Function named '$funcName' could not be executed.")
+                    issueError(expression, AglFormatIssues.FMT_115_FUNCTION_FAILED, "Function named '$funcName' could not be executed.")
                     objectGraph.nothing()
                 }
             }

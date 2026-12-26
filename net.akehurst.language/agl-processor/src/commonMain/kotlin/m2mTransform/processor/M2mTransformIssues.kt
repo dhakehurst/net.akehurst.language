@@ -1,0 +1,167 @@
+/*
+ * Copyright (C) 2026 Dr. David H. Akehurst (http://dr.david.h.akehurst.net)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+package net.akehurst.language.m2mTransform.processor
+
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+
+/**
+ * The sorts of issue found in an m2m transform definition (codes M2M-001..) and when a transform is run (M2M-101..), each with its hint.
+ * An issue found in an expression of a rule keeps the code and hint of that expression issue (EXP-nnn).
+ * Each code is explained in 5_Documentation/issues/m2m-transform.md, in the section named after it;
+ * when a hint changes, change its section there too. A number is never reused.
+ */
+object M2mTransformIssues {
+    /** Semantic analysis without a sentence context. */
+    val M2M_001_NO_CONTEXT = LanguageIssueDefinition("M2M-001", "Give a sentence context in the semantic analysis options, or switch semantic analysis off.")
+
+    /** The types domain of a domain parameter is not in the sentence context. */
+    val M2M_002_DOMAIN_NOT_FOUND = LanguageIssueDefinition("M2M-002", "Add the types domain to the sentence context, or correct the name.")
+
+    /** The name given for a domain parameter is in the sentence context, but is not a types domain. */
+    val M2M_003_DOMAIN_NOT_TYPES = LanguageIssueDefinition("M2M-003", null)
+
+    /** A rule extends a rule that is not found. */
+    val M2M_004_EXTENDED_RULE_NOT_FOUND = LanguageIssueDefinition("M2M-004", "Check the name of the extended rule.")
+
+    /** A rule uses a domain that is not a domain parameter of its transform. */
+    val M2M_005_DOMAIN_NOT_PARAMETER = LanguageIssueDefinition("M2M-005", "Use one of the domains listed in the message, or add a domain parameter to the transform.")
+
+    /** A namespace defines two transforms of the same name. */
+    val M2M_006_DUPLICATE_TRANSFORM = LanguageIssueDefinition("M2M-006", "Rename one of them, or merge them.")
+
+    /** A property template names a property that the type does not have. */
+    val M2M_007_TEMPLATE_NO_PROPERTY = LanguageIssueDefinition("M2M-007", "Use one of the properties listed in the message.")
+
+    /** '&p == ...' for a property that is not declared 'ref'. */
+    val M2M_008_REF_TEMPLATE_NOT_REF = LanguageIssueDefinition("M2M-008", "Write the template without '&'.")
+
+    /** '&p == ...' with an object template. */
+    val M2M_009_REF_TEMPLATE_OBJECT = LanguageIssueDefinition("M2M-009", "Write the template without '&' to match the referred object.")
+
+    /** The type of an object to create is not in the domains of the transform. */
+    val M2M_010_CREATE_TYPE_NOT_FOUND = LanguageIssueDefinition("M2M-010", null)
+
+    /** A property assignment of a created object names a property that the type does not have. */
+    val M2M_011_ASSIGN_NO_PROPERTY = LanguageIssueDefinition("M2M-011", "Use one of the properties listed in the message.")
+
+    /** A variable is used but never bound. */
+    val M2M_012_UNBOUND_VARIABLE = LanguageIssueDefinition("M2M-012", "Bind it in a template (e.g. 'name == v'), as a rule parameter, or with a 'when' or 'where' call.")
+
+    /** A value for a target object is, or holds, an object of a source domain. */
+    val M2M_013_SOURCE_OBJECT_IN_TARGET = LanguageIssueDefinition("M2M-013", "Create target objects instead, e.g. with 'map'.")
+
+    /** A value whose type does not conform to the type it is given to. */
+    val M2M_014_VALUE_TYPE = LanguageIssueDefinition("M2M-014", null)
+
+    /** A relation cannot be enforced towards a domain. */
+    val M2M_015_NOT_ENFORCEABLE = LanguageIssueDefinition("M2M-015", null)
+
+    /** A 'when' or 'where' clause calls a rule that is not found. */
+    val M2M_016_CALLED_RULE_NOT_FOUND = LanguageIssueDefinition("M2M-016", "Check the name of the called rule.")
+
+    /** A rule call gives a domain that the called rule does not have. */
+    val M2M_017_CALLED_RULE_NO_DOMAIN = LanguageIssueDefinition("M2M-017", null)
+
+    /** A rule call gives a parameter that the called rule does not have. */
+    val M2M_018_CALLED_RULE_NO_PARAMETER = LanguageIssueDefinition("M2M-018", null)
+
+    /** A transform extends a transform that is not found. */
+    val M2M_019_EXTENDED_TRANSFORM_NOT_FOUND = LanguageIssueDefinition("M2M-019", "Check the name, or add the extended transform to the sentence context.")
+
+    /** A rule inherited from another transform uses a type that is not in the domains of the extending transform. */
+    val M2M_020_LIBRARY_RULE_TYPE = LanguageIssueDefinition("M2M-020", null)
+
+    /** A rule inherited from another transform uses a property that the type of the extending transform's domain does not have. */
+    val M2M_021_LIBRARY_RULE_PROPERTY = LanguageIssueDefinition("M2M-021", null)
+
+    /** A rule inherited from another transform uses a property whose type in the extending transform's domain does not conform. */
+    val M2M_022_LIBRARY_RULE_PROPERTY_TYPE = LanguageIssueDefinition("M2M-022", null)
+
+    /** An object template has more than one template for a property. */
+    val M2M_023_DUPLICATE_PROPERTY_TEMPLATE = LanguageIssueDefinition("M2M-023", "Combine them into one template.")
+
+    /** A rule call gives a parameter more than once. */
+    val M2M_024_DUPLICATE_RULE_ARGUMENT = LanguageIssueDefinition("M2M-024", "Give each parameter once.")
+
+    /** A rule call gives a domain more than once. */
+    val M2M_025_DUPLICATE_DOMAIN_ARGUMENT = LanguageIssueDefinition("M2M-025", "Give each domain once.")
+
+    /** A transform has a domain parameter more than once. */
+    val M2M_026_DUPLICATE_DOMAIN_PARAMETER = LanguageIssueDefinition("M2M-026", "Rename or remove one of them.")
+
+    /** A transform defines two rules of the same name. */
+    val M2M_027_DUPLICATE_RULE = LanguageIssueDefinition("M2M-027", "Rename one of them, or merge them.")
+
+    /** A rule declares a parameter more than once. */
+    val M2M_028_DUPLICATE_RULE_PARAMETER = LanguageIssueDefinition("M2M-028", "Rename or remove one of them.")
+
+    /** A rule gives a domain more than once. */
+    val M2M_029_DUPLICATE_RULE_DOMAIN = LanguageIssueDefinition("M2M-029", "Give each domain once.")
+
+    /** A rule declares a pivot more than once. */
+    val M2M_030_DUPLICATE_PIVOT = LanguageIssueDefinition("M2M-030", "Rename or remove one of them.")
+
+    /** A transform-test has a domain parameter more than once. */
+    val M2M_031_DUPLICATE_TEST_DOMAIN = LanguageIssueDefinition("M2M-031", "Rename or remove one of them.")
+
+    /** A transform-test has two test-cases of the same name. */
+    val M2M_032_DUPLICATE_TEST_CASE = LanguageIssueDefinition("M2M-032", "Rename one of them.")
+
+    /** A test-case gives a domain more than once. */
+    val M2M_033_DUPLICATE_TEST_CASE_DOMAIN = LanguageIssueDefinition("M2M-033", "Give each domain once.")
+
+    /** A transform extends itself, directly or through others. */
+    val M2M_034_EXTENDS_ITSELF = LanguageIssueDefinition("M2M-034", "Remove one of the 'extends' that make the cycle.")
+
+    /** A transform extends a transform with different domains. */
+    val M2M_035_EXTENDS_DOMAINS_DIFFER = LanguageIssueDefinition("M2M-035", "Give the transform the same domain parameters as the one it extends.")
+
+    /** A rule is marked 'override', but no rule of that name is inherited. */
+    val M2M_036_OVERRIDE_NOTHING = LanguageIssueDefinition("M2M-036", "Remove 'override', or correct the rule name.")
+
+    /** A rule replaces an inherited rule of the same name without 'override'. */
+    val M2M_037_OVERRIDE_MISSING = LanguageIssueDefinition("M2M-037", "Mark the rule 'override', or rename it.")
+
+    /** A property template '&p == ...' or 'p == ...' with a value of the wrong sort for a 'ref' property (see the message). */
+    val M2M_038_TEMPLATE_REFERENCE_VALUE = LanguageIssueDefinition("M2M-038", null)
+
+    /** 'when' or 'where' in a table rule. */
+    val M2M_039_TABLE_WHEN_WHERE = LanguageIssueDefinition("M2M-039", "Write the rule as a relation or mapping to use 'when' or 'where'.")
+
+    /** A namespace defines two transform-tests of the same name. */
+    val M2M_040_DUPLICATE_TRANSFORM_TEST = LanguageIssueDefinition("M2M-040", "Rename one of them, or merge them.")
+
+    // ---- running a transform ----
+
+    /** The type of a domain of a rule is not resolved; the rule is not run. */
+    val M2M_101_DOMAIN_TYPE_NOT_RESOLVED = LanguageIssueDefinition("M2M-101", null)
+
+    /** The direction asked for is not a domain of the transform. */
+    val M2M_102_NOT_A_DIRECTION = LanguageIssueDefinition("M2M-102", "Give one of the transform's domain names as the direction.")
+
+    /** The type of an object template is not resolved. */
+    val M2M_103_TEMPLATE_TYPE_NOT_RESOLVED = LanguageIssueDefinition("M2M-103", null)
+
+    /** An object template whose type is not a data type or value type. */
+    val M2M_104_NOT_CREATABLE = LanguageIssueDefinition("M2M-104", null)
+
+    /** A collection template matched against an existing collection (not supported yet). */
+    val M2M_105_COLLECTION_MATCH_UNSUPPORTED = LanguageIssueDefinition("M2M-105", null)
+
+    /** An unnamed element of a collection template with property templates (not supported yet). */
+    val M2M_106_UNNAMED_ELEMENT_UNSUPPORTED = LanguageIssueDefinition("M2M-106", "Name the element.")
+}

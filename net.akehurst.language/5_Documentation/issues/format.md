@@ -1,6 +1,6 @@
 # Format issue codes (FMT)
 
-Issues found in a format definition (see [the format DSL](../dsl/format.md)).
+Issues found in a format definition, and when formatting (see [the format DSL](../dsl/format.md)).
 The code and hint of each are defined in `AglFormatIssues`
 (`agl-processor/src/commonMain/kotlin/format/processor/AglFormatIssues.kt`). See [Issue codes](README.md).
 The examples are format definitions for the [Shapes language](../GETTING_STARTED.md#the-example-language), and are
@@ -8,7 +8,7 @@ checked by `test_Doc_FormatIssues`.
 
 An issue found in the expression of a format rule (e.g. a property the rule's type does not have) is reported as
 `Format rule for 'T': ...` and keeps the code and hint of that expression issue.
-The issues found while a sentence or model is formatted will get their codes with those of the expressions.
+The issues found while a sentence or model is formatted are FMT-101.. ([below](#issues-found-when-formatting)).
 
 ### FMT-001
 
@@ -150,3 +150,93 @@ The first format set is kept, the second is ignored.
 Hint: Correct the errors of the format definition first.
 
 Nothing is formatted. The errors of the format definition are reported with it.
+
+## Issues found when formatting
+
+FMT-101.. are found when a sentence is formatted. An issue of an expression in a template keeps its code and hint
+([EXP](expressions.md)).
+
+### FMT-101
+
+**More than one format rule matches the type of an element, and none is more specific (warning).**
+Hint: Add a rule for the element's own type, or remove one of the rules.
+
+The rule written first is used. The format definition is checked for such rules too ([FMT-008](#fmt-008)).
+
+### FMT-102
+
+**The format set asked for is not found (error).**
+Hint: Check the name of the format set given to the formatter.
+
+Nothing is formatted.
+
+### FMT-103
+
+**No value is given for a parameter of the format set (error).**
+Hint: Give a value for the parameter when formatting.
+
+`$nothing` is used for it.
+
+### FMT-104
+
+**The value given for a parameter of the format set is not of the parameter's type (warning).**
+Hint: none.
+
+### FMT-105
+
+**The option `#output` is not a literal String (error).**
+Hint: Write the option's value as a literal String.
+
+### FMT-106
+
+**The type named in the option `#output` is not found (error).**
+Hint: none.
+
+### FMT-107
+
+**The output directive of the option `#output` cannot be processed (error).**
+Hint: none.
+
+The issues of the directive follow.
+
+### FMT-108
+
+**Two `#output` options name the same output (error).**
+Hint: Give each output its own name.
+
+### FMT-109
+
+**No format rule for the type of an element (warning).**
+Hint: none.
+
+The element is formatted by default.
+
+### FMT-110
+
+**An expression in a template gives null (error).**
+Hint: none.
+
+### FMT-111
+
+**An expression in a template gives a value that is not a String (error).**
+Hint: none.
+
+### FMT-112
+
+**A template loop over a value that is not a collection (error).**
+Hint: none.
+
+### FMT-113
+
+**A `when` condition in a template whose value is not a Boolean (error).**
+Hint: none.
+
+### FMT-114
+
+**A function called in a template is not found (error).**
+Hint: none.
+
+### FMT-115
+
+**A function called in a template cannot be executed (error).**
+Hint: none.

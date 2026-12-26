@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import net.akehurst.language.expressions.processor.ExpressionsIssues
 import kotlinx.coroutines.test.runTest
 import net.akehurst.language.expressions.processor.ObjectGraphAccessorMutatorByReflection
 import net.akehurst.language.agl.syntaxAnalyser.LocationMapDefault
@@ -178,7 +179,7 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null, null,
+                null, ExpressionsIssues.EXP_133_PROPERTY_NOT_FOUND.code,
                 "Property 'prop2' not found on 'TestObj', in the expression 'prop2'",
                 // EP14 (app report, 24 Dec 2026): a property the object does not have is a type error, without data
                 null
@@ -215,9 +216,9 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null, null,
+                null, ExpressionsIssues.EXP_117_NOT_INDEXABLE.code,
                 "Index operation on non List value is not possible: 'strValue', in the expression 'prop1[0]'"
-            )
+            , ExpressionsIssues.EXP_117_NOT_INDEXABLE.hint)
         )
         test_fail(tm, self, "ns.TestObj", "prop1[0]", Unit, expectedIssues)
     }
@@ -237,9 +238,9 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null, null,
+                null, ExpressionsIssues.EXP_116_INDEX_COUNT.code,
                 "Only one index value should be used for Lists, in the expression 'propList[0, 1, 2]'"
-            )
+            , ExpressionsIssues.EXP_116_INDEX_COUNT.hint)
         )
         test_fail(tm, self, "ns.TestObj", "propList[0,1,2]", Unit, expectedIssues)
     }
@@ -259,9 +260,9 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null, null,
+                null, ExpressionsIssues.EXP_118_INDEX_NOT_INTEGER.code,
                 "Index value must evaluate to an Integer for Lists, in the expression 'propList['a']'"
-            )
+            , ExpressionsIssues.EXP_118_INDEX_NOT_INTEGER.hint)
         )
         test_fail(tm, self, "ns.TestObj", "propList['a']", Unit, expectedIssues)
     }
@@ -281,10 +282,9 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, // Q6: a partial operation outside its domain is an ERROR
-                null, null,
+                null, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code,
                 "Index 4 is out of range for a List of size 3, in the expression 'propList[4]'",
-                "Check the index against 'size' first (see 'Partial operations' in the expressions documentation).",
-                ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE
+                "Check the index against 'size' first (see 'Partial operations' in the expressions documentation)."
             )
         )
         test_fail(tm, self, "ns.TestObj", "propList[4]", Unit, expectedIssues)

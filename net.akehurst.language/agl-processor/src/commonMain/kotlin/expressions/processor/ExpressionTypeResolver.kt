@@ -111,19 +111,6 @@ class ExpressionTypeResolver(
         /** RQ4: the std function that looks a type up by a name given as data */
         const val FUNCTION_TYPE_NAMED = "typeNamed"
 
-        /** the data of the issue for a 'k' in 'when (X.\$alternative) { k -> ... }' that is not an alternative of X (EP52) */
-        const val NOT_AN_ALTERNATIVE = "notAnAlternative"
-        /** data of the ERROR for 'toEnum' called on a value that is already an enum (reported also by resolvers with their own issue holder) */
-        const val TO_ENUM_ON_ENUM = "toEnumOnEnum"
-        /** data of the ERROR for a method that the (known) receiver type does not have, or a Map key of the wrong type (reported also by resolvers with their own issue holder) */
-        const val UNKNOWN_METHOD_OR_KEY = "unknownMethodOrKey"
-
-        /** issue data: an infix operator with operands of types it is not defined for (F10) */
-        const val INFIX_OPERAND_TYPES = "infixOperandTypes"
-
-        /** issue data: a condition that is not a Boolean, e.g. a Boolean? (Q7) */
-        const val CONDITION_NOT_BOOLEAN = "conditionNotBoolean"
-
         private fun isWrittenNameType(t: TypeInstance): Boolean = t.conformsTo(StdLibDefault.String.nullable())
                 || (t.resolvedDefinitionOrNull == StdLibDefault.List && t.typeArguments.singleOrNull()?.type?.conformsTo(StdLibDefault.String.nullable()) == true)
 
@@ -266,13 +253,13 @@ class ExpressionTypeResolver(
             when (self.resolvedDefinition) {
                 is StructuredType -> {
                     self.findAllResolvedPropertyOrNull(PropertyName(this.name))?.typeInstance ?: run {
-                        issues.error(_location, null, "Type '${self.typeName.value}' has no property '${this.name}'")
+                        issues.error(_location, ExpressionsIssues.EXP_001_NO_PROPERTY, "Type '${self.typeName.value}' has no property '${this.name}'")
                         StdLibDefault.NothingType
                     }
                 }
 
                 else -> {
-                    issues.error(_location, null, "Type '${self.typeName.value}' is not a structured type (data or interface), so it has no property '${this.name}'")
+                    issues.error(_location, ExpressionsIssues.EXP_002_NOT_STRUCTURED, "Type '${self.typeName.value}' is not a structured type (data or interface), so it has no property '${this.name}'")
                     StdLibDefault.NothingType
                 }
             }
@@ -299,7 +286,7 @@ class ExpressionTypeResolver(
                 return when {
                     p.propertyName in td.literals -> Pair(td.type(), i + 1)
                     else -> {
-                        (enumLiteralIssues ?: issues).error(_location, null, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}'")
+                        (enumLiteralIssues ?: issues).error(_location, ExpressionsIssues.EXP_003_NO_ENUM_LITERAL, "Enum type '${td.qualifiedName.value}' has no literal '${p.propertyName}'")
                         Pair(StdLibDefault.NothingType, i + 1)
                     }
                 }
@@ -488,7 +475,7 @@ class ExpressionTypeResolver(
     /** the type, or null with an error issue if it does not resolve (e.g. a missing import) */
     private fun resolvedOrIssue(ti: TypeInstance): TypeInstance? = when (ti.resolvedDefinitionOrNull) {
         null -> {
-            issues.error(_location, null, "Cannot resolve type '${ti.typeName.value}' in namespace '${ti.namespace.qualifiedName.value}', is an import needed?")
+            issues.error(_location, ExpressionsIssues.EXP_004_TYPE_NOT_FOUND, "Cannot resolve type '${ti.typeName.value}' in namespace '${ti.namespace.qualifiedName.value}'")
             null
         }
 
@@ -517,7 +504,7 @@ class ExpressionTypeResolver(
         return when {
             null == pd -> valueType
             pd.isReference.not() -> {
-                issues.error(_location, null, "'&$name': property '$name' of '${self.typeName.value}' is not declared 'ref', '&' gives the reference of a 'ref' property")
+                issues.error(_location, ExpressionsIssues.EXP_005_REF_OF_NOT_REF, "'&$name': property '$name' of '${self.typeName.value}' is not declared 'ref', '&' gives the reference of a 'ref' property")
                 StdLibDefault.NothingType
             }
             valueType.resolvedDefinitionOrNull is CollectionType -> {
@@ -534,7 +521,7 @@ class ExpressionTypeResolver(
         PropertyCallDefault.TYPE == this.propertyName && null != self -> StdLibDefault.Type.type()
         // RQ7 (David 23 Dec 2026): '.\$self' follows a type name only ('T.\$self'); after a value it is an ERROR
         PropertyCallDefault.SELF == this.propertyName && null != self -> {
-            issues.error(_location, null, "'.\$self' follows a type name, here it follows a value of type '${self.signature(contextNamespace, 0)}'")
+            issues.error(_location, ExpressionsIssues.EXP_006_SELF_NOT_AFTER_TYPE, "'.\$self' follows a type name, here it follows a value of type '${self.signature(contextNamespace, 0)}'")
             StdLibDefault.NothingType
         }
         // RQ5 (David 23 Dec 2026): 'std.Type.definition' is a TypeDefinition where that type is visible
@@ -553,7 +540,7 @@ class ExpressionTypeResolver(
         val td = lookupTypeDefinitionOrNull(TYPE_DEFINITION_QUALIFIED_NAME) ?: typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(TYPE_DEFINITION_QUALIFIED_NAME)
         return when (td) {
             null -> {
-                issues.error(_location, null, "'.$STD_TYPE_DEFINITION' needs the type '${TYPE_DEFINITION_QUALIFIED_NAME.value}', which is not visible here")
+                issues.error(_location, ExpressionsIssues.EXP_007_TYPE_DEFINITION_NOT_VISIBLE, "'.$STD_TYPE_DEFINITION' needs the type '${TYPE_DEFINITION_QUALIFIED_NAME.value}', which is not visible here")
                 StdLibDefault.NothingType
             }
             else -> td.type(emptyList(), nullable)
@@ -571,7 +558,7 @@ class ExpressionTypeResolver(
         METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size -> {
             // strong typing, also when not strict: 'toEnum' is a method of String, so a receiver of a known other type (e.g. already the enum) is an ERROR
             if (null != self && self.resolvedDefinitionOrNull is EnumType) {
-                issues.error(_location, null, "'$METHOD_TO_ENUM' is a method of String, not of '${self.typeName.value}'", data = TO_ENUM_ON_ENUM)
+                issues.error(_location, ExpressionsIssues.EXP_008_TO_ENUM_NOT_ON_STRING, "'$METHOD_TO_ENUM' is a method of String, not of '${self.typeName.value}'")
             }
             this.typeArguments[0].typeOfTypeReference().takeIf { it.resolvedDefinitionOrNull is EnumType }?.nullable() ?: StdLibDefault.NothingType
         }
@@ -583,7 +570,7 @@ class ExpressionTypeResolver(
             // strong typing (EP14, EP63), also when not strict: a receiver of a known type must have the method (e.g. 'm.get(k)' on a Map, use 'm[k]')
             val selfDef = self?.resolvedDefinitionOrNull
             if (null == meth && null != selfDef && StdLibDefault.NothingType.resolvedDefinitionOrNull != selfDef && StdLibDefault.AnyType.resolvedDefinitionOrNull != selfDef) {
-                issues.error(_location, null, "Type '${self?.typeName?.value}' has no method '${this.methodName}'", data = UNKNOWN_METHOD_OR_KEY)
+                issues.error(_location, ExpressionsIssues.EXP_009_NO_METHOD, "Type '${self?.typeName?.value}' has no method '${this.methodName}'")
             }
             meth?.let { checkArgumentCount(it) }
             meth?.returnType ?: StdLibDefault.NothingType
@@ -597,7 +584,7 @@ class ExpressionTypeResolver(
         val given = this.arguments.size
         if (given < required || given > max) {
             val expected = if (required == max) "$max" else "$required to $max"
-            issues.error(_location, null, "Method '${this.methodName}' takes $expected argument(s), $given given", data = UNKNOWN_METHOD_OR_KEY)
+            issues.error(_location, ExpressionsIssues.EXP_010_METHOD_ARGUMENT_COUNT, "Method '${this.methodName}' takes $expected argument(s), $given given")
         }
     }
 
@@ -609,13 +596,13 @@ class ExpressionTypeResolver(
         if (self == StdLibDefault.NothingType) return StdLibDefault.NothingType
         val meth = self.findAllResolvedMethodOrNull(MethodName(this.methodName))
         if (null == meth) {
-            issues.error(_location, null, "Type '${self.typeName.value}' has no method '${this.methodName}'")
+            issues.error(_location, ExpressionsIssues.EXP_009_NO_METHOD, "Type '${self.typeName.value}' has no method '${this.methodName}'")
             return StdLibDefault.NothingType
         }
         if (METHOD_TO_ENUM == this.methodName) return typeOfToEnum()
         checkArgumentCount(meth)
         if (this.typeArguments.isNotEmpty()) {
-            issues.error(_location, null, "Method '${this.methodName}' takes no type arguments")
+            issues.error(_location, ExpressionsIssues.EXP_011_METHOD_TYPE_ARGUMENTS, "Method '${this.methodName}' takes no type arguments")
         }
         val elementType = when (self.resolvedDefinitionOrNull) {
             // a Map is a Collection of Pairs (AG1, David 2026-12-09)
@@ -718,7 +705,7 @@ class ExpressionTypeResolver(
         val lambdaOptional = METHOD_COUNT == name
         when {
             this.arguments.size > 1 || (this.arguments.isEmpty() && lambdaOptional.not()) || (1 == this.arguments.size && null == lambdaType) -> {
-                issues.error(_location, null, "Method '$name' takes ${if (lambdaOptional) "0 or 1" else "1"} lambda argument")
+                issues.error(_location, ExpressionsIssues.EXP_012_LAMBDA_ARGUMENT_COUNT, "Method '$name' takes ${if (lambdaOptional) "0 or 1" else "1"} lambda argument")
                 return StdLibDefault.NothingType
             }
         }
@@ -731,7 +718,7 @@ class ExpressionTypeResolver(
         val isNumber = null != number
         val isComparable = null != comparable
         fun wrongLambda(expected: String): TypeInstance {
-            issues.error(_location, null, "Method '$name': the lambda must give $expected, it gives '${lambdaType.signature(contextNamespace, 0)}'")
+            issues.error(_location, ExpressionsIssues.EXP_013_LAMBDA_RESULT_TYPE, "Method '$name': the lambda must give $expected, it gives '${lambdaType.signature(contextNamespace, 0)}'")
             return StdLibDefault.NothingType
         }
         return when (name) {
@@ -758,18 +745,18 @@ class ExpressionTypeResolver(
     /** EP45 's.toEnum<E>()': E?, an ERROR unless there is exactly one type argument that is an enum type */
     private fun MethodCall.typeOfToEnum(): TypeInstance {
         if (1 != this.typeArguments.size) {
-            issues.error(_location, null, "Method '$METHOD_TO_ENUM' needs the enum type as its one type argument, e.g. 'toEnum<Kind>()'")
+            issues.error(_location, ExpressionsIssues.EXP_014_TO_ENUM_TYPE_ARGUMENT, "Method '$METHOD_TO_ENUM' needs the enum type as its one type argument")
             return StdLibDefault.NothingType
         }
         this.arguments.forEach { it.typeOfExpressionFor(StdLibDefault.AnyType) } // for their issues
         if (this.arguments.isNotEmpty()) {
-            issues.error(_location, null, "Method '$METHOD_TO_ENUM' takes no arguments")
+            issues.error(_location, ExpressionsIssues.EXP_015_TO_ENUM_ARGUMENTS, "Method '$METHOD_TO_ENUM' takes no arguments")
         }
         val t = resolvedOrIssue(this.typeArguments[0].typeOfTypeReference()) ?: return StdLibDefault.NothingType
         return when (t.resolvedDefinition) {
             is EnumType -> t.nullable()
             else -> {
-                issues.error(_location, null, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${t.typeName.value}' is not")
+                issues.error(_location, ExpressionsIssues.EXP_016_TO_ENUM_NOT_ENUM_TYPE, "The type argument of '$METHOD_TO_ENUM' must be an enum type, '${t.typeName.value}' is not")
                 StdLibDefault.NothingType
             }
         }
@@ -798,7 +785,7 @@ class ExpressionTypeResolver(
     /** an error (strict), unless [self] is '\$nothing' (EP7: navigation on an absent value gives '\$nothing') */
     private fun unknownProperty(self: TypeInstance, name: String): TypeInstance {
         if (self != StdLibDefault.NothingType) {
-            issues.error(_location, null, "Type '${self.typeName.value}' has no property '$name'")
+            issues.error(_location, ExpressionsIssues.EXP_001_NO_PROPERTY, "Type '${self.typeName.value}' has no property '$name'")
         }
         return StdLibDefault.NothingType
     }
@@ -816,7 +803,7 @@ class ExpressionTypeResolver(
                 // the index is evaluated on the 'self' of the navigation, not on the Map
                 val indexType = this.indices[0].typeOfExpressionFor(_navigationSelf ?: self)
                 if (StdLibDefault.NothingType != indexType && indexType.conformsTo(keyType).not()) {
-                    issues.error(_location, null, "Index value of type '${indexType.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'", data = UNKNOWN_METHOD_OR_KEY)
+                    issues.error(_location, ExpressionsIssues.EXP_017_MAP_KEY_TYPE, "Index value of type '${indexType.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'")
                 }
             }
             valueType?.nullable() ?: StdLibDefault.NothingType
@@ -872,7 +859,7 @@ class ExpressionTypeResolver(
                 else -> {
                     val count = alternativeSubject.second.alternativeCount!!
                     if (k < 0 || k >= count) {
-                        issues.error(_location, null, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})", data = NOT_AN_ALTERNATIVE)
+                        issues.error(_location, ExpressionsIssues.EXP_018_NOT_AN_ALTERNATIVE, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})")
                     }
                     alternativeSubject.second.alternativeOrNull(k)
                 }
@@ -899,16 +886,12 @@ class ExpressionTypeResolver(
             t.conformsTo(StdLibDefault.Boolean) -> Unit
             t.conformsTo(StdLibDefault.Boolean.nullable()) -> issues.error(
                 _location,
-                null,
-                "The type of $what is '${t.signature(contextNamespace, 0)}', a condition must be a 'Boolean'",
-                "Write 'c == true' to treat \$nothing as false (see 'Conditions' in the expressions documentation).",
-                CONDITION_NOT_BOOLEAN
+                ExpressionsIssues.EXP_019_CONDITION_NULLABLE_BOOLEAN,
+                "The type of $what is '${t.signature(contextNamespace, 0)}', a condition must be a 'Boolean'"
             )
             else -> issues.error(
-                _location, null,
-                "The type of $what is '${t.signature(contextNamespace, 0)}', a condition must be a 'Boolean'",
-                "Compare the value to get a Boolean, e.g. 'x == 1' (see 'Conditions' in the expressions documentation).",
-                CONDITION_NOT_BOOLEAN
+                _location, ExpressionsIssues.EXP_020_CONDITION_NOT_BOOLEAN,
+                "The type of $what is '${t.signature(contextNamespace, 0)}', a condition must be a 'Boolean'"
             )
         }
     }
@@ -952,7 +935,7 @@ class ExpressionTypeResolver(
                 val alternativeSubject = alternativeSubjectOrNull(subjectExpr, self) ?: return emptyList()
                 val count = alternativeSubject.second.alternativeCount!!
                 if (report && (k < 0 || k >= count)) {
-                    issues.error(_location, null, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})", data = NOT_AN_ALTERNATIVE)
+                    issues.error(_location, ExpressionsIssues.EXP_018_NOT_AN_ALTERNATIVE, "'$k' is not an alternative of the choice '${alternativeSubject.first.ifEmpty { ALTERNATIVE_NAME }}', it has $count alternatives (0..${count - 1})")
                 }
                 alternativeSubject.second.alternativeOrNull(k)?.let { listOf(Narrowing(alternativeSubject.first, it, _variables.size)) } ?: emptyList()
             }
@@ -1019,7 +1002,7 @@ class ExpressionTypeResolver(
             PrefixExpressionDefault.NOT == this.operator && isA(StdLibDefault.Boolean) -> if (t.isNullable) StdLibDefault.Boolean.nullable() else StdLibDefault.Boolean
             PrefixExpressionDefault.MINUS == this.operator && (isA(StdLibDefault.Integer) || isA(StdLibDefault.Real)) -> t
             else -> {
-                issues.error(_location, null, "'${this.operator}' not supported for type '${t.signature(contextNamespace, 0)}'")
+                issues.error(_location, ExpressionsIssues.EXP_021_PREFIX_OPERAND_TYPE, "'${this.operator}' not supported for type '${t.signature(contextNamespace, 0)}'")
                 StdLibDefault.NothingType
             }
         }
@@ -1089,7 +1072,7 @@ class ExpressionTypeResolver(
             else -> {
                 val l = lhs.signature(contextNamespace, 0)
                 val r = rhs.signature(contextNamespace, 0)
-                issues.error(_location, null, "'$op' is not defined for operands of type '$l' and '$r'", infixOperatorHint(op), INFIX_OPERAND_TYPES)
+                issues.error(_location, ExpressionsIssues.EXP_022_INFIX_OPERAND_TYPES.code, "'$op' is not defined for operands of type '$l' and '$r'", infixOperatorHint(op))
                 StdLibDefault.NothingType
             }
         }
@@ -1132,16 +1115,16 @@ class ExpressionTypeResolver(
             val expected = param?.typeInstance ?: pd?.typeInstance
             val owner = created.signature(contextNamespace, 0)
             when {
-                null == expected -> issues.error(_location, null, "Type '$owner' has no constructor parameter or property '$name'")
+                null == expected -> issues.error(_location, ExpressionsIssues.EXP_023_NO_CONSTRUCTOR_PARAMETER, "Type '$owner' has no constructor parameter or property '$name'")
                 null == expected.resolvedDefinitionOrNull -> Unit
                 null != param && null == pd && arg.isReference ->
-                    issues.error(_location, null, "'&$name := ...': constructor parameter '$name' of '$owner' does not define a 'ref' property, '&' sets the reference of a 'ref' property, use '$name := ...'")
+                    issues.error(_location, ExpressionsIssues.EXP_024_REF_ARGUMENT_NOT_REF, "'&$name := ...': constructor parameter '$name' of '$owner' does not define a 'ref' property, '&' sets the reference of a 'ref' property")
                 null != pd && null != referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner) ->
-                    issues.error(_location, null, referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner)!!)
+                    issues.error(_location, ExpressionsIssues.EXP_025_REFERENCE_ASSIGNMENT, referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner)!!)
                 arg.isReference -> Unit
                 argType.conformsTo(expected).not() -> issues.error(
-                    _location, null,
-                    "Constructor argument '$name' of '$owner' has type '${expected.signature(contextNamespace, 0)}' but the value has type '${argType.signature(contextNamespace, 0)}', use 'as' to narrow"
+                    _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
+                    "Constructor argument '$name' of '$owner' has type '${expected.signature(contextNamespace, 0)}' but the value has type '${argType.signature(contextNamespace, 0)}'"
                 )
             }
         }
@@ -1154,18 +1137,18 @@ class ExpressionTypeResolver(
                 val rhsType = ass.rhs.typeOfExpressionFor(self)
                 val pd = created.findAllResolvedPropertyOrNull(PropertyName(name))
                 when {
-                    null == pd -> issues.error(_location, null, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
+                    null == pd -> issues.error(_location, ExpressionsIssues.EXP_001_NO_PROPERTY, "Type '${created.signature(contextNamespace, 0)}' has no property '$name'")
                     // the value could not be typed, already reported
                     issues.hasIssuesRaisedSince(LanguageIssueKind.ERROR, before) -> Unit
                     // an unresolved property type is a problem of the types definition, the value cannot be checked against it (as EP45)
                     null == pd.typeInstance.resolvedDefinitionOrNull -> Unit
                     null != referenceAssignmentIssueOrNull(ass.isReference, rhsType, pd, created.signature(contextNamespace, 0)) ->
-                        issues.error(_location, null, referenceAssignmentIssueOrNull(ass.isReference, rhsType, pd, created.signature(contextNamespace, 0))!!)
+                        issues.error(_location, ExpressionsIssues.EXP_025_REFERENCE_ASSIGNMENT, referenceAssignmentIssueOrNull(ass.isReference, rhsType, pd, created.signature(contextNamespace, 0))!!)
                     // '&p := e', its value checked above
                     ass.isReference -> Unit
                     conformsToPropertyType(rhsType, pd).not() -> issues.error(
-                        _location, null,
-                        "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow"
+                        _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
+                        "Property '$name' of '${created.signature(contextNamespace, 0)}' has type '${pd.typeInstance.signature(contextNamespace, 0)}' but the value has type '${rhsType.signature(contextNamespace, 0)}'"
                     )
                 }
             }
@@ -1205,7 +1188,7 @@ class ExpressionTypeResolver(
             else -> null
         }
         if (null != shadowedBy) {
-            issues.error(_location, null, "'$this': '$first' is $shadowedBy, not a type name, '.\$self' follows a type name")
+            issues.error(_location, ExpressionsIssues.EXP_006_SELF_NOT_AFTER_TYPE, "'$this': '$first' is $shadowedBy, not a type name, '.\$self' follows a type name")
             return StdLibDefault.NothingType
         }
         resolvedOrIssue(this.targetType.typeOfTypeReference()) ?: return StdLibDefault.NothingType
@@ -1218,13 +1201,13 @@ class ExpressionTypeResolver(
      */
     private fun FunctionCall.typeOfTypeNamed(argTypes: List<TypeInstance>): TypeInstance {
         if (1 != argTypes.size || argTypes[0].conformsTo(StdLibDefault.String).not()) {
-            issues.error(_location, null, "'$FUNCTION_TYPE_NAMED' takes one argument of type 'String'")
+            issues.error(_location, ExpressionsIssues.EXP_028_TYPE_NAMED_ARGUMENT, "'$FUNCTION_TYPE_NAMED' takes one argument of type 'String'")
             return StdLibDefault.Type.type().nullable()
         }
         val lit = this.arguments[0] as? LiteralExpression
         val text = lit?.value as? String ?: return StdLibDefault.Type.type().nullable()
         val tr = typeReferenceFromStringOrNull(text) ?: run {
-            issues.error(_location, null, "'$FUNCTION_TYPE_NAMED(\'$text\')': '$text' is not a type reference")
+            issues.error(_location, ExpressionsIssues.EXP_029_TYPE_NAMED_NOT_A_TYPE, "'$FUNCTION_TYPE_NAMED(\'$text\')': '$text' is not a type reference")
             return StdLibDefault.NothingType
         }
         resolvedOrIssue(tr.typeOfTypeReference()) ?: return StdLibDefault.NothingType
@@ -1255,12 +1238,12 @@ class ExpressionTypeResolver(
                 // EP42 (David 2026-12-06): expressions do not modify anything, each assignment defines a variable of the block;
                 // one with the name of a property of self shadows it in the block (WARNING), '\$self.p' is the property
                 if (null != self.findAllResolvedPropertyOrNull(PropertyName(name))) {
-                    issues.warn(_location, null, "Variable '$name' shadows property '$name' of '${self.signature(contextNamespace, 0)}' in the block, use '\$self.$name' for the property")
+                    issues.warn(_location, ExpressionsIssues.EXP_027_SHADOWS_PROPERTY, "Variable '$name' shadows property '$name' of '${self.signature(contextNamespace, 0)}' in the block")
                 }
                 val declared = ass.variable.typeRef?.typeOfTypeReference()
                 // EP41 (David 2026-12-06): no implied cast, the value must conform to the declared type ('e as T' narrows)
                 if (null != declared && rhsType.conformsTo(declared).not()) {
-                    issues.error(_location, null, "Variable '$name' is declared '${declared.signature(contextNamespace, 0)}' but its value has type '${rhsType.signature(contextNamespace, 0)}', use 'as' to narrow")
+                    issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "Variable '$name' is declared '${declared.signature(contextNamespace, 0)}' but its value has type '${rhsType.signature(contextNamespace, 0)}'")
                 }
                 vars[name] = declared ?: rhsType
             }
@@ -1331,7 +1314,7 @@ class ExpressionTypeResolver(
                     null != std -> std.returnTypeReference?.typeOfTypeReference() ?: StdLibDefault.AnyType
                     null != custom -> typeOfCustomFunctionCall(custom, argTypes, self)
                     strict && unknownFunctionIsError -> {
-                        issues.error(_location, null, "Function '$funcName' not found, neither in std nor in the functions given")
+                        issues.error(_location, ExpressionsIssues.EXP_030_FUNCTION_NOT_FOUND, "Function '$funcName' not found, neither in std nor in the functions given")
                         StdLibDefault.NothingType
                     }
                     else -> StdLibDefault.AnyType
@@ -1351,7 +1334,7 @@ class ExpressionTypeResolver(
         when {
             given < required || given > max -> {
                 val expected = if (required == max) "$max" else "$required to $max"
-                issues.error(_location, null, "Function '${fn.name.value}' takes $expected argument(s), $given given")
+                issues.error(_location, ExpressionsIssues.EXP_031_FUNCTION_ARGUMENT_COUNT, "Function '${fn.name.value}' takes $expected argument(s), $given given")
             }
             else -> argTypes.zip(fn.parameters).forEach { (at, p) ->
                 val pt = p.typeRef.typeOfTypeReference()
@@ -1359,8 +1342,8 @@ class ExpressionTypeResolver(
                     // an absent value, or a parameter type that is not found (a problem of the function's declaration)
                     StdLibDefault.NothingType == at || null == pt.resolvedDefinitionOrNull -> Unit
                     at.conformsTo(pt).not() -> issues.error(
-                        _location, null,
-                        "Argument '${p.name}' of function '${fn.name.value}' has type '${pt.signature(contextNamespace, 0)}' but the value has type '${at.signature(contextNamespace, 0)}', use 'as' to narrow"
+                        _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
+                        "Argument '${p.name}' of function '${fn.name.value}' has type '${pt.signature(contextNamespace, 0)}' but the value has type '${at.signature(contextNamespace, 0)}'"
                     )
                 }
             }
