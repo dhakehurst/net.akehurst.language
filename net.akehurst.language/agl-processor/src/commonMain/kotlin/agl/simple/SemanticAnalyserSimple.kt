@@ -512,7 +512,8 @@ class SemanticAnalyserSimple(
                     _accessor
                 )
                 _specialValuesFor = scopeCreator::specialValuesFor
-                scopeCreator.walk(asm.root)
+                // the types do not change while the scopes are built, so lookups on types are cached (the identifying expressions are evaluated very often)
+                _accessor.withTypeCache { scopeCreator.walk(asm.root) }
                 _specialValuesFor = NO_SPECIAL_VALUES
             }
         }
