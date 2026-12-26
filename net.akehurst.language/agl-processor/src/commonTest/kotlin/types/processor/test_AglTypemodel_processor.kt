@@ -138,7 +138,7 @@ class test_AglTypemodel_processor {
             namespace test
               primitive Int
               primitive String
-              union Union { Int | String }
+              union Union = Int | String
         """
         val expected = typesDomain("ParsedTypesUnit", true, namespaces = emptyList()) {
             namespace("test", imports = emptyList()) {

@@ -41,7 +41,8 @@ namespace net.akehurst.language.repository
         + $result.definition.filter({ d -> d is UnionType }).flatMap({ d -> (d as UnionType).alternatives })
         + $result.definition.filter({ d -> d is DataType }).flatMap({ d -> (d as DataType).constructors.flatMap({ c -> c.parameters.map({ q -> q.typeInstance }) }) })
         + $result.definition.filter({ d -> d is ValueType }).flatMap({ d -> (d as ValueType).constructors.flatMap({ c -> c.parameters.map({ q -> q.typeInstance }) }) })
-      ).transitiveClosure({ t -> (t as TypeInstance).typeArguments.map({ a -> a.type }) })) { t: TypeInstance -> namespace := $result }
+      ).transitiveClosure({ t -> (t as TypeInstance).typeArguments.map({ a -> a.type })
+        + (when { t is UnionTypeInstance -> (t as UnionTypeInstance).writtenAlternatives else -> List() }) as List<TypeInstance> })) { t: TypeInstance -> namespace := $result }
     // the grammar overrides possiblyQualifiedName (items are 'name'), so the inherited rule does not apply
     possiblyQualifiedName: (when {
       children.size > 1 -> QualifiedName(value := children.join) { }
@@ -109,9 +110,11 @@ namespace net.akehurst.language.repository
       typeParameters := List() as List<TypeParameter>
       property := List() as List<PropertyDeclaration>
       method := List() as List<MethodDefinition>
-      alternatives := child[3] as List<TypeInstance>
+      alternatives := (when {
+        child[3] is UnionTypeInstance -> (child[3] as UnionTypeInstance).writtenAlternatives
+        else -> List(child[3])
+      }) as List<TypeInstance>
     }
-    alternatives: ((children as ListSeparated<Any, TypeInstance, String>).items) as List<TypeInstance>
     interfaceDefinition: ({
       body := (with(child[4]) when { child[0] == $nothing -> Pair(List(), List()) else -> child[0] }) as Pair<List<PropertyDeclaration>, List<MethodDefinition>>
       in InterfaceType() {
@@ -179,7 +182,17 @@ namespace net.akehurst.language.repository
     cmp_ref: (when { child[0] == 'cmp' -> 'COMPOSITE' else -> 'REFERENCE' }).toEnum<PropertyCharacteristic>() as PropertyCharacteristic
     val_var: (when { child[0] == 'val' -> 'READ_ONLY' else -> 'READ_WRITE' }).toEnum<PropertyCharacteristic>() as PropertyCharacteristic
     str_drv: (when { child[0] == 'str' -> 'STORED' else -> 'DERIVED' }).toEnum<PropertyCharacteristic>() as PropertyCharacteristic
-    typeReference: TypeInstanceSimple() {
+    // a union of types when more than one (union types are structural)
+    typeReference: (with((children as ListSeparated<Any, TypeInstance, String>).items) when {
+      size == 1 -> first
+      else -> UnionTypeInstance() { writtenAlternatives := $self  writtenNullable := false }
+    }) as TypeInstance
+    typeReferenceItem: child[0] as TypeInstance
+    groupedTypeReference: (when {
+      child[3] == $nothing -> child[1]
+      else -> UnionTypeInstance() { writtenAlternatives := List(child[1])  writtenNullable := true }
+    }) as TypeInstance
+    namedTypeReference: TypeInstanceSimple() {
       qualifiedOrImportedTypeName := child[0] as PossiblyQualifiedName
       typeArguments := (with(child[1]) when { child[0] == $nothing -> List() else -> child[0] }) as List<TypeArgument>
       isNullable := (with(child[2]) child[0]) != $nothing

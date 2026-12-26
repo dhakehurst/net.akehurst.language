@@ -45,8 +45,12 @@ internal data class TypeRefInfo(
     /** 'cmp'/'ref' of a named type argument (a tuple field, TP5 b) */
     val argCharacteristics: Set<PropertyCharacteristic> = emptySet(),
     /** true if a type argument list is given, even if it is empty ('<>') */
-    val hasTypeArgumentList: Boolean = args.isNotEmpty()
+    val hasTypeArgumentList: Boolean = args.isNotEmpty(),
+    /** the alternatives of a union type ('A | B'), empty if this is not a union; [name] is then not used */
+    val unionAlternatives: List<TypeRefInfo> = emptyList()
 ) {
+    val isUnion: Boolean get() = unionAlternatives.isNotEmpty()
+
     /** a reference to std TupleType with a type argument list ('TupleType<>' or 'TupleType<a:A, ...>'), all of its type arguments are named */
     val isTupleType: Boolean
         get() = hasTypeArgumentList
@@ -55,6 +59,8 @@ internal data class TypeRefInfo(
             && args.all { null != it.argName }
 
     fun toTypeInstance(contextType: TypeDefinition): TypeInstance = when {
+        isUnion -> UnionTypeInstance(contextType.namespace, unionAlternatives.map { it.toTypeInstance(contextType) }, isNullable)
+
         isTupleType -> {
             val targs = args.map { TypeArgumentNamedSimple(PropertyName(it.argName!!), it.toTypeInstance(contextType), it.argCharacteristics) }
             contextType.namespace.createTupleTypeInstance(targs, isNullable)
@@ -118,6 +124,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         super.register(this::val_var)
         super.register(this::str_drv)
         super.register(this::typeReference)
+        super.register(this::typeReferenceItem)
+        super.register(this::namedTypeReference)
+        super.register(this::groupedTypeReference)
         super.register(this::typeArgumentList)
         super.register(this::typeArgument)
         super.register(this::typeArgumentName)
@@ -259,10 +268,16 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         }
     }
 
-    // unionDefinition = 'union' IDENTIFIER '{' alternatives '}' ;
+    // unionDefinition = 'union' name '=' typeReference ;
     private fun unionDefinition(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (namespace: TypesNamespace) -> UnionType? {
         val name = SimpleName(children[1] as String)
-        val alternatives = (children[3] as List<Any>).toSeparatedList<Any, TypeRefInfo, String>().items
+        val tr = children[3] as TypeRefInfo
+        // the alternatives as written (in order); the '?' of a group applies to each of its alternatives
+        fun alternativesOf(t: TypeRefInfo, nullable: Boolean): List<TypeRefInfo> = when {
+            t.isUnion -> t.unionAlternatives.flatMap { alternativesOf(it, nullable || t.isNullable) }
+            else -> listOf(if (nullable) t.copy(isNullable = true) else t)
+        }
+        val alternatives = alternativesOf(tr, false)
         return newType(name, nodeInfo, sentence) { namespace: TypesNamespace ->
             UnionTypeSimple(namespace, name).also { ut ->
                 alternatives.forEach { tr ->
@@ -345,7 +360,7 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
         ti.typeArguments.forEach { setResolvers(it.type, dt) }
     }
 
-    // supertypes = ':' [ typeReference / ',']+ ;
+    // supertypes = ':' [ namedTypeReference / ',']+ ;
     private fun supertypes(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<TypeRefInfo> {
         return (children[1] as List<Any>).toSeparatedList<Any, TypeRefInfo, String>().items
     }
@@ -518,8 +533,34 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
             else -> error("Value not allowed '${children[0]}'")
         }
 
-    // typeReference = possiblyQualifiedName typeArgumentList? '?'?;
+    // typeReference = [typeReferenceItem / '|']+ ;
     private fun typeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
+        val items = (children as List<Any>).toSeparatedList<Any, TypeRefInfo, String>().items
+        return when (items.size) {
+            1 -> items[0]
+            else -> {
+                // 'A | B?' is the union '(A | B)?', but does not read like it (David 26 Dec 2026)
+                if (items.any { it.isNullable && it.isUnion.not() }) {
+                    issues.warn(locationForNode(sentence, nodeInfo.node), TypesIssues.TYP_015_NULLABLE_UNION_ALTERNATIVE, "A '?' on one alternative makes the whole union nullable")
+                }
+                TypeRefInfo(items[0].name, emptyList(), false, unionAlternatives = items)
+            }
+        }
+    }
+
+    // typeReferenceItem = namedTypeReference | groupedTypeReference ;
+    private fun typeReferenceItem(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo =
+        children[0] as TypeRefInfo
+
+    // groupedTypeReference = '(' typeReference ')' '?'? ;
+    private fun groupedTypeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
+        val tr = children[1] as TypeRefInfo
+        val isNullable = (children[3] as String?) != null
+        return if (isNullable) tr.copy(isNullable = true) else tr
+    }
+
+    // namedTypeReference = possiblyQualifiedName typeArgumentList? '?'? ;
+    private fun namedTypeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeRefInfo {
         val pqn = children[0] as PossiblyQualifiedName
         val typeArgumentList = children[1] as List<TypeRefInfo>?
         val isNullable = (children[2] as String?) != null

@@ -32,7 +32,7 @@ import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.kotlinx.collections.transitiveClosure
 import net.akehurst.language.expressions.api.FunctionDefinitionFloating
 import net.akehurst.language.expressions.api.TypeReference
-import net.akehurst.language.expressions.asm.TypeReferenceDefault
+import net.akehurst.language.expressions.asm.NamedTypeReferenceDefault
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.reference.api.CrossReferenceDomain
 import net.akehurst.language.reference.asm.CrossReferenceDomainDefault

@@ -76,7 +76,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
             format = 'format' IDENTIFIER formatParameters? extends? '{' option* formatRule* '}' ;
             formatParameters = '(' [parameter / ',']* ')' ;
             extends = ':' [possiblyQualifiedName / ',']+ ;
-            formatRule = typeReference '->' expression ;
+            formatRule = namedTypeReference '->' expression ;
             
             override literalExpression = literal | templateExpression ;
             templateExpression = Template::templateString ;
@@ -101,7 +101,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
             drv defaultWhiteSpace: String
           }
           data AglFormatRule {
-            constructor(cmp val str forTypeName: TypeReference, cmp val str formatExpression: Expression)
+            constructor(cmp val str forTypeName: NamedTypeReference, cmp val str formatExpression: Expression)
           }
           data FormatEmbeddedExpression : FormatExpression {
             constructor(cmp val str expression: Expression, cmp val str via: PossiblyQualifiedName?)
@@ -249,7 +249,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
                         lit(":"); spLst(1, -1) { ref("possiblyQualifiedName"); lit(",") }
                     }
                     concatenation("formatRule") {
-                        ref("typeReference"); lit("->"); ref("expression")
+                        ref("namedTypeReference"); lit("->"); ref("expression")
                     }
                     // override literalExpression += literal | templateExpression ;
                     choice("literalExpression", overrideKind = OverrideKind.REPLACE) {
@@ -337,7 +337,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
                 }
                 data("AglFormatRule", AglFormatRuleDefault::class) {
                     constructor_ {
-                        parameter(setOf(VAL, CMP, STR), "forTypeName", "TypeReference")
+                        parameter(setOf(VAL, CMP, STR), "forTypeName", "NamedTypeReference")
                         parameter(setOf(VAL, CMP, STR), "formatExpression", "Expression")
                     }
                 }
@@ -433,7 +433,7 @@ object AglFormat : LanguageObjectAbstract<AglFormatDomain, SentenceContext>() {
                     //TODO: the other rules, currently only what completion (of format definitions) needs:
                     // the assignment says which property a type name gives a value to
                     importTypes("net.akehurst.language.base.api", "net.akehurst.language.expressions.api")
-                    createObject("typeReference", "TypeReference") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[0]") }
+                    createObject("namedTypeReference", "NamedTypeReference") { /* custom SyntaxAnalyser */ assignment("typeDefinition", "child[0]") }
                     transRule("possiblyQualifiedName", "PossiblyQualifiedName", "children")
                 }
             }

@@ -302,6 +302,7 @@ class ReferencesSemanticAnalyser(
             when {
                 null == identifiedType -> Unit
                 else -> identifiable.identifiedByAlternatives.forEach { identifiedBy ->
+                    checkTypeNames(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), msgStart, importedNamespaces)
                     // the properties navigated to must exist (a later one may be a property of a subtype, see missingProperties);
                     // the type resolver is used only to report why when one does not
                     when {
@@ -433,6 +434,62 @@ class ReferencesSemanticAnalyser(
                 if (!isNamePath) raiseError(location, ReferencesIssues.REF_014_IDENTITY_TYPE, "$what, '${expr.asString()}' has type '${t.signature(null, 0)}', it must be a String, a List<String> or a ReferenceKey (a name path)")
             }
         }
+    }
+
+    /**
+     * the types named in [expr] ('as', 'as?', 'is') must be found; a name that is a later alternative of a union is reported with the hint
+     * that '(e as A) | b' separates identifying expressions (UN5, union types design, David 26 Dec 2026)
+     */
+    private fun checkTypeNames(expr: Expression, location: Any, msgStart: String, importedNamespaces: List<TypesNamespace>) {
+        fun found(name: PossiblyQualifiedName): Boolean =
+            null != findReferredToType(name, importedNamespaces) || null != _grammarNamespace?.createTypeInstance(null, name, emptyList(), false)?.resolvedDefinitionOrNull
+
+        fun typeRef(tr: TypeReference, isLaterUnionAlternative: Boolean) {
+            when (tr) {
+                is NamedTypeReference -> {
+                    when {
+                        found(tr.typeName) -> tr.typeArguments.forEach { typeRef(it, false) }
+                        isLaterUnionAlternative -> raiseError(
+                            location, ReferencesIssues.REF_046_UNION_ALTERNATIVE_NOT_A_TYPE,
+                            "$msgStart, '${tr.typeName.value}' in '${expr.asString()}' is an alternative of a union type, but no type '${tr.typeName.value}' is found"
+                        )
+
+                        else -> raiseError(location, ReferencesIssues.REF_045_TYPE_IN_EXPRESSION_NOT_FOUND, "$msgStart, type '${tr.typeName.value}' in '${expr.asString()}' not found")
+                    }
+                }
+
+                is UnionTypeReference -> tr.alternatives.forEachIndexed { i, alt -> typeRef(alt, i > 0) }
+            }
+        }
+
+        fun walk(e: Expression?) {
+            when (e) {
+                null -> Unit
+                is CastExpression -> { walk(e.expression); typeRef(e.targetType, false) }
+                is TypeTestExpression -> { walk(e.expression); typeRef(e.targetType, false) }
+                is TypeReferenceExpression -> typeRef(e.targetType, false)
+                is InfixExpression -> e.expressions.forEach { walk(it) }
+                is PrefixExpression -> walk(e.expression)
+                is GroupExpression -> walk(e.expression)
+                is NavigationExpression -> {
+                    walk(e.start)
+                    e.parts.forEach { p ->
+                        when (p) {
+                            is MethodCall -> p.arguments.forEach { walk(it) }
+                            is IndexOperation -> p.indices.forEach { walk(it) }
+                            else -> Unit
+                        }
+                    }
+                }
+
+                is FunctionCall -> e.arguments.forEach { walk(it) }
+                is LambdaExpression -> walk(e.expression)
+                is WhenExpression -> { e.options.forEach { walk(it.condition); walk(it.expression) }; walk(e.elseOption.expression) }
+                is TernaryConditionExpression -> { walk(e.condition); walk(e.trueExpression); walk(e.falseExpression) }
+                else -> Unit
+            }
+        }
+        walk(expr)
     }
 
     private fun checkNavigations(expr: Expression?, selfType: TypeDefinition, what: String, location: Any) {

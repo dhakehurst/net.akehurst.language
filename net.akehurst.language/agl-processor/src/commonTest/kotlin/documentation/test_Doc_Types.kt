@@ -39,7 +39,7 @@ class test_Doc_Types {
               data Link : Item { ref val from: Item  ref val to: Item }
               enum Colour { RED, GREEN }
               value Size(val n: Integer)
-              union Number { Integer | Real }
+              union Number = Integer | Real
               data Pair2<A,B> { val a: A  val b: B }
         """.trimIndent()
         val result = Agl.registry.agl.types.processor!!.process(types)
@@ -70,7 +70,7 @@ class test_Doc_Types {
               interface Item {
                 
               }
-              union Number { Integer | Real }
+              union Number = Integer | Real
               value Size ( val str n:Integer )
         """.trimIndent()
         assertEquals(expected, typesDomain.asString().trim())
