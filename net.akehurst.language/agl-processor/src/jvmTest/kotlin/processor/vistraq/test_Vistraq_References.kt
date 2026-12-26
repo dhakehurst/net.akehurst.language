@@ -167,13 +167,13 @@ class test_Vistraq_References {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(62, 5, 4, 21, null),
-                "Reference 'C' not resolved, to type(s) [NodeType] in scope '/CD'", null
+                InputLocation(62, 5, 4, 21, null), null,
+                "Reference 'C' not resolved, to type(s) [NodeType] in scope '/CD'", data = null
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(62, 5, 4, 21, null),
-                "Reference 'D' not resolved, to type(s) [NodeType] in scope '/CD'", null
+                InputLocation(62, 5, 4, 21, null), null,
+                "Reference 'D' not resolved, to type(s) [NodeType] in scope '/CD'", data = null
             )
         )
 
@@ -223,9 +223,9 @@ class test_Vistraq_References {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(6, 7, 1, 1, null),
+                InputLocation(6, 7, 1, 1, null), null,
                 "Reference 'B' not resolved, to type(s) [NodeType] in scope '/'",
-                null
+                data = null
             )
         )
 
@@ -254,7 +254,7 @@ class test_Vistraq_References {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(6, 7, 1, 1, null), // 'B' in "MATCH B ..." (was the location of 'A': both MATCH elements had the same embedded parse path)
+                InputLocation(6, 7, 1, 1, null), null, // 'B' in "MATCH B ..." (was the location of 'A': both MATCH elements had the same embedded parse path)
                 "Reference 'B' not resolved, to type(s) [NodeType] in scope '/'",
                 null
             )

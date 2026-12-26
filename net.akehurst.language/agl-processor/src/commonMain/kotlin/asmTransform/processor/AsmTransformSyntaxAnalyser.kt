@@ -88,7 +88,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
         options.filter { it.first !in KNOWN_OPTIONS }.forEach { opt ->
             issues.warn(
                 // the option node may include following skip text, so the location is that of '#name'
-                locationMap[opt]?.let { InputLocation(it.position, it.column, it.line, 1 + opt.first.length, it.sentenceIdentity) },
+                locationMap[opt]?.let { InputLocation(it.position, it.column, it.line, 1 + opt.first.length, it.sentenceIdentity) }, null,
                 "Unknown option '#${opt.first}', the asm-transform options are ${KNOWN_OPTIONS.joinToString(separator = " and ") { "'#$it'" }}"
             )
         }
@@ -149,7 +149,7 @@ class AsmTransformSyntaxAnalyser() : SyntaxAnalyserByMethodRegistrationAbstract<
             val firstRules = rules.distinctBy { it.grammarRule.key.asGrammarRuleName }
             rules.filter { r -> firstRules.none { it === r } }.forEach { dup ->
                 issues.error(
-                    locationMap.getPropertyLocation(dup, "grammarRuleName"),
+                    locationMap.getPropertyLocation(dup, "grammarRuleName"), null,
                     "Rule '${dup.grammarRule.key.asGrammarRuleName.value}' is already transformed in '${QualifiedName(namespace.qualifiedName, name).value}'"
                 )
             }

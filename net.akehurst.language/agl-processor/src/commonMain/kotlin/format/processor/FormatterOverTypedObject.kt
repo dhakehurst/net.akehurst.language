@@ -367,7 +367,7 @@ class FormatterOverTypedObject(
             is SpecialType -> when {
                 StdLibDefault.NothingType.resolvedDefinition == selfType -> ""
                 StdLibDefault.AnyType.resolvedDefinition == selfType -> {
-                    issues.warn(null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
+                    issues.warn(null, null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
                     self.self.toString()
                 }
 
@@ -384,7 +384,7 @@ class FormatterOverTypedObject(
                 }
             }
             is SingletonType, is ValueType -> {
-                issues.warn(null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
+                issues.warn(null, null, "No formatting rule found for type '${self?.type?.typeName?.value}'.")
                 objectGraph.valueOf(self).toString()
             }
 

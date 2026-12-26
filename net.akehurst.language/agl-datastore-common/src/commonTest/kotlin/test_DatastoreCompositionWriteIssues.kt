@@ -90,7 +90,7 @@ class test_DatastoreCompositionWriteIssues {
             when {
                 failWrite -> DataItemDefault(
                     item.parent, item.identity, item.data, item.provenance,
-                    net.akehurst.kotlinx.issues.ram.IssueHolder(listOf(IssueDefault(IssueKind.ERROR, CompositionIssueLocation(item.qualifiedIdentity), "target write failed")))
+                    net.akehurst.kotlinx.issues.ram.IssueHolder(listOf(IssueDefault(IssueKind.ERROR, CompositionIssueLocation(item.qualifiedIdentity), null, "target write failed")))
                 )
                 else -> item
             }

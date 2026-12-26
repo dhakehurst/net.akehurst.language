@@ -235,9 +235,9 @@ class test_AglStyleLanguage {
             setOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                    InputLocation(31, 3, 3, 3, null),
+                    InputLocation(31, 3, 3, 3, null), null,
                     "Grammar Rule 'xxx' not found for style rule",
-                    null
+                    data = null
                 )
             ), result.allIssues.all
         )
@@ -398,7 +398,7 @@ class test_AglStyleLanguage {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(59, 1, 5, 45, null),
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(59, 1, 5, 45, null), null,
                     "namespace 'test' already contains a style set named 'Test'."
                 )
             ),
@@ -424,8 +424,8 @@ class test_AglStyleLanguage {
         val result = process(text)
         assertEquals(
             listOf(
-                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(71, 9, 5, 17, null), "Style 'foreground' is declared more than once in this rule, the last value is used"),
-                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(134, 40, 7, 20, null), "Style 'font-weight' is declared more than once in this rule, the last value is used"),
+                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(71, 9, 5, 17, null), null, "Style 'foreground' is declared more than once in this rule, the last value is used"),
+                LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SYNTAX_ANALYSIS, InputLocation(134, 40, 7, 20, null), null, "Style 'font-weight' is declared more than once in this rule, the last value is used"),
             ),
             result.allIssues.toList()
         )

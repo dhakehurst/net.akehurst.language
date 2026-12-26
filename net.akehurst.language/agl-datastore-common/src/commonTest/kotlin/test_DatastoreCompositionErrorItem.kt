@@ -1,5 +1,6 @@
 package net.akehurst.datastore.common
 
+import net.akehurst.datastore.api.DatastoreIssues
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -68,7 +69,7 @@ class test_DatastoreCompositionErrorItem {
             val am = accessorMutator()
             emits.forEach { e ->
                 val data = e.text?.let { am.toTypedObject(Source(it), StdLibDefault.AnyType) } ?: am.nothing()
-                val issues = IssueHolder<DataItemIssueLocation>(e.error?.let { listOf(IssueDefault(IssueKind.ERROR, Loc, it)) } ?: emptyList())
+                val issues = IssueHolder<DataItemIssueLocation>(e.error?.let { listOf(IssueDefault(IssueKind.ERROR, Loc, null, it)) } ?: emptyList())
                 emit(DataItemDefault(null, DataItemIdentity(e.id), data, provenanceFor(null, e.id), issues))
             }
         }
@@ -200,6 +201,8 @@ class test_DatastoreCompositionErrorItem {
             listOf("Connection 'target': end 'text' (note) gives nothing for this item, so 'tgt.Target' cannot be created"),
             actual[0].issues.errors.map { it.message }
         )
+        assertEquals(DatastoreIssues.DSC_002_CONSTRUCTOR_END_NOTHING.code, actual[0].issues.errors[0].code)
+        assertEquals(DatastoreIssues.DSC_002_CONSTRUCTOR_END_NOTHING.hint, actual[0].issues.errors[0].hint)
         assertTrue(sut.target!!.received.isEmpty())
     }
 
@@ -214,6 +217,7 @@ class test_DatastoreCompositionErrorItem {
             listOf("Connection 'target': end 'owner' (partner) gives nothing for this item, so it cannot be linked to the created 'tgt.Target'"),
             actual[0].issues.errors.map { it.message }
         )
+        assertEquals(DatastoreIssues.DSC_003_ASSOCIATION_END_NOTHING.code, actual[0].issues.errors[0].code)
         assertTrue(sut.target!!.received.isEmpty())
     }
 
@@ -231,6 +235,7 @@ class test_DatastoreCompositionErrorItem {
             ),
             actual[0].issues.errors.map { it.message }
         )
+        assertEquals(DatastoreIssues.DSC_001_END_NOT_EVALUATED.code, actual[0].issues.errors[0].code)
         // the exception that made the read fail is the issue's data (proposal A4)
         assertTrue(actual[0].issues.errors[0].data is IllegalStateException, "${actual[0].issues.errors[0].data}")
         assertEquals(1, actual[1].issues.errors.size)

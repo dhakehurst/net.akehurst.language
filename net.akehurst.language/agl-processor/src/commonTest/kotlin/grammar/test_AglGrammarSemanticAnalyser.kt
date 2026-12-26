@@ -112,7 +112,7 @@ class test_AglGrammarSemanticAnalyser {
         """.trimIndent()
 
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 1, null), "GrammarRule 'b' not found in grammar 'Test'")
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 1, null), null, "GrammarRule 'b' not found in grammar 'Test'")
         )
 
         test(grammarStr, expected, Agl.options {
@@ -133,7 +133,7 @@ class test_AglGrammarSemanticAnalyser {
         """.trimIndent()
 
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 6, null), "A list must have a maximum greater than 0")
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 6, null), null, "A list must have a maximum greater than 0")
         )
 
         test(grammarStr, expected)
@@ -149,7 +149,7 @@ class test_AglGrammarSemanticAnalyser {
         """.trimIndent()
 
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 12, null), "A list must have a maximum greater than 0") // without the following space (TF8)
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(38, 9, 3, 12, null), null, "A list must have a maximum greater than 0") // without the following space (TF8)
         )
 
         test(grammarStr, expected)
@@ -195,7 +195,7 @@ class test_AglGrammarSemanticAnalyser {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(position = 60, column = 5, line = 5, length = 9, sentenceIdentity = null),
+                InputLocation(position = 60, column = 5, line = 5, length = 9, sentenceIdentity = null), null,
                 "More than one rule named 'b' found in grammar 'Test'"
             ),
 //            LanguageIssue(
@@ -226,11 +226,11 @@ class test_AglGrammarSemanticAnalyser {
         """.trimIndent()
         val expected = setOf(
             LanguageIssue(
-                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(50, 21, 3, 4, null),
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(50, 21, 3, 4, null), null,
                 "Pattern \"x?\" in rule 'S' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the pattern match non-empty text and make its use optional instead."
             ),
             LanguageIssue(
-                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(61, 5, 4, 25, null),
+                LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(61, 5, 4, 25, null), null,
                 "Leaf rule 'sep' can match the empty text, but a scanner never gives an empty token, so it only matches non-empty text. Make the leaf match non-empty text and make its use optional instead."
             ),
         )
@@ -268,7 +268,7 @@ class test_AglGrammarSemanticAnalyser {
             }
         """.trimIndent()
         val expected = setOf(
-            LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(48, 5, 4, 9, null), "Rule 'c' is not used in grammar Test.")
+            LanguageIssue(LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(48, 5, 4, 9, null), null, "Rule 'c' is not used in grammar Test.")
         )
         test(grammarStr, expected, Agl.options {
             semanticAnalysis {
@@ -292,13 +292,13 @@ class test_AglGrammarSemanticAnalyser {
             LanguageIssue(
                 LanguageIssueKind.WARNING,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(57, 10, 4, 3, null),
+                InputLocation(57, 10, 4, 3, null), null,
                 "Ambiguity: [HEIGHT/HEIGHT] conflict from 'b1' into 'b1/b2' on [<EOT>]"
             ),
             LanguageIssue(
                 LanguageIssueKind.WARNING,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(72, 10, 5, 3, null),
+                InputLocation(72, 10, 5, 3, null), null,
                 "Ambiguity: [HEIGHT/HEIGHT] conflict from 'b1' into 'b2/b1' on [<EOT>]"
             ),
         )
@@ -401,13 +401,13 @@ class test_AglGrammarSemanticAnalyser {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(37, 5, 3, 14, null),
+                InputLocation(37, 5, 3, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(89, 3, 8, 10, null),
+                InputLocation(89, 3, 8, 10, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             )
         )
@@ -515,13 +515,13 @@ class test_AglGrammarSemanticAnalyser {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(75, 5, 6, 14, null),
+                InputLocation(75, 5, 6, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(38, 5, 3, 14, null),
+                InputLocation(38, 5, 3, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
         )
@@ -645,22 +645,22 @@ class test_AglGrammarSemanticAnalyser {
         val expected = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(123, 5, 9, 14, null),
+                InputLocation(123, 5, 9, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Mid2'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(37, 5, 3, 14, null),
+                InputLocation(37, 5, 3, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Mid2'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(123, 5, 9, 14, null),
+                InputLocation(123, 5, 9, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(37, 5, 3, 14, null),
+                InputLocation(37, 5, 3, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
         )
@@ -722,22 +722,22 @@ class test_AglGrammarSemanticAnalyser {
         val expected = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(37, 5, 3, 14, null),
+                InputLocation(37, 5, 3, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Mid2'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(123, 5, 9, 14, null),
+                InputLocation(123, 5, 9, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Mid2'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(37, 5, 3, 14, null),
+                InputLocation(37, 5, 3, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(123, 5, 9, 14, null),
+                InputLocation(123, 5, 9, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
         )
@@ -771,12 +771,12 @@ class test_AglGrammarSemanticAnalyser {
         val expected = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(37, 5, 3, 14, null),
+                InputLocation(37, 5, 3, 14, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(123, 5, 9, 25, null),
+                InputLocation(123, 5, 9, 25, null), null,
                 "More than one rule named 'A' found in grammar 'Test'"
             ),
         )
@@ -838,7 +838,7 @@ class test_AglGrammarSemanticAnalyser {
         // Mid2 adds to A, but there is no A in Base to add to: an error, not a crash (TF4)
         val expected = setOf(
             LanguageIssue(
-                LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(136, 5, 9, 25, null),
+                LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(136, 5, 9, 25, null), null,
                 "Rule 'A' is defined as override, but no rule with same name is found in extended grammars of 'Mid2'"
             )
         )

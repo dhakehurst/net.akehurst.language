@@ -102,7 +102,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         when (target) {
             null -> {
                 ref.resolutionFailed()
-                _issues.error(_locationMap?.get(rule), "Grammar Rule '$name' not found for completion rule")
+                _issues.error(_locationMap?.get(rule), null, "Grammar Rule '$name' not found for completion rule")
             }
             else -> @Suppress("UNCHECKED_CAST") (ref as ResolvableReference<*, Any>).resolved = target
         }
@@ -120,7 +120,7 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         when (target) {
             null -> {
                 ref.resolutionFailed()
-                _issues.error(_locationMap?.get(rule), "Literal ${CompletionRuleDefault.quoteLiteral(text)} not found in the grammar for completion rule")
+                _issues.error(_locationMap?.get(rule), null, "Literal ${CompletionRuleDefault.quoteLiteral(text)} not found in the grammar for completion rule")
             }
             else -> ref.resolved = target
         }
@@ -145,9 +145,9 @@ class AglCompletionSemanticAnalyser : SemanticAnalyser<AglCompletionDomain, Sent
         values.forEach { e ->
             exprIssues.clear()
             val t = resolver.typeFor(e, selfType, location)
-            exprIssues.errors.distinctBy { it.message }.forEach { i -> _issues.error(i.location ?: location, "Completion rule for $forRule: ${i.message}", i.data) }
+            exprIssues.errors.distinctBy { it.message }.forEach { i -> _issues.error(i.location ?: location, null, "Completion rule for $forRule: ${i.message}", data = i.data) }
             if (exprIssues.errors.isEmpty() && t.conformsTo(StdLibDefault.String).not()) {
-                _issues.error(location, "Completion rule for $forRule: the value '${e.asString()}' has type '${t.signature(StdLibDefault, 0)}', it must give a String", null)
+                _issues.error(location, null, "Completion rule for $forRule: the value '${e.asString()}' has type '${t.signature(StdLibDefault, 0)}', it must give a String", data = null)
             }
         }
     }

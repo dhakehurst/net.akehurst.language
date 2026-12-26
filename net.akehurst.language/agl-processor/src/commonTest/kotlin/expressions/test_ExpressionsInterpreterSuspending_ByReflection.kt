@@ -150,7 +150,7 @@ class test_ExpressionsInterpreterSuspending_ByReflection {
         val self = TestObj("strValue")
 
         val expectedIssues = listOf(
-            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, null, "Property 'prop2' not found on 'TestObj', in the expression 'prop2'", null) // EP14: a type error, without data (app report, 24 Dec 2026)
+            LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, null, null, "Property 'prop2' not found on 'TestObj', in the expression 'prop2'", data = null) // EP14: a type error, without data (app report, 24 Dec 2026)
         )
         test_fail(tm, self, "ns.TestObj", "prop2", Unit, expectedIssues)
     }
@@ -183,7 +183,7 @@ class test_ExpressionsInterpreterSuspending_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index operation on non List value is not possible: 'strValue', in the expression 'prop1[0]'"
             )
         )
@@ -205,7 +205,7 @@ class test_ExpressionsInterpreterSuspending_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Only one index value should be used for Lists, in the expression 'propList[0, 1, 2]'"
             )
         )
@@ -227,7 +227,7 @@ class test_ExpressionsInterpreterSuspending_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index value must evaluate to an Integer for Lists, in the expression 'propList['a']'"
             )
         )
@@ -249,7 +249,7 @@ class test_ExpressionsInterpreterSuspending_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "In getFromListWithIndex argument index '4' out of range, in the expression 'propList[4]'"
             )
         )

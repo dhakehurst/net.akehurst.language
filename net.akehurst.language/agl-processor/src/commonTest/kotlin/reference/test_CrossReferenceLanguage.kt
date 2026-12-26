@@ -221,7 +221,7 @@ class test_CrossReferenceLanguage {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(30, 11, 2, 5, null),
+                InputLocation(30, 11, 2, 5, null), null,
                 "Scope type 'RuleX' not found"
             )
         )
@@ -287,7 +287,7 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(55, 18, 3, 5, null),
+                InputLocation(55, 18, 3, 5, null), null,
                 "Type to identify 'RuleX' not found"
             )
         )
@@ -326,13 +326,13 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 27, 3, 5, null),
+                InputLocation(64, 27, 3, 5, null), null,
                 "Type 'Rule2' has no property 'ruleX'"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(64, 27, 3, 5, null),
+                InputLocation(64, 27, 3, 5, null), null,
                 "In scope for type 'Rule1', 'ruleX' not found for identifying property of 'Rule2'"
             )
         )
@@ -404,7 +404,7 @@ class test_CrossReferenceLanguage {
             LanguageIssue(
                 LanguageIssueKind.ERROR,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(48, 12, 3, 5, null),
+                InputLocation(48, 12, 3, 5, null), null,
                 "Referring type 'RuleX' not found"
             )
         )
@@ -475,12 +475,12 @@ class test_CrossReferenceLanguage {
         val expIssues = setOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(93, 38, 4, 15, null),
+                InputLocation(93, 38, 4, 15, null), null,
                 "For references in 'Rule2', referred to type 'AnExternalType1' not found"
             ),
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                InputLocation(111, 56, 4, 15, null),
+                InputLocation(111, 56, 4, 15, null), null,
                 "For references in 'Rule2', referred to type 'AnExternalType2' not found"
             )
         )

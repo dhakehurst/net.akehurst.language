@@ -93,7 +93,7 @@ class TargetValueCheck(
         val (td, domain) = found
         val from = valueText?.let { "The value of '${it()}'" } ?: "The value"
         issues.error(
-            null,
+            null, null,
             "$from for ${what()} is, or holds, an object of type '${td.qualifiedName.value}' of source domain '${domain.name.value}'; " +
                     "a target object must not hold source objects, create target objects instead (e.g. with 'map')"
         )

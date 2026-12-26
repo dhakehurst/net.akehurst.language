@@ -64,12 +64,12 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
 
     private fun issueWarn(item: Any?, message: String, data: Any?) {
         val location = this._locationMap?.get(item)
-        _issues.warn(location, message, data)
+        _issues.warn(location, null, message, data = data)
     }
 
     private fun issueError(item: Any, message: String, data: Any?) {
         val location = this._locationMap?.get(item)
-        _issues.error(location, message, data)
+        _issues.error(location, null, message, data = data)
     }
 
     override fun clear() {

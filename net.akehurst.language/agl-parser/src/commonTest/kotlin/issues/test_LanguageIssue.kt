@@ -23,7 +23,7 @@ import kotlin.test.assertNotEquals
 
 class test_LanguageIssue {
 
-    private fun issue(data: Any?) = LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, "m", data)
+    private fun issue(data: Any?) = LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, null, "m", data = data)
 
     @Test
     fun exceptions_with_same_class_and_message_are_equal_data() {
