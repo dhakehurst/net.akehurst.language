@@ -615,7 +615,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                     ruleItem.owningRule.isLeaf -> listOf(
                         CompletionItem(CompletionItemKind.PATTERN, ruleItem.owningRule.name.value, "<${ruleItem.owningRule.name.value}>").apply {
                             detail = ruleItem
-                            description = ruleItem.owningRule.compressedLeaf.unescapedValue.value
+                            description = ruleItem.owningRule.let { r -> targetGrammar?.let { r.compressedLeafFor(it) } ?: r.compressedLeaf }.unescapedValue.value
                         }
                     )
 
@@ -702,7 +702,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     /** the pattern (regex) of the grammar item of a PATTERN completion item, null if it has none */
     private fun patternOf(item: CompletionItem): String? = when (val d = item.detail) {
         is Terminal -> d.takeIf { it.isPattern }?.unescapedValue?.value
-        is NonTerminal -> CompletionProviderAbstract.referencedRuleFor(d, targetGrammar).takeIf { it.isLeaf }?.compressedLeaf?.unescapedValue?.value
+        is NonTerminal -> CompletionProviderAbstract.referencedRuleFor(d, targetGrammar).takeIf { it.isLeaf }?.let { r -> targetGrammar?.let { r.compressedLeafFor(it) } ?: r.compressedLeaf }?.unescapedValue?.value
         else -> null
     }
 

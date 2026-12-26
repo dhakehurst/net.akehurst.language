@@ -384,7 +384,10 @@ class ReferenceResolverSimple(
         if (isFinal) {
             for (i in unresolvedBefore until _createdUnresolved.size) {
                 val (ref, dependsOnFailed) = _createdUnresolved[i]
-                if (raisedError || dependsOnFailed) ref.resolutionFailed()
+                if (raisedError || dependsOnFailed) {
+                    ref.resolutionFailed()
+                    _failedInThisRun.add(identityOfReference(ref))
+                }
             }
         }
         while (_createdUnresolved.size > unresolvedBefore) _createdUnresolved.removeLast()
@@ -473,6 +476,8 @@ class ReferenceResolverSimple(
                         isReferenceToObject(element) -> Unit
                         // CN8: already resolved, not looked up again
                         skipsResolved(self, element) -> keepResolved(self, elType, refExpr, element as Reference<*, *>, index)
+                        // not found earlier in this run (by another rule reaching the same slot): not looked up again, already reported
+                        failedInThisRun(element) -> Unit
                         true == qname?.isEmpty() -> Unit
                         else -> when (qname) {
                         null -> raiseError(self, ReferencesIssues.REF_036_REFERRING_VALUE, "Referring value '${elType.typeName.value}.${refExpr.referringPropertyNavigation}' element $index on element $self is not a String or List<String>")
@@ -489,6 +494,8 @@ class ReferenceResolverSimple(
             if (referringValue is Reference<*, *> && referringValue.isEmptyReference()) return
             // CN8: already resolved, not looked up again
             if (skipsResolved(self, referringValue)) return keepResolved(self, elType, refExpr, referringValue as Reference<*, *>, null)
+            // not found earlier in this run (e.g. one slot of an object reached by two referring properties): not looked up again, already reported
+            if (failedInThisRun(referringValue)) return
             if (referringValue is Reference<*, *>) {
                 // an AsmReference, or the kotlinx reference held by a property of a Kotlin object: the name it holds
                 referringValue = referringValue.reference
@@ -1932,6 +1939,16 @@ class ReferenceResolverSimple(
 
     /** the references this resolver has resolved (by [identityOfReference]): they are not looked up again in the same run, whatever [resolvedReferenceHandling] says */
     private val _resolvedInThisRun = IdentitySet<Any>()
+
+    /**
+     * the references this resolver failed to resolve in this run (by [identityOfReference]; the failure is final, i.e. not an on-demand one):
+     * they are not looked up again in the same run, so the failure is reported once (e.g. one slot of an object reached by two referring
+     * properties, as a property and the property it redefines: SysML ConjugatedPortTyping conjugatedPortDefinition and general)
+     */
+    private val _failedInThisRun = IdentitySet<Any>()
+
+    /** true if [ref] is a reference whose lookup failed (finally) earlier in this run */
+    private fun failedInThisRun(ref: Any?): Boolean = ref is Reference<*, *> && _failedInThisRun.contains(identityOfReference(ref))
 
     /** the object that is the reference: a [ReferenceHolderAsReference] is made each time its holder is read, so the holder is the reference */
     private fun identityOfReference(ref: Any): Any = (ref as? ReferenceHolderAsReference)?.holder ?: ref

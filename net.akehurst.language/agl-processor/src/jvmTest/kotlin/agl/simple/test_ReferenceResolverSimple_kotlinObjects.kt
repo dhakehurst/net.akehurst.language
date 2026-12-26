@@ -715,11 +715,14 @@ class test_ReferenceResolverSimple_kotlinObjects {
      * One reference reached by two referring properties (KUse.type, and KUse.typeAlias, whose accessor gives the same reference),
      * re-keyed by its owner once resolved: the second property does not look it up again in the same run (whatever the option)
      */
-    private val processorTwoPropertiesOneReference = Agl.processorFromStringSimple(
+    private val processorTwoPropertiesOneReference = processorTwoPropertiesOneReference("KPkg")
+
+    /** as above, the second property refers to [aliasRefersTo] */
+    private fun processorTwoPropertiesOneReference(aliasRefersTo: String) = Agl.processorFromStringSimple(
         grammarStr,
         TypesString(typesStr.value.replace("ref var type: KPkg?", "ref var type: KPkg?\n                ref var typeAlias: KPkg?")),
         transformStr,
-        CrossReferenceString(referenceStr.value.replace("in KUse { property type refers-to KPkg }", "in KUse {\n                  property type refers-to KPkg\n                  property typeAlias refers-to KPkg\n                }")),
+        CrossReferenceString(referenceStr.value.replace("in KUse { property type refers-to KPkg }", "in KUse {\n                  property type refers-to KPkg\n                  property typeAlias refers-to $aliasRefersTo\n                }")),
         configurationBase = Agl.configuration(Agl.configurationSimple()) {
             syntaxAnalyserResolver { p ->
                 bindKUseType(p.typesDomain)
@@ -752,6 +755,17 @@ class test_ReferenceResolverSimple_kotlinObjects {
         assertEquals(ReferenceKey(listOf("_gen1")), ref.reference)
         assertSame(unit.decl[0], ref.resolved)
         assertEquals(ResolutionState.RESOLVED, ref.resolution)
+    }
+
+    @Test
+    fun not_found_in_this_run__second_property_does_not_look_it_up_again__reported_once() {
+        // one slot reached by two referring properties (with different target types, so the errors would differ): an unresolved name is one error, not one per property
+        val r = processorTwoPropertiesOneReference("KPkg|KUse").process("pkg A { } use u : X", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
+        val errors = r.allIssues.errors.map { it.message }
+        assertEquals(1, errors.size, errors.joinToString("\n"))
+        assertTrue(errors.single().contains("Reference 'X' not resolved"), errors.single())
+        val ref = refOf(unitOf(r.asm).decl[1])
+        assertEquals(ResolutionState.FAILED, ref.resolution)
     }
 
     @Test
