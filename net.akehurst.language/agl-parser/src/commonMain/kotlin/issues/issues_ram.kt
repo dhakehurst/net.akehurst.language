@@ -20,6 +20,7 @@ import net.akehurst.kotlinx.issues.api.IssueCode
 import net.akehurst.language.agl.util.ReentrantLockCommon
 import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.sentence.api.InputLocation
@@ -91,6 +92,19 @@ class IssueHolder(
 
     fun error(location: InputLocation?, code: IssueCode?, message: String, hint: String? = null, data: Any? = null) =
         raise(LanguageIssueKind.ERROR, defaultPhase, location, code, message, hint, data)
+
+    /** raises an issue of the sort [definition] (its code and hint) in the default phase of this holder */
+    fun raise(kind: LanguageIssueKind, location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(kind, defaultPhase, location, definition.code, message, definition.hint, data)
+
+    fun info(location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(LanguageIssueKind.INFORMATION, location, definition, message, data)
+
+    fun warn(location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(LanguageIssueKind.WARNING, location, definition, message, data)
+
+    fun error(location: InputLocation?, definition: LanguageIssueDefinition, message: String, data: Any? = null) =
+        raise(LanguageIssueKind.ERROR, location, definition, message, data)
 
     fun addAll(issues: Iterable<LanguageIssue>) {
         val list = issues.toList()

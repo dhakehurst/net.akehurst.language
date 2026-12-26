@@ -461,7 +461,7 @@ class DatastoreCompositionDefault(
                         data = data,
                         provenance = ConnectionProvenance(connection.source, connection.target, connection.identity),
                         issues = net.akehurst.kotlinx.issues.ram.IssueHolder(
-                            item.issues.all + warnings.distinct().map { IssueDefault(IssueKind.WARNING, CompositionIssueLocation(item.qualifiedIdentity), null, it.message, data = it.data) }
+                            item.issues.all + warnings.distinct().map { IssueDefault(IssueKind.WARNING, CompositionIssueLocation(item.qualifiedIdentity), it.code, it.message, it.hint, it.data) }
                         )
                     )
                 )
@@ -759,7 +759,10 @@ class DatastoreCompositionDefault(
                     val b = issues.errors.size
                     ownerOf(source, p).setPropertySuspend(p.last(), olds[j])
                     if (issues.errors.size > b) {
-                        issues.error(null, null, "Connection '${connection.identity}': the assignment of end '${end.name}' (${p.joinToString(".")}) could not be undone after a later assignment failed, so the source may be partly updated")
+                        issues.error(
+                            null, DatastoreIssues.DSC_005_UNDO_FAILED.code, "Connection '${connection.identity}': the assignment of end '${end.name}' (${p.joinToString(".")}) could not be undone after a later assignment failed, so the source may be partly updated",
+                            DatastoreIssues.DSC_005_UNDO_FAILED.hint
+                        )
                     }
                 }
                 return
@@ -787,8 +790,8 @@ class DatastoreCompositionDefault(
     /** the errors and warnings in [issues], raised while writing [item], as issues of the item */
     private fun readIssuesOf(item: DataItem, issues: IssueHolder): List<IssueDefault<DataItemIssueLocation>> {
         val loc: DataItemIssueLocation = CompositionIssueLocation(item.qualifiedIdentity)
-        return issues.errors.map { IssueDefault(IssueKind.ERROR, loc, null, it.message, data = it.data) } +
-            issues.warnings.map { IssueDefault(IssueKind.WARNING, loc, null, it.message, data = it.data) }
+        return issues.errors.map { IssueDefault(IssueKind.ERROR, loc, it.code, it.message, it.hint, it.data) } +
+            issues.warnings.map { IssueDefault(IssueKind.WARNING, loc, it.code, it.message, it.hint, it.data) }
     }
 
     /** [expression] parsed by the AGL expressions processor; throws if it has errors */

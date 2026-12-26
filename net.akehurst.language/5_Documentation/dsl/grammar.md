@@ -6,6 +6,7 @@ The parser accepts any context-free grammar, including left recursion and ambigu
 Pass it to `Agl.processorFromStringSimple(GrammarString(...))`, see [Getting started](../GETTING_STARTED.md).
 The examples are tested in `agl-processor/src/commonTest/kotlin/documentation/test_Doc_Grammar.kt`.
 The file layout (namespace, import, options, comments) is described in [base](base.md).
+The errors and warnings reported for a grammar, with their codes and remedies, are explained in [Grammar issue codes](../issues/grammar.md).
 
 ## Minimal example
 
