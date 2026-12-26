@@ -67,9 +67,13 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
             }
         }
 
-        fun leafLength(item: RuleItem): LeafLength = leafLength(item, emptySet())
+        /**
+         * [targetGrammar] is the grammar whose (possibly overridden) rules the references in [item] resolve to,
+         * by default the grammar of the rule that owns [item].
+         */
+        fun leafLength(item: RuleItem, targetGrammar: Grammar? = null): LeafLength = leafLength(item, targetGrammar, emptySet())
 
-        private fun leafLength(item: RuleItem, visiting: Set<GrammarRule>): LeafLength {
+        private fun leafLength(item: RuleItem, targetGrammar: Grammar?, visiting: Set<GrammarRule>): LeafLength {
             fun plus(a: Int, b: Int) = if (-1 == a || -1 == b) -1 else a + b
             return when (item) {
                 is Terminal -> when {
@@ -84,17 +88,17 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
                     else -> LeafLength(item.unescapedValue.value.length, item.unescapedValue.value.length)
                 }
 
-                is Concatenation -> item.items.map { leafLength(it, visiting) }.fold(LeafLength(0, 0)) { acc, it -> LeafLength(acc.min + it.min, plus(acc.max, it.max)) }
+                is Concatenation -> item.items.map { leafLength(it, targetGrammar, visiting) }.fold(LeafLength(0, 0)) { acc, it -> LeafLength(acc.min + it.min, plus(acc.max, it.max)) }
 
                 is Choice -> {
-                    val ls = item.alternative.map { leafLength(it, visiting) }
+                    val ls = item.alternative.map { leafLength(it, targetGrammar, visiting) }
                     LeafLength(ls.minOf { it.min }, if (ls.any { -1 == it.max }) -1 else ls.maxOf { it.max })
                 }
 
-                is OptionalItem -> LeafLength(0, leafLength(item.item, visiting).max)
+                is OptionalItem -> LeafLength(0, leafLength(item.item, targetGrammar, visiting).max)
 
                 is SimpleList -> {
-                    val l = leafLength(item.item, visiting)
+                    val l = leafLength(item.item, targetGrammar, visiting)
                     val max = when {
                         0 == l.max -> 0
                         -1 == item.max || -1 == l.max -> -1
@@ -103,13 +107,13 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
                     LeafLength(item.min * l.min, max)
                 }
 
-                is Group -> leafLength(item.groupedContent, visiting)
+                is Group -> leafLength(item.groupedContent, targetGrammar, visiting)
 
                 is NonTerminal -> {
-                    val rule = runCatching { item.referencedRule(item.owningRule.grammar) }.getOrNull()
+                    val rule = runCatching { item.referencedRule(targetGrammar ?: item.owningRule.grammar) }.getOrNull()
                     when {
                         null == rule || visiting.contains(rule) -> LeafLength.UNKNOWN
-                        else -> leafLength(rule.rhs, visiting + rule)
+                        else -> leafLength(rule.rhs, targetGrammar, visiting + rule)
                     }
                 }
 
@@ -123,10 +127,10 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
          * they are put longest first (stable, so equal lengths keep their order) and the longest one that matches is taken.
          * Otherwise, and for other kinds of choice, the order as written is kept.
          */
-        fun leafChoiceRegexOrder(item: Choice): List<RuleItem> = when {
+        fun leafChoiceRegexOrder(item: Choice, targetGrammar: Grammar? = null): List<RuleItem> = when {
             item !is ChoiceLongest -> item.alternative
             else -> {
-                val lengths = item.alternative.map { leafLength(it) }
+                val lengths = item.alternative.map { leafLength(it, targetGrammar) }
                 when {
                     lengths.all { it.isFixed } -> item.alternative.zip(lengths).sortedByDescending { it.second.max }.map { it.first }
                     else -> item.alternative
@@ -134,12 +138,41 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
             }
         }
 
+        /**
+         * A leaf rule is one regular expression: every rule it references, directly or through other rules, is inlined as text.
+         * That is not possible when the references go round a cycle. This gives the chain of rules from [rule] to the first rule
+         * that is reached a second time (e.g. `[X, y, X]`), or null when there is no cycle.
+         * References resolve in [targetGrammar], so an overridden rule is followed in place of the original.
+         */
+        fun leafReferenceCycle(rule: GrammarRule, targetGrammar: Grammar): List<GrammarRule>? {
+            fun walk(item: RuleItem, path: List<GrammarRule>): List<GrammarRule>? = when (item) {
+                is Concatenation -> item.items.firstNotNullOfOrNull { walk(it, path) }
+                is Choice -> item.alternative.firstNotNullOfOrNull { walk(it, path) }
+                is OptionalItem -> walk(item.item, path)
+                is SimpleList -> walk(item.item, path)
+                is Group -> walk(item.groupedContent, path)
+                is NonTerminal -> runCatching { item.referencedRule(targetGrammar) }.getOrNull()?.let { r ->
+                    when {
+                        path.contains(r) -> path + r
+                        else -> walk(r.rhs, path + r)
+                    }
+                }
+
+                else -> null
+            }
+            return walk(rule.rhs, listOf(rule))
+        }
+
         private fun toRegEx(value: String): String {
             return Regex.escape(value)
         }
 
-        fun compressRuleItem(compressedName: String, item: RuleItem): CompressedLeafRule {
-            val grammar = item.owningRule.grammar
+        /**
+         * The leaf [item] as one regular expression. Referenced rules are inlined as text and resolve in [targetGrammar],
+         * so an overridden rule is used in place of the original (as for references in normal rules).
+         * [visiting] holds the rules being inlined, to stop at a cycle of references (reported by the grammar semantic analyser).
+         */
+        fun compressRuleItem(compressedName: String, item: RuleItem, targetGrammar: Grammar = item.owningRule.grammar, visiting: List<GrammarRule> = emptyList()): CompressedLeafRule {
             val cr = when (item) {
                 is Terminal -> when {
                     item.isPattern -> CompressedLeafRule(compressedName, item.unescapedValue, true)
@@ -153,9 +186,9 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
 
                 is Concatenation -> {
                     if (1 == item.items.size) {
-                        this.compressRuleItem(compressedName, item.items[0])
+                        this.compressRuleItem(compressedName, item.items[0], targetGrammar, visiting)
                     } else {
-                        val items = item.items.mapIndexed { idx, it -> this.compressRuleItem("$compressedName$idx", it) }
+                        val items = item.items.mapIndexed { idx, it -> this.compressRuleItem("$compressedName$idx", it, targetGrammar, visiting) }
                         val pattern = items.joinToString(separator = "") { "(${it.unescapedValue.value})" }
                         CompressedLeafRule(compressedName, UnescapedPattern(pattern), true)
                         //throw GrammarExeception("GrammarRule ${rhs.owningRule.name}, compressing ${rhs::class} to leaf is not yet supported", null)
@@ -163,22 +196,22 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
                 }
 
                 is Choice -> when (item.alternative.size) {
-                    1 -> this.compressRuleItem(compressedName, item.alternative[0])
+                    1 -> this.compressRuleItem(compressedName, item.alternative[0], targetGrammar, visiting)
                     else -> {
-                        val ct = leafChoiceRegexOrder(item).mapIndexed { idx, it -> this.compressRuleItem("$compressedName$idx", it) }
+                        val ct = leafChoiceRegexOrder(item, targetGrammar).mapIndexed { idx, it -> this.compressRuleItem("$compressedName$idx", it, targetGrammar, visiting) }
                         val pattern = ct.joinToString(separator = "|") { "(${it.unescapedValue.value})" }
                         CompressedLeafRule(compressedName, UnescapedPattern(pattern), true)
                     }
                 }
 
                 is OptionalItem -> {
-                    val ct = this.compressRuleItem("${compressedName}List", item.item)
+                    val ct = this.compressRuleItem("${compressedName}List", item.item, targetGrammar, visiting)
                     val pattern = "(${ct.unescapedValue.value})?"
                     CompressedLeafRule(compressedName, UnescapedPattern(pattern), true)
                 }
 
                 is SimpleList -> {
-                    val ct = this.compressRuleItem("${compressedName}List", item.item)
+                    val ct = this.compressRuleItem("${compressedName}List", item.item, targetGrammar, visiting)
                     val min = item.min
                     val max = if (-1 == item.max) "" else item.max
                     val pattern = "(${ct.unescapedValue.value}){${min},${max}}"
@@ -186,15 +219,17 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
                 }
 
                 is Group -> {
-                    val ct = this.compressRuleItem("${compressedName}Group", item.groupedContent)
+                    val ct = this.compressRuleItem("${compressedName}Group", item.groupedContent, targetGrammar, visiting)
                     val pattern = "(${ct.unescapedValue.value})"
                     CompressedLeafRule(compressedName, UnescapedPattern(pattern), true)
                 }
 
                 is NonTerminal -> {
-                    //TODO: handle overridden vs embedded rules!
-                    //TODO: need to catch the recursion before this
-                    this.compressRuleItem(compressedName, item.referencedRule(grammar).rhs)
+                    val rule = item.referencedRule(targetGrammar)
+                    if (visiting.contains(rule)) {
+                        error("Leaf rule '${(visiting.firstOrNull() ?: rule).name}' cannot be one regular expression, its references go round a cycle: ${(visiting + rule).joinToString(separator = " -> ") { it.name.value }}")
+                    }
+                    this.compressRuleItem(compressedName, rule.rhs, targetGrammar, visiting + rule)
                 }
 
                 else -> error("GrammarRule ${item.owningRule.name}, compressing ${item::class.simpleName} to leaf is not yet supported")
@@ -209,5 +244,10 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
 
     override val isOneEmbedded: Boolean get() = this.rhs is Embedded || (this.rhs is Concatenation) && (this.rhs as Concatenation).items[0] is Embedded
 
-    override val compressedLeaf: Terminal by lazy { compressRuleItem(this.name.value, this.rhs) }
+    override val compressedLeaf: Terminal by lazy { compressRuleItem(this.name.value, this.rhs, this.grammar, listOf(this)) }
+
+    override fun compressedLeafFor(targetGrammar: Grammar): Terminal = when {
+        targetGrammar == this.grammar -> compressedLeaf
+        else -> compressRuleItem(this.name.value, this.rhs, targetGrammar, listOf(this))
+    }
 }

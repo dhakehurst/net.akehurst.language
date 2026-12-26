@@ -73,6 +73,34 @@ When a skip rule exists, it is required between two tokens when the second token
 run into the first. With `skip leaf WS = "\s+"`, `S = 'if' ID` does not match `ifx`, but does match `if x`.
 The option `#skipRequiredBetweenTokens: false` turns this off.
 
+### References inside a leaf rule
+
+A `leaf` rule may reference other rules, leaf or not. A leaf is one token (one regular expression),
+so each referenced rule is inlined into it as text:
+
+- no skip rule may appear inside the leaf, between the parts of a referenced rule or anywhere else;
+- the referenced rule has no node in the parse tree, the leaf is one node whose value is the whole matched text.
+
+The same rule referenced from a normal rule keeps its own node, and skip may appear between its tokens:
+
+```agl
+skip leaf WS = "\s+" ;
+S = X | T ;
+T = '(' r 'c' ')' ;
+leaf X = r 'c' ;
+r = 'a' 'b' ;
+```
+
+`abc` parses as `S { X : 'abc' }`, but `a b c` does not parse, because `X` allows no white space inside it.
+`( a b c )` parses as `S { T { '(' r { 'a' 'b' } 'c' ')' } }` (with the `WS` nodes), because `r` is used from the normal rule `T`.
+
+In an extending grammar, a leaf uses the overriding version of a rule it references, as a normal rule does
+(see [Extending a grammar](#extending-a-grammar)).
+
+Because the rules are inlined, the references of a leaf cannot go round a cycle: `leaf X = 'a' X? ;`, or
+`leaf X = 'a' y ; y = X? 'b' ;`, is an error. Write the repetition as a list (e.g. `leaf X = 'a'+ ;`), or make the rule
+a normal rule, if a tree with nested nodes is what is wanted.
+
 ## Choice
 
 `a | b` takes the longest match. When the alternatives match the same text, the last one wins:

@@ -144,6 +144,55 @@ class test_Doc_Grammar {
     }
 
     @Test
+    fun references_inside_a_leaf_rule() {
+        // grammar.md: "References inside a leaf rule"
+        val grammar = """
+            namespace example
+            grammar LeafRefs {
+                skip leaf WS = "\s+" ;
+                S = X | T ;
+                T = '(' r 'c' ')' ;
+                leaf X = r 'c' ;
+                r = 'a' 'b' ;
+            }
+        """
+        assertEquals("S { X : 'abc' }", tree(grammar, "abc").replace(Regex("\\s+"), " "))
+        assertEquals("Failed to match {<GOAL>} at: ^a b c", parseError(grammar, "a b c"))
+        val expected = """
+            S { T {
+              '('
+              WS : ' '
+              r {
+                'a'
+                WS : ' '
+                'b'
+                WS : ' '
+              }
+              'c'
+              WS : ' '
+              ')'
+            } }
+        """.trimIndent()
+        assertEquals(expected, tree(grammar, "( a b c )"))
+    }
+
+    @Test
+    fun references_inside_a_leaf_rule_cycle() {
+        // grammar.md: "References inside a leaf rule"
+        val grammar = """
+            namespace example
+            grammar LeafCycle {
+                S = X ;
+                leaf X = 'a' y ;
+                y = X? 'b' ;
+            }
+        """
+        val errors = Agl.processorFromStringSimple(GrammarString(grammar.trimIndent())).issues.errors
+        assertEquals(1, errors.size, errors.toString())
+        assertTrue(errors.first().message.contains("see grammar.md 'References inside a leaf rule'"), errors.first().message)
+    }
+
+    @Test
     fun skip_not_required() {
         // grammar.md: "Options"
         val grammar = """
