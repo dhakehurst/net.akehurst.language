@@ -84,7 +84,10 @@ class AsmSimpleBuilder(
     private val _issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
     private val _locationMap = LocationMapDefault() //TODO: what to use here
     private val _objectGraph = objectGraphSimpleAsm(_typesDomain, null,_issues,_locationMap)
-    private val _interpreter = ExpressionsInterpreterOverTypedObjectCombined(_objectGraph)
+    private val _interpreter: ExpressionsInterpreterOverTypedObjectCombined = object : ExpressionsInterpreterOverTypedObjectCombined(_objectGraph) {
+        // Q4 (David 26 Dec 2026): the asm is built before its references are resolved, an unresolved reference reads as \$nothing with no issue
+        override val unresolvedReferenceReadFails: Boolean get() = false
+    }
     private val _asm = AsmSimple(_objectGraph)
     private val _scopeMap = mutableMapOf<AsmPath, ScopeSimple>()
     private val _identifyingValueInFor: (QualifiedName, AsmStructure) -> Any? = { inTypeName: QualifiedName, item: AsmStructure ->

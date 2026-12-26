@@ -145,7 +145,10 @@ class AsmTransformInterpreter(
 
     // the issues of evaluating the transformation rules (were a new, always empty holder on each access, so errors were lost)
     val issues get() = exprInterpreter.issues
-    val exprInterpreter = ExpressionsInterpreterOverTypedObjectCombined(objectGraph)
+    val exprInterpreter: ExpressionsInterpreterOverTypedObjectCombined = object : ExpressionsInterpreterOverTypedObjectCombined(objectGraph) {
+        // Q4 (David 26 Dec 2026): the asm-transform runs before references are resolved, so an unresolved reference reads as \$nothing with no issue
+        override val unresolvedReferenceReadFails: Boolean get() = false
+    }
 
     fun clear() {
         this.issues.clear()

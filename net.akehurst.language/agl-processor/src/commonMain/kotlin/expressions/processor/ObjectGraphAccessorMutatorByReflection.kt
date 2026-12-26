@@ -864,6 +864,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: EvaluationFailedException) {
+            throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
         } catch (e: Throwable) {
             // as BT2 for a property read: an exception from the method (e.g. a std-lib List.get out of range) is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, "Calling method '$methodName' on '${typeNameForIssue(tobj)}' failed: ${e::class.simpleName}: ${e.message}.", e)
@@ -985,6 +987,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             callFunctionExecution(function, arguments, returnType, functionExecution)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: EvaluationFailedException) {
+            throw e // Q4: an evaluation in a lambda the method was given failed, its ERROR is reported, it goes on to the interpreter's catch point
         } catch (e: Throwable) {
             // as for a method: an exception from the function is an ERROR, the value is \$nothing
             issueErrorReturnNothing(null, "Executing function '${function.name.value}' failed: ${e::class.simpleName}: ${e.message}.", e)

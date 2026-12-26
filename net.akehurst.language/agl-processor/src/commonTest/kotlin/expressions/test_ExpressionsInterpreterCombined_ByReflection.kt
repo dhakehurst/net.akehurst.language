@@ -289,9 +289,10 @@ class test_ExpressionsInterpreterCombined_ByReflection {
 
         val expectedIssues = listOf(
             LanguageIssue(
-                LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
+                LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET, // Q6: a partial operation outside its domain is an ERROR
                 null,
-                "In getFromListWithIndex argument index '4' out of range, in the expression 'propList[4]'"
+                "Index 4 is out of range for a List of size 3; check the index against 'size' first (see 'Partial operations' in the expressions documentation), in the expression 'propList[4]'",
+                ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE
             )
         )
         test_fail(tm, self, "ns.TestObj", "propList[4]", Unit, expectedIssues)

@@ -114,12 +114,15 @@ class test_ExpressionsInterpreter_asmReference {
     }
 
     @Test
-    fun unresolved_reference__derived_property__gives_nothing() {
+    fun unresolved_reference__derived_property__fails_with_error() {
         val res = processor.process("link satisfies SYS-7", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         val link = items(res.asm!!.root.first() as AsmStructure).first()
+        // Q4 (David 25/26 Dec 2026): after resolution, reading a non-nullable 'ref' property that is not resolved fails the evaluation
         val (target, issues) = eval(link, "target")
         assertEquals(Unit, target.self, target.toString())
-        assertTrue(issues.errors.isEmpty(), issues.toString())
+        assertEquals(1, issues.errors.size, issues.toString())
+        assertEquals(ExpressionsInterpreterOverTypedObjectCombined.UNRESOLVED_REFERENCE, issues.errors.first().data, issues.toString())
+        assertTrue(issues.errors.first().message.startsWith("The reference of property 'target' of 'test.Test.Link' is not resolved"), issues.toString())
         // with '&' it is the (unresolved) reference
         val (ref, _) = eval(link, "&target")
         assertTrue(ref.self is AsmReference, ref.toString())

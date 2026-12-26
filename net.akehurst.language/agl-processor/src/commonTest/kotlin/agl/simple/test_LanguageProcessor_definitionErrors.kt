@@ -58,8 +58,9 @@ class test_LanguageProcessor_definitionErrors {
 
     @Test
     fun identify_through_choice_supertype__cast() {
-        // 'head' has the type Head (the supertype of the choice alternatives Named and Unnamed), only Named has 'id'
-        assertEquals(emptyList(), errorsFor("namespace test.Test\n  identify Block by (head as Named).id", "block a block _"))
+        // 'head' has the type Head (the supertype of the choice alternatives Named and Unnamed), only Named has 'id';
+        // the head of the second block is Unnamed, so the cast is expected to fail for it: 'as?' (Q4: a failed 'as' is an ERROR)
+        assertEquals(emptyList(), errorsFor("namespace test.Test\n  identify Block by (head as? Named).id", "block a block _"))
     }
 
     @Test

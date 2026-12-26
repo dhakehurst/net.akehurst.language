@@ -89,9 +89,11 @@ class test_ReferenceResolverSimple_scopeImportThroughCast {
     }
 
     @Test
-    fun cast_fails__nothing_inherited() {
+    fun cast_fails__error_and_nothing_inherited() {
+        // Q4 (David 25 Dec 2026): the failed 'as' is an ERROR, and 'M' is then not found
         val e = errors("def A { def M } sub B { use M } of *")
-        assertEquals(1, e.size, e.toString())
+        assertEquals(2, e.size, e.toString())
+        assertTrue(e.any { it.startsWith("Cannot cast a value of type 'test.Test.AnyRef' to 'test.Test.Qref'") }, e.toString())
     }
 
     @Test

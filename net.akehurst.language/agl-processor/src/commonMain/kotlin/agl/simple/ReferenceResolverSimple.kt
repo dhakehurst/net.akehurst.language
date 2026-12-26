@@ -1576,7 +1576,7 @@ class ReferenceResolverSimple(
         innerNavigationOf(nav.start)?.let { resolveReferencesAlong(it, el, s) }
         for (n in 0 until nav.parts.size) {
             val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
-            structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
+            structuresIn(evaluatePrefix(prefix, el)).forEach { resolveReferencesOf(it, scopeForElement[it] ?: s) }
         }
     }
 
@@ -1585,7 +1585,19 @@ class ReferenceResolverSimple(
         innerNavigationOf(nav.start)?.let { resolveReferencesAlongInOwnScopes(it, el, s) }
         for (n in 0 until nav.parts.size) {
             val prefix = NavigationExpressionDefault(nav.start, nav.parts.take(n))
-            structuresIn(evaluate(prefix, el)).forEach { resolveReferencesOf(it, scopeOfElementOrUnwalked(it, s)) }
+            structuresIn(evaluatePrefix(prefix, el)).forEach { resolveReferencesOf(it, scopeOfElementOrUnwalked(it, s)) }
+        }
+    }
+
+    /**
+     * the value of a prefix of a navigation, evaluated only to find the elements along it: the whole navigation is evaluated after, and reports
+     * the issues of the same failures (e.g. a failed 'as', Q4), so the issues of the prefix are dropped
+     */
+    private fun evaluatePrefix(prefix: Expression, el: Any): Any? {
+        val before = _issues.mark()
+        return evaluate(prefix, el).also {
+            _issues.dropIssuesRaisedSince(LanguageIssueKind.ERROR, before)
+            _issues.dropIssuesRaisedSince(LanguageIssueKind.WARNING, before)
         }
     }
 

@@ -68,24 +68,24 @@ class test_ExpressionsInterpreter_castTypeArguments {
         fun accessor(issues: IssueHolder): ObjectGraphAccessorMutator = ObjectGraphAccessorMutatorByReflection(domain, issues, LocationMapDefault())
         fun selfOf(og: ObjectGraphAccessorMutator): TypedObject = og.typedAs(holder, domain.findTypeByQualifiedNameOrNull("ns.Holder".asQualifiedName)!!.type())
 
-        /** the value of [expression] and the warning messages */
+        /** the value of [expression] and the error messages (Q4: a failed 'as' is an ERROR) */
         fun eval(expression: String): Pair<Any?, List<String>> {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val og = accessor(issues)
             val res = ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStr(EvaluationContext.ofSelf(selfOf(og)), expression)
-            assertTrue(issues.errors.isEmpty(), "for '$expression': $issues")
-            return Pair(og.untyped(res).let { if (Unit == it) null else it }, issues.warnings.map { it.message })
+            assertTrue(issues.warnings.isEmpty(), "for '$expression': $issues")
+            return Pair(og.untyped(res).let { if (Unit == it) null else it }, issues.errors.map { it.message })
         }
 
         suspend fun evalSuspend(expression: String): Pair<Any?, List<String>> {
             val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
             val og = accessor(issues)
             val res = ExpressionsInterpreterOverTypedObjectCombined(og).evaluateStrSuspend(EvaluationContext.ofSelf(selfOf(og)), expression)
-            assertTrue(issues.errors.isEmpty(), "for '$expression': $issues")
-            return Pair(og.untyped(res).let { if (Unit == it) null else it }, issues.warnings.map { it.message })
+            assertTrue(issues.warnings.isEmpty(), "for '$expression': $issues")
+            return Pair(og.untyped(res).let { if (Unit == it) null else it }, issues.errors.map { it.message })
         }
 
-        // expression to the expected value (null = $nothing) and whether a warning is expected
+        // expression to the expected value (null = $nothing) and whether an error (a failed 'as', Q4) is expected
         val cases = listOf<Triple<String, Any?, Boolean>>(
             Triple("m as Map<String, Item>", holder.m, false),
             Triple("m as Map<String, String>", null, true),
@@ -114,24 +114,24 @@ class test_ExpressionsInterpreter_castTypeArguments {
             Triple("l is Map<String, Item>", false, false),
         )
 
-        fun check(expression: String, expected: Any?, warn: Boolean, actual: Pair<Any?, List<String>>) {
+        fun check(expression: String, expected: Any?, error: Boolean, actual: Pair<Any?, List<String>>) {
             assertEquals(expected, actual.first, "for '$expression'")
-            assertEquals(warn, actual.second.isNotEmpty(), "for '$expression': ${actual.second}")
+            assertEquals(error, actual.second.isNotEmpty(), "for '$expression': ${actual.second}")
         }
     }
 
     @Test
     fun cases() {
-        cases.forEach { (expr, expected, warn) -> check(expr, expected, warn, eval(expr)) }
+        cases.forEach { (expr, expected, error) -> check(expr, expected, error, eval(expr)) }
     }
 
     @Test
     fun cases_suspend() = runTest {
-        cases.forEach { (expr, expected, warn) -> check(expr, expected, warn, evalSuspend(expr)) }
+        cases.forEach { (expr, expected, error) -> check(expr, expected, error, evalSuspend(expr)) }
     }
 
     @Test
-    fun warning_names_the_types() {
+    fun error_names_the_types() {
         val (_, w) = eval("m as Map<String, String>")
         assertEquals(1, w.size, w.toString())
         assertTrue(w[0].startsWith("Cannot cast a value of type 'std.Map<") && w[0].contains("to 'std.Map<std.String, std.String>'"), w[0])

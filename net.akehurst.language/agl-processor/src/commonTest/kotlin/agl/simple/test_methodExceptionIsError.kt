@@ -63,10 +63,10 @@ class test_methodExceptionIsError {
         // (the exceptions in their data have the same class and message), so they are merged into one
         assertEquals(1, errors.size, result.allIssues.toString())
         errors.forEach {
-            // the exception's own message differs between platforms
-            assertTrue(it.message.startsWith("Calling method 'get' on 'List' failed: IndexOutOfBoundsException: "), it.message)
+            // Q6 (David 25 Dec 2026): the interpreter checks the index before the method is called, a partial operation outside its domain is an ERROR
+            assertTrue(it.message.startsWith("Index 0 is out of range for a List of size 0; "), it.message)
             assertTrue(it.message.endsWith(", in the expression 'requirement.get(0).id'"), it.message)
-            assertTrue(it.data is IndexOutOfBoundsException, it.toString())
+            assertEquals(net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE, it.data, it.toString())
         }
     }
 }

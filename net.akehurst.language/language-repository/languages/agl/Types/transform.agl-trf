@@ -14,6 +14,7 @@ namespace net.akehurst.language.repository
   // except for the rules that use Base's possiblyQualifiedName (its transform here gives a SimpleName or QualifiedName)
   asm-transform Expressions : Base {
     #override-default-transform
+    expression: $matchedText as String
     object: $matchedText as String
     typeReference: $matchedText as String
   }

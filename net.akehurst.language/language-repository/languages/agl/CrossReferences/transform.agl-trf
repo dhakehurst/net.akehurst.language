@@ -190,7 +190,7 @@ namespace net.akehurst.language.repository
         scopeDefinition := (List(Pair(rootScope.scopeForTypeName, rootScope)) + (with(child[1]) children as List<ScopeDefinition>).map({ s -> Pair(s.scopeForTypeName, s) })).asMap as Map<PossiblyQualifiedName, ScopeDefinition>
         references := (with(child[2]) when { child[0] == $nothing -> List() else -> child[0] }) as List<ReferenceDefinition>
         typeGroups := (root.filter({ d -> d is TypeGroup }) as List<TypeGroup>).map({ g -> Pair(g.name, g) }).asMap as Map<SimpleName, TypeGroup>
-        globalPrefix := root.filter({ d -> d is String }).first as String?
+        globalPrefix := (when { root.filter({ d -> d is String }).isEmpty -> $nothing else -> root.filter({ d -> d is String }).first }) as String?
         globalIdentifiable := root.filter({ d -> d is GlobalIdentifiable }) as List<GlobalIdentifiable>
       }
     }) as DeclarationsForNamespace

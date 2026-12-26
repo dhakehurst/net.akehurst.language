@@ -19,6 +19,7 @@ package net.akehurst.language.expressions.processor
 
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.base.api.key
+import net.akehurst.language.asm.api.AsmCollection
 import net.akehurst.language.asm.api.AsmEnumLiteral
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
 import net.akehurst.language.expressions.asm.PropertyCallDefault
@@ -67,11 +68,36 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     val traceListener: ExecutionTraceListener? = null
 ) {
 
+    companion object {
+        /** the data of the ERROR of a failed 'as' (Q4) */
+        const val CAST_FAILED = "castFailed"
+
+        /** the data of the ERRORs of partial operations outside their domain (Q6) */
+        const val DIVISION_BY_ZERO = "divisionByZero"
+        const val INDEX_OUT_OF_RANGE = "indexOutOfRange"
+        const val EMPTY_COLLECTION = "emptyCollection"
+
+        /** the data of the ERRORs of a read of a non-nullable property that gives \$nothing (Q4) */
+        const val UNRESOLVED_REFERENCE = "unresolvedReference"
+        const val NO_VALUE = "noValue"
+
+        private const val DIVISOR_HINT = "check the divisor first, e.g. 'd == 0 ? \$nothing : x / d' for a nullable result (see 'Partial operations' in the expressions documentation)"
+        private const val INDEX_HINT = "check the index against 'size' first (see 'Partial operations' in the expressions documentation)"
+    }
+
     /**
      * true for an interpreter of a processor on the referring side of references (reference resolution, formatting), where '&p'
      * gives the reference of a 'ref' property and the value of any other property; else '&p' on a property not declared 'ref' gives \$nothing (EP35)
      */
     protected open val referenceOfOtherPropertyIsValue: Boolean = false
+
+    /**
+     * Q4 (David 26 Dec 2026): true if reading a non-nullable 'ref' property whose reference is not resolved fails the evaluation (as a failed 'as').
+     * Only after reference resolution has finished (m2m transforms, a user's evaluations); false before or during it (the asm-transform,
+     * the references and format processors on the referring side, completion), where the read gives \$nothing with no issue
+     * (an unresolved reference is reported by the resolution itself).
+     */
+    open val unresolvedReferenceReadFails: Boolean get() = referenceOfOtherPropertyIsValue.not()
 
     private fun isNotReferenceProperty(obj: TypedObject, name: String): Boolean =
         false == objectGraph.findAllResolvedPropertyOrNull(obj.type, net.akehurst.language.types.api.PropertyName(name))?.isReference
@@ -126,11 +152,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      * Issues raised while evaluating [expression] (the outermost evaluation) that have no location get the location of 'self'
      * in the object graph (e.g. the element of the user's sentence), and each message quotes the expression. (issue #20, ER7)
      */
-    private inline fun <T> withIssueContext(evc: EvaluationContext, expression: Expression, eval: () -> T): T {
+    private inline fun withIssueContext(evc: EvaluationContext, expression: Expression, eval: () -> TypedObject): TypedObject {
         _evaluationDepth++
         val before = if (1 == _evaluationDepth) issues.mark() else null
         try {
-            return eval()
+            return try {
+                eval()
+            } catch (failure: EvaluationFailedException) {
+                // Q4: no catch point up to the outermost evaluation, so the evaluation fails; its ERROR is reported, the user of the interpreter carries on
+                if (1 == _evaluationDepth) objectGraph.nothing() else throw failure
+            }
         } finally {
             _evaluationDepth--
             if (null != before && issues.issuesRaisedSince(before).isNotEmpty()) {
@@ -143,6 +174,46 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
     }
 
+    /**
+     * Q4 (David 25 Dec 2026): evaluates a value for a position whose static expected type is nullable if [expectedIsNullable] says so (a catch point):
+     * a failure of the evaluation (e.g. a failed 'as', its ERROR is already reported) gives \$nothing there; otherwise the failure goes on outwards.
+     * [expectedIsNullable] is only called when the evaluation fails.
+     */
+    private inline fun catchFailureIf(expectedIsNullable: () -> Boolean, eval: () -> TypedObject): TypedObject =
+        try {
+            eval()
+        } catch (failure: EvaluationFailedException) {
+            if (expectedIsNullable()) objectGraph.nothing() else throw failure
+        }
+
+    /** raises the ERROR [message] (with [data]) for [item] and fails the evaluation (Q4), see [catchFailureIf] */
+    private fun failEvaluation(item: Any?, message: String, data: Any? = null): Nothing {
+        issueError(item, message, data)
+        throw EvaluationFailedException(message)
+    }
+
+    /** true if the property [name] of [type] has a nullable type; a property that is not found counts as not nullable */
+    private fun propertyIsNullable(type: TypeInstance, name: String): Boolean =
+        type.allResolvedProperty.firstOrNull { it.name.value == name }?.typeInstance?.isNullable ?: false
+
+    /** true if the constructor argument [name] of a [typeDef] has a nullable type in each constructor that has a parameter of that name, else that of its property [name] */
+    private fun constructorArgumentIsNullable(typeDef: TypeDefinition, name: String): Boolean {
+        val constructors = when (typeDef) {
+            is DataType -> typeDef.constructors
+            is ValueType -> typeDef.constructors
+            else -> emptyList()
+        }
+        val params = constructors.mapNotNull { c -> c.parameters.firstOrNull { it.name.value == name } }
+        return when {
+            params.isNotEmpty() -> params.all { it.typeInstance.isNullable }
+            else -> propertyIsNullable(typeDef.type(), name)
+        }
+    }
+
+    /** true if parameter [index] of method [methodName] of [obj] has a nullable type; not found counts as not nullable */
+    private fun methodParameterIsNullable(obj: TypedObject, methodName: MethodName, index: Int): Boolean =
+        obj.type.allResolvedMethod.firstOrNull { it.name == methodName }?.parameters?.getOrNull(index)?.typeInstance?.isNullable ?: false
+
     // --- issues per evaluation (A3, 22 Dec 2026) ---
 
     /**
@@ -151,8 +222,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
      */
     protected open fun forObjectGraph(objectGraph: ObjectGraphAccessorMutator): ExpressionsInterpreterOverTypedObjectCombined {
         val refIsValue = this.referenceOfOtherPropertyIsValue
+        val unresolvedFails = this.unresolvedReferenceReadFails
         val copy = object : ExpressionsInterpreterOverTypedObjectCombined(objectGraph, customFunctions, otherTypesDomains, traceListener) {
             override val referenceOfOtherPropertyIsValue: Boolean = refIsValue
+            override val unresolvedReferenceReadFails: Boolean = unresolvedFails
         }
         copy.typeLookup = this.typeLookup
         copy.errorsRaisedCount = this.errorsRaisedCount
@@ -742,10 +815,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val lhsv = objectGraph.valueOf(lhs) as Long
                 val rhsv = objectGraph.valueOf(rhs) as Long
                 when (rhsv) {
-                    0L -> {
-                        issues.warn(null, "Division by zero") // EP12: out of domain
-                        objectGraph.nothing()
-                    }
+                    // Q6 (David 25 Dec 2026): a partial operation outside its domain fails the evaluation, as a failed 'as' (Q4)
+                    0L -> failEvaluation(null, "Division by zero in '/'; $DIVISOR_HINT", DIVISION_BY_ZERO)
 
                     else -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv / rhsv)
                 }
@@ -796,10 +867,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val lhsv = objectGraph.untyped(lhs) as Long
                 val rhsv = objectGraph.untyped(rhs) as Long
                 when (rhsv) {
-                    0L -> {
-                        issues.warn(null, "Division by zero (in '%')") // EP12: out of domain
-                        objectGraph.nothing()
-                    }
+                    // Q6 (David 25 Dec 2026): a partial operation outside its domain fails the evaluation, as a failed 'as' (Q4)
+                    0L -> failEvaluation(null, "Division by zero in '%'; $DIVISOR_HINT", DIVISION_BY_ZERO)
 
                     else -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv % rhsv)
                 }
@@ -941,12 +1010,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject,
         callFunction: (function: FunctionDefinitionFloating, args: List<TypedObject>, typeReferenceResolver: (TypeReference) -> TypeInstance) -> TypedObject
     ): TypedObject {
-        val argValues = expression.arguments.map {
-            eval(evc, it)
-        }
         val funcName = expression.possiblyQualifiedName.value
         val funcDefinition = customFunctions?.findOwnedDeclarationOrNull(funcName)
             ?: objectGraph.functionLib.findOwnedDeclarationOrNull(funcName)
+        val argValues = expression.arguments.mapIndexed { i, a ->
+            catchFailureIf({ true == funcDefinition?.parameters?.getOrNull(i)?.typeRef?.isNullable }) { eval(evc, a) }
+        }
         // RQ4: 'typeNamed' needs the types domains of the evaluation, so the interpreter evaluates it
         if (null == customFunctions?.findOwnedDeclarationOrNull(funcName) && ExpressionTypeResolver.FUNCTION_TYPE_NAMED == funcName) {
             return evaluateTypeNamed(expression, argValues)
@@ -1055,8 +1124,70 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                getProperty(obj, propertyName.value, asReference).also { onPropertyRead(obj, propertyName.value, it) }
+                failIfFirstOrLastOfEmpty(obj, propertyName)
+                val errorsBefore = errorsRaised()
+                val value = getProperty(obj, propertyName.value, asReference)
+                if (asReference.not() && objectGraph.isNothing(value)) failIfNonNullablePropertyGaveNothing(obj, propertyName, errorsBefore)
+                value.also { onPropertyRead(obj, propertyName.value, it) }
             }
+        }
+    }
+
+    /**
+     * Q4 (David 25 Dec 2026): a non-nullable property never holds \$nothing. A read that gives \$nothing for one fails the evaluation:
+     * a 'ref' property whose reference is not resolved (only if [unresolvedReferenceReadFails]), or any other property whose value is absent
+     * (e.g. a Kotlin accessor that gives null). The ERROR is the read's own if it raised one (e.g. its accessor failed).
+     */
+    private fun failIfNonNullablePropertyGaveNothing(obj: TypedObject, propertyName: PropertyName, errorsBefore: Int) {
+        val prop = objectGraph.findAllResolvedPropertyOrNull(obj.type, propertyName) ?: return
+        val declaredType = prop.original.typeInstance
+        when {
+            declaredType.isNullable -> return
+            // an unset collection reads as an empty one, a \$nothing is from a failed read, which is reported
+            declaredType.resolvedDefinitionOrNull is CollectionType -> return
+            prop.isReference && unresolvedReferenceReadFails.not() -> return
+        }
+        val typeName = obj.type.resolvedDefinitionOrNull?.qualifiedName?.value ?: obj.type.signature(null, 0)
+        when {
+            errorsRaised() > errorsBefore -> throw EvaluationFailedException("Reading property '${propertyName.value}' of '$typeName' failed")
+            prop.isReference -> failEvaluation(
+                null,
+                "The reference of property '${propertyName.value}' of '$typeName' is not resolved, and its type '${declaredType.signature(null, 0)}' is not nullable; " +
+                        "read '&${propertyName.value}' for the reference itself, or check '&${propertyName.value}.value != \$nothing' first (see 'References' in the expressions documentation)",
+                UNRESOLVED_REFERENCE
+            )
+            else -> failEvaluation(
+                null,
+                "Property '${propertyName.value}' of '$typeName' has no value, and its type '${declaredType.signature(null, 0)}' is not nullable; " +
+                        "declare it nullable if it may have no value (see 'Nullable types' in the expressions documentation)",
+                NO_VALUE
+            )
+        }
+    }
+
+    /** the number of elements of a collection value, null if it is not one */
+    private fun elementCountOrNull(obj: TypedObject): Int? = when (val v = obj.self) {
+        is AsmCollection -> v.elements.size
+        is Map<*, *> -> v.size
+        is Collection<*> -> v.size
+        else -> null
+    }
+
+    /** Q6 (David 25 Dec 2026): index [index] of the List [obj] that is out of range fails the evaluation */
+    private fun failIfIndexOutOfRange(obj: TypedObject, index: Long) {
+        val size = elementCountOrNull(obj) ?: return
+        if (index < 0 || index >= size) {
+            failEvaluation(null, "Index $index is out of range for a List of size $size; $INDEX_HINT", INDEX_OUT_OF_RANGE)
+        }
+    }
+
+    /** Q6 (David 25 Dec 2026): 'first' or 'last' of an empty List or OrderedSet fails the evaluation */
+    private fun failIfFirstOrLastOfEmpty(obj: TypedObject, propertyName: PropertyName) {
+        if (propertyName.value != "first" && propertyName.value != "last") return
+        val def = obj.type.resolvedDefinitionOrNull ?: return
+        if (def != StdLibDefault.List && def != StdLibDefault.OrderedSet) return
+        if (0 == elementCountOrNull(obj)) {
+            failEvaluation(null, "'${propertyName.value}' of an empty ${def.name.value}; check 'isEmpty' first, e.g. 'l.isEmpty ? \$nothing : l.${propertyName.value}' for a nullable result (see 'Partial operations' in the expressions documentation)", EMPTY_COLLECTION)
         }
     }
 
@@ -1142,8 +1273,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             else -> {
-                val argValues = args.map {
-                    eval(evc, it)
+                val argValues = args.mapIndexed { i, a ->
+                    catchFailureIf({ methodParameterIsNullable(obj, methodName, i) }) { eval(evc, a) }
+                }
+                // Q6: List.get with an index out of range, as 'l[i]'
+                if ("get" == methodName.value && StdLibDefault.List == obj.type.resolvedDefinitionOrNull) {
+                    argValues.singleOrNull()?.let { a -> (objectGraph.untyped(a) as? Long)?.let { failIfIndexOutOfRange(obj, it) } }
                 }
                 executeMethod(obj, methodName.value, argValues)
             }
@@ -1194,6 +1329,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return when {
             idx.type.conformsTo(StdLibDefault.Integer) -> {
                 val i = objectGraph.valueOf(idx) as Long
+                failIfIndexOutOfRange(obj, i)
                 val elem = objectGraph.getFromListWithIndex(obj, i.toInt())
                 castListElement(obj, elem)
             }
@@ -1337,10 +1473,13 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             // so 'c as List<T>' is defined when c is a List and every element is a T
             valueConformsTo(exprResult, tgtType) -> objectGraph.cast(exprResult, tgtType)
             expression.isSafe -> objectGraph.nothing()
-            else -> {
-                issueWarn(expression, "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}'")
-                objectGraph.nothing()
-            }
+            // Q4 (David 25 Dec 2026): a failed 'as' is an ERROR, the evaluation fails up to the nearest catch point (catchFailureIf)
+            else -> failEvaluation(
+                expression,
+                "Cannot cast a value of type '${qualifiedSignature(exprResult.type)}' to '${qualifiedSignature(tgtType)}'; " +
+                        "use 'as?' where the value may be of another type, it gives \$nothing, and keep the result nullable or filter out \$nothing (see 'Failed casts' in the expressions documentation)",
+                CAST_FAILED
+            )
         }
     }
 
@@ -1367,7 +1506,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // EP42 (David 2026-12-06): expressions do not modify anything, each assignment defines a variable of the block
         // (one with the name of a property of self shadows it in the block, '\$self.p' is the property)
         for (ass in expression.assignment) {
-            val rhsValue = eval(newEvc, ass.rhs)
+            // Q4: 'x: T? := e' is a catch point
+            val rhsValue = catchFailureIf({ true == ass.variable.typeRef?.isNullable }) { eval(newEvc, ass.rhs) }
             newEvc.setNamedValue(ass.variable.name, rhsValue)
         }
         val result = eval(newEvc, expression.expression)
@@ -1411,7 +1551,11 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
             is DataType, is ValueType -> {
                 val errorsBefore = errorsRaised()
-                val args = expression.constructorArguments.map { ca -> eval(evc, ca.rhs).also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) } }
+                val args = expression.constructorArguments.map { ca ->
+                    // Q4: an argument for a nullable parameter is a catch point
+                    catchFailureIf({ constructorArgumentIsNullable(typeDef, ca.variable.name) }) { eval(evc, ca.rhs) }
+                        .also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) }
+                }
                 // FR2 (David 24 Dec 2026): an argument that is \$nothing because its evaluation raised an ERROR (e.g. a property that could not be read)
                 // gives no second ERROR when no constructor fits, the first one reports the cause
                 val argumentFailed = args.any { it.isNothing } && errorsRaised() > errorsBefore
@@ -1520,7 +1664,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         when {
             objectGraph.isNothing(self) -> Unit // no object was created (an error issue is given), so no properties to set
             else -> propertyAssignments.forEach {
-                val value = eval(evc, it.rhs)
+                // Q4: setting a nullable property is a catch point
+                val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) { eval(evc, it.rhs) }
                 valueForCreatedObject(it.rhs, value, self, it.variable.name)
                 setProperty(self, it.variable.name, value)
             }
@@ -1581,3 +1726,11 @@ internal fun evaluateComparisonOperator(objectGraph: ObjectGraphAccessorMutatorC
         }
     }
 }
+
+/**
+ * Q4 (David 25 Dec 2026, failed casts propagate as an exception internal to the interpreter, David 26 Dec 2026):
+ * an evaluation failed (e.g. a failed 'as'); its ERROR issue is already reported.
+ * It is caught by the interpreter at the nearest catch point (a position whose static expected type is nullable, the value is then \$nothing)
+ * or at the outermost evaluation, so it never leaves the interpreter.
+ */
+internal class EvaluationFailedException(message: String) : RuntimeException(message)

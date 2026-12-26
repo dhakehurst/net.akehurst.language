@@ -495,7 +495,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
             collection(List_typeName.value, listOf("E"), kotlin.collections.List::class) {
                 supertype("Collection") { ref("E") }
                 propertyPrimitive<List<*>, Any?>("first", "E", false, "First element in the List.", accessor = { self -> self.firstOrNull() })
-                propertyPrimitive<List<*>, Any?>("last", "E", false, "Last element in the List.", accessor = { self -> (self as List<*>).last() })
+                propertyPrimitive<List<*>, Any?>("last", "E", false, "Last element in the List.", accessor = { self -> (self as List<*>).lastOrNull() }) // F8: an empty List is checked by the interpreter (Q6)
                 propertyPrimitive<List<*>, Any?>("front", "List", false, "All elements in the List except the last one.", accessor = { self -> (self as List<*>).dropLast(1) }) { typeArgument("E") }
                 propertyPrimitive<List<*>, Any?>("back", "List", false, "All elements in the List except the first one.", accessor = { self -> (self as List<*>).drop(1) }) { typeArgument("E") }
                 propertyPrimitive<List<*>, Any?>("join", "String", false, "The String value of all elements (toString) concatenated.", accessor = { self ->

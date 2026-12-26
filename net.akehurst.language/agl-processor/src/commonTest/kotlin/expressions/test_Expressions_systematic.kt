@@ -480,9 +480,10 @@ class test_Expressions_systematic {
     }
 
     @Test
-    fun eval_index_out_of_range_is_nothing_with_warning() = runTest {
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "aList[2]")
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "aList[-1]")
+    fun eval_index_out_of_range_is_nothing_with_error() = runTest {
+        // Q6 (David 25 Dec 2026): a partial operation outside its domain is an ERROR that fails the evaluation
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[2]")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[-1]")
     }
 
     @Test
@@ -680,8 +681,9 @@ class test_Expressions_systematic {
 
     @Test
     fun ep3_A2_integer_division_by_zero() = runTest {
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "num / 0")
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "num % 0")
+        // Q6 (David 25 Dec 2026): an ERROR that fails the evaluation
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "num / 0")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "num % 0")
     }
 
     @Test
@@ -896,8 +898,9 @@ class test_Expressions_systematic {
         assertValue("b1", "(aList[1] as B).prop1")
         assertValue("a1", "(aList[0] as A).prop1")
         assertValue(Unit, "\$nothing as A")
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "aList[0] as B")
-        assertNothingWithIssue(LanguageIssueKind.WARNING, "num as String")
+        // Q4 (David 25 Dec 2026): a failed 'as' is an ERROR that fails the evaluation
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[0] as B")
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "num as String")
     }
 
     // ---------------- safe cast 'as?' (David 2026-11-30): as 'as', but a failed cast gives $nothing with no warning ----------------
@@ -923,11 +926,11 @@ class test_Expressions_systematic {
     }
 
     @Test
-    fun ep25_failed_cast_then_navigation__one_warning() = runTest {
+    fun ep25_failed_cast_then_navigation__one_error() = runTest {
         for (s in listOf(false, true)) {
             val r = eval("(aList[0] as B).prop2", s)
             assertEquals(1, r.issues.size, r.issues.toString())
-            assertEquals(LanguageIssueKind.WARNING, r.issues[0].first)
+            assertEquals(LanguageIssueKind.ERROR, r.issues[0].first)
         }
     }
 

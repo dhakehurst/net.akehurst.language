@@ -205,18 +205,18 @@ namespace net.akehurst.language.repository
           pa.filter({ a -> a.variable.name == 'kind' }).isEmpty -> 'SEGMENT'
           else -> (pa.filter({ a -> a.variable.name == 'kind' }).first.rhs as LiteralExpression).value as String
         }).toEnum<CompletionItemKind>()
-        label := pa.filter({ a -> a.variable.name == 'label' }).first.rhs as Expression?
+        label := (when { pa.filter({ a -> a.variable.name == 'label' }).isEmpty -> $nothing else -> pa.filter({ a -> a.variable.name == 'label' }).first.rhs }) as Expression?
         text := pa.filter({ a -> a.variable.name == 'text' }).first.rhs as Expression
-        description := pa.filter({ a -> a.variable.name == 'description' }).first.rhs as Expression?
+        description := (when { pa.filter({ a -> a.variable.name == 'description' }).isEmpty -> $nothing else -> pa.filter({ a -> a.variable.name == 'description' }).first.rhs }) as Expression?
       }
     } })) as List<CompletionItemDefinition>
     hide: CompletionActionHide() { }
     decorate: ({
       pa: List<VariableAssignmentStatement> := (child[1] as List<VariableAssignmentStatement>)
       in CompletionActionDecorate() {
-        label := pa.filter({ a -> a.variable.name == 'label' }).first.rhs as Expression?
-        text := pa.filter({ a -> a.variable.name == 'text' }).first.rhs as Expression?
-        description := pa.filter({ a -> a.variable.name == 'description' }).first.rhs as Expression?
+        label := (when { pa.filter({ a -> a.variable.name == 'label' }).isEmpty -> $nothing else -> pa.filter({ a -> a.variable.name == 'label' }).first.rhs }) as Expression?
+        text := (when { pa.filter({ a -> a.variable.name == 'text' }).isEmpty -> $nothing else -> pa.filter({ a -> a.variable.name == 'text' }).first.rhs }) as Expression?
+        description := (when { pa.filter({ a -> a.variable.name == 'description' }).isEmpty -> $nothing else -> pa.filter({ a -> a.variable.name == 'description' }).first.rhs }) as Expression?
       }
     }) as CompletionActionDecorate
     depth: CompletionActionDepth() { depth := child[1].toInteger() as Integer }

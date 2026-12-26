@@ -280,7 +280,11 @@ class SemanticAnalyserSimple(
         ObjectGraphAccessorMutatorByReflection(typesDomain, _issues, _locationMap, mappingPolicy ?: ObjectMappingPolicy.asmSimple(typesDomain, null, _locationMap))
     }
     private val _interpreter by lazy {
-        ExpressionsInterpreterOverTypedObjectCombined(_accessor)
+        object : ExpressionsInterpreterOverTypedObjectCombined(_accessor) {
+            // Q4 (David 26 Dec 2026): references are being resolved, an unresolved reference reads as \$nothing with no issue
+            // (one that is still unresolved at the end is reported by the resolution)
+            override val unresolvedReferenceReadFails: Boolean get() = false
+        }
     }
 
     /** the elements for the special values ('\$owner', '\$container', '\$root') in identifying expressions, set by the phase that is running (scope creation or reference resolution) */

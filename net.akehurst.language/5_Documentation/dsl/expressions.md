@@ -57,12 +57,13 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 - a property given `$nothing` is set: its mutator is given null, and the binding decides what null means (e.g. a link is cleared,
   or a non-nullable Kotlin property keeps its value). For a property whose declared type is not nullable, `$nothing` is an ERROR and
   the mutator is not called; an exception from a mutator is reported as an ERROR;
-- a property whose accessor gives null reads as `$nothing`, with no issue, whether or not it is declared nullable (as an unset property
-  of an AsmStructure); an exception from an accessor is reported as an ERROR and the read gives `$nothing`. An accessor should give null,
-  not throw, for a property that is not set;
+- a property whose accessor gives null reads as `$nothing` if it is declared nullable, with no issue; for a property declared not nullable
+  it is an ERROR that fails the evaluation as a failed `as` does (see [Failed casts](#failed-casts)), so declare a property that may be unset
+  nullable. An exception from an accessor is reported as an ERROR; the read gives `$nothing` for a nullable property, and fails the evaluation
+  for one that is not nullable. An accessor should give null, not throw, for a property that is not set;
 - a name (a `String` or `List<String>`), or a reference copied with `&`, given to a `ref` property declared with the referred type becomes an
   unresolved kotlinx `ResolvableReferenceDefault<List<String>, Any>`; agl resolves references only in AsmStructures, so the owner of the Kotlin
-  objects resolves it (sets `resolved`). A property holding a kotlinx reference reads as the referred element (`$nothing` until resolved),
+  objects resolves it (sets `resolved`). A property holding a kotlinx reference reads as the referred element (an unresolved one as described in [References](#references)),
   `a.&p` gives the reference, with the std `Reference` properties `reference` and `value`.
   For a collection `ref` property, each name or `&` copy in the collection becomes such a reference;
 - an enum type bound to a Kotlin enum class (`enum(name, literals, implementation, literalImplementation)` in the types builder) maps each
@@ -115,7 +116,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `{ expr }` | lambda with the implicit parameter `it`, when given to a method, e.g. `item.map({ it.name })` (a block with no assignments); written anywhere else it is a block |
 | `{ x, acc -> expr }` | lambda with two parameters, for `foldRight` |
 | `with(e) expr` | evaluate `expr` with `e` as the current object |
-| `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is defined only when `e is T`, otherwise it is `$nothing` (with a warning); `e as? T` is the same but gives no warning, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing`. At run time a collection, Map or Pair may not say what its type arguments are (e.g. a Map created as `Map<Any, Any>`); `as` and `is` then look into the value (NC6, EP56): the elements of `C<T>`, the entries of `Map<K, V>`, `first`/`second` of `Pair<F, S>`, the items, separators and elements of `ListSeparated<E, I, S>`, recursively. A value whose run-time type already conforms is not looked into |
+| `e as T`, `e as? T`, `e is T` | cast, safe cast, type test; `e as T` is a `T`, defined only when `e is T`, otherwise it is an error that ends the evaluation up to the nearest nullable place (see [Failed casts](#failed-casts)); `e as? T` is a `T?`, `$nothing` with no issue when `e` is not a `T`, for a cast that is expected to fail for some values (e.g. one alternative of a choice); `$nothing as T` is `$nothing`. At run time a collection, Map or Pair may not say what its type arguments are (e.g. a Map created as `Map<Any, Any>`); `as` and `is` then look into the value (NC6, EP56): the elements of `C<T>`, the entries of `Map<K, V>`, `first`/`second` of `Pair<F, S>`, the items, separators and elements of `ListSeparated<E, I, S>`, recursively. A value whose run-time type already conforms is not looked into |
 | navigation on `$nothing` | `$nothing.p`, `$nothing.m(...)` and `$nothing[i]` are `$nothing`, with no issue (the issue, if any, is where `$nothing` was first produced, e.g. a failed `as`) |
 | `T(a := e, &r := name) { ... }` | create an object with constructor arguments, matched by name; `&r := e` gives the reference for a parameter that defines a `ref` property: a written name or a reference, as `&p := e` in the block (RQ3); `&` on a parameter that defines no `ref` property is an error (RQ2) |
 | `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
@@ -134,8 +135,9 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 
 When an expression has no value it is `$nothing`. If the operation is not defined for the types of its operands
 (e.g. `1 and true`, an unknown type name, a non-Boolean condition) that is an error, found statically (see [Typing](#typing));
-if the operation is defined for the types but not for the given value (e.g. `x / 0`, an index out of range, a failed `as`,
-`'abc' - 'x'`) that is a warning.
+if the operation is defined for the types but not for the given value (a failed `as`, `x / 0`, an index out of range, `first` of an empty `List`)
+that is an error that ends the evaluation up to the nearest nullable place (see [Failed casts](#failed-casts) and [Partial operations](#partial-operations)).
+Some operations are defined to give `$nothing` for some values and have a nullable type, e.g. `'abc' - 'x'`, `s.toInteger()`, `m[k]`.
 
 A property that is not set reads as `$nothing` if it is nullable, and as an empty collection if its type is a collection
 (`List`, `Set`, `OrderedSet`, `Map`), e.g. a metamodel property of multiplicity 0..* that the sentence gives no elements for
@@ -163,6 +165,33 @@ A `when` with a `$nothing` option is nullable: `when { c -> x else -> $nothing }
 Other conformance rules: a tuple type conforms to another with the same field names (in any order) whose field types conform;
 a type conforms to a union if it conforms to one of its alternatives (e.g. `List<String>` to `union U { List<String> | Integer }`),
 and a union conforms to a type if all its alternatives do; collections are compared by their element types (`List<A>` conforms to `List<C>` when `A` conforms to `C`).
+
+### Failed casts
+
+`e as T` has the type `T`, so its value is never `$nothing` for a non-nullable `T`. When `e` is not a `T` at run time, the cast is an ERROR
+(`Cannot cast a value of type 'X' to 'T'`), and the evaluation does not go on with a value: it fails outwards to the nearest place that can hold `$nothing`,
+a place whose declared type is nullable, where the value becomes `$nothing`:
+- a block variable declared nullable: `{ x: T? := e as T in ... }`;
+- a property of a nullable type, set in a property block: `C() { p := e as T }` with `p: T?`;
+- a constructor argument for a nullable parameter: `C(p := e as T)`;
+- an argument for a nullable parameter of a function or method.
+
+If there is no such place up to the whole expression, the whole expression fails: its ERROR is reported, its value is `$nothing`, and the processor
+carries on with the next expression. A lambda is no such place, so `l.map({ x -> x as T })` fails as a whole when one element is not a `T`.
+Where some values are expected not to be a `T`, use `as?`, which gives `$nothing` with no issue, and keep the result nullable or remove the
+`$nothing` values, e.g. `l.map({ x -> x as? T }).filter({ x -> x != $nothing })`; or give the result to a nullable place.
+
+### Partial operations
+
+Some operations are not defined for every value of their operand types. Their types stay as written (`x / y` is an `Integer` for two `Integer`s),
+and using one outside its domain fails the evaluation in the same way as a failed `as` (see [Failed casts](#failed-casts)): an ERROR,
+and `$nothing` at the nearest place whose declared type is nullable, or the whole expression fails:
+- `x / 0` and `x % 0` for `Integer`s (for a `Real` the result is the floating point value, e.g. infinity);
+- an index out of range: `l[i]` or `l.get(i)` with `i < 0` or `i >= l.size`;
+- `first` and `last` of an empty `List` or `OrderedSet`.
+
+Check the value first where it may be outside the domain, e.g. `d == 0 ? $nothing : x / d`, `l.isEmpty ? $nothing : l.first` (both nullable).
+The operations that are defined to give `$nothing` for some values keep their nullable types: `toInteger`, `toReal`, `sub`, `indexOf`, `String -`, `Map[k]`.
 
 ### Operand types of infix operators
 
@@ -283,7 +312,12 @@ These are tested in `test_Expressions_typeLiteral.kt` and, for the application c
 
 A property that refers to another element (see [references](references.md)) holds a reference.
 Reading it gives a value of the property's declared type, whether or not the reference is resolved yet (strong typing):
-- declared with the referred type (e.g. `ref target: Requirement`): the referred element, `$nothing` until the reference is resolved;
+- declared with the referred type (e.g. `ref target: Requirement`): the referred element. Before and while references are resolved
+  (in an [asm-transform](asm-transform.md), and in the [references](references.md), [format](format.md) and completion processors) an unresolved
+  reference reads as `$nothing`, with no issue; resolution reports a reference that stays unresolved. After resolution (an m2m transform, or an
+  expression evaluated on a processed model) the type `Requirement` never holds `$nothing`, so reading an unresolved reference is an ERROR that
+  fails the evaluation as a failed `as` does (see [Failed casts](#failed-casts)); declare the property `Requirement?`, or read `&target` (the reference)
+  and check `&target.value != $nothing` first;
 - declared `ref` with a name type (`ref target: String`, or a collection of `String`): the name as written, e.g. `l.target` is `'SYS-6'`.
 
 Types derived from a grammar start with plain (`val`, composite) `String` or `List<String>` properties.
