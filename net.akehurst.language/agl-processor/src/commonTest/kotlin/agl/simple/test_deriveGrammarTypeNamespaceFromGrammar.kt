@@ -707,4 +707,31 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
             assertTrue(sentence.allIssues.errors.isEmpty(), sentence.allIssues.toString())
         }
     }
+
+    @Test
+    fun choice_supertype_pulls_up_property_nullable_in_some_alternatives_as_val() {
+        // (David 26 Dec 2026) a pulled-up property is var only if all alternatives have the identical type, otherwise val:
+        // a var 'e: E?' on the supertype would make the alternative's 'e: E' an invalid redefinition (Q5)
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = B | C ;
+                B = 'b' E? X ;
+                C = 'c' E X ;
+                E = 'e' ;
+                X = 'x' ;
+            }
+        """.trimIndent()
+
+        val result = Agl.processorFromStringSimple(GrammarString(grammarStr))
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        val ns = result.processor!!.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!
+        fun prop(type: String, name: String) = (ns.findOwnedTypeOrNull(SimpleName(type)) as DataType).findOwnedPropertyOrNull(net.akehurst.language.types.api.PropertyName(name))!!
+        val se = prop("S", "e")
+        assertTrue(se.typeInstance.isNullable)
+        assertTrue(se.isReadOnly, "S.e should be val")
+        assertTrue(prop("S", "x").isReadWrite, "S.x should be var")
+        assertTrue(prop("C", "e").isReadWrite)
+        assertTrue(prop("B", "e").isReadWrite)
+    }
 }

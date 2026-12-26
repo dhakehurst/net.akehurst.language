@@ -170,6 +170,7 @@ internal class GrammarDomain2TransformDomain(
 /**
  * EP22 (strong typing): the supertype made for a grammar choice declares the properties that all its alternatives have
  * (same name, same type, same characteristics), e.g. for 'ext = sub | sub2' the type Ext gets 'id' if Sub and Sub2 both have it.
+ * A property that is nullable in only some alternatives is pulled up nullable and read-only (val), see 'Types generated from a grammar' in the types documentation.
  * Repeated until nothing changes, so a choice whose alternatives are choices also gets them.
  */
 private fun pullUpCommonProperties(choiceSupertypes: List<DataType>) {
@@ -193,7 +194,14 @@ private fun pullUpCommonProperties(choiceSupertypes: List<DataType>) {
                         nullable && pd.typeInstance.isNullable.not() -> pd.typeInstance.resolvedDefinition.type(pd.typeInstance.typeArguments, true)
                         else -> pd.typeInstance
                     }
-                    val pulledUp = dt.appendPropertyStored(pn, ti, pd.characteristics)
+                    // (David 26 Dec 2026) var only if every alternative has it with the identical type, otherwise val:
+                    // a var makes the type invariant (Q5), so a subtype could not redefine 'Expression?' as 'Expression'
+                    val identical = others.all { it!!.typeInstance.isNullable == pd.typeInstance.isNullable }
+                    val characteristics = when {
+                        identical -> pd.characteristics
+                        else -> pd.characteristics - PropertyCharacteristic.READ_WRITE + PropertyCharacteristic.READ_ONLY
+                    }
+                    val pulledUp = dt.appendPropertyStored(pn, ti, characteristics)
                     // derived from the grammar if the properties of the alternatives are (EP36)
                     if (others.all { "true" == it!!.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] }) {
                         (pulledUp as? PropertyDeclarationAbstract)?.metaInfo?.set(META_INFO_DERIVED_FROM_GRAMMAR, "true")

@@ -366,7 +366,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                             val inherited = if (null == st.resolvedDefinitionOrNull) null else st.findAllResolvedPropertyOrNull(p.name)
                             val it = inherited?.typeInstance
                             if (null != inherited && null != it && null != it.resolvedDefinitionOrNull) {
-                                val invariant = p.isReadWrite || inherited.isReadWrite
+                                // only a var in the supertype can be written through it; a var redefining a val is written through the subtype only
+                                val invariant = inherited.isReadWrite
                                 val ok = pt.conformsTo(it) && (invariant.not() || it.conformsTo(pt))
                                 if (ok.not()) {
                                     val ptS = pt.signature(ns, 0)
