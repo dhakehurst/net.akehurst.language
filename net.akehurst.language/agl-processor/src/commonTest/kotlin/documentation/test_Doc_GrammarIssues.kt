@@ -120,6 +120,12 @@ class test_Doc_GrammarIssues {
     fun GRM_022() = assertRaises(AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "E = v | add ;\nadd = [E / '+']2+ ;\nleaf v = \"[a-z]+\" ;\npreference E {\n    add on '+' left\n}")
 
     @Test
+    fun GRM_024() {
+        assertRaises(AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE, "S = X ;\nleaf X = 'a' X? ;")
+        assertRaises(AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE, "S = X ;\nleaf X = 'a' y ;\ny = X? 'b' ;")
+    }
+
+    @Test
     fun GRM_005_first_match() {
         // grammar.md GRM-005: the first alternative that matches is taken
         assertEquals("S { NUM : '1' }", tree("S = NUM ;\nleaf NUM = \"[0-9]+\" | \"[0-9]+\\.[0-9]+\" ;", "1"))

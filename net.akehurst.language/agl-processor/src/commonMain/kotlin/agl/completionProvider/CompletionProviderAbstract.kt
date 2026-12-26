@@ -447,7 +447,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                     is NonTerminal -> {
                         val ref = referencedRuleFor(item, spine.targetGrammar)
                         when {
-                            ref.isLeaf -> lookup(path, ref.name.value, ref.compressedLeaf)
+                            ref.isLeaf -> lookup(path, ref.name.value, spine.targetGrammar?.let { ref.compressedLeafFor(it) } ?: ref.compressedLeaf)
                             visited.add(ref) -> walkRhs(path, ref, ref.rhs)
                             else -> Unit
                         }
@@ -838,7 +838,7 @@ abstract class CompletionProviderAbstract<AsmType : Any, ContextType : Any> : Co
                     val name = tangibleItem.ruleReference.value
                     val refRule = referencedRuleFor(tangibleItem, targetGrammar)
                     // label is the rule name, the description holds the pattern (regex)
-                    val pattern = refRule.compressedLeaf.unescapedValue.value
+                    val pattern = (targetGrammar?.let { refRule.compressedLeafFor(it) } ?: refRule.compressedLeaf).unescapedValue.value
                     listOf(CompletionItem(CompletionItemKind.PATTERN, name, "<$name>").apply { detail = tangibleItem; description = pattern })
                 }
 
