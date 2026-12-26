@@ -153,7 +153,7 @@ class M2MTransformTestCaseBuilder(
     }
 
     fun expectIssue(kind: LanguageIssueKind, message: String, phase: LanguageProcessorPhase = LanguageProcessorPhase.INTERPRET, location: InputLocation? = null, data: Any? = null) {
-        _expectedIssues.add(LanguageIssue(kind, phase, location, message, data))
+        _expectedIssues.add(LanguageIssue(kind, phase, location, null, message, data = data))
     }
 
     fun target(

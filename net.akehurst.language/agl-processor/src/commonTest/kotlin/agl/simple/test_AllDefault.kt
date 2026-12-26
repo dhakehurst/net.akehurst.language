@@ -2765,7 +2765,7 @@ class test_AllDefault {
             expectedTr = expectedTr,
             expectedProcessorIssues = setOf(
                 LanguageIssue(
-                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null),
+                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null), null,
                     "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees."
                 )
             )

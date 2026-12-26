@@ -119,7 +119,7 @@ class ReferencesSemanticAnalyser(
             _issues.raise(
                 LanguageIssueKind.WARNING,
                 LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                null,
+                null, null,
                 "No sentence context provided, cannot perform semantic analysis. If you do not want to do semantic analysis then switch it off."
             )
         }
@@ -185,16 +185,16 @@ class ReferencesSemanticAnalyser(
         asm.declarationsForNamespace.forEach { decl ->
             val nsName = decl.namespace.qualifiedName.value
             decl.scopeDefinition.laterDuplicateList { it.scopeForType.key }.forEach {
-                _issues.error(_locationMap?.get(it.scopeForType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", null)
+                _issues.error(_locationMap?.get(it.scopeForType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), null, "There is more than one 'scope ${it.scopeForType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
             }
             decl.references.laterDuplicateList { it.inType.key }.forEach {
-                _issues.error(_locationMap?.get(it.inType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", null)
+                _issues.error(_locationMap?.get(it.inType.key.asPossiblyQualifiedName) ?: _locationMap?.get(it), null, "There is more than one 'in ${it.inType.key.asString(".")} { }' block in namespace '$nsName', only one is allowed for a type", data = null)
             }
             decl.typeGroup.laterDuplicateList { it.name }.forEach {
-                _issues.error(_locationMap?.get(it), "There is more than one 'type-union ${it.name.value}' in namespace '$nsName'", null)
+                _issues.error(_locationMap?.get(it), null, "There is more than one 'type-union ${it.name.value}' in namespace '$nsName'", data = null)
             }
             decl.globalIdentifiable.laterDuplicateList { it.typeDefinition.key }.forEach {
-                _issues.error(_locationMap?.get(it), "There is more than one 'globally-identify ${it.typeDefinition.key.asString(".")}' in namespace '$nsName', only one is allowed for a type", null)
+                _issues.error(_locationMap?.get(it), null, "There is more than one 'globally-identify ${it.typeDefinition.key.asString(".")}' in namespace '$nsName', only one is allowed for a type", data = null)
             }
         }
     }
@@ -232,12 +232,12 @@ class ReferencesSemanticAnalyser(
 
     private fun raiseError(obj: Any?, message: String) {
         val loc = obj?.let { _locationMap?.get(obj) }
-        _issues.error(loc, message)
+        _issues.error(loc, null, message)
     }
 
     private fun raiseWarning(obj: Any?, message: String) {
         val loc = obj?.let { _locationMap?.get(obj) }
-        _issues.warn(loc, message)
+        _issues.warn(loc, null, message)
     }
 
     /** checks only the referred to type names ('refers-to'), e.g. when the type of the referring element is not known */

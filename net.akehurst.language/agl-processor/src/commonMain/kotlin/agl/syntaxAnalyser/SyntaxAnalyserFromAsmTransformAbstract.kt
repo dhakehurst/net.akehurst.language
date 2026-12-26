@@ -110,7 +110,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             hasRuleSet -> embeddedSyntaxAnalyser[embGrmName] as SyntaxAnalyserFromAsmTransformAbstract<AsmType, AsmValueType>?
                 ?: error("Embedded SyntaxAnalyser not found for '${embGrmName.value}' in SyntaxAnalyser using TrRuleSet '${relevantTrRuleSet}'")
 
-            else -> null.also { issues.error(location, "No asm-transform rule set for the embedded grammar '${embGrmName.value}', the embedded part is '\$nothing'") }
+            else -> null.also { issues.error(location, null, "No asm-transform rule set for the embedded grammar '${embGrmName.value}', the embedded part is '\$nothing'") }
         }
     }
     abstract fun rootList(asm: AsmType): List<AsmValueType>
@@ -285,7 +285,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
             override fun treeError(msg: String, path: PathFunction) {
-                issues.error(null, "Error '$msg' at '${path.invoke().joinToString(separator = "/")}'")
+                issues.error(null, null, "Error '$msg' at '${path.invoke().joinToString(separator = "/")}'")
             }
 
         }
@@ -341,7 +341,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
             // once per grammar rule per sentence (AT-Q16), located on the sentence text of the first node (AT-Q7)
             if (_missingRulesReported.add(grammarRuleName)) {
-                issues.error(location, "No transformation rule found for grammar rule '$grammarRuleName' (the transform definition may have errors)")
+                issues.error(location, null, "No transformation rule found for grammar rule '$grammarRuleName' (the transform definition may have errors)")
             }
             asmTransformationRule(StdLibDefault.NothingType, RootExpressionDefault.NOTHING)
         }
@@ -739,9 +739,9 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 // the expression interpreter quotes the expression
                 val msg = "${it.message}, of the transform rule for grammar rule '${target.node.rule.tag}'"
                 when (it.kind) {
-                    LanguageIssueKind.ERROR -> super.issues.error(loc, msg, it.data)
-                    LanguageIssueKind.WARNING -> super.issues.warn(loc, msg, it.data)
-                    else -> super.issues.info(loc, msg, it.data)
+                    LanguageIssueKind.ERROR -> super.issues.error(loc, null, msg, data = it.data)
+                    LanguageIssueKind.WARNING -> super.issues.warn(loc, null, msg, data = it.data)
+                    else -> super.issues.info(loc, null, msg, data = it.data)
                 }
             }
         }

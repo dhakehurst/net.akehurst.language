@@ -567,7 +567,7 @@ open class AglTextDatastore(
                 val evalIssues = IssueHolder(LanguageProcessorPhase.INTERPRET)
                 val v = SemanticAnalyserSimple.identifyingValueInFor(
                     interpreter.withIssues(evalIssues), crossReferenceDomain, scopeForTypeName, el, ::specialValuesFor
-                ) { msg -> evalIssues.error(null, msg) }
+                ) { msg -> evalIssues.error(null, null, msg) }
                 val id = when (v) {
                     is String -> v
                     is List<*> -> v.takeIf { it.isNotEmpty() }?.joinToString(".")

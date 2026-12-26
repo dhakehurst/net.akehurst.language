@@ -137,9 +137,9 @@ class test_Java8_Singles_antlrSpec {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null),
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null), null,
                     "Failed to match {<GOAL>} at: 0b01^2",
-                    setOf(
+                    data = setOf(
                         "'.'",
                         "'::'",
                         "'++'",
@@ -199,9 +199,9 @@ public class BadBinaryLiterals {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(799, 28, 16, 1, null),
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(799, 28, 16, 1, null), null,
                     "Failed to match {classInstanceCreationExpression | fieldAccess | methodInvocation | primary} at: ...t1 = 0b01.^01;  // no...",
-                    setOf("'new'", "'<'", "Identifier")
+                    data = setOf("'new'", "'<'", "Identifier")
                 )
             ), result.issues.errors
         )

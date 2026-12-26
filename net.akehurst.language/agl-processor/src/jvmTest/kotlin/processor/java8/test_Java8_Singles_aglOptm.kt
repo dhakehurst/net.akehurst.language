@@ -287,9 +287,9 @@ grammar Expressions {
         assertEquals(
             listOf(
                 LanguageIssue(
-                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null),
+                    LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(4, 5, 1, 1, null), null,
                     "Failed to match {<GOAL>} at: 0b01^2",
-                    setOf(
+                    data = setOf(
                         "<EOT>", "'.'", "'['", "'::'", "'++'", "'--'", "'>>>'", "'>>'", "'<<'", "'+'", "'-'", "'*'", "'/'", "'%'",
                         "'instanceof'", "'||'", "'&&'", "'|'", "'^'", "'&'", "'=='", "'!='", "'<='", "'>='", "'<'", "'>'", "'?'"
                     )

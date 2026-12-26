@@ -149,7 +149,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
             when {
                 // the add functions throw on a duplicate name, so it is checked here and reported (2_architecture/keyed-collections.md KL7); the first is kept
                 null != namespace.findOwnedDefinitionOrNull(name) -> {
-                    issues.error(locationForNode(sentence, nodeInfo.node), "namespace '${namespace.qualifiedName.value}' already contains a transform named '${name.value}'.")
+                    issues.error(locationForNode(sentence, nodeInfo.node), null, "namespace '${namespace.qualifiedName.value}' already contains a transform named '${name.value}'.")
                     null
                 }
 
@@ -160,7 +160,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
                     rules.forEach { rule ->
                         when {
                             null != asm.findOwnedRuleOrNull(rule.name) -> issues.error(
-                                locationMap.locationOfElement(rule, rules) ?: locationForNode(sentence, nodeInfo.node),
+                                locationMap.locationOfElement(rule, rules) ?: locationForNode(sentence, nodeInfo.node), null,
                                 "Rule '${rule.name.value}' is defined more than once in transform '${name.value}'."
                             )
 
@@ -277,7 +277,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         val whereExpression = children[10] as List<RuleWhere>?
         //TODO: 'when' and 'where' for a table rule
         if (null != whenExpression || null != whereExpression) {
-            issues.error(locationForNode(sentence, nodeInfo.node), "'when' and 'where' are not supported in table rule '${name.value}'.")
+            issues.error(locationForNode(sentence, nodeInfo.node), null, "'when' and 'where' are not supported in table rule '${name.value}'.")
         }
         return M2MTransformTableDefault(isTop, name).also { setLocationFor(it, nodeInfo, sentence) }.also { rel ->
             rel.isOverride = children[0] == "override"
@@ -558,7 +558,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         return { namespace ->
             // addTestDefinition throws on a duplicate name, so it is checked here and reported; the first is kept
             if (null != namespace.findOwnedTestDefinitionOrNull(SimpleName(id))) {
-                issues.error(locationForNode(sentence, nodeInfo.node), "namespace '${namespace.qualifiedName.value}' already contains a transform-test named '$id'.")
+                issues.error(locationForNode(sentence, nodeInfo.node), null, "namespace '${namespace.qualifiedName.value}' already contains a transform-test named '$id'.")
                 null
             } else M2MTransformTestDefault(
                 namespace = namespace,

@@ -233,7 +233,7 @@ class test_LanguageDefinitionDefault {
         assertNull(sut.processor)
         assertEquals(
             setOf(
-                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(0, 1, 1, 1, null), "Failed to match {<GOAL>} at: ^xxxxx", setOf("'#'","<EOT>","'namespace'"))
+                LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.PARSE, InputLocation(0, 1, 1, 1, null), null, "Failed to match {<GOAL>} at: ^xxxxx", data = setOf("'#'","<EOT>","'namespace'"))
             ), sut.issues.all
         )
         assertEquals(listOf(Pair<GrammarString?, GrammarString?>(null, g)), grammarStrObserverCalled)
@@ -260,9 +260,9 @@ class test_LanguageDefinitionDefault {
                 LanguageIssue(
                     LanguageIssueKind.ERROR,
                     LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                    InputLocation(26, 27, 1, 4, null),
+                    InputLocation(26, 27, 1, 4, null), null,
                     "Grammar 'XX' not found",
-                    null
+                    data = null
                 )
             ), sut.issues.all
         )
@@ -290,8 +290,8 @@ class test_LanguageDefinitionDefault {
             setOf(
                 LanguageIssue(
                     LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS,
-                    InputLocation(32, 33, 1, 1, null), "GrammarRule 'b' not found in grammar 'Test'",
-                    null
+                    InputLocation(32, 33, 1, 1, null), null, "GrammarRule 'b' not found in grammar 'Test'",
+                    data = null
                 )
             ), sut.issues.all
         )

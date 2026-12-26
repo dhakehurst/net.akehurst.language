@@ -16,9 +16,13 @@
 
 package net.akehurst.language.issues.api
 
+import net.akehurst.kotlinx.issues.api.Issue
+import net.akehurst.kotlinx.issues.api.IssueCode
+import net.akehurst.kotlinx.issues.api.IssueKind
 import net.akehurst.language.sentence.api.InputLocation
 
-enum class LanguageIssueKind { ERROR, WARNING, INFORMATION }
+/** the kinds of issue are those of kotlinx [IssueKind] (ERROR, WARNING, INFORMATION), so that a [LanguageIssue] is a kotlinx [Issue] */
+typealias LanguageIssueKind = IssueKind
 
 enum class LanguageProcessorPhase {
     GRAMMAR,
@@ -28,26 +32,35 @@ enum class LanguageProcessorPhase {
     ALL
 }
 
+/**
+ * An issue found in user input (EH5), a kotlinx [Issue] that also says in which [phase] it was found.
+ * [code] identifies the sort of issue and names the section of the agl docs that explains it, e.g. EXP-012;
+ * [hint] is a short sentence with the known remedy. Both are null when there is none.
+ */
 data class LanguageIssue(
-    val kind: LanguageIssueKind,
+    override val kind: LanguageIssueKind,
     val phase: LanguageProcessorPhase,
-    val location: InputLocation?,
-    val message: String,
-    val data: Any? = null //Set<String> for PARSE
-) {
+    override val location: InputLocation?,
+    override val code: IssueCode?,
+    override val message: String,
+    override val hint: String? = null,
+    override val data: Any? = null //Set<String> for PARSE
+) : Issue<InputLocation> {
     // An exception held as data (e.g. the cause of a failed evaluation) is compared by its class and message, not by the instance,
     // so the same failure raised by evaluating the same expression again is an identical issue (David 22 Dec 2026)
     override fun equals(other: Any?): Boolean = when {
         this === other -> true
         other !is LanguageIssue -> false
-        else -> kind == other.kind && phase == other.phase && location == other.location && message == other.message && dataEquals(data, other.data)
+        else -> kind == other.kind && phase == other.phase && location == other.location && code == other.code && message == other.message && hint == other.hint && dataEquals(data, other.data)
     }
 
     override fun hashCode(): Int {
         var result = kind.hashCode()
         result = 31 * result + phase.hashCode()
         result = 31 * result + (location?.hashCode() ?: 0)
+        result = 31 * result + (code?.hashCode() ?: 0)
         result = 31 * result + message.hashCode()
+        result = 31 * result + (hint?.hashCode() ?: 0)
         result = 31 * result + dataHashCode(data)
         return result
     }

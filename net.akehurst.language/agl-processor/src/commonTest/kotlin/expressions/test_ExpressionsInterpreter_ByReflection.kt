@@ -178,7 +178,7 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Property 'prop2' not found on 'TestObj', in the expression 'prop2'",
                 // EP14 (app report, 24 Dec 2026): a property the object does not have is a type error, without data
                 null
@@ -215,7 +215,7 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index operation on non List value is not possible: 'strValue', in the expression 'prop1[0]'"
             )
         )
@@ -237,7 +237,7 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Only one index value should be used for Lists, in the expression 'propList[0, 1, 2]'"
             )
         )
@@ -259,7 +259,7 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.ERROR, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "Index value must evaluate to an Integer for Lists, in the expression 'propList['a']'"
             )
         )
@@ -281,7 +281,7 @@ class test_ExpressionsInterpreter_ByReflection {
         val expectedIssues = listOf(
             LanguageIssue(
                 LanguageIssueKind.WARNING, LanguageProcessorPhase.INTERPRET,
-                null,
+                null, null,
                 "In getFromListWithIndex argument index '4' out of range, in the expression 'propList[4]'"
             )
         )

@@ -750,7 +750,7 @@ class DatastoreCompositionDefault(
                     val b = issues.errors.size
                     ownerOf(source, p).setPropertySuspend(p.last(), olds[j])
                     if (issues.errors.size > b) {
-                        issues.error(null, "Connection '${connection.identity}': the assignment of end '${end.name}' (${p.joinToString(".")}) could not be undone after a later assignment failed, so the source may be partly updated")
+                        issues.error(null, null, "Connection '${connection.identity}': the assignment of end '${end.name}' (${p.joinToString(".")}) could not be undone after a later assignment failed, so the source may be partly updated")
                     }
                 }
                 return

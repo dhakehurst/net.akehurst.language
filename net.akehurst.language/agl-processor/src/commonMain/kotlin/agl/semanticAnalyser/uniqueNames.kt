@@ -51,7 +51,7 @@ internal fun Domain<*, *>.reportDuplicateDefinitionName(issues: IssueHolder, loc
     this.namespace.forEach { ns ->
         ns.definition.laterDuplicateList { it.name }.forEach { def ->
             issues.error(
-                locationMap?.locationOfElement(def, ns.definition) ?: locationMap?.get(ns),
+                locationMap?.locationOfElement(def, ns.definition) ?: locationMap?.get(ns), null,
                 "Namespace '${ns.qualifiedName.value}' already contains a $what named '${def.name.value}'"
             )
         }

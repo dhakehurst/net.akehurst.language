@@ -205,16 +205,16 @@ class test_IssuesPerEvaluation {
     @Test
     fun issueHolder__merges_identical_issues_and_marks_count_raises() {
         val h = IssueHolder(LanguageProcessorPhase.INTERPRET)
-        h.error(null, "e")
-        h.warn(null, "w")
+        h.error(null, null, "e")
+        h.warn(null, null, "w")
         val mark = h.mark()
-        h.error(null, "e")
+        h.error(null, null, "e")
         // the identical issue is merged, but it was raised
         assertEquals(listOf("e", "w"), h.map { it.message })
         assertTrue(h.hasIssuesRaisedSince(LanguageIssueKind.ERROR, mark))
         assertFalse(h.hasIssuesRaisedSince(LanguageIssueKind.WARNING, mark))
         assertEquals(emptyList(), h.issuesRaisedSince(mark))
-        h.error(null, "e2")
+        h.error(null, null, "e2")
         h.replaceIssuesRaisedSince(mark) { it.copy(message = it.message + "!") }
         assertEquals(listOf("e", "w", "e2!"), h.map { it.message })
         h.dropIssuesRaisedSince(LanguageIssueKind.ERROR, mark)
@@ -225,7 +225,7 @@ class test_IssuesPerEvaluation {
     fun issueHolder__concurrent_raises_are_all_kept() = runBlocking {
         val h = IssueHolder(LanguageProcessorPhase.INTERPRET)
         (1..8).map { t ->
-            async(Dispatchers.Default) { repeat(1000) { i -> h.error(null, "t$t-$i") } }
+            async(Dispatchers.Default) { repeat(1000) { i -> h.error(null, null, "t$t-$i") } }
         }.awaitAll()
         assertEquals(8000, h.size)
     }
