@@ -64,7 +64,8 @@ class test_methodExceptionIsError {
         assertEquals(1, errors.size, result.allIssues.toString())
         errors.forEach {
             // Q6 (David 25 Dec 2026): the interpreter checks the index before the method is called, a partial operation outside its domain is an ERROR
-            assertTrue(it.message.startsWith("Index 0 is out of range for a List of size 0; "), it.message)
+            assertTrue(it.message.startsWith("Index 0 is out of range for a List of size 0, "), it.message)
+            assertTrue(true == it.hint?.startsWith("Check the index against 'size' first"), it.toString())
             assertTrue(it.message.endsWith(", in the expression 'requirement.get(0).id'"), it.message)
             assertEquals(net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined.INDEX_OUT_OF_RANGE, it.data, it.toString())
         }
