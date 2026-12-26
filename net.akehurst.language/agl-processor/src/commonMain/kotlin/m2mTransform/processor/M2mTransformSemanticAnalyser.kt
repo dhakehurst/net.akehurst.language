@@ -61,6 +61,12 @@ import net.akehurst.language.m2mTransform.api.M2MTransformRelation
 import net.akehurst.language.m2mTransform.api.PropertyTemplateRhs
 import net.akehurst.language.m2mTransform.api.ObjectTemplate
 import net.akehurst.language.m2mTransform.api.CollectionTemplate
+import net.akehurst.language.m2mTransform.api.CollectionTemplateGap
+import net.akehurst.language.m2mTransform.api.CollectionPart
+import net.akehurst.language.m2mTransform.api.CollectionPartCombination
+import net.akehurst.language.m2mTransform.api.CollectionPartElement
+import net.akehurst.language.m2mTransform.api.CollectionPartSegment
+import net.akehurst.language.m2mTransform.api.CollectionCombinationKind
 import net.akehurst.language.types.api.CollectionType
 import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.m2mTransform.api.PropertyTemplate
@@ -96,6 +102,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val sentenceContext = options.sentenceContext
         _functionLib = sentenceContext?.let { functionLibOf(it) }
         val strictlyTyped = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
+        val combinationChecks = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
         checkUniqueNames(asm)
         when {
             null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
@@ -172,6 +179,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                 v.where.forEach { w ->
                                     resolveRuleCall(def, k, "where", w, locationMap)
                                 }
+                                combinationChecks += Pair(def, v)
                                 checkVariablesBound(def, v)
                                 // IV1 (optional): the domains a relation cannot be enforced towards
                                 if (_checkEnforceDirections && v is M2MTransformRelation) checkEnforceDirections(def, v)
@@ -183,6 +191,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     }
                 }
                 // after all rules are resolved, as a rule's variables can be typed by the rules it calls
+                // after all rules are resolved, as a segment is given by a call of a rule that may come later
+                combinationChecks.forEach { (def, r) -> checkCollectionCombinations(def, r) }
                 strictlyTyped.forEach { (def, r) -> checkExpressionTypes(def, r) }
                 // rules inherited from transforms of the sentence context (MT20)
                 asm.allTransformRuleSet.forEach { def -> checkLibraryRules(asm, def) }
@@ -467,6 +477,135 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
             else -> StdLibDefault.Reference.type(listOf(t.asTypeArgument))
         }
+    }
+
+    /**
+     * Collection templates whose parts are combined by ',', '&' or '|' (RL2-RL9, David 26 Dec 2026):
+     * finds the 'where' call that gives each segment (its guide), and checks what can be checked statically.
+     */
+    private fun checkCollectionCombinations(def: M2mTransformRuleSet, rule: M2mTransformPatternRule) {
+        val loc = ruleLocation(def, rule.name)
+        val inRule = "In rule '${rule.name.value}' of transform '${def.name.value}'"
+        fun isForAll(c: RuleCall) = c is RuleWhereCallRelationForAll || c is RuleWhereCallMappingForAll
+        fun guideType(g: CollectionTemplateGap): TypeInstance? = g.guide?.let { c -> g.guideDomain?.let { dr -> c.resolved?.findOwnedDomainSignatureOrNull(dr)?.variable?.type } }
+        fun guideTemplate(g: CollectionTemplateGap): PropertyTemplateRhs? =
+            g.guide?.let { c -> g.guideDomain?.let { dr -> (c.resolved as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs } }
+
+        fun checkCombination(ct: CollectionTemplate, comb: CollectionPartCombination, type: TypeInstance?, dr: DomainReference) {
+            val where = "$inRule, in the template '${ct.asString().replace(Regex("\\s+"), " ")}'"
+            // guides: the 'where' call whose argument for this domain is the segment's variable
+            ct.gaps.forEach { g ->
+                g ?: return@forEach
+                val name = g.name?.value
+                val calls = if (null == name) emptyList() else rule.where.filter { c -> (c.domainArgumentByDomain[dr] as? RootExpression)?.name == name }
+                when {
+                    calls.size > 1 -> {
+                        g.setGuide(null, null)
+                        _issues.error(loc, M2mTransformIssues.M2M_041_SEGMENT_SEVERAL_CALLS, "$where, segment '$name' is given by ${calls.size} 'where' calls.")
+                    }
+
+                    calls.size == 1 -> {
+                        g.setGuide(calls[0], dr)
+                        if (!isForAll(calls[0])) _issues.error(loc, M2mTransformIssues.M2M_047_SEGMENT_CALL_NOT_ALL, "$where, segment '$name' is given by a call of rule '${calls[0].ruleName.value}' that is not an 'all' call.")
+                    }
+
+                    else -> g.setGuide(null, null)
+                }
+            }
+            val elType = type?.typeArguments?.firstOrNull()?.type
+            ct.gaps.forEach { g ->
+                val gt = g?.let { guideType(it) }
+                if (null != gt && null != elType && null != elType.resolvedDefinitionOrNull && null != gt.resolvedDefinitionOrNull && !gt.conformsTo(elType)) {
+                    _issues.error(loc, M2mTransformIssues.M2M_046_SEGMENT_ELEMENT_TYPE, "$where, segment '${g.name?.value}' is given by rule '${g.guide?.ruleName?.value}' whose domain '${dr.value}' has type '${gt.signature(null, 0)}', which does not conform to the element type '${elType.signature(null, 0)}'.")
+                }
+            }
+            val rd = type?.resolvedDefinitionOrNull
+            val ordered = null == rd || rd == StdLibDefault.List || rd == StdLibDefault.OrderedSet || rd.conformsTo(StdLibDefault.List) || rd.conformsTo(StdLibDefault.OrderedSet)
+            fun isUnguidedSegment(p: CollectionPart) = p is CollectionPartSegment && null == ct.gaps[p.segmentIndex]?.guide
+            fun hasRemainder(p: CollectionPart): Boolean = when (p) {
+                is CollectionPartSegment -> isUnguidedSegment(p)
+                is CollectionPartCombination -> p.part.any { hasRemainder(it) }
+                else -> false
+            }
+            fun guidedSegments(p: CollectionPart): List<CollectionTemplateGap> = when (p) {
+                is CollectionPartSegment -> listOfNotNull(ct.gaps[p.segmentIndex]?.takeIf { null != it.guide })
+                is CollectionPartCombination -> p.part.flatMap { guidedSegments(it) }
+                else -> emptyList()
+            }
+
+            fun literalOf(rhs: PropertyTemplateRhs): Any? = ((rhs as? PropertyTemplateExpression)?.expression as? LiteralExpression)?.value
+            // two templates can match the same element unless their types are unrelated, or a property has different literal values in both
+            fun canOverlap(a: CollectionTemplateGap, b: CollectionTemplateGap): Boolean {
+                val ta = (guideTemplate(a) as? ObjectTemplate)?.type ?: guideType(a) ?: return true
+                val tb = (guideTemplate(b) as? ObjectTemplate)?.type ?: guideType(b) ?: return true
+                if (null == ta.resolvedDefinitionOrNull || null == tb.resolvedDefinitionOrNull) return true
+                if (!ta.conformsTo(tb) && !tb.conformsTo(ta)) return false
+                val oa = guideTemplate(a) as? ObjectTemplate ?: return true
+                val ob = guideTemplate(b) as? ObjectTemplate ?: return true
+                val differs = oa.propertyTemplateByName.any { (pn, pta) ->
+                    val ptb = ob.propertyTemplateByName[pn]
+                    val la = literalOf(pta.rhs)
+                    val lb = ptb?.let { literalOf(it.rhs) }
+                    null != la && null != lb && la != lb
+                }
+                return !differs
+            }
+
+            fun warnOverlaps(parts: List<CollectionPart>) {
+                for (i in parts.indices) for (j in i + 1 until parts.size) {
+                    for (a in guidedSegments(parts[i])) for (b in guidedSegments(parts[j])) {
+                        if (canOverlap(a, b)) _issues.warn(
+                            loc, M2mTransformIssues.M2M_045_PARTS_MAY_OVERLAP,
+                            "$where, segments '${a.name?.value}' and '${b.name?.value}' are given by rules '${a.guide?.ruleName?.value}' and '${b.guide?.ruleName?.value}' whose templates can match the same element."
+                        )
+                    }
+                }
+            }
+
+            fun walk(p: CollectionPart) {
+                if (p !is CollectionPartCombination) return
+                when (p.kind) {
+                    CollectionCombinationKind.CONCATENATION -> {
+                        if (!ordered && p.part.size > 1) _issues.error(loc, M2mTransformIssues.M2M_042_CONCATENATION_UNORDERED, "$where, ',' joins parts of a '${rd?.name?.value}', which has no order.")
+                        p.part.zipWithNext().forEach { (a, b) ->
+                            if (hasRemainder(a) && hasRemainder(b)) _issues.error(loc, M2mTransformIssues.M2M_043_UNDETERMINED_SPLIT, "$where, where one part ends and the next starts cannot be determined.")
+                            else if (a !is CollectionPartElement && b !is CollectionPartElement) warnOverlaps(listOf(a, b))
+                        }
+                    }
+
+                    CollectionCombinationKind.INTERLEAVE -> {
+                        if (p.part.count { hasRemainder(it) } > 1) _issues.error(loc, M2mTransformIssues.M2M_044_SEVERAL_REMAINDERS, "$where, more than one part of the '&' group can hold the remaining elements.")
+                        warnOverlaps(p.part)
+                    }
+
+                    CollectionCombinationKind.UNION -> {
+                        if (p.part.count { hasRemainder(it) } > 1) _issues.error(loc, M2mTransformIssues.M2M_044_SEVERAL_REMAINDERS, "$where, more than one part of the '|' group can hold the remaining elements.")
+                    }
+                }
+                p.part.forEach { walk(it) }
+            }
+            walk(comb)
+        }
+
+        fun walk(rhs: PropertyTemplateRhs, type: TypeInstance?, dr: DomainReference) {
+            when (rhs) {
+                is ObjectTemplate -> {
+                    val t = rhs.type ?: type
+                    val props = t?.takeIf { null != it.resolvedDefinitionOrNull }?.let { templateNameTypes(it) } ?: emptyMap()
+                    rhs.propertyTemplateByName.forEach { (pn, pt) ->
+                        walk(pt.rhs, if (pt.isReference) templatePropertyType(pt, t?.findAllResolvedPropertyOrNull(PropertyName(pn.value))) else props[PropertyName(pn.value)], dr)
+                    }
+                }
+
+                is CollectionTemplate -> {
+                    rhs.elements.forEach { walk(it, type?.typeArguments?.firstOrNull()?.type, dr) }
+                    rhs.combination?.let { checkCombination(rhs, it, type, dr) }
+                }
+
+                else -> Unit
+            }
+        }
+        rule.domainTemplateByDomain.forEach { (dr, rhs) -> walk(rhs, rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type, dr) }
     }
 
     private fun bindTemplate(rhs: PropertyTemplateRhs, bound: MutableSet<String>) {

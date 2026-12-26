@@ -260,15 +260,66 @@ interface CollectionTemplate : PropertyTemplateRhs {
     val elements: List<PropertyTemplateRhs>
 
     /**
-     * the gap ('...' or 'name:...') before each member, and after the last one: size is elements.size + 1, null where there is no gap.
-     * A gap matches zero or more elements that are not matched by a member.
+     * Without a [combination]: the gap ('...' or 'name:...') before each member, and after the last one: size is elements.size + 1,
+     * null where there is no gap. A gap matches zero or more elements that are not matched by a member.
+     * With a [combination]: the segments of the combination, in the order written (no nulls).
      */
     val gaps: List<CollectionTemplateGap?>
+
+    /**
+     * How the parts of the collection make it up (RL2-RL9, David 26 Dec 2026): `,` concatenation, `&` partition/interleave, `|` union,
+     * precedence `,` over `&` over `|`, parentheses allowed. Null when the template is a plain sequence of members and gaps
+     * with no two gaps side by side (then [elements] and [gaps] say it all).
+     * The leaves of the combination refer to [elements] and [gaps] by index.
+     */
+    val combination: CollectionPartCombination?
+}
+
+/** a part of a [CollectionTemplate] that has a [CollectionTemplate.combination] */
+interface CollectionPart
+
+/** a member template, [CollectionTemplate.elements] at [elementIndex] */
+interface CollectionPartElement : CollectionPart {
+    val elementIndex: Int
+}
+
+/** a segment ('...' or 'name:...'), [CollectionTemplate.gaps] at [segmentIndex] */
+interface CollectionPartSegment : CollectionPart {
+    val segmentIndex: Int
+}
+
+enum class CollectionCombinationKind(val separator: String) {
+    /** `,` the parts follow each other, each a contiguous block, in the order written */
+    CONCATENATION(","),
+
+    /** `&` every element is in exactly one part; for an ordered collection each part keeps its order, parts are mixed freely */
+    INTERLEAVE("&"),
+
+    /** `|` every element is in at least one part (an element in several parts is one object) */
+    UNION("|")
+}
+
+/** parts combined by one [kind] of separator */
+interface CollectionPartCombination : CollectionPart {
+    val kind: CollectionCombinationKind
+    val part: List<CollectionPart>
 }
 
 /** '...' (name is null) or 'name:...' in a collection template */
 interface CollectionTemplateGap {
     val name: SimpleName?
+
+    /**
+     * In a template with a combination: the 'where' call whose target argument is this segment's variable, so the segment holds
+     * the elements that the called rule's template (for the template's domain) matches; null if no call fills it.
+     * Set by the semantic analyser.
+     */
+    var guide: RuleCall?
+
+    /** the domain of the template that holds this segment, set with [guide] */
+    var guideDomain: DomainReference?
+
+    fun setGuide(call: RuleCall?, domain: DomainReference?)
 }
 
 interface PropertyTemplate {

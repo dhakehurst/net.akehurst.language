@@ -27,6 +27,11 @@ import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.language.asm.api.AsmReference
 import net.akehurst.language.objectgraph.api.TypedObject
 import net.akehurst.language.m2mTransform.api.RuleCall
+import net.akehurst.language.m2mTransform.api.CollectionCombinationKind
+import net.akehurst.language.m2mTransform.api.CollectionPart
+import net.akehurst.language.m2mTransform.api.CollectionPartCombination
+import net.akehurst.language.m2mTransform.api.CollectionPartElement
+import net.akehurst.language.m2mTransform.api.CollectionPartSegment
 import net.akehurst.language.m2mTransform.api.RuleWhere
 import net.akehurst.language.m2mTransform.processor.TemplateMatchResult.Companion.merge
 
@@ -135,6 +140,150 @@ object M2mTransformInterpreterHelpers {
             next(0)
         }
         return result
+    }
+
+    /** one way a collection matches a template with a combination: a result per matched member (by member index), the element indices of each segment */
+    data class CombinationMatch<R>(val memberResults: Map<Int, R>, val segmentElements: Map<Int, List<Int>>)
+
+    /**
+     * all ways that the elements 0 until [elementCount] match [comb] (RL2-RL9, David 26 Dec 2026; semantics from the formal definition thread):
+     * - a member matches exactly one element ([memberMatches] gives its results, empty if it does not match);
+     * - a guided segment holds exactly the elements its guide accepts ([segmentAccepts]), an unguided one any elements (the remainder);
+     * - ',' (ordered only): the parts are contiguous blocks, in order;
+     * - '&': each element goes to the one part that accepts it, else to the part with the remainder; accepted by several parts: [onSeveralParts], no match;
+     * - '|': each element goes to every part that accepts it, else to the part with the remainder.
+     * Within a part of an ordered collection the elements keep their order.
+     * When the guided segments are not split in one way only (two adjacent parts accept the same element), [onSeveralParts] and no match.
+     */
+    fun <R> combinationMatches(
+        comb: CollectionPartCombination,
+        elementCount: Int,
+        ordered: Boolean,
+        segmentGuided: (segmentIndex: Int) -> Boolean,
+        segmentAccepts: (segmentIndex: Int, elementIndex: Int) -> Boolean,
+        memberMatches: (memberIndex: Int, elementIndex: Int) -> List<R>,
+        onSeveralParts: (elementIndex: Int) -> Unit
+    ): List<CombinationMatch<R>> {
+        val memberCache = mutableMapOf<Pair<Int, Int>, List<R>>()
+        fun mm(m: Int, e: Int) = memberCache.getOrPut(Pair(m, e)) { memberMatches(m, e) }
+        val acceptCache = mutableMapOf<Pair<Int, Int>, Boolean>()
+        fun sa(s: Int, e: Int) = acceptCache.getOrPut(Pair(s, e)) { segmentAccepts(s, e) }
+        var severalParts = false
+
+        fun accepts(p: CollectionPart, e: Int): Boolean = when (p) {
+            is CollectionPartElement -> mm(p.elementIndex, e).isNotEmpty()
+            is CollectionPartSegment -> segmentGuided(p.segmentIndex) && sa(p.segmentIndex, e)
+            is CollectionPartCombination -> p.part.any { accepts(it, e) }
+            else -> false
+        }
+
+        fun hasRemainder(p: CollectionPart): Boolean = when (p) {
+            is CollectionPartSegment -> !segmentGuided(p.segmentIndex)
+            is CollectionPartCombination -> p.part.any { hasRemainder(it) }
+            else -> false
+        }
+
+        fun product(parts: List<List<CombinationMatch<R>>>): List<CombinationMatch<R>> =
+            parts.fold(listOf(CombinationMatch<R>(emptyMap(), emptyMap()))) { acc, alts ->
+                acc.flatMap { a -> alts.map { b -> CombinationMatch(a.memberResults + b.memberResults, a.segmentElements + b.segmentElements) } }
+            }
+
+        fun match(p: CollectionPart, idx: List<Int>): List<CombinationMatch<R>> = when (p) {
+            is CollectionPartElement -> when (idx.size) {
+                1 -> mm(p.elementIndex, idx[0]).map { CombinationMatch(mapOf(p.elementIndex to it), emptyMap()) }
+                else -> emptyList()
+            }
+
+            is CollectionPartSegment -> when {
+                segmentGuided(p.segmentIndex) && idx.any { !sa(p.segmentIndex, it) } -> emptyList()
+                else -> listOf(CombinationMatch(emptyMap(), mapOf(p.segmentIndex to idx)))
+            }
+
+            is CollectionPartCombination -> when (p.kind) {
+                CollectionCombinationKind.CONCATENATION -> when {
+                    1 == p.part.size -> match(p.part[0], idx)
+                    ordered.not() -> emptyList() // reported statically (M2M-042)
+                    else -> {
+                        val result = mutableListOf<CombinationMatch<R>>()
+                        fun next(k: Int, start: Int, acc: CombinationMatch<R>) {
+                            if (k == p.part.size) {
+                                if (start == idx.size) result.add(acc)
+                                return
+                            }
+                            val part = p.part[k]
+                            val ends: IntRange = when {
+                                k == p.part.size - 1 -> idx.size..idx.size
+                                part is CollectionPartElement -> (start + 1)..minOf(start + 1, idx.size)
+                                part is CollectionPartSegment && segmentGuided(part.segmentIndex) -> {
+                                    var e = start
+                                    while (e < idx.size && sa(part.segmentIndex, idx[e])) e++
+                                    start..e
+                                }
+
+                                else -> start..idx.size
+                            }
+                            for (j in ends) {
+                                for (alt in match(part, idx.subList(start, j))) {
+                                    next(k + 1, j, CombinationMatch(acc.memberResults + alt.memberResults, acc.segmentElements + alt.segmentElements))
+                                }
+                            }
+                        }
+                        next(0, 0, CombinationMatch(emptyMap(), emptyMap()))
+                        result
+                    }
+                }
+
+                CollectionCombinationKind.INTERLEAVE, CollectionCombinationKind.UNION -> {
+                    val isUnion = p.kind == CollectionCombinationKind.UNION
+                    val remainder = p.part.indexOfFirst { hasRemainder(it) }
+                    val byPart = List(p.part.size) { mutableListOf<Int>() }
+                    var ok = true
+                    for (e in idx) {
+                        val cand = p.part.indices.filter { accepts(p.part[it], e) }
+                        when {
+                            cand.isEmpty() && remainder >= 0 -> byPart[remainder].add(e)
+                            cand.isEmpty() -> ok = false // an element no part can hold
+                            1 == cand.size || isUnion -> cand.forEach { byPart[it].add(e) }
+                            else -> {
+                                onSeveralParts(e); severalParts = true; ok = false
+                            }
+                        }
+                        if (!ok) break
+                    }
+                    when {
+                        ok -> product(p.part.indices.map { match(p.part[it], byPart[it]) })
+                        else -> emptyList()
+                    }
+                }
+            }
+
+            else -> emptyList()
+        }
+
+        fun segmentsIn(p: CollectionPart): List<Int> = when (p) {
+            is CollectionPartSegment -> listOf(p.segmentIndex)
+            is CollectionPartCombination -> p.part.flatMap { segmentsIn(it) }
+            else -> emptyList()
+        }
+        val guidedSegments = segmentsIn(comb).filter { segmentGuided(it) }
+        // guard first (formal review (4)): an element a guided segment accepts is never in the remainder
+        val all = match(comb, (0 until elementCount).toList()).distinct().filter { a ->
+            a.segmentElements.none { (s, els) -> !segmentGuided(s) && els.any { e -> guidedSegments.any { g -> sa(g, e) } } }
+        }
+        // the guided segments must be split one way only (formal review (1): position may decide, else it is undetermined)
+        val guidedSplits = all.map { a -> a.segmentElements.filterKeys { segmentGuided(it) } }.distinct()
+        return when {
+            severalParts -> emptyList()
+            guidedSplits.size > 1 -> {
+                val first = guidedSplits[0]
+                val other = guidedSplits[1]
+                val e = (0 until elementCount).firstOrNull { e -> first.filterValues { e in it }.keys != other.filterValues { e in it }.keys } ?: 0
+                onSeveralParts(e)
+                emptyList()
+            }
+
+            else -> all
+        }
     }
 
     data class CoverOption<B, R>(val b: B, val r: R)
