@@ -437,5 +437,9 @@ class test_M2mTransform_collectionPartCombination {
         // no overlap warning: the constructing mapping claims nothing
         val res = process(transformOneWay(withReverse = false))
         assertTrue(res.allIssues.none { it.code?.value == "M2M-045" }, res.allIssues.toString())
+        // ... and a warning that checking that direction cannot claim them
+        assertTrue(res.allIssues.warnings.any { it.code?.value == "M2M-049" }, res.allIssues.toString())
+        val withReverse = process(transformOneWay(withReverse = true))
+        assertTrue(withReverse.allIssues.none { it.code?.value == "M2M-049" }, withReverse.allIssues.toString())
     }
 }

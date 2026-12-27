@@ -243,7 +243,7 @@ class test_Doc_M2mTransformIssues {
     @Test
     fun M2M_041_to_047_none_for_the_correct_rules() {
         val issues = issuesOf(transform(pictureRules()))
-        assertEquals(emptyList(), issues.filter { (it.code?.value ?: "") in (41..47).map { n -> "M2M-0$n" } }, issues.joinToString("\n"))
+        assertEquals(emptyList(), issues.filter { (it.code?.value ?: "") in ((41..47) + 49).map { n -> "M2M-0$n" } }, issues.joinToString("\n"))
     }
 
     @Test
@@ -266,4 +266,16 @@ class test_Doc_M2mTransformIssues {
 
     @Test
     fun M2M_047() = assertRaises(M2mTransformIssues.M2M_047_SEGMENT_CALL_NOT_ALL, pictureRules(squareCall = "relate SquareDisc { s := sq  d := sd }"))
+
+    @Test
+    fun M2M_049() = assertRaises(
+        M2mTransformIssues.M2M_049_SEGMENT_ONLY_CONSTRUCTED, pictureRules(
+            squareCall = "relate all SquareDisc { s := sq  d := sd }"
+        ).replace("relate all CircleDisc { s := cs  d := cd }", "map all CircleDiscMake { s := cs  d := cd }") + """
+        mapping CircleDiscMake {
+          domain s c:Circle { name == n }
+          domain d disc:Disc := Disc() { label := n  size := 1 }
+        }
+        """
+    )
 }

@@ -629,6 +629,17 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 return appliedRules(a).any { ra -> appliedRules(b).any { rb -> canOverlap(ra, rb, dr) } }
             }
 
+            // David 27 Dec 2026: a segment that only constructing mappings give has no template to claim its elements:
+            // enforcing fills it, but checking that direction then finds them in no part
+            ct.gaps.forEach { g ->
+                if (null == g?.guide || null == g.guideDomain) return@forEach
+                val rules = appliedRules(g)
+                if (rules.isNotEmpty() && rules.all { it is M2MTransformMapping && null != it.findOwnedDomainAssignmentOrNull(dr) }) _issues.warn(
+                    loc, M2mTransformIssues.M2M_049_SEGMENT_ONLY_CONSTRUCTED,
+                    "$where, segment '${g.name?.value}' is given by rule '${g.guide?.ruleName?.value}', whose rules all construct domain '${dr.value}': no template claims its elements, so checking towards '${dr.value}' finds them in no part."
+                )
+            }
+
             fun warnOverlaps(parts: List<CollectionPart>) {
                 for (i in parts.indices) for (j in i + 1 until parts.size) {
                     for (a in guidedSegments(parts[i])) for (b in guidedSegments(parts[j])) {

@@ -169,6 +169,9 @@ object M2mTransformIssues {
     /** A simple type name is the name of types in more than one namespace (those named by 'import-types', else those of the types domain). */
     val M2M_048_AMBIGUOUS_TYPE_NAME = LanguageIssueDefinition("M2M-048", "Write the qualified name of the type, or name only one of its namespaces with 'import-types'.")
 
+    /** A segment is given by a call whose rules all construct that side (':='): no template claims its elements, so checking that direction fails. */
+    val M2M_049_SEGMENT_ONLY_CONSTRUCTED = LanguageIssueDefinition("M2M-049", "Add a rule the other way, with a template for this side, that extends the called rule; or accept that this direction cannot be checked.")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */

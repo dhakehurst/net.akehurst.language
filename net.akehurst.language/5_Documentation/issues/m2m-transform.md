@@ -469,6 +469,31 @@ top mapping CircleToDisc {
 Write `drawing.Disc`, or remove `import-types sketch`. Object templates are an exception: a simple name in a
 template is seen from the namespace of the domain variable's type (its own types, then the namespaces it imports).
 
+### M2M-049
+
+**A segment is given only by mappings that construct that side (warning).**
+Hint: Add a rule the other way, with a template for this side, that extends the called rule; or accept that this direction cannot be checked.
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { circle == cs  square == sq }
+  domain d sh:Sheet { disc == [ cd:... & sd:... ] }
+  where {
+    map all CircleDiscMake { s := cs  d := cd }
+    relate all SquareDisc { s := sq  d := sd }
+  }
+}
+mapping CircleDiscMake {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+Only a template claims an element for a part (see [Combining parts](../dsl/m2m-transform.md#combining-parts-of-a-collection)).
+Enforcing towards `d` puts the discs `CircleDiscMake` makes into `cd`, but checking towards `d` finds no rule whose template
+accepts them, so they are in no part and the relation does not hold. Make `CircleDiscMake` extend an abstract rule, call that rule, and add
+a rule extending it with a template for `d` (e.g. `domain d disc:Disc { label == n  size == 1 }`).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
