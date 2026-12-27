@@ -54,6 +54,15 @@ Write your own `ObjectMapping` (implement only the operations it handles, the ot
 The analysers, formatters and `Agl.formatByReflection` take an optional `mappingPolicy`; a datastore gives its own mappings with `mappingPolicy()`.
 An `ExternalGetter` can still be given instead of a policy; it is used as a mapping.
 
+#### `$nothing` and Kotlin null
+
+`$nothing` is Kotlin `null` wherever a value goes to or comes from Kotlin code: a property set by a mutator or by reflection,
+a constructor argument, an argument of a method of a type that is not std or of a function that is not std, an `ExternalGetter`,
+and the elements of collections, maps and pairs given to any of these (at any depth). A Kotlin `null` read is `$nothing`, and so is the
+result of a Kotlin function that returns `Unit`. A Kotlin target whose declared type is not nullable (or whose declared element type is not nullable)
+is never given `$nothing`: that is an ERROR and Kotlin is not called; declare the property, parameter or element type nullable if it may be absent.
+std methods and functions work on agl values, so `List('a', $nothing).contains($nothing)` is `true`.
+
 Bindings of Kotlin objects (accessors and mutators given with the types builder):
 - a property given `$nothing` is set: its mutator is given null, and the binding decides what null means (e.g. a link is cleared,
   or a non-nullable Kotlin property keeps its value). For a property whose declared type is not nullable, `$nothing` is an ERROR and

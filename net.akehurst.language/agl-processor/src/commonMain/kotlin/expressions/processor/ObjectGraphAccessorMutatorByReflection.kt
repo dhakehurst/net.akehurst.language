@@ -903,6 +903,16 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
      * Method call order (S4): a typed execution (in [executeMethodInternal]), then the mappings: an untyped execution,
      * then reflection by name for a Kotlin object.
      */
+    /**
+     * an argument of a method of [receiver] as given to the method: a method of a type that is not std is Kotlin code,
+     * \$nothing is given to it as null (NK1, David 27 Dec 2026); std methods work on agl values, where \$nothing is Unit (e.g. 'contains')
+     */
+    private fun argumentForMethodOf(receiver: TypedObject, argument: Any): Any? {
+        val def = resolvedDefinitionOrNullOf(receiver.type) ?: receiver.type.resolvedDefinitionOrNull
+        val isStd = null != def && def.namespace.qualifiedName == StdLibDefault.qualifiedName && def != StdLibDefault.AnyType.resolvedDefinition
+        return if (isStd) argument else nothingAsNullForKotlin(argument)
+    }
+
     private inline fun executeMethodUntypedInternal(
         tobj: TypedObject,
         methRes: MethodDefinitionResolved?,
@@ -911,7 +921,7 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         call: (obj: Any, typeDef: TypeDefinition?, method: MethodDefinitionResolved?, methodName: String, args: List<Any?>) -> Mapped<Any?>
     ): TypedObject {
         val obj = untyped(tobj)
-        val arguments = args.map { untyped(it) }
+        val arguments = args.map { argumentForMethodOf(tobj, untyped(it)) }
         val typeDef = methRes?.let { resolvedDefinitionOf(tobj.type) }
         val r = call(obj, typeDef, methRes, methodName, arguments)
         return when (methRes) {
@@ -980,7 +990,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
         functionExecution: (decl: FunctionDefinitionFloating, args: List<*>) -> Any?
     ): TypedObject {
         stdCollectionConstructionOrNull(function, args)?.let { return it }
-        val arguments = args.map { untyped(it) }
+        // a function that is not std is Kotlin code: \$nothing is given to it as null (NK1, David 27 Dec 2026);
+        // std functions work on agl values, where \$nothing is Unit (e.g. List(a, \$nothing))
+        val isStd = StdFunctionLib.findOwnedDeclarationOrNull(function.name.value) === function
+        val arguments = args.map { untyped(it).let { a -> if (isStd) a else nothingAsNullForKotlin(a) } }
         val returnType = function.returnTypeReference?.let { typeReferenceResolver.invoke(it) } ?: StdLibDefault.AnyType
         check(null != function.execution || null != function.executionSuspend) { "Function '${function.name.value}' has no execution." }
         return try {

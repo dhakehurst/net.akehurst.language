@@ -287,7 +287,7 @@ class test_ObjectMappings {
         (p.self as Person).nick = "default"
         set(og, p)
         assertEquals("default", (p.self as Person).nick)
-        assertEquals(listOf("Property 'nick' of 'test.a.Person' is not nullable, it cannot be set to \$nothing."), issues.errors.map { it.message })
+        assertEquals(listOf("Property 'nick' of 'test.a.Person' is not nullable, it cannot be set to \$nothing. Declare it nullable if it may be absent (see '\$nothing and Kotlin null' in the expressions documentation)."), issues.errors.map { it.message })
     }
 
     @Test
