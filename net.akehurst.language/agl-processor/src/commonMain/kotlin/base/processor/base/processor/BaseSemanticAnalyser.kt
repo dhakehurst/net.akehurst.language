@@ -16,6 +16,7 @@
 
 package net.akehurst.language.base.processor
 
+import net.akehurst.language.agl.processor.AglIssues
 import net.akehurst.language.agl.processor.SemanticAnalysisResultDefault
 import net.akehurst.language.agl.semanticAnalyser.reportDuplicateDefinitionName
 import net.akehurst.language.base.api.Domain
@@ -44,7 +45,7 @@ class BaseSemanticAnalyser() : SemanticAnalyser<Any, SentenceContext> {
     }
 
     override fun analyse(sentenceIdentity: Any?, asm: Any, locationMap: LocationMap?, options: SemanticAnalysisOptions<SentenceContext>): SemanticAnalysisResult {
-        (asm as? Domain<*, *>)?.reportDuplicateDefinitionName(_issues, locationMap)
+        (asm as? Domain<*, *>)?.reportDuplicateDefinitionName(_issues, locationMap, definition = AglIssues.AGL_042_DUPLICATE_DEFINITION)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }
 

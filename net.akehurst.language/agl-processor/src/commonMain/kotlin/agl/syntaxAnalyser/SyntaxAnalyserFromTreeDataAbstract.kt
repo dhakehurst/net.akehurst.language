@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.syntaxAnalyser
 
+import net.akehurst.language.agl.processor.AglIssues
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.agl.processor.SyntaxAnalysisResultDefault
 import net.akehurst.language.api.processor.SyntaxAnalysisResult
@@ -218,10 +219,10 @@ abstract class SyntaxAnalyserFromTreeDataAbstract<AsmType : Any> : SyntaxAnalyse
         if (options.isNotEmpty()) {
             when (holder) {
                 is OptionHolderDefault -> holder.addAll(options).forEach { name ->
-                    issues.error(location, null, "The option '$name' of $what is given again with a different value, the first value '${holder.options[name]}' is used")
+                    issues.error(location, AglIssues.AGL_040_OPTION_CONFLICT, "The option '$name' of $what is given again with a different value, the first value '${holder.options[name]}' is used")
                 }
 
-                else -> issues.error(location, null, "The options of $what cannot be combined")
+                else -> issues.error(location, AglIssues.AGL_041_OPTIONS_NOT_COMBINED, "The options of $what cannot be combined")
             }
         }
     }

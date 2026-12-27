@@ -358,4 +358,12 @@ class test_Doc_AsmTransformIssues {
         asm-transform Shapes { circle: Circle() { name := child[1] } }
         """
     )
+
+    @Test
+    fun ATR_101() = assertRaises(
+        AsmTransformIssues.ATR_101_NO_RULE_SET_FOR_GRAMMAR, """
+        namespace drawing
+        asm-transform Shapes { }
+        """
+    )
 }
