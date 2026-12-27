@@ -242,7 +242,8 @@ abstract class GrammarRuleAbstract() : GrammarItemAbstract(), GrammarRule {
 
     override val qualifiedName get() = this.grammar.qualifiedName.append(SimpleName(this.name.value))
 
-    override val isOneEmbedded: Boolean get() = this.rhs is Embedded || (this.rhs is Concatenation) && (this.rhs as Concatenation).items[0] is Embedded
+    // exactly one item: a concatenation that only starts with an embedded rule keeps its other items (P4)
+    override val isOneEmbedded: Boolean get() = this.rhs is Embedded || (this.rhs is Concatenation) && (this.rhs as Concatenation).items.let { it.size == 1 && it[0] is Embedded }
 
     override val compressedLeaf: Terminal by lazy { compressRuleItem(this.name.value, this.rhs, this.grammar, listOf(this)) }
 
