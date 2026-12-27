@@ -208,13 +208,17 @@ interface ObjectGraphAccessorMutatorCommon {
     fun getCompositeGraphFrom(resultGraphIdentity: String, roots: List<TypedObject>): ObjectGraph
 }
 
+/**
+ * Access to objects that an application implements itself. Values given to it and taken from it are Kotlin values:
+ * \$nothing is null, also inside collections, maps and pairs (NK1, NK3, David 27 Dec 2026).
+ */
 interface ExternalGetter {
     fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance
-    fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any?
+    fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any?
     fun getProperty(obj: Any, propertyName: String): Any?
     fun setProperty(obj: Any, propertyName: String, isReference: Boolean, value: Any?)
 
-    suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any?
+    suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any?
     suspend fun getPropertySuspend(obj: Any, propertyName: String): Any?
     suspend fun setPropertySuspend(obj: Any, propertyName: String, isReference: Boolean, value: Any?)
 

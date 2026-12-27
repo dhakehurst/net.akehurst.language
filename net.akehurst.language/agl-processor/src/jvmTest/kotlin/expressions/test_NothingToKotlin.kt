@@ -37,6 +37,10 @@ import net.akehurst.language.objectgraph.api.FunctionLib
 import net.akehurst.language.objectgraph.api.ObjectMappingPolicy
 import net.akehurst.language.types.api.PropertyCharacteristic.*
 import net.akehurst.language.types.api.TypesDomain
+import net.akehurst.language.types.api.TypesAssociation
+import net.akehurst.language.types.api.AssociationEnd
+import net.akehurst.language.objectgraph.api.ExternalGetter
+import net.akehurst.language.expressions.processor.ExternalGetterByReflection
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,6 +58,24 @@ class NkBox {
 }
 
 class NkItem(val name: String, val note: String?)
+
+class NkPerson(val nick: String?)
+class NkDoc
+class NkPart
+
+/** an application's own ExternalGetter (here delegating to the one by reflection), recording what agl gives it */
+class NkRecordingGetter(private val inner: ExternalGetter) : ExternalGetter by inner {
+    var constructorArgs: Map<String, Any?>? = null
+    var linkValue: Any? = "unset"
+    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? {
+        this.constructorArgs = constructorArgs
+        return inner.createStructure(qualifiedName, constructorArgs)
+    }
+    override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?) {
+        linkValue = value
+        inner.setLinkEnd(association, end, obj, value)
+    }
+}
 
 class NkHost {
     var lastArg: Any? = "unset"
@@ -82,6 +104,18 @@ class test_NothingToKotlin {
                 data("NkItem", NkItem::class) {
                     propertyOf(setOf(VAL, STR), "name", "String")
                     propertyOf(setOf(VAL, STR), "note", "String", true)
+                }
+                data("NkPerson", NkPerson::class) {
+                    constructor_ {
+                        // no execution: created by the ExternalGetter
+                        parameter(setOf(VAL, STR), "nick", "String", true)
+                    }
+                }
+                data("NkDoc", NkDoc::class)
+                data("NkPart", NkPart::class)
+                association {
+                    end("NkDoc", setOf(REF, VAR), "doc", isNullable = true, ownedByAssociation = true)
+                    end("NkPart", setOf(REF, VAR), "part", isNullable = true, ownedByAssociation = true)
                 }
                 data("NkHost", NkHost::class) {
                     propertyOf(setOf(VAR, STR), "lastArg", "Any", true)
@@ -209,5 +243,31 @@ class test_NothingToKotlin {
         assertTrue(res.issues.all.isEmpty(), res.issues.all.joinToString("\n"))
         assertEquals(1, res.targets.size)
         assertNull(assertIs<NkBox>(res.targets.first().self).label)
+    }
+
+    @Test
+    fun application_external_getter_is_given_null_constructor_argument() {
+        val getter = NkRecordingGetter(ExternalGetterByReflection(types))
+        val og = ObjectGraphAccessorMutatorByReflection(types, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault(), getter)
+        val interpreter = ExpressionsInterpreterOverTypedObjectCombined(og)
+        val self = og.toTypedObject(NkItem("i", null), types.findTypeByQualifiedNameOrNull(QualifiedName("nk.NkItem"))!!.type())
+        val r = interpreter.evaluateStrWithIssues(EvaluationContext.ofSelf(self), "NkPerson(nick := \$nothing) { }")
+        assertTrue(r.issues.isEmpty(), r.issues.joinToString("\n"))
+        assertEquals(mapOf("nick" to null), getter.constructorArgs)
+        assertNull(assertIs<NkPerson>(r.value.self).nick)
+    }
+
+    @Test
+    fun link_set_to_nothing_is_cleared_and_application_external_getter_is_given_null() {
+        val getter = NkRecordingGetter(ExternalGetterByReflection(types))
+        val og = ObjectGraphAccessorMutatorByReflection(types, IssueHolder(LanguageProcessorPhase.INTERPRET), LocationMapDefault(), getter)
+        val doc = og.toTypedObject(NkDoc(), types.findTypeByQualifiedNameOrNull(QualifiedName("nk.NkDoc"))!!.type())
+        val part = og.toTypedObject(NkPart(), types.findTypeByQualifiedNameOrNull(QualifiedName("nk.NkPart"))!!.type())
+        og.setProperty(part, "doc", doc)
+        assertTrue(og.getProperty(doc, "part").isNothing.not())
+        og.setProperty(part, "doc", og.nothing())
+        assertNull(getter.linkValue)
+        assertTrue(og.getProperty(part, "doc").isNothing)
+        assertTrue(og.getProperty(doc, "part").isNothing)
     }
 }

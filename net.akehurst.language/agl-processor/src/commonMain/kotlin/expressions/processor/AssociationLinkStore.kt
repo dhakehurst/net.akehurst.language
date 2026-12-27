@@ -73,9 +73,10 @@ class AssociationLinkStore {
         val source = 1 - target
         val links = _links.getOrPut(association) { Links() }
         links.removeAll(source, obj)
+        // \$nothing (Unit inside agl, null from Kotlin code) is no link (NK3, David 27 Dec 2026)
         val values: List<Any> = when (value) {
-            null -> emptyList()
-            is Collection<*> -> value.filterNotNull()
+            null, Unit -> emptyList()
+            is Collection<*> -> value.filterNotNull().filter { Unit != it }
             else -> listOf(value)
         }
         val sourceEnd = association.end[source]

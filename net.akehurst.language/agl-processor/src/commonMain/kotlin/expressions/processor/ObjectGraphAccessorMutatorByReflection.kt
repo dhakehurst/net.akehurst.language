@@ -93,9 +93,10 @@ class ExternalGetterByReflection(
         valueOf(mappingPolicy.first { it.typeOf(obj, ifNotFound) }) { ifNotFound }
 
     /** by reflection, else (a DataType with no class) an AsmStructure */
-    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+    override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? {
         val typeDef = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
-        return valueOf(reflectionMapping.create(typeDef, constructorArgs)) { (asmSimpleMapping.create(typeDef, constructorArgs) as Mapped.Handled).value }
+        val args = nullAsNothing(constructorArgs)
+        return valueOf(reflectionMapping.create(typeDef, args)) { (asmSimpleMapping.create(typeDef, args) as Mapped.Handled).value }
     }
 
     override fun getProperty(obj: Any, propertyName: String): Any? =
@@ -106,7 +107,7 @@ class ExternalGetterByReflection(
     }
 
     /** may be overridden to create object from suspending source */
-    override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? =
+    override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? =
         createStructure(qualifiedName, constructorArgs)
 
     /** may be overridden to get property from suspending source */
@@ -258,14 +259,14 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     private inner class ExternalGetterOverChain : ExternalGetter {
         override fun typeFor(obj: Any, ifNotFound: TypeInstance): TypeInstance = this@ObjectGraphAccessorMutatorByReflection.typeFor(obj, ifNotFound)
 
-        override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+        override fun createStructure(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? {
             val td = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
-            return (ask(null) { it.create(td, constructorArgs) } as? Mapped.Handled)?.value
+            return (ask(null) { it.create(td, nullAsNothing(constructorArgs)) } as? Mapped.Handled)?.value
         }
 
-        override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any>): Any? {
+        override suspend fun createStructureSuspend(qualifiedName: QualifiedName, constructorArgs: Map<String, Any?>): Any? {
             val td = typesDomain.findTypeByQualifiedNameOrNull(qualifiedName) ?: error("Type Definition for '${qualifiedName.value}' not found.")
-            return (askSuspend(null) { it.createSuspend(td, constructorArgs) } as? Mapped.Handled)?.value
+            return (askSuspend(null) { it.createSuspend(td, nullAsNothing(constructorArgs)) } as? Mapped.Handled)?.value
         }
 
         override fun getProperty(obj: Any, propertyName: String): Any? = (ask(obj) { it.getProperty(obj, null, null, propertyName) } as? Mapped.Handled)?.value

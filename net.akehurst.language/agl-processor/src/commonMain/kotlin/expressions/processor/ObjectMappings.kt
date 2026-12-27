@@ -124,6 +124,9 @@ internal fun orderedConstructorArgs(constructor: ConstructorDefinition?, constru
     }
 }
 
+/** constructor arguments from Kotlin code (an ExternalGetter's caller) as agl values: a null argument is \$nothing (Unit) */
+internal fun nullAsNothing(constructorArgs: Map<String, Any?>): Map<String, Any> = constructorArgs.mapValues { it.value ?: Unit }
+
 /** true if [value] is \$nothing (Unit) or holds it, looking into collections, maps and pairs */
 private fun holdsNothing(value: Any?): Boolean = when (value) {
     Unit -> true
@@ -541,7 +544,8 @@ class ExternalGetterMapping(
     }
 
     override fun create(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
-        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs))
+        // an application's ExternalGetter is Kotlin code: \$nothing is given to it as null (NK3, David 27 Dec 2026)
+        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructure(typeDef.qualifiedName, constructorArgs.mapValues { nothingAsNullForKotlin(it.value) }))
         else -> when (val r = byReflection.reflectionMapping.create(typeDef, constructorArgs)) {
             Mapped.NotMine -> byReflection.asmSimpleMapping.create(typeDef, constructorArgs)
             else -> r
@@ -550,7 +554,7 @@ class ExternalGetterMapping(
 
     // an ExternalGetterByReflection creates nothing from a suspending source, it is asked as [create], so that a failure is reported, not thrown (A1)
     override suspend fun createSuspend(typeDef: TypeDefinition, constructorArgs: Map<String, Any>): Mapped<Any?> = when (byReflection) {
-        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs))
+        null -> asmSimple?.createStructureMapped(typeDef.qualifiedName, constructorArgs) ?: Mapped.Handled(externalGetter.createStructureSuspend(typeDef.qualifiedName, constructorArgs.mapValues { nothingAsNullForKotlin(it.value) }))
         else -> create(typeDef, constructorArgs)
     }
 
@@ -594,9 +598,10 @@ class ExternalGetterMapping(
     // the ExternalGetter holds the links (as before S6)
     override fun getLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.Handled(externalGetter.getLinkEnd(association, end, obj))
     override suspend fun getLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any): Mapped<Any?> = Mapped.Handled(externalGetter.getLinkEndSuspend(association, end, obj))
-    override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.Handled(externalGetter.setLinkEnd(association, end, obj, value))
+    // links are given to the ExternalGetter as Kotlin values: \$nothing is null (NK3, David 27 Dec 2026); a null link end reads as \$nothing
+    override fun setLinkEnd(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> = Mapped.Handled(externalGetter.setLinkEnd(association, end, obj, nothingAsNullForKotlin(value)))
     override suspend fun setLinkEndSuspend(association: TypesAssociation, end: AssociationEnd, obj: Any, value: Any?): Mapped<Unit> =
-        Mapped.Handled(externalGetter.setLinkEndSuspend(association, end, obj, value))
+        Mapped.Handled(externalGetter.setLinkEndSuspend(association, end, obj, nothingAsNullForKotlin(value)))
 
     override fun objectGraphComplete(roots: List<Any>): Mapped<Unit> = asmSimple?.objectGraphCompleteMapped(roots) ?: Mapped.Handled(externalGetter.objectGraphComplete(roots))
 }
