@@ -1252,7 +1252,7 @@ internal class RuntimeParserAgl(
             val member = GrowingNodeIndex(
                 RuntimeState(memberState, previous.runtimeState.runtimeLookaheadSet),
                 previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
-                previous.numNonSkipChildren, previous.childrenPriorities
+                previous.numNonSkipChildren, previous.childrenPriorities, previous.stateBelowPrevious
             )
             val ctx = RuntimeContext(head, member, runtimeContext.prevClass)
             val trs = head.runtimeState.transitionsComplete(memberState, pp)

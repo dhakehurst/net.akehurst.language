@@ -62,6 +62,18 @@ class ParserState(
 
     val isGoal = this.firstRule.isGoal
 
+    /**
+     * A recording state of the preference filter (formal definition Def fpref, Def admissible): a state with a rule position (A,o,p)
+     * whose item B has a preference rule and whose graft of B completes A. The static lookahead of that graft, and so whether the
+     * filter keeps a HEIGHT of a complete B in this context, depends on the state of the node below the node in this state,
+     * so a node in a recording state records that state (see GrowingNodeIndex.stateBelowPrevious).
+     */
+    val isPreferenceRecording: Boolean by lazy {
+        this.isNotAtEnd && this.rulePosition.any { rp ->
+            rp.isAtEnd.not() && rp.next().any { it.isAtEnd } && rp.items.any { it.isNonTerminal && null != this.core.runtimeRuleSet.precedenceRulesFor(it) }
+        }
+    }
+
     internal fun createLookaheadSet(includesUP: Boolean, includeEOT: Boolean, matchAny: Boolean, content: Set<RuntimeRule>): LookaheadSet =
         this.core.createLookaheadSet(includesUP, includeEOT, matchAny, content)
 

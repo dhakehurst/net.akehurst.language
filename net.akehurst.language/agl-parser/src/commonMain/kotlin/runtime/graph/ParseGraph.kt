@@ -527,7 +527,8 @@ internal class ParseGraph(
         nextInputPositionBeforeSkip: Int,
         nextInputPositionAfterSkip: Int,
         numNonSkipChildren: Int,
-        childrenPriorities: List<List<Int>> //maybe may a map, so we can have lists of priorities of preferred descendants!
+        childrenPriorities: List<List<Int>>, //maybe may a map, so we can have lists of priorities of preferred descendants!
+        stateOfPrevious: ParserState? // the state of the previous nodes of the new node; null: it has none (the start node)
     ): GrowingNodeIndex {
         val listSize = GrowingNodeIndex.listSize(state.runtimeRules.first(), numNonSkipChildren)
         return GrowingNodeIndex(
@@ -536,7 +537,10 @@ internal class ParseGraph(
             nextInputPositionBeforeSkip = nextInputPositionBeforeSkip,
             nextInputPositionAfterSkip = nextInputPositionAfterSkip,
             numNonSkipChildren = listSize,
-            childrenPriorities = childrenPriorities
+            childrenPriorities = childrenPriorities,
+            // only a recording state records the state below (formal definition C1): HEIGHT and WIDTH make the node for the state of
+            // their previous node, GRAFT keeps it (the state of the class of previous nodes it shares)
+            stateBelowPrevious = if (state.isPreferenceRecording) stateOfPrevious else null
         )
     }
 
@@ -900,7 +904,7 @@ internal class ParseGraph(
     fun start(goalState: ParserState, startPosition: Int, runtimeLookahead: Set<LookaheadSet>, initialSkipData: TreeData?): GrowingNodeIndex {
         this._continuedWithExisting.clear()
         val nextInputPositionAfterSkip = initialSkipData?.root?.nextInputPosition ?: startPosition
-        val st = this.createGrowingNodeIndex(goalState, runtimeLookahead, nextInputPositionAfterSkip, nextInputPositionAfterSkip, nextInputPositionAfterSkip, 0, emptyList())
+        val st = this.createGrowingNodeIndex(goalState, runtimeLookahead, nextInputPositionAfterSkip, nextInputPositionAfterSkip, nextInputPositionAfterSkip, 0, emptyList(), null)
         this._gss.root(st)
         this.treeData.initialise(st, initialSkipData)
         return st
@@ -920,7 +924,7 @@ internal class ParseGraph(
         skipData: TreeData?
     ): Boolean {
         val nextInputPositionAfterSkip = skipData?.root?.nextInputPosition ?: nextInputPosition
-        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, emptyList())
+        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, emptyList(), head.state)
         if (null != skipData) {
             this.treeData.setSkipDataAfter(newHead.complete, skipData)
         }
@@ -944,7 +948,7 @@ internal class ParseGraph(
         skipData: TreeData?
     ): Boolean {
         val nextInputPositionAfterSkip = skipData?.root?.nextInputPosition ?: nextInputPosition
-        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, emptyList())
+        val newHead = this.createGrowingNodeIndex(newState, runtimeLookaheadSet, startPosition, nextInputPosition, nextInputPositionAfterSkip, 0, emptyList(), head.state)
         if (null != skipData) {
             this.treeData.setSkipDataAfter(newHead.complete, skipData)
         }
@@ -983,7 +987,8 @@ internal class ParseGraph(
             head.nextInputPositionBeforeSkip,
             head.nextInputPositionAfterSkip,
             1,
-            childrenPriorities
+            childrenPriorities,
+            previous.state
         )
         return if (parent.isComplete) {
             val newParent = parent.complete
@@ -1061,7 +1066,8 @@ internal class ParseGraph(
             nextInputPositionBeforeSkip,
             head.nextInputPositionAfterSkip,
             newParentNumNonSkipChildren,
-            childrenPriorities
+            childrenPriorities,
+            prevClass?.state as ParserState?
         )
 
         return if (parent.isComplete) {
