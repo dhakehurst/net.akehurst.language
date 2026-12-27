@@ -427,7 +427,7 @@ relation SquareDisc {
 ```
 
 The templates of `CircleDisc` and `SquareDisc` now both match a `Disc` of size 1. If an element is matched by both when the transform runs, that is [M2M-107](#m2m-107).
-Templates are exclusive when they have different types that are not subtypes of each other, or give values for the same property that cannot be equal: different literals, or strings that start with different literals (`'p_' + n` and `'r_' + t`). For an abstract rule, the rules that extend it are compared.
+Templates are exclusive when they have different types that are not subtypes of each other, or give values for the same property that cannot be equal: different literals, or strings that start with different literals (`'p_' + n` and `'r_' + t`). For an abstract rule, the rules that extend it are compared. A mapping that constructs this side (`:=`) claims no element, so it never overlaps.
 
 ### M2M-046
 

@@ -479,6 +479,8 @@ This follows the notation of RELAX NG compact syntax (`,` sequence, `&` interlea
 
 A segment that is the target of a `where` call is given by that call: it holds the elements that the called rule's template for that domain matches.
 That includes expressions over variables the same template binds (`name == 'p_' + n  value == n`); an expression over a variable that only another domain binds is not used to choose the part. When the called rule is abstract, or other rules extend it, the segment holds the elements that any of the rules the call can apply matches.
+Only a template claims an element, together with the rule's `when` where the template binds its variables: a mapping that constructs this side (`domain t c:C := C(...)`) claims none.
+So a part that a mapping fills in one direction needs a rule the other way, with a template, to be checked or enforced back (for example a mapping `domain t c:C { n == m } ... when { m.hasPrefix('A2Row_') }` that extends the same abstract rule).
 So two lists related to one are written:
 
 ```

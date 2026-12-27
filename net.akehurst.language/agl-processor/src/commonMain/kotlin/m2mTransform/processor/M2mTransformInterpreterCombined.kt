@@ -2393,18 +2393,31 @@ class M2mTransformInterpreterCombined(
 
     /**
      * whether the template of [rule] for domain [dr] accepts [el], as the guide of a segment: its type, its property templates,
-     * and each expression whose variables that template binds itself (e.g. name == 'p_' + n with value == n); an expression over
-     * variables that only the rule's other domains bind is not compared here.
+     * and each expression whose variables that template binds itself (e.g. name == 'p_' + n with value == n), and the rule's 'when'
+     * if its variables are all bound by that template; an expression or 'when' over variables that only the rule's other domains bind
+     * is not compared here. Only a template claims an element (David 27 Dec 2026): a mapping whose side for [dr] is a construction
+     * (':=') claims none.
      */
     private fun guideTemplateAccepts(m2mExecution: M2mTransformExecution, accessorMutator: ObjectGraphAccessorMutator, rule: M2mTransformRule, dr: DomainReference, el: TypedObject): Boolean {
+        if (rule is M2MTransformMapping && null != rule.findOwnedDomainAssignmentOrNull(dr)) return false
         val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
-        val type = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
+        val variable = rule.findOwnedDomainSignatureOrNull(dr)?.variable
+        val type = variable?.type
+        val w = (rule as? M2mTransformPatternRule)?.when_
+        fun whenHolds(vars: Map<String, TypedObject>): Boolean {
+            if (null == w) return true
+            val all = vars + listOfNotNull(variable?.name?.value?.let { Pair(it, el) })
+            return when {
+                w.freeVariables.all { all.containsKey(it) } -> executeWhen(m2mExecution, rule, w, EvaluationContext.of(all)).first
+                else -> true
+            }
+        }
         return when {
             el.isNothing -> false
             null != type && el.type.conformsTo(type).not() -> false
-            null == tpl -> true
+            null == tpl -> whenHolds(emptyMap())
             else -> deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), accessorMutator, el, tpl) }.alternatives
-                .any { alt -> alt.isMatch && deferredHoldWhereBound(alt) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } }
+                .any { alt -> alt.isMatch && deferredHoldWhereBound(alt) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } && whenHolds(alt.matchedVariables) }
         }
     }
 

@@ -607,6 +607,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
             // two rule templates can match the same element unless their types are unrelated, or a property has values that cannot be equal
             fun canOverlap(ra: M2mTransformRule, rb: M2mTransformRule, dr: DomainReference): Boolean {
+                // only a template claims an element: a mapping that constructs this side claims none (David 27 Dec 2026)
+                if (listOf(ra, rb).any { it is M2MTransformMapping && null != it.findOwnedDomainAssignmentOrNull(dr) }) return false
                 val tplA = (ra as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs as? ObjectTemplate
                 val tplB = (rb as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs as? ObjectTemplate
                 val ta = tplA?.type ?: ra.findOwnedDomainSignatureOrNull(dr)?.variable?.type ?: return true

@@ -383,4 +383,59 @@ class test_M2mTransform_collectionPartCombination {
         val same = process(transformExpr("&", abstract = true).replace("'r_' + n", "'p_' + n"))
         assertTrue(same.allIssues.warnings.any { it.code?.value == "M2M-045" }, same.allIssues.toString())
     }
+
+    // --- follow-up report 2 (27 Dec 2026): a part filled by a mapping that constructs this side (one way only).
+    // Only a template claims an element (David 27 Dec 2026): the constructing mapping claims none, a rule the other way may. ---
+
+    private fun transformOneWay(withReverse: Boolean): String {
+        val reverse = if (withReverse) """
+              mapping C2ALoad : A2CRule {
+                domain t c: C { n == m }
+                domain s a: A := A(n := m.removePrefix('A2Row_')) { }
+                when { m.hasPrefix('A2Row_') }
+              }
+        """ else ""
+        return """
+            namespace st
+            transform ST(s: TD, t: TD) {
+              top relation S2T {
+                domain s x: S { as == as_  bs == bs_ }
+                domain t y: T { cs == [ ac:... & bc:... ] }
+                where {
+                  map all A2CRule { s := as_  t := ac }
+                  relate all BRule { s := bs_  t := bc }
+                }
+              }
+              abstract rule A2CRule { domain s a: A  domain t c: C }
+              mapping A2CSave : A2CRule {
+                domain s a: A { n == n }
+                domain t c: C := C(n := 'A2Row_' + n, kind := 'A') { }
+              }
+              $reverse
+              abstract rule BRule { domain s b: B  domain t c: C }
+              relation B2C : BRule {
+                domain s b: B { n == n }
+                domain t c: C { n == 'r_' + n  kind == n }
+              }
+            }
+        """.trimIndent()
+    }
+
+    @Test
+    fun one_way_part_claimed_by_reverse_template_and_when() {
+        val sx = s(listOf("a"), listOf("x"))
+        val tx = t(c("A2Row_a", "A"), c("r_x", "x"))
+        runTest(transformOneWay(withReverse = true), testCases(holds("Holds", sx, tx), save("Save", sx, tx), load("Load", tx, sx)))
+    }
+
+    @Test
+    fun one_way_part_without_reverse_rule_claims_nothing() {
+        val sx = s(listOf("a"), listOf("x"))
+        val tx = t(c("A2Row_a", "A"), c("r_x", "x"))
+        // saving works; the element the mapping made is in no part when checking, so the relation does not hold (no M2M-107)
+        runTest(transformOneWay(withReverse = false), testCases(save("Save", sx, tx), notHolds("Holds", sx, tx)))
+        // no overlap warning: the constructing mapping claims nothing
+        val res = process(transformOneWay(withReverse = false))
+        assertTrue(res.allIssues.none { it.code?.value == "M2M-045" }, res.allIssues.toString())
+    }
 }
