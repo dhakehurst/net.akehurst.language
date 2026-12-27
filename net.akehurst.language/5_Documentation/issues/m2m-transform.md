@@ -514,3 +514,11 @@ Hint: Make the called rules' templates exclusive, or use '|' if an element may b
 
 In `disc == [ cd:... & sd:... ]` each disc must be in exactly one of `cd` and `sd`. When the templates of the two calls both match a disc,
 which part it is in cannot be decided, so the relation is not checked. [M2M-045](#m2m-045) warns of this when the transform is checked.
+
+### M2M-108
+
+**A relation cannot be checked towards a domain, because its `when` uses a variable that has no value there (error).**
+Hint: In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.
+
+The `when` is evaluated before the checked domain is matched, so its variables must come from the other domains. The relation is
+skipped in that direction. See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).

@@ -1210,6 +1210,8 @@ class M2mTransformInterpreterCombined(
     ) {
         val tgtRef = m2mExecution.targetDomainRef
         val outcome = m2mExecution.checkOutcome.getOrPut(rule) { M2mTransformExecution.CheckOutcome() }
+        // MT-Q35: a 'when' that uses a variable with no value in this direction: reported (once) and the relation is skipped
+        if (m2mExecution.cannotCheck(rule)) return
         m2mExecution.ensureRecord(rule)
         val tgtTemplate = rule.findOwnedDomainTemplateOrNull(tgtRef)?.rhs ?: error("No template for domain '${tgtRef.value}' in relation '${rule.name.value}'")
         val tgtType = rule.findOwnedDomainSignatureOrNull(tgtRef)?.variable?.type ?: error("No type for domain '${tgtRef.value}' in relation '${rule.name.value}'")
@@ -1978,6 +1980,8 @@ class M2mTransformInterpreterCombined(
         is M2MTransformMapping if null == rule.findOwnedDomainAssignmentOrNull(m2mExecution.targetDomainRef) -> false
         // IV1: in a transform, nor does a relation that cannot be enforced towards it (reported once); a check can check it
         is M2MTransformRelation if m2mExecution.checkOnly.not() && m2mExecution.cannotEnforce(rule) -> false
+        // MT-Q35: in a check, nor does a relation whose 'when' cannot be evaluated in this direction (reported once)
+        is M2MTransformRelation if m2mExecution.checkOnly && m2mExecution.cannotCheck(rule) -> false
         is M2mTransformPatternRule -> {
             val domToListOfAlts = deferringUnbound(m2mExecution) { matchSourceVariables(m2mExecution, rule, source) }
             val altSources = domToListOfAlts.map { (k, v) -> Pair(k, v.alternatives) }.toMap().cartesianProduct()
@@ -2581,6 +2585,9 @@ class M2mTransformInterpreterCombined(
         executeWhen: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, when_: Expression, evc: EvaluationContext) -> Pair<Boolean, EvaluationContext>,
         checkWhere: (m2mExecution: M2mTransformExecution, owningRule: M2mTransformRule, where: RuleWhere, evc: EvaluationContext) -> Pair<EvaluationContext?, String?>
     ): Pair<Boolean, EvaluationContext> {
+        // MT-Q35: a 'when' that uses a variable with no value in this direction (beyond those the call gives): reported (once), the call does not hold
+        val givenVariables = rule.domainSignatureByDomain.filterKeys { it in domainArguments }.values.map { it.variable.name.value }.toSet()
+        if (m2mExecution.cannotCheck(rule, givenVariables)) return Pair(false, callerEvc)
 
         // --- STEP 1: MAP INCOMING ARGUMENTS TO LOCAL PARAMETERS ---
         val localBindings = mutableMapOf<String, TypedObject>()

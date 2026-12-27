@@ -1000,8 +1000,8 @@ grammar SysMLv2_1 : KerML {
     EntryActionMember = MemberPrefix 'entry' StateActionUsage ;
     DoActionMember = MemberPrefix 'do' StateActionUsage ;
     ExitActionMember = MemberPrefix 'exit' StateActionUsage ;
-    // AGL: changed from spec: spec has 'then' TargetSuccession, which needs a source before a second 'then'; the pilot implementation uses TransitionSuccession
-    EntryTransitionMember = MemberPrefix ( GuardedTargetSuccession | 'then' TransitionSuccession ) ';' ;
+    // AGL: changed from spec: spec has 'then' TargetSuccession, but TargetSuccession starts with an (empty) source end and 'then' itself, so 'entry; then a;' does not parse; the first 'then' is dropped, keeping the spec's TargetSuccession : SuccessionAsUsage (the pilot implementation has 'then' TransitionSuccession, which it types SuccessionAsUsage)
+    EntryTransitionMember = MemberPrefix ( GuardedTargetSuccession | TargetSuccession ) ';' ;
     StateActionUsage
         = EmptyActionUsage ';'
         | StatePerformActionUsage

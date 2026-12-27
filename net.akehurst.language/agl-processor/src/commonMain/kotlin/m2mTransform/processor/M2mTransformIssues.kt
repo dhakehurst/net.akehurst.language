@@ -191,4 +191,7 @@ object M2mTransformIssues {
 
     /** An element of a collection is matched by more than one part of a ',' or '&' combination of the template. */
     val M2M_107_ELEMENT_IN_SEVERAL_PARTS = LanguageIssueDefinition("M2M-107", "Make the called rules' templates exclusive, or use '|' if an element may be in several parts.")
+
+    /** MT-Q35: in a check, the 'when' of a relation uses a variable that has no value in the direction checked; the relation is skipped there. */
+    val M2M_108_NOT_CHECKABLE = LanguageIssueDefinition("M2M-108", "In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.")
 }

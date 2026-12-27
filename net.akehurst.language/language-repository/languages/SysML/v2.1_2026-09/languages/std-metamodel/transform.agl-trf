@@ -87,6 +87,7 @@ namespace net.akehurst.language.sysML
         ArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         Argument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -105,6 +106,7 @@ namespace net.akehurst.language.sysML
         MetadataArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         MetadataArgument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -123,9 +125,11 @@ namespace net.akehurst.language.sysML
         TypeReferenceMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         TypeResultMember: ReturnParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         TypeReference: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -135,6 +139,7 @@ namespace net.akehurst.language.sysML
         EmptyResultMember: ReturnParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         EmptyFeature: Feature() { }
         PrimaryExpression: child[0] as Any
         PrimaryArgumentValue: FeatureValue() {
@@ -146,10 +151,12 @@ namespace net.akehurst.language.sysML
         PrimaryArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         NonFeatureChainPrimaryExpression: child[0] as Any
         NonFeatureChainPrimaryArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         BracketExpression: OperatorExpression() {
             ownedRelationship := ((List(child[0]).filter({ y -> y != $nothing }) + List(child[2]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
@@ -181,6 +188,7 @@ namespace net.akehurst.language.sysML
         BodyArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         BodyArgument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -190,6 +198,7 @@ namespace net.akehurst.language.sysML
         FunctionReferenceArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         FunctionReferenceArgument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -233,6 +242,7 @@ namespace net.akehurst.language.sysML
         ConstructorResultMember: ReturnParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         ConstructorResult: child[0] as Any
         InstantiatedTypeMember: (when { $alternative == 1 -> child[0] else -> Membership() {
             &memberElement := (when ($alternative) { 0 -> child[0] else -> $nothing }) as List<String>
@@ -529,6 +539,7 @@ namespace net.akehurst.language.sysML
         ArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         Argument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -538,6 +549,7 @@ namespace net.akehurst.language.sysML
         ArgumentExpressionMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         ArgumentExpression: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -1367,6 +1379,7 @@ namespace net.akehurst.language.sysML
         MessageEventMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         MessageEvent: EventOccurrenceUsage() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := false
@@ -1659,6 +1672,7 @@ namespace net.akehurst.language.sysML
         PayloadParameterMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         PayloadParameter: ReferenceUsage() {
             declaredShortName := (when ($alternative) { 1 -> child[0].declaredShortName else -> when ($alternative) { 0 -> child[0].declaredShortName else -> $nothing } }) as String?
             declaredName := (when ($alternative) { 1 -> child[0].declaredName else -> when ($alternative) { 0 -> child[0].declaredName else -> $nothing } }) as String?
@@ -1711,6 +1725,7 @@ namespace net.akehurst.language.sysML
         NodeParameterMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         NodeParameter: ReferenceUsage() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := false
@@ -1723,6 +1738,7 @@ namespace net.akehurst.language.sysML
         EmptyParameterMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         EmptyUsage: ReferenceUsage() { }
         modify ($result.ownedRelationship.filter({ (it is EndFeatureMembership) or (it is ParameterMembership) }).flatMap({ it.ownedRelatedElement })) { Usage -> isComposite := false }
         modify ($result.ownedRelationship.flatMap({ it.ownedRelatedElement })) { PortUsage -> isComposite := false }
@@ -1755,6 +1771,7 @@ namespace net.akehurst.language.sysML
         AssignmentTargetMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         AssignmentTargetParameter: ReferenceUsage() {
             ownedRelationship := ((when { child[0] != $nothing -> List(child[0].child[0]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := false
@@ -1805,9 +1822,11 @@ namespace net.akehurst.language.sysML
         ExpressionParameterMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         ActionBodyParameterMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         ActionBodyParameter: ActionUsage() {
             declaredShortName := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].declaredShortName else -> $nothing }) as String?
             declaredName := (when { child[0].child[0] != $nothing and child[0].child[0].child[1].child[0] != $nothing -> child[0].child[0].child[1].child[0].declaredName else -> $nothing }) as String?
@@ -1821,6 +1840,7 @@ namespace net.akehurst.language.sysML
         IfNodeParameterMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         WhileLoopNode: WhileLoopActionUsage() {
             isEnd := (child[0].isEnd) as Boolean
             ownedRelationship := ((child[0].ownedRelationship + when (child[1].$alternative) { 0 -> List(child[1].child[1]).filter({ y -> y != $nothing }) else -> List() } + when (child[1].$alternative) { 1 -> List(child[1].child[1]).filter({ y -> y != $nothing }) else -> List() } + List(child[2]).filter({ y -> y != $nothing }) + when { child[3].child[0] != $nothing -> List(child[3].child[0].child[1]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
@@ -1932,7 +1952,7 @@ namespace net.akehurst.language.sysML
         }
         EntryTransitionMember: FeatureMembership() {
             visibility := child[0].visibility
-            ownedRelatedElement := ((when (child[1].$alternative) { 0 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when (child[1].$alternative) { 1 -> List(child[1].child[1]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
+            ownedRelatedElement := ((when (child[1].$alternative) { 0 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() } + when (child[1].$alternative) { 1 -> List(child[1].child[0]).filter({ y -> y != $nothing }) else -> List() }).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
         StateActionUsage: child[0] as Any
         EmptyActionUsage: ActionUsage() { }
@@ -2150,6 +2170,7 @@ namespace net.akehurst.language.sysML
             visibility := when { child[0].child[0] != $nothing -> child[0].child[0].visibility else -> $nothing }
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         ConstraintDefinition: ConstraintDefinition() {
             isAbstract := (child[0].isAbstract) as Boolean
             isVariation := (child[0].isVariation) as Boolean
@@ -2226,6 +2247,7 @@ namespace net.akehurst.language.sysML
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         SubjectUsage: ReferenceUsage() {
             ownedRelationship := ((child[1].children.flatMap({ x1 -> x1.ownedRelationship }) + child[2].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[2].declaredShortName) as String
@@ -2272,6 +2294,7 @@ namespace net.akehurst.language.sysML
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         ActorUsage: PartUsage() {
             ownedRelationship := ((child[1].children.flatMap({ x1 -> x1.ownedRelationship }) + child[2].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[2].declaredShortName) as String
@@ -2286,6 +2309,7 @@ namespace net.akehurst.language.sysML
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         StakeholderUsage: PartUsage() {
             ownedRelationship := ((child[1].children.flatMap({ x1 -> x1.ownedRelationship }) + child[2].ownedRelationship).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             declaredShortName := (child[2].declaredShortName) as String
@@ -2338,6 +2362,7 @@ namespace net.akehurst.language.sysML
         SatisfactionSubjectMember: SubjectMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         SatisfactionParameter: ReferenceUsage() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             isComposite := false

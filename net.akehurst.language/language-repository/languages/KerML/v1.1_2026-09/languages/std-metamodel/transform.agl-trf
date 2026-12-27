@@ -663,6 +663,7 @@ namespace net.akehurst.language.kerML
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[2]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         ResultExpressionMember: ResultExpressionMembership() {
             visibility := child[0].visibility
             ownedRelatedElement := (List(child[1]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -761,6 +762,7 @@ namespace net.akehurst.language.kerML
         ArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         Argument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -779,6 +781,7 @@ namespace net.akehurst.language.kerML
         MetadataArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         MetadataArgument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -797,9 +800,11 @@ namespace net.akehurst.language.kerML
         TypeReferenceMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         TypeResultMember: ReturnParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         TypeReference: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -809,6 +814,7 @@ namespace net.akehurst.language.kerML
         EmptyResultMember: ReturnParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         EmptyFeature: Feature() { }
         PrimaryExpression: child[0] as Any
         PrimaryArgumentValue: FeatureValue() {
@@ -820,6 +826,7 @@ namespace net.akehurst.language.kerML
         PrimaryArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         NonFeatureChainPrimaryExpression: child[0] as Any
         NonFeatureChainPrimaryArgumentValue: FeatureValue() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
@@ -830,6 +837,7 @@ namespace net.akehurst.language.kerML
         NonFeatureChainPrimaryArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         BracketExpression: OperatorExpression() {
             ownedRelationship := ((List(child[0]).filter({ y -> y != $nothing }) + List(child[2]).filter({ y -> y != $nothing })).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
             operator := (child[1]) as String
@@ -861,6 +869,7 @@ namespace net.akehurst.language.kerML
         BodyArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         BodyArgument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -870,6 +879,7 @@ namespace net.akehurst.language.kerML
         FunctionReferenceArgumentMember: ParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.in else -> f.direction } }
         FunctionReferenceArgument: Feature() {
             ownedRelationship := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Relationship>
         }
@@ -913,6 +923,7 @@ namespace net.akehurst.language.kerML
         ConstructorResultMember: ReturnParameterMembership() {
             ownedRelatedElement := (List(child[0]).filter({ y -> y != $nothing })).toOrderedSet() as OrderedSet<KerML.Root.Elements.Element>
         }
+        modify ($result.ownedRelatedElement) { f: Feature -> direction := when { f.direction == $nothing -> KerML.Core.Types.FeatureDirectionKind.out else -> f.direction } }
         ConstructorResult: child[0] as Any
         InstantiatedTypeMember: (when { $alternative == 1 -> child[0] else -> Membership() {
             &memberElement := (when ($alternative) { 0 -> child[0] else -> $nothing }) as List<String>

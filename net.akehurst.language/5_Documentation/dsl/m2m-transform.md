@@ -141,6 +141,10 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
 * A relation holds in direction `d` if every binding of the other domains has a matching binding in the objects of `d`:
   an object that matches the template of `d` (with the same values for shared variables and pivots) and for which every `where` call holds.
 * A binding whose `when` does not hold is not applicable (not a failure).
+* The `when` is a condition on the other domains (the source side), so it is evaluated before the checked domain is matched.
+  Each variable it uses must get its value from them: a rule parameter, another domain's variable, a variable their templates bind
+  (`p == v`, `v:T { }`, `v:...`), or an argument of a `when` call that is only that variable. If not, the relation
+  cannot be checked in that direction (see [A `when` that cannot be checked in a direction](#a-when-that-cannot-be-checked-in-a-direction)).
 * A `where` call of a relation is checked with the values given. If its `when` does not hold for the values of its source domains
   (every domain but the checked one), the call holds trivially (as QVT; enforcing would create nothing). A `where` call of a mapping is checked like a relation:
   the arguments must match the mapping's source templates, its `when` and `where` must hold, and the object given for its target
@@ -159,6 +163,24 @@ result.ruleCheck   // for each top rule and direction: held, notHeld (each with 
   Which elements are skipped depends on the direction: the `when` only sees the source side. `related all` / `mapped all` in a `when` skip nothing.
 
 `Agl.checkDomainSuspend` does the same with the suspending functions of the accessors.
+
+### A `when` that cannot be checked in a direction
+
+```
+top relation R {
+  domain s a: A { name == n }
+  domain d b: B { label == n + '!' }
+  when { n.hasInfix('x') }
+}
+```
+
+Checked towards `d`, `n` comes from the template of `s` and the `when` is evaluated. Checked towards `s`, `n` could only be found by
+inverting `n + '!'`, so the `when` has no value for it. The check then reports one ERROR for the relation and that direction
+(`Relation 'R' cannot be checked towards domain 's': its 'when' uses 'n', which has no value before domain 's' is matched.`)
+and skips the relation there; for a `where` call of such a relation, the call does not hold. The same happens if the `when` uses the
+variable of the checked domain itself (e.g. `a.name.hasInfix('x')` towards `s`).
+To check such a relation in one direction only, ask for that direction (`directions` of `Agl.checkDomain`, or `direction d` in a
+[transform test](m2m-transform-test.md)). A condition on the checked domain belongs in its template.
 
 ## Mapping and relation
 
@@ -196,7 +218,7 @@ relation M {
 
 Towards `d` this creates a `Unit`. Towards `c` it would need `mt` from `MASS_KG`, which means inverting the expression, so a transform towards `c`
 reports an ERROR (`Relation 'M' cannot be enforced towards domain 'c': 'mt' would have to be found by inverting the expression ...`)
-and skips the relation, whether it is a top rule or called from `where`. Such a relation can still be checked in every direction (see [Checking relations](#checking-relations)).
+and skips the relation, whether it is a top rule or called from `where`. Such a relation can still be checked in every direction (see [Checking relations](#checking-relations)), unless its `when` needs such a value (see [A `when` that cannot be checked in a direction](#a-when-that-cannot-be-checked-in-a-direction)).
 A rule meant to go one way only is written as a mapping.
 
 The semantic analyser can report these directions before running anything: with the option
