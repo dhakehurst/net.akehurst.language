@@ -829,18 +829,20 @@ internal class RuntimeParserAgl(
     private val _selfNestingListItem = HashMap<Set<RuntimeRule>, RuntimeRule?>()
 
     /**
-     * When [rules] is one list rule L without a maximum, whose item rule E derives L by unit steps only
+     * When [rules] is one list rule L without a maximum and with a minimum of at most 1, whose item rule E derives L by unit steps only
      * (E = ... | L, possibly through other single item rules), return E, else null.
      * For such a list, when a complete E can both be GRAFTed into an L (as its next item) and start a new L by HEIGHT,
      * the HEIGHT is not needed: every sentence the new (nested) L leads to is also accepted
      * by continuing the outer L with the items of the nested one (no maximum, so any number of items is allowed).
      * Without dropping it, an expression like '1 + 1 + ... + 1' is parsed in every possible nesting (very slow).
+     * Only for a minimum of at most 1 (formal definition, drop (N1) and Def selfnestscope): with a minimum of 2 or more the nested L
+     * cannot be replaced by items of the outer one in every sentence (S = E ; E = 'a' | M 'b' | M ; M = E 2+ needs it for 'aaabb').
      */
     private fun selfNestingListItem(rules: Set<RuntimeRule>): RuntimeRule? = _selfNestingListItem.getOrPut(rules) {
         val list = rules.singleOrNull() ?: return@getOrPut null
         val item = when (val rhs = list.rhs) {
-            is RuntimeRuleRhsListSimple -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max) rhs.repeatedRhsItem else null
-            is RuntimeRuleRhsListSeparated -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max) rhs.repeatedRhsItem else null
+            is RuntimeRuleRhsListSimple -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && rhs.min <= 1) rhs.repeatedRhsItem else null
+            is RuntimeRuleRhsListSeparated -> if (RuntimeRuleRhsList.MULTIPLICITY_N == rhs.max && rhs.min <= 1) rhs.repeatedRhsItem else null
             else -> null
         } ?: return@getOrPut null
         // unit steps: a choice option or a concatenation with exactly one item
@@ -883,7 +885,7 @@ internal class RuntimeParserAgl(
     /**
      * When a complete [head] (rule E) can both GRAFT into a previous R and HEIGHT into a new R (all [trgs] and [trhs] target rule R),
      * the HEIGHT only nests R in itself and is not needed, when there are no preference rules for [head] (they choose the nesting) and either:
-     *  - R is a list without maximum and E derives R by unit steps (see [selfNestingListItem]), or
+     *  - R is a list without maximum, with minimum at most 1, and E derives R by unit steps (see [selfNestingListItem]), or
      *  - the GRAFT completes R (E is its last item) and E and R derive each other by unit steps, usually E == R
      *    (e.g. E = E '+' E | ... , or S = S S | 'a').
      * Every sentence the nested R leads to is also accepted without it:
