@@ -34,7 +34,6 @@ import net.akehurst.language.sentence.api.Sentence
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.api.TreeData
 import net.akehurst.language.sppt.treedata.TreeDataGrowing
-import net.akehurst.language.sppt.treedata.compareChildAlternatives
 import net.akehurst.language.sppt.treedata.ChildChain
 import net.akehurst.language.sppt.treedata.compareGrowingAlternatives
 import net.akehurst.language.sppt.treedata.TreeDataComplete2
@@ -430,7 +429,7 @@ internal class ParseGraph(
                 else -> Unit
             }
         }
-        return compareChildAlternatives(aChildren, bChildren)
+        return compareGrowingAlternatives(aChildren, bChildren, a.parent.rule.isList)
     }
 
     /**
@@ -724,7 +723,7 @@ internal class ParseGraph(
 
     /**
      * The merge decision could not decide between the existing complete node and the new one
-     * (same rule, start, end, option and dynamic priority, e.g. different splits of the input between concatenation children).
+     * (same rule, start, end and option, e.g. different splits of the input between concatenation children).
      * Keeping whichever came first makes the tree depend on the order of the parse
      * (pre-built vs on-demand automaton, earlier parses with the same processor),
      * so the children are chosen with the same order independent rule as for growing nodes, see [compareChildAlternatives].
@@ -756,7 +755,7 @@ internal class ParseGraph(
         return when (existingAlternatives.size) {
             1 -> {
                 val existingChildren = existingAlternatives[0].second
-                existingChildren != newChildren && compareChildAlternatives(newChildren, existingChildren) > 0
+                existingChildren != newChildren && compareGrowingAlternatives(newChildren, existingChildren, existing.rule.isList) > 0
             }
             else -> false // none, or ambiguous alternatives kept on purpose: leave as is
         }
@@ -786,17 +785,6 @@ internal class ParseGraph(
         }
     }
 
-    private fun  mergeDecisionOnNumberOfChildren(existingParent: SpptDataNode, newParent: SpptDataNode, reasonList:List<MergeReason>, ifEqual: (reasonList:List<MergeReason>) -> MergeDecision): MergeDecision {
-        val newReasonList = reasonList+MergeReason.NUM_NON_SKIP_CHILDREN
-        val newNumCh = newParent.dynamicPriority.size //TODO: really need number of non-skip children!
-        val extNumCh = existingParent.dynamicPriority.size //TODO: really need number of non-skip children!
-        return when {
-            newNumCh > extNumCh -> return MergeDecision(newReasonList,MergeChoice.PREFER_NEW, "${newNumCh} > ${extNumCh}")
-            newNumCh < extNumCh -> return MergeDecision(newReasonList,MergeChoice.PREFER_EXISTING, "${newNumCh} < ${extNumCh}")
-            else -> ifEqual(newReasonList)
-        }
-    }
-
     private fun mergeDecisionOnEmpty(existingParent: SpptDataNode, newParent: SpptDataNode, reasonList:List<MergeReason>, ifEqual: ( reasonList:List<MergeReason>) -> MergeDecision): MergeDecision {
         // Reached only when lengths are equal. For an optional this means both sides have length 0
         // (the EMPTY alternative has length 0 by definition; the content alternative reaches here
@@ -807,25 +795,6 @@ internal class ParseGraph(
         when {
             extOption.isEmpty && newOption.isEmpty.not() -> return MergeDecision(newReasonList,MergeChoice.PREFER_EXISTING,"existing EMPTY wins over zero-length content")
             newOption.isEmpty && extOption.isEmpty.not() -> return MergeDecision(newReasonList,MergeChoice.PREFER_NEW,"new EMPTY wins over zero-length content")
-        }
-        return ifEqual(newReasonList)
-    }
-
-    // TODO: possibly remove dynamic priority (and collecting childrenPriorities) to save time; priorities of children
-    //  can not decide well without looking at the whole tree. Kept for choice and list nodes for now (2026-11-16):
-    //  without it test_leftRecursive aa/aaa never terminate and test_n_P_Im gives nested trees, so it needs a replacement first.
-    private fun mergeDecisionOnDynamicPriority(existingParent: SpptDataNode, newParent: SpptDataNode, reasonList:List<MergeReason>, ifEqual: ( reasonList:List<MergeReason>) -> MergeDecision): MergeDecision {
-        val newReasonList = reasonList+MergeReason.DYNAMIC_PRIORITY
-        val extList = existingParent.dynamicPriority
-        val newList = newParent.dynamicPriority
-        for (i in 0 until minOf(extList.size, newList.size)) {
-            val e = extList[i]
-            val n = newList[i]
-            when {
-                n > e -> return MergeDecision(newReasonList,MergeChoice.PREFER_NEW, "${newList} > ${extList}")
-                n < e -> return MergeDecision(newReasonList,MergeChoice.PREFER_EXISTING, "${newList} < ${extList}")
-                else -> Unit
-            }
         }
         return ifEqual(newReasonList)
     }
@@ -864,11 +833,11 @@ internal class ParseGraph(
                 //if (Debug.CHECK) check(null != choiceKind) //TODO: could remove this check if always passes
                 when (choiceKind!!) {
                     RuntimeRuleChoiceKind.NONE -> error("should never happen")
+                    // no dynamic priority (the options chosen inside the children): formal definition Def treeorder (C19);
+                    // an equal option is decided by the children, see chooseUndecidableCompleteParent*
                     RuntimeRuleChoiceKind.LONGEST_PRIORITY -> mergeDecisionOnLength(existingParent, newParent, emptyList()) { rl ->
                         mergeDecisionOnPriority(existingParent, newParent,rl) { rl2 ->
-                            mergeDecisionOnDynamicPriority(existingParent, newParent, rl2) { rl3 ->
-                                MergeDecision(rl3, MergeChoice.UNDECIDABLE, "${newParent.dynamicPriority} == ${existingParent.dynamicPriority}")
-                            }
+                            MergeDecision(rl2, MergeChoice.UNDECIDABLE, "same length and option")
                         }
                     }
 
@@ -876,12 +845,11 @@ internal class ParseGraph(
                 }
             }
 
-            // list: longest, then more children (lists produce flat lists, David P7), then the order independent child rule
-            // (see chooseUndecidableCompleteParent*), the same order as for growing list nodes (compareGrowingAlternatives)
+            // list: longest, then more items (lists produce flat lists, David P7; the real count of items, an empty list has 0),
+            // then the order independent child rule: both decided from the children (see chooseUndecidableCompleteParent*),
+            // the same order as for growing list nodes (compareGrowingAlternatives), formal definition Def treeorder
             newParent.rule.isList -> mergeDecisionOnLength(existingParent, newParent, emptyList()) { rl1 ->
-                mergeDecisionOnNumberOfChildren(existingParent, newParent, rl1) { rl2 ->
-                    MergeDecision(rl2, MergeChoice.UNDECIDABLE, "same length and number of children")
-                }
+                MergeDecision(rl1, MergeChoice.UNDECIDABLE, "same length")
             }
 
             // optional: longest match wins; on a length tie EMPTY beats zero-length content

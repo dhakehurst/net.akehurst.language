@@ -111,14 +111,25 @@ internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNod
 }
 
 /**
- * The choice between two child lists of the same growing node (formal proof C2: one order per node, extension stable).
- * For a node of a list rule more children wins first (lists produce flat lists, David P7, 2026-12-05), as in the merge of
- * complete list nodes (ParseGraph.mergeDecision); then [compareChildAlternatives].
+ * The choice between two child lists of the same node, growing or complete (formal definition Def treeorder: one order per node, extension stable).
+ * For a node of a list rule more items wins first (lists produce flat lists, David P7, 2026-12-05), counting the real items:
+ * an empty list has 0 items (its empty-list marker is not an item); then [compareChildAlternatives].
+ * (For a separated list the number of children grows with the number of items, so comparing children compares items.)
  * Adding the same children to both keeps the order, so choosing when the node is reached twice is the same as choosing at completion.
  */
-internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, isList: Boolean): Int = when {
-    isList && a.size != b.size -> a.size.compareTo(b.size)
-    else -> compareChildAlternatives(a, b)
+internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, isList: Boolean): Int {
+    if (isList) {
+        val na = listItemCount(a)
+        val nb = listItemCount(b)
+        if (na != nb) return na.compareTo(nb)
+    }
+    return compareChildAlternatives(a, b)
+}
+
+/** the number of children of a list node that are items or separators: 0 for an empty list (only the empty-list marker) */
+private fun listItemCount(children: List<SpptDataNode>): Int = when {
+    1 == children.size && children[0].rule.isEmptyListTerminal -> 0
+    else -> children.size
 }
 
 class TreeDataGrowing<GN, CN : SpptDataNode>(
