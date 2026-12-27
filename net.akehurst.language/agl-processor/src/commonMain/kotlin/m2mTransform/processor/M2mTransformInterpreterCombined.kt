@@ -2404,7 +2404,7 @@ class M2mTransformInterpreterCombined(
             null != type && el.type.conformsTo(type).not() -> false
             null == tpl -> true
             else -> deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), accessorMutator, el, tpl) }.alternatives
-                .any { alt -> alt.isMatch && deferredHoldWhereBound(alt) { og, e, ex -> evaluate(og, e, ex) } }
+                .any { alt -> alt.isMatch && deferredHoldWhereBound(alt) { og, e, ex -> evaluate(m2mExecution, og, e, ex) } }
         }
     }
 
