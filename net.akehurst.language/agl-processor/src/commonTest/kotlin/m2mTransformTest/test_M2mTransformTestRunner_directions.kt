@@ -72,6 +72,8 @@ class test_M2mTransformTestRunner_directions {
             return M2mTransformTestRunner.run(res.asm!!.allTransformTest.single(), typeDomains)
         }
 
+        const val MSG_N = "Relation 'R' cannot be checked towards domain 's': its 'when' uses 'n', which has no value before domain 's' is matched."
+
         fun M2mTransformTestResult.case(name: String) = testCase.single { it.testCase.value == name }
 
         fun testText(expectations: String) = """
@@ -104,14 +106,20 @@ class test_M2mTransformTestRunner_directions {
     @Test
     fun when_split_size() = assertOneDirectionPasses("n.split('x').size == 2")
 
+    /** MT-Q35: towards 's' a comparison no longer gives false silently (the relation would hold unchecked), it is the same ERROR */
+    @Test
+    fun when_comparison_without_direction() {
+        val res = run("n.hasInfix('x') == true", testText("expect holds R"))
+        assertEquals(listOf("'expect holds R' failed:\n    Check error: $MSG_N"), res.case("OneDirection").failures, res.asString())
+    }
+
     @Test
     fun expectation_without_direction_checks_every_direction() {
         val res = run("n.hasInfix('x')", testText("expect holds R"))
         val f = res.case("OneDirection")
         assertEquals(false, f.passed, res.asString())
         assertEquals(1, f.failures.size, res.asString())
-        assertTrue(f.failures.single().startsWith("'expect holds R' failed:"), res.asString())
-        assertTrue(f.failures.single().contains("Check error:"), res.asString())
+        assertEquals("'expect holds R' failed:\n    Check error: $MSG_N", f.failures.single(), res.asString())
         assertEquals(setOf(DomainReference("s"), DomainReference("d")), f.checkResult!!.ruleCheck.map { it.direction }.toSet())
     }
 
@@ -129,8 +137,7 @@ class test_M2mTransformTestRunner_directions {
         assertEquals(false, f.passed, res.asString())
         // only the expectation towards 's', where the 'when' cannot be evaluated, fails
         assertEquals(1, f.failures.size, res.asString())
-        assertTrue(f.failures.single().startsWith("'expect holds R direction s' failed:"), res.asString())
-        assertTrue(f.failures.single().contains("Check error:"), res.asString())
+        assertEquals("'expect holds R direction s' failed:\n    Check error: $MSG_N", f.failures.single(), res.asString())
         assertTrue(f.checkResult!!.ruleCheckFor(SimpleName("R"), DomainReference("d")).single().holds, res.asString())
     }
 

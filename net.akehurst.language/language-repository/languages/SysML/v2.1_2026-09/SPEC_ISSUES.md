@@ -120,3 +120,30 @@ The property is `referencedFeature`; `referenceFeature` does not exist (the KerM
 `ConjugatedPortTyping` has `conjugatedPortDefinition` (stored) and `portDefinition` (derived); `originalPortDefinition`
 is a property of `PortConjugation` and `ConjugatedPortDefinition`. Since `~[QualifiedName]` resolves to the conjugated port
 definition (BNF Note 2), the assignment seems meant to be `conjugatedPortDefinition = ~[QualifiedName]`.
+
+## 12. `EntryTransitionMember`: `'then' TargetSuccession` needs a second `'then'`
+
+**Specification.** SysML 8.2.2.18.1 (`bnf/SysML-textual-bnf.kebnf`): `EntryTransitionMember : FeatureMembership = MemberPrefix
+( ownedRelatedElement += GuardedTargetSuccession | 'then' ownedRelatedElement += TargetSuccession ) ';'`, and 8.2.2.17.8:
+`TargetSuccession : SuccessionAsUsage = ownedRelationship += SourceEndMember 'then' ownedRelationship += ConnectorEndMember`.
+`TargetSuccession` has its own `'then'` (after an empty source end), so the BNF accepts `entry; then then a;` but not `entry; then a;`. Also in SysML v2.0.
+
+**Pilot Implementation.** `EntryTransitionMember = MemberPrefix ( ownedRelatedElement += GuardedTargetSuccession | 'then' ownedRelatedElement += TransitionSuccession ) ';'`,
+and its `TransitionSuccession` returns a `SuccessionAsUsage` (the BNF types `TransitionSuccession` as `Succession`).
+
+**AGL.** As close to the specification as possible: the standard grammar drops the first `'then'`
+(`MemberPrefix ( GuardedTargetSuccession | TargetSuccession ) ';'`), so the element is the specification's `TargetSuccession`, a `SuccessionAsUsage`
+with an empty source end. The agl grammar (`'then' ConnectorEnd`) builds the same `SuccessionAsUsage` in the metamodel transform.
+Successions in transition usages stay `Succession` (`TransitionSuccession`, as the BNF).
+
+## 13. The BNF does not set the direction of the parameter of a `ParameterMembership`
+
+**Specification.** KerML `ParameterMembership` has the constraint `validateParameterMembershipParameterDirection`:
+`ownedMemberParameter.direction = parameterDirection()`, which is `in` (`out` for a `ReturnParameterMembership`).
+The productions that create a `ParameterMembership` (e.g. SysML `PayloadParameterMember`, `NodeParameterMember`, `ArgumentMember`,
+`EmptyParameterMember`, KerML `ArgumentMember`, `PrimaryArgumentMember`, `ReturnFeatureMember`, ...) do not assign `direction`,
+and their text has no direction. A feature without a direction is not a directed feature, so not a parameter
+(`Step::parameter`), e.g. `AcceptActionUsage::payloadParameter` would be empty.
+
+**AGL.** The metamodel transforms set `direction` of the owned parameter of every `ParameterMembership` (and its subtypes)
+to `in` (`out` for a `ReturnParameterMembership`) when the text gives none.

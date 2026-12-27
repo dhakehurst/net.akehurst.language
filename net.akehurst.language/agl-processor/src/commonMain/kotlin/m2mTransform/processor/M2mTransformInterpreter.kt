@@ -250,6 +250,9 @@ class M2mTransformExecution(
 ) {
     val checkOnly: Boolean get() = null != checkDomainGraphs
 
+    /** how type names of the transform are resolved, as by the semantic analyser (m2m 'import-types') */
+    val typeNames: M2mTypeNames by lazy { M2mTypeNames(targetTransform) }
+
     /**
      * while true, template matching defers a property template whose expression uses a variable that has no value yet
      * (see [TemplateDeferredCheck]); set only while the domains of a rule are matched: in check mode (TX1 b) the domains of a checked relation,
@@ -272,6 +275,26 @@ class M2mTransformExecution(
             reason?.let { issues.error(null, M2mTransformIssues.M2M_015_NOT_ENFORCEABLE, it) }
         }
         return null != _notEnforceable[rule]
+    }
+
+    // MT-Q35: for each relation (and the domain variables given by a 'where' call), null if its 'when' can be evaluated towards [targetDomainRef] in a check
+    private val _notCheckable = mutableMapOf<Pair<M2MTransformRelation, Set<String>>, String?>()
+
+    /**
+     * MT-Q35 (David 26 Dec 2026): in check mode, true if the 'when' of [rule] uses a variable that has no value before [targetDomainRef]
+     * is matched (see [M2mCheckDirection]); [alsoBound] are the variables a 'where' call gives values for.
+     * The first time, that is reported as an ERROR. The caller skips the relation.
+     */
+    fun cannotCheck(rule: M2MTransformRelation, alsoBound: Set<String> = emptySet()): Boolean {
+        val key = Pair(rule, alsoBound)
+        if (_notCheckable.containsKey(key).not()) {
+            val problems = M2mCheckDirection.problems(rule, targetDomainRef, alsoBound)
+            val reason = if (problems.isEmpty()) null else M2mCheckDirection.message(rule, targetDomainRef, problems)
+            // reported once per relation and direction, even if called with different arguments
+            if (null != reason && _notCheckable.none { it.key.first == rule && null != it.value }) issues.error(null, M2mTransformIssues.M2M_108_NOT_CHECKABLE, reason)
+            _notCheckable[key] = reason
+        }
+        return null != _notCheckable[key]
     }
 
     // each accessor-mutator once (two domains may have the same one)

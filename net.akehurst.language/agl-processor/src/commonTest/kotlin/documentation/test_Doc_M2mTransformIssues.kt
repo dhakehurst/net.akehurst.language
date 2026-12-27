@@ -158,6 +158,26 @@ class test_Doc_M2mTransformIssues {
     )
 
     @Test
+    fun M2M_048() {
+        // 'Drawing' with a second namespace that also has a type 'Disc', both imported
+        val drawingSketch = types(
+            "Drawing", """
+            namespace drawing
+              import std
+              data Disc { label: String  size: Integer }
+            namespace sketch
+              import std
+              data Disc { label: String  size: Integer }
+            """
+        )
+        val text = transform(OK_RULE).replace("import-types drawing", "import-types drawing\n  import-types sketch")
+        val context = SentenceContextAny()
+        listOf(shapes, drawingSketch).forEach { context.addToScope(null, listOf(it.name.value), QualifiedName("TypesDomain"), null, it) }
+        val res = Agl.registry.agl.m2mTransform.processor!!.process(text, options = Agl.options { semanticAnalysis { sentenceContext(context) } })
+        assertIn(M2mTransformIssues.M2M_048_AMBIGUOUS_TYPE_NAME, res.allIssues.all.toList())
+    }
+
+    @Test
     fun M2M_010() = assertRaises(
         M2mTransformIssues.M2M_010_CREATE_TYPE_NOT_FOUND, """
         top mapping CircleToDisc {

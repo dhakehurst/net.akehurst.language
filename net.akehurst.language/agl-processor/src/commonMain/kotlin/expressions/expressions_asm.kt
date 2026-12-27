@@ -720,6 +720,33 @@ data class NamedTypeReferenceDefault(
         return issues
     }
 
+    override fun resolveTypesBy(tm: TypesDomain, candidates: (PossiblyQualifiedName) -> List<TypeDefinition>): List<LanguageIssue> {
+        val issues = mutableListOf<LanguageIssue>()
+        val found = when {
+            typeDefinition.reference.part.isEmpty() -> listOfNotNull(typeDefinition.resolved)
+            else -> candidates(this.typeName).ifEmpty { listOfNotNull(typeDefinition.resolved) }
+        }
+        val targs = typeArguments.mapNotNull {
+            issues.addAll(it.resolveTypesBy(tm, candidates))
+            it.type?.asTypeArgument
+        }
+        when {
+            // ambiguous: not resolved, reported by the caller (no second, not found, issue)
+            found.size > 1 -> Unit
+            found.isEmpty() -> {
+                typeDefinition.resolutionFailed()
+                val msg = "Type '${this.typeName.value}' not found in TypesDomain '${tm.name.value}'."
+                issues.add(LanguageIssue(LanguageIssueKind.ERROR, LanguageProcessorPhase.SEMANTIC_ANALYSIS, null, null, msg, data = null))
+            }
+
+            else -> {
+                typeDefinition.resolved = found.first()
+                _resolvedType = found.first().type(targs, isNullable)
+            }
+        }
+        return issues
+    }
+
     override fun asString(indent: Indent, imports: List<Import>): String {
         val tn = when {
             imports.any { it.asQualifiedName.value == typeName.value } -> typeName.simpleName.value
@@ -759,6 +786,16 @@ data class UnionTypeReferenceDefault(
         if (types.all { null != it }) {
             val ns = namespace ?: types.first()!!.namespace
             val u = UnionTypes.unionOf(ns, types.map { it!! })
+            _resolvedType = if (isNullable) u.nullable() else u
+        }
+        return issues
+    }
+
+    override fun resolveTypesBy(tm: TypesDomain, candidates: (PossiblyQualifiedName) -> List<TypeDefinition>): List<LanguageIssue> {
+        val issues = alternatives.flatMap { it.resolveTypesBy(tm, candidates) }
+        val types = alternatives.map { it.type }
+        if (types.all { null != it }) {
+            val u = UnionTypes.unionOf(types.first()!!.namespace, types.map { it!! })
             _resolvedType = if (isNullable) u.nullable() else u
         }
         return issues

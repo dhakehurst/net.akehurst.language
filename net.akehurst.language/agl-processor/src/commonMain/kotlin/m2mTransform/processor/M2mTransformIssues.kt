@@ -166,6 +166,9 @@ object M2mTransformIssues {
     /** A segment of a collection template with ',', '&' or '|' is given by a 'relate' or 'map' call that is not 'all'. */
     val M2M_047_SEGMENT_CALL_NOT_ALL = LanguageIssueDefinition("M2M-047", "Use 'relate all' or 'map all': a segment holds a list of elements.")
 
+    /** A simple type name is the name of types in more than one namespace (those named by 'import-types', else those of the types domain). */
+    val M2M_048_AMBIGUOUS_TYPE_NAME = LanguageIssueDefinition("M2M-048", "Write the qualified name of the type, or name only one of its namespaces with 'import-types'.")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */
@@ -188,4 +191,7 @@ object M2mTransformIssues {
 
     /** An element of a collection is matched by more than one part of a ',' or '&' combination of the template. */
     val M2M_107_ELEMENT_IN_SEVERAL_PARTS = LanguageIssueDefinition("M2M-107", "Make the called rules' templates exclusive, or use '|' if an element may be in several parts.")
+
+    /** MT-Q35: in a check, the 'when' of a relation uses a variable that has no value in the direction checked; the relation is skipped there. */
+    val M2M_108_NOT_CHECKABLE = LanguageIssueDefinition("M2M-108", "In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.")
 }

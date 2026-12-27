@@ -449,6 +449,26 @@ Hint: Use 'relate all' or 'map all': a segment holds a list of elements.
 relate SquareDisc { s := sq  d := sd }
 ```
 
+### M2M-048
+
+**A simple type name is the name of types in more than one namespace (error).**
+Hint: Write the qualified name of the type, or name only one of its namespaces with 'import-types'.
+
+A simple type name (of a domain variable, a constructor, `is`, `as`, a rule parameter or a pivot) means the type
+of a namespace named with `import-types`. If no such namespace has it, it means the type of any namespace of the
+types domain (`std` last). In both cases it must be the name of one type only.
+If `Drawing` also had a namespace `sketch` with a type `Disc`, and the transform also had `import-types sketch`:
+
+```agl
+top mapping CircleToDisc {
+  domain s c:Circle { name == n }
+  domain d disc:Disc := Disc() { label := n  size := 1 }
+}
+```
+
+Write `drawing.Disc`, or remove `import-types sketch`. Object templates are an exception: a simple name in a
+template is seen from the namespace of the domain variable's type (its own types, then the namespaces it imports).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
@@ -494,3 +514,11 @@ Hint: Make the called rules' templates exclusive, or use '|' if an element may b
 
 In `disc == [ cd:... & sd:... ]` each disc must be in exactly one of `cd` and `sd`. When the templates of the two calls both match a disc,
 which part it is in cannot be decided, so the relation is not checked. [M2M-045](#m2m-045) warns of this when the transform is checked.
+
+### M2M-108
+
+**A relation cannot be checked towards a domain, because its `when` uses a variable that has no value there (error).**
+Hint: In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.
+
+The `when` is evaluated before the checked domain is matched, so its variables must come from the other domains. The relation is
+skipped in that direction. See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).

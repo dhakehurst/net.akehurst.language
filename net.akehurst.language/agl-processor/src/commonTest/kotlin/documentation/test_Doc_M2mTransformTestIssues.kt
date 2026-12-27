@@ -89,6 +89,25 @@ class test_Doc_M2mTransformTestIssues {
     }
 
     @Test
+    fun MTT_016() {
+        // 'Drawing' with a second namespace that also has a type 'Disc'
+        val shapes = TypesDomainSimple.fromString(SimpleName("Shapes"), SentenceContextAny(), TypesString("namespace example\n  data Circle { name: String }")).asm!!
+        val drawing = TypesDomainSimple.fromString(
+            SimpleName("Drawing"), SentenceContextAny(),
+            TypesString("namespace example\n  data Disc { label: String }\nnamespace sketch\n  data Disc { label: String }")
+        ).asm!!
+        val transform = TRANSFORM.replace("disc:Disc", "disc:example.Disc")
+        val m2m2 = Agl.m2mTransformDomain(M2mTransformString(transform), mapOf(DomainReference("s") to shapes, DomainReference("d") to drawing)).let {
+            assertTrue(it.allIssues.errors.isEmpty(), it.allIssues.toString())
+            it.asm!!
+        }
+        val text = "namespace example\ntransform-test ShapesToDrawingTest for ShapesToDrawing {\n" +
+                "test-case OneCircle { domain s := Circle() { name := 'c' }  domain d := Disc() { label := 'c' } }\n}"
+        val res = Agl.registry.agl.m2mTransformTest.processor!!.process(text, Agl.options { semanticAnalysis { sentenceContext(contextFromM2mTransformDomain(m2m2)) } })
+        assertIn(M2mTransformTestIssues.MTT_016_AMBIGUOUS_TYPE_NAME, res.allIssues.all.toList())
+    }
+
+    @Test
     fun MTT_002() = assertRaises(M2mTransformTestIssues.MTT_002_TRANSFORM_NOT_FOUND, "", forTransform = "ShapeToDrawing")
 
     @Test

@@ -26,6 +26,9 @@ import net.akehurst.language.asm.api.AsmStructure
 import net.akehurst.language.asm.api.AsmValue
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.processor.ExpressionsInterpreterOverTypedObjectCombined
+import net.akehurst.language.m2mTransform.processor.M2mTypeNames
+import net.akehurst.language.base.api.PossiblyQualifiedName
+import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.expressions.processor.objectGraphSimpleAsm
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -125,13 +128,20 @@ object M2mTransformTestRunner {
         }
         if (failures.isNotEmpty()) return M2mTransformTestCaseResult(tc.name, failures, null, emptyMap())
         val ogOf = { dr: DomainReference -> ogByName[ruleSet.findOwnedDomainParameterOrNull(dr)!!.typesDomainName]!! }
+        // type names in the test objects mean what they mean in the transform (its 'import-types'), the types of the object's domain first
+        val typeNames = M2mTypeNames(ruleSet)
+        val typeLookup = { dr: DomainReference ->
+            val domains = (listOf(ogOf(dr).typesDomain) + ogByName.values.map { it.typesDomain }).distinct()
+            val lookup: (PossiblyQualifiedName) -> TypeDefinition? = { pqn -> typeNames.lookup(pqn, domains) }
+            lookup
+        }
 
         // the objects of each given domain
         val domainGraphs = tc.domain.associate { d ->
             val dr = d.domainRef
             val exp = d.expression
             val og = ogOf(dr)
-            val interp = ExpressionsInterpreterOverTypedObjectCombined(og)
+            val interp = ExpressionsInterpreterOverTypedObjectCombined(og).also { it.typeLookup = typeLookup(dr) }
             val value = interp.evaluateExpression(EvaluationContext.of(emptyMap()), exp)
             og.issues.errors.forEach { failures.add("In domain '${dr.value}': ${it.message}") }
             // a collection value gives its elements as the objects of the domain
@@ -198,7 +208,7 @@ object M2mTransformTestRunner {
             val res = interpreter.transform(ruleSet, td, ruleArguments, domainGraphs)
             transformResults[td] = res
             res.issues.errors.forEach { failures.add("Transform error: ${it.message}") }
-            val expected = ExpressionsInterpreterOverTypedObjectCombined(og).evaluateExpression(EvaluationContext.of(emptyMap()), ex.expression)
+            val expected = ExpressionsInterpreterOverTypedObjectCombined(og).also { it.typeLookup = typeLookup(td) }.evaluateExpression(EvaluationContext.of(emptyMap()), ex.expression)
             val expectedList = when {
                 expected.type.isCollection -> mutableListOf<Any?>().also { l -> og.forEachIndexed(expected) { _, el -> l.add(el.self) } }
                 else -> when (val e = expected.self) {

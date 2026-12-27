@@ -266,6 +266,12 @@ interface TypeReference : Formatable {
      * A qualified name, or a null [namespace], is resolved as by [resolveTypes].
      */
     fun resolveTypesIn(tm: TypesDomain, namespace: TypesNamespace?): List<LanguageIssue>
+
+    /**
+     * as [resolveTypes], but each type name (also of the type arguments and union alternatives) is looked up by [candidates] (e.g. m2m 'import-types'):
+     * none is not found (an issue), more than one is ambiguous: the reference is not resolved and the caller reports it.
+     */
+    fun resolveTypesBy(tm: TypesDomain, candidates: (PossiblyQualifiedName) -> List<TypeDefinition>): List<LanguageIssue>
 }
 
 /** a type referred to by its name, with type arguments ('a.b.T', 'List<String>', 'T?') */

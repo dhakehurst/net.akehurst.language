@@ -93,6 +93,29 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         _issues.clear()
     }
 
+    private val _typeNames = mutableMapOf<M2mTransformRuleSet, M2mTypeNames>()
+    private val _ambiguousTypeNameReported = mutableSetOf<Triple<M2mTransformRuleSet, SimpleName, PossiblyQualifiedName>>()
+
+    /**
+     * the types [name] can mean in rule [ruleName] of [def], looked up in [domains] (see [M2mTypeNames]);
+     * more than one is reported (M2M-048), once for each rule and name
+     */
+    private fun typeCandidates(def: M2mTransformRuleSet, ruleName: SimpleName, name: PossiblyQualifiedName, domains: List<TypesDomain>): List<TypeDefinition> {
+        val candidates = _typeNames.getOrPut(def) { M2mTypeNames(def) }.candidates(name, domains)
+        if (candidates.size > 1 && _ambiguousTypeNameReported.add(Triple(def, ruleName, name))) {
+            val names = candidates.joinToString { "'${it.qualifiedName.value}'" }
+            _issues.error(
+                ruleLocation(def, ruleName), M2mTransformIssues.M2M_048_AMBIGUOUS_TYPE_NAME,
+                "In rule '${ruleName.value}' of transform '${def.name.value}', the type name '${name.value}' is ambiguous, it could be any of $names"
+            )
+        }
+        return candidates
+    }
+
+    /** as [typeCandidates], the first candidate (null if none) */
+    private fun lookupType(def: M2mTransformRuleSet, ruleName: SimpleName, name: PossiblyQualifiedName, domains: List<TypesDomain>): TypeDefinition? =
+        typeCandidates(def, ruleName, name, domains).firstOrNull()
+
     override fun analyse(
         sentenceIdentity: Any?,
         asm: M2mTransformDomain,
@@ -101,6 +124,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
     ): SemanticAnalysisResult {
         _locationMap = locationMap
         _asm = asm
+        _typeNames.clear()
+        _ambiguousTypeNameReported.clear()
         _checkEnforceDirections = options.other[M2mTransform.OPTIONS_KEY_ENFORCE_DIRECTIONS] as Boolean? == true
         val sentenceContext = options.sentenceContext
         _functionLib = sentenceContext?.let { functionLibOf(it) }
@@ -140,20 +165,20 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                 null == typesDomain && def.domainParameterByName.containsKey(dr) -> Unit
                                 null == typesDomain -> _issues.error(ruleLocation(def, k), M2mTransformIssues.M2M_005_DOMAIN_NOT_PARAMETER, "Domain '${dr.value}' used in rule '${k.value}' is not a parameter of transform '${def.name.value}', expected one of ${def.domainParameterByName.keys.joinToString { "'${it.value}'" }}")
                                 else -> {
-                                    val typeIssues = dv.variable.resolveType(typesDomain)
+                                    // a simple name is a type of the 'import-types' namespaces, else of any namespace of the domain (M2mTypeNames)
+                                    val typeIssues = dv.variable.typeRef.resolveTypesBy(typesDomain) { n -> typeCandidates(def, k, n, listOf(typesDomain)) }
                                     _issues.addAll(withRuleLocation(typeIssues, def, v))
                                 }
                             }
                         }
                         // the types of the rule parameters and pivots ('prefix: String'), looked up in the domains of the transform in turn (EP78)
                         val ownVariables = v.parameters + ((v as? M2mTransformPatternRule)?.pivot ?: emptyList())
-                        ownVariables.forEach { vd ->
-                            var failed: List<LanguageIssue> = emptyList()
-                            for (td in def.domainParameterResolved.values) {
-                                failed = vd.resolveType(td)
-                                if (failed.isEmpty()) break
+                        val allDomains = def.domainParameterResolved.values.distinct()
+                        allDomains.firstOrNull()?.let { firstDomain ->
+                            ownVariables.forEach { vd ->
+                                val failed = vd.typeRef.resolveTypesBy(firstDomain) { n -> typeCandidates(def, k, n, allDomains) }
+                                _issues.addAll(withRuleLocation(failed, def, v))
                             }
-                            _issues.addAll(withRuleLocation(failed, def, v))
                         }
                         // resolve where and when rule refs
                         when (v) {
@@ -162,6 +187,8 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                                     val typesDomain = def.domainParameterResolved[dr]
                                     if (null == typesDomain) {
                                         // already reported for the domain signature of the rule
+                                    } else if (null == v.domainSignatureByDomain[dr]?.variable?.type) {
+                                        // the type of the domain variable is not resolved (reported), the template has the same type reference
                                     } else {
                                          // TODO: check that a template value conforms to its property type, e.g. an object template
                                          //  'key == Key {..}' for a collection property 'key: Set<Key>' is not reported
@@ -289,8 +316,10 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         if (expr !is CreateObjectExpression) return
         val preferred = def.domainParameterResolved[dr] ?: return // the unresolved domain is already reported
         val domains = (listOf(preferred) + def.domainParameterResolved.values).distinct()
-        val td = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(expr.possiblyQualifiedTypeName) }
+        val candidates = typeCandidates(def, ruleName, expr.possiblyQualifiedTypeName, domains)
+        val td = candidates.firstOrNull()
         when {
+            candidates.size > 1 -> Unit // ambiguous, reported
             null == td -> _issues.error(
                 ruleLocation(def, ruleName), M2mTransformIssues.M2M_010_CREATE_TYPE_NOT_FOUND,
                 "In rule '${ruleName.value}' of transform '${def.name.value}', the type '${expr.possiblyQualifiedTypeName.value}' to create for domain '${dr.value}' is not found in the domains of the transform"
@@ -348,7 +377,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
 
         // 'E.LITERAL' with 'E' an enum type of the transform's domains (and not a bound variable) is an enum value, not a use of the variable 'E'
         val domains = def.domainParameterResolved.values.distinct()
-        fun isEnumTypeName(n: String) = domains.any { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(n.asPossiblyQualifiedName) is EnumType }
+        fun isEnumTypeName(n: String) = lookupType(def, rule.name, n.asPossiblyQualifiedName, domains) is EnumType
         val enumLiteralStarts = _enumLiteralStarts.toSet()
         _enumLiteralStarts.clear()
         val usedVariables = used.filterIndexed { i, n -> (i in enumLiteralStarts && isEnumTypeName(n)).not() }
@@ -457,7 +486,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             when (expr) {
                 is CreateObjectExpression -> {
                     val domains = (listOfNotNull(def.domainParameterResolved[dr]) + def.domainParameterResolved.values).distinct()
-                    val td = domains.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(expr.possiblyQualifiedTypeName) }
+                    val td = lookupType(def, rule.name, expr.possiblyQualifiedTypeName, domains)
                     expr.constructorArguments.forEach { ca -> checkNoSourceObjects(dr, ca.rhs, "property '${ca.variable.name}' of '${expr.possiblyQualifiedTypeName.value}'") }
                     expr.propertyAssignments.forEach { pa -> checkNoSourceObjects(dr, pa.rhs, "property '${pa.variable.name}' of '${expr.possiblyQualifiedTypeName.value}'") }
                     if (td is DataType) {
@@ -931,14 +960,14 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 val target = if (isStd(td)) td else userDefinition(td, allUserDomains) ?: return t
                 return if (target === td && args == t.typeArguments) t else target.type(args, t.isNullable)
             }
-            val libErrors = expressionTypeErrors(owner.domainParameterResolved, rule, libTypes).map { it.message }.toSet()
-            val userErrors = expressionTypeErrors(userDomains, rule, libTypes.mapValues { (_, t) -> rebase(t) })
+            val libErrors = expressionTypeErrors(owner, owner.domainParameterResolved, rule, libTypes).map { it.message }.toSet()
+            val userErrors = expressionTypeErrors(owner, userDomains, rule, libTypes.mapValues { (_, t) -> rebase(t) })
             userErrors.filter { it.message !in libErrors }.forEach { err(it.code, it.hint, it.message) }
         }
     }
 
     /** the errors of typing (strictly) the expressions of [rule] in [domains], its variables typed by [variableTypes] */
-    private fun expressionTypeErrors(domainParameterResolved: Map<DomainReference, TypesDomain>, rule: M2mTransformPatternRule, variableTypes: Map<String, TypeInstance>): List<LanguageIssue> {
+    private fun expressionTypeErrors(owner: M2mTransformRuleSet, domainParameterResolved: Map<DomainReference, TypesDomain>, rule: M2mTransformPatternRule, variableTypes: Map<String, TypeInstance>): List<LanguageIssue> {
         val domains = domainParameterResolved.values.toList()
         val firstDomain = domains.firstOrNull() ?: return emptyList()
         val ns = firstDomain.namespace.firstOrNull { it.qualifiedName != StdLibDefault.qualifiedName } ?: firstDomain.namespace.firstOrNull() ?: return emptyList()
@@ -946,9 +975,11 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val resolvers = mutableMapOf<DomainReference?, ExpressionTypeResolver>()
         fun resolverFor(dr: DomainReference?) = resolvers.getOrPut(dr) {
             val lookup = typesDomainsFor(domainParameterResolved, dr)
+            // the rule's type names as written in [owner] (its 'import-types'); an ambiguous name is reported for [owner] itself
+            val typeNames = _typeNames.getOrPut(owner) { M2mTypeNames(owner) }
             ExpressionTypeResolver(
                 firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
-                typeLookup = { pqn -> lookup.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) } }
+                typeLookup = { pqn -> typeNames.lookup(pqn, lookup) }
             )
         }
         expressionsByDomainOf(rule).forEach { (e, dr) -> resolverFor(dr).typeFor(e, StdLibDefault.AnyType, null) }
@@ -1060,7 +1091,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             val lookup = typesDomainsFor(def.domainParameterResolved, dr)
             ExpressionTypeResolver(
                 firstDomain, ns, exprIssues, strict = true, specialValueTypes = variableTypes, functionLib = _functionLib,
-                typeLookup = { pqn -> lookup.firstNotNullOfOrNull { it.findFirstDefinitionByPossiblyQualifiedNameOrNull(pqn) } }
+                typeLookup = { pqn -> lookupType(def, rule.name, pqn, lookup) }
             )
         }
         val location = ruleLocation(def, rule.name)
