@@ -175,7 +175,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             null == res.asm -> {
                 _transformDefinitionFailed = true
                 if (res.allIssues.errors.isEmpty()) {
-                    addDefinitionIssues("transform definition", IssueHolder(LanguageProcessorPhase.ALL).also { it.error(null, null, "it gave no transform") })
+                    addDefinitionIssues("transform definition", IssueHolder(LanguageProcessorPhase.ALL).also { it.error(null, AglIssues.AGL_030_NO_ASM_TRANSFORM, "it gave no transform") })
                 }
                 AsmTransformDomainDefault(this.targetGrammar?.name ?: this.grammarDomain.name).also { it.typesDomain = this.baseTypesDomain }
             }
@@ -403,7 +403,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                 }
 
                 else -> {
-                    issues.warn(null, null, "Streaming syntax analysis needs a syntax analyser that uses asm transform rules, '${sa?.let { it::class.simpleName }}' does not, so the sentence was parsed to a tree")
+                    issues.warn(null, AglIssues.AGL_031_STREAMING_NOT_SUPPORTED, "Streaming syntax analysis needs a syntax analyser that uses asm transform rules, '${sa?.let { it::class.simpleName }}' does not, so the sentence was parsed to a tree")
                     processTree(sentence, opts, issues)
                 }
             }
@@ -428,7 +428,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             ProcessResultDefault(null, parseResult, processIssues = issues)
         } else if (null == this.syntaxAnalyser) {
             // no syntax analyser: an error, not an exception; the definition errors (added in process) say why, when there are any
-            if (_definitionErrors.errors.isEmpty()) issues.error(null, null, "The processor for grammar '${this.targetGrammar?.qualifiedName}' was not configured with a SyntaxAnalyser")
+            if (_definitionErrors.errors.isEmpty()) issues.error(null, AglIssues.AGL_032_NO_SYNTAX_ANALYSER, "The processor for grammar '${this.targetGrammar?.qualifiedName}' was not configured with a SyntaxAnalyser")
             ProcessResultDefault(null, parseResult, processIssues = issues)
         } else {
             // the analysers are shared and keep state (e.g. the location map used by the semantic analysis), so they are used by one process at a time
@@ -457,7 +457,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         val parseResult = this.parse(sentence, parseOpts)
         val synxResult = stream.result?.let { ownedResult(it) }
         if (null == synxResult) {
-            issues.info(null, null, "There was no result from the streaming SyntaxAnalyser")
+            issues.info(null, AglIssues.AGL_033_NO_STREAMING_RESULT, "There was no result from the streaming SyntaxAnalyser")
             ProcessResultDefault(null, parseResult, processIssues = issues)
         } else {
             processAfterSyntaxAnalysis(parseResult, synxResult, opts, issues)
@@ -472,9 +472,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     ): ProcessResult<AsmType> {
         val asm = synxResult.asm
         return if (null == asm || opts.semanticAnalysis.enabled.not() || null == this.semanticAnalyser) {
-            if (null == this.semanticAnalyser) issues.info(null, null, "There is no SemanticAnalyser configured")
-            if (null == synxResult.asm) issues.info(null, null, "There was no ASM returned by the SyntaxAnalyser")
-            if (opts.semanticAnalysis.enabled.not()) issues.info(null, null, "Semantic Analysis is inactive (switched off) in the options")
+            if (null == this.semanticAnalyser) issues.info(null, AglIssues.AGL_034_NO_SEMANTIC_ANALYSER, "There is no SemanticAnalyser configured")
+            if (null == synxResult.asm) issues.info(null, AglIssues.AGL_035_NO_ASM, "There was no ASM returned by the SyntaxAnalyser")
+            if (opts.semanticAnalysis.enabled.not()) issues.info(null, AglIssues.AGL_036_SEMANTIC_ANALYSIS_OFF, "Semantic Analysis is inactive (switched off) in the options")
             ProcessResultDefault(synxResult.asm, parseResult, synxResult, processIssues = issues)
         } else {
             opts.semanticAnalysis.locationMap = synxResult.locationMap

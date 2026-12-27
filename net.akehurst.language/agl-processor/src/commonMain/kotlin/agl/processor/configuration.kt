@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl.processor
 
+import net.akehurst.language.asmTransform.processor.AsmTransformIssues
 import net.akehurst.language.api.syntaxAnalyser.SyntaxAnalyser
 import net.akehurst.language.completion.asm.AglCompletionDomainDefault
 import net.akehurst.language.completion.processor.completionProviderWithDefinitions
@@ -164,7 +165,7 @@ internal class LanguageProcessorConfigurationSimple(
         when (trs) {
             // e.g. the asm-transform has another namespace or name than the grammar (AT-Q3), an error rather than an exception
             null -> ProcessResultDefault<SyntaxAnalyser<Asm>>(null, processIssues = IssueHolder(LanguageProcessorPhase.ALL).also {
-                it.error(null, null, "No asm-transform rule set for the target grammar '${tg?.qualifiedName?.value ?: "<none>"}', the namespace and name of an asm-transform must be those of its grammar")
+                it.error(null, AsmTransformIssues.ATR_101_NO_RULE_SET_FOR_GRAMMAR, "No asm-transform rule set for the target grammar '${tg?.qualifiedName?.value ?: "<none>"}', the namespace and name of an asm-transform must be those of its grammar")
             })
 
             else -> ProcessResultDefault(

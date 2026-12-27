@@ -17,6 +17,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.agl.processor.AglIssues
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.filesystem.api.DirectoryHandle
 import net.akehurst.language.completion.api.AglCompletionDomain
@@ -322,7 +323,7 @@ object Agl {
         } catch (e: Throwable) {
             // EC4 (David 22 Dec 2026): a processor that cannot be built is an error issue of the result, not an exception
             val issues = IssueHolder(LanguageProcessorPhase.GRAMMAR)
-            issues.error(null, null, "Unable to create a processor from the grammar definition: ${e::class.simpleName}: ${e.message}")
+            issues.error(null, AglIssues.AGL_020_PROCESSOR_NOT_CREATED, "Unable to create a processor from the grammar definition: ${e::class.simpleName}: ${e.message}")
             LanguageProcessorResult(null, issues)
         }
     }
@@ -440,7 +441,7 @@ object Agl {
         val formatter = FormatterOverTypedObject(formatDomain, objectGraph)
         // EC3: an issue, not an exception
         val formatSetName = formatDomain.allDefinitions.lastOrNull()?.qualifiedName
-            ?: return FormatResultDefault(mapOf(FormatResultDefault.DEFAULT to ""), IssueHolder(LanguageProcessorPhase.FORMAT).also { it.error(null, null, "No format set found in the format domain.") })
+            ?: return FormatResultDefault(mapOf(FormatResultDefault.DEFAULT to ""), IssueHolder(LanguageProcessorPhase.FORMAT).also { it.error(null, AglIssues.AGL_021_NO_FORMAT_SET, "No format set found in the format domain.") })
         val namedValues = mutableMapOf<String, TypedObject>()
         options.environment.forEach { (k, v) ->
             namedValues[k] = objectGraph.toTypedObject(v, StdLibDefault.AnyType)
@@ -687,7 +688,7 @@ object Agl {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val ruleSet = selectTransform(m2mDomain, transformName)
-            ?: return M2mCheckResult(issueHolder.also { it.error(null, null, "Transform '${transformName?.value}' not found.") }, emptyList())
+            ?: return M2mCheckResult(issueHolder.also { it.error(null, AglIssues.AGL_022_TRANSFORM_NOT_FOUND, "Transform '${transformName?.value}' not found.") }, emptyList())
         return interpreter.check(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
     }
 
@@ -704,7 +705,7 @@ object Agl {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
         val interpreter = M2mTransformInterpreterCombined(m2mDomain, accessorMutators, issueHolder, traceListener)
         val ruleSet = selectTransform(m2mDomain, transformName)
-            ?: return M2mCheckResult(issueHolder.also { it.error(null, null, "Transform '${transformName?.value}' not found.") }, emptyList())
+            ?: return M2mCheckResult(issueHolder.also { it.error(null, AglIssues.AGL_022_TRANSFORM_NOT_FOUND, "Transform '${transformName?.value}' not found.") }, emptyList())
         return interpreter.checkSuspend(ruleSet, domains, directions ?: ruleSet.domainParameter.map { it.name }.toSet(), ruleArguments)
     }
 
@@ -712,10 +713,10 @@ object Agl {
     private fun textIssuesResult(res: ProcessResult<M2mTransformDomain>, targetDomainReference: DomainReference): M2MTransformResult {
         val issueHolder = IssueHolder(defaultPhase = LanguageProcessorPhase.INTERPRET)
         issueHolder.addAll(res.allIssues.all)
-        if (null == res.asm && res.allIssues.errors.isEmpty()) issueHolder.error(null, null, "The transform text gave no transform.")
+        if (null == res.asm && res.allIssues.errors.isEmpty()) issueHolder.error(null, AglIssues.AGL_023_NO_TRANSFORM_IN_TEXT, "The transform text gave no transform.")
         return M2MTransformResult(issueHolder, emptyMap(), targetDomainReference)
     }
 
     private fun transformNotFoundResult(issueHolder: IssueHolder, transformName: PossiblyQualifiedName?, targetDomainReference: DomainReference): M2MTransformResult =
-        M2MTransformResult(issueHolder.also { it.error(null, null, "Transform '${transformName?.value}' not found.") }, emptyMap(), targetDomainReference)
+        M2MTransformResult(issueHolder.also { it.error(null, AglIssues.AGL_022_TRANSFORM_NOT_FOUND, "Transform '${transformName?.value}' not found.") }, emptyMap(), targetDomainReference)
 }

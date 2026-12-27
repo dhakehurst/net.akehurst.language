@@ -20,6 +20,7 @@ package net.akehurst.language.agl.syntaxAnalyser
 // (owner.property.getOrNull(i) / owner.property.indexOf(p)), which is not the same: not every child gives a property.
 
 //import net.akehurst.language.asm.simple.*
+import net.akehurst.language.asmTransform.processor.AsmTransformIssues
 import net.akehurst.language.objectgraph.api.withTypeCache
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.kotlinx.collections.mutableStackOf
@@ -111,7 +112,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             hasRuleSet -> embeddedSyntaxAnalyser[embGrmName] as SyntaxAnalyserFromAsmTransformAbstract<AsmType, AsmValueType>?
                 ?: error("Embedded SyntaxAnalyser not found for '${embGrmName.value}' in SyntaxAnalyser using TrRuleSet '${relevantTrRuleSet}'")
 
-            else -> null.also { issues.error(location, null, "No asm-transform rule set for the embedded grammar '${embGrmName.value}', the embedded part is '\$nothing'") }
+            else -> null.also { issues.error(location, AsmTransformIssues.ATR_102_NO_RULE_SET_FOR_EMBEDDED, "No asm-transform rule set for the embedded grammar '${embGrmName.value}', the embedded part is '\$nothing'") }
         }
     }
     abstract fun rootList(asm: AsmType): List<AsmValueType>
@@ -286,7 +287,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
 
             override fun treeError(msg: String, path: PathFunction) {
-                issues.error(null, null, "Error '$msg' at '${path.invoke().joinToString(separator = "/")}'")
+                issues.error(null, AsmTransformIssues.ATR_104_TREE_ERROR, "Error '$msg' at '${path.invoke().joinToString(separator = "/")}'")
             }
 
         }
@@ -343,7 +344,7 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
             }
             // once per grammar rule per sentence (AT-Q16), located on the sentence text of the first node (AT-Q7)
             if (_missingRulesReported.add(grammarRuleName)) {
-                issues.error(location, null, "No transformation rule found for grammar rule '$grammarRuleName' (the transform definition may have errors)")
+                issues.error(location, AsmTransformIssues.ATR_103_NO_RULE_FOR_GRAMMAR_RULE, "No transformation rule found for grammar rule '$grammarRuleName' (the transform definition may have errors)")
             }
             asmTransformationRule(StdLibDefault.NothingType, RootExpressionDefault.NOTHING)
         }

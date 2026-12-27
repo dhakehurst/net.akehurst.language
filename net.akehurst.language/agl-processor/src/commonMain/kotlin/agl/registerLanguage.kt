@@ -16,6 +16,7 @@
 
 package net.akehurst.language.agl
 
+import net.akehurst.language.agl.processor.AglIssues
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.language.base.api.DefinitionReference
@@ -36,6 +37,7 @@ import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.grammar.api.Grammar
 import net.akehurst.language.grammar.api.GrammarDomain
 import net.akehurst.language.grammar.processor.contextFromGrammar
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.sentence.api.InputLocation
@@ -133,7 +135,7 @@ internal class LanguageFolderLoader(
                 folder.failed -> Unit
                 folder.dependency.any { it.failed } -> {
                     folder.failed = true
-                    issues.error(null, null, "The language of folder '${folder.path}' is not built, because a language it uses has errors: ${folder.dependency.filter { it.failed }.joinToString { "'${it.path}'" }}")
+                    issues.error(null, AglIssues.AGL_013_DEPENDENCY_FAILED, "The language of folder '${folder.path}' is not built, because a language it uses has errors: ${folder.dependency.filter { it.failed }.joinToString { "'${it.path}'" }}")
                 }
 
                 else -> build(folder, registryGrammarContext)?.let { built.add(it) }
@@ -153,7 +155,7 @@ internal class LanguageFolderLoader(
                 OPTIONS_FILE_NAME == rf.relativePath -> {
                     val text = rf.file.readContent()
                     when (text) {
-                        null -> fail(folder, null, "The file '$identity' could not be read")
+                        null -> fail(folder, null, AglIssues.AGL_001_FILE_NOT_READ, "The file '$identity' could not be read")
                         else -> readOptions(folder, identity, text)
                     }
                 }
@@ -161,14 +163,14 @@ internal class LanguageFolderLoader(
                 else -> DefinitionKind.forExtension(rf.file.extension)?.let { kind ->
                     val text = rf.file.readContent()
                     when (text) {
-                        null -> fail(folder, null, "The file '$identity' could not be read")
+                        null -> fail(folder, null, AglIssues.AGL_001_FILE_NOT_READ, "The file '$identity' could not be read")
                         else -> folder.file.add(DefinitionFile(identity, kind, text))
                     }
                 }
             }
         }
         if (folder.fileOf(DefinitionKind.GRAMMAR).isEmpty()) {
-            fail(folder, null, "The folder '${folder.path}' has no grammar file ('.${DefinitionKind.GRAMMAR.extension}')")
+            fail(folder, null, AglIssues.AGL_002_NO_GRAMMAR_FILE, "The folder '${folder.path}' has no grammar file ('.${DefinitionKind.GRAMMAR.extension}')")
         }
         return folder
     }
@@ -182,18 +184,18 @@ internal class LanguageFolderLoader(
                 val key = content.substringBefore(":").trim()
                 val value = content.substringAfter(":", "").trim()
                 when {
-                    key !in OPTION_KEYS -> fail(folder, location, "Unknown option '$key', the options are ${OPTION_KEYS.joinToString { "'$it'" }}")
-                    value.isEmpty() -> fail(folder, location, "The option '$key' has no value")
-                    folder.options.containsKey(key) -> fail(folder, location, "The option '$key' is given more than once")
+                    key !in OPTION_KEYS -> fail(folder, location, AglIssues.AGL_003_UNKNOWN_OPTION, "Unknown option '$key', the options are ${OPTION_KEYS.joinToString { "'$it'" }}")
+                    value.isEmpty() -> fail(folder, location, AglIssues.AGL_004_OPTION_NO_VALUE, "The option '$key' has no value")
+                    folder.options.containsKey(key) -> fail(folder, location, AglIssues.AGL_005_OPTION_REPEATED, "The option '$key' is given more than once")
                     else -> folder.options[key] = value
                 }
             }
         }
     }
 
-    private fun fail(folder: Folder, location: InputLocation?, message: String) {
+    private fun fail(folder: Folder, location: InputLocation?, definition: LanguageIssueDefinition, message: String) {
         folder.failed = true
-        issues.error(location, null, message)
+        issues.error(location, definition, message)
     }
 
     // --- per file ---
@@ -239,10 +241,10 @@ internal class LanguageFolderLoader(
         all.forEach { f -> f.fileOf(DefinitionKind.GRAMMAR).forEach { file -> grammarsOf(file).forEach { definers.getOrPut(it.qualifiedName) { mutableListOf() }.add(Pair(f, file)) } } }
         definers.forEach { (qn, files) ->
             if (qn in registryGrammarNames) {
-                files.forEach { (f, file) -> fail(f, null, "The grammar '${qn.value}' in '${file.identity}' has the qualified name of a grammar already in the registry, give it another name or namespace") }
+                files.forEach { (f, file) -> fail(f, null, AglIssues.AGL_006_GRAMMAR_IN_REGISTRY, "The grammar '${qn.value}' in '${file.identity}' has the qualified name of a grammar already in the registry, give it another name or namespace") }
             }
             if (files.size > 1) {
-                files.forEach { (f, file) -> fail(f, null, "The grammar '${qn.value}' in '${file.identity}' is also defined in ${files.filter { it.second !== file }.joinToString { "'${it.second.identity}'" }}") }
+                files.forEach { (f, file) -> fail(f, null, AglIssues.AGL_007_GRAMMAR_DEFINED_TWICE, "The grammar '${qn.value}' in '${file.identity}' is also defined in ${files.filter { it.second !== file }.joinToString { "'${it.second.identity}'" }}") }
             }
         }
     }
@@ -293,7 +295,7 @@ internal class LanguageFolderLoader(
                 f in onPath -> {
                     val cycle = onPath.subList(onPath.indexOf(f), onPath.size) + f
                     cycle.toSet().forEach { it.failed = true }
-                    issues.error(null, null, "The languages of these folders use each other: ${cycle.joinToString(" -> ") { "'${it.path}'" }}")
+                    issues.error(null, AglIssues.AGL_012_FOLDER_CYCLE, "The languages of these folders use each other: ${cycle.joinToString(" -> ") { "'${it.path}'" }}")
                 }
 
                 else -> {
@@ -333,7 +335,7 @@ internal class LanguageFolderLoader(
             val definers = mutableMapOf<QualifiedName, MutableList<DefinitionFile>>()
             filesOf(kind).forEach { file -> file.ownDomain?.allDefinitions?.forEach { definers.getOrPut(it.qualifiedName) { mutableListOf() }.add(file) } }
             definers.filter { it.value.size > 1 }.forEach { (qn, files) ->
-                fail(folder, null, "The language of folder '${folder.path}': '${qn.value}' is defined in more than one file: ${files.joinToString { "'${it.identity}'" }}")
+                fail(folder, null, AglIssues.AGL_008_DEFINED_IN_TWO_FILES, "The language of folder '${folder.path}': '${qn.value}' is defined in more than one file: ${files.joinToString { "'${it.identity}'" }}")
             }
         }
         if (folder.failed) return null
@@ -348,7 +350,7 @@ internal class LanguageFolderLoader(
         val target = targetGrammar(folder) ?: return null
         val identity = LanguageIdentity(folder.options[OPTION_IDENTITY] ?: target.qualifiedName.value)
         if (null != registry.findOrNull<Any, Any>(identity)) {
-            fail(folder, null, "The language of folder '${folder.path}' has the identity '${identity.value}' of a language already in the registry")
+            fail(folder, null, AglIssues.AGL_009_LANGUAGE_IN_REGISTRY, "The language of folder '${folder.path}' has the identity '${identity.value}' of a language already in the registry")
             return null
         }
 
@@ -392,7 +394,7 @@ internal class LanguageFolderLoader(
         val defIssues = IssueHolder(LanguageProcessorPhase.ALL)
         if (null == proc) {
             defIssues.addAllFrom(definition.issues)
-            defIssues.error(null, null, "No processor could be built for the language of folder '${folder.path}'")
+            defIssues.error(null, AglIssues.AGL_014_NO_PROCESSOR_FOR_FOLDER, "No processor could be built for the language of folder '${folder.path}'")
         } else {
             proc.typesDomain
             proc.crossReferenceDomain
@@ -422,7 +424,7 @@ internal class LanguageFolderLoader(
         val opt = folder.options[OPTION_GRAMMAR]
         return when {
             null != opt -> own.firstOrNull { it.qualifiedName.value == opt } ?: own.singleOrNull { it.name.value == opt } ?: run {
-                fail(folder, null, "The folder '${folder.path}' has no grammar named '$opt' (option '$OPTION_GRAMMAR' in '$OPTIONS_FILE_NAME')")
+                fail(folder, null, AglIssues.AGL_010_GRAMMAR_OPTION_NOT_FOUND, "The folder '${folder.path}' has no grammar named '$opt' (option '$OPTION_GRAMMAR' in '$OPTIONS_FILE_NAME')")
                 null
             }
 
@@ -433,7 +435,7 @@ internal class LanguageFolderLoader(
                     1 -> candidates[0]
                     else -> {
                         fail(
-                            folder, null,
+                            folder, null, AglIssues.AGL_011_TARGET_GRAMMAR_UNKNOWN,
                             "The target grammar of folder '${folder.path}' is not known, ${if (candidates.isEmpty()) "every grammar is used by another" else "none of ${candidates.joinToString { "'${it.qualifiedName.value}'" }} is used by another"}: give it with the option '$OPTION_GRAMMAR' in '$OPTIONS_FILE_NAME'"
                         )
                         null

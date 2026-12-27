@@ -31,7 +31,7 @@ import net.akehurst.language.base.api.SimpleName
 import kotlin.test.*
 
 /** an in-memory folder of text files, for the tests */
-private class MemDir(override val name: String, override val parent: MemDir?) : DirectoryHandle {
+internal class MemDir(override val name: String, override val parent: MemDir?) : DirectoryHandle {
     val content = linkedMapOf<String, FileSystemObjectHandle>()
     override val path: String get() = parent?.let { "${it.path}/$name" } ?: name
     override val absolutePath: String get() = "/$path"
@@ -57,7 +57,7 @@ private class MemDir(override val name: String, override val parent: MemDir?) : 
     }
 }
 
-private class MemFile(override val name: String, override val parent: MemDir, var text: String) : FileHandle {
+internal class MemFile(override val name: String, override val parent: MemDir, var text: String) : FileHandle {
     override val path: String get() = "${parent.path}/$name"
     override val absolutePath: String get() = "/$path"
     override val extension: String get() = name.substringAfterLast('.', "")
