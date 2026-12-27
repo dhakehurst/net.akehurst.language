@@ -296,9 +296,21 @@ namespace net.akehurst.language.m2mTransform.api
   data ObjectTemplate : PropertyTemplateRhs {
     cmp var propertyTemplate: List<PropertyTemplate>
   }
+  // the parts as written; elements, gaps and combination are computed from them
   data CollectionTemplate : PropertyTemplateRhs {
-    cmp var elements: List<PropertyTemplateRhs>
-    cmp var gaps: List<CollectionTemplateGap?>
+    cmp var part: CollectionPartCombination
+  }
+  enum CollectionCombinationKind { CONCATENATION, INTERLEAVE, UNION }
+  data CollectionPart { }
+  data CollectionPartCombination : CollectionPart {
+    var kind: CollectionCombinationKind
+    cmp var part: List<CollectionPart>
+  }
+  data CollectionPartElement : CollectionPart {
+    cmp var element: PropertyTemplateRhs
+  }
+  data CollectionPartSegment : CollectionPart {
+    cmp var segment: CollectionTemplateGap
   }
   data CollectionTemplateGap {
     var name: SimpleName?
@@ -365,6 +377,9 @@ namespace net.akehurst.language.m2mTransform.asm
     cmp var typeRef: TypeReference
   }
   data CollectionTemplateDefault : CollectionTemplate { }
+  data CollectionPartCombinationDefault : CollectionPartCombination { }
+  data CollectionPartElementDefault : CollectionPartElement { }
+  data CollectionPartSegmentDefault : CollectionPartSegment { }
   data CollectionTemplateGapDefault : CollectionTemplateGap { }
   data PropertyTemplateDefault : PropertyTemplate { }
   data PropertyTemplateExpressionDefault : PropertyTemplateExpression { }

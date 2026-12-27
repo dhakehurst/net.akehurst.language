@@ -604,9 +604,13 @@ class CollectionTemplateDefault(
         }
     }
 
+    /** the parts as written (see [CollectionTemplate.part]) */
+    constructor(part: CollectionPartCombination) : this(emptyList(), emptyList(), part)
+
     override val elements: List<PropertyTemplateRhs>
     override val gaps: List<CollectionTemplateGap?>
     override val combination: CollectionPartCombination?
+    override val part: CollectionPartCombination
 
     init {
         val plain = combination?.let { plainOf(it) }
@@ -616,6 +620,9 @@ class CollectionTemplateDefault(
                 this.elements = elements
                 this.gaps = gaps
                 this.combination = null
+                this.part = CollectionPartCombinationDefault(CollectionCombinationKind.CONCATENATION, (0..elements.size).flatMap { i ->
+                    listOfNotNull(gaps[i]?.let { CollectionPartSegmentDefault(it) }, elements.getOrNull(i)?.let { CollectionPartElementDefault(it) })
+                })
             }
 
             else -> {
@@ -624,6 +631,7 @@ class CollectionTemplateDefault(
                 leaves(combination, els, gs)
                 check(elements.isEmpty() || elements == els) { "with a combination, the elements are those of the combination" }
                 check(gaps.isEmpty() || gaps == gs) { "with a combination, the gaps are the segments of the combination" }
+                this.part = combination
                 when (plain) {
                     null -> {
                         this.elements = els

@@ -274,6 +274,12 @@ interface CollectionTemplate : PropertyTemplateRhs {
      */
     val combination: CollectionPartCombination?
 
+    /**
+     * the parts as written: the [combination], or for a plain sequence a ',' of its members and gaps.
+     * [elements], [gaps] and [combination] can all be computed from it.
+     */
+    val part: CollectionPartCombination
+
     /** the position of the member template of [part] in [elements] */
     fun indexOf(part: CollectionPartElement): Int
 

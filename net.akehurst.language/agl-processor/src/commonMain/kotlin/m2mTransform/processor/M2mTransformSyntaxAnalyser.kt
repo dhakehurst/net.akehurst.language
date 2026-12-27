@@ -102,6 +102,8 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         super.register(this::collectionUnion)
         super.register(this::collectionInterleave)
         super.register(this::collectionSequence)
+        super.register(this::collectionMemberSequence)
+        super.register(this::collectionNextRun)
         super.register(this::collectionGapRun)
         super.register(this::collectionElementRun)
         super.register(this::collectionElement)
@@ -522,7 +524,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     private fun collectionInterleave(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionPart =
         combined(CollectionCombinationKind.INTERLEAVE, (children as List<Any>).toSeparatedList<Any, CollectionPart, String>().items)
 
-    // collectionSequence = collectionGapRun | collectionGapRun? collectionElementRun ( collectionGapRun collectionElementRun )* collectionGapRun? ;
+    // collectionSequence = collectionGapRun | collectionMemberSequence ;
     private fun collectionSequence(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionPart {
         val parts = mutableListOf<CollectionPart>()
         fun add(v: Any?) {
@@ -536,6 +538,20 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         children.forEach { add(it) }
         return combined(CollectionCombinationKind.CONCATENATION, parts)
     }
+
+    // collectionMemberSequence = collectionGapRun? collectionElementRun collectionNextRun* collectionGapRun? ;
+    private fun collectionMemberSequence(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<CollectionPart> =
+        children.flatMap { c ->
+            when (c) {
+                null -> emptyList()
+                is List<*> -> c.flatMap { e -> if (e is List<*>) e.filterIsInstance<CollectionPart>() else listOfNotNull(e as? CollectionPart) }
+                else -> emptyList()
+            }
+        }
+
+    // collectionNextRun = collectionGapRun collectionElementRun ;
+    private fun collectionNextRun(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<CollectionPart> =
+        (children[0] as List<CollectionPart>) + (children[1] as List<CollectionPart>)
 
     // collectionGapRun = ','? [collectionGap / ',']+ ','? ;
     private fun collectionGapRun(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<CollectionPart> =

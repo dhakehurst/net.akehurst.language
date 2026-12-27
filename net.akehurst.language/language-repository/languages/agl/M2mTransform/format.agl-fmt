@@ -95,9 +95,20 @@ namespace net.akehurst.language.repository
     M2MTransformTable -> "${$self via RuleHead}table ${name.value} { $[domainSignature sep ' '] }"
     DomainSignature -> "domain ${domainRef.value} ${variable.name.value}: ${variable.typeRef}"
     ObjectTemplateDefault -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}$typeRef { $[propertyTemplate sep ' '] }"
-    CollectionTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}[ $[elements sep ', '] ]"
+    CollectionTemplate -> "${when { identifier == $nothing -> '' else -> identifier.value + ': ' }}[ ${part via CollectionParts} ]"
+    CollectionPartCombination -> "( ${$self via CollectionParts} )"
+    CollectionPartElement -> "$element"
+    CollectionPartSegment -> "$segment"
+    CollectionTemplateGap -> "${when { name == $nothing -> '' else -> name.value + ':' }}..."
     PropertyTemplateExpression -> "$expression"
     PropertyTemplate -> "${when { isReference -> "&" else -> "" }}${propertyName.value} == $rhs"
+  }
+  format CollectionParts {
+    CollectionPartCombination -> "${when {
+      kind == 'UNION'.toEnum<CollectionCombinationKind>() -> "$[part sep ' | ' via M2mTransform]"
+      kind == 'INTERLEAVE'.toEnum<CollectionCombinationKind>() -> "$[part sep ' & ' via M2mTransform]"
+      else -> "$[part sep ', ' via M2mTransform]"
+    }}"
   }
   format RuleHead {
     M2mTransformRule -> "${when { isOverride -> 'override ' else -> '' }}${when { isTop -> 'top ' else -> '' }}"

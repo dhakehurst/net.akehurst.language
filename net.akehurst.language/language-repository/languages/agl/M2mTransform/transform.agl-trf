@@ -318,20 +318,58 @@ namespace net.akehurst.language.repository
       rhs := child[3] as PropertyTemplateRhs
       isReference := child[0] != $nothing
     }
-    collectionTemplate: ({
-      lead := (with(child[2]) child[0]) as CollectionTemplateGap?
-      sl := with(child[3]) children as ListSeparated<Any, PropertyTemplateRhs, Any>
-      trail := (with(child[4]) child[0]) as CollectionTemplateGap?
-      in CollectionTemplate() {
-        identifier := (with(child[0]) when { child[0] == $nothing -> $nothing else -> with(child[0]) SimpleName(value := child[0]) { } }) as SimpleName?
-        elements := sl.items as List<PropertyTemplateRhs>
-        gaps := (when {
-          sl.items.isEmpty -> List(when { lead == $nothing -> trail else -> lead })
-          else -> List(lead) + sl.separators.map({ s -> s as? CollectionTemplateGap }) + List(trail)
-        }) as List<CollectionTemplateGap?>
+    collectionTemplate: CollectionTemplate() {
+      identifier := (with(child[0]) when { child[0] == $nothing -> $nothing else -> with(child[0]) SimpleName(value := child[0]) { } }) as SimpleName?
+      part := (with(child[2]) when {
+        child[0] == $nothing -> CollectionPartCombination() { kind := 'CONCATENATION'.toEnum<CollectionCombinationKind>()  part := List() }
+        (child[0] as? CollectionPartCombination) != $nothing -> child[0]
+        else -> CollectionPartCombination() { kind := 'CONCATENATION'.toEnum<CollectionCombinationKind>()  part := List(child[0]) }
+      }) as CollectionPartCombination
+    }
+    collectionUnion: (with((children as ListSeparated<Any, CollectionPart, String>).items) when {
+      $self.size == 1 -> $self.first
+      else -> CollectionPartCombination() {
+        kind := 'UNION'.toEnum<CollectionCombinationKind>()
+        part := $self.flatMap({ p -> when {
+          (p as? CollectionPartCombination).kind == 'UNION'.toEnum<CollectionCombinationKind>() -> (p as CollectionPartCombination).part
+          else -> List(p)
+        } })
       }
-    }) as CollectionTemplate
-    collectionSeparator: child[0] as Any
+    }) as CollectionPart
+    collectionInterleave: (with((children as ListSeparated<Any, CollectionPart, String>).items) when {
+      $self.size == 1 -> $self.first
+      else -> CollectionPartCombination() {
+        kind := 'INTERLEAVE'.toEnum<CollectionCombinationKind>()
+        part := $self.flatMap({ p -> when {
+          (p as? CollectionPartCombination).kind == 'INTERLEAVE'.toEnum<CollectionCombinationKind>() -> (p as CollectionPartCombination).part
+          else -> List(p)
+        } })
+      }
+    }) as CollectionPart
+    collectionSequence: (with(child[0] as List<CollectionPart>) when {
+      $self.size == 1 -> $self.first
+      else -> CollectionPartCombination() {
+        kind := 'CONCATENATION'.toEnum<CollectionCombinationKind>()
+        part := $self.flatMap({ p -> when {
+          (p as? CollectionPartCombination).kind == 'CONCATENATION'.toEnum<CollectionCombinationKind>() -> (p as CollectionPartCombination).part
+          else -> List(p)
+        } })
+      }
+    }) as CollectionPart
+    collectionMemberSequence: (
+      ((with(child[0]) when { child[0] == $nothing -> List() else -> child[0] }) as List<CollectionPart>)
+      + (child[1] as List<CollectionPart>)
+      + ((with(child[2]) children as List<List<CollectionPart>>).flatMap({ r -> r }))
+      + ((with(child[3]) when { child[0] == $nothing -> List() else -> child[0] }) as List<CollectionPart>)
+    ) as List<CollectionPart>
+    collectionNextRun: ((child[0] as List<CollectionPart>) + (child[1] as List<CollectionPart>)) as List<CollectionPart>
+    collectionGapRun: ((with(child[1]) children as ListSeparated<Any, CollectionTemplateGap, String>).items.map({ g -> CollectionPartSegment() { segment := g } })) as List<CollectionPart>
+    collectionElementRun: ((children as ListSeparated<Any, CollectionPart, String>).items) as List<CollectionPart>
+    collectionElement: (when {
+      $alternative == 0 -> CollectionPartElement() { element := child[0] as PropertyTemplateRhs }
+      else -> child[0]
+    }) as CollectionPart
+    collectionGroup: child[1] as CollectionPart
     collectionGap: CollectionTemplateGap() { name := (with(child[0]) when { child[0] == $nothing -> $nothing else -> with(child[0]) SimpleName(value := child[0]) { } }) as SimpleName? }
     domainReference: child[0] as String
     ruleName: child[0] as String

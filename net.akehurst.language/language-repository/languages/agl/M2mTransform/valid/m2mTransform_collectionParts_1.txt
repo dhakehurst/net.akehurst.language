@@ -1,0 +1,11 @@
+namespace example
+transform PictureToSheet(s:Shapes, d:Drawing) {
+    top relation PictureSheet {
+        domain s p:Picture { circle == cs  square == sq  tag == [ ]  name == [ first:String { }, ... ] }
+        domain d sh:Sheet { disc == [ cd:... & sd:... ]  mark == [ (a:..., b:...) & c:... | ... ]  label == [ Label { text == 'x' }, x:..., y:... & ... ] }
+        where {
+            relate all CircleDisc { s := cs  d := cd }
+            relate all SquareDisc { s := sq  d := sd }
+        }
+    }
+}

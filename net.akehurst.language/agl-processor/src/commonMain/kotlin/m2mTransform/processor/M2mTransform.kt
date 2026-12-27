@@ -166,7 +166,9 @@ grammar $NAME : Base {
   collectionTemplate = ( variableName ':' )? '[' collectionUnion? ']' ;
   collectionUnion = [collectionInterleave / '|']+ ;
   collectionInterleave = [collectionSequence / '&']+ ;
-  collectionSequence = collectionGapRun | collectionGapRun? collectionElementRun ( collectionGapRun collectionElementRun )* collectionGapRun? ;
+  collectionSequence = collectionGapRun | collectionMemberSequence ;
+  collectionMemberSequence = collectionGapRun? collectionElementRun collectionNextRun* collectionGapRun? ;
+  collectionNextRun = collectionGapRun collectionElementRun ;
   collectionGapRun = ','? [collectionGap / ',']+ ','? ;
   collectionElementRun = [collectionElement / ',']+ ;
   collectionElement = propertyTemplateRhs | collectionGroup ;
@@ -208,7 +210,9 @@ grammar $NAME : Base {
           }
           data CollectionTemplate : PropertyTemplateRhs {
             constructor(cmp val str elements: List<PropertyTemplateRhs>, cmp val str gaps: List<CollectionTemplateGap?>, cmp val str combination: CollectionPartCombination? = ${'$'}nothing)
+            constructor(part: CollectionPartCombination)
             drv isSubset: Boolean
+            drv part: CollectionPartCombination
           }
           data CollectionTemplateGap {
             constructor(val str name: SimpleName?)
@@ -801,10 +805,12 @@ grammar $NAME : Base {
                     separatedList("collectionInterleave", 1, -1) { ref("collectionSequence"); lit("&") }
                     choice("collectionSequence") {
                         ref("collectionGapRun")
-                        concat {
-                            opt { ref("collectionGapRun") }; ref("collectionElementRun"); lst(0, -1) { grp { ref("collectionGapRun"); ref("collectionElementRun") } }; opt { ref("collectionGapRun") }
-                        }
+                        ref("collectionMemberSequence")
                     }
+                    concatenation("collectionMemberSequence") {
+                        opt { ref("collectionGapRun") }; ref("collectionElementRun"); lst(0, -1) { ref("collectionNextRun") }; opt { ref("collectionGapRun") }
+                    }
+                    concatenation("collectionNextRun") { ref("collectionGapRun"); ref("collectionElementRun") }
                     concatenation("collectionGapRun") { opt { lit(",") }; spLst(1, -1) { ref("collectionGap"); lit(",") }; opt { lit(",") } }
                     separatedList("collectionElementRun", 1, -1) { ref("collectionElement"); lit(",") }
                     choice("collectionElement") {
@@ -892,7 +898,11 @@ grammar $NAME : Base {
                         }
                         parameter(setOf(CMP, VAL, STR), "combination", "CollectionPartCombination", true, defaultValue = "\$nothing")
                     }
+                    constructor_ {
+                        parameter(setOf(), "part", "CollectionPartCombination")
+                    }
                     propertyOf(setOf(VAL, DER), "isSubset", "Boolean", false)
+                    propertyOf(setOf(VAL, DER), "part", "CollectionPartCombination", false)
                 }
                 data("CollectionTemplateGap", CollectionTemplateGapDefault::class) {
                     constructor_ {
