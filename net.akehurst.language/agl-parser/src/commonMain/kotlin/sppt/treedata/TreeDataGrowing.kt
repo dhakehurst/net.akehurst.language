@@ -232,6 +232,11 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
         }
     }
 
+    /** [to] has the same children as [from] (a node that stands for some members of the merged node [from]) */
+    fun copyGrowingChildren(from: GN, to: GN) {
+        this._growingChildren[from]?.let { this.addGrowingChildren(to, it) }
+    }
+
     fun setNextChildForGrowingParent(oldParent: GN, newParent: GN, nextChild: CN) {
         if (Debug.CHECK) check(this._growingChildren.containsKey(oldParent)) { "no growing entry for $oldParent" }
         val chain = this._growingChildren[oldParent]

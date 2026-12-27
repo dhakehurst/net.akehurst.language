@@ -297,6 +297,23 @@ class SharedPreviousStack<E>(
         }
     }
 
+    /**
+     * [node] stands for some of the members of a merged node (formal definition sec:merged) and has the class [c] of that node's
+     * previous set. It is not made a head: the merged node has done its work, [node] only takes the steps of a leaf that is glued
+     * for the other members (Def glued, P10).
+     */
+    fun addRestricted(node: E, c: PrevClass<E>) {
+        val ni = info(node)
+        ni.hasBeenGrown = true
+        if (ni.addClass(c)) {
+            c.addReferencedBy(node)
+            for (w in ni.watchers) {
+                val wi = _nodes[w]!!
+                if (wi.addPendingPair(Pair(node, c as PrevClass<E>?))) makeHead(w, true)
+            }
+        }
+    }
+
     private fun addMember(c: PrevClass<E>, member: E) {
         if (c.add(member)) {
             val mi = info(member)

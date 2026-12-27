@@ -634,6 +634,25 @@ internal class ParseGraph(
         this._gss.pushClass(prevClass, next)
     }
 
+    /**
+     * A node that stands for the members [keep] of the merged node [previous] (formal definition sec:merged): same start, end,
+     * children and previous set (the class [cls]); its state holds only [keep]. Used when a leaf is glued for the other members
+     * (Def glued decides per member, P10). Merging itself is unchanged.
+     */
+    fun restrictedPrevious(previous: GrowingNodeIndex, keep: List<RulePositionRuntime>, cls: PrevClass<GrowingNodeIndex>?): GrowingNodeIndex {
+        val st = previous.state.core.createState(keep)
+        val node = GrowingNodeIndex(
+            RuntimeState(st, previous.runtimeState.runtimeLookaheadSet),
+            previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
+            previous.numNonSkipChildren, previous.childrenPriorities,
+            if (st.isPreferenceRecording) previous.stateBelowPrevious else null
+        )
+        if (null == this.treeData.growingChainOf(node)) this.treeData.copyGrowingChildren(previous, node)
+        indexIncomplete(node)
+        if (null != cls) this._gss.addRestricted(node, cls)
+        return node
+    }
+
     fun dropGrowingHead(head: GrowingNodeIndex) {
         this._gss.dropHead(head)
     }

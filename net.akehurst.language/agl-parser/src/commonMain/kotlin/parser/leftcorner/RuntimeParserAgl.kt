@@ -362,19 +362,6 @@ internal class RuntimeParserAgl(
         return if (null == removed) live else live + removed
     }
 
-    /**
-     * true when [leaf] (no skip after it) must not grow over its previous [previous]: some terminal that can follow
-     * the leaf on a path through a node with [previous]'s (state, start, next position) matches longer than the leaf at its start.
-     */
-    private fun skipRequiredFails(leaf: GrowingNodeIndex, previous: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>): Boolean {
-        val t = leaf.state.firstRule
-        val s = leaf.startPosition
-        val len = leaf.nextInputPositionBeforeSkip - s
-        val members = this.graph.incompleteGroupOf(previous).ifEmpty { listOf(previous) }
-        val checked = hashSetOf<RuntimeRule>()
-        return members.any { m -> scFollowBelow(m, t, possibleEndOfText).any { x -> x !== RuntimeRuleSet.END_OF_TEXT && checked.add(x) && scLonger(x, s, len) } }
-    }
-
     // matched lengths at one position, as many heads at a position check the same terminals
     private var _scMlPos = -1
     private val _scMl = hashMapOf<RuntimeRule, Int>()
@@ -403,28 +390,50 @@ internal class RuntimeParserAgl(
         if (outer) _scCycle = false
         val res = hashSetOf<RuntimeRule>()
         fun addEot() = possibleEndOfText.forEach { res.addAll(it.content); if (it.includesEOT) res.add(RuntimeRuleSet.END_OF_TEXT) }
-        for (rp0 in node.state.rulePosition) {
-            val f = followInItem(rp0, rule)
-            res.addAll(f.content)
-            if (f.includesEOT) addEot()
-            if (f.includesRT) {
-                val prevs = scPreviousOf(node)
-                if (prevs.isEmpty()) addEot() else for (p in prevs) res.addAll(scFollowBelow(p, rp0.rule, possibleEndOfText))
-            }
-        }
+        for (rp0 in node.state.rulePosition) res.addAll(scFollowBelowRp(node, rp0, rule, possibleEndOfText))
         _scInProgress.remove(key)
         // a result found inside a cycle can miss what the cycle adds, so it is kept only for the outer call
         if (_scCycle.not() || outer) _scFollowBelow[key] = res
         return res
     }
 
+    /** the part of [scFollowBelow] for the one rule position [rp0] of [node]'s state */
+    private fun scFollowBelowRp(node: GrowingNodeIndex, rp0: RulePositionRuntime, rule: RuntimeRule, possibleEndOfText: Set<LookaheadSet>): Set<RuntimeRule> {
+        val res = hashSetOf<RuntimeRule>()
+        fun addEot() = possibleEndOfText.forEach { res.addAll(it.content); if (it.includesEOT) res.add(RuntimeRuleSet.END_OF_TEXT) }
+        val f = followInItem(rp0, rule)
+        res.addAll(f.content)
+        if (f.includesEOT) addEot()
+        if (f.includesRT) {
+            val prevs = scPreviousOf(node)
+            if (prevs.isEmpty()) addEot() else for (p in prevs) res.addAll(scFollowBelow(p, rp0.rule, possibleEndOfText))
+        }
+        return res
+    }
+
     /**
-     * true when a terminal that can follow [t] inside the items of [head]'s state (not below it) matches longer than [t] at [s].
-     * Every node with [head]'s state has these items, so such a terminal is in the union that [skipRequiredFails] reads
+     * The rule positions of [previous]'s state for which [leaf] (no skip after it) is glued (formal definition Def glued):
+     * some terminal that can follow the leaf on a path through that position, in a node with [previous]'s (state, start, next position),
+     * matches longer than the leaf at its start. A merged node stands for one node per rule position (sec:merged), so this is decided
+     * per rule position (P10).
+     */
+    private fun gluedMembers(leaf: GrowingNodeIndex, previous: GrowingNodeIndex, possibleEndOfText: Set<LookaheadSet>): List<RulePositionRuntime> {
+        val t = leaf.state.firstRule
+        val s = leaf.startPosition
+        val len = leaf.nextInputPositionBeforeSkip - s
+        val members = this.graph.incompleteGroupOf(previous).ifEmpty { listOf(previous) }
+        return previous.state.rulePosition.filter { rp0 ->
+            members.any { m -> scFollowBelowRp(m, rp0, t, possibleEndOfText).any { x -> x !== RuntimeRuleSet.END_OF_TEXT && scLonger(x, s, len) } }
+        }
+    }
+
+    /**
+     * true when, for every rule position of [head]'s state, a terminal that can follow [t] inside its items (not below it) matches longer than [t] at [s].
+     * Every node with [head]'s state has these items, so such a terminal is in what [gluedMembers] reads for that rule position
      * for every previous of the leaf: the leaf can be rejected at once, without waiting for the GSS at [s] to be final.
      */
     private fun skipRequiredFailsInState(head: GrowingNodeIndex, t: RuntimeRule, s: Int, len: Int): Boolean =
-        head.state.rulePosition.any { rp0 -> followInItem(rp0, t).content.any { x -> scLonger(x, s, len) } }
+        head.state.rulePosition.all { rp0 -> followInItem(rp0, t).content.any { x -> scLonger(x, s, len) } }
 
     /** the smallest position from which the GSS index must be kept for the skip-required checks still to be done, given the lowest head at [position] */
     internal fun skipRequiredKeepFrom(position: Int): Int = _scPending.minOfOrNull { it.second }?.coerceAtMost(position) ?: position
@@ -711,15 +720,20 @@ internal class RuntimeParserAgl(
         for (previous in prevSet) {
             var prevGrownHeight = false
             var prevGrownGraft = false
-            if (skipCheck && skipRequiredFails(head, previous, possibleEndOfText)) {
+            // whether the leaf is glued is decided per rule position of previous (Def glued, sec:merged, P10): glued for all of them,
+            // the leaf does not grow over previous; for some, it grows over a node that stands for the others only
+            val glued = if (skipCheck) gluedMembers(head, previous, possibleEndOfText) else emptyList()
+            if (glued.size == previous.state.rulePosition.size) {
                 recordFailedSkipRequired(growArgs, head, previous)
                 dropPrevs[previous] = true
                 continue
             }
+            val keep = if (glued.isEmpty()) null else previous.state.rulePosition.filterNot { it in glued }
             // one call per class of previous's previous set (null: previous is the start node), not per node below previous:
             // a graft takes the whole class as the previous set of the new node, nothing is copied (formal proof Thm cubic)
             for (prevClass in pairsByPrevious[previous]!!) {
-                val (h, g) = growComplete2(head, previous, prevClass, possibleEndOfText, growArgs)
+                val over = if (null == keep) previous else this.graph.restrictedPrevious(previous, keep, prevClass)
+                val (h, g) = growComplete2(head, over, prevClass, possibleEndOfText, growArgs)
                 prevGrownHeight = prevGrownHeight || h
                 prevGrownGraft = prevGrownGraft || g
             }
@@ -2025,7 +2039,7 @@ internal class RuntimeParserAgl(
                 setOf(lhs)
             }
 
-            // whether a skip is required after the last token is not decided here but on the GSS, see skipRequiredFails.
+            // whether a skip is required after the last token is not decided here but on the GSS, see gluedMembers.
             // OPEN ISSUE (2026-11-04): the check cannot tell 'keyid' (skip wanted between keyword and ID) from Xml '>' then
             // CHARDATA "[^<]+" (no skip wanted); both look the same from the terminals. For now the grammar option
             // '#skipRequiredBetweenTokens: false' turns the check off per grammar. A finer, per-terminal setting may be needed.
