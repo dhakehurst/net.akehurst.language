@@ -405,6 +405,7 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
         return lhsResolved == rhsResolved
     }
 
+    // TODO #95 a private marker for \$nothing instead of Unit
     override fun nothing(): TypedObject = typedAs(Unit, StdLibDefault.NothingType)
     override fun any(value: Any): TypedObject = typedAs(value, StdLibDefault.AnyType)
 
