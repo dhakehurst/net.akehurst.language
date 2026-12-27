@@ -599,6 +599,9 @@ internal class RuntimeParserAgl(
         this.doEndOfPositionWork(possibleEndOfText, growArgs)
         // (keyword tree choice, see ParseGraph.kwEndOfPosition)
         this.graph.kwEndOfPosition()
+        // the end-of-text completion reads the previous links of the collected heads: add the links that arrived after a head
+        // was collected now, before the release below can drop the nodes they lead to (P8, Lemma eotcompl)
+        if (collectViableHeads) refreshViablePrevious()
         // release what can no longer be used (shared previous sets, formal proof Def sharedprev); keep what skip-required checks still read
         val lowest = this.graph.nextHeadNextInputPosition
         this.graph.releaseUnusable { if (lowest == Int.MAX_VALUE) Int.MAX_VALUE else skipRequiredKeepFrom(lowest) }
