@@ -605,6 +605,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 }
             }
 
+            // TODO #94 also compare simple 'when' conditions (e.g. hasPrefix with different literals)
             // two rule templates can match the same element unless their types are unrelated, or a property has values that cannot be equal
             fun canOverlap(ra: M2mTransformRule, rb: M2mTransformRule, dr: DomainReference): Boolean {
                 // only a template claims an element: a mapping that constructs this side claims none (David 27 Dec 2026)
