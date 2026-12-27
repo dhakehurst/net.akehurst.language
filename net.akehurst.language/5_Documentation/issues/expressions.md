@@ -336,7 +336,7 @@ The evaluation fails up to the nearest place whose type is nullable, which gets 
 
 ### EXP-102
 
-**Division by zero with `/` or `%` (error).**
+**Division by zero with `/` or `%`, of `Integer`s or `Real`s (error).**
 Hint: Check the divisor first, e.g. 'd == 0 ? $nothing : x / d' for a nullable result (see 'Partial operations' in the expressions documentation).
 
 ```
@@ -499,6 +499,18 @@ Hint: Give the arguments of one of the constructors listed in the message.
 ```
 Circle(colour := 'red') { }
 ```
+
+### EXP-124
+
+**An arithmetic operation on `Real`s whose result is not finite (error).**
+A `Real` is always finite: there is no infinity and no NaN.
+Hint: A Real is always finite: keep the values in range, or check them first (see 'Partial operations' in the expressions documentation).
+
+```
+'1.0E308'.toReal() * 10
+```
+
+See [Partial operations](../dsl/expressions.md#partial-operations).
 
 ### EXP-130
 

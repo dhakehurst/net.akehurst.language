@@ -17,6 +17,7 @@
 
 package net.akehurst.language.expressions.processor
 
+import kotlin.time.Instant
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.kotlinx.utils.ReferenceKey
@@ -178,6 +179,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val location = item?.let { this.locationMap[item] }
         issues.error(location, definition.code, message, hint)
         throw EvaluationFailedException(message)
+    }
+
+    /**
+     * the Real [value] given by the infix operator [op] (David 26 Dec 2026: a Real is always finite):
+     * a result that is not finite (infinity or NaN) fails the evaluation (Q6), as division by zero when the divisor [rhsv] is zero, otherwise as overflow
+     */
+    private fun realResult(op: String, value: Double, rhsv: Double): TypedObject = when {
+        value.isFinite() -> objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, value)
+        ("/" == op || "%" == op) && 0.0 == rhsv -> failEvaluation(null, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "Division by zero in '$op'")
+        else -> failEvaluation(null, ExpressionsIssues.EXP_124_REAL_NOT_FINITE, "The result of '$op' is not a finite Real")
     }
 
     /** true if the property [name] of [type] has a nullable type; a property that is not found counts as not nullable */
@@ -839,7 +850,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv / rhsv)
+                realResult("/", lhsv / rhsv, rhsv)
             }
 
             else -> {
@@ -863,7 +874,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv * rhsv)
+                realResult("*", lhsv * rhsv, rhsv)
             }
 
             else -> {
@@ -891,7 +902,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv % rhsv)
+                realResult("%", lhsv % rhsv, rhsv)
             }
 
             else -> {
@@ -935,7 +946,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv + rhsv)
+                realResult("+", lhsv + rhsv, rhsv)
             }
 
             else -> {
@@ -969,7 +980,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             isNumber(lhs) && isNumber(rhs) -> {
                 val lhsv = (objectGraph.untyped(lhs) as Number).toDouble()
                 val rhsv = (objectGraph.untyped(rhs) as Number).toDouble()
-                objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, lhsv - rhsv)
+                realResult("-", lhsv - rhsv, rhsv)
             }
 
             else -> {
@@ -1708,18 +1719,20 @@ internal fun lambdaBindings(expression: LambdaExpression, arg: TypedObject): Map
 
 /**
  * The comparison operators '<', '<=', '>', '>=' on Integer and Real values (an Integer is compared with a Real as a Real),
- * and on String values (lexicographic, as Kotlin String.compareTo).
+ * on String values (lexicographic, as Kotlin String.compareTo), and on Timestamp values (earlier is less).
  */
 internal fun evaluateComparisonOperator(objectGraph: ObjectGraphAccessorMutatorCommon, lhs: TypedObject, op: String, rhs: TypedObject): TypedObject {
     val isNumber = { o: TypedObject -> o.type.conformsTo(StdLibDefault.Integer) || o.type.conformsTo(StdLibDefault.Real) }
     val isString = { o: TypedObject -> o.type.conformsTo(StdLibDefault.String) }
+    val isTimestamp = { o: TypedObject -> o.type.conformsTo(StdLibDefault.Timestamp) }
     return when {
-        (isNumber(lhs) && isNumber(rhs)) || (isString(lhs) && isString(rhs)) -> {
+        (isNumber(lhs) && isNumber(rhs)) || (isString(lhs) && isString(rhs)) || (isTimestamp(lhs) && isTimestamp(rhs)) -> {
             val lhsv = objectGraph.untyped(lhs)
             val rhsv = objectGraph.untyped(rhs)
             val cmp = when {
                 lhsv is String && rhsv is String -> lhsv.compareTo(rhsv)
                 lhsv is Long && rhsv is Long -> lhsv.compareTo(rhsv)
+                lhsv is Instant && rhsv is Instant -> lhsv.compareTo(rhsv)
                 else -> (lhsv as Number).toDouble().compareTo((rhsv as Number).toDouble())
             }
             val res = when (op) {

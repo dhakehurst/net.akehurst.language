@@ -125,4 +125,5 @@ class test_Doc_ExpressionsIssues {
     @Test fun EXP_118() = evaluation(ExpressionsIssues.EXP_118_INDEX_NOT_INTEGER, "List(1, 2)['a']")
     @Test fun EXP_121() = evaluation(ExpressionsIssues.EXP_121_TYPE_NAMED_NOT_FOUND, "typeNamed('example.Square')")
     @Test fun EXP_123() = evaluation(ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND, "Circle(colour := 'red') { }")
+    @Test fun EXP_124() = evaluation(ExpressionsIssues.EXP_124_REAL_NOT_FINITE, "'1.0E308'.toReal() * 10")
 }
