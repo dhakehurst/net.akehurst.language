@@ -45,7 +45,6 @@ import net.akehurst.language.parser.api.RuleSet
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.builder.typesDomain
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -2706,8 +2705,6 @@ class test_AllDefault {
         }
     }
 
-    // TODO: the parser adds extra empty 'ao' items for this list of optionals (see agl-parser test_ListOfOptionals); David 2026-12-25: ignore until the parser picks these trees
-    @Ignore
     @Test //S = as ; as = ao* ; ao= a? ;
     fun _509_nonTerm_list_literal_leaf() {
         //TODO: use test-data ListOfOptionals when testFixtures work
@@ -2771,14 +2768,11 @@ class test_AllDefault {
                 )
             )
         ) {
-            define(sentence = "", sppt = "S { as { ao { <EMPTY> } } }") {
+            // an empty item only where min needs it (formal definition Def minempty, C16): ao* on empty text has no item
+            define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
                     element("S") {
-                        propertyListOfElement("as") {
-                            element("Ao") {
-                                propertyNothing("a")
-                            }
-                        }
+                        propertyListOfElement("as") {}
                     }
                 }
             }

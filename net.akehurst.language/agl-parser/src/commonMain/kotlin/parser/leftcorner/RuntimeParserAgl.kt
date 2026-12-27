@@ -846,6 +846,34 @@ internal class RuntimeParserAgl(
         }
     }
 
+    /**
+     * Moves of the plain list automaton with empty items (formal definition Def minempty and the automaton with empty items, C16):
+     * a list node has an empty item only when it has exactly min items. So an empty item is taken only while the list has fewer than
+     * min items (never as the first item when min = 0), and a list that has an empty item (flag e, [GrowingNodeIndex.listEmpty])
+     * takes items only while it has fewer than min and ends only at min. The head is empty iff its span is empty.
+     * The count of [previous] is capped at K >= min, so "fewer than min" is exact.
+     */
+    private fun listEmptyStepNotAllowed(head: GrowingNodeIndex, previous: GrowingNodeIndex, tr: Transition): Boolean {
+        val list = tr.target.firstRule
+        if (list.isListSimple.not()) return false
+        // the empty list (option OPTION_MULTI_EMPTY) is not an item
+        if (head.state.firstRule.isEmptyListTerminal) return false
+        val before = when (tr.action) {
+            ParseAction.HEIGHT -> 0
+            ParseAction.GRAFT -> previous.numNonSkipChildren
+            else -> return false
+        }
+        val e = head.isEmptyMatch || (ParseAction.GRAFT == tr.action && previous.listEmpty)
+        if (e.not()) return false
+        val min = (list.rhs as RuntimeRuleRhsListSimple).min
+        if (before >= min) return true
+        val count = before + 1
+        return when {
+            tr.target.rulePosition.first().isAtEnd -> count != min
+            else -> count >= min
+        }
+    }
+
     private val _selfNestingListItem = HashMap<Set<RuntimeRule>, RuntimeRule?>()
 
     /**
@@ -944,7 +972,7 @@ internal class RuntimeParserAgl(
         var grownHeight = false
         var grownGraft = false
         val transitions = head.runtimeState.transitionsComplete(previous.state, runtimeContext.prevPrevState ?: stateSet.startState)
-            .filterNot { nestsListAtStart(head, it) }
+            .filterNot { nestsListAtStart(head, it) || listEmptyStepNotAllowed(head, previous, it) }
         // take each transition at most once, even when it is a choice for more than one rule position of a merged previous
         val taken = mutableMapOf<Transition, Boolean>()
         fun take(tr: Transition): Boolean = taken.getOrPut(tr) {
@@ -1272,7 +1300,7 @@ internal class RuntimeParserAgl(
             val member = GrowingNodeIndex(
                 RuntimeState(memberState, previous.runtimeState.runtimeLookaheadSet),
                 previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
-                previous.numNonSkipChildren, previous.childrenPriorities, previous.stateBelowPrevious
+                previous.numNonSkipChildren, previous.childrenPriorities, previous.stateBelowPrevious, previous.listEmpty
             )
             val ctx = RuntimeContext(head, member, runtimeContext.prevClass)
             val trs = head.runtimeState.transitionsComplete(memberState, pp)

@@ -46,7 +46,12 @@ internal class GrowingNodeIndex(
      * the state of its previous nodes, which are then all in this state (formal definition Def admissible, Def fpref, C1).
      * Part of the identity, so the filter, which reads it, sees the same state for every stack through this node.
      */
-    val stateBelowPrevious: ParserState? = null
+    val stateBelowPrevious: ParserState? = null,
+    /**
+     * Only for a plain list node: true when it has an empty item (flag e of the list automaton, formal definition Def minempty, C16).
+     * Such a list takes items only while it has fewer than min, and ends only at min. Part of the identity: the cap of the count keeps it.
+     */
+    val listEmpty: Boolean = false
 ) {
 
     companion object {
@@ -87,7 +92,7 @@ internal class GrowingNodeIndex(
 
     val dynamicPriority:List<Int> get() = childrenPriorities.map { it.get(0) }
 
-    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious).contentHashCode()
+    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty).contentHashCode()
 
     val isComplete: Boolean get() = runtimeState.isAtEnd
     val isGoal: Boolean get() = runtimeState.state.isGoal
@@ -107,6 +112,7 @@ internal class GrowingNodeIndex(
             this.nextInputPositionAfterSkip != other.nextInputPositionAfterSkip -> false
             this.numNonSkipChildren != other.numNonSkipChildren -> false
             this.stateBelowPrevious != other.stateBelowPrevious -> false
+            this.listEmpty != other.listEmpty -> false
             else -> true
         }
     }
@@ -119,7 +125,8 @@ internal class GrowingNodeIndex(
             separator = "|"
         ) { it }
         val below = stateBelowPrevious?.let { ",below=${it.number.value}" } ?: ""
-        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below}"
+        val e = if (listEmpty) ",e" else ""
+        return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below$e}"
     }
 
 }

@@ -122,6 +122,10 @@ internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataN
         val na = listItemCount(a)
         val nb = listItemCount(b)
         if (na != nb) return na.compareTo(nb)
+        // then more non-empty items: empty has the lowest priority (formal definition Def treeorder, W13/W14)
+        val ea = a.count { it.startPosition != it.nextInputNoSkip }
+        val eb = b.count { it.startPosition != it.nextInputNoSkip }
+        if (ea != eb) return ea.compareTo(eb)
     }
     return compareChildAlternatives(a, b)
 }
