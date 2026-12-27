@@ -89,18 +89,11 @@ internal class FirstOf(
             else -> {
                 // this will iterate .next() until end of rule so no need to do it here
                 val res = firstOfRpNotEmpty(rulePosition, mutableMapOf(), hashMapOf<Int, Boolean>())
+                // res already holds FIRST of every position reached over empty items, and needsFirstOfParentNext
+                // says that the end of the rule is one of them. Following next() again here would not end for a
+                // separated list whose item and separator can both be empty (P3).
                 when {
-                    res.needsFirstOfParentNext -> when {
-                        rulePosition.isAtEnd -> res.result.union(ifReachedEnd)
-                        else -> {
-                            val next = rulePosition.next()
-                            val notSelf = next - rulePosition
-                            val ne = notSelf.map { nrp -> this.expectedAtPass(nrp, ifReachedEnd) }
-                                .fold(LookaheadSetPart.EMPTY) { acc, it -> acc.union(it) }
-                            res.result.union(ne)
-                        }
-                    }
-
+                    res.needsFirstOfParentNext -> res.result.union(ifReachedEnd)
                     else -> res.result
                 }
                 //res.endResult(ifReachedEnd)
@@ -114,11 +107,14 @@ internal class FirstOf(
             /*DEBUG*/ if (rulePosition.isAtEnd) error("Internal Error")
             var needsNext = false
             var result = LookaheadSetPart.EMPTY
+            // FIRST is a least fixed point: each position reached over empty items is visited once.
+            // A separated list whose item and separator can both be empty steps item -> separator -> item ...,
+            // so without the seen set this loop would never end (formal definition, FIRST; P3).
+            val seen = mutableSetOf(rulePosition)
             var rps = setOf(rulePosition)
             while (rps.isNotEmpty()) { // loop here to handle empties
                 val nrps = mutableSetOf<RulePositionRuntime>()
                 for (rp in rps) {
-                    //TODO: handle self recursion, i.e. multi/slist perhaps filter out rp from rp.next or need a 'done' map to results
                     if (rp.isAtEnd) {
                         needsNext = true
                     } else {
@@ -165,6 +161,8 @@ internal class FirstOf(
                         }
                     }
                 }
+                nrps.removeAll(seen)
+                seen.addAll(nrps)
                 rps = nrps
             }
             existing = FirstOfResult(needsNext, result)
