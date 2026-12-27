@@ -823,7 +823,8 @@ internal class RuntimeParserAgl(
      * (E = ... | L | ... or E = L) only nests the start of L in L: L{ E{ L{x} } w }.
      * The same text is accepted by the flat L{ x w } (no maximum, and x already has the minimum number of items),
      * so the HEIGHT is not needed. Together with [heightOnlyNests] (nesting after the first item) the lists stay flat.
-     * Static (head state and target only), so it does not depend on what was parsed before.
+     * Not when the head is empty: the empty E can be the needed first item.
+     * Static (head state, target and whether the head is empty), so it does not depend on what was parsed before.
      */
     private fun nestsListAtStart(head: GrowingNodeIndex, tr: Transition): Boolean {
         if (ParseAction.HEIGHT != tr.action) return false
@@ -834,6 +835,8 @@ internal class RuntimeParserAgl(
             else -> false
         }
         if (unbounded.not()) return false
+        // not for an empty head (formal definition (N3), W8): an empty first item can be needed, e.g. S = 'b' 'b' 'a' | [S / 'a']* on 'a'
+        if (head.startPosition == head.nextInputPositionBeforeSkip) return false
         return head.state.rulePosition.all { rp ->
             rp.isAtEnd && when (val rhs = rp.rule.rhs) {
                 is RuntimeRuleRhsChoice -> rhs.rhsItems.getOrNull(rp.option.asIndex)?.let { 1 == it.size && it[0] == list } ?: false
