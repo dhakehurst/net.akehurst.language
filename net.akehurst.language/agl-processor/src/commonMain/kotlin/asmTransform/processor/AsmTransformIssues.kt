@@ -102,4 +102,18 @@ object AsmTransformIssues {
 
     /** A namespace defines two asm-transforms of the same name. */
     val ATR_026_DUPLICATE_TRANSFORM = LanguageIssueDefinition("ATR-026", "Rename one of them, or merge them.")
+
+    // --- running the asm-transform (syntax analysis) ---
+
+    /** There is no asm-transform for the target grammar: its namespace and name must be those of the grammar. */
+    val ATR_101_NO_RULE_SET_FOR_GRAMMAR = LanguageIssueDefinition("ATR-101", "Give the asm-transform the namespace and name of the grammar.")
+
+    /** There is no asm-transform for an embedded grammar, so the embedded part of the sentence is '\$nothing'. */
+    val ATR_102_NO_RULE_SET_FOR_EMBEDDED = LanguageIssueDefinition("ATR-102", "Add an asm-transform with the namespace and name of the embedded grammar.")
+
+    /** A grammar rule has no transformation rule, so its node gives '\$nothing'; reported once per grammar rule and sentence. */
+    val ATR_103_NO_RULE_FOR_GRAMMAR_RULE = LanguageIssueDefinition("ATR-103", "Fix the errors of the asm-transform definition, or add a rule for the grammar rule.")
+
+    /** The parse tree could not be walked. */
+    val ATR_104_TREE_ERROR = LanguageIssueDefinition("ATR-104", null)
 }

@@ -17,6 +17,7 @@
 
 package net.akehurst.language.base.processor
 
+import net.akehurst.language.agl.processor.AglIssues
 import net.akehurst.language.agl.syntaxAnalyser.SyntaxAnalyserByMethodRegistrationAbstract
 import net.akehurst.language.base.api.Import
 import net.akehurst.language.base.api.PossiblyQualifiedName
@@ -65,7 +66,7 @@ class BaseSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Any>() {
         }
         definition.forEach {
             val def = it.invoke(ns)
-            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node))
+            addDefinitionOrReport(ns, def, locationForNode(sentence, nodeInfo.node), AglIssues.AGL_042_DUPLICATE_DEFINITION)
         }
         return ns
     }
