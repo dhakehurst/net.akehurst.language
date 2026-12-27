@@ -236,3 +236,32 @@ grammar G { S = 'b' ; }
 ```
 
 The second `G` is reported. A grammar that extends `G` would not know which one it means.
+
+### GRM-026
+
+**A preference option names more than two rules in its spine (error).**
+Hint: Name the alternative, and at most the one rule it is directly in (e.g. `infix <- prefix`).
+
+A spine `infix <- prefix` applies the line to the alternative `prefix` only where it is directly inside `infix`.
+A longer spine, such as `grp <- infix <- prefix`, is not supported.
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-027
+
+**An embedded rule leads back to the rule that embeds it without reading any text (error).**
+Hint: Make the embedded rule read some text before it leads back, or refer to the rule without embedding it.
+
+An embedded rule starts a parse of its grammar, with that grammar's own skip rules. When that parse can come back to
+the embedding rule at the same position, the parse would embed again and again without end:
+
+```agl
+namespace example
+grammar G {
+    S = G::S 'x' | 'b' ;   // GRM-027: G::S -> G::S
+}
+grammar I { S = O::S | 'i' ; }   // GRM-027: I::S -> O::S -> I::S
+grammar O { S = I::S 'o' | 'p' ; }
+```
+
+Left recursion without an embedding (`S = S 'x' | 'b' ;`) is fine. See [Embedded grammars](../dsl/grammar.md#embedded-grammars).
+

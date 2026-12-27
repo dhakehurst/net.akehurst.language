@@ -135,6 +135,96 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 }
             }
         }
+        // after every grammar's references are resolved, because a cycle can go through several grammars
+        grammarList.namespace.forEach { ns ->
+            ns.definition.forEach { grammar ->
+                if (allRhsResolvable(grammar)) this.checkEmbeddingCycles(grammar)
+            }
+        }
+    }
+
+    /**
+     * W17c: an embedded rule that leads back to the rule embedding it at the same position (without reading any text),
+     * e.g. grammar G { S = G::S 'x' | 'b' ; }, is a cycle through an embedding.
+     * The formal definition does not cover it (future work) and the parser cannot build it, so it is an error.
+     * A cycle without an embedding (left recursion) is fine.
+     */
+    private fun checkEmbeddingCycles(grammar: Grammar) {
+        fun embeddedRule(e: Embedded): GrammarRule? = runCatching { e.embeddedGrammarReference.resolved?.let { e.referencedRule(it) } }.getOrNull()
+        fun ruleOf(item: RuleItem): GrammarRule? = when (item) {
+            is NonTerminal -> referencedRuleOrNull(item)?.takeIf { it.isLeaf.not() }
+            is Embedded -> embeddedRule(item)?.takeIf { it.isLeaf.not() }
+            else -> null
+        }
+        // the non-leaf rules reachable from this grammar's rules, through references and embeddings
+        val rules = mutableSetOf<GrammarRule>()
+        val todo = ArrayDeque(grammar.grammarRule.filter { it.isLeaf.not() })
+        while (todo.isNotEmpty()) {
+            val r = todo.removeFirst()
+            if (rules.add(r)) {
+                val rhs = rhsOrNull(r) ?: continue
+                (rhs.allNonTerminal + rhs.allEmbedded).forEach { ruleOf(it)?.let { n -> if (rules.contains(n).not()) todo.addLast(n) } }
+            }
+        }
+        // the rules that can match nothing; an embedded rule as its own rule
+        val nullable = mutableSetOf<GrammarRule>()
+        fun isNullableItem(item: RuleItem): Boolean = when (item) {
+            is EmptyRule, is OptionalItem -> true
+            is SeparatedList -> 0 == item.min || isNullableItem(item.item)
+            is ListOfItems -> 0 == item.min || isNullableItem(item.item)
+            is Concatenation -> item.items.all { isNullableItem(it) }
+            is Choice -> item.alternative.any { isNullableItem(it) }
+            is Group -> isNullableItem(item.groupedContent)
+            is NonTerminal, is Embedded -> ruleOf(item)?.let { nullable.contains(it) } ?: false
+            else -> false
+        }
+        var changed = true
+        while (changed) {
+            changed = false
+            rules.forEach { r -> if (nullable.contains(r).not() && rhsOrNull(r)?.let { isNullableItem(it) } == true) { nullable.add(r); changed = true } }
+        }
+        // the references and embeddings that can start where their rule starts
+        fun atStart(item: RuleItem, acc: MutableList<RuleItem>) {
+            when (item) {
+                is NonTerminal, is Embedded -> acc.add(item)
+                is Concatenation -> for (it in item.items) { atStart(it, acc); if (isNullableItem(it).not()) break }
+                is Choice -> item.alternative.forEach { atStart(it, acc) }
+                is Group -> atStart(item.groupedContent, acc)
+                is OptionalItem -> atStart(item.item, acc)
+                is SeparatedList -> { atStart(item.item, acc); if (isNullableItem(item.item)) atStart(item.separator, acc) }
+                is ListOfItems -> atStart(item.item, acc)
+                else -> Unit
+            }
+        }
+        val starts = mutableMapOf<GrammarRule, List<RuleItem>>()
+        fun startsOf(r: GrammarRule) = starts.getOrPut(r) { mutableListOf<RuleItem>().also { acc -> rhsOrNull(r)?.let { atStart(it, acc) } } }
+        grammar.grammarRule.filter { it.isLeaf.not() }.forEach { rule ->
+            startsOf(rule).filterIsInstance<Embedded>().forEach { e ->
+                val target = ruleOf(e) ?: return@forEach
+                // breadth first from the embedded rule back to rule
+                val parent = mutableMapOf<GrammarRule, GrammarRule>()
+                val queue = ArrayDeque(listOf(target))
+                parent[target] = rule
+                var found = target == rule
+                while (queue.isNotEmpty() && found.not()) {
+                    val r = queue.removeFirst()
+                    for (n in startsOf(r).mapNotNull { ruleOf(it) }) {
+                        if (n == rule) { found = true; parent[rule] = r; break }
+                        if (parent.containsKey(n).not()) { parent[n] = r; queue.addLast(n) }
+                    }
+                }
+                if (found) {
+                    val path = mutableListOf<GrammarRule>()
+                    var c = if (target == rule) rule else parent[rule]!!
+                    while (c != rule) { path.add(0, c); c = parent[c]!! }
+                    val names = (listOf(rule) + path + listOf(rule)).joinToString(" -> ") { "${it.grammar.name}::${it.name}" }
+                    issueError(
+                        e, AglGrammarIssues.GRM_027_EMBEDDING_CYCLE,
+                        "In rule '${rule.name}', the embedded rule '$e' leads back to '${rule.name}' without reading any text ($names)"
+                    )
+                }
+            }
+        }
     }
 
     /** the rhs of an override rule is computed from the extended grammars, and fails (throws) if that is not possible */
@@ -795,6 +885,13 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         for (pr in grammar.preferenceRule) {
             for (po in pr.optionList) {
                 checkPreferenceOnTerminals(grammar, po)
+                if (po.spine.parts.size > 2) {
+                    // W17d: the formal definition (and the parser) cover a spine of at most two rules
+                    issueError(
+                        po, AglGrammarIssues.GRM_026_PREFERENCE_SPINE_TOO_LONG,
+                        "Preference option '${po.spine.parts.joinToString(separator = " <- ") { it.ruleReference.value }}' names ${po.spine.parts.size} rules, at most 2 are supported"
+                    )
+                }
                 for (part in po.spine.parts) {
                     if (null == grammar.findAllGrammarRuleOrNull(part.ruleReference)) {
                         issueError(po, AglGrammarIssues.GRM_021_PREFERENCE_RULE_NOT_FOUND, "Preference option refers to rule '${part.ruleReference.value}', which is not found in grammar '${grammar.name}'")

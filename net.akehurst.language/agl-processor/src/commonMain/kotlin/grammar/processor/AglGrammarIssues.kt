@@ -98,4 +98,16 @@ object AglGrammarIssues {
 
     /** A namespace defines two grammars of the same name. */
     val GRM_025_DUPLICATE_GRAMMAR = LanguageIssueDefinition("GRM-025", "Rename one of them, or remove the duplicate.")
+
+    /**
+     * A preference option names more than two rules in its spine (`a <- b <- c`).
+     * The formal definition covers a spine of the alternative and, optionally, the rule it is directly in; longer spines are future work.
+     */
+    val GRM_026_PREFERENCE_SPINE_TOO_LONG = LanguageIssueDefinition("GRM-026", "Name the alternative, and at most the one rule it is directly in (e.g. `infix <- prefix`).")
+
+    /**
+     * An embedded rule leads back, at the same position (without reading any text), to the rule that embeds it.
+     * The formal definition does not cover such a cycle through an embedding (future work), and the parser cannot build it.
+     */
+    val GRM_027_EMBEDDING_CYCLE = LanguageIssueDefinition("GRM-027", "Make the embedded rule read some text before it leads back, or refer to the rule without embedding it.")
 }

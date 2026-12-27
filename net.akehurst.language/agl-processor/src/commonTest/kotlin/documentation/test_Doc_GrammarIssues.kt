@@ -120,6 +120,15 @@ class test_Doc_GrammarIssues {
     fun GRM_022() = assertRaises(AglGrammarIssues.GRM_022_PREFERENCE_OPTION_INDICATOR, "E = v | add ;\nadd = [E / '+']2+ ;\nleaf v = \"[a-z]+\" ;\npreference E {\n    add on '+' left\n}")
 
     @Test
+    fun GRM_026() = assertRaises(
+        AglGrammarIssues.GRM_026_PREFERENCE_SPINE_TOO_LONG,
+        "E = v | infix | prefix | grp ;\ninfix = E '+' E ;\nprefix = '-' E ;\ngrp = '(' E ')' ;\nleaf v = \"[a-z]+\" ;\npreference E {\n    grp <- infix <- prefix on '-' right\n}"
+    )
+
+    @Test
+    fun GRM_027() = assertRaises(AglGrammarIssues.GRM_027_EMBEDDING_CYCLE, "S = Test::S 'x' | 'b' ;")
+
+    @Test
     fun GRM_024() {
         assertRaises(AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE, "S = X ;\nleaf X = 'a' X? ;")
         assertRaises(AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE, "S = X ;\nleaf X = 'a' y ;\ny = X? 'b' ;")

@@ -1391,7 +1391,8 @@ internal class RuntimeParserAgl(
     private fun precedenceSpineMatches(prOpt: RuntimePreferenceRule.RuntimePreferenceOption, to: RulePositionRuntime, runtimeContext: RuntimeContext): Boolean {
         val optSpineRev = prOpt.spine.reversed()
         return when {
-            optSpineRev.size > 2 -> error("Unsupported")
+            // W17d: a grammar is rejected statically (GRM-026); only a hand-built rule set reaches this
+            optSpineRev.size > 2 -> error("A preference option spine of more than 2 rules is not supported: ${prOpt.spine.joinToString(separator = " <- ") { it.tag }}")
             to.option != prOpt.option -> false
             to.rule != optSpineRev.first() -> false
             optSpineRev.size > 1 && optSpineRev[1] != runtimeContext.prev!!.state.firstRule -> false
