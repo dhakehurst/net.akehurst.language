@@ -236,7 +236,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     execution { self, args -> (self as String).toLongOrNull() }
                 }
                 methodPrimitive("toReal", "Real", true) {
-                    execution { self, args -> (self as String).toDoubleOrNull() }
+                    execution { self, args -> (self as String).toDoubleOrNull()?.takeIf { it.isFinite() } } // a Real is always finite (David 26 Dec 2026)
                 }
                 // EP45 (David 2026-12-08): 's.toEnum<E>()' gives the literal of enum type E named by the String,
                 // the expression type resolver types it E? and the interpreter evaluates it (it needs the type argument)
@@ -960,7 +960,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         val values = aggregateValuesOrNull(methodName, self, args, invoke)?.map { numberValue(methodName, it) } ?: return self.accessor.nothing()
         val sum: Any = when {
             values.all { it is Long } -> values.sumOf { it as Long }
-            else -> values.sumOf { it.toDouble() }
+            else -> values.sumOf { it.toDouble() }.also { check(it.isFinite()) { "Method '$methodName': the sum is not a finite Real" } } // a Real is always finite
         }
         return self.accessor.toTypedObject(sum, AnyType)
     }
@@ -969,7 +969,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         val values = aggregateValuesOrNull(methodName, self, args, invoke)?.map { numberValue(methodName, it) } ?: return self.accessor.nothing()
         return when {
             values.isEmpty() -> self.accessor.nothing()
-            else -> self.accessor.toTypedObject(values.sumOf { it.toDouble() } / values.size, StdLibDefault.Real)
+            else -> {
+                // a Real is always finite (David 26 Dec 2026)
+                val average = values.sumOf { it.toDouble() } / values.size
+                check(average.isFinite()) { "Method '$methodName': the average is not a finite Real" }
+                self.accessor.toTypedObject(average, StdLibDefault.Real)
+            }
         }
     }
 

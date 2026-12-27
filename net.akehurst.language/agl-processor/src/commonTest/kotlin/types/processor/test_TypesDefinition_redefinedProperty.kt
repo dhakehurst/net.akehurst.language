@@ -106,4 +106,36 @@ class test_TypesDefinition_redefinedProperty {
         assertEquals(1, errs.size, errs.joinToString("\n"))
         assertTrue(errs[0].contains("the same type as 'C'"), errs[0])
     }
+
+    @Test
+    fun var_redefining_val_with_subtype__no_error() {
+        // only a var in the supertype can be written through the supertype
+        val errs = typeErrors(
+            """
+            namespace test.Test
+              import std
+              data C { }
+              data D : C { }
+              data A { cmp val x: C? }
+              data B : A { cmp var x: D }
+            """.trimIndent()
+        )
+        assertTrue(errs.isEmpty(), errs.joinToString("\n"))
+    }
+
+    @Test
+    fun val_redefining_var_with_subtype__error() {
+        val errs = typeErrors(
+            """
+            namespace test.Test
+              import std
+              data C { }
+              data D : C { }
+              data A { cmp var x: C }
+              data B : A { cmp val x: D }
+            """.trimIndent()
+        )
+        assertEquals(1, errs.size, errs.joinToString("\n"))
+        assertTrue(errs[0].contains("the same type as 'C'"), errs[0])
+    }
 }
