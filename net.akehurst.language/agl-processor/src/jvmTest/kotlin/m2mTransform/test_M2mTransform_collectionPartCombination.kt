@@ -314,4 +314,73 @@ class test_M2mTransform_collectionPartCombination {
         assertTrue(result.passed.not(), result.asString())
         assertTrue(result.asString().contains("is matched by more than one part of the template"), result.asString())
     }
+
+    // --- follow-up report (27 Dec 2026): parts told apart by an expression over a variable that the same template binds, and by subrules ---
+
+    private fun transformExpr(sep: String, abstract: Boolean, literal: Boolean = false): String {
+        val aName = if (literal) "'A'" else "'p_' + n"
+        val bName = if (literal) "'B'" else "'r_' + n"
+        val (callA, callB) = if (abstract) Pair("ARule", "BRule") else Pair("A2C", "B2C")
+        val abstracts = if (abstract) """
+              abstract rule ARule { domain s a: A  domain t c: C }
+              abstract rule BRule { domain s b: B  domain t c: C }
+        """ else ""
+        val ext = if (abstract) Pair(" : ARule", " : BRule") else Pair("", "")
+        return """
+            namespace st
+            transform ST(s: TD, t: TD) {
+              top relation S2T {
+                domain s x: S { as == as_  bs == bs_ }
+                domain t y: T { cs == [ ac:... $sep bc:... ] }
+                where {
+                  relate all $callA { s := as_  t := ac }
+                  relate all $callB { s := bs_  t := bc }
+                }
+              }
+              $abstracts
+              relation A2C${ext.first} {
+                domain s a: A { n == n }
+                domain t c: C { n == $aName  kind == n }
+              }
+              relation B2C${ext.second} {
+                domain s b: B { n == n }
+                domain t c: C { n == $bName  kind == n }
+              }
+            }
+        """.trimIndent()
+    }
+
+    private fun exprCases(literal: Boolean = false): String {
+        val sx = s(listOf("a"), listOf("x"))
+        val tx = if (literal) t(c("A", "a"), c("B", "x")) else t(c("p_a", "a"), c("r_x", "x"))
+        return testCases(holds("Holds", sx, tx), save("Save", sx, tx), load("Load", tx, sx))
+    }
+
+    @Test
+    fun parts_told_apart_by_expression_partition() = runTest(transformExpr("&", abstract = false), exprCases())
+
+    @Test
+    fun parts_told_apart_by_expression_concatenation() = runTest(transformExpr(",", abstract = false), exprCases())
+
+    @Test
+    fun parts_told_apart_by_subrules_literal() = runTest(transformExpr("&", abstract = true, literal = true), exprCases(literal = true))
+
+    @Test
+    fun parts_told_apart_by_subrules_expression_partition() = runTest(transformExpr("&", abstract = true), exprCases())
+
+    @Test
+    fun parts_told_apart_by_subrules_expression_concatenation() = runTest(transformExpr(",", abstract = true), exprCases())
+
+    @Test
+    fun no_overlap_warning_when_parts_told_apart_by_prefix_or_subrules() {
+        listOf(
+            transformExpr("&", abstract = false), transformExpr("&", abstract = true), transformExpr("&", abstract = true, literal = true)
+        ).forEach { tr ->
+            val res = process(tr)
+            assertTrue(res.allIssues.none { it.code?.value == "M2M-045" }, res.allIssues.toString())
+        }
+        // the same prefix in both: they may overlap
+        val same = process(transformExpr("&", abstract = true).replace("'r_' + n", "'p_' + n"))
+        assertTrue(same.allIssues.warnings.any { it.code?.value == "M2M-045" }, same.allIssues.toString())
+    }
 }

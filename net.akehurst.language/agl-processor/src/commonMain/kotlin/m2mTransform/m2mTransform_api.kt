@@ -270,22 +270,28 @@ interface CollectionTemplate : PropertyTemplateRhs {
      * How the parts of the collection make it up (RL2-RL9, David 26 Dec 2026): `,` concatenation, `&` partition/interleave, `|` union,
      * precedence `,` over `&` over `|`, parentheses allowed. Null when the template is a plain sequence of members and gaps
      * with no two gaps side by side (then [elements] and [gaps] say it all).
-     * The leaves of the combination refer to [elements] and [gaps] by index.
+     * The leaves of the combination hold the member templates and segments; [elements] and [gaps] list them in the order written.
      */
     val combination: CollectionPartCombination?
+
+    /** the position of the member template of [part] in [elements] */
+    fun indexOf(part: CollectionPartElement): Int
+
+    /** the position of the segment of [part] in [gaps] */
+    fun indexOf(part: CollectionPartSegment): Int
 }
 
 /** a part of a [CollectionTemplate] that has a [CollectionTemplate.combination] */
 interface CollectionPart
 
-/** a member template, [CollectionTemplate.elements] at [elementIndex] */
+/** a member template of a combination */
 interface CollectionPartElement : CollectionPart {
-    val elementIndex: Int
+    val element: PropertyTemplateRhs
 }
 
-/** a segment ('...' or 'name:...'), [CollectionTemplate.gaps] at [segmentIndex] */
+/** a segment ('...' or 'name:...') of a combination */
 interface CollectionPartSegment : CollectionPart {
-    val segmentIndex: Int
+    val segment: CollectionTemplateGap
 }
 
 enum class CollectionCombinationKind(val separator: String) {

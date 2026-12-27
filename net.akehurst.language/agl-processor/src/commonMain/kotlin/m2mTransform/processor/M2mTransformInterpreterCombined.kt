@@ -1694,10 +1694,12 @@ class M2mTransformInterpreterCombined(
             val arg = evaluate(og, evc, argExpr)
             if (og.isNothing(arg)) return true
             rule.findOwnedDomainSignatureOrNull(dr)?.variable?.name?.value?.let { params[it] = arg }
-            val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl)
+            val m = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl) }
             alts = alts.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
             if (alts.isEmpty()) return true
         }
+        alts = alts.filter { deferredHoldWhereBound(it, evaluate) }
+        if (alts.isEmpty()) return true
         val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
         return alts.any { executeWhen(m2mExecution, rule, w, EvaluationContext.of(ruleArgs + params + it.matchedVariables)).first }
     }
@@ -1774,10 +1776,13 @@ class M2mTransformInterpreterCombined(
             val arg = evaluate(og, evc, argExpr)
             if (og.isNothing(arg)) return false
             rule.findOwnedDomainSignatureOrNull(dr)?.variable?.name?.value?.let { params[it] = arg }
-            val m = matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl)
+            // an expression over a variable that another property binds (e.g. n == 'p_' + m with k == m) is compared once all are matched
+            val m = deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), og, arg, tmpl) }
             alts = alts.flatMap { a -> m.alternatives.map { a.merge(it) } }.filter { it.isMatch }
             if (alts.isEmpty()) return false
         }
+        alts = alts.filter { deferredHoldWhereBound(it, evaluate) }
+        if (alts.isEmpty()) return false
         val w = rule.when_ ?: return true
         val ruleArgs = call.ruleArgumentByName.entries.associate { Pair(it.key.value, evaluate(m2mExecution.targetAccessorMutator, evc, it.value)) }
         return alts.any { executeWhen(m2mExecution, rule, w, EvaluationContext.of(ruleArgs + params + it.matchedVariables)).first }
@@ -2370,6 +2375,30 @@ class M2mTransformInterpreterCombined(
     }
 
     /**
+     * whether the template of [rule] for domain [dr] accepts [el], as the guide of a segment: its type, its property templates,
+     * and each expression whose variables that template binds itself (e.g. name == 'p_' + n with value == n); an expression over
+     * variables that only the rule's other domains bind is not compared here.
+     */
+    private fun guideTemplateAccepts(m2mExecution: M2mTransformExecution, accessorMutator: ObjectGraphAccessorMutator, rule: M2mTransformRule, dr: DomainReference, el: TypedObject): Boolean {
+        val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
+        val type = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
+        return when {
+            el.isNothing -> false
+            null != type && el.type.conformsTo(type).not() -> false
+            null == tpl -> true
+            else -> deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, EvaluationContext.of(emptyMap()), accessorMutator, el, tpl) }.alternatives
+                .any { alt -> alt.isMatch && deferredHoldWhereBound(alt) { og, e, ex -> evaluate(og, e, ex) } }
+        }
+    }
+
+    /**
+     * the deferred property templates of [alt] whose expression uses only variables [alt] binds hold (as [deferredHoldInternal]);
+     * one that uses a variable bound elsewhere (another domain, a 'where') is not compared here
+     */
+    private inline fun deferredHoldWhereBound(alt: TemplateMatchResult, evaluate: (og: ObjectGraphAccessorMutator, evc: EvaluationContext, expression: Expression) -> TypedObject): Boolean =
+        deferredHoldInternal(alt.deferred.filter { d -> d.expression.freeVariables.all { alt.matchedVariables.containsKey(it) } }, EvaluationContext.of(alt.matchedVariables), evaluate)
+
+    /**
      * all the ways the members of the template match the elements, each member a different element (as QVT Relations).
      * A List or OrderedSet keeps the order of the members, and elements not matched by a member must be in a gap ('...') at that position.
      * Any other collection is unordered: elements not matched by a member must be covered by a gap anywhere.
@@ -2392,8 +2421,10 @@ class M2mTransformInterpreterCombined(
         if (null != combination) {
             // RL2-RL9 (David 26 Dec 2026): parts combined by ',', '&', '|'; a guided segment holds the elements its call's rule template matches
             // (what each member and each guide accepts is found first, as the matching itself is not suspending)
-            val noVars = EvaluationContext.of(emptyMap())
             val memberResults = members.map { mt -> elements.map { el -> matchVariablesFromRhs(m2mExecution, evc, accessorMutator, el, mt).alternatives.filter { it.isMatch } } }
+            // an element is accepted if the template of the called rule for that domain matches it (guideTemplateAccepts).
+            // For an abstract rule (or one that others extend) the rules that extend it are tried too, as a call applies them
+            // (executeRuleWithOverridesInternal).
             val guideAccepts = gaps.map { gap ->
                 val call = gap?.guide
                 val dr = gap?.guideDomain
@@ -2401,23 +2432,18 @@ class M2mTransformInterpreterCombined(
                 when {
                     null == rule || null == dr -> null
                     else -> {
-                        val tpl = (rule as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs
-                        val type = rule.findOwnedDomainSignatureOrNull(dr)?.variable?.type
-                        elements.map { el ->
-                            when {
-                                el.isNothing -> false
-                                null != type && el.type.conformsTo(type).not() -> false
-                                null == tpl -> true
-                                // expressions over variables that the guide's other domains bind are not compared here
-                                else -> deferringUnbound(m2mExecution) { matchVariablesFromRhs(m2mExecution, noVars, accessorMutator, el, tpl) }.alternatives.any { it.isMatch }
-                            }
+                        val overriding = m2mExecution.targetTransform.allRule.filter { r -> r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { m2mExecution.ruleNamed(it) } }
+                        val candidates = when (rule) {
+                            is M2mTransformAbstractRule -> overriding.ifEmpty { listOf(rule) }
+                            else -> listOf(rule) + overriding
                         }
+                        elements.map { el -> candidates.any { r -> guideTemplateAccepts(m2mExecution, accessorMutator, r, dr, el) } }
                     }
                 }
             }
             val templateText = collectionTemplate.asString().replace(Regex("\\s+"), " ")
             val matches = M2mTransformInterpreterHelpers.combinationMatches(
-                combination, elements.size, ordered,
+                combination, collectionTemplate, elements.size, ordered,
                 segmentGuided = { si -> null != guideAccepts[si] },
                 segmentAccepts = { si, ei -> guideAccepts[si]?.get(ei) ?: false },
                 memberMatches = { mi, ei -> memberResults[mi][ei] },

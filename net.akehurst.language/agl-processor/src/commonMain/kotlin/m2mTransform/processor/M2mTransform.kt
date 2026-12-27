@@ -201,10 +201,10 @@ grammar $NAME : Base {
             constructor(val str kind: CollectionCombinationKind, cmp val str part: List<CollectionPart>)
           }
           data CollectionPartElement : CollectionPart {
-            constructor(val str elementIndex: Integer)
+            constructor(ref val str element: PropertyTemplateRhs)
           }
           data CollectionPartSegment : CollectionPart {
-            constructor(val str segmentIndex: Integer)
+            constructor(ref val str segment: CollectionTemplateGap)
           }
           data CollectionTemplate : PropertyTemplateRhs {
             constructor(cmp val str elements: List<PropertyTemplateRhs>, cmp val str gaps: List<CollectionTemplateGap?>, cmp val str combination: CollectionPartCombination? = ${'$'}nothing)
@@ -872,13 +872,13 @@ grammar $NAME : Base {
                 data("CollectionPartElement", CollectionPartElementDefault::class) {
                     supertype("CollectionPart")
                     constructor_ {
-                        parameter(setOf(VAL, STR), "elementIndex", "Integer")
+                        parameter(setOf(REF, VAL, STR), "element", "PropertyTemplateRhs")
                     }
                 }
                 data("CollectionPartSegment", CollectionPartSegmentDefault::class) {
                     supertype("CollectionPart")
                     constructor_ {
-                        parameter(setOf(VAL, STR), "segmentIndex", "Integer")
+                        parameter(setOf(REF, VAL, STR), "segment", "CollectionTemplateGap")
                     }
                 }
                 data("CollectionTemplate", CollectionTemplateDefault::class) {

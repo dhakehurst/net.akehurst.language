@@ -816,17 +816,17 @@ class M2mPatternExecutorCombined(
     }
 
     /** RL2-RL9 (David 26 Dec 2026), enforce by creation: the parts left to right; '|' keeps an object that is in several parts once (RL11) */
-    private fun buildCombination(evc: EvaluationContext, p: CollectionPart, elementFullNames: List<String>, gapVarNames: List<String?>): List<TypedObject> = when (p) {
-        is CollectionPartElement -> listOf(evc.getOrInParent(elementFullNames[p.elementIndex]) ?: error("${elementFullNames[p.elementIndex]} not found"))
-        is CollectionPartSegment -> segmentElements(evc, gapVarNames[p.segmentIndex])
+    private fun buildCombination(template: CollectionTemplate, evc: EvaluationContext, p: CollectionPart, elementFullNames: List<String>, gapVarNames: List<String?>): List<TypedObject> = when (p) {
+        is CollectionPartElement -> template.indexOf(p).let { i -> listOf(evc.getOrInParent(elementFullNames[i]) ?: error("${elementFullNames[i]} not found")) }
+        is CollectionPartSegment -> segmentElements(evc, gapVarNames[template.indexOf(p)])
         is CollectionPartCombination -> when (p.kind) {
             CollectionCombinationKind.UNION -> {
                 val res = mutableListOf<TypedObject>()
-                p.part.forEach { pt -> buildCombination(evc, pt, elementFullNames, gapVarNames).forEach { el -> if (res.none { accessorMutator.untyped(it) === accessorMutator.untyped(el) }) res.add(el) } }
+                p.part.forEach { pt -> buildCombination(template, evc, pt, elementFullNames, gapVarNames).forEach { el -> if (res.none { accessorMutator.untyped(it) === accessorMutator.untyped(el) }) res.add(el) } }
                 res
             }
 
-            else -> p.part.flatMap { buildCombination(evc, it, elementFullNames, gapVarNames) }
+            else -> p.part.flatMap { buildCombination(template, evc, it, elementFullNames, gapVarNames) }
         }
 
         else -> error("Unsupported collection part '$p'")
@@ -856,7 +856,7 @@ class M2mPatternExecutorCombined(
                 elementFullNames.getOrNull(i)?.let { resolvedElements.add(evc.getOrInParent(it) ?: error("$it not found")) }
             }
         } else {
-            resolvedElements.addAll(buildCombination(evc, combination, elementFullNames, gapVarNames))
+            resolvedElements.addAll(buildCombination(template, evc, combination, elementFullNames, gapVarNames))
         }
         targetValueCheck?.let { c -> resolvedElements.forEach { el -> c.check(el, null) { "an element of a '${lhsType.typeName.value}'" } } }
         val newElementColl = accessorMutator.createCollection(lhsType, resolvedElements)

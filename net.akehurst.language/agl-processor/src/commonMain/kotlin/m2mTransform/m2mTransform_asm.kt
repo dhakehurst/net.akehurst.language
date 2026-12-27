@@ -543,19 +543,25 @@ data class CollectionTemplateGapDefault(
     override fun toString(): String = name?.let { "${it.value}:..." } ?: "..."
 }
 
-data class CollectionPartElementDefault(override val elementIndex: Int) : CollectionPartElement
+data class CollectionPartElementDefault(override val element: PropertyTemplateRhs) : CollectionPartElement
 
-data class CollectionPartSegmentDefault(override val segmentIndex: Int) : CollectionPartSegment
+data class CollectionPartSegmentDefault(override val segment: CollectionTemplateGap) : CollectionPartSegment
 
 data class CollectionPartCombinationDefault(
     override val kind: CollectionCombinationKind,
     override val part: List<CollectionPart>
 ) : CollectionPartCombination
 
-data class CollectionTemplateDefault(
-    override val elements: List<PropertyTemplateRhs>,
-    override val gaps: List<CollectionTemplateGap?>,
-    override val combination: CollectionPartCombination? = null
+/**
+ * Without a [combination], [elements] and [gaps] as given. With a [combination], [elements] and [gaps] are its member templates
+ * and segments in the order written (the arguments must then be empty, or those same lists); a combination that is a plain
+ * sequence (one ',' of members and segments, no two segments side by side) is kept as [elements] and [gaps] only, with no combination,
+ * so a template has one form whoever builds it.
+ */
+class CollectionTemplateDefault(
+    elements: List<PropertyTemplateRhs>,
+    gaps: List<CollectionTemplateGap?>,
+    combination: CollectionPartCombination? = null
 ) : CollectionTemplate {
     companion object {
         /** without gaps (isSubset false), or with one unnamed gap before the members (isSubset true) */
@@ -563,14 +569,80 @@ data class CollectionTemplateDefault(
             elements,
             List(elements.size + 1) { i -> if (isSubset && 0 == i) CollectionTemplateGapDefault(null) else null }
         )
-    }
 
-    init {
-        when (combination) {
-            null -> check(gaps.size == elements.size + 1) { "gaps must have one more entry than elements" }
-            else -> check(gaps.all { null != it }) { "the segments of a combination are not null" }
+        /** the elements and gaps of [c] if it is a plain sequence, else null */
+        private fun plainOf(c: CollectionPartCombination): Pair<List<PropertyTemplateRhs>, List<CollectionTemplateGap?>>? {
+            if (CollectionCombinationKind.CONCATENATION != c.kind) return null
+            val els = mutableListOf<PropertyTemplateRhs>()
+            val gs = mutableListOf<CollectionTemplateGap?>()
+            var pending: CollectionTemplateGap? = null
+            for (p in c.part) {
+                when (p) {
+                    is CollectionPartElement -> {
+                        gs.add(pending); pending = null; els.add(p.element)
+                    }
+
+                    is CollectionPartSegment -> {
+                        if (null != pending) return null
+                        pending = p.segment
+                    }
+
+                    else -> return null
+                }
+            }
+            gs.add(pending)
+            return Pair(els, gs)
+        }
+
+        private fun leaves(p: CollectionPart, els: MutableList<PropertyTemplateRhs>, gs: MutableList<CollectionTemplateGap?>) {
+            when (p) {
+                is CollectionPartElement -> els.add(p.element)
+                is CollectionPartSegment -> gs.add(p.segment)
+                is CollectionPartCombination -> p.part.forEach { leaves(it, els, gs) }
+                else -> error("Unsupported collection part '$p'")
+            }
         }
     }
+
+    override val elements: List<PropertyTemplateRhs>
+    override val gaps: List<CollectionTemplateGap?>
+    override val combination: CollectionPartCombination?
+
+    init {
+        val plain = combination?.let { plainOf(it) }
+        when {
+            null == combination -> {
+                check(gaps.size == elements.size + 1) { "gaps must have one more entry than elements" }
+                this.elements = elements
+                this.gaps = gaps
+                this.combination = null
+            }
+
+            else -> {
+                val els = mutableListOf<PropertyTemplateRhs>()
+                val gs = mutableListOf<CollectionTemplateGap?>()
+                leaves(combination, els, gs)
+                check(elements.isEmpty() || elements == els) { "with a combination, the elements are those of the combination" }
+                check(gaps.isEmpty() || gaps == gs) { "with a combination, the gaps are the segments of the combination" }
+                when (plain) {
+                    null -> {
+                        this.elements = els
+                        this.gaps = gs
+                        this.combination = combination
+                    }
+
+                    else -> {
+                        this.elements = plain.first
+                        this.gaps = plain.second
+                        this.combination = null
+                    }
+                }
+            }
+        }
+    }
+
+    override fun indexOf(part: CollectionPartElement): Int = elements.indexOfFirst { it === part.element }
+    override fun indexOf(part: CollectionPartSegment): Int = gaps.indexOfFirst { it === part.segment }
 
     override val isSubset: Boolean get() = gaps.any { null != it }
 
@@ -604,10 +676,18 @@ data class CollectionTemplateDefault(
         }
     }
 
+    override fun hashCode(): Int = listOf(elements, gaps, combination).hashCode()
+    override fun equals(other: Any?): Boolean = when (other) {
+        !is CollectionTemplateDefault -> false
+        else -> elements == other.elements && gaps == other.gaps && combination == other.combination
+    }
+
+    override fun toString(): String = "CollectionTemplateDefault(elements=$elements, gaps=$gaps, combination=$combination)"
+
     /** a combination is put in parentheses when it is a part of a combination of a different kind (RL7: clear, whatever the precedence) */
     private fun partAsString(part: CollectionPart, indent: Indent, imports: List<Import>, parentKind: CollectionCombinationKind?): String = when (part) {
-        is CollectionPartElement -> elements[part.elementIndex].asString(indent, imports)
-        is CollectionPartSegment -> gaps[part.segmentIndex].toString()
+        is CollectionPartElement -> part.element.asString(indent, imports)
+        is CollectionPartSegment -> part.segment.toString()
         is CollectionPartCombination -> {
             val sep = when (part.kind) {
                 CollectionCombinationKind.CONCATENATION -> ",\n$indent"

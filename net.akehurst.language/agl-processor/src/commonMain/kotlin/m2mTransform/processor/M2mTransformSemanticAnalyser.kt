@@ -17,6 +17,8 @@
 
 package net.akehurst.language.m2mTransform.processor
 
+import net.akehurst.language.m2mTransform.api.M2mTransformAbstractRule
+import net.akehurst.language.m2mTransform.processor.M2mTransformInterpreterHelpers.extendsRule
 import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.kotlinx.issues.api.IssueCode
 import net.akehurst.language.base.api.ReferenceKeyExt.asPossiblyQualifiedName
@@ -497,8 +499,6 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val inRule = "In rule '${rule.name.value}' of transform '${def.name.value}'"
         fun isForAll(c: RuleCall) = c is RuleWhereCallRelationForAll || c is RuleWhereCallMappingForAll
         fun guideType(g: CollectionTemplateGap): TypeInstance? = g.guide?.let { c -> g.guideDomain?.let { dr -> c.resolved?.findOwnedDomainSignatureOrNull(dr)?.variable?.type } }
-        fun guideTemplate(g: CollectionTemplateGap): PropertyTemplateRhs? =
-            g.guide?.let { c -> g.guideDomain?.let { dr -> (c.resolved as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs } }
 
         fun checkCombination(ct: CollectionTemplate, comb: CollectionPartCombination, type: TypeInstance?, dr: DomainReference) {
             val where = "$inRule, in the template '${ct.asString().replace(Regex("\\s+"), " ")}'"
@@ -530,34 +530,72 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             }
             val rd = type?.resolvedDefinitionOrNull
             val ordered = null == rd || rd == StdLibDefault.List || rd == StdLibDefault.OrderedSet || rd.conformsTo(StdLibDefault.List) || rd.conformsTo(StdLibDefault.OrderedSet)
-            fun isUnguidedSegment(p: CollectionPart) = p is CollectionPartSegment && null == ct.gaps[p.segmentIndex]?.guide
+            fun isUnguidedSegment(p: CollectionPart) = p is CollectionPartSegment && null == p.segment.guide
             fun hasRemainder(p: CollectionPart): Boolean = when (p) {
                 is CollectionPartSegment -> isUnguidedSegment(p)
                 is CollectionPartCombination -> p.part.any { hasRemainder(it) }
                 else -> false
             }
             fun guidedSegments(p: CollectionPart): List<CollectionTemplateGap> = when (p) {
-                is CollectionPartSegment -> listOfNotNull(ct.gaps[p.segmentIndex]?.takeIf { null != it.guide })
+                is CollectionPartSegment -> listOfNotNull(p.segment.takeIf { null != it.guide })
                 is CollectionPartCombination -> p.part.flatMap { guidedSegments(it) }
                 else -> emptyList()
             }
 
-            fun literalOf(rhs: PropertyTemplateRhs): Any? = ((rhs as? PropertyTemplateExpression)?.expression as? LiteralExpression)?.value
-            // two templates can match the same element unless their types are unrelated, or a property has different literal values in both
-            fun canOverlap(a: CollectionTemplateGap, b: CollectionTemplateGap): Boolean {
-                val ta = (guideTemplate(a) as? ObjectTemplate)?.type ?: guideType(a) ?: return true
-                val tb = (guideTemplate(b) as? ObjectTemplate)?.type ?: guideType(b) ?: return true
+            // the value a property template gives: exactly a literal, or a string that starts with a literal ('p_' + n); null if not known
+            fun knownStringStart(rhs: PropertyTemplateRhs): Pair<Any, Boolean>? {
+                val e = (rhs as? PropertyTemplateExpression)?.expression ?: return null
+                return when {
+                    e is LiteralExpression -> Pair(e.value, true)
+                    e is InfixExpression && e.operators.firstOrNull() == "+" && (e.expressions.first() as? LiteralExpression)?.value is String ->
+                        Pair((e.expressions.first() as LiteralExpression).value, false)
+
+                    else -> null
+                }
+            }
+
+            fun cannotBeEqual(a: Pair<Any, Boolean>, b: Pair<Any, Boolean>): Boolean = when {
+                a.second && b.second -> a.first != b.first
+                a.first is String && b.first is String -> {
+                    val sa = a.first as String
+                    val sb = b.first as String
+                    // a string that starts with sa and one that starts with sb (or is it) are different if neither start is a start of the other
+                    sa.startsWith(sb).not() && sb.startsWith(sa).not()
+                }
+
+                else -> false
+            }
+
+            // the rules a call applies to an element: the rule, and the (non-abstract) rules that extend it; for an abstract rule only those, if any
+            fun appliedRules(g: CollectionTemplateGap): List<M2mTransformRule> {
+                val rule = g.guide?.resolved ?: return emptyList()
+                val overriding = def.allRule.filter { r -> r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { n -> def.allRule.firstOrNull { it.name == n } } }
+                return when (rule) {
+                    is M2mTransformAbstractRule -> overriding.ifEmpty { listOf(rule) }
+                    else -> listOf(rule) + overriding
+                }
+            }
+
+            // two rule templates can match the same element unless their types are unrelated, or a property has values that cannot be equal
+            fun canOverlap(ra: M2mTransformRule, rb: M2mTransformRule, dr: DomainReference): Boolean {
+                val tplA = (ra as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs as? ObjectTemplate
+                val tplB = (rb as? M2mTransformPatternRule)?.findOwnedDomainTemplateOrNull(dr)?.rhs as? ObjectTemplate
+                val ta = tplA?.type ?: ra.findOwnedDomainSignatureOrNull(dr)?.variable?.type ?: return true
+                val tb = tplB?.type ?: rb.findOwnedDomainSignatureOrNull(dr)?.variable?.type ?: return true
                 if (null == ta.resolvedDefinitionOrNull || null == tb.resolvedDefinitionOrNull) return true
                 if (!ta.conformsTo(tb) && !tb.conformsTo(ta)) return false
-                val oa = guideTemplate(a) as? ObjectTemplate ?: return true
-                val ob = guideTemplate(b) as? ObjectTemplate ?: return true
-                val differs = oa.propertyTemplateByName.any { (pn, pta) ->
-                    val ptb = ob.propertyTemplateByName[pn]
-                    val la = literalOf(pta.rhs)
-                    val lb = ptb?.let { literalOf(it.rhs) }
-                    null != la && null != lb && la != lb
+                if (null == tplA || null == tplB) return true
+                val differs = tplA.propertyTemplateByName.any { (pn, pta) ->
+                    val va = knownStringStart(pta.rhs)
+                    val vb = tplB.propertyTemplateByName[pn]?.let { knownStringStart(it.rhs) }
+                    null != va && null != vb && cannotBeEqual(va, vb)
                 }
                 return !differs
+            }
+
+            fun canOverlap(a: CollectionTemplateGap, b: CollectionTemplateGap): Boolean {
+                val dr = a.guideDomain ?: return true
+                return appliedRules(a).any { ra -> appliedRules(b).any { rb -> canOverlap(ra, rb, dr) } }
             }
 
             fun warnOverlaps(parts: List<CollectionPart>) {

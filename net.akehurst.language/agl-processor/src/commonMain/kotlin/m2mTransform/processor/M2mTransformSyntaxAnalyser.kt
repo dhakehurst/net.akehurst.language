@@ -494,64 +494,20 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         return PropertyTemplateDefault(SimpleName(id), rhs, isReference)
     }
 
-    /**
-     * A part of a collection template while it is read: a member template, a gap, or parts combined by one kind of separator.
-     * (The ASM refers to members and gaps by index, see [CollectionTemplate.combination].)
-     */
-    private sealed class ReadPart {
-        data class Member(val template: PropertyTemplateRhs) : ReadPart()
-        data class Gap(val gap: CollectionTemplateGap) : ReadPart()
-        data class Combined(val kind: CollectionCombinationKind, val part: List<ReadPart>) : ReadPart()
-    }
-
     /** parts combined by [kind]; one part is the part itself, a part combined by the same kind is flattened (the operators are associative) */
-    private fun combined(kind: CollectionCombinationKind, parts: List<ReadPart>): ReadPart = when (parts.size) {
+    private fun combined(kind: CollectionCombinationKind, parts: List<CollectionPart>): CollectionPart = when (parts.size) {
         1 -> parts[0]
-        else -> ReadPart.Combined(kind, parts.flatMap { if (it is ReadPart.Combined && it.kind == kind) it.part else listOf(it) })
+        else -> CollectionPartCombinationDefault(kind, parts.flatMap { if (it is CollectionPartCombination && it.kind == kind) it.part else listOf(it) })
     }
 
     // collectionTemplate = ( variableName ':' )? '[' collectionUnion? ']' ;
     private fun collectionTemplate(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionTemplate {
         val variableName = (children[0] as? List<Any>)?.getOrNull(0) as? String
-        val root = children[2] as ReadPart?
-        val sequence: List<ReadPart>? = when (root) {
-            null -> emptyList()
-            is ReadPart.Combined -> if (root.kind == CollectionCombinationKind.CONCATENATION && root.part.none { it is ReadPart.Combined }) root.part else null
-            else -> listOf(root)
-        }
-        // a plain sequence of members and gaps, no two gaps side by side: members + the gap before each (as before RL2)
-        val plain = null != sequence && sequence.zipWithNext().none { (a, b) -> a is ReadPart.Gap && b is ReadPart.Gap }
-        val template = when {
-            plain -> {
-                val members = mutableListOf<PropertyTemplateRhs>()
-                val gaps = mutableListOf<CollectionTemplateGap?>(null)
-                sequence!!.forEach { p ->
-                    when (p) {
-                        is ReadPart.Member -> {
-                            members.add(p.template); gaps.add(null)
-                        }
-
-                        is ReadPart.Gap -> gaps[gaps.size - 1] = p.gap
-                        is ReadPart.Combined -> error("Invalid state")
-                    }
-                }
-                CollectionTemplateDefault(members, gaps)
-            }
-
-            else -> {
-                val members = mutableListOf<PropertyTemplateRhs>()
-                val gaps = mutableListOf<CollectionTemplateGap>()
-                fun toPart(p: ReadPart): CollectionPart = when (p) {
-                    is ReadPart.Member -> CollectionPartElementDefault(members.size).also { members.add(p.template) }
-                    is ReadPart.Gap -> CollectionPartSegmentDefault(gaps.size).also { gaps.add(p.gap) }
-                    is ReadPart.Combined -> CollectionPartCombinationDefault(p.kind, p.part.map { toPart(it) })
-                }
-                val comb = when (val r = root!!) {
-                    is ReadPart.Combined -> toPart(r) as CollectionPartCombination
-                    else -> CollectionPartCombinationDefault(CollectionCombinationKind.CONCATENATION, listOf(toPart(r)))
-                }
-                CollectionTemplateDefault(members, gaps, comb)
-            }
+        // a plain sequence of members and gaps is kept as elements and gaps by CollectionTemplateDefault
+        val template = when (val root = children[2] as CollectionPart?) {
+            null -> CollectionTemplateDefault(emptyList(), listOf(null))
+            is CollectionPartCombination -> CollectionTemplateDefault(emptyList(), emptyList(), root)
+            else -> CollectionTemplateDefault(emptyList(), emptyList(), CollectionPartCombinationDefault(CollectionCombinationKind.CONCATENATION, listOf(root)))
         }
         return template.apply {
             variableName?.let { setIdentifierValue(SimpleName(variableName)) }
@@ -559,20 +515,20 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     }
 
     // collectionUnion = [collectionInterleave / '|']+ ;
-    private fun collectionUnion(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReadPart =
-        combined(CollectionCombinationKind.UNION, (children as List<Any>).toSeparatedList<Any, ReadPart, String>().items)
+    private fun collectionUnion(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionPart =
+        combined(CollectionCombinationKind.UNION, (children as List<Any>).toSeparatedList<Any, CollectionPart, String>().items)
 
     // collectionInterleave = [collectionSequence / '&']+ ;
-    private fun collectionInterleave(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReadPart =
-        combined(CollectionCombinationKind.INTERLEAVE, (children as List<Any>).toSeparatedList<Any, ReadPart, String>().items)
+    private fun collectionInterleave(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionPart =
+        combined(CollectionCombinationKind.INTERLEAVE, (children as List<Any>).toSeparatedList<Any, CollectionPart, String>().items)
 
     // collectionSequence = collectionGapRun | collectionGapRun? collectionElementRun ( collectionGapRun collectionElementRun )* collectionGapRun? ;
-    private fun collectionSequence(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReadPart {
-        val parts = mutableListOf<ReadPart>()
+    private fun collectionSequence(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionPart {
+        val parts = mutableListOf<CollectionPart>()
         fun add(v: Any?) {
             when (v) {
                 null -> Unit
-                is ReadPart -> parts.add(v)
+                is CollectionPart -> parts.add(v)
                 is List<*> -> v.forEach { add(it) }
                 else -> Unit // a literal
             }
@@ -582,22 +538,22 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     }
 
     // collectionGapRun = ','? [collectionGap / ',']+ ','? ;
-    private fun collectionGapRun(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReadPart> =
-        (children[1] as List<Any>).filterIsInstance<CollectionTemplateGap>().map { ReadPart.Gap(it) }
+    private fun collectionGapRun(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<CollectionPart> =
+        (children[1] as List<Any>).filterIsInstance<CollectionTemplateGap>().map { CollectionPartSegmentDefault(it) }
 
     // collectionElementRun = [collectionElement / ',']+ ;
-    private fun collectionElementRun(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<ReadPart> =
-        (children as List<Any>).toSeparatedList<Any, ReadPart, String>().items
+    private fun collectionElementRun(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<CollectionPart> =
+        (children as List<Any>).toSeparatedList<Any, CollectionPart, String>().items
 
     // collectionElement = propertyTemplateRhs | collectionGroup ;
-    private fun collectionElement(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReadPart = when (val c = children[0]) {
-        is PropertyTemplateRhs -> ReadPart.Member(c)
-        else -> c as ReadPart
+    private fun collectionElement(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionPart = when (val c = children[0]) {
+        is PropertyTemplateRhs -> CollectionPartElementDefault(c)
+        else -> c as CollectionPart
     }
 
     // collectionGroup = '(' collectionUnion ')' ;
-    private fun collectionGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): ReadPart =
-        children[1] as ReadPart
+    private fun collectionGroup(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionPart =
+        children[1] as CollectionPart
 
     // collectionGap = ( variableName ':' )? '...' ;
     private fun collectionGap(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CollectionTemplateGap {

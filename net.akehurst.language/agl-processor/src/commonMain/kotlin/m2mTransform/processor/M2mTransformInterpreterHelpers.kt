@@ -30,6 +30,7 @@ import net.akehurst.language.m2mTransform.api.RuleCall
 import net.akehurst.language.m2mTransform.api.CollectionCombinationKind
 import net.akehurst.language.m2mTransform.api.CollectionPart
 import net.akehurst.language.m2mTransform.api.CollectionPartCombination
+import net.akehurst.language.m2mTransform.api.CollectionTemplate
 import net.akehurst.language.m2mTransform.api.CollectionPartElement
 import net.akehurst.language.m2mTransform.api.CollectionPartSegment
 import net.akehurst.language.m2mTransform.api.RuleWhere
@@ -157,6 +158,7 @@ object M2mTransformInterpreterHelpers {
      */
     fun <R> combinationMatches(
         comb: CollectionPartCombination,
+        template: CollectionTemplate,
         elementCount: Int,
         ordered: Boolean,
         segmentGuided: (segmentIndex: Int) -> Boolean,
@@ -171,14 +173,14 @@ object M2mTransformInterpreterHelpers {
         var severalParts = false
 
         fun accepts(p: CollectionPart, e: Int): Boolean = when (p) {
-            is CollectionPartElement -> mm(p.elementIndex, e).isNotEmpty()
-            is CollectionPartSegment -> segmentGuided(p.segmentIndex) && sa(p.segmentIndex, e)
+            is CollectionPartElement -> mm(template.indexOf(p), e).isNotEmpty()
+            is CollectionPartSegment -> segmentGuided(template.indexOf(p)) && sa(template.indexOf(p), e)
             is CollectionPartCombination -> p.part.any { accepts(it, e) }
             else -> false
         }
 
         fun hasRemainder(p: CollectionPart): Boolean = when (p) {
-            is CollectionPartSegment -> !segmentGuided(p.segmentIndex)
+            is CollectionPartSegment -> !segmentGuided(template.indexOf(p))
             is CollectionPartCombination -> p.part.any { hasRemainder(it) }
             else -> false
         }
@@ -190,13 +192,13 @@ object M2mTransformInterpreterHelpers {
 
         fun match(p: CollectionPart, idx: List<Int>): List<CombinationMatch<R>> = when (p) {
             is CollectionPartElement -> when (idx.size) {
-                1 -> mm(p.elementIndex, idx[0]).map { CombinationMatch(mapOf(p.elementIndex to it), emptyMap()) }
+                1 -> mm(template.indexOf(p), idx[0]).map { CombinationMatch(mapOf(template.indexOf(p) to it), emptyMap()) }
                 else -> emptyList()
             }
 
             is CollectionPartSegment -> when {
-                segmentGuided(p.segmentIndex) && idx.any { !sa(p.segmentIndex, it) } -> emptyList()
-                else -> listOf(CombinationMatch(emptyMap(), mapOf(p.segmentIndex to idx)))
+                segmentGuided(template.indexOf(p)) && idx.any { !sa(template.indexOf(p), it) } -> emptyList()
+                else -> listOf(CombinationMatch(emptyMap(), mapOf(template.indexOf(p) to idx)))
             }
 
             is CollectionPartCombination -> when (p.kind) {
@@ -214,9 +216,9 @@ object M2mTransformInterpreterHelpers {
                             val ends: IntRange = when {
                                 k == p.part.size - 1 -> idx.size..idx.size
                                 part is CollectionPartElement -> (start + 1)..minOf(start + 1, idx.size)
-                                part is CollectionPartSegment && segmentGuided(part.segmentIndex) -> {
+                                part is CollectionPartSegment && segmentGuided(template.indexOf(part)) -> {
                                     var e = start
-                                    while (e < idx.size && sa(part.segmentIndex, idx[e])) e++
+                                    while (e < idx.size && sa(template.indexOf(part), idx[e])) e++
                                     start..e
                                 }
 
@@ -261,7 +263,7 @@ object M2mTransformInterpreterHelpers {
         }
 
         fun segmentsIn(p: CollectionPart): List<Int> = when (p) {
-            is CollectionPartSegment -> listOf(p.segmentIndex)
+            is CollectionPartSegment -> listOf(template.indexOf(p))
             is CollectionPartCombination -> p.part.flatMap { segmentsIn(it) }
             else -> emptyList()
         }
