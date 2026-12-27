@@ -11,6 +11,12 @@ A processor generates its types from the grammar, see
 [What the default ASM looks like](../GETTING_STARTED.md#what-the-default-asm-looks-like).
 `processor.typesDomain` gives them; `processor.typesDomain.asString()` prints them in this DSL.
 
+Generated properties are `var`. The supertype generated for a choice of rules, e.g. `ForStatement` for
+`forStatement = basicForStatement | enhancedForStatement ;`, gets each property that all its alternatives have with the same type.
+If the property is nullable in only some alternatives, the supertype has it nullable and `val`, e.g. `val expression: Expression?`:
+a `var` would let `$nothing` be written into an alternative whose property is not nullable (see [Type parameters and variance](#type-parameters-and-variance)
+and [Redefined properties](#redefined-properties)).
+
 ## Giving a processor your own types
 
 Pass a types string as `typeStr`. A namespace named after the grammar's qualified name (`example.Shapes`)
@@ -161,6 +167,7 @@ data Cell<T> { var content: T }   // Cell<Circle> does not conform to Cell<Shape
 
 A property with the name of a property of a supertype redefines it. Its type must conform to the inherited type, so that a value read through the supertype
 has the type the supertype says: `data A { val p: C? }` and `data B : A { val p: D }` (with `D` a subtype of `C`) is fine, `val p: String` in `B` is an ERROR, and so is `val p: C?` redefining `val p: C`.
-If either property is `var`, the types must be the same, because a value can also be written through the supertype.
+If the inherited property is `var`, the types must be the same, because a value can also be written through the supertype.
+A `var` may redefine a `val` with a conforming type: `data B : A { var p: D }` is fine, it is written only through `B`.
 The error's hint gives the type to use.
 

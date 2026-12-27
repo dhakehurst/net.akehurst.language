@@ -192,6 +192,12 @@ For the same reason, `NonTerminal.ruleReference` in the grammar model is a plain
 single target (TP19). It is the one by-name reference in agl's models that is not a `ref`;
 `NonTerminal.referencedRule(grammar)` gives the rule for a given grammar being built.
 
+For the generated types, a rule inherited from `Base` that uses (directly or through other rules) a rule overridden in `Ext`
+gets its own type in `Ext`'s namespace. The type of a replacing override (`override item = ...`) is a subtype of the
+type of `Base`'s `item` only if it is compatible with it: it has every property of that type, with a conforming type
+(the same type for a `var`, see [Redefined properties](types.md#redefined-properties)). Otherwise it is not a subtype,
+so it never inherits a property that its objects never get.
+
 The default goal rule is the first rule written in the target grammar, so after an override it is often
 necessary to set it with `#defaultGoalRule`:
 

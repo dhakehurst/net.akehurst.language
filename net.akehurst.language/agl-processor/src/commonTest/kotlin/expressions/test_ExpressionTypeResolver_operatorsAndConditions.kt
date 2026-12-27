@@ -41,6 +41,7 @@ class test_ExpressionTypeResolver_operatorsAndConditions {
                 propertyPrimitiveType("oi", "Integer", true)
                 propertyPrimitiveType("r", "Real", false)
                 propertyPrimitiveType("s", "String", false)
+                propertyPrimitiveType("t", "Timestamp", false)
                 propertyPrimitiveType("b", "Boolean", false)
                 propertyPrimitiveType("ob", "Boolean", true)
                 propertyListType("l", false) { ref("Integer") }
@@ -101,6 +102,9 @@ class test_ExpressionTypeResolver_operatorsAndConditions {
     fun comparison_strings() = check("s >= 'a'", StdLibDefault.Boolean)
 
     @Test
+    fun comparison_timestamps() = check("t < t", StdLibDefault.Boolean)
+
+    @Test
     fun equality_never_nullable() = check("oi == 3", StdLibDefault.Boolean)
 
     @Test
@@ -121,6 +125,9 @@ class test_ExpressionTypeResolver_operatorsAndConditions {
 
     @Test
     fun compare_string_with_integer__error() = error("s < 1", "'<' is not defined")
+
+    @Test
+    fun compare_timestamp_with_string__error() = error("t > s", "two Timestamps")
 
     @Test
     fun plus_boolean__error() = error("b + 1", "'+' is not defined")

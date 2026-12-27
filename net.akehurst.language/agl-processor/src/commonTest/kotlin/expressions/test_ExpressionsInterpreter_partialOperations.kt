@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Q6 (David 25 Dec 2026): a partial operation used outside its domain (Integer x / 0 and x % 0, an index out of range,
+ * Q6 (David 25 Dec 2026): a partial operation used outside its domain (x / 0 and x % 0, a Real result that is not finite, an index out of range,
  * 'first'/'last' of an empty List or OrderedSet) is an ERROR that fails the evaluation up to the nearest catch point, as a failed 'as' (Q4).
  * The types of these operations stay as written (not nullable).
  */
@@ -61,6 +61,21 @@ class test_ExpressionsInterpreter_partialOperations {
             Triple("(7 / 0) + 1", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
             Triple("{ x: Integer? := 7 / 0 in 'caught' }", "caught", ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
             Triple("{ x := 7 / 0 in 'not caught' }", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            // a Real is always finite (David 26 Dec 2026)
+            Triple("7.0 / 2", 3.5, null),
+            Triple("7.0 / 0", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("7 / 0.0", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("0.0 / 0.0", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("7.5 % 0", Unit, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("{ x: Real? := 7.0 / 0 in 'caught' }", "caught", ExpressionsIssues.EXP_102_DIVISION_BY_ZERO.code),
+            Triple("'1.0E308'.toReal() * 10", Unit, ExpressionsIssues.EXP_124_REAL_NOT_FINITE.code),
+            Triple("'1.0E308'.toReal() + '1.0E308'.toReal()", Unit, ExpressionsIssues.EXP_124_REAL_NOT_FINITE.code),
+            Triple("0 - '1.0E308'.toReal() - '1.0E308'.toReal()", Unit, ExpressionsIssues.EXP_124_REAL_NOT_FINITE.code),
+            Triple("'1.0E308'.toReal() / 0.1", Unit, ExpressionsIssues.EXP_124_REAL_NOT_FINITE.code),
+            Triple("'NaN'.toReal()", Unit, null),
+            Triple("'Infinity'.toReal()", Unit, null),
+            Triple("'1.0E400'.toReal()", Unit, null),
+            Triple("'2.5'.toReal()", 2.5, null),
             Triple("List(1, 2)[1]", 2L, null),
             Triple("List(1, 2)[2]", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),
             Triple("List(1, 2)[-1]", Unit, ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code),

@@ -197,6 +197,9 @@ object ExpressionsIssues {
     /** No constructor of the type takes the arguments given. */
     val EXP_123_CONSTRUCTOR_NOT_FOUND = LanguageIssueDefinition("EXP-123", "Give the arguments of one of the constructors listed in the message.")
 
+    /** An arithmetic operation on Reals whose result is not finite (overflow, or an operand that is not finite). */
+    val EXP_124_REAL_NOT_FINITE = LanguageIssueDefinition("EXP-124", "A Real is always finite: keep the values in range, or check them first (see 'Partial operations' in the expressions documentation).")
+
     // ---- Kotlin objects ----
 
     /** A mapping between a Kotlin object and its value failed. */
