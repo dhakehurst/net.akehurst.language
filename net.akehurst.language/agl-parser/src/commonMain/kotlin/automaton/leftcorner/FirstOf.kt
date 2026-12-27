@@ -128,11 +128,7 @@ internal class FirstOf(
                                     is RuntimeRuleRhsEmbedded -> {
                                         this._readEmbedded = true
                                         val embSS = rhs.embeddedRuntimeRuleSet.fetchStateSetFor(rhs.embeddedStartRule.tag, AutomatonKind.LOOKAHEAD_1)
-                                        val f = embSS.firstOf.firstOfNotEmpty(
-                                            embSS.canonicalUserGoalRule,
-                                            doneRp,
-                                            hashMapOf()
-                                        )
+                                        val f = embSS.firstOf.firstOfGoalToFixedPoint(embSS.canonicalUserGoalRule)
                                         val embSkipTerms = rhs.embeddedRuntimeRuleSet.skipTerminals
                                         result = result.union(f.result).union(LookaheadSetPart.createFromRuntimeRules(embSkipTerms))
                                         // an embedded rule is a nonterminal: FIRST(X b) = FIRST(X) + (FIRST(b) if X is nullable),
@@ -169,6 +165,24 @@ internal class FirstOf(
             doneRp[rulePosition] = existing
         }
         return existing
+    }
+
+    // FIRST of an embedded grammar's goal rule, to a fixed point, keyed by RuntimeRule.number
+    private val _goalToFixedPoint = hashMapOf<Int, FirstOfResult>()
+
+    /**
+     * FIRST of the goal rule of this (embedded) grammar, repeated to a fixed point as in [expectedAt] (P5).
+     * It is computed with fresh working values, so it does not depend on earlier calls, and is kept: the grammar does not change.
+     * It terminates when no embedded grammar can be reached again at the same position (a same-position embedding cycle).
+     */
+    internal fun firstOfGoalToFixedPoint(goal: RuntimeRule): FirstOfResult = _goalToFixedPoint.getOrPut(goal.number) {
+        val fo = FirstOf()
+        var res: FirstOfResult
+        do {
+            val before = HashMap(fo._firstOfNotEmpty)
+            res = fo.firstOfNotEmpty(goal, mutableMapOf(), hashMapOf())
+        } while (before != fo._firstOfNotEmpty)
+        res
     }
 
     private fun firstOfNotEmpty(rule: RuntimeRule, doneRp: MutableMap<RulePositionRuntime, FirstOfResult>, done: MutableMap<Int, Boolean>): FirstOfResult {
