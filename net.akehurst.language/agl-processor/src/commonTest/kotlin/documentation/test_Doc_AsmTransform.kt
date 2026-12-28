@@ -58,7 +58,7 @@ class test_Doc_AsmTransform {
             }
         """
         val expected = """
-            example.Shapes.Unit() { item := List(
+            example.Shapes.Unit() { itemList := List(
               example.Shapes.Circle() {
                 name := 'c'
                 radius := '5'
@@ -84,7 +84,7 @@ class test_Doc_AsmTransform {
             }
         """
         val expected = """
-            example.Shapes.Unit() { item := List(
+            example.Shapes.Unit() { itemList := List(
               example.Shapes.Disc() {
                 name := 'c'
                 radius := example.Shapes.Radius() { number := '5' }
@@ -105,7 +105,8 @@ class test_Doc_AsmTransform {
             namespace example
             grammar Shapes {
                 skip leaf WS = "\s+" ;
-                unit = coloured* ;
+                unit = colouredList ;
+                colouredList = coloured* ;
                 coloured = shape colour ;
                 shape = circle | square ;
                 circle = 'circle' ID ;
@@ -127,7 +128,7 @@ class test_Doc_AsmTransform {
         val processed = result.processor!!.process("circle c red square s blue")
         assertTrue(processed.allIssues.errors.isEmpty(), processed.allIssues.toString())
         val expected = """
-            example.Shapes.Unit() { coloured := List(
+            example.Shapes.Unit() { colouredList := List(
               example.Shapes.Circle() {
                 id := 'c'
                 colour := 'red'
@@ -169,7 +170,7 @@ class test_Doc_AsmTransform {
             }
         """
         val expected = """
-            example.Shapes.Unit() { item := List(
+            example.Shapes.Unit() { itemList := List(
               example.Shapes.Circle() {
                 name := 'c'
                 radius := example.Shapes.Radius() { number := '5' }

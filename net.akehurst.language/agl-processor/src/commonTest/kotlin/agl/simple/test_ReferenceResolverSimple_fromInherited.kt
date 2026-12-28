@@ -36,7 +36,8 @@ class test_ReferenceResolverSimple_fromInherited {
             namespace test
             grammar Test {
                 skip leaf WS = "\s+" ;
-                unit = element* ;
+                unit = elementList ;
+                elementList = element* ;
                 element = package | def | use ;
                 package = 'package' ID '{' element* '}' ;
                 def = 'def' ID general* body? ;

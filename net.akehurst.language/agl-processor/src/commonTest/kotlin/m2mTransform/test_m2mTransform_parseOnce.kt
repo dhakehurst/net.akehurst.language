@@ -77,7 +77,7 @@ class test_m2mTransform_parseOnce {
 
         fun items(sentence: String, ogS: ObjectGraphAccessorMutator) =
             @Suppress("UNCHECKED_CAST")
-            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("item")) as List<Any>)
+            ((shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure).getProperty(PropertyValueName("itemList")) as List<Any>)
                 .map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
 
         fun parsed(): M2mTransformDomain {

@@ -11,21 +11,21 @@ On the ASM of the [Shapes sentence](../GETTING_STARTED.md#the-example-language),
 
 | Expression | Result |
 |---|---|
-| `item.size` | `3` |
-| `item[0].name` | `'c'` |
-| `item[0].radius.number` | `'5'` |
-| `item[0] is Circle` | `true` |
-| `item[2].source + '->' + item[2].target` | `'c->s'` |
+| `itemList.size` | `3` |
+| `itemList[0].name` | `'c'` |
+| `itemList[0].radius.number` | `'5'` |
+| `itemList[0] is Circle` | `true` |
+| `itemList[2].source + '->' + itemList[2].target` | `'c->s'` |
 | `1 + 2 * 3` | `7` |
-| `when { item.size == 3 -> 'three' else -> 'other' }` | `'three'` |
-| `with(item[1]) name` | `'s'` |
+| `when { itemList.size == 3 -> 'three' else -> 'other' }` | `'three'` |
+| `with(itemList[1]) name` | `'s'` |
 | `{ x := 2 in x * 3 }` | `6` |
-| `item.first.name`, `item.last.target` | `'c'`, `'s'` |
-| `item.getOrNothing(1).name` | `'s'` |
-| `item[1].point.map({ p -> p.number })` | `['1', '3']` |
-| `item.filter({ i -> i is Shape }).size` | `2` |
-| `item.size > 2 ? 'many' : 'few'` | `'many'` |
-| `item.size > 2 and true` | `true` |
+| `itemList.first.name`, `itemList.last.target` | `'c'`, `'s'` |
+| `itemList.getOrNothing(1).name` | `'s'` |
+| `itemList[1].point.map({ p -> p.number })` | `['1', '3']` |
+| `itemList.filter({ i -> i is Shape }).size` | `2` |
+| `itemList.size > 2 ? 'many' : 'few'` | `'many'` |
+| `itemList.size > 2 and true` | `true` |
 | `'abc'.size` | `3` |
 
 An expression can be evaluated directly from Kotlin:

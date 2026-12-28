@@ -38,7 +38,8 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
             namespace example
             grammar Shapes {
                 skip leaf WS = "\s+" ;
-                unit = item* ;
+                unit = itemList ;
+                itemList = item* ;
                 item = circle | square ;
                 circle = 'circle' ID ;
                 square = 'square' ID ;
@@ -75,7 +76,7 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
         val res = proc.process("circle c square s")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val expected = """
-            example.Shapes.Unit() { item := List(
+            example.Shapes.Unit() { itemList := List(
               example.Shapes.Circle() { id := 'c' },
               example.Shapes.Square() { id := 's' }
             ) }
@@ -89,7 +90,7 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
         assertEquals(listOf("Thing"), circle.supertypes.map { it.typeName.value })
         assertEquals(setOf("Circle", "Square"), thing.subtypes.map { it.typeName.value }.toSet())
         val unit = type(proc, "example.Shapes.Unit") as DataType
-        assertEquals("Thing", unit.findAllPropertyOrNull(PropertyName("item"))!!.typeInstance.typeArguments[0].type.typeName.value)
+        assertEquals("Thing", unit.findAllPropertyOrNull(PropertyName("itemList"))!!.typeInstance.typeArguments[0].type.typeName.value)
     }
 
     @Test
@@ -106,7 +107,7 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
         val res = proc.process("circle c square s")
         assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
         val expected = """
-            example.Shapes.Unit() { item := List(
+            example.Shapes.Unit() { itemList := List(
               example.Shapes.Disc() { id := 'c' },
               example.Shapes.Square() { id := 's' }
             ) }

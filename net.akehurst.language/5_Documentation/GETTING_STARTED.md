@@ -25,7 +25,8 @@ grammar Shapes {
     skip leaf WS = "\s+" ;
     skip leaf COMMENT = "//[^\n]*" ;
 
-    unit = item* ;
+    unit = itemList ;
+    itemList = item* ;
     item = shape | connection ;
     shape = circle | square ;
     circle = 'circle' NAME radius? ;
@@ -79,7 +80,7 @@ println(processResult.asm!!.asString())
 ```
 
 ```
-example.Shapes.Unit() { item := List(
+example.Shapes.Unit() { itemList := List(
   example.Shapes.Circle() {
     name := 'c'
     radius := example.Shapes.Radius() { number := '5' }

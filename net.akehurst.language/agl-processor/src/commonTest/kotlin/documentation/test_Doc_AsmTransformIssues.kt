@@ -231,7 +231,7 @@ class test_Doc_AsmTransformIssues {
         #override-default-transform
         namespace example
         asm-transform Shapes {
-            unit: Unit() { item := children } modify (${'$'}result.item) { c: Circl -> name := 'x' }
+            unit: Unit() { itemList := child[0] } modify (${'$'}result.itemList) { c: Circl -> name := 'x' }
         }
         """
     )
@@ -242,7 +242,7 @@ class test_Doc_AsmTransformIssues {
         #override-default-transform
         namespace example
         asm-transform Shapes {
-            unit: Unit() { item := children } modify (${'$'}result.item) { c: Circle -> label := 'x' }
+            unit: Unit() { itemList := child[0] } modify (${'$'}result.itemList) { c: Circle -> label := 'x' }
         }
         """
     )

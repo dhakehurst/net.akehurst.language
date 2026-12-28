@@ -38,7 +38,8 @@ class test_Format_references {
             namespace test
             grammar Refs {
                 skip leaf WS = "\s+" ;
-                unit = decl* ;
+                unit = declList ;
+                declList = decl* ;
                 decl = def | use | uses ;
                 def = 'def' ID ;
                 use = 'use' ref ;
@@ -92,7 +93,7 @@ class test_Format_references {
         $$"""
             namespace test
             format Refs {
-                Unit -> "$[decl sep ' ']"
+                Unit -> "$[declList sep ' ']"
                 Def -> "def $id"
                 Use -> "use $ref"
             }
@@ -105,7 +106,7 @@ class test_Format_references {
         $$"""
             namespace test
             format Refs {
-                Unit -> "$[decl sep ' ']"
+                Unit -> "$[declList sep ' ']"
                 Def -> "def $id"
                 Use -> "use ${ref}"
             }
@@ -118,7 +119,7 @@ class test_Format_references {
         $$"""
             namespace test
             format Refs {
-                Unit -> "$[decl sep ' ']"
+                Unit -> "$[declList sep ' ']"
                 Def -> "def $id"
                 Use -> "use $ref"
             }
@@ -132,7 +133,7 @@ class test_Format_references {
         $$"""
             namespace test
             format Refs {
-                Unit -> "$[decl sep ' ']"
+                Unit -> "$[declList sep ' ']"
                 Def -> "def $id"
                 Use -> "use $ref"
                 Uses -> "uses $[target sep ',']"

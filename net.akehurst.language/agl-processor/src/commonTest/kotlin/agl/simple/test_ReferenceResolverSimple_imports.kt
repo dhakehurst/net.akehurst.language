@@ -35,7 +35,8 @@ class test_ReferenceResolverSimple_imports {
             namespace test
             grammar Test {
                 skip leaf WS = "\s+" ;
-                unit = element* ;
+                unit = elementList ;
+                elementList = element* ;
                 element = package | def | use | alias | allImport | oneImport | deepImport ;
                 package = visibility? 'package' ID '{' element* '}' ;
                 def = visibility? 'def' ID specialization? body? ;

@@ -254,7 +254,7 @@ Hint: Check the spelling or the imports of the type.
 #override-default-transform
 namespace example
 asm-transform Shapes {
-    unit: Unit() { item := children } modify ($result.item) { c: Circl -> name := 'x' }
+    unit: Unit() { itemList := child[0] } modify ($result.itemList) { c: Circl -> name := 'x' }
 }
 ```
 
@@ -269,7 +269,7 @@ Hint: Check the spelling of the property.
 #override-default-transform
 namespace example
 asm-transform Shapes {
-    unit: Unit() { item := children } modify ($result.item) { c: Circle -> label := 'x' }
+    unit: Unit() { itemList := child[0] } modify ($result.itemList) { c: Circle -> label := 'x' }
 }
 ```
 

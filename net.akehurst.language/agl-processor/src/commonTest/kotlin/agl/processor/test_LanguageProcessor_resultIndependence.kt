@@ -37,7 +37,8 @@ class test_LanguageProcessor_resultIndependence {
             namespace test
             grammar Test {
                 skip leaf WS = "\s+" ;
-                unit = element* ;
+                unit = elementList ;
+                elementList = element* ;
                 element = def | use ;
                 def = 'def' ID ;
                 use = 'use' ID ':' ID ;

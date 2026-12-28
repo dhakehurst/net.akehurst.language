@@ -37,7 +37,7 @@ class test_Doc_Format {
         val format = $$"""
             namespace example
             format Shapes {
-                Unit -> "$[item sep $EOL]"
+                Unit -> "$[itemList sep $EOL]"
                 Circle -> "circle $name${radius}"
                 Radius -> " r $number"
                 Square -> "square $name { $[point sep ', '] }"

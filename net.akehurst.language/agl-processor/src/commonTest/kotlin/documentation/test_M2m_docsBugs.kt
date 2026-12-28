@@ -63,7 +63,7 @@ class test_M2m_docsBugs {
         val unit by lazy { shapesProcessor.process(SENTENCE).asm!!.root.first() as AsmStructure }
         val items by lazy {
             @Suppress("UNCHECKED_CAST")
-            (unit.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+            (unit.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
         }
 
         //TODO: D21 - the doc uses the names 'Shapes' and 'Drawing', remove this once the types domains have those names
@@ -95,7 +95,7 @@ class test_M2m_docsBugs {
         fun input(sentence: String, withUnit: Boolean = false): List<TypedObject> {
             val u = shapesProcessor.process(sentence).asm!!.root.first() as AsmStructure
             @Suppress("UNCHECKED_CAST")
-            val its = (u.getProperty(PropertyValueName("item")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
+            val its = (u.getProperty(PropertyValueName("itemList")) as List<Any>).map { ogS.toTypedObject(it, StdLibDefault.AnyType) }
             return when {
                 withUnit -> its + ogS.toTypedObject(u, StdLibDefault.AnyType)
                 else -> its
@@ -204,7 +204,7 @@ class test_M2m_docsBugs {
         val actual = transform(
             CIRCLE_TO_DISC + """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               when { mapped all CircleToDisc { s := its  d := ds } }
             }
@@ -220,7 +220,7 @@ class test_M2m_docsBugs {
         val actual = transform(
             CIRCLE_TO_DISC + """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               when { mapped all CircleToDisc { s := its  d := ds } }
             }
@@ -233,7 +233,7 @@ class test_M2m_docsBugs {
     fun D23_where_map_all_warns_only_if_nothing_matched() {
         val rules = """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               where { map all CircleToDisc { s := its  d := ds } }
             }
@@ -254,7 +254,7 @@ class test_M2m_docsBugs {
         val result = transformResult(
             CIRCLE_TO_DISC + """
             top mapping UnitToDrawing {
-              domain s u:Unit { item == its }
+              domain s u:Unit { itemList == its }
               domain d dr:Drawing := Drawing() { discs := ds }
               where { map all CircleToDisc { s := its  d := ds } }
             }
