@@ -409,9 +409,11 @@ internal class ParseGraph(
             chosen = top.map { Pair(cands[it].option, lists[it]) }.distinctBy { it.first }
             preferredInstance = null
         } else {
-            val best = when {
-                null != current && top.contains(current) -> current
-                else -> top.reduce { b, x -> if (kwCompareC2(cands[x], lists[x], cands[b], lists[b]) > 0) x else b }
+            // the greatest by the merge order over the trees as read out now: a chain can have been extended before a better
+            // chain reached one of its growing nodes, so the tree chosen during the parse can be out of date (W15); it wins a tie
+            val best = top.reduce { b, x ->
+                val c = kwCompareC2(cands[x], lists[x], cands[b], lists[b])
+                if (c > 0 || (0 == c && x == current)) x else b
             }
             chosen = listOf(Pair(cands[best].option, lists[best]))
             preferredInstance = if (cands[best].option == cands[best].parent.option) cands[best].parent else null
