@@ -36,6 +36,7 @@ import net.akehurst.language.sppt.api.TreeData
 import net.akehurst.language.sppt.treedata.TreeDataGrowing
 import net.akehurst.language.sppt.treedata.ChildChain
 import net.akehurst.language.sppt.treedata.compareGrowingAlternatives
+import net.akehurst.language.sppt.treedata.listKindOf
 import net.akehurst.language.sppt.treedata.TreeDataComplete2
 import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
@@ -175,7 +176,7 @@ internal class ParseGraph(
         }
     }, stateOf = { it.state }, recordedOf = { it.stateBelowPrevious }, isComplete = { it.isComplete }, endOf = { it.nextInputPositionAfterSkip }, keepRegrowHeads = true)
 
-    var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.isListNode = { gn -> gn.runtimeState.state.firstRule.isList } }
+    var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.listKindOfNode = { gn -> listKindOf(gn.runtimeState.state.firstRule) } }
 
     // ---- keyword tree choice (formal proof §sec:kwpref, Def kwkey, Def kwmerge, Lemma kw; David Q17 and P3, 2026-12-04) ----
     // Where two trees of the same node (same rule and span) differ, the one whose keyword leaves come first wins
@@ -588,7 +589,7 @@ internal class ParseGraph(
                 else -> Unit
             }
         }
-        return compareGrowingAlternatives(aChildren, bChildren, a.parent.rule.isList)
+        return compareGrowingAlternatives(aChildren, bChildren, listKindOf(a.parent.rule))
     }
 
     /**
@@ -757,7 +758,7 @@ internal class ParseGraph(
         this._sweepAt = 1024
         this._goals.clear()
         this._incompleteByPosition.clear()
-        this.treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.isListNode = { gn -> gn.runtimeState.state.firstRule.isList } }
+        this.treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.listKindOfNode = { gn -> listKindOf(gn.runtimeState.state.firstRule) } }
         this._longestAt.clear()
         this._kwCandidates.clear()
         this._kwResolved.clear()
@@ -940,7 +941,7 @@ internal class ParseGraph(
         return when (existingAlternatives.size) {
             1 -> {
                 val existingChildren = existingAlternatives[0].second
-                existingChildren != newChildren && compareGrowingAlternatives(newChildren, existingChildren, existing.rule.isList) > 0
+                existingChildren != newChildren && compareGrowingAlternatives(newChildren, existingChildren, listKindOf(existing.rule)) > 0
             }
             else -> false // none, or ambiguous alternatives kept on purpose: leave as is
         }

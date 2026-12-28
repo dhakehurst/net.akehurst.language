@@ -17,6 +17,7 @@
 package net.akehurst.language.sppt.treedata
 
 import net.akehurst.language.agl.util.Debug
+import net.akehurst.language.parser.api.Rule
 import net.akehurst.language.sppt.api.SpptDataNode
 import net.akehurst.language.sppt.api.TreeData
 
@@ -58,7 +59,7 @@ internal class ChildChain<CN> private constructor(
     var group: MutableList<ChildChain<CN>>? = null
 
     /** set on the chains of a [group] when the growing node is a node of a list rule (see [compareGrowingAlternatives]) */
-    var groupOfList: Boolean = false
+    var groupOfList: Int = NOT_A_LIST
 
     /** set when a chain before this one had a group when this one was made (see TreeDataGrowing.groupBelowNow) */
     var groupBelow: Boolean = false
@@ -110,30 +111,53 @@ internal fun compareChildAlternatives(a: List<SpptDataNode>, b: List<SpptDataNod
     return a.size.compareTo(b.size)
 }
 
+/** kinds of node for [compareGrowingAlternatives] */
+internal const val NOT_A_LIST = 0
+internal const val LIST_SIMPLE = 1
+internal const val LIST_SEPARATED = 2
+
+internal fun listKindOf(rule: Rule): Int = when {
+    rule.isListSeparated -> LIST_SEPARATED
+    rule.isList -> LIST_SIMPLE
+    else -> NOT_A_LIST
+}
+
 /**
  * The choice between two child lists of the same node, growing or complete (formal definition Def treeorder: one order per node, extension stable).
- * For a node of a list rule more items wins first (lists produce flat lists, David P7, 2026-12-05), counting the real items:
- * an empty list has 0 items (its empty-list marker is not an item); then [compareChildAlternatives].
- * (For a separated list the number of children grows with the number of items, so comparing children compares items.)
- * Adding the same children to both keeps the order, so choosing when the node is reached twice is the same as choosing at completion.
+ * For a node of a list (criterion 1, the flat-list rule), counting the real children (an empty list has none: its empty-list marker
+ * is not a child): (b) fewer empty children, items and separators together; (c) fewer empty items; (d) more items;
+ * then (f) at the first child that differs the longer one ([compareChildAlternatives]).
+ * Criteria (a) and (e) (self-nested items, empty items that hold an empty list) are decided when the tree is read out.
+ * Adding the same children to both keeps the order (all counts add up), so choosing when the node is reached twice is the same
+ * as choosing at completion.
  */
-internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, isList: Boolean): Int {
-    if (isList) {
-        val na = listItemCount(a)
-        val nb = listItemCount(b)
-        if (na != nb) return na.compareTo(nb)
-        // then more non-empty items: empty has the lowest priority (formal definition Def treeorder, W13/W14)
-        val ea = a.count { it.startPosition != it.nextInputNoSkip }
-        val eb = b.count { it.startPosition != it.nextInputNoSkip }
-        if (ea != eb) return ea.compareTo(eb)
+internal fun compareGrowingAlternatives(a: List<SpptDataNode>, b: List<SpptDataNode>, listKind: Int): Int {
+    if (NOT_A_LIST != listKind) {
+        val ca = listCounts(a, listKind)
+        val cb = listCounts(b, listKind)
+        if (ca.emptyChildren != cb.emptyChildren) return cb.emptyChildren.compareTo(ca.emptyChildren)
+        if (ca.emptyItems != cb.emptyItems) return cb.emptyItems.compareTo(ca.emptyItems)
+        if (ca.items != cb.items) return ca.items.compareTo(cb.items)
     }
     return compareChildAlternatives(a, b)
 }
 
-/** the number of children of a list node that are items or separators: 0 for an empty list (only the empty-list marker) */
-private fun listItemCount(children: List<SpptDataNode>): Int = when {
-    1 == children.size && children[0].rule.isEmptyListTerminal -> 0
-    else -> children.size
+private class ListCounts(val items: Int, val emptyChildren: Int, val emptyItems: Int)
+
+/** the counts of the children of a list node: an empty list (only the empty-list marker) has none; a separated list has an item at each even index */
+private fun listCounts(children: List<SpptDataNode>, listKind: Int): ListCounts {
+    if (1 == children.size && children[0].rule.isEmptyListTerminal) return ListCounts(0, 0, 0)
+    var emptyChildren = 0
+    var emptyItems = 0
+    for (i in children.indices) {
+        val c = children[i]
+        if (c.startPosition == c.nextInputNoSkip) {
+            emptyChildren++
+            if (LIST_SIMPLE == listKind || 0 == i % 2) emptyItems++
+        }
+    }
+    val items = if (LIST_SEPARATED == listKind) (children.size + 1) / 2 else children.size
+    return ListCounts(items, emptyChildren, emptyItems)
 }
 
 class TreeDataGrowing<GN, CN : SpptDataNode>(
@@ -264,7 +288,7 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
         private set
 
     /** true when the growing node is a node of a list rule, see [compareGrowingAlternatives] */
-    var isListNode: (GN) -> Boolean = { false }
+    var listKindOfNode: (GN) -> Int = { NOT_A_LIST }
 
     /**
      * true when the choice of children in [chain] can only be made when the tree is read out:
@@ -386,7 +410,7 @@ class TreeDataGrowing<GN, CN : SpptDataNode>(
             // so the two chains may have a different number of children. The choice is still the same as
             // keeping all chains and choosing when the node completes, because both chains get the same suffix
             // (the choice is extension stable), without keeping more than one chain.
-            val isList = isListNode(parent)
+            val isList = listKindOfNode(parent)
             if (compareGrowingAlternatives(children.toList(), existing.toList(), isList) <= 0) this._growingChildren[parent] = existing
             if (keywordReadOut) {
                 // keep both: the keyword tree choice between them is made when the tree is read out
