@@ -410,6 +410,31 @@ class test_m2mTransform_check {
         assertEquals(listOf("M2M-055"), res.allIssues.warnings.map { it.code?.value }, res.allIssues.toString())
     }
 
+    // item 12 / A9: a partial call (a domain not given) asks whether some partner exists, in every direction
+    @Test
+    fun partial_related_call_in_both_directions() {
+        val su = Setup(
+            """
+            top relation CircleDisc {
+                domain s c:Circle { name == n }
+                domain d disc:Disc { label == n }
+            }
+            top relation CircleDiscSize {
+                domain s c:Circle { name == n  size == z }
+                domain d disc:Disc { label == n  size == z }
+                when { related CircleDisc { s := c } and z != '0' }
+            }
+            """
+        )
+        val res = su.interpreter.check(
+            su.ruleSet,
+            mapOf(S to listOf(su.objS("Circle(name := 'c') { size := '3' }")), D to listOf(su.objD("Disc(label := 'c') { size := '3' }")))
+        )
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        assertTrue(res.holds, res.asString())
+        res.ruleCheckFor(SimpleName("CircleDiscSize")).forEach { assertEquals(1, it.held.size, res.asString()) }
+    }
+
     @Test
     fun check_suspend() = runTest {
         val su = Setup(CIRCLE_DISC)

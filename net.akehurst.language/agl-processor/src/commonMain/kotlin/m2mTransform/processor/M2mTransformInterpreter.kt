@@ -323,6 +323,9 @@ class M2mTransformExecution(
     /** rules being applied on demand for a 'when' clause, so that a rule does not apply itself recursively */
     val rulesAppliedForWhen = mutableSetOf<M2mTransformRule>()
 
+    /** A1, check: the 'related'/'mapped' calls being answered (rule and source values), see M2mTransformInterpreterCombined.relatedInCheck */
+    val relatedInProgress = mutableListOf<Pair<M2mTransformRule, Map<DomainReference, TypedObject>>>()
+
     /**
      * the variable bindings each rule was applied for, a rule is applied at most once for the same binding.
      * A binding is the same if each variable holds the same object: compared by the values' own equals/hashCode
