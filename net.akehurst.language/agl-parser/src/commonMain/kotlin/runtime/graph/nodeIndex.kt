@@ -48,10 +48,13 @@ internal class GrowingNodeIndex(
      */
     val stateBelowPrevious: ParserState? = null,
     /**
-     * Only for a plain list node: true when it has an empty item (flag e of the list automaton, formal definition Def minempty, C16).
-     * Such a list takes items only while it has fewer than min, and ends only at min. Part of the identity: the cap of the count keeps it.
+     * Flag e of the list automaton with empty items (formal definition Def minempty, C16), part of the identity (the cap of the count keeps it).
+     * Plain list: it has an empty item. Separated list: it has an empty item and separator next to each other.
+     * Such a list takes items (separators) only while it has fewer than min items, and ends only at min.
      */
-    val listEmpty: Boolean = false
+    val listEmpty: Boolean = false,
+    /** Bit z of the separated-list automaton: the last child is empty (always false for other nodes). Part of the identity. */
+    val listLastEmpty: Boolean = false
 ) {
 
     companion object {
@@ -94,7 +97,7 @@ internal class GrowingNodeIndex(
 
     val dynamicPriority:List<Int> get() = childrenPriorities.map { it.get(0) }
 
-    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty).contentHashCode()
+    private val _hashCode = arrayOf(runtimeState, startPosition, nextInputPositionAfterSkip, numNonSkipChildren, stateBelowPrevious, listEmpty, listLastEmpty).contentHashCode()
 
     val isComplete: Boolean get() = runtimeState.isAtEnd
     val isGoal: Boolean get() = runtimeState.state.isGoal
@@ -115,6 +118,7 @@ internal class GrowingNodeIndex(
             this.numNonSkipChildren != other.numNonSkipChildren -> false
             this.stateBelowPrevious != other.stateBelowPrevious -> false
             this.listEmpty != other.listEmpty -> false
+            this.listLastEmpty != other.listLastEmpty -> false
             else -> true
         }
     }
@@ -127,7 +131,7 @@ internal class GrowingNodeIndex(
             separator = "|"
         ) { it }
         val below = stateBelowPrevious?.let { ",below=${it.number.value}" } ?: ""
-        val e = if (listEmpty) ",e" else ""
+        val e = (if (listEmpty) ",e" else "") + (if (listLastEmpty) ",z" else "")
         return "GNI{state=${runtimeState.state},lhs=$ctStr,sp=${startPosition},np=$nextInputPositionAfterSkip,nc=$numNonSkipChildren$below$e}"
     }
 

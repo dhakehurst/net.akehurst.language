@@ -858,6 +858,7 @@ internal class RuntimeParserAgl(
      */
     private fun listEmptyStepNotAllowed(head: GrowingNodeIndex, previous: GrowingNodeIndex, tr: Transition): Boolean {
         val list = tr.target.firstRule
+        if (list.isListSeparated) return separatedListEmptyStepNotAllowed(head, previous, tr)
         if (list.isListSimple.not()) return false
         // the empty list (option OPTION_MULTI_EMPTY) is not an item
         if (head.state.firstRule.isEmptyListTerminal) return false
@@ -874,6 +875,42 @@ internal class RuntimeParserAgl(
         return when {
             tr.target.rulePosition.first().isAtEnd -> count != min
             else -> count >= min
+        }
+    }
+
+    /**
+     * Moves of the separated list automaton with empty items (formal definition Def minempty and the automaton with empty items, C16, F6):
+     * a list node with more than min items has no item and separator next to each other that are both empty, and is not a lone empty item.
+     * Flag e ([GrowingNodeIndex.listEmpty]): such an empty pair has been taken; bit z ([GrowingNodeIndex.listLastEmpty]): the last child is empty.
+     * An empty separator after an empty item m only if m < min, an empty item m+1 after an empty separator only if m+1 <= min;
+     * with e a separator is taken only while the list has fewer than min items, and it ends only at min items;
+     * it ends with one empty item only if min >= 1. The children count is capped above min items, so the comparisons with min are exact.
+     */
+    private fun separatedListEmptyStepNotAllowed(head: GrowingNodeIndex, previous: GrowingNodeIndex, tr: Transition): Boolean {
+        // the empty list (option OPTION_SLIST_EMPTY) is not an item
+        if (head.state.firstRule.isEmptyListTerminal) return false
+        val list = tr.target.firstRule
+        val before = when (tr.action) {
+            ParseAction.HEIGHT -> 0
+            ParseAction.GRAFT -> previous.numNonSkipChildren
+            else -> return false
+        }
+        val graft = ParseAction.GRAFT == tr.action
+        val min = (list.rhs as RuntimeRuleRhsListSeparated).min
+        val emptyPair = head.isEmptyMatch && graft && previous.listLastEmpty
+        val e = (graft && previous.listEmpty) || emptyPair
+        return if (0 == before % 2) {
+            // an item, the list then has 'items' items
+            val items = before / 2 + 1
+            when {
+                emptyPair && items > min -> true
+                tr.target.rulePosition.first().isAtEnd -> (e && items != min) || (1 == items && head.isEmptyMatch && min < 1)
+                else -> e && items >= min // a separator follows
+            }
+        } else {
+            // a separator after 'items' items
+            val items = (before + 1) / 2
+            (emptyPair || e) && items >= min
         }
     }
 
@@ -1297,7 +1334,7 @@ internal class RuntimeParserAgl(
             val member = GrowingNodeIndex(
                 RuntimeState(memberState, previous.runtimeState.runtimeLookaheadSet),
                 previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
-                previous.numNonSkipChildren, previous.childrenPriorities, previous.stateBelowPrevious, previous.listEmpty
+                previous.numNonSkipChildren, previous.childrenPriorities, previous.stateBelowPrevious, previous.listEmpty, previous.listLastEmpty
             )
             val ctx = RuntimeContext(head, member, runtimeContext.prevClass)
             val trs = head.runtimeState.transitionsComplete(memberState, pp)

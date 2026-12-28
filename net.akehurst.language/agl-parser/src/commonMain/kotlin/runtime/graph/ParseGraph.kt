@@ -764,7 +764,8 @@ internal class ParseGraph(
         numNonSkipChildren: Int,
         childrenPriorities: List<List<Int>>, //maybe may a map, so we can have lists of priorities of preferred descendants!
         stateOfPrevious: ParserState?, // the state of the previous nodes of the new node; null: it has none (the start node)
-        listEmpty: Boolean = false // a plain list node with an empty item (Def minempty)
+        listEmpty: Boolean = false, // flag e of a list node (Def minempty)
+        listLastEmpty: Boolean = false // bit z of a separated list node: the last child is empty
     ): GrowingNodeIndex {
         val listSize = GrowingNodeIndex.listSize(state.runtimeRules.first(), numNonSkipChildren)
         return GrowingNodeIndex(
@@ -777,7 +778,8 @@ internal class ParseGraph(
             // only a recording state records the state below (formal definition C1): HEIGHT and WIDTH make the node for the state of
             // their previous node, GRAFT keeps it (the state of the class of previous nodes it shares)
             stateBelowPrevious = if (state.isPreferenceRecording || state.isContextTagged) stateOfPrevious else null,
-            listEmpty = listEmpty
+            listEmpty = listEmpty,
+            listLastEmpty = listLastEmpty
         )
     }
 
@@ -883,7 +885,8 @@ internal class ParseGraph(
             previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
             previous.numNonSkipChildren, previous.childrenPriorities,
             if (st.isPreferenceRecording || st.isContextTagged) previous.stateBelowPrevious else null,
-            previous.listEmpty
+            previous.listEmpty,
+            previous.listLastEmpty
         )
         if (null == this.treeData.growingChainOf(node)) this.treeData.copyGrowingChildren(previous, node)
         indexIncomplete(node)
@@ -1269,7 +1272,8 @@ internal class ParseGraph(
             1,
             childrenPriorities,
             previous.state,
-            parentState.firstRule.isListSimple && head.isEmptyMatch
+            parentState.firstRule.isListSimple && head.isEmptyMatch,
+            parentState.firstRule.isListSeparated && head.isEmptyMatch
         )
         return if (parent.isComplete) {
             val newParent = parent.complete
@@ -1351,7 +1355,13 @@ internal class ParseGraph(
             newParentNumNonSkipChildren,
             childrenPriorities,
             prevClass?.state as ParserState?,
-            newParentState.firstRule.isListSimple && (previous.listEmpty || head.isEmptyMatch)
+            when {
+                newParentState.firstRule.isListSimple -> previous.listEmpty || head.isEmptyMatch
+                // an empty item and separator next to each other
+                newParentState.firstRule.isListSeparated -> previous.listEmpty || (head.isEmptyMatch && previous.listLastEmpty)
+                else -> false
+            },
+            newParentState.firstRule.isListSeparated && head.isEmptyMatch
         )
 
         return if (parent.isComplete) {
