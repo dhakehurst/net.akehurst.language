@@ -336,4 +336,47 @@ class test_Types_proofFixes {
         )
         assertEquals(listOf("TYP-031"), codes(errs), errs.toString())
     }
+
+    @Test
+    fun DP23a_default_creating_own_type__error() {
+        val errs = languageErrors(
+            """
+            data A { constructor(cmp val x: A? = A() { }) }
+            """
+        )
+        assertEquals(listOf("TYP-032"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP23a_default_cycle_through_other_type__error_once() {
+        val errs = languageErrors(
+            """
+            data A { constructor(cmp val b: B? = B() { }) }
+            data B { constructor(cmp val a: A? = A() { }) }
+            """
+        )
+        assertEquals(listOf("TYP-032"), codes(errs), errs.toString())
+    }
+
+    @Test
+    fun DP23a_default_creating_other_type_ok() {
+        val errs = languageErrors(
+            """
+            data A { constructor(cmp val b: B = B() { }) }
+            data B { constructor(val n: Integer = 1) }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
+
+    @Test
+    fun DP28U3_default_over_type_parameter_ok() {
+        val errs = languageErrors(
+            """
+            data Box<T> { constructor(val v: T? = ${'$'}nothing) }
+            data B<T> { constructor(cmp val x: Box<T> = Box<T>() { }) }
+            """
+        )
+        assertEquals(emptyList(), errs)
+    }
 }

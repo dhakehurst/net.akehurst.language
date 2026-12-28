@@ -116,4 +116,7 @@ object TypesIssues {
 
     /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
     val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '\$nothing', or require the argument.")
+
+    /** A union of tuple types with the same field names and different marks, or a marked tuple type beside Any (DP22a). */
+    val TYP_033_TUPLE_MARKS_IN_UNION = LanguageIssueDefinition("TYP-033", "Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.")
 }

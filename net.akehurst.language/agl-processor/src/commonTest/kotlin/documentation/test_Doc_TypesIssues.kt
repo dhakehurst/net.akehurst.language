@@ -148,4 +148,7 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_032() = assertRaises(TypesIssues.TYP_032_DEFAULT_CYCLE, "data A {\n  constructor(x: A = A() { })\n}")
+
+    @Test
+    fun TYP_033() = assertRaises(TypesIssues.TYP_033_TUPLE_MARKS_IN_UNION, "data Item { }\ndata A {\n  t: TupleType<ref a: Item> | TupleType<cmp a: Item>\n}")
 }

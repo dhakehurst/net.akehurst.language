@@ -417,6 +417,10 @@ call `resolved()`: `x.&items.resolved()` is a `List<Item>` of the targets of the
 targets that are equal); it never fails. On a `Map<K, Reference<T>>` it keeps the entries whose reference is resolved, a `Map<K, T>`.
 A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type or a
 subtype ([REF-049](../issues/references.md#ref-049)).
+A `ref` property of a union type with collection alternatives (`ref p: Item | List<Item>`) takes names only where exactly one alternative can
+take them: `&p := 'x'` names an `Item`, but `&p := List('x', 'y')` is an ERROR (one qualified name, or a name for each element?), and so is a
+collection of names for `ref p: List<A> | List<B>` (which alternative?); give references (`&{ 'x' : A }`) or objects instead. On reading, an
+unresolved element is `$nothing` if an alternative that the stored value fits has a nullable element type (`ref p: List<A?> | Collection<A>`).
 
 Types derived from a grammar start with plain (`val`, composite) `String` or `List<String>` properties.
 The [references](references.md) definition changes each of them that a `property ... refers-to T` refers to into a `ref` property of type `T`

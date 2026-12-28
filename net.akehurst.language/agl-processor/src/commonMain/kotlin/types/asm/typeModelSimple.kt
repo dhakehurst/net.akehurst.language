@@ -632,12 +632,13 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                         val a = if (other.isNullable) alt.nullable() else alt
                         comparable(alt) && this.conformsTo(a, assumed)
                     }
-                    // S-Tuple: the same field names, each field type conforms
+                    // S-Tuple: the same field names and marks (DP22a), each field type conforms
                     this is TupleTypeInstance || other is TupleTypeInstance -> {
                         if (this !is TupleTypeInstance || other !is TupleTypeInstance) return false
                         val otherFields = other.typeArguments.associateBy { it.name }
+                        fun marks(a: TypeArgumentNamed) = a.characteristics.filter { it == PropertyCharacteristic.REFERENCE || it == PropertyCharacteristic.COMPOSITE }.toSet()
                         this.typeArguments.size == otherFields.size && this.typeArguments.all { f ->
-                            otherFields[f.name]?.let { o -> f.type.conformsTo(o.type, assumed) } ?: false
+                            otherFields[f.name]?.let { o -> marks(f) == marks(o) && f.type.conformsTo(o.type, assumed) } ?: false
                         }
                     }
                     // S-App/S-Sup: this seen as the definition of other, then the type arguments compared
@@ -989,6 +990,58 @@ class TupleTypeInstanceSimple(
  *  6. the order does not matter for equality; asString prints the alternatives in a fixed order (by their signature)
  * There is no choice-supertype rule (UN2): A | B | C does not become X because A, B and C are exactly the subtypes of X.
  */
+/**
+ * The marks of tuple fields (DP15 C2, DP22a, David 28 Dec 2026): a field may be marked 'ref' ('(ref a: Item, n: Integer)', a field that holds references).
+ * A mark belongs to a declared property type and is used up when the property is read: [erase] removes the marks exactly where a read dereferences
+ * (tuple fields, under collections, in union alternatives); marks inside the arguments of other named types stay.
+ */
+object TupleMarks {
+
+    private val MARKS = setOf(PropertyCharacteristic.REFERENCE, PropertyCharacteristic.COMPOSITE)
+
+    /** true if the field is marked 'ref' */
+    fun isReferenceField(f: TypeArgumentNamed): Boolean = f.characteristics.contains(PropertyCharacteristic.REFERENCE)
+
+    /** [t] with the marks of tuple fields erased where a read dereferences, after [atReferredField] is applied to the type of each field marked 'ref' */
+    fun erase(t: TypeInstance, atReferredField: (TypeInstance) -> TypeInstance = { it }): TypeInstance {
+        val def = t.resolvedDefinitionOrNull ?: return t
+        return when {
+            t is TupleTypeInstance -> TupleTypeInstanceSimple(
+                t.namespace,
+                t.typeArguments.map { f ->
+                    val ft = if (isReferenceField(f)) atReferredField(f.type) else f.type
+                    TypeArgumentNamedSimple(f.name, erase(ft, atReferredField), f.characteristics - MARKS)
+                },
+                t.isNullable
+            )
+
+            def is UnionType -> {
+                val (alts, nullable) = UnionTypes.normalise(listOf(t))
+                val erased = alts.map { erase(it, atReferredField) }
+                if (erased == alts) t else UnionTypes.unionOf(t.namespace, erased).let { UnionTypes.withNullability(it, nullable || it.isNullable) }
+            }
+
+            def is CollectionType && t.typeArguments.isNotEmpty() -> {
+                val args = t.typeArguments.map { erase(it.type, atReferredField) }
+                if (args == t.typeArguments.map { it.type }) t else def.type(args.map { it.asTypeArgument }, t.isNullable)
+            }
+
+            else -> t
+        }
+    }
+
+    /** true if [t] has a marked tuple field where a read dereferences */
+    fun hasMarks(t: TypeInstance): Boolean {
+        val def = t.resolvedDefinitionOrNull ?: return false
+        return when {
+            t is TupleTypeInstance -> t.typeArguments.any { f -> f.characteristics.any { it in MARKS } || hasMarks(f.type) }
+            def is UnionType -> UnionTypes.normalise(listOf(t)).first.any { hasMarks(it) }
+            def is CollectionType -> t.typeArguments.any { hasMarks(it.type) }
+            else -> false
+        }
+    }
+}
+
 object UnionTypes {
 
     /** the union of [types] (normalised): one type if one alternative remains; if none, Bottom, or Nothing (= Bottom?) if any type is nullable (C7e) */
@@ -2039,9 +2092,13 @@ class TypeArgumentNamedSimple(
     override val characteristics: Set<PropertyCharacteristic> = emptySet()
 ) : TypeArgumentNamed {
     override fun conformsTo(other: TypeArgument): Boolean = when {
-        other is TypeArgumentNamed -> this.name == other.name && this.type.conformsTo(other.type)
+        // S-Tuple needs equal marks (DP22a, David 28 Dec 2026)
+        other is TypeArgumentNamed -> this.name == other.name && this.marks == other.marks() && this.type.conformsTo(other.type)
         else -> this.type.conformsTo(other.type)
     }
+
+    private val marks get() = this.marks()
+    private fun TypeArgumentNamed.marks() = characteristics.filter { it == PropertyCharacteristic.REFERENCE || it == PropertyCharacteristic.COMPOSITE }.toSet()
 
     override fun resolved(resolvingTypeArguments: Map<TypeParameter, TypeInstance>): TypeInstance {
         return type.resolved(resolvingTypeArguments)

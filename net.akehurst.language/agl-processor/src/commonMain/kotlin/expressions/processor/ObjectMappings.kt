@@ -83,6 +83,11 @@ import net.akehurst.language.types.api.TypeDefinition
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
+import net.akehurst.language.types.asm.TupleMarks
+import net.akehurst.language.types.asm.UnionTypes
+import net.akehurst.language.types.api.TupleTypeInstance
+import net.akehurst.language.types.api.TypeArgumentNamed
+import net.akehurst.language.asm.simple.AsmListSimple
 import kotlin.reflect.KMutableProperty1
 import kotlin.coroutines.cancellation.CancellationException
 import net.akehurst.kotlinx.reflect.isSuspend
@@ -689,7 +694,8 @@ class AsmSimpleMapping(
                 // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
                 isReference && v is AsmStructure -> generatedReferenceTo(typeDef.qualifiedName, k, v)
                 isReference -> referenceValueFor(v, declared?.typeInstance) ?: v
-                else -> v.also { contained.add(it) }
+                // DP22a: objects and names at the 'ref' fields of a tuple are stored as references
+                else -> wrapMarked(v, declared?.typeInstance)!!.also { contained.add(it) }
             }
             obj.setProperty(PropertyValueName(k), value)
         }
@@ -790,7 +796,82 @@ class AsmSimpleMapping(
         else -> targets
     }
 
+    /** the tuple alternative of [t] (a tuple type, or a union with tuple alternatives) that tuple [v] fits by its field names, or null */
+    private fun tupleTypeFor(v: AsmStructure, t: TypeInstance): TupleTypeInstance? {
+        if (v.qualifiedTypeName != StdLibDefault.TupleType.qualifiedName) return null
+        val names = v.property.keys.map { it.value }.toSet()
+        val alts = if (t.resolvedDefinitionOrNull is UnionType) UnionTypes.normalise(listOf(t)).first else listOf(t)
+        return alts.filterIsInstance<TupleTypeInstance>().firstOrNull { tt -> tt.typeArguments.map { it.name.value }.toSet() == names }
+    }
+
+    /** the element type of [t] for a collection value: the element type of its (single) collection alternative, or null */
+    private fun elementTypeFor(t: TypeInstance): TypeInstance? {
+        val alts = if (t.resolvedDefinitionOrNull is UnionType) UnionTypes.normalise(listOf(t)).first else listOf(t)
+        val c = alts.filter { it.resolvedDefinitionOrNull is CollectionType && it.resolvedDefinitionOrNull != StdLibDefault.Map }
+        return c.singleOrNull()?.typeArguments?.firstOrNull()?.type
+    }
+
+    /** a copy of tuple [v] with the value of each field changed by [f] (the field type in [tt] given) */
+    private fun mapTupleFields(v: AsmStructure, tt: TupleTypeInstance, f: (TypeArgumentNamed, Any?) -> Any?): AsmStructure {
+        val n = AsmStructureSimple(v.qualifiedTypeName)
+        v.propertyOrdered.forEach { p ->
+            val field = tt.typeArguments.firstOrNull { it.name.value == p.name.value }
+            val x = p.value
+            n.setProperty(p.name, (if (null == field) x else f(field, x)) ?: Unit)
+        }
+        return n
+    }
+
+    /**
+     * DP22a (David 28 Dec 2026): [v] as stored at declared type [t]: at each tuple field marked 'ref' (under collections and union alternatives too)
+     * an object becomes a reference resolved to it, and a name an unresolved reference that records the referred type (C5)
+     */
+    private fun wrapMarked(v: Any?, t: TypeInstance?): Any? {
+        if (null == t || TupleMarks.hasMarks(t).not()) return v
+        return when (v) {
+            is AsmStructure -> tupleTypeFor(v, t)?.let { tt ->
+                mapTupleFields(v, tt) { field, x -> if (TupleMarks.isReferenceField(field)) referenceAt(x, field.type) else wrapMarked(x, field.type) }
+            } ?: v
+            is AsmList -> elementTypeFor(t)?.let { et -> AsmListSimple(v.elements.map { wrapMarked(it, et) ?: Unit }) } ?: v
+            is List<*> -> elementTypeFor(t)?.let { et -> v.map { wrapMarked(it, et) } } ?: v
+            else -> v
+        }
+    }
+
+    /** [x], given at a referred position of type [t] (DP22a), as a reference (a collection of references for a collection type) */
+    private fun referenceAt(x: Any?, t: TypeInstance): Any? {
+        val et = if (t.resolvedDefinitionOrNull is CollectionType) t.typeArguments.firstOrNull()?.type else null
+        if (null != et) return when (x) {
+            is AsmList -> AsmListSimple(x.elements.map { referenceAt(it, et) ?: Unit })
+            is List<*> -> AsmListSimple(x.map { referenceAt(it, et) ?: Unit })
+            else -> x
+        }
+        val referred = (t.resolvedDefinitionOrNull as? StructuredType)?.qualifiedName
+        return when (x) {
+            is AsmStructure -> AsmReferenceSimple.toStructure(x).also { it.targetTypeName = referred }
+            is AsmReference -> x
+            else -> referenceValueFor(x, t)?.also { if (it is AsmReferenceSimple && null == it.targetTypeName) it.targetTypeName = referred } ?: x
+        }
+    }
+
+    /** DP22a: [v] as read at declared type [t]: each reference at a tuple field marked 'ref' is its target, \$nothing (Unit) until it is resolved */
+    private fun derefMarked(v: Any?, t: TypeInstance): Any? = when (v) {
+        is AsmStructure -> tupleTypeFor(v, t)?.let { tt ->
+            mapTupleFields(v, tt) { field, x -> if (TupleMarks.isReferenceField(field)) targetAt(x) else derefMarked(x, field.type) }
+        } ?: v
+        is AsmList -> elementTypeFor(t)?.let { et -> ofDeclaredKind(v.elements.map { derefMarked(it, et) }, t) } ?: v.raw
+        is List<*> -> elementTypeFor(t)?.let { et -> ofDeclaredKind(v.map { derefMarked(it, et) }, t) } ?: v
+        else -> storedValue(v, null)
+    }
+
+    private fun targetAt(x: Any?): Any? = when (x) {
+        is AsmReference -> x.value ?: Unit
+        is AsmList -> AsmListSimple(x.elements.map { targetAt(it) ?: Unit })
+        else -> x
+    }
+
     private fun storedValue(v: Any?, declared: TypeInstance?): Any? {
+        if (null != declared && TupleMarks.hasMarks(declared)) return derefMarked(v, declared)
         val kind = refValueKind(declared)
         return when (v) {
             is AsmStructure -> v
@@ -872,6 +953,8 @@ class AsmSimpleMapping(
         val v2 = when {
             // EP58, ID1: a reference to a structure follows the structure's identity, also one that it is given later
             isRef && v is AsmStructure -> generatedReferenceTo(target.qualifiedTypeName, propertyName, v)
+            // DP22a: objects and names at the 'ref' fields of a tuple are stored as references
+            isRef.not() -> wrapMarked(v, declared?.typeInstance) ?: v
             else -> v
         }
         target.setProperty(PropertyValueName(propertyName), v2)

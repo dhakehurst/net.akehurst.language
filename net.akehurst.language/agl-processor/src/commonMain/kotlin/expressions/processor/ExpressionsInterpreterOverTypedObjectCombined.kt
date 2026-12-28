@@ -1287,12 +1287,26 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         if (objectGraph.isNothing(value)) return
         val prop = objectGraph.findAllResolvedPropertyOrNull(obj.type, propertyName) ?: return
         if (prop.isReference.not()) return
-        val declaredType = prop.original.typeInstance
+        val written = prop.original.typeInstance
+        // DP28 T4: of a union, the collection alternatives that the stored value fits; an unresolved element is \$nothing if one of them allows it
+        val declaredTypes = when (written.resolvedDefinitionOrNull) {
+            is UnionType -> {
+                val vd = value.type.resolvedDefinitionOrNull
+                UnionTypes.normalise(listOf(written)).first.filter { a ->
+                    val ad = a.resolvedDefinitionOrNull
+                    ad is CollectionType && null != vd && (vd == ad || vd.conformsTo(ad))
+                }
+            }
+
+            else -> listOf(written)
+        }
+        val declaredType = declaredTypes.firstOrNull() ?: return
         val cd = declaredType.resolvedDefinitionOrNull as? CollectionType ?: return
         // DP13a: the values of a ref Map are its references
         val isMap = cd.conformsTo(StdLibDefault.Map)
-        val elementType = (if (isMap) declaredType.typeArguments.getOrNull(1) else declaredType.typeArguments.firstOrNull())?.type ?: return
-        if (elementType.isNullable) return
+        fun elementTypeOf(t: TypeInstance) = (if (isMap) t.typeArguments.getOrNull(1) else t.typeArguments.firstOrNull())?.type
+        val elementType = elementTypeOf(declaredType) ?: return
+        if (declaredTypes.any { elementTypeOf(it)?.isNullable != false }) return
         var unresolved = false
         when {
             isMap -> (value.self as? Map<*, *>)?.values?.forEach { v -> if (Unit == v || (v is TypedObject && objectGraph.isNothing(v))) unresolved = true }

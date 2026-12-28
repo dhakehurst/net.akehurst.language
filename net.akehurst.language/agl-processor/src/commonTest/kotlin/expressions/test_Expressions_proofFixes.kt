@@ -31,6 +31,7 @@ import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.types.builder.typesDomain
 import kotlin.test.Test
+import net.akehurst.language.types.api.PropertyCharacteristic as PC
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -207,5 +208,84 @@ class test_Expressions_proofFixes {
     fun DP19a_self_in_parameter_default__error() {
         val errs = checkFunction(listOf(Triple("x", "Integer", "\$self.i")), "x")
         assertEquals(listOf("EXP-036"), errs.map { it.substringBefore(':') }, errs.toString())
+    }
+
+    // --- DP28 T4: names for a 'ref' property of a union with collection alternatives ---
+    private var unionRefCount = 0
+    private fun unionRefErrors(propType: TypeInstance, expression: String): List<String> {
+        val b = ns.createOwnedDataTypeNamed(SimpleName("U${++unionRefCount}"))
+        b.appendPropertyStored(net.akehurst.language.types.api.PropertyName("p"), propType, setOf(PC.REFERENCE, PC.READ_WRITE, PC.STORED), null, null)
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        ExpressionTypeResolver(tm, ns, issues, strict = true).typeOfExpressionStr(expression.replace("U()", "${b.name.value}()"), dt)
+        return issues.errors.map { it.message }
+    }
+
+    @Test
+    fun DP28T4_names_for_two_list_alternatives__error() {
+        val e = unionRefErrors(union(list(t("Item")), list(t("A"))), "U() { &p := List('x', 'y') }")
+        assertEquals(1, e.size, e.toString())
+        assertTrue(e[0].contains("fits more than one of its collection alternatives"), e[0])
+    }
+
+    @Test
+    fun DP28T4_list_of_names_for_object_or_list__error() {
+        val e = unionRefErrors(union(t("Item"), list(t("Item"))), "U() { &p := List('x', 'y') }")
+        assertEquals(1, e.size, e.toString())
+        assertTrue(e[0].contains("one qualified name or a name for each element"), e[0])
+    }
+
+    @Test
+    fun DP28T4_one_name_for_object_or_list__ok() =
+        assertEquals(emptyList(), unionRefErrors(union(t("Item"), list(t("Item"))), "U() { &p := 'x' }"))
+
+    @Test
+    fun DP28T4_names_for_list_or_set__ok() =
+        assertEquals(emptyList(), unionRefErrors(union(list(t("Item")), set(t("A"))), "U() { &p := List('x', 'y') }"))
+
+    @Test
+    fun DP18a_references_for_object_or_list__ok() {
+        assertEquals(emptyList(), unionRefErrors(union(t("Item"), list(t("Item"))), "U() { &p := List(&{ 'x' : Item }, &{ 'y' : Item }) }"))
+        assertEquals(emptyList(), unionRefErrors(union(t("Item"), list(t("Item"))), "U() { &p := &{ 'x' : Item } }"))
+    }
+
+    @Test
+    fun DP18a_object_alternatives_in_one_reference__ok() =
+        assertEquals(emptyList(), unionRefErrors(union(t("Item"), t("A")), "U() { &p := &{ 'x' : A } }"))
+
+    // --- DP22a: the marks of tuple fields are used up when read ---
+    private fun markedTupleRead(expression: String, refReadsBeforeResolution: Boolean): Pair<TypeInstance, List<String>> {
+        val tt = StdLibDefault.TupleType.typeTuple(
+            listOf(
+                net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName("a"), t("Item"), setOf(PC.REFERENCE)),
+                net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName("n"), StdLibDefault.Integer)
+            )
+        )
+        val b = ns.createOwnedDataTypeNamed(SimpleName("M${++unionRefCount}"))
+        b.appendPropertyStored(net.akehurst.language.types.api.PropertyName("t"), tt, setOf(PC.READ_WRITE, PC.STORED), null, null)
+        val issues = IssueHolder(LanguageProcessorPhase.ALL)
+        val r = ExpressionTypeResolver(tm, ns, issues, strict = true, refReadsBeforeResolution = refReadsBeforeResolution).typeOfExpressionStr(expression, b)
+        return Pair(r, issues.errors.map { it.message })
+    }
+
+    @Test
+    fun DP22a_read_erases_marks() {
+        val (r, errs) = markedTupleRead("t", false)
+        assertEquals(emptyList(), errs)
+        assertTrue(r is net.akehurst.language.types.api.TupleTypeInstance, "$r")
+        assertTrue(r.typeArguments.all { it.characteristics.isEmpty() }, r.signature(null, 0))
+        assertEquals(t("Item"), r.typeArguments.first { it.name.value == "a" }.type)
+    }
+
+    @Test
+    fun DP28U1_marked_field_read_before_resolution_is_nullable() {
+        val (r, errs) = markedTupleRead("t.a", true)
+        assertEquals(emptyList(), errs)
+        assertEquals(t("Item").nullable(), r)
+    }
+
+    @Test
+    fun DP22a_name_accepted_at_marked_field() {
+        val (_, errs) = markedTupleRead("M${unionRefCount + 1}() { t := tuple { &a := 'x' n := 1 } }".let { it }, false)
+        assertEquals(emptyList(), errs)
     }
 }

@@ -4,6 +4,7 @@ import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
+import net.akehurst.language.base.api.SimpleName
 import net.akehurst.language.expressions.asm.InfixExpressionDefault
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
 import net.akehurst.language.expressions.asm.PropertyCallDefault
@@ -110,6 +111,9 @@ class ExpressionTypeResolver(
     var onPropertyRead: ((owner: TypeInstance, name: String, asReference: Boolean) -> Unit)? = null
 
     /** called for each object creation 'T(..) { .. }' that the expression contains, with the created type (DP23a: cycles through defaults); null for none */
+    /** DP28 U3: the type whose type parameters may be named as types (in the defaults of its constructors and methods), or null */
+    var typeParameterContext: TypeDefinition? = null
+
     var onCreate: ((created: TypeDefinition) -> Unit)? = null
 
     /**
@@ -133,6 +137,28 @@ class ExpressionTypeResolver(
                 || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
 
         /**
+         * DP28 T4 (David 28 Dec 2026): names given to a 'ref' property of a union type are accepted only where exactly one alternative can take them:
+         * a List of names for 'List<A> | List<B>' (two collection alternatives of that kind) or for 'Item | List<Item>' (a qualified name or a list of names)
+         * is ambiguous. Why, or null.
+         */
+        private fun namesForUnionOfCollectionsIssueOrNull(vt: TypeInstance, pd: PropertyDeclaration): String? {
+            if (pd.typeInstance.resolvedDefinitionOrNull !is UnionType) return null
+            val alts = UnionTypes.normalise(listOf(pd.typeInstance)).first
+            if (isCollectionType(vt).not()) return null
+            val et = vt.typeArguments.singleOrNull()?.type ?: return null
+            if (isWrittenNameType(et).not()) return null
+            val vd = vt.resolvedDefinitionOrNull ?: return null
+            val collAlts = alts.filter { isCollectionType(it) }
+            val fitting = collAlts.filter { a -> a.resolvedDefinitionOrNull?.let { vd == it || vd.conformsTo(it) } == true }
+            val hasObjectAlt = alts.any { isCollectionType(it).not() }
+            return when {
+                fitting.size > 1 -> "a collection of names fits more than one of its collection alternatives"
+                hasObjectAlt && fitting.isNotEmpty() -> "a list of names could be one qualified name or a name for each element"
+                else -> null
+            }
+        }
+
+        /**
          * DP15 B5 (David 28 Dec 2026): a 'Reference<T>' (or a collection of them, for a collection property) given to '&p' must fit the stored type of 'p':
          * T below the referred type. The reference type and the referred type when it does not, else null. 'Reference<Any>' (type not known) fits.
          */
@@ -145,6 +171,39 @@ class ExpressionTypeResolver(
             val target = (if (isColl) pd.typeInstance.typeArguments.firstOrNull()?.type else pd.typeInstance) ?: return null
             if (null == target.resolvedDefinitionOrNull || isWrittenNameType(target)) return null
             return if (t.notNullable().conformsTo(target.notNullable())) null else Pair(t, target)
+        }
+
+        /**
+         * DP22a: a value of type [vt] may be stored in a property of declared type [declared]: it is checked against the erased type,
+         * and at a field marked 'ref' a name or a reference is also accepted
+         */
+        fun fitsStore(vt: TypeInstance, declared: TypeInstance): Boolean {
+            if (vt.conformsTo(net.akehurst.language.types.asm.TupleMarks.erase(declared))) return true
+            if (net.akehurst.language.types.asm.TupleMarks.hasMarks(declared).not()) return false
+            val dd = declared.resolvedDefinitionOrNull
+            return when {
+                vt == StdLibDefault.NothingType -> declared.isNullable
+                vt.isNullable && declared.isNullable.not() -> false
+                declared is TupleTypeInstance && vt is TupleTypeInstance -> {
+                    val vf = vt.typeArguments.associateBy { it.name }
+                    vf.keys == declared.typeArguments.map { it.name }.toSet() && declared.typeArguments.all { f ->
+                        val v = vf[f.name]!!.type
+                        when {
+                            net.akehurst.language.types.asm.TupleMarks.isReferenceField(f) -> isNameOrReferenceType(v) || fitsStore(v, f.type)
+                            else -> fitsStore(v, f.type)
+                        }
+                    }
+                }
+
+                dd is UnionType -> UnionTypes.normalise(listOf(declared)).first.any { fitsStore(UnionTypes.withNullability(vt, false), it) }
+                dd is CollectionType && vt.resolvedDefinitionOrNull is CollectionType -> {
+                    val vd = vt.resolvedDefinitionOrNull!!
+                    (vd == dd || vd.conformsTo(dd)) && vt.typeArguments.size == declared.typeArguments.size &&
+                            vt.typeArguments.zip(declared.typeArguments).all { (a, b) -> fitsStore(a.type, b.type) }
+                }
+
+                else -> false
+            }
         }
 
         private fun isCollectionType(t: TypeInstance): Boolean = t.resolvedDefinitionOrNull?.let { it == StdLibDefault.Collection || it.conformsTo(StdLibDefault.Collection) } == true
@@ -161,10 +220,14 @@ class ExpressionTypeResolver(
             val name = pd.name.value
             val derived = "true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR]
             val vt = valueType
-            val isNameOrRef = isNameOrReferenceType(vt) || (isCollectionType(pd.typeInstance) && isCollectionType(vt) && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
+            // DP18a: a union with a collection alternative also takes a collection of names or references (item 10)
+            val takesCollection = isCollectionType(pd.typeInstance) || (pd.typeInstance.resolvedDefinitionOrNull is UnionType && UnionTypes.normalise(listOf(pd.typeInstance)).first.any { isCollectionType(it) })
+            val isNameOrRef = isNameOrReferenceType(vt) || (takesCollection && isCollectionType(vt) && vt.typeArguments.singleOrNull()?.type?.let { isNameOrReferenceType(it) } == true)
             return when {
                 isReference && pd.isReference.not() && derived.not() ->
                     "'&$name $op ...': property '$name' of '$ownerName' is not declared 'ref', '&' sets the reference of a 'ref' property, use '$name $op ...'"
+                isReference && null != namesForUnionOfCollectionsIssueOrNull(vt, pd) ->
+                    "'&$name $op ...': property '$name' of '$ownerName' has type '${pd.typeInstance.signature(null, 0)}', ${namesForUnionOfCollectionsIssueOrNull(vt, pd)}; give references or objects instead (DP28 T4)"
                 isReference && null != referenceNotOfStoredTypeOrNull(vt, pd) -> {
                     val (rt, target) = referenceNotOfStoredTypeOrNull(vt, pd)!!
                     "'&$name $op ...': the reference is to '${rt.signature(null, 0)}', property '$name' of '$ownerName' refers to '${target.signature(null, 0)}', the reference must be to that type or a subtype (DP15 B5)"
@@ -710,7 +773,7 @@ class ExpressionTypeResolver(
                 issues.error(_location, ExpressionsIssues.EXP_009_NO_METHOD, "Type '${self?.typeName?.value}' has no method '${this.methodName}'")
             }
             meth?.let { checkArgumentCount(it) }
-            meth?.returnType ?: StdLibDefault.NothingType
+            meth?.returnType?.let { net.akehurst.language.types.asm.TupleMarks.erase(it) } ?: StdLibDefault.NothingType
         }
     }
 
@@ -736,7 +799,7 @@ class ExpressionTypeResolver(
             when {
                 arg is LambdaExpression || pt.resolvedDefinitionOrNull == StdLibDefault.Lambda -> Unit
                 StdLibDefault.NothingType == at || null == at.resolvedDefinitionOrNull || null == pt.resolvedDefinitionOrNull -> Unit
-                at.conformsTo(pt).not() -> issues.error(
+                fitsStore(at, pt).not() -> issues.error(
                     _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
                     "Argument '${p.name.value}' of method '${this.methodName}' has type '${pt.signature(contextNamespace, 0)}' but the value has type '${at.signature(contextNamespace, 0)}'"
                 )
@@ -874,7 +937,8 @@ class ExpressionTypeResolver(
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType, errorsBefore)
             METHOD_RESOLVED == this.methodName && self.resolvedDefinitionOrNull is CollectionType -> typeOfResolved(self) ?: meth.returnType
-            else -> meth.returnType
+            // DP22a: method result types are erased (a stored marked tuple is returned dereferenced)
+            else -> net.akehurst.language.types.asm.TupleMarks.erase(meth.returnType)
         }
     }
 
@@ -1465,7 +1529,7 @@ class ExpressionTypeResolver(
                 null != pd && null != referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner) ->
                     issues.error(_location, ExpressionsIssues.EXP_025_REFERENCE_ASSIGNMENT, referenceAssignmentIssueOrNull(arg.isReference, argType, pd, owner)!!)
                 arg.isReference -> Unit
-                argType.conformsTo(expected).not() -> issues.error(
+                fitsStore(argType, expected).not() -> issues.error(
                     _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
                     "Constructor argument '$name' of '$owner' has type '${expected.signature(contextNamespace, 0)}' but the value has type '${argType.signature(contextNamespace, 0)}'"
                 )
@@ -1501,7 +1565,7 @@ class ExpressionTypeResolver(
 
     /** the value type of 'p := e' conforms to the property type (a name or reference for a 'ref' property is set by '&p := e', see [referenceAssignmentIssueOrNull]) */
     private fun conformsToPropertyType(valueType: TypeInstance, pd: net.akehurst.language.types.api.PropertyDeclarationResolved): Boolean =
-        valueType.conformsTo(pd.typeInstance)
+        fitsStore(valueType, pd.typeInstance)
 
     /**
      * a tuple type with a field for each assignment; C8b (David 28 Dec 2026): a field whose type is declared ('tuple { x: T? := e }') has that type,
@@ -1724,8 +1788,12 @@ class ExpressionTypeResolver(
         // union types design (David 26 Dec 2026): the normalised union of the alternatives
         is UnionTypeReference -> UnionTypes.unionOf(contextNamespace, alternatives.map { it.typeOfTypeReference() }).let { if (isNullable) it.nullable() else it }
         is NamedTypeReference -> {
-            val td = typeLookup?.invoke(this.typeName)
+            // DP28 U3: in a default, the type parameters of the declaring type are types ('data B<T>(x: Box<T> = Box<T>())')
+            val tpCtx = typeParameterContext
+            val td = if (null != tpCtx && this.typeArguments.isEmpty() && tpCtx.typeParameters.any { it.name.value == this.typeName.value }) null else typeLookup?.invoke(this.typeName)
             when {
+                null != tpCtx && null == td && this.typeArguments.isEmpty() && tpCtx.typeParameters.any { it.name.value == this.typeName.value } ->
+                    net.akehurst.language.types.asm.TypeParameterReference(tpCtx, SimpleName(this.typeName.value), this.isNullable)
                 null != td -> td.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }, this.isNullable)
                 else -> {
                     // not found by typeLookup: an unresolved type instance (not checked further), the user of the resolver reports the name
@@ -1755,9 +1823,13 @@ class ExpressionTypeResolver(
     }
 
     /** the type a read of property [pd] gives: its declared type, made nullable at each referred position before resolution (DP16a) */
-    private fun readTypeOf(pd: PropertyDeclaration): TypeInstance = when {
-        refReadsBeforeResolution && pd.isReference -> nullableAtReferredPositions(pd.typeInstance)
-        else -> pd.typeInstance
+    private fun readTypeOf(pd: PropertyDeclaration): TypeInstance {
+        val t = when {
+            refReadsBeforeResolution && pd.isReference -> nullableAtReferredPositions(pd.typeInstance)
+            else -> pd.typeInstance
+        }
+        // DP22a: the marks of tuple fields are used up when read; before resolution a field marked 'ref' reads as nullable at its referred positions (DP28 U1)
+        return net.akehurst.language.types.asm.TupleMarks.erase(t) { ft -> if (refReadsBeforeResolution) nullableAtReferredPositions(ft) else ft }
     }
 
     /** DP16a: [t] (the type of a 'ref' property) with each referred (object) position nullable: A -> A?, C<E> -> C<E'>, Map<K,V> -> Map<K,V'>, unions alternative by alternative */

@@ -724,7 +724,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                 }
                 // a value type that does not resolve (e.g. 'as T' with a type not visible from the grammar's namespace) is not checked here
                 // nor is a property whose type does not resolve (e.g. a types definition without 'import std'), the types DSL reports that
-                val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || vt.conformsTo(pd.typeInstance)
+                val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isFullyResolved(pd.typeInstance).not() || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
                         // a property derived from the grammar or created, changed into a 'ref' property later by the references definition (EP36/EP43)
                         || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                 if (!ok) {
@@ -818,7 +818,7 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
                         _issues.error(_locationMap?.get(ass) ?: loc, AsmTransformIssues.ATR_015_REFERENCE_ASSIGNMENT, "$refIssue ($rule)")
                         continue
                     }
-                    val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || vt.conformsTo(pd.typeInstance)
+                    val ok = ass.isReference || vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || ExpressionTypeResolver.fitsStore(vt, pd.typeInstance)
                             || ("true" == pd.metaInfo[META_INFO_DERIVED_FROM_GRAMMAR] && isNameOrReferenceType(vt))
                     if (!ok) {
                         _issues.error(

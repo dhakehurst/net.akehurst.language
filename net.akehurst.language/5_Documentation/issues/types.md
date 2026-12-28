@@ -390,3 +390,18 @@ data A {
 Creating an `A` without `x` evaluates the default, which creates an `A` without `x`, and so on. The cycle may go through the defaults of other
 types; the message names it. The check counts every creation in a default, also one that gives the argument, or one inside a lambda.
 See [Syntax](../dsl/types.md#syntax).
+
+### TYP-033
+
+**A union of tuple types that differ only in their marks, or of a marked tuple type and Any (error).**
+Hint: Give the tuple types different field names, or the same marks; or use a named data type instead of the tuple type.
+
+```
+data A {
+  t: TupleType<ref a: Item> | TupleType<cmp a: Item>
+}
+```
+
+A tuple value has no marks, so it would fit both alternatives, and whether its field `a` is stored as a reference could not be told.
+See [Syntax](../dsl/types.md#syntax).
+

@@ -511,6 +511,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     )
                     locOf[td] = loc
                     resolver.onCreate = { created -> creates.getOrPut(td) { mutableSetOf() }.add(created) }
+                    resolver.typeParameterContext = td
                     params.forEach { (what, p) ->
                         val parsed = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process(p.defaultValue!!)
                         val expr = parsed.asm
@@ -692,6 +693,74 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          * W13 (DP17a, David 28 Dec 2026): a data, value, singleton or interface type has no std supertype except Any; only a collection type may
          * have a std collection supertype; Reference, Type and Pair are not supertypes of user types (TYP-023). Supertypes that do not resolve are not checked.
          */
+        /**
+         * DP22a (David 28 Dec 2026): a union of tuple types with the same labels and different marks is an ERROR (a value of one would fit both,
+         * so where its references go could not be told), and so is a marked tuple type beside Any in a union. Checked in every type written in
+         * the definition: property, constructor and method parameter and result types, and union alternatives, also inside type arguments and tuple fields.
+         */
+        fun checkTupleMarksInUnions(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain? = null): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.forEach { dtd ->
+                    val td = complete?.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd
+                    val written = buildList {
+                        td.property.forEach { add(Pair("Property '${it.name.value}' of '${td.name.value}'", it.typeInstance)) }
+                        when (td) {
+                            is DataType -> td.constructors.forEach { c -> c.parameters.forEach { add(Pair("Constructor parameter '${it.name.value}' of '${td.name.value}'", it.typeInstance)) } }
+                            is ValueType -> td.constructors.forEach { c -> c.parameters.forEach { add(Pair("Constructor parameter '${it.name.value}' of '${td.name.value}'", it.typeInstance)) } }
+                            else -> Unit
+                        }
+                        td.method.forEach { m ->
+                            m.parameters.forEach { add(Pair("Parameter '${it.name.value}' of method '${m.name.value}' of '${td.name.value}'", it.typeInstance)) }
+                            add(Pair("The result of method '${m.name.value}' of '${td.name.value}'", m.returnType))
+                        }
+                        if (td is UnionType) add(Pair("Union '${td.name.value}'", net.akehurst.language.types.asm.UnionTypeInstance(td.namespace, td.alternatives, false)))
+                    }
+                    written.forEach { (what, ti) ->
+                        tupleMarkClashOrNull(ti, mutableSetOf())?.let { why ->
+                            issues.error(locationMap?.get(dtd), TypesIssues.TYP_033_TUPLE_MARKS_IN_UNION, "$what has type '${ti.signature(ns, 0)}', $why")
+                        }
+                    }
+                }
+            }
+            return issues
+        }
+
+        /** why [ti] has a union of tuple types that clash in their marks (DP22a), or null; named unions are entered once */
+        private fun tupleMarkClashOrNull(ti: TypeInstance, visited: MutableSet<TypeDefinition>): String? {
+            fun marks(t: TupleTypeInstance) = t.typeArguments.associate { Pair(it.name, it.characteristics.filter { c -> c == PropertyCharacteristic.REFERENCE || c == PropertyCharacteristic.COMPOSITE }.toSet()) }
+            val def = ti.resolvedDefinitionOrNull
+            val alts: List<TypeInstance>? = when {
+                ti is net.akehurst.language.types.asm.UnionTypeInstance -> ti.writtenAlternatives
+                def is UnionType && ti.typeArguments.isEmpty() -> if (visited.add(def)) def.alternatives else emptyList()
+                else -> null
+            }
+            if (null != alts) {
+                // the written alternatives, named unions flattened (normalising would drop a tuple beside Any)
+                val flat = mutableListOf<TypeInstance>()
+                fun flatten(t: TypeInstance, seen: MutableSet<TypeDefinition>) {
+                    val d = t.resolvedDefinitionOrNull
+                    when {
+                        t is net.akehurst.language.types.asm.UnionTypeInstance -> t.writtenAlternatives.forEach { flatten(it, seen) }
+                        d is UnionType && t.typeArguments.isEmpty() -> if (seen.add(d)) d.alternatives.forEach { flatten(it, seen) }
+                        else -> flat.add(t)
+                    }
+                }
+                alts.forEach { flatten(it, mutableSetOf()) }
+                val tuples = flat.filterIsInstance<TupleTypeInstance>()
+                val marked = tuples.filter { t -> marks(t).values.any { it.isNotEmpty() } }
+                when {
+                    marked.isNotEmpty() && flat.any { it.resolvedDefinitionOrNull == StdLibDefault.AnyType.resolvedDefinitionOrNull } ->
+                        return "a union with a tuple type whose fields are marked and Any, so a tuple value could be stored either way"
+
+                    tuples.groupBy { t -> t.typeArguments.map { it.name }.toSet() }.values.any { g -> g.map { marks(it) }.toSet().size > 1 } ->
+                        return "a union of tuple types with the same field names and different marks, so a tuple value could be stored either way"
+                }
+                return flat.firstNotNullOfOrNull { a -> (a as? TupleTypeInstance)?.typeArguments?.firstNotNullOfOrNull { tupleMarkClashOrNull(it.type, visited) } ?: a.typeArguments.firstNotNullOfOrNull { tupleMarkClashOrNull(it.type, visited) } }
+            }
+            return ti.typeArguments.firstNotNullOfOrNull { tupleMarkClashOrNull(it.type, visited) }
+        }
+
         fun checkStdSupertypes(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain? = null): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             val notExtendable = setOf(StdLibDefault.Reference.qualifiedName, StdLibDefault.Type.qualifiedName, StdLibDefault.Pair.qualifiedName)

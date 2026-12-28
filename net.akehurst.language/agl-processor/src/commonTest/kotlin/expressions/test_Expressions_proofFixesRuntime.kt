@@ -55,6 +55,25 @@ class test_Expressions_proofFixesRuntime {
             }
         }
         val holderType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.Holder"))!!
+        val itemType = types.findTypeByQualifiedNameOrNull(QualifiedName("test.Item"))!!
+
+        // DP22a: a property whose tuple type has a field marked 'ref'
+        init {
+            val tt = net.akehurst.language.types.asm.StdLibDefault.TupleType.typeTuple(
+                listOf(
+                    net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName("a"), itemType.type(), setOf(net.akehurst.language.types.api.PropertyCharacteristic.REFERENCE)),
+                    net.akehurst.language.types.asm.TypeArgumentNamedSimple(net.akehurst.language.types.api.PropertyName("n"), net.akehurst.language.types.asm.StdLibDefault.Integer)
+                )
+            )
+            (holderType as net.akehurst.language.types.api.StructuredType).appendPropertyStored(
+                net.akehurst.language.types.api.PropertyName("t"), tt.nullable(),
+                setOf(net.akehurst.language.types.api.PropertyCharacteristic.READ_WRITE, net.akehurst.language.types.api.PropertyCharacteristic.STORED), null, null
+            )
+            (holderType as net.akehurst.language.types.api.StructuredType).appendPropertyStored(
+                net.akehurst.language.types.api.PropertyName("one"), itemType.type(),
+                setOf(net.akehurst.language.types.api.PropertyCharacteristic.READ_WRITE, net.akehurst.language.types.api.PropertyCharacteristic.REFERENCE, net.akehurst.language.types.api.PropertyCharacteristic.STORED), null, null
+            )
+        }
 
         fun item(name: String) = AsmStructureSimple("test.Item".asQualifiedName).also { it.setProperty(PropertyValueName("name"), name) }
 
@@ -111,5 +130,36 @@ class test_Expressions_proofFixesRuntime {
         val (c, issues2) = eval(h, "anyKind")
         assertTrue(issues2.errors.isEmpty(), issues2.toString())
         assertTrue(c.self is net.akehurst.kotlinx.collections.Bag<*>, "${c.self}")
+    }
+
+    @Test
+    fun DP22a_object_at_ref_tuple_field_is_stored_as_reference_and_read_as_target() {
+        val h = AsmStructureSimple("test.Holder".asQualifiedName).also { it.setProperty(PropertyValueName("one"), AsmReferenceSimple("a", a)) }
+        val (v, issues) = eval(h, "Holder() { t := tuple { a := one n := 1 } }")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        val created = v.self as AsmStructureSimple
+        val stored = created.getPropertyOrNull(PropertyValueName("t")) as AsmStructureSimple
+        val ref = stored.getPropertyOrNull(PropertyValueName("a"))
+        assertTrue(ref is AsmReferenceSimple, "$ref")
+        assertSame(a, ref.value)
+        val (read, issues2) = eval(created, "t.a")
+        assertTrue(issues2.errors.isEmpty(), issues2.toString())
+        assertSame(a, read.self)
+    }
+
+    @Test
+    fun DP22a_name_at_ref_tuple_field_is_stored_as_unresolved_reference() {
+        val h = AsmStructureSimple("test.Holder".asQualifiedName)
+        val (v, issues) = eval(h, "Holder() { t := tuple { &a := 'x' n := 1 } }")
+        assertTrue(issues.errors.isEmpty(), issues.toString())
+        val created = v.self as AsmStructureSimple
+        val stored = created.getPropertyOrNull(PropertyValueName("t")) as AsmStructureSimple
+        val ref = stored.getPropertyOrNull(PropertyValueName("a"))
+        assertTrue(ref is AsmReferenceSimple, "$ref")
+        assertEquals(null, ref.value)
+        assertEquals("test.Item", ref.targetTypeName?.value)
+        val (read, issues2) = eval(created, "t.n")
+        assertTrue(issues2.errors.isEmpty(), issues2.toString())
+        assertEquals(1L, read.self)
     }
 }
