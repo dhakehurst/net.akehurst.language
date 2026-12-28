@@ -308,6 +308,38 @@ class test_Doc_Grammar {
     }
 
     @Test
+    fun default_goal_with_only_overrides() {
+        // grammar.md: "Extending a grammar" - an override is not the default goal (DP25a), the goal of the base binds to the overriding rules
+        val grammar = """
+            namespace example
+            grammar Base { S = item ; item = 'a' ; }
+            grammar Ext : Base {
+                override item +=| 'b' ;      // the default goal is still S (Ext's S uses Ext's item)
+            }
+        """
+        val p = processor(grammar)
+        assertEquals("S", p.targetGrammar!!.defaultGoalRule!!.name.value)
+        assertTrue(p.parse("b").issues.errors.isEmpty(), p.parse("b").issues.toString())
+        assertTrue(p.parse("a").issues.errors.isEmpty(), p.parse("a").issues.toString())
+    }
+
+    @Test
+    fun default_goal_is_not_an_override() {
+        // grammar.md: "Extending a grammar" - the first own rule that is not an override is the default goal (DP25a)
+        val grammar = """
+            namespace example
+            grammar Base { S = item ; item = 'a' ; }
+            grammar Ext : Base {
+                override item = 'b' | other ;
+                other = 'c' ;
+            }
+        """
+        val p = processor(grammar)
+        assertEquals("other", p.targetGrammar!!.defaultGoalRule!!.name.value)
+        assertTrue(p.parse("c").issues.errors.isEmpty(), p.parse("c").issues.toString())
+    }
+
+    @Test
     fun override_substitution() {
         // grammar.md: "Extending a grammar" - '==' picks the rule of one base when inherited via two paths
         val grammar = """

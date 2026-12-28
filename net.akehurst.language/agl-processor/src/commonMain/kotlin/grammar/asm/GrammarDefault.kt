@@ -76,8 +76,9 @@ class GrammarDefault(
     }
 
     /**
-     * the one default goal (A28, B32a): the rule named by the option '#defaultGoalRule', otherwise the first non-skip rule written in this grammar;
-     * a grammar with no such rule of its own takes the default goal of its extended grammars when there is one, or all give the same;
+     * the one default goal (A28, B32a, DP25a): the rule named by the option '#defaultGoalRule', otherwise the first non-skip rule written in this grammar
+     * that is not an override; a grammar with no such rule of its own takes the default goal of its extended grammars when there is one, or all give the same
+     * (the name binds late: after 'override S = ...' the goal 'S' is the overriding rule);
      * otherwise there is none (a parse then needs a goal)
      */
     override val defaultGoalRule: GrammarRule?
@@ -86,7 +87,7 @@ class GrammarDefault(
             return when {
                 null != optionGoal -> findAllGrammarRuleOrNull(GrammarRuleName(optionGoal))
                 else -> {
-                    val own = this.grammarRule.firstOrNull { it.isSkip.not() }
+                    val own = this.grammarRule.firstOrNull { it.isSkip.not() && it !is OverrideRule }
                     when {
                         null != own -> findAllGrammarRuleOrNull(own.name)
                         this.extendsResolved.isEmpty() -> null

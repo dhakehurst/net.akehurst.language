@@ -131,6 +131,7 @@ class test_AsmTransformSemanticAnalyser_typeOnlyRule {
                 leaf ID = "[a-z]+" ;
             }
             grammar Shapes : Base {
+                #defaultGoalRule: unit  // an override is not the default goal (DP25a)
                 override unit = thing* ;
                 thing = circle | triangle ;
                 triangle = 'triangle' ID ;

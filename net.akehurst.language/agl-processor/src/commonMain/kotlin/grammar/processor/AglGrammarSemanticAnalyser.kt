@@ -700,10 +700,10 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         when (rule.overrideKind) {
             OverrideKind.REPLACE -> if (rule.writtenIsSkip != inherited.isSkip || rule.writtenIsLeaf != inherited.isLeaf) {
                 val asWritten = listOfNotNull(if (inherited.isSkip) "skip" else null, if (inherited.isLeaf) "leaf" else null, rule.name.value).joinToString(" ")
-                // the default goal is the first non-skip rule written in the grammar, so adding or removing 'skip' can change it
+                // an override is never the default goal itself (DP25a), but the goal taken from the extended grammars binds late to the override
                 val goalNote = when {
                     rule.writtenIsSkip == inherited.isSkip || null != grammar.options.get<String?>(AglGrammar.OPTION_defaultGoalRule) -> ""
-                    grammar.grammarRule.firstOrNull { it.isSkip.not() } === rule -> "; it is now the default goal rule of '${grammar.name}'"
+                    rule.writtenIsSkip && grammar.defaultGoalRule?.name == rule.name -> "; it is the default goal rule of '${grammar.name}' (from the extended grammars), which is now a skip rule"
                     else -> ""
                 }
                 issueWarn(

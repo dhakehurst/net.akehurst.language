@@ -21,7 +21,7 @@ grammar Hello {
 ```
 
 A namespace can hold several grammars. The last one is the target grammar, used by the processor.
-The first non-skip rule of the target grammar is the default goal rule (the rule a sentence must match).
+The first non-skip rule of the target grammar that is not an override is the default goal rule (the rule a sentence must match).
 
 ## Rules
 
@@ -227,17 +227,17 @@ type of `Base`'s `item` only if it is compatible with it: it has every property 
 so it never inherits a property that its objects never get.
 
 The default goal rule is the rule named by `#defaultGoalRule`, otherwise the first non-skip rule written in the target grammar
-(an override counts, an inherited rule does not), so after an override it is often necessary to set it with `#defaultGoalRule`:
+that is not an override (an inherited rule does not count either). A grammar whose own rules are all overrides (or skip rules), or
+that has no rules of its own, has the default goal of the grammar it extends, or of the grammars it extends when they all have the
+same one; otherwise give it with `#defaultGoalRule`, or give a goal to each parse. The goal taken from the extended grammars is a
+rule name, so after `override S = ... ;` the goal `S` is the overriding rule:
 
 ```agl
+grammar Base { S = item ; item = 'a' ; }
 grammar Ext : Base {
-    #defaultGoalRule: S
-    override item +=| 'b' ;
+    override item +=| 'b' ;      // the default goal is still S (Ext's S uses Ext's item)
 }
 ```
-
-A grammar with no rules of its own has the default goal of the grammar it extends, or of the grammars it extends when they all
-have the same one; otherwise give it with `#defaultGoalRule`, or give a goal to each parse.
 
 ## Options
 
@@ -245,7 +245,7 @@ Options are written `#name: value` at the start of a grammar.
 
 | Option | Meaning |
 |---|---|
-| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule written in the grammar, see [Extending a grammar](#extending-a-grammar)) |
+| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule written in the grammar that is not an override, see [Extending a grammar](#extending-a-grammar)) |
 | `#skipRequiredBetweenTokens: false` | skips are always optional (default `true`, see above) |
 | `#scanner: Classic` | scanner kind: `OnDemand` (default, scans while parsing) or `Classic` (scans the whole text first) |
 | `#regexEngine: AGL` | regex engine for patterns: `PLATFORM` (default) or `AGL` |
