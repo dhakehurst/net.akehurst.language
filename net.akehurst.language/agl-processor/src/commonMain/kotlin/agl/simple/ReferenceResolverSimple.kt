@@ -987,9 +987,28 @@ class ReferenceResolverSimple(
         // scopes of the same path in different sentences are one namespace (e.g. members put there with 'in-scope' from another sentence)
         val owned = sameScopes(s).flatMap { ownedItems(it, name, access) }
         if (owned.isNotEmpty()) return owned
-        val ownerEl = ownerElementOf(s) ?: return emptyList()
+        val ownerEl = ownerElementOf(s) ?: return importedIntoListRoot(s, name, access, visited)
         val scopeImports = crossReferenceDomain.scopeImportsFor(typesDomain, _elements.typeNameOf(ownerEl))
         val importsIntoScope = importsIntoScopeOf(ownerEl)
+        return resolveImported(s, name, access, visited, ownerEl, scopeImports, importsIntoScope)
+    }
+
+    /**
+     * the root scope of a sentence whose root is not an element (e.g. the List of a goal rule 'unit = decl*'):
+     * it has no scope imports of its own, but the elements of the list (and the elements in them that have no scope of their own) can import into it
+     */
+    private fun importedIntoListRoot(s: Scope, name: String, access: Access, visited: MutableList<Scope>): List<Found> {
+        if (s.scopePath.isNotEmpty()) return emptyList()
+        val root = s.ownerItem?.let { sentenceContext.resolveScopedItem.invoke(it) } ?: return emptyList()
+        val importsIntoScope = importsIntoScopeOf(root, _elements.elementsIn(root))
+        return resolveImported(s, name, access, visited, root, emptyList(), importsIntoScope)
+    }
+
+    /** items named 'name' that scope 's' (whose owner is 'ownerEl') inherits or imports, by 'scopeImports' and 'importsIntoScope' */
+    private fun resolveImported(
+        s: Scope, name: String, access: Access, visited: MutableList<Scope>,
+        ownerEl: Any, scopeImports: List<ScopeImport>, importsIntoScope: List<Pair<ScopeImport, Any>>
+    ): List<Found> {
         if (scopeImports.isEmpty() && importsIntoScope.isEmpty()) return emptyList()
         val inheritAccess = if (access == Access.OUTSIDE) Access.OUTSIDE else Access.SUBTYPE
         // 'inherit forall ...' first, then 'inherit by-position', then 'inherit named ...'
@@ -1545,7 +1564,7 @@ class ReferenceResolverSimple(
      * the elements in the scope of 'ownerEl' that import into it ('import-into-scope'), with the declaration that selects each:
      * the elements contained (in the ASM) in 'ownerEl', not looking inside elements that have a scope of their own (what they contain is in their scope)
      */
-    private fun importsIntoScopeOf(ownerEl: Any): List<Pair<ScopeImport, Any>> {
+    private fun importsIntoScopeOf(ownerEl: Any, rootElements: List<Any>? = null): List<Pair<ScopeImport, Any>> {
         // (a declaration whose type is not found selects nothing; the semantic analysis of the references reports it)
         val intos = crossReferenceDomain.importsIntoScope(typesDomain).filter { si -> si.ofTypeDefinition.isNotEmpty() }
         if (intos.isEmpty()) return emptyList()
@@ -1553,7 +1572,9 @@ class ReferenceResolverSimple(
             val result = mutableListOf<Pair<ScopeImport, Any>>()
             val visited = IdentitySet<Any>()
             fun walk(el: Any) {
-                for (child in _elements.containedElementsOf(el)) {
+                // the elements of a root that is not an element (a List) are given as 'rootElements'
+                val children = if (el === ownerEl && null != rootElements) rootElements else _elements.containedElementsOf(el)
+                for (child in children) {
                     if (child === ownerEl || !visited.add(child)) continue
                     intos.filter { isSelectedBy(it, child) }.forEach { result.add(Pair(it, child)) }
                     if (null == scopeOfAnyElement(child)) walk(child)
