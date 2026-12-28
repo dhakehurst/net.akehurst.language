@@ -353,11 +353,21 @@ internal class ParseGraph(
         if (_cycleLoops.isNotEmpty()) _cycleLoops.remove(node)
         if (null != chain) {
             if (this.treeData.chainNeedsReadOut(chain)) {
-                _kwCandidates[node] = mutableListOf(KwCandidate(node, node.option, null, chain))
+                _kwCandidates[node] = kwFreshCandidates(node, chain)
             } else if (chain.head.startPosition == chain.head.nextInputNoSkip) {
                 _kwPendingEmptyTail.add(Pair(node, chain))
             }
         }
+    }
+
+    /**
+     * The candidates of [node] whose tree of its option is the chain [chain]: that chain, and the stored trees of its other options
+     * (an ambiguous choice keeps one tree per option, all of them stay candidates; any other node has only the one option stored)
+     */
+    private fun kwFreshCandidates(node: SpptDataNode, chain: ChildChain<SpptDataNode>): MutableList<KwCandidate> {
+        val cands = mutableListOf(KwCandidate(node, node.option, null, chain))
+        for ((opt, ch) in this.treeData.complete.childrenFor(node)) if (opt != node.option) cands.add(KwCandidate(node, opt, ch, null))
+        return cands
     }
 
     /**
@@ -373,7 +383,7 @@ internal class ParseGraph(
             val cands = _kwCandidates[node]
             if (null == cands) {
                 val stored = this.treeData.complete.childrenFor(node)
-                if (stored.any { it.first == node.option && it.second == list }) _kwCandidates[node] = mutableListOf(KwCandidate(node, node.option, null, chain))
+                if (stored.any { it.first == node.option && it.second == list }) _kwCandidates[node] = kwFreshCandidates(node, chain)
             } else {
                 // a merge took the stored tree as a list: use the chain instead, so the choices in it are made at read-out
                 val i = cands.indexOfFirst { null == it.chain && it.option == node.option && it.list == list }
@@ -424,7 +434,11 @@ internal class ParseGraph(
         val chosen: List<Pair<OptionNum, List<SpptDataNode>>>
         val preferredInstance: SpptDataNode?
         if (isAmbiguousChoice) {
-            chosen = top.map { Pair(cands[it].option, lists[it]) }.distinctBy { it.first }
+            // keyword key first, then exactly one tree per option: the greatest by the merge order within the option (Def treeorder)
+            chosen = top.groupBy { cands[it].option }.values.map { g ->
+                val best = g.reduce { b, x -> if (kwCompareC2(cands[x], lists[x], cands[b], lists[b]) > 0) x else b }
+                Pair(cands[best].option, lists[best])
+            }.sortedBy { it.first }
             preferredInstance = null
         } else {
             // the greatest by the merge order over the trees as read out now: a chain can have been extended before a better
@@ -557,7 +571,11 @@ internal class ParseGraph(
         val chosen: List<Pair<OptionNum, List<SpptDataNode>>>
         val preferredInstance: SpptDataNode?
         if (isAmbiguousChoice) {
-            chosen = top.map { Pair(it.first.option, it.second) }.distinctBy { it.first }
+            // keyword key first, then exactly one tree per option: the greatest by the merge order within the option (Def treeorder)
+            chosen = top.groupBy { it.first.option }.values.map { g ->
+                val best = g.reduce { b, x -> if (kwCompareC2(x.first, x.second, b.first, b.second) > 0) x else b }
+                Pair(best.first.option, best.second)
+            }.sortedBy { it.first }
             preferredInstance = null
         } else {
             // the greatest by the merge order; the stored tree wins a tie (as in kwResolve)
@@ -882,15 +900,38 @@ internal class ParseGraph(
     }
 
     private fun keepBothCompleteParentsFirstChild(oldParent: SpptDataNode, newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex): Boolean {
-        this.treeData.setFirstChildForComplete(newParent.complete, child, true)
+        if (newIsPreferredInItsOption(newParent.complete, listOf(child))) this.treeData.setFirstChildForComplete(newParent.complete, child, true)
         this.addGrowingHeadHeight(previous, newParent)
         return true
     }
 
     private fun keepBothCompleteParentsLastChild(oldParent: GrowingNodeIndex, newParent: GrowingNodeIndex, child: SpptDataNode, previous: PrevClass<GrowingNodeIndex>?): Boolean {
-        this.treeData.setNextChildForCompleteParent(oldParent, newParent.complete, child, true)
+        val newChildren = (this.treeData.growingChainOf(oldParent)?.toList() ?: emptyList()) + child
+        if (newIsPreferredInItsOption(newParent.complete, newChildren)) this.treeData.setNextChildForCompleteParent(oldParent, newParent.complete, child, true)
         this.addGrowingHeadGraft(previous, newParent)
         return true
+    }
+
+    /**
+     * The stored complete node that [newParent] is merged with: the preferred node of its rule and start. Keeping a second option of an
+     * ambiguous choice (`||`) leaves no preferred node, so for such a rule the stored node of the same span is used: without it the next
+     * tree of the node would be stored as a fresh node and replace the trees of all its options.
+     */
+    private fun existingCompleteFor(newParent: SpptDataNode): SpptDataNode? {
+        val preferred = this.treeData.preferred(newParent)
+        if (null != preferred) return preferred
+        val rule = newParent.rule as RuntimeRule
+        val isAmbiguousChoice = rule.isChoice && (rule.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
+        return if (isAmbiguousChoice && this.treeData.complete.childrenFor(newParent).isNotEmpty()) newParent else null
+    }
+
+    /**
+     * An ambiguous choice (`||`) keeps exactly one tree per option (formal definition Def treeorder): when its option already has a tree,
+     * the new one is kept only if it is greater by the order within the option, so the tree kept does not depend on which came first.
+     */
+    private fun newIsPreferredInItsOption(newParent: SpptDataNode, newChildren: List<SpptDataNode>): Boolean {
+        val existing = this.treeData.complete.childrenFor(newParent).firstOrNull { it.first == newParent.option }?.second ?: return true
+        return existing != newChildren && compareGrowingAlternatives(newChildren, existing, listKindOf(newParent.rule)) > 0
     }
 
     private fun useExistingCompleteParentFirstChild(newParent: GrowingNodeIndex, child: SpptDataNode, previous: GrowingNodeIndex): Boolean {
@@ -1175,7 +1216,7 @@ internal class ParseGraph(
         )
         return if (parent.isComplete) {
             val newParent = parent.complete
-            val existingComplete = this.treeData.preferred(newParent)
+            val existingComplete = existingCompleteFor(newParent)
             if (null != existingComplete) {
                 // already completed this parent - should we use new or existing parent
                 val isLoop = leadsBackTo(newParent, listOf(child))
@@ -1258,7 +1299,7 @@ internal class ParseGraph(
 
         return if (parent.isComplete) {
             val newParent = parent.complete
-            val existingComplete = this.treeData.preferred(newParent)
+            val existingComplete = existingCompleteFor(newParent)
             if (null != existingComplete) {
                 val isLoop = leadsBackTo(newParent, listOf(child))
                 val md = when {
