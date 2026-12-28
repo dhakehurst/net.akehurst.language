@@ -168,7 +168,8 @@ class test_M2m_docsBugs {
     }
 
     @Test
-    fun D23a_when_rule_not_yet_applied_is_applied_first() {
+    fun D23a_when_only_asks_rule_never_applied_does_not_hold() {
+        // B1b (28 Dec 2026): a call in a 'when' only asks; CircleToDisc is neither top nor called from a 'where', so it is never applied
         val actual = transform(
             """
             top mapping CircleToCopy {
@@ -182,11 +183,12 @@ class test_M2m_docsBugs {
             }
             """, input = input("circle c r 5")
         )
-        assertEquals(listOf(disc("copy", "c")), actual)
+        assertEquals(emptyList(), actual)
     }
 
     @Test
-    fun D23_when_missing_target_argument_is_an_error() {
+    fun D23_when_missing_target_argument_is_a_partial_call() {
+        // A9 (28 Dec 2026): a call may leave out the target domain; it holds if some object of the target model matches
         val result = transformResult(
             CIRCLE_TO_DISC + """
             top mapping CircleToCopy {
@@ -196,7 +198,8 @@ class test_M2m_docsBugs {
             }
             """, input = input("circle c r 5")
         )
-        assertTrue(result.issues.errors.any { it.message.startsWith("Argument for target domain 'd' not found in rule call 'CircleToDisc' in 'when' clause") }, result.issues.toString())
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+        assertEquals(setOf(disc("c"), disc("copy")), result.targets.map { it.untyped.asString().trim() }.toSet())
     }
 
     @Test

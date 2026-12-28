@@ -320,11 +320,68 @@ class M2mTransformExecution(
 
     val records: Map<M2mTransformRule, MappingRecord> = mutableMapOf()
 
-    /** rules being applied on demand for a 'when' clause, so that a rule does not apply itself recursively */
-    val rulesAppliedForWhen = mutableSetOf<M2mTransformRule>()
-
-    /** A1, check: the 'related'/'mapped' calls being answered (rule and source values), see M2mTransformInterpreterCombined.relatedInCheck */
+    /** A1: the 'related'/'mapped' calls being answered (rule and source values), see M2mTransformInterpreterCombined.relatedInModels */
     val relatedInProgress = mutableListOf<Pair<M2mTransformRule, Map<DomainReference, TypedObject>>>()
+
+    // B1b-B6 and nested waits (1') (David 28 Dec 2026): a 'when' only asks the models; in enforce an answer may have to wait
+
+    /** enforce: the source objects given to the transform, the models a 'related'/'mapped' call asks */
+    var enforceDomainGraphs: Map<DomainReference, List<TypedObject>> = emptyMap()
+
+    /** enforce: set by the evaluation of a 'when' that could not be answered yet (it gave false and must wait) */
+    var whenWaited = false
+
+    /** enforce: the top rules that still have bindings to apply (that could still build a partner) */
+    val pendingTopRules = mutableListOf<M2mTransformRule>()
+
+    /** enforce: a top binding (a unit) that waits for an answer */
+    class PostponedUnit(val rule: M2mTransformRule, val source: Map<DomainReference, List<TypedObject>>, val ruleArguments: Map<String, TypedObject>)
+
+    val postponedUnits = mutableListOf<PostponedUnit>()
+
+    /** enforce: B2 point 4, the bindings left wait only for each other; a wait not under 'not' is false, under 'not' an ERROR */
+    var finalRound = false
+
+    /** enforce: the bindings being applied, outermost first (rule and source values): a unit and the bindings its 'where' calls reach */
+    val unitStack = mutableListOf<Pair<M2mTransformRule, Map<DomainReference, TypedObject>>>()
+
+    /** nested waits (1'): the bindings below the top binding that the unit being applied has built so far, and the calls its 'when's asked about bindings that were not ancestors */
+    val unitBuilt = mutableListOf<Pair<M2mTransformRule, Map<DomainReference, TypedObject>>>()
+    val unitAsked = mutableListOf<Pair<M2mTransformRule, Map<DomainReference, TypedObject>>>()
+
+    /** enforce: the unit's bindings the pre-evaluation of nested 'when's is inside (their calls are deferred, (1')) */
+    val preEvaluationPath = mutableListOf<Pair<M2mTransformRule, Map<DomainReference, TypedObject>>>()
+
+    /** enforce: a call about an ancestor binding met in the pre-evaluation, which takes no part in it */
+    var deferredCallMet = false
+
+    /** enforce, B5: the 'when's used, evaluated again at the end */
+    class UsedWhen(val rule: M2mTransformRule, val whenExpression: Expression, val evc: EvaluationContext, val holds: Boolean, val bound: Map<String, TypedObject>)
+
+    val usedWhens = mutableListOf<UsedWhen>()
+
+    /** enforce, B5: true while the used 'when's are evaluated again */
+    var recheck = false
+
+    /** enforce: the objects of the target model so far, those the rules built (the target values of the records) */
+    fun targetModelObjects(): List<TypedObject> {
+        val found = mutableListOf<TypedObject>()
+        records.values.forEach { rec -> rec.alternatives.forEach { alt -> alt[targetDomainRef]?.let { o -> if (found.none { M2mTraceKey.same(it, o) }) found.add(o) } } }
+        return found
+    }
+
+    /** enforce, B2: a binding that has not run yet could still build an object of [type] ([builtTypes] of a rule: the types it can build) */
+    /** the units that waited and are being tried again in the current round, not yet tried */
+    val retryingUnits = mutableListOf<PostponedUnit>()
+
+    fun couldStillBuild(type: TypeInstance?, builtTypes: (M2mTransformRule) -> List<TypeInstance>): Boolean {
+        val waiting = postponedUnits.map { it.rule } + retryingUnits.map { it.rule }
+        val rules = when {
+            finalRound -> waiting
+            else -> pendingTopRules + waiting
+        }
+        return rules.any { r -> null == type || builtTypes(r).any { it.conformsTo(type) } }
+    }
 
     /**
      * the variable bindings each rule was applied for, a rule is applied at most once for the same binding.
@@ -402,6 +459,9 @@ class M2mTransformExecution(
     fun warnIssue(issueDefinition: LanguageIssueDefinition, msg: String) {
         issues.warn(null, issueDefinition, msg)
     }
+
+    /** cache of [M2mTransformInterpreterCombined]'s 'whereReachesCallWhen' (the rules do not change during a transform) */
+    val whereReachesCallWhen = mutableMapOf<M2mTransformRule, Boolean>()
 
     fun infoIssue(msg: String) {
         issues.info(null, null, msg)

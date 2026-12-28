@@ -172,10 +172,17 @@ internal sealed class WhenNode {
     }
 }
 
-/** the value of (part of) a 'when': A5, an ERROR is neither true nor false, and 'not' keeps it */
-internal enum class WhenValue { TRUE, FALSE, ERROR }
+/**
+ * the value of (part of) a 'when': A5, an ERROR is neither true nor false, and 'not' keeps it;
+ * B2, enforce: WAIT, the answer is not known yet as a binding that has not run yet could still build a partner;
+ * nested waits (1'): UNKNOWN, a call about an ancestor binding met in the pre-evaluation of a unit, which takes no part in it
+ */
+internal enum class WhenValue { TRUE, FALSE, ERROR, WAIT, UNKNOWN }
 
 /** a step of the evaluation of a [WhenNode] (see M2mTransformInterpreterCombined.executeWhenInternal) */
 internal class WhenFrame(val node: WhenNode, val evcIn: EvaluationContext) {
     var phase = 0
+
+    /** for 'and' / 'or': the value of the left operand */
+    var left = WhenValue.TRUE
 }

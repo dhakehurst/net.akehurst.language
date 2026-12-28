@@ -244,9 +244,12 @@ top mapping CircleToDisc {
 
 Result: only `:Disc { label = 'c' }`.
 
-A `when` can also require that another rule was already applied: `related R { ... }` for a relation,
-`mapped R { ... }` for a mapping. Give a value for each source domain and a variable for the target domain;
-the variable is bound to what `R` produced. `related all` / `mapped all` require it for every element of a collection.
+A `when` can also ask whether another rule holds: `related R { ... }` for a relation, `mapped R { ... }` for a mapping.
+It holds if `R` applies to the given source values (its source templates match and its own `when` holds) and the target model
+has an object that matches `R`'s target template (for a mapping, its target expression). Give a value for each source domain and a
+variable for the target domain; the variable is bound to the object found. The target domain may be left out: the call then asks
+whether any object of the target model matches, and binds nothing. `related all` / `mapped all` ask it for every element of a collection.
+A call only asks: it never applies `R`.
 
 ```
 top relation CircleDisc {
@@ -262,7 +265,17 @@ top mapping CircleToLabel {
 
 Result: the discs `c` and `d`, and `'disc c'`, `'disc d'`.
 
-If `R` has not been applied yet for those values, it is applied first, so the order of the `top` rules does not matter.
+When a transform enforces, the answer to a call may not be known yet: `R` applies to the source values, its target object
+does not exist yet, but a rule that has not run yet could still build it. Then the binding that asks waits, and is tried again
+after the other rules have run, so the order of the `top` rules does not change the result. A `top` binding waits together with
+everything its `where` calls reach, as one unit, and builds nothing until every `when` it would meet has an answer.
+A call in such a `when` about a binding on the way down to it (the `top` binding, or a rule that called it from `where`) is answered
+at once, because that binding has already built its target. A call about another binding of the same unit (one built beside it
+or later) is an error, because the answer would depend on the order inside the unit.
+
+If the bindings left wait only for each other, a call that waits does not hold, unless it stands under `not`:
+then it is an error, and that binding is not applied. At the end of an enforce, every `when` that contained a call is evaluated
+again on the final models; if its answer, or a value it bound, has changed, that is an error.
 
 ### Boolean when
 
