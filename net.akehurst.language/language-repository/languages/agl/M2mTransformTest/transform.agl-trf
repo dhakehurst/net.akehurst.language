@@ -81,7 +81,7 @@ namespace net.akehurst.language.repository
     }
     constructorArguments: ((with(child[1]) children as ListSeparated<Any, VariableAssignmentStatement, String>).items) as List<VariableAssignmentStatement>
     tuple: CreateTupleExpression() {
-      propertyAssignments := child[2] as List<VariableAssignmentStatement>
+      propertyAssignments := with(child[2]) children as List<VariableAssignmentStatement>
     }
     tupleField: VariableAssignmentStatement() {
       variable := VariableDefinition() {

@@ -89,6 +89,7 @@ namespace net.akehurst.language.repository
     constructorArguments = '(' [propertyAssignment / ',']* ')' ;
     // David 16 Dec 2026: a reference value, &{ 'scope:/a/b' : T } = Reference<T>() { locator := 'scope:/a/b' }
     referenceLiteral = '&' '{' STRING ':' typeReference '}' ;
+    // C8b (David 28 Dec 2026): a tuple field may declare its type, 'tuple { x: T? := e }'; a field of nullable type is a catch point
     tuple = 'tuple' '{' tupleField* '}' ;
     tupleField = '&'? propertyName (':' typeReference)? ASSIGN_OP expression ;
     propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
