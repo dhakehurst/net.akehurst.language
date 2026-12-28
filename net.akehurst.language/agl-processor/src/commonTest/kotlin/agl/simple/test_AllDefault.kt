@@ -3813,14 +3813,11 @@ class test_AllDefault {
             expectedTm = expectedTm,
             expectedTr = expectedTr
         ) {
-            define(sentence = "", sppt = "S { ass { as { <EMPTY_LIST> } } }") {
+            // a lone empty item of a separated list is removable: empty text gives the empty list (Def minempty, C16b, Def treeorder)
+            define(sentence = "", sppt = "S { ass { <EMPTY_LIST> } }") {
                 asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
                     element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {} // 'a*' matched nothing: an empty list
-                            }
-                        }
+                        propertyListOfElement("ass") {}
                     }
                 }
             }
