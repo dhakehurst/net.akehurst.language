@@ -359,55 +359,31 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
 
         val actual = AsmTransformDomainDefault.fromGrammarDomain(result.asm!!).asm!!.typesDomain!!
-        val expected = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyDataTypeOf("exprList", "ExprList", false)
-                }
-                dataFor("exprList", "ExprList") {
-                    propertyDataTypeOf("expr", "Expr", false)
-                    propertyListOfTupleType(Grammar2TransformRuleSet.UNNAMED_LIST_PROPERTY_NAME.value, false) {
-                        typeRef("expr", "Expr", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
-                    }
-                }
-                dataFor("expr", "Expr") {
-                    subtypes("Root", "Mul", "Add")
-                }
-                dataFor("root", "Root") {
-                    supertypes("Expr")
-                    subtypes("Var", "Literal")
-                }
-                dataFor("var", "Var") {
-                    supertypes("Root")
-                    propertyPrimitiveType("name", "String", false)
-                }
-                dataFor("literal", "Literal") {
-                    supertypes("Root")
-                    propertyPrimitiveType("number", "String", false)
-                }
-                dataFor("mul", "Mul") {
-                    supertypes("Expr")
-                    // the element type is the join of item and separator, 'Expr | String', which holds objects, so 'cmp'
-                    propertyOf(setOf(VAR, CMP),"expr", "ListSeparated") {
-                        unionTypeArgument("Expr", "String")
-                        typeArgument("Expr")
-                        typeArgument("String")
-                    }
-                }
-                //listTypeOf("add", "Expr")
-                dataFor("add", "Add") {
-                    supertypes("Expr")
-                    // the element type is the join of item and separator, 'Expr | String', which holds objects, so 'cmp'
-                    propertyOf(setOf(VAR, CMP),"expr", "ListSeparated") {
-                        unionTypeArgument("Expr", "String")
-                        typeArgument("Expr")
-                        typeArgument("String")
-                    }
-                }
-            }
-        }
-
-        GrammarTypeModelTest.tmAssertEquals(expected, actual)
+        // mul and add are list rules, so their types are ListSeparated (A33) and expr is the union of root and that list (both lists have the same type);
+        // the element type 'Expr | String' contains Expr, so it gets a name (C5a: recursion only through a name)
+        val expected = """
+            namespace test.Test
+              import std
+              data ExprList {
+                cmp var str expr: Expr
+                var str ${'$'}list: List<TupleType<cmp expr:Expr>>
+              }
+              data Literal : Root {
+                var str number: String
+              }
+              data Root {
+            ${"    "}
+              }
+              data S {
+                cmp var str exprList: ExprList
+              }
+              data Var : Root {
+                var str name: String
+              }
+              union Expr = Root | ListSeparated<Expr${'$'}1, Expr, String>
+              union Expr${'$'}1 = Expr | String
+        """.trimIndent()
+        assertEquals(expected, actual.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())
     }
 
     @Test
@@ -538,7 +514,8 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val grammarStr = """
             namespace test
             grammar Test {
-                S = [a / op]2+ ;
+                S = l ; // a list rule is a List (A33), so the list is a property of S here
+                l = [a / op]2+ ;
                 a = N ;
                 op = O ;
                 x = a | op ;
@@ -567,7 +544,8 @@ class test_deriveGrammarTypeNamespaceFromGrammar {
         val grammarStr = """
             namespace test
             grammar Test {
-                S = [a / O]2+ ;
+                S = l ;
+                l = [a / O]2+ ;
                 a = N ;
                 leaf N = "[0-9]+" ;
                 leaf O = '+' ;

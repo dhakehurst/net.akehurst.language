@@ -86,7 +86,7 @@ class test_ReferenceResolverSimple_byGlobalIdentifier {
         }
 
         fun elementsOfType(result: ProcessResult<Asm>, typeName: String): List<AsmStructure> =
-            result.asm!!.root.flatMap { r -> ((r as AsmStructure).children.flatMap { c -> listOf(c) }) }
+            result.asm!!.root.flatMap { r -> (r as List<*>) } // the goal rule 'unit = element*' is a List (A33)
                 .flatMap { v -> if (v is Collection<*>) v.filterIsInstance<AsmStructure>() else listOfNotNull(v as? AsmStructure) }
                 .filter { it.qualifiedTypeName.last.value == typeName }
 

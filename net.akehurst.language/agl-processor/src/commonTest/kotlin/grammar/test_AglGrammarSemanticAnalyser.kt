@@ -431,7 +431,7 @@ class test_AglGrammarSemanticAnalyser {
             
             grammar Test : Base {
               S = A ;
-              override A = 'aa' ;
+              override leaf A = 'aa' ; // C15a: a replacing override has the markers as written
             }
         """.trimIndent()
 

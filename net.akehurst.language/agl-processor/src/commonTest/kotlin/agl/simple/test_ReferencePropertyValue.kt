@@ -77,7 +77,7 @@ class test_ReferencePropertyValue {
     fun derived_reference_property_gives_the_referred_element__written_name_from_the_reference() {
         val result = processor.process("def A redefines ref A", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
-        val red = ((result.asm!!.root[0] as AsmStructure).getProperty(PropertyValueName("item")) as List<*>)[1] as AsmStructure
+        val red = (result.asm!!.root[0] as List<*>)[1] as AsmStructure
         val qref = red.getProperty(PropertyValueName("qref")) as AsmStructure
         assertTrue(qref.getProperty(PropertyValueName("path")) is AsmReference, "the reference is resolved")
 
@@ -88,7 +88,7 @@ class test_ReferencePropertyValue {
 
         // EP37 (David 2026-12-05): 'path', derived from the grammar, is changed by the references definition into 'ref path: Def',
         // so 'qref.path' is the Def and the written name is that of the reference
-        val def = ((result.asm!!.root[0] as AsmStructure).getProperty(PropertyValueName("item")) as List<*>)[0] as AsmStructure
+        val def = (result.asm!!.root[0] as List<*>)[0] as AsmStructure
         assertTrue(interpreter.evaluateStr(evc, "qref.path").self === def)
         assertEquals("A", interpreter.evaluateStr(evc, "qref.&path.reference.part.last").untyped)
         assertTrue(interpreter.evaluateStr(evc, "qref.&path").self is AsmReference)

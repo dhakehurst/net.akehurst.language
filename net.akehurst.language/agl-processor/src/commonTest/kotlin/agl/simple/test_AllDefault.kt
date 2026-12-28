@@ -3014,7 +3014,7 @@ class test_AllDefault {
                 |  asm-transform Test {
                 |    import-types test.Test
                 |    S: S() { }
-                |    as: children
+                |    as: children.items
                 |  }
                 """.trimMargin(),
             sentences = listOf(
@@ -3081,7 +3081,7 @@ class test_AllDefault {
                 |      c := child[2]
                 |    }
                 |    a: ${'$'}self
-                |    bs: children
+                |    bs: children.items
                 |    c: ${'$'}self
                 |  }
                 """.trimMargin(),
@@ -3348,7 +3348,7 @@ class test_AllDefault {
                 |namespace test
                 |  asm-transform Test {
                 |    import-types test.Test
-                |    A: children
+                |    A: children.items
                 |    B: B() { }
                 |    S: S() {
                 |      b := with(child[1]) with(child[0]) ${'$'}self
@@ -7971,8 +7971,7 @@ class test_AllDefault {
                 |  data Var : Root {
                 |    var str name: String
                 |  }
-                |  union Expr = Root | ListSeparated<Expr${'$'}1, Expr, String>
-                |  union Expr${'$'}1 = Expr | String
+                |  union Expr = Root | List<Expr>
                 """.trimMargin(),
             expectedTransform = """
                 |namespace test
@@ -7983,7 +7982,7 @@ class test_AllDefault {
                 |    S: S() {
                 |      exprList := child[0]
                 |    }
-                |    add: children
+                |    add: children.items
                 |    expr: when {
                 |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
                 |      1 == ${'$'}alternative -> with(child[0]) ${'$'}self
@@ -7999,7 +7998,7 @@ class test_AllDefault {
                 |    literal: Literal() {
                 |      number := child[0]
                 |    }
-                |    mul: children
+                |    mul: children.items
                 |    root: child[0]
                 |    var: Var() {
                 |      name := child[0]
@@ -8029,8 +8028,8 @@ class test_AllDefault {
                 |    List(
                 |      test.Test.Var() { name := 'b' },
                 |      test.Test.Var() { name := 'c' }
-                |    ).separatedBy('*')
-                |  ).separatedBy('+')
+                |    )
+                |  )
                 |  ${'$'}list := List()
                 |} }
                 """.trimMargin()),
@@ -8041,9 +8040,9 @@ class test_AllDefault {
                 |    List(
                 |      test.Test.Var() { name := 'a' },
                 |      test.Test.Var() { name := 'b' }
-                |    ).separatedBy('*'),
+                |    ),
                 |    test.Test.Var() { name := 'c' }
-                |  ).separatedBy('+')
+                |  )
                 |  ${'$'}list := List()
                 |} }
                 """.trimMargin()),
@@ -8054,7 +8053,7 @@ class test_AllDefault {
                 |    test.Test.Var() { name := 'a' },
                 |    test.Test.Var() { name := 'b' },
                 |    test.Test.Var() { name := 'c' }
-                |  ).separatedBy('*')
+                |  )
                 |  ${'$'}list := List()
                 |} }
                 """.trimMargin()),
@@ -8065,7 +8064,7 @@ class test_AllDefault {
                 |  ${'$'}list := List(tuple { expr := List(
                 |    test.Test.Var() { name := 'b' },
                 |    test.Test.Literal() { number := '1' }
-                |  ).separatedBy('+') })
+                |  ) })
                 |} }
                 """.trimMargin())
             )
@@ -8230,7 +8229,7 @@ class test_AllDefault {
                 |namespace test.Test
                 |  import std
                 |  union Cs = String | TupleType<cs:Cs>
-                |  union S = List<String> | ListSeparated<String, String, String> | Cs
+                |  union S = List<String> | Cs
                 """.trimMargin(),
             expectedTransform = """
                 |namespace test
@@ -8245,7 +8244,7 @@ class test_AllDefault {
                 |    a: ${'$'}self
                 |    as: children
                 |    b: ${'$'}self
-                |    bs: children
+                |    bs: children.items
                 |    cs: when {
                 |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
                 |      1 == ${'$'}alternative -> tuple {
@@ -8269,14 +8268,14 @@ class test_AllDefault {
                 """.trimMargin()),
                 Triple("bb", "S { bs { b:'bb' } }",
                     """
-                |ListSeparated('bb')
+                |List('bb')
                 """.trimMargin()),
                 Triple("bb,bb", "S { bs { b:'bb' ',' b:'bb' } }",
                     """
                 |List(
                 |  'bb',
                 |  'bb'
-                |).separatedBy(',')
+                |)
                 """.trimMargin()),
                 Triple("c", "S { cs { 'c' } }",
                     """

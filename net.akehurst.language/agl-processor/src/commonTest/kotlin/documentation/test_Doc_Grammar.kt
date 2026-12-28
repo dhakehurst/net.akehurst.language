@@ -264,10 +264,10 @@ class test_Doc_Grammar {
         val result = processor(grammar).process("nums 1, 2 ;")
         assertTrue(result.allIssues.errors.isEmpty(), result.allIssues.toString())
         val expected = """
-            example.Doc.Doc() { list := example.Numbers.List() { num := List(
+            example.Doc.Doc() { list := List(
               '1',
               '2'
-            ) } }
+            ) }
         """.trimIndent()
         assertEquals(expected, result.asm!!.asString().trim())
     }

@@ -112,12 +112,10 @@ class test_SemanticAnalyserSimple_datatypes {
         assertNotNull(result.asm)
 
         val expected = asmSimple(typesDomain = processor.typesDomain) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {}
-                    }
+            list {
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {}
                 }
             }
         }
@@ -141,16 +139,14 @@ class test_SemanticAnalyserSimple_datatypes {
         assertTrue(result.allIssues.isEmpty(), result.allIssues.toString())
 
         val expected = asmSimple(typesDomain = processor.typesDomain) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {}
-                    }
-                    element("Datatype") {
-                        propertyString("id", "B")
-                        propertyListOfElement("property") {}
-                    }
+            list {
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {}
+                }
+                element("Datatype") {
+                    propertyString("id", "B")
+                    propertyListOfElement("property") {}
                 }
             }
         }
@@ -177,17 +173,15 @@ class test_SemanticAnalyserSimple_datatypes {
         assertNotNull(result.asm)
 
         val expected = asmSimple(typesDomain = processor.typesDomain) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {
-                            element("Property") {
-                                propertyString("id", "a")
-                                propertyElementExplicitType("typeReference", "TypeReference") {
-                                    reference("type", "String")
-                                    propertyString("typeArguments", null)
-                                }
+            list {
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {
+                        element("Property") {
+                            propertyString("id", "a")
+                            propertyElementExplicitType("typeReference", "TypeReference") {
+                                reference("type", "String")
+                                propertyString("typeArguments", null)
                             }
                         }
                     }
@@ -229,20 +223,18 @@ class test_SemanticAnalyserSimple_datatypes {
 
         val expectedResolvedList = mutableListOf<ResolvedReference>()
         val expected = asmSimple(typesDomain = typeModel, crossReferenceDomain = crossReferenceModel, sentenceContext = contextAsmSimple(), resolvedReferences = expectedResolvedList) {
-            element("Unit") {
-                propertyListOfElement("declaration") {
-                    element("Primitive") {
-                        propertyString("id", "String")
-                    }
-                    element("Datatype") {
-                        propertyString("id", "A")
-                        propertyListOfElement("property") {
-                            element("Property") {
-                                propertyString("id", "a")
-                                propertyElementExplicitType("typeReference", "TypeReference") {
-                                    reference("type", "String")
-                                    propertyString("typeArguments", null)
-                                }
+            list {
+                element("Primitive") {
+                    propertyString("id", "String")
+                }
+                element("Datatype") {
+                    propertyString("id", "A")
+                    propertyListOfElement("property") {
+                        element("Property") {
+                            propertyString("id", "a")
+                            propertyElementExplicitType("typeReference", "TypeReference") {
+                                reference("type", "String")
+                                propertyString("typeArguments", null)
                             }
                         }
                     }

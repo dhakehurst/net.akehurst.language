@@ -70,7 +70,7 @@ class test_SyntaxAnalyser_embeddedParsePaths {
         const val SENTENCE = "entity E ; use E ; use E ; use X ;"
 
         fun uses(asm: net.akehurst.language.asm.api.Asm) =
-            (asm.root[0] as AsmStructure).getProperty(PropertyValueName("s")).let { (it as List<*>).drop(1).map { it as AsmStructure } }
+            (asm.root[0] as List<*>).drop(1).map { it as AsmStructure }
     }
 
     @Test

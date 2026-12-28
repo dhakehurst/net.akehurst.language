@@ -990,7 +990,8 @@ internal class Grammar2TransformRuleSet(
         // the separator decides whether the type is a ListSeparated or (separator gives no value) a List;
         // that type is given to the rule item before the item type is made, so that a list that contains itself
         // (e.g. 'L = [X / ',']* ; X = 'a' | L', recursion through a type argument is guarded) finds it, its type arguments are set afterwards
-        val typeForSep = typeForRuleItem(ruleItem.separator, forProperty)
+        // whether the separator gives a value is a question about properties (a literal gives none), also when the list is a whole rule
+        val typeForSep = typeForRuleItem(ruleItem.separator, true)
         val typeArgs = mutableListOf<TypeArgument>()
         val sepGivesNoValue = typeForSep == StdLibDefault.NothingType
         val type = when {
@@ -1740,7 +1741,8 @@ internal class Grammar2TransformRuleSet(
         val t = StdLibDefault.ListSeparated.type(typeArgs).toListTrRule() //TODO: needs action for sep-lists!
         _grRuleItemToTrRule[ruleItem] = t
         val trRuleForItem = trRuleForRuleItem(ruleItem.item, forProperty)
-        val trRuleForSep = trRuleForRuleItem(ruleItem.separator, forProperty)
+        // as for the type (typeForRuleItemListSeparated): whether the separator gives a value is a question about properties
+        val trRuleForSep = trRuleForRuleItem(ruleItem.separator, true)
         return when {
             trRuleForItem.resolvedType.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition -> {
                 _grRuleItemToTrRule.remove(ruleItem)
