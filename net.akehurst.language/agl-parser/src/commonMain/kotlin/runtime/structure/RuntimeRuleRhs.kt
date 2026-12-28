@@ -316,8 +316,8 @@ sealed class RuntimeRuleRhsList(
     /**
      * true when the item of this list derives the list by a chain of two or more unit steps
      * (a choice option or a concatenation with exactly one item), e.g. L = [E / ',']+ ; E = X | 'a' ; X = L | 'b'.
-     * Then a complete node of the item cannot tell whether it nests the list at its start,
-     * so the list count is not capped in the GSS node identity (see GrowingNodeIndex.listSize).
+     * Then a complete node of the item cannot tell whether it nests the list at its start.
+     * The list count is capped for such lists too (W5, see GrowingNodeIndex.listSize).
      */
     internal val itemDerivesListByLongUnitChain: Boolean by lazy {
         val list = this.rule
