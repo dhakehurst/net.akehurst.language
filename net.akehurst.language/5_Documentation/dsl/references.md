@@ -102,7 +102,7 @@ A reference never resolves to an object whose name is computed from that same re
 e.g. with `identify Perform by target.name` and `in Perform { property target.name refers-to Action }`, in `perform tp` the reference `tp` skips the perform itself
 and the lookup goes on outwards (see `test_ReferenceResolverSimple_namedByReference`).
 The name counts as computed from the reference when evaluating the identifying expression reads the referring property of the referring object,
-so only the list elements it actually reads count (`first`, `last`, `get(i)`, `[i]`, inside a lambda; see `test_ReferenceResolverSimple_namedByReferenceEvaluated`).
+so only the list elements it actually reads count (`first`, `last`, `getOrNothing(i)`, `[i]`, inside a lambda; see `test_ReferenceResolverSimple_namedByReferenceEvaluated`).
 Expressions are written in the [expressions](expressions.md) language. Their special values are all elements:
 
 | Special value | Meaning |

@@ -126,6 +126,12 @@ object ExpressionsIssues {
     /** A namespace of an expressions definition defines two functions of the same name. */
     val EXP_032_DUPLICATE_DEFINITION = LanguageIssueDefinition("EXP-032", "Rename one of them, or remove one.")
 
+    /** A20: a List index whose type is not Integer. */
+    val EXP_033_LIST_INDEX_TYPE = LanguageIssueDefinition("EXP-033", "Index a List by an Integer position, e.g. 'l[0]'; a Map is indexed by its key (see 'Indexes' in the expressions documentation).")
+
+    /** A20: an index on a value that is neither a List nor a Map (e.g. a Set). */
+    val EXP_034_NOT_INDEXABLE = LanguageIssueDefinition("EXP-034", "Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */
@@ -199,6 +205,12 @@ object ExpressionsIssues {
 
     /** An arithmetic operation on Reals whose result is not finite (overflow, or an operand that is not finite). */
     val EXP_124_REAL_NOT_FINITE = LanguageIssueDefinition("EXP-124", "A Real is always finite: keep the values in range, or check them first (see 'Partial operations' in the expressions documentation).")
+
+    /** C9a: an arithmetic operation on Integers whose result is outside the range of an Integer (64 bits). */
+    val EXP_125_INTEGER_OVERFLOW = LanguageIssueDefinition("EXP-125", "An Integer has 64 bits: keep the values in range, or use Reals (see 'Partial operations' in the expressions documentation).")
+
+    /** C11: 'm[k]' where the Map has no key equal to k. */
+    val EXP_126_MAP_KEY_MISSING = LanguageIssueDefinition("EXP-126", "Use 'm.getOrNothing(k)' where the key may be missing, it gives \$nothing (see 'Partial operations' in the expressions documentation).")
 
     // ---- Kotlin objects ----
 

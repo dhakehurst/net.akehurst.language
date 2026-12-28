@@ -242,7 +242,7 @@ class test_Expressions_systematic {
     @Test
     fun type_of_navigation_into_list() {
         assertEquals("ns.A", typeOf("aList[0]").qualifiedTypeName.value)
-        assertEquals("ns.A", typeOf("aList.get(0)").qualifiedTypeName.value)
+        assertEquals("ns.A", typeOf("aList.getOrNothing(0)").qualifiedTypeName.value) // C11
         assertEquals(StdLibDefault.String, typeOf("aList[0].prop1"))
     }
 
@@ -474,7 +474,7 @@ class test_Expressions_systematic {
         assertValue(true, "empty.isEmpty")
         assertValue(false, "aList.isEmpty")
         assertValue("a1", "aList[0].prop1")
-        assertValue("b1", "aList.get(1).prop1")
+        assertValue("b1", "aList.getOrNothing(1).prop1") // C11
         assertValue("a1", "aList.first.prop1")
         assertValue("b1", "aList.last.prop1")
         assertValue(3L, "str.size")
@@ -532,7 +532,7 @@ class test_Expressions_systematic {
         val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
         val res = ExpressionTypeResolver(tm, ns, issues, strict = true)
         assertEquals(StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)), res.typeOfExpressionStr("aList.map({ x -> str })", selfType))
-        assertEquals("ns.A", res.typeOfExpressionStr("aList.get(num)", selfType).qualifiedTypeName.value)
+        assertEquals("ns.A", res.typeOfExpressionStr("aList.getOrNothing(num)", selfType).qualifiedTypeName.value)
         assertEquals(emptyList(), issues.errors.map { it.message })
         assertValue(listOf("abc", "abc"), "aList.map({ x -> str })")
     }
@@ -898,7 +898,9 @@ class test_Expressions_systematic {
     fun ep12_cast_checks_the_type() = runTest {
         assertValue("b1", "(aList[1] as B).prop1")
         assertValue("a1", "(aList[0] as A).prop1")
-        assertValue(Unit, "\$nothing as A")
+        // A7b: '$nothing as T' is a failed cast unless T is nullable
+        assertNothingWithIssue(LanguageIssueKind.ERROR, "\$nothing as A")
+        assertValue(Unit, "\$nothing as A?")
         // Q4 (David 25 Dec 2026): a failed 'as' is an ERROR that fails the evaluation
         assertNothingWithIssue(LanguageIssueKind.ERROR, "aList[0] as B")
         assertNothingWithIssue(LanguageIssueKind.ERROR, "num as String")

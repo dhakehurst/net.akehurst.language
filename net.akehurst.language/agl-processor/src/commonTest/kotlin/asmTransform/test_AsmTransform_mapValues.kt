@@ -135,8 +135,8 @@ class test_AsmTransform_mapValues {
 
 
     @Test
-    fun map_index_by_key() {
-        // EP63: m[k] gives the value for the key, $nothing when absent
+    fun map_getOrNothing_by_key() {
+        // EP63, C11 (David 28 Dec 2026): m.getOrNothing(k) gives the value for the key, $nothing when absent (m[k] fails for a missing key)
         val proc = Agl.processorFromStringSimple(
             GrammarString(GRAMMAR),
             typeStr = TypesString(TYPES.replace("ref var used: Decl?", "cmp var used: Decl?")),
@@ -148,7 +148,7 @@ class test_AsmTransform_mapValues {
                     rule: Rule() {
                         name := child[0]
                         declaration := (with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>
-                        used := ((with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>)[child[0]]
+                        used := ((with(child[2]) children as List<Decl>).map({ d -> Pair(d.name, d) }).asMap as Map<String, Decl>).getOrNothing(child[0])
                     }
                     decl: Decl() { name := child[0]  value := child[2] }
                     use: child[1] as String

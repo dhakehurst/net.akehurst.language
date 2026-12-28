@@ -333,7 +333,7 @@ class test_ExpressionsInterpreterCombined_AsmSimple {
         }
         val self = asm.root[0]
 
-        test(tm, self, "ns.Test","aList.get(1).prop1", "v2")
+        test(tm, self, "ns.Test","aList[1].prop1", "v2")
     }
 
     @Test

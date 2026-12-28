@@ -93,7 +93,7 @@ class test_Doc_ExpressionsIssues {
     @Test fun EXP_005() = typing(ExpressionsIssues.EXP_005_REF_OF_NOT_REF, "&name")
     @Test fun EXP_006() = typing(ExpressionsIssues.EXP_006_SELF_NOT_AFTER_TYPE, "name.\$self")
     @Test fun EXP_009() = typing(ExpressionsIssues.EXP_009_NO_METHOD, "name.reverse()")
-    @Test fun EXP_010() = typing(ExpressionsIssues.EXP_010_METHOD_ARGUMENT_COUNT, "tags.get()")
+    @Test fun EXP_010() = typing(ExpressionsIssues.EXP_010_METHOD_ARGUMENT_COUNT, "tags.getOrNothing()")
     @Test fun EXP_012() = typing(ExpressionsIssues.EXP_012_LAMBDA_ARGUMENT_COUNT, "tags.sortedBy(1)")
     @Test fun EXP_013() = typing(ExpressionsIssues.EXP_013_LAMBDA_RESULT_TYPE, "tags.count({ t -> 1 })")
     @Test fun EXP_014() = typing(ExpressionsIssues.EXP_014_TO_ENUM_TYPE_ARGUMENT, "name.toEnum()")
@@ -111,6 +111,8 @@ class test_Doc_ExpressionsIssues {
     @Test fun EXP_027() = typing(ExpressionsIssues.EXP_027_SHADOWS_PROPERTY, "{ name := 'x' in name }")
     @Test fun EXP_028() = typing(ExpressionsIssues.EXP_028_TYPE_NAMED_ARGUMENT, "typeNamed(1)")
     @Test fun EXP_030() = typing(ExpressionsIssues.EXP_030_FUNCTION_NOT_FOUND, "area(radius)")
+    @Test fun EXP_033() = typing(ExpressionsIssues.EXP_033_LIST_INDEX_TYPE, "tags['a']")
+    @Test fun EXP_034() = typing(ExpressionsIssues.EXP_034_NOT_INDEXABLE, "tags.toSet()[0]")
 
     @Test fun EXP_101() = evaluation(ExpressionsIssues.EXP_101_CAST_FAILED, "'abc' as Integer")
     @Test fun EXP_102() = evaluation(ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "7 / 0")
@@ -126,4 +128,6 @@ class test_Doc_ExpressionsIssues {
     @Test fun EXP_121() = evaluation(ExpressionsIssues.EXP_121_TYPE_NAMED_NOT_FOUND, "typeNamed('example.Square')")
     @Test fun EXP_123() = evaluation(ExpressionsIssues.EXP_123_CONSTRUCTOR_NOT_FOUND, "Circle(colour := 'red') { }")
     @Test fun EXP_124() = evaluation(ExpressionsIssues.EXP_124_REAL_NOT_FINITE, "'1.0E308'.toReal() * 10")
+    @Test fun EXP_125() = evaluation(ExpressionsIssues.EXP_125_INTEGER_OVERFLOW, "9223372036854775807 + 1")
+    @Test fun EXP_126() = evaluation(ExpressionsIssues.EXP_126_MAP_KEY_MISSING, "Map(Pair('a', 1))['b']")
 }

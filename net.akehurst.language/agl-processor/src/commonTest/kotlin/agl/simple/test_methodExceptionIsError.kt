@@ -48,13 +48,13 @@ class test_methodExceptionIsError {
         val referenceStr = CrossReferenceString(
             """
             namespace test.Test
-                identify Section by requirement.get(0).id
+                identify Section by requirement[0].id
             """.trimIndent()
         )
     }
 
     @Test
-    fun list_get_out_of_range__error_not_exception() {
+    fun list_index_out_of_range__error_not_exception() {
         val pr = Agl.processorFromStringSimple(grammarStr, referenceStr = referenceStr)
         assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
         val result = pr.processor!!.process("section { req a } section { }", Agl.options { semanticAnalysis { sentenceContext(contextAsmSimple()) } })
@@ -67,7 +67,7 @@ class test_methodExceptionIsError {
             // Q6 (David 25 Dec 2026): the interpreter checks the index before the method is called, a partial operation outside its domain is an ERROR
             assertTrue(it.message.startsWith("Index 0 is out of range for a List of size 0, "), it.message)
             assertTrue(true == it.hint?.startsWith("Check the index against 'size' first"), it.toString())
-            assertTrue(it.message.endsWith(", in the expression 'requirement.get(0).id'"), it.message)
+            assertTrue(it.message.endsWith(", in the expression 'requirement[0].id'"), it.message)
             assertEquals(ExpressionsIssues.EXP_103_INDEX_OUT_OF_RANGE.code, it.code, it.toString())
         }
     }
