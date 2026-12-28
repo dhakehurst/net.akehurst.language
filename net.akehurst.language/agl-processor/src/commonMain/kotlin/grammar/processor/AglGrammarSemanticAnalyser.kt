@@ -125,7 +125,6 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     this.checkLeafChoices(grammar)
                     this.checkTerminalsMatchingEmpty(grammar)
                     this.checkOptionalsCoveredByList(grammar)
-                    this.checkNullableItemInUnboundedList(grammar)
                     this.checkUnitCycles(grammar)
                     this.checkProductiveRules(grammar)
                 }
@@ -384,44 +383,6 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     }
                 }
             }
-        }
-    }
-
-    /**
-     * A separated list with no maximum whose item and separator can both match nothing (are nullable) gets a warning (GRM-009)
-     * until the parser implements the formal definition for it (Def minempty, C16). A simple list with a nullable item is fully
-     * supported (an item is empty only where the minimum needs it), so GRM-010 is withdrawn.
-     */
-    private fun checkNullableItemInUnboundedList(grammar: Grammar) {
-        val nullableRules = nullableRules(grammar)
-        fun nullable(item: RuleItem) = isNullable(item, nullableRules)
-        fun check(rule: GrammarRule, item: RuleItem, visiting: Set<RuleItem>) {
-            if (visiting.contains(item)) return
-            val v = visiting + item
-            when (item) {
-                is SeparatedList -> {
-                    if (-1 == item.max && nullable(item.item) && nullable(item.separator)) {
-                        issueWarn(
-                            item, AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES,
-                            "In rule '${rule.name}', the separated list of '${itemText(item.item)}' has no maximum and both its item and separator can be empty: a sentence has infinitely many trees."
-                        )
-                    }
-                    check(rule, item.item, v)
-                    check(rule, item.separator, v)
-                }
-
-                // a simple list whose item can be empty is fully supported (formal definition Def minempty, C16): GRM-010 is withdrawn
-                is ListOfItems -> check(rule, item.item, v)
-
-                is Concatenation -> item.items.forEach { check(rule, it, v) }
-                is Choice -> item.alternative.forEach { check(rule, it, v) }
-                is Group -> check(rule, item.groupedContent, v)
-                is OptionalItem -> check(rule, item.item, v)
-                else -> Unit
-            }
-        }
-        grammar.grammarRule.forEach { rule ->
-            if (rule.isLeaf.not()) check(rule, rule.rhs, emptySet())
         }
     }
 

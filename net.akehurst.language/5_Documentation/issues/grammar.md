@@ -90,11 +90,10 @@ leaf v = "[a-z]" ;
 
 ### GRM-009
 
-**A separated list with no maximum, whose item and separator can both be empty (warning).**
-Hint: Make the item or the separator match non-empty text, or give the list a maximum.
-
-Such a list can match the empty text any number of times, so a sentence has infinitely many trees.
-For example `S = [A / C]* ; A = 'a'? ; C = ','? ;`.
+**Withdrawn: no longer raised.** It warned about a separated list with no maximum whose item and separator can both be
+empty, e.g. `S = [A / C]* ; A = 'a'? ; C = ','? ;`. Such a list is fully supported: an empty item and an empty separator
+next to each other occur only where the list's minimum needs them, so every sentence has finitely many trees, and
+`[A / C]*` on the empty text has no items.
 
 ### GRM-010
 

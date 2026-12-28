@@ -48,7 +48,10 @@ object AglGrammarIssues {
     /** An item after a list can never match, because the greedy list before it matches everything the item can. */
     val GRM_008_UNREACHABLE_AFTER_LIST = LanguageIssueDefinition("GRM-008", "Change the list item so that it cannot match what the following item matches, or give the list a maximum.")
 
-    /** A separated list with no maximum whose item and separator can both be empty: infinitely many trees. */
+    /**
+     * Withdrawn, no longer raised: a separated list with no maximum whose item and separator can both be empty is fully supported
+     * (an empty item and separator next to each other only where the minimum needs them). The number is not reused.
+     */
     val GRM_009_SEPARATED_LIST_INFINITE_TREES = LanguageIssueDefinition("GRM-009", "Make the item or the separator match non-empty text, or give the list a maximum.")
 
     /**

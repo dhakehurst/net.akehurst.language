@@ -23,8 +23,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A separated list with no maximum whose item and separator can both be empty is warned about (GRM-009).
- * A simple list whose item can be empty is fully supported (an item is empty only where the minimum needs it): no warning (GRM-010 is withdrawn).
+ * A list with no maximum whose item can be empty is fully supported (an item is empty only where the minimum needs it): no warning
+ * (GRM-010 is withdrawn). The same for a separated list whose item and separator can both be empty (GRM-009 is withdrawn).
  */
 class test_NullableItemInUnboundedList {
 
@@ -110,7 +110,7 @@ class test_NullableItemInUnboundedList {
     }
 
     @Test
-    fun separated_list_nullable_item_and_separator() {
+    fun separated_list_nullable_item_and_separator_no_warning() {
         val w = warnings(
             """
             namespace t
@@ -121,7 +121,7 @@ class test_NullableItemInUnboundedList {
             }
             """.trimIndent()
         )
-        assertEquals(listOf("In rule 'S', the separated list of 'A' has no maximum and both its item and separator can be empty: a sentence has infinitely many trees."), w)
+        assertEquals(emptyList(), w)
     }
 
     private fun cycleWarnings(grammar: String): List<String> {

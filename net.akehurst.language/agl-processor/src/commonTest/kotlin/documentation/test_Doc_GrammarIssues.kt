@@ -78,7 +78,12 @@ class test_Doc_GrammarIssues {
     fun GRM_008() = assertRaises(AglGrammarIssues.GRM_008_UNREACHABLE_AFTER_LIST, "S = v* oa ;\noa = 'a'? ;\nleaf v = \"[a-z]\" ;")
 
     @Test
-    fun GRM_009() = assertRaises(AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES, "S = [A / C]* ;\nA = 'a'? ;\nC = ','? ;")
+    fun GRM_009_withdrawn() {
+        val g = "S = [A / C]* ;\nA = 'a'? ;\nC = ','? ;"
+        val issues = issuesOf(g)
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES.code }, issues.joinToString("\n"))
+        assertEquals("S { <EMPTY_LIST> }", tree(g, "").replace(Regex("\\s+"), " "))
+    }
 
     @Test
     fun GRM_010_withdrawn() {
