@@ -162,15 +162,13 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
     private val _rootTrRule = mutableMapOf<AsmTransformationRule, AsmTransformationRule>()
 
     /**
-     * the rule for the root of a sentence whose goal is [grmRuleName]: when the value of [trRule] is a list and the rule has a root type
+     * the rule for the root of a sentence whose goal is [grmRuleName]: when the rule has a root type, because its value is not an object
      * (a list rule 'items = item*' has Items { item: List<Item> }, see [GrammarTypesNamespace.allRuleNameToRootType]),
      * the root is an object of the root type whose one property holds the value; otherwise [trRule]
      */
     internal fun rootTrRuleFor(grmRuleName: String, trRule: AsmTransformationRule): AsmTransformationRule = _rootTrRule.getOrPut(trRule) {
-        val td = trRule.resolvedType.resolvedDefinition
         val holding = ruleSetHolding(trRule)
         val rootType = when {
-            td != StdLibDefault.List && td != StdLibDefault.ListSeparated -> null
             null == holding -> null
             else -> (typesDomain.findNamespaceOrNull(holding.qualifiedName) as? GrammarTypesNamespace)?.allRuleNameToRootType?.get(GrammarRuleName(grmRuleName))
         }
