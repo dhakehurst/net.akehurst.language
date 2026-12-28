@@ -104,7 +104,11 @@ class RuntimeRuleSet(
 
     init {
         val productivity = Productivity(this.runtimeRules)
-        this.runtimeRules.forEach { it.productivity = productivity }
+        val sameSpanCycles = SameSpanCycles(this.runtimeRules)
+        this.runtimeRules.forEach {
+            it.productivity = productivity
+            it.sameSpanCycles = sameSpanCycles
+        }
     }
 
     /**
@@ -161,6 +165,88 @@ class RuntimeRuleSet(
                 }
             }
             reachedRules = reached
+            return p
+        }
+    }
+
+    /**
+     * The rules that can lie on a same-span cycle of a forest (formal definition Def treeorder, F4): X derives X with every other
+     * symbol on the way empty. Computed statically and on first use (the rules of other grammars get their rhs later), as a superset:
+     * an edge X -> Y for every Y in an option of X whose other items are nullable (all items of lists and optionals).
+     * Only nodes of these rules keep the choice for the read-out along the path (ParseGraph.cycleReadOut).
+     */
+    internal class SameSpanCycles(private val rules: List<RuntimeRule>) {
+        private val onCycle: Set<RuntimeRule> by lazy { compute() }
+
+        fun contains(rule: RuntimeRule): Boolean = onCycle.contains(rule)
+
+        val isEmpty: Boolean get() = onCycle.isEmpty()
+
+        private fun compute(): Set<RuntimeRule> {
+            val reached = LinkedHashSet<RuntimeRule>()
+            val todo = ArrayDeque(rules)
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (reached.add(r) && r.hasRhs && r.isNonTerminal) r.rhsItems.forEach { opt -> opt.forEach { todo.addLast(it as RuntimeRule) } }
+            }
+            val nullable = nullableRules(reached)
+            fun isNullable(r: Rule) = nullable.contains(r as RuntimeRule)
+            // edges X -> Y: Y can be the only non-empty symbol of a tree of X
+            fun unitItems(items: List<Rule>): List<RuntimeRule> = items.indices
+                .filter { i -> items.indices.all { k -> k == i || isNullable(items[k]) } }
+                .map { items[it] as RuntimeRule }
+            val edges = HashMap<RuntimeRule, Set<RuntimeRule>>()
+            for (r in reached) {
+                if (r.hasRhs.not()) continue
+                val next: List<RuntimeRule> = when (val rhs = r.rhs) {
+                    is RuntimeRuleRhsTerminal -> emptyList()
+                    is RuntimeRuleRhsGoal -> listOf(rhs.userGoalRuleItem)
+                    is RuntimeRuleRhsConcatenation -> unitItems(rhs.concatItems)
+                    is RuntimeRuleRhsChoice -> rhs.options.flatMap { unitItems(it.rhsItems[0]) }
+                    is RuntimeRuleRhsOptional -> listOf(rhs.optionalItem)
+                    is RuntimeRuleRhsListSimple -> listOf(rhs.repeatedRhsItem)
+                    is RuntimeRuleRhsListSeparated -> listOf(rhs.repeatedRhsItem, rhs.separatorRhsItem)
+                }
+                edges[r] = next.filter { it.isNonTerminal }.toSet()
+            }
+            // a rule is on a cycle if it reaches itself
+            val result = HashSet<RuntimeRule>()
+            for (r in edges.keys) {
+                val seen = HashSet<RuntimeRule>()
+                val stack = ArrayDeque(edges[r] ?: emptySet())
+                while (stack.isNotEmpty()) {
+                    val n = stack.removeLast()
+                    if (n == r) {
+                        result.add(r)
+                        break
+                    }
+                    if (seen.add(n)) edges[n]?.forEach { stack.addLast(it) }
+                }
+            }
+            return result
+        }
+
+        private fun nullableRules(reached: Set<RuntimeRule>): Set<RuntimeRule> {
+            val p = HashSet<RuntimeRule>()
+            fun n(r: Rule) = p.contains(r as RuntimeRule)
+            fun step(r: RuntimeRule): Boolean = when (val rhs = r.rhs) {
+                is RuntimeRuleRhsEmpty, is RuntimeRuleRhsEmptyList -> true
+                is RuntimeRuleRhsTerminal -> false
+                is RuntimeRuleRhsGoal -> n(rhs.userGoalRuleItem)
+                is RuntimeRuleRhsConcatenation -> rhs.concatItems.all { n(it) }
+                is RuntimeRuleRhsChoice -> rhs.options.any { o -> o.rhsItems[0].all { n(it) } }
+                is RuntimeRuleRhsOptional -> true
+                is RuntimeRuleRhsListSimple -> 0 == rhs.min || n(rhs.repeatedRhsItem)
+                is RuntimeRuleRhsListSeparated -> 0 == rhs.min || (n(rhs.repeatedRhsItem) && (rhs.min < 2 || n(rhs.separatorRhsItem)))
+            }
+            var changed = true
+            while (changed) {
+                changed = false
+                for (r in reached) if (r.hasRhs && p.contains(r).not() && step(r)) {
+                    p.add(r)
+                    changed = true
+                }
+            }
             return p
         }
     }

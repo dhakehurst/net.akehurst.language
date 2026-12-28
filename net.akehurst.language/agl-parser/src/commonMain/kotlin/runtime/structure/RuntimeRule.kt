@@ -52,6 +52,15 @@ class RuntimeRule(
     /** indices of the options of a choice that use a rule that is not productive (see isProductive) */
     internal val nonProductiveOptions: Set<Int> get() = productivity?.nonProductiveOptions(this) ?: emptySet()
 
+    /** set by the rule set (see [RuntimeRuleSet.SameSpanCycles]) */
+    internal var sameSpanCycles: RuntimeRuleSet.SameSpanCycles? = null
+
+    /** true if a node of this rule can lie on a same-span cycle of a forest (formal definition Def treeorder, F4) */
+    internal val isOnSameSpanCycle: Boolean get() = sameSpanCycles?.contains(this) ?: false
+
+    /** true if a rule of the rule set of this rule can lie on a same-span cycle */
+    internal val ruleSetHasSameSpanCycles: Boolean get() = sameSpanCycles?.isEmpty?.not() ?: false
+
     //TODO: needs properties- maybe:
     // isUnnamedLiteral - so we can eliminate from AsmSimple
     // isGenerated - also w.r.t. AsmSimple so we know if we should try and get a property name from the elements

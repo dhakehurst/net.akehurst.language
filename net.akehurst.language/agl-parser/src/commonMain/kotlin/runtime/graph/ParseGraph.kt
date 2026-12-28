@@ -260,7 +260,20 @@ internal class ParseGraph(
             if (onPath.add(n).not()) return
             kwResolve(n)
             val alts = this.treeData.complete.childrenFor(n)
-            if (alts.isNotEmpty()) alts[0].second.forEach { walk(it) }
+            if (alts.isNotEmpty()) {
+                val first = alts[0].second
+                // a stored tree that repeats a node on the walk: use a tree of the node without the repetition, it has the same
+                // leaves (the upper and lower node of a repetition have the same non-empty leaves, formal definition F4)
+                val children = when {
+                    r.isOnSameSpanCycle.not() -> first
+                    else -> {
+                        val p = onPath.toList()
+                        val rf = { l: List<SpptDataNode> -> l.all { c -> cycleSameSpan(c, n).not() || cycleHasTree(c, p) } }
+                        if (rf(first)) first else cycleAlternatives(n).map { it.second }.firstOrNull { rf(it) } ?: first
+                    }
+                }
+                children.forEach { walk(it) }
+            }
             onPath.remove(n)
         }
         nodes.forEach { walk(it) }
@@ -336,6 +349,7 @@ internal class ParseGraph(
     private fun kwRecordFresh(node: SpptDataNode, chain: ChildChain<SpptDataNode>?) {
         if (this.treeData.keywordReadOut.not()) return
         if (_kwCandidates.isNotEmpty()) _kwCandidates.remove(node)
+        if (_cycleLoops.isNotEmpty()) _cycleLoops.remove(node)
         if (null != chain) {
             if (this.treeData.chainNeedsReadOut(chain)) {
                 _kwCandidates[node] = mutableListOf(KwCandidate(node, node.option, null, chain))
@@ -375,8 +389,11 @@ internal class ParseGraph(
      * by the merge decisions (formal proof C2). For an ambiguous choice rule all of them are kept.
      */
     fun keywordReadOut() {
-        if (_kwCandidates.isEmpty()) return
+        if (_kwCandidates.isEmpty() && _cycleLoops.isEmpty()) return
         for (k in _kwCandidates.keys.toList()) kwResolve(k)
+        this.treeData.complete.root?.let { cycleReadOut(it) }
+        _cycleAlternatives.clear()
+        _cycleLoops.clear()
         _kwCandidates.clear()
         _kwResolved.clear()
         _kwChainBest.clear()
@@ -419,6 +436,146 @@ internal class ParseGraph(
             preferredInstance = if (cands[best].option == cands[best].parent.option) cands[best].parent else null
         }
         if (chosen != stored) (this.treeData.complete as TreeDataComplete2).replaceAlternatives(node, preferredInstance, chosen)
+    }
+
+    /**
+     * Formal definition Def treeorder and Def kwmerge with F4: a node on a same-span cycle of the forest keeps all its trees, and its
+     * choice is made here, along the path from the root: of its trees, those whose children have a repetition-free tree on this path
+     * (no node twice over the same span), the greatest by keyword key, then by the merge order (as [kwResolve]).
+     * Only nodes of rules that can lie on such a cycle ([RuntimeRule.isOnSameSpanCycle]) are decided here; every other node keeps the
+     * choice of [kwResolve], which does not depend on the path. The path holds the ancestors of the same span that are on such a cycle;
+     * below a node of another span or of another rule it is empty, since no node below can be equal to one above it.
+     * Called before the candidates are cleared.
+     */
+    private fun cycleReadOut(root: SpptDataNode) {
+        // the goal rule is not in the rule set: ask the rule of the user goal
+        val userRule = this.treeData.complete.childrenFor(root).firstOrNull()?.second?.firstOrNull()?.rule as? RuntimeRule ?: return
+        if (userRule.ruleSetHasSameSpanCycles.not()) return
+        val done = HashSet<SpptDataNode>()
+        // explicit stack: trees can be deep
+        val stack = ArrayDeque<Pair<SpptDataNode, List<SpptDataNode>>>()
+        stack.addLast(Pair(root, emptyList()))
+        while (stack.isNotEmpty()) {
+            val (n, path) = stack.removeLast()
+            val rule = n.rule as RuntimeRule
+            if (rule.isTerminal || rule.isEmbedded) continue
+            val onCycle = rule.isOnSameSpanCycle
+            if (onCycle.not() && done.add(n).not()) continue
+            val chosen = if (onCycle) cycleChoose(n, path) else this.treeData.complete.childrenFor(n)
+            val childPath = if (onCycle) path + n else emptyList()
+            for ((_, children) in chosen) {
+                for (c in children) stack.addLast(Pair(c, if (cycleSameSpan(c, n) && (c.rule as RuntimeRule).isOnSameSpanCycle) childPath else emptyList()))
+            }
+        }
+    }
+
+    /**
+     * Streaming: the choice of [node] on the path [path] (see [cycleReadOut]), made before the node is sent.
+     * The candidates of a node that is sent are final, but the cache of alternatives may hold nodes that were still growing.
+     */
+    fun cycleResolve(node: SpptDataNode, path: List<SpptDataNode>) {
+        val rule = node.rule as? RuntimeRule ?: return
+        if (rule.isOnSameSpanCycle.not()) return
+        _cycleAlternatives.clear()
+        cycleChoose(node, path)
+    }
+
+    /** the path of [child] of [node] that has the path [path] (see [cycleReadOut]) */
+    fun cycleChildPath(node: SpptDataNode, path: List<SpptDataNode>, child: SpptDataNode): List<SpptDataNode> = when {
+        (node.rule as RuntimeRule).isOnSameSpanCycle && cycleSameSpan(child, node) && (child.rule as? RuntimeRule)?.isOnSameSpanCycle == true -> path + node
+        else -> emptyList()
+    }
+
+    private fun cycleSameSpan(a: SpptDataNode, b: SpptDataNode) = a.startPosition == b.startPosition && a.nextInputPosition == b.nextInputPosition
+
+    /** the trees of [n]: what is stored, and every candidate kept for the read-out, with the choices in their chains that the path can change */
+    private fun cycleAlternatives(n: SpptDataNode): List<Pair<KwCandidate, List<SpptDataNode>>> = _cycleAlternatives.getOrPut(n) {
+        val res = mutableListOf<Pair<KwCandidate, List<SpptDataNode>>>()
+        for ((opt, ch) in this.treeData.complete.childrenFor(n)) res.add(Pair(KwCandidate(n, opt, ch, null), ch))
+        (_kwCandidates[n].orEmpty() + _cycleLoops[n].orEmpty()).forEach { c ->
+            val lists = if (null == c.chain) listOf(c.list!!) else cycleExpandChain(c.chain, n.nextInputPosition, mutableListOf())
+            lists.forEach { l -> res.add(Pair(c, l)) }
+        }
+        res.distinctBy { Pair(it.first.option, it.second) }
+    }
+
+    // the trees of a node that lead back to it over the same span (kept apart from the keyword candidates, which never take them)
+    private val _cycleLoops = hashMapOf<SpptDataNode, MutableList<KwCandidate>>()
+
+    private fun cycleRecordLoop(newParent: SpptDataNode, newList: List<SpptDataNode>?, newChain: ChildChain<SpptDataNode>?) {
+        if ((newParent.rule as RuntimeRule).isOnSameSpanCycle.not()) return
+        _cycleLoops.getOrPut(newParent) { mutableListOf() }.add(KwCandidate(newParent, newParent.option, newList, newChain))
+    }
+
+    // the trees of each node as they were before the read-out along the path replaced any of them
+    private val _cycleAlternatives = hashMapOf<SpptDataNode, List<Pair<KwCandidate, List<SpptDataNode>>>>()
+
+    /**
+     * The children lists of [chain] with every choice at a growing node that more than one derivation reached and that ends at [end]
+     * (the end of the complete node): only there can a child have the span of the complete node (the children after it are empty).
+     * A choice at a growing node that ends earlier does not depend on the path, it is made as in [kwBestChain].
+     */
+    private fun cycleExpandChain(chain: ChildChain<SpptDataNode>?, end: Int, inProgress: MutableList<MutableList<ChildChain<SpptDataNode>>>): List<List<SpptDataNode>> {
+        if (null == chain) return listOf(emptyList())
+        if (chain.head.nextInputPosition < end) return listOf(kwBestChain(chain))
+        val g = chain.group
+        return if (null == g || inProgress.any { it === g }) {
+            cycleExpandChain(chain.prev, end, inProgress).map { it + chain.head }
+        } else {
+            inProgress.add(g)
+            val r = g.flatMap { m -> cycleExpandChain(m.prev, end, inProgress).map { it + m.head } }
+            inProgress.removeAt(inProgress.lastIndex)
+            r.distinct()
+        }
+    }
+
+    /** true if [n] has a repetition-free tree below the ancestors [path] of its span (formal definition Def deriv, F4) */
+    private fun cycleHasTree(n: SpptDataNode, path: List<SpptDataNode>): Boolean {
+        if (path.contains(n)) return false
+        val rule = n.rule as RuntimeRule
+        // a node of another rule is on no same-span cycle, so no node below it is on the path; and every node has a repetition-free
+        // tree (the parse made its first tree from nodes made before it)
+        if (rule.isTerminal || rule.isEmbedded || rule.isOnSameSpanCycle.not()) return true
+        val p = path + n
+        return cycleAlternatives(n).any { (_, ch) -> ch.all { c -> cycleSameSpan(c, n).not() || cycleHasTree(c, p) } }
+    }
+
+    /** the choice of [n] on the path [path] (see [cycleReadOut]); its stored trees are replaced by it */
+    private fun cycleChoose(n: SpptDataNode, path: List<SpptDataNode>): List<Pair<OptionNum, List<SpptDataNode>>> {
+        val stored = this.treeData.complete.childrenFor(n)
+        val alts = cycleAlternatives(n)
+        val p = path + n
+        val ok = alts.filter { (_, ch) -> ch.all { c -> cycleSameSpan(c, n).not() || cycleHasTree(c, p) } }
+        if (ok.isEmpty()) return stored // cannot happen for a node on a tree of the root (it has a repetition-free tree)
+        val keys = keywordKeys(ok.map { it.second })
+        var maxKey = keys[0]
+        for (k in keys) if (compareKeywordKeys(k, maxKey) > 0) maxKey = k
+        val top = ok.indices.filter { compareKeywordKeys(keys[it], maxKey) == 0 }.map { ok[it] }
+        val rule = n.rule as RuntimeRule
+        val isAmbiguousChoice = rule.isChoice && (rule.rhs as? RuntimeRuleRhsChoice)?.choiceKind == RuntimeRuleChoiceKind.AMBIGUOUS
+        val chosen: List<Pair<OptionNum, List<SpptDataNode>>>
+        val preferredInstance: SpptDataNode?
+        if (isAmbiguousChoice) {
+            chosen = top.map { Pair(it.first.option, it.second) }.distinctBy { it.first }
+            preferredInstance = null
+        } else {
+            // the greatest by the merge order; the stored tree wins a tie (as in kwResolve)
+            val isStored = { a: Pair<KwCandidate, List<SpptDataNode>> -> stored.size == 1 && stored[0].first == a.first.option && stored[0].second == a.second }
+            // two options of a choice over the same span: the higher option wins (Def treeorder, criterion 2); the node instance
+            // of a stored tree carries the option of the preferred tree, so kwCompareC2 cannot be used for it
+            val compare = { a: Pair<KwCandidate, List<SpptDataNode>>, b: Pair<KwCandidate, List<SpptDataNode>> ->
+                if (rule.isChoice && a.first.option != b.first.option) a.first.option.compareTo(b.first.option)
+                else kwCompareC2(a.first, a.second, b.first, b.second)
+            }
+            val best = top.reduce { b, x ->
+                val c = compare(x, b)
+                if (c > 0 || (0 == c && isStored(x))) x else b
+            }
+            chosen = listOf(Pair(best.first.option, best.second))
+            preferredInstance = if (best.first.option == best.first.parent.option) best.first.parent else null
+        }
+        if (chosen != stored) (this.treeData.complete as TreeDataComplete2).replaceAlternatives(n, preferredInstance, chosen)
+        return chosen
     }
 
     /** the merge decisions (formal proof C2) between two trees of the same node: > 0 prefers [a] */
@@ -1029,6 +1186,8 @@ internal class ParseGraph(
                 // keyword tree choice: a tree of the same node is kept, the choice is made when the tree is read out
                 val sameSpan = existingComplete == newParent
                 if (sameSpan && isLoop.not()) kwRecordMerge(existingComplete, newParent, listOf(child), null)
+                // a loop is kept for the read-out along the path, for a node on a same-span cycle (F4, see cycleReadOut)
+                if (sameSpan && isLoop) cycleRecordLoop(newParent, listOf(child), null)
                 //println("MergeDecision-F on ${existingComplete} vs $newParent = ${md.choice} : ${md.reason} ${md.text}")
                 val res = when (md.choice) {
                     MergeChoice.PREFER_NEW -> preferNewCompleteParentFirstChild(existingComplete, parent, child, previous)
@@ -1108,9 +1267,14 @@ internal class ParseGraph(
                 }
                 // keyword tree choice: a tree of the same node is kept, the choice is made when the tree is read out
                 val sameSpan = existingComplete == newParent
-                if (sameSpan && isLoop.not()) {
+                if (sameSpan) {
                     val prevChain = this.treeData.growingChainOf(previous)
-                    if (null != prevChain) kwRecordMerge(existingComplete, newParent, null, prevChain.append(child)) else kwRecordMerge(existingComplete, newParent, listOf(child), null)
+                    when {
+                        // a loop is kept for the read-out along the path, for a node on a same-span cycle (F4, see cycleReadOut)
+                        isLoop -> if (null != prevChain) cycleRecordLoop(newParent, null, prevChain.append(child)) else cycleRecordLoop(newParent, listOf(child), null)
+                        null != prevChain -> kwRecordMerge(existingComplete, newParent, null, prevChain.append(child))
+                        else -> kwRecordMerge(existingComplete, newParent, listOf(child), null)
+                    }
                 }
                 //println("MergeDecision-N on ${existingComplete} vs $newParent = ${md.choice} : ${md.reason} ${md.text}")
                 val res = when (md.choice) {
