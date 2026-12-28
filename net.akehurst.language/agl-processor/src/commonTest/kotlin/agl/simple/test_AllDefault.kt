@@ -159,6 +159,40 @@ class test_AllDefault {
             td.sentenceData()
             test1(td, sentenceIndex)
         }
+
+        /**
+         * like [test], but the expected types, transform and ASMs are given as their asString text
+         * sentences: (sentence, expected sppt, expected asm.asString())
+         */
+        fun testAsString(
+            grammarStr: String,
+            expectedRrs: RuleSet,
+            expectedTypes: String,
+            expectedTransform: String,
+            sentences: List<Triple<String, String, String>>
+        ) {
+            val procRes = processor(grammarStr)
+            assertEquals(emptySet(), procRes.issues.all, "Different processor issues")
+            val proc = procRes.processor!!
+
+            val rrs = (proc as LanguageProcessorAbstract).targetRuleSet as RuntimeRuleSet
+            assertEquals(expectedRrs.toString(), rrs.toString(), "Different RRS by string")
+            assertTrue(expectedRrs.matches(rrs), "Different RRS by match")
+
+            assertEquals(expectedTypes, proc.typesDomain.asString(), "Different TypeModel by string")
+            assertEquals(expectedTransform, proc.transformDomain.asString(), "Different AsmTransform by string")
+
+            for ((sentence, expectedSppt, expectedAsm) in sentences) {
+                println("'$sentence'")
+                val spptRes = proc.parse(sentence)
+                assertTrue(spptRes.issues.errors.isEmpty(), spptRes.issues.toString())
+                val expSppt = proc.spptParser.parse(expectedSppt)
+                assertEquals(expSppt.toStringAll, spptRes.sppt!!.toStringAll, "Different SPPT")
+                val asmRes = proc.process(sentence)
+                assertTrue(asmRes.allIssues.errors.isEmpty(), asmRes.allIssues.toString())
+                assertEquals(expectedAsm, asmRes.asm!!.asString(), "Different ASM for '$sentence'")
+            }
+        }
     }
 
     // --- Empty ---
@@ -2080,49 +2114,47 @@ class test_AllDefault {
             multi("S", 0, -1, "'a'")
             literal("a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                }
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { <EMPTY_LIST> }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {}
-                }
-            }
-            define(sentence = "a", sppt = "S { 'a' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {}
-                }
-            }
-            define(sentence = "aa", sppt = "S { 'a' 'a' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {}
-                }
-            }
-            define(sentence = "aaa", sppt = "S { 'a' 'a' 'a'}") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {}
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: children.map({ it -> with(it) ${'$'}self })
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { <EMPTY_LIST> }",
+                    """
+                |List()
+                """.trimMargin()),
+                Triple("a", "S { 'a' }",
+                    """
+                |List('a')
+                """.trimMargin()),
+                Triple("aa", "S { 'a' 'a' }",
+                    """
+                |List(
+                |  'a',
+                |  'a'
+                |)
+                """.trimMargin()),
+                Triple("aaa", "S { 'a' 'a' 'a'}",
+                    """
+                |List(
+                |  'a',
+                |  'a',
+                |  'a'
+                |)
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = a 'b'* c ;
@@ -2223,62 +2255,48 @@ class test_AllDefault {
             multi("S", 0, -1, "a")
             literal("a", "a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListType("a", false) { ref("String") }
-                }
-                stringTypeFor("a")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("a", "children")
-            }
-            leafStringRule("a")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { <EMPTY_LIST> }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("a", listOf())
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { a:'a' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("a", listOf("a"))
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { a:'a' a:'a' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("a", listOf("a", "a"))
-                    }
-                }
-            }
-            define(sentence = "aaa", sppt = "S { a:'a' a:'a' a:'a' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("a", listOf("a", "a", "a"))
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: children
+                |    a: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { <EMPTY_LIST> }",
+                    """
+                |List()
+                """.trimMargin()),
+                Triple("a", "S { a:'a' }",
+                    """
+                |List('a')
+                """.trimMargin()),
+                Triple("aa", "S { a:'a' a:'a' }",
+                    """
+                |List(
+                |  'a',
+                |  'a'
+                |)
+                """.trimMargin()),
+                Triple("aaa", "S { a:'a' a:'a' a:'a' }",
+                    """
+                |List(
+                |  'a',
+                |  'a',
+                |  'a'
+                |)
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = a b* c ;
@@ -2388,72 +2406,45 @@ class test_AllDefault {
             concatenation("A") { ref("a") }
             literal("a", "a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListTypeOf("a", "A", false)
-                }
-                dataFor("A", "A") {
-                    propertyPrimitiveType("a", "String", false)
-                }
-                stringTypeFor("a")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("a", "children")
-            }
-            createObject("A", "A") {
-                assignment("a", "child[0]")
-            }
-            leafStringRule("a")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { <EMPTY_LIST> }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("a") {}
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { A{ a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("a") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { A{ a:'a' } A{ a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("a") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data A {
+                |    var str a: String
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    A: A() {
+                |      a := child[0]
+                |    }
+                |    S: children
+                |    a: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { <EMPTY_LIST> }",
+                    """
+                |List()
+                """.trimMargin()),
+                Triple("a", "S { A{ a:'a' } }",
+                    """
+                |List(test.Test.A() { a := 'a' })
+                """.trimMargin()),
+                Triple("aa", "S { A{ a:'a' } A{ a:'a' } }",
+                    """
+                |List(
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.A() { a := 'a' }
+                |)
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = b A* c; A = a; leaf a = 'a';
@@ -2572,58 +2563,43 @@ class test_AllDefault {
             multi("as", 0, -1, "'a'")
             literal("a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                }
-                dataFor("as", "As") {
-                }
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-            }
-            createObject("as", "As") {
-            }
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { as { 'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { as { 'a' 'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-            define(sentence = "aaa", sppt = "S { as { 'a' 'a' 'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() { }
+                |    as: children.map({ it -> with(it) ${'$'}self })
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { as { <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin()),
+                Triple("a", "S { as { 'a' } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin()),
+                Triple("aa", "S { as { 'a' 'a' } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin()),
+                Triple("aaa", "S { as { 'a' 'a' 'a' } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test //S = as ; as = a* ;
@@ -2641,69 +2617,53 @@ class test_AllDefault {
             multi("as", 0, -1, "a")
             literal("a", "a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListType("as", false) { ref("String") }
-                }
-                //listTypeFor("as", StringType)
-                dataFor("as", "As") {
-                    propertyListType("a", false) { ref("String") }
-                }
-                stringTypeFor("a")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("as", "child[0].a")
-            }
-            createObject("as", "As") {
-                assignment("a", "children")
-            }
-            leafStringRule("a")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf())
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { as { a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a"))
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { as { a:'a' a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a"))
-                    }
-                }
-            }
-            define(sentence = "aaa", sppt = "S { as { a:'a' a:'a' a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a", "a"))
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str as: List<String>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      as := child[0]
+                |    }
+                |    a: ${'$'}self
+                |    as: children
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { as { <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { as := List() }
+                """.trimMargin()),
+                Triple("a", "S { as { a:'a' } }",
+                    """
+                |test.Test.S() { as := List('a') }
+                """.trimMargin()),
+                Triple("aa", "S { as { a:'a' a:'a' } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin()),
+                Triple("aaa", "S { as { a:'a' a:'a' a:'a' } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin())
+            )
+        )
     }
 
     // TODO: the parser adds extra empty 'ao' items for this list of optionals (see agl-parser test_ListOfOptionals); David 2026-12-25: ignore until the parser picks these trees
@@ -2853,159 +2813,91 @@ class test_AllDefault {
             literal("a", "a")
             literal("b", "b")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListTypeOf("abs", "AB", false)
-                }
-                dataFor("abs", "Abs") {
-                    propertyListTypeOf("ab", "AB", false)
-                }
-                dataFor("A", "A") {
-                    supertypes("AB")
-                    propertyPrimitiveType("a", "String", false)
-                }
-                dataFor("B", "B") {
-                    supertypes("AB")
-                    propertyPrimitiveType("b", "String", false)
-                }
-                dataFor("AB", "AB") {
-                    subtypes("A", "B")
-                }
-                stringTypeFor("a")
-                stringTypeFor("b")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("abs", "child[0].ab")
-            }
-            createObject("abs", "Abs") {
-                assignment("ab", "children")
-            }
-            subtypeRule("AB", "AB")
-            createObject("A", "A") {
-                assignment("a", "child[0]")
-            }
-            createObject("B", "B") {
-                assignment("b", "child[0]")
-            }
-            leafStringRule("a")
-            leafStringRule("b")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { abs { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-
-                        }
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { abs { AB{ A { a:'a' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "b", sppt = "S { abs { AB{ B { b:'b' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { abs { AB{ A { a:'a' } } AB{ A { a:'a' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "bb", sppt = "S { abs { AB{ B { b:'b' } } AB{ B { b:'b' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "ab", sppt = "S { abs { AB{ A { a:'a' } } AB{ B { b:'b' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "ababab", sppt = "S{ abs{ AB{ A{ a:'a' } } AB{ B{ b:'b' } } AB{ A{ a:'a' } } AB{ B{ b:'b' } } AB{ A{ a:'a' } } AB{ B{ b:'b' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data A : AB {
+                |    var str a: String
+                |  }
+                |  data AB {
+                |    
+                |  }
+                |  data B : AB {
+                |    var str b: String
+                |  }
+                |  data S {
+                |    cmp var str abs: List<AB>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    A: A() {
+                |      a := child[0]
+                |    }
+                |    AB: child[0]
+                |    B: B() {
+                |      b := child[0]
+                |    }
+                |    S: S() {
+                |      abs := child[0]
+                |    }
+                |    a: ${'$'}self
+                |    abs: children
+                |    b: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { abs { <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { abs := List() }
+                """.trimMargin()),
+                Triple("a", "S { abs { AB{ A { a:'a' } } } }",
+                    """
+                |test.Test.S() { abs := List(test.Test.A() { a := 'a' }) }
+                """.trimMargin()),
+                Triple("b", "S { abs { AB{ B { b:'b' } } } }",
+                    """
+                |test.Test.S() { abs := List(test.Test.B() { b := 'b' }) }
+                """.trimMargin()),
+                Triple("aa", "S { abs { AB{ A { a:'a' } } AB{ A { a:'a' } } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.A() { a := 'a' }
+                |) }
+                """.trimMargin()),
+                Triple("bb", "S { abs { AB{ B { b:'b' } } AB{ B { b:'b' } } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.B() { b := 'b' },
+                |  test.Test.B() { b := 'b' }
+                |) }
+                """.trimMargin()),
+                Triple("ab", "S { abs { AB{ A { a:'a' } } AB{ B { b:'b' } } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' }
+                |) }
+                """.trimMargin()),
+                Triple("ababab", "S{ abs{ AB{ A{ a:'a' } } AB{ B{ b:'b' } } AB{ A{ a:'a' } } AB{ B{ b:'b' } } AB{ A{ a:'a' } } AB{ B{ b:'b' } } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' },
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' },
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' }
+                |) }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = E; E = V | A ; A = E{2+} ; V = NAME ;
@@ -3032,97 +2924,63 @@ class test_AllDefault {
             concatenation("V") { ref("N") }
             pattern("N", "[a-zA-Z]+")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyDataTypeOf("e", "E", false)
-                }
-                dataFor("E", "E") {
-                    subtypes("V", "A")
-                }
-                dataFor("A", "A") {
-                    supertypes("E")
-                    propertyListTypeOf("e", "E", false)
-                }
-                dataFor("V", "V") {
-                    supertypes("E")
-                    propertyPrimitiveType("n", "String", false)
-                }
-                stringTypeFor("N")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("e", "child[0]")
-            }
-            subtypeRule("E", "E")
-            createObject("A", "A") {
-                assignment("e", "children")
-            }
-            createObject("V", "V") {
-                assignment("n", "child[0]")
-            }
-            leafStringRule("N")
-        }
-        test(grammarStr = grammarStr, expectedRrs = expectedRrs, expectedTm = expectedTm, expectedTr = expectedTr) {
-            define(sentence = "v", sppt = "S{ E{ V{ N:'v' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("e", "V") {
-                            propertyString("n", "v")
-                        }
-                    }
-                }
-            }
-            define(sentence = "v w", sppt = "S{ E{ A{ E{V{N:'v' WS:' '}} E{V{N:'w'}} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("e", "A") {
-                            propertyListOfElement("e") {
-                                element("V") {
-                                    propertyString("n", "v")
-                                }
-                                element("V") {
-                                    propertyString("n", "w")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "v w x y z", sppt = "S{ E{ A{ E{V{N:'v' WS:' '}} E{V{N:'w' WS:' '}} E{V{N:'x' WS:' '}} E{V{N:'y' WS:' '}} E{V{N:'z'}} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("e", "A") {
-                            propertyListOfElement("e") {
-                                element("V") {
-                                    propertyString("n", "v")
-                                }
-                                element("V") {
-                                    propertyString("n", "w")
-                                }
-                                element("V") {
-                                    propertyString("n", "x")
-                                }
-                                element("V") {
-                                    propertyString("n", "y")
-                                }
-                                element("V") {
-                                    propertyString("n", "z")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        testAsString(
+            grammarStr = grammarStr,
+            expectedRrs = expectedRrs,
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    cmp var str e: E
+                |  }
+                |  data V {
+                |    var str n: String
+                |  }
+                |  union E = V | List<E>
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    A: children
+                |    E: when {
+                |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      1 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      else -> ${'$'}nothing
+                |    }
+                |    N: ${'$'}self
+                |    S: S() {
+                |      e := child[0]
+                |    }
+                |    V: V() {
+                |      n := child[0]
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("v", "S{ E{ V{ N:'v' } } }",
+                    """
+                |test.Test.S() { e := test.Test.V() { n := 'v' } }
+                """.trimMargin()),
+                Triple("v w", "S{ E{ A{ E{V{N:'v' WS:' '}} E{V{N:'w'}} } } }",
+                    """
+                |test.Test.S() { e := List(
+                |  test.Test.V() { n := 'v' },
+                |  test.Test.V() { n := 'w' }
+                |) }
+                """.trimMargin()),
+                Triple("v w x y z", "S{ E{ A{ E{V{N:'v' WS:' '}} E{V{N:'w' WS:' '}} E{V{N:'x' WS:' '}} E{V{N:'y' WS:' '}} E{V{N:'z'}} } } }",
+                    """
+                |test.Test.S() { e := List(
+                |  test.Test.V() { n := 'v' },
+                |  test.Test.V() { n := 'w' },
+                |  test.Test.V() { n := 'x' },
+                |  test.Test.V() { n := 'y' },
+                |  test.Test.V() { n := 'z' }
+                |) }
+                """.trimMargin())
+            )
+        )
     }
 
     // --- ListSeparated ---
@@ -3141,62 +2999,47 @@ class test_AllDefault {
             literal("a")
             literal(",")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                }
-                dataFor("as", "As") {
-                }
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S")
-            createObject("as", "As")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { as { 'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-            define(sentence = "a,a", sppt = "S { as { 'a' ',' 'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-            define(sentence = "a,a,a", sppt = "S { as { 'a' ',' 'a' ',' 'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-            define(sentence = "a,a,a,a", sppt = "S { as { 'a' ',' 'a' ',' 'a' ',' 'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() { }
+                |    as: children
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { as { <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin()),
+                Triple("a", "S { as { 'a' } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin()),
+                Triple("a,a", "S { as { 'a' ',' 'a' } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin()),
+                Triple("a,a,a", "S { as { 'a' ',' 'a' ',' 'a' } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin()),
+                Triple("a,a,a,a", "S { as { 'a' ',' 'a' ',' 'a' ',' 'a' } }",
+                    """
+                |test.Test.S() { }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = a bs c ; bs = ['b' / ',']* ;
@@ -3218,82 +3061,68 @@ class test_AllDefault {
             literal(",")
             literal("c", "c")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false)
-                    propertyPrimitiveType("c", "String", false)
-                }
-                dataFor("bs", "Bs") {
-
-                }
-                stringTypeFor("a")
-                stringTypeFor("c")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("a", "child[0]")
-                assignment("c", "child[2]")
-            }
-            createObject("bs", "Bs")
-            leafStringRule("a")
-            leafStringRule("c")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "ac", sppt = "S { a:'a' bs { <EMPTY_LIST> } c:'c' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyString("c", "c")
-                    }
-                }
-            }
-            define(sentence = "abc", sppt = "S { a:'a' bs { 'b' } c:'c' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyString("c", "c")
-                    }
-                }
-            }
-            define(sentence = "ab,bc", sppt = "S { a:'a' bs { 'b' ',' 'b' } c:'c' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyString("c", "c")
-                    }
-                }
-            }
-            define(sentence = "ab,b,bc", sppt = "S { a:'a' bs { 'b' ',' 'b' ',' 'b' } c:'c' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyString("c", "c")
-                    }
-                }
-            }
-            define(sentence = "ab,b,b,bc", sppt = "S { a:'a' bs { 'b' ',' 'b' ',' 'b' ',' 'b' } c:'c' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyString("c", "c")
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str a: String
+                |    var str c: String
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      a := child[0]
+                |      c := child[2]
+                |    }
+                |    a: ${'$'}self
+                |    bs: children
+                |    c: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("ac", "S { a:'a' bs { <EMPTY_LIST> } c:'c' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  c := 'c'
+                |}
+                """.trimMargin()),
+                Triple("abc", "S { a:'a' bs { 'b' } c:'c' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  c := 'c'
+                |}
+                """.trimMargin()),
+                Triple("ab,bc", "S { a:'a' bs { 'b' ',' 'b' } c:'c' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  c := 'c'
+                |}
+                """.trimMargin()),
+                Triple("ab,b,bc", "S { a:'a' bs { 'b' ',' 'b' ',' 'b' } c:'c' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  c := 'c'
+                |}
+                """.trimMargin()),
+                Triple("ab,b,b,bc", "S { a:'a' bs { 'b' ',' 'b' ',' 'b' ',' 'b' } c:'c' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  c := 'c'
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = as ; as = [a / ',']* ;
@@ -3312,75 +3141,62 @@ class test_AllDefault {
             literal(",")
             literal("a", "a")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListTypeOf("as", "String", false) // of String
-                }
-                dataFor("as", "As") {
-                    propertyListTypeOf("a", "String", false) // of String
-                }
-                stringTypeFor("a")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("as", "child[0].a")
-            }
-            createObject("as", "As") {
-                assignment("a", "children.items")
-            }
-            leafStringRule("a")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf())
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { as { a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a"))
-                    }
-                }
-            }
-            define(sentence = "a,a", sppt = "S { as { a:'a' ',' a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a"))
-                    }
-                }
-            }
-            define(sentence = "a,a,a", sppt = "S { as { a:'a' ',' a:'a' ',' a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a", "a"))
-                    }
-                }
-            }
-            define(sentence = "a,a,a,a", sppt = "S { as { a:'a' ',' a:'a' ',' a:'a' ',' a:'a' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a", "a", "a"))
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str as: List<String>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      as := child[0]
+                |    }
+                |    a: ${'$'}self
+                |    as: children.items
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { as { <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { as := List() }
+                """.trimMargin()),
+                Triple("a", "S { as { a:'a' } }",
+                    """
+                |test.Test.S() { as := List('a') }
+                """.trimMargin()),
+                Triple("a,a", "S { as { a:'a' ',' a:'a' } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin()),
+                Triple("a,a,a", "S { as { a:'a' ',' a:'a' ',' a:'a' } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin()),
+                Triple("a,a,a,a", "S { as { a:'a' ',' a:'a' ',' a:'a' ',' a:'a' } }",
+                    """
+                |test.Test.S() { as := List(
+                |  'a',
+                |  'a',
+                |  'a',
+                |  'a'
+                |) }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test //S = abs; abs = [ab / ',']*; ab = A | B;
@@ -3410,159 +3226,91 @@ class test_AllDefault {
             literal("a", "a")
             literal("b", "b")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListTypeOf("abs", "AB", false)
-                }
-                dataFor("abs", "Abs") {
-                    propertyListTypeOf("ab", "AB", false)
-                }
-                dataFor("A", "A") {
-                    supertypes("AB")
-                    propertyPrimitiveType("a", "String", false)
-                }
-                dataFor("B", "B") {
-                    supertypes("AB")
-                    propertyPrimitiveType("b", "String", false)
-                }
-                dataFor("AB", "AB") {
-                    subtypes("A", "B")
-                }
-                stringTypeFor("a")
-                stringTypeFor("b")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("abs", "child[0].ab")
-            }
-            createObject("abs", "Abs") {
-                assignment("ab", "children.items")
-            }
-            createObject("A", "A") {
-                assignment("a", "child[0]")
-            }
-            createObject("B", "B") {
-                assignment("b", "child[0]")
-            }
-            subtypeRule("AB", "AB")
-            leafStringRule("a")
-            leafStringRule("b")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S{ abs{ <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-
-                        }
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S{ abs{ AB{ A{a:'a'} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "b", sppt = "S{ abs{ AB{ B{b:'b'} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a,a", sppt = "S{ abs{ AB{ A{a:'a'} } ',' AB{ A{a:'a'} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "b,b", sppt = "S{ abs{ AB{ B{b:'b'} } ',' AB{ B{b:'b'} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a,b", sppt = "S{ abs{ AB{ A{a:'a'} } ',' AB{ B{b:'b'} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a,b,a,b,a,b", sppt = "S{ abs{ AB{ A{a:'a'} } ',' AB{ B{b:'b'} } ',' AB { A{a:'a'} } ',' AB{ B{b:'b'} } ',' AB { A{a:'a'} } ',' AB{ B{b:'b'} } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("abs") {
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                            element("A") {
-                                propertyString("a", "a")
-                            }
-                            element("B") {
-                                propertyString("b", "b")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data A : AB {
+                |    var str a: String
+                |  }
+                |  data AB {
+                |    
+                |  }
+                |  data B : AB {
+                |    var str b: String
+                |  }
+                |  data S {
+                |    cmp var str abs: List<AB>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    A: A() {
+                |      a := child[0]
+                |    }
+                |    AB: child[0]
+                |    B: B() {
+                |      b := child[0]
+                |    }
+                |    S: S() {
+                |      abs := child[0]
+                |    }
+                |    a: ${'$'}self
+                |    abs: children.items
+                |    b: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S{ abs{ <EMPTY_LIST> } }",
+                    """
+                |test.Test.S() { abs := List() }
+                """.trimMargin()),
+                Triple("a", "S{ abs{ AB{ A{a:'a'} } } }",
+                    """
+                |test.Test.S() { abs := List(test.Test.A() { a := 'a' }) }
+                """.trimMargin()),
+                Triple("b", "S{ abs{ AB{ B{b:'b'} } } }",
+                    """
+                |test.Test.S() { abs := List(test.Test.B() { b := 'b' }) }
+                """.trimMargin()),
+                Triple("a,a", "S{ abs{ AB{ A{a:'a'} } ',' AB{ A{a:'a'} } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.A() { a := 'a' }
+                |) }
+                """.trimMargin()),
+                Triple("b,b", "S{ abs{ AB{ B{b:'b'} } ',' AB{ B{b:'b'} } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.B() { b := 'b' },
+                |  test.Test.B() { b := 'b' }
+                |) }
+                """.trimMargin()),
+                Triple("a,b", "S{ abs{ AB{ A{a:'a'} } ',' AB{ B{b:'b'} } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' }
+                |) }
+                """.trimMargin()),
+                Triple("a,b,a,b,a,b", "S{ abs{ AB{ A{a:'a'} } ',' AB{ B{b:'b'} } ',' AB { A{a:'a'} } ',' AB{ B{b:'b'} } ',' AB { A{a:'a'} } ',' AB{ B{b:'b'} } } }",
+                    """
+                |test.Test.S() { abs := List(
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' },
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' },
+                |  test.Test.A() { a := 'a' },
+                |  test.Test.B() { b := 'b' }
+                |) }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test //S = A B? ; A = ['a'/'.']+ ; B = 'b' ;
@@ -3583,83 +3331,57 @@ class test_AllDefault {
             literal("a")
             literal(".")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    // no property 'a' because it is list of non-leaf literals
-                    propertyDataTypeOf("b", "B", true)
-                }
-                dataFor("A", "A") {
-                    // no properties because rule list contains only literals
-                }
-                dataFor("B", "B") {
-                    // no properties because rule contains only literals
-                }
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("b", "with(child[1]) with(child[0]) \$self")
-            }
-            createObject("A", "A") {}
-            createObject("B", "B") {}
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "a", sppt = "S { A { 'a' } §S§opt1 { <EMPTY> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyNothing("b")
-                    }
-                }
-            }
-            define(sentence = "a.a", sppt = "S { A { 'a' '.' 'a' } §S§opt1 { <EMPTY> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyNothing("b")
-                    }
-                }
-            }
-            define(sentence = "a.a.a", sppt = "S { A { 'a' '.' 'a' '.' 'a' } §S§opt1 { <EMPTY> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyNothing("b")
-                    }
-                }
-            }
-            define(sentence = "ab", sppt = "S { A { 'a' } §S§opt1 { B{'b'} } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("b", "B") {}
-                    }
-                }
-            }
-            define(sentence = "a.ab", sppt = "S { A { 'a' '.' 'a' } §S§opt1 { B{'b'} } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("b", "B") {}
-                    }
-                }
-            }
-            define(sentence = "a.a.ab", sppt = "S { A { 'a' '.' 'a' '.' 'a' } §S§opt1 { B{'b'} } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("b", "B") {}
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data B {
+                |    
+                |  }
+                |  data S {
+                |    cmp var str b: B?
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    A: children
+                |    B: B() { }
+                |    S: S() {
+                |      b := with(child[1]) with(child[0]) ${'$'}self
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("a", "S { A { 'a' } §S§opt1 { <EMPTY> } }",
+                    """
+                |test.Test.S() { b := ${'$'}nothing }
+                """.trimMargin()),
+                Triple("a.a", "S { A { 'a' '.' 'a' } §S§opt1 { <EMPTY> } }",
+                    """
+                |test.Test.S() { b := ${'$'}nothing }
+                """.trimMargin()),
+                Triple("a.a.a", "S { A { 'a' '.' 'a' '.' 'a' } §S§opt1 { <EMPTY> } }",
+                    """
+                |test.Test.S() { b := ${'$'}nothing }
+                """.trimMargin()),
+                Triple("ab", "S { A { 'a' } §S§opt1 { B{'b'} } }",
+                    """
+                |test.Test.S() { b := test.Test.B() { } }
+                """.trimMargin()),
+                Triple("a.ab", "S { A { 'a' '.' 'a' } §S§opt1 { B{'b'} } }",
+                    """
+                |test.Test.S() { b := test.Test.B() { } }
+                """.trimMargin()),
+                Triple("a.a.ab", "S { A { 'a' '.' 'a' '.' 'a' } §S§opt1 { B{'b'} } }",
+                    """
+                |test.Test.S() { b := test.Test.B() { } }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test //S = As B? ; As = [A/'.']+ ; leaf A = 'a' ; leaf B = 'b' ;
@@ -3681,92 +3403,89 @@ class test_AllDefault {
             literal("A", "a")
             literal("B", "b")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListType("as", false) { ref("String") }
-                    propertyPrimitiveType("b", "String", true)
-                }
-                dataFor("As", "As") {
-                    propertyListType("a", false) { ref("String") }
-                }
-                stringTypeFor("A")
-                stringTypeFor("B")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("as", "child[0].a")
-                assignment("b", "with(child[1]) with(child[0]) \$self")
-            }
-            createObject("As", "As") {
-                assignment("a", "children.items")
-            }
-            leafStringRule("A")
-            leafStringRule("B")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "a", sppt = "S { As { A:'a' } §S§opt1 { <EMPTY> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a"))
-                        propertyNothing("b")
-                    }
-                }
-            }
-            define(sentence = "a.a", sppt = "S { As { A:'a' '.' A:'a' } §S§opt1 { <EMPTY> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a"))
-                        propertyNothing("b")
-                    }
-                }
-            }
-            define(sentence = "a.a.a", sppt = "S { As { A:'a' '.' A:'a' '.' A:'a' } §S§opt1 { <EMPTY> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a", "a"))
-                        propertyNothing("b")
-                    }
-                }
-            }
-            define(sentence = "ab", sppt = "S { As { A:'a' } §S§opt1 { B:'b' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a"))
-                        propertyString("b", "b")
-                    }
-                }
-            }
-            define(sentence = "a.ab", sppt = "S { As { A:'a' '.' A:'a' } §S§opt1 { B:'b' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a"))
-                        propertyString("b", "b")
-                    }
-                }
-            }
-            define(sentence = "a.a.ab", sppt = "S { As { A:'a' '.' A:'a' '.' A:'a' } §S§opt1 { B:'b' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfString("as", listOf("a", "a", "a"))
-                        propertyString("b", "b")
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str as: List<String>
+                |    var str b: String?
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    A: ${'$'}self
+                |    As: children.items
+                |    B: ${'$'}self
+                |    S: S() {
+                |      as := child[0]
+                |      b := with(child[1]) with(child[0]) ${'$'}self
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("a", "S { As { A:'a' } §S§opt1 { <EMPTY> } }",
+                    """
+                |test.Test.S() {
+                |  as := List('a')
+                |  b := ${'$'}nothing
+                |}
+                """.trimMargin()),
+                Triple("a.a", "S { As { A:'a' '.' A:'a' } §S§opt1 { <EMPTY> } }",
+                    """
+                |test.Test.S() {
+                |  as := List(
+                |    'a',
+                |    'a'
+                |  )
+                |  b := ${'$'}nothing
+                |}
+                """.trimMargin()),
+                Triple("a.a.a", "S { As { A:'a' '.' A:'a' '.' A:'a' } §S§opt1 { <EMPTY> } }",
+                    """
+                |test.Test.S() {
+                |  as := List(
+                |    'a',
+                |    'a',
+                |    'a'
+                |  )
+                |  b := ${'$'}nothing
+                |}
+                """.trimMargin()),
+                Triple("ab", "S { As { A:'a' } §S§opt1 { B:'b' } }",
+                    """
+                |test.Test.S() {
+                |  as := List('a')
+                |  b := 'b'
+                |}
+                """.trimMargin()),
+                Triple("a.ab", "S { As { A:'a' '.' A:'a' } §S§opt1 { B:'b' } }",
+                    """
+                |test.Test.S() {
+                |  as := List(
+                |    'a',
+                |    'a'
+                |  )
+                |  b := 'b'
+                |}
+                """.trimMargin()),
+                Triple("a.a.ab", "S { As { A:'a' '.' A:'a' '.' A:'a' } §S§opt1 { B:'b' } }",
+                    """
+                |test.Test.S() {
+                |  as := List(
+                |    'a',
+                |    'a',
+                |    'a'
+                |  )
+                |  b := 'b'
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = ass ; ass = [as / ',']* ; as = a* ;
@@ -3787,172 +3506,92 @@ class test_AllDefault {
             concatenation("a") { literal("a") }
             literal(",")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyListTypeOf("ass", "As", false) // of String
-                }
-                dataFor("ass", "Ass") {
-                    propertyListTypeOf("as", "As", false)
-                }
-                dataFor("as", "As") {
-                    propertyListTypeOf("a", "A", false)
-                }
-                dataFor("a", "A") {
-                }
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("ass", "child[0].as")
-            }
-            createObject("ass", "Ass") {
-                assignment("as", "children.items")
-            }
-            createObject("as", "As") {
-                assignment("a", "children")
-            }
-            createObject("a", "A")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { ass { as { <EMPTY_LIST> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {} // 'a*' matched nothing: an empty list
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a", sppt = "S { ass { as { a { 'a' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aa", sppt = "S { ass { as { a { 'a' } a { 'a' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                    element("A") {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a,a", sppt = "S{ ass{ as{ a{ 'a' } } ',' as{ a{ 'a' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                }
-                            }
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aa,aa", sppt = "S{ ass{ as{ a{ 'a' } a{ 'a' } } ',' as{ a{ 'a' } a{ 'a' } } }  }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                    element("A") {}
-                                }
-                            }
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                    element("A") {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "a,a,a", sppt = "S{ ass{ as{ a{ 'a' } } ',' as{ a{ 'a' } } ',' as{ a{ 'a' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                }
-                            }
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                }
-                            }
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "aaa,a,aa", sppt = "S{ ass{ as{ a{ 'a' } a{ 'a' } a{ 'a' } } ',' as{ a{ 'a' } } ',' as{ a{ 'a' } a{ 'a' } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyListOfElement("ass") {
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                    element("A") {}
-                                    element("A") {}
-                                }
-                            }
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                }
-                            }
-                            element("As") {
-                                propertyListOfElement("a") {
-                                    element("A") {}
-                                    element("A") {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data A {
+                |    
+                |  }
+                |  data S {
+                |    cmp var str ass: List<List<A>>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      ass := child[0]
+                |    }
+                |    a: A() { }
+                |    as: children
+                |    ass: children.items
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { ass { as { <EMPTY_LIST> } } }",
+                    """
+                |test.Test.S() { ass := List(List()) }
+                """.trimMargin()),
+                Triple("a", "S { ass { as { a { 'a' } } } }",
+                    """
+                |test.Test.S() { ass := List(List(test.Test.A() { })) }
+                """.trimMargin()),
+                Triple("aa", "S { ass { as { a { 'a' } a { 'a' } } } }",
+                    """
+                |test.Test.S() { ass := List(List(
+                |  test.Test.A() { },
+                |  test.Test.A() { }
+                |)) }
+                """.trimMargin()),
+                Triple("a,a", "S{ ass{ as{ a{ 'a' } } ',' as{ a{ 'a' } } } }",
+                    """
+                |test.Test.S() { ass := List(
+                |  List(test.Test.A() { }),
+                |  List(test.Test.A() { })
+                |) }
+                """.trimMargin()),
+                Triple("aa,aa", "S{ ass{ as{ a{ 'a' } a{ 'a' } } ',' as{ a{ 'a' } a{ 'a' } } }  }",
+                    """
+                |test.Test.S() { ass := List(
+                |  List(
+                |    test.Test.A() { },
+                |    test.Test.A() { }
+                |  ),
+                |  List(
+                |    test.Test.A() { },
+                |    test.Test.A() { }
+                |  )
+                |) }
+                """.trimMargin()),
+                Triple("a,a,a", "S{ ass{ as{ a{ 'a' } } ',' as{ a{ 'a' } } ',' as{ a{ 'a' } } } }",
+                    """
+                |test.Test.S() { ass := List(
+                |  List(test.Test.A() { }),
+                |  List(test.Test.A() { }),
+                |  List(test.Test.A() { })
+                |) }
+                """.trimMargin()),
+                Triple("aaa,a,aa", "S{ ass{ as{ a{ 'a' } a{ 'a' } a{ 'a' } } ',' as{ a{ 'a' } } ',' as{ a{ 'a' } a{ 'a' } } } }",
+                    """
+                |test.Test.S() { ass := List(
+                |  List(
+                |    test.Test.A() { },
+                |    test.Test.A() { },
+                |    test.Test.A() { }
+                |  ),
+                |  List(test.Test.A() { }),
+                |  List(
+                |    test.Test.A() { },
+                |    test.Test.A() { }
+                |  )
+                |) }
+                """.trimMargin())
+            )
+        )
     }
 
     // --- Group ---
@@ -4317,55 +3956,43 @@ class test_AllDefault {
             literal("b", "b")
             literal("e", "e")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false)
-                    propertyTupleType("\$group", false) {
-                        typeRef("b", "String", false)
-                    }
-                    propertyPrimitiveType("e", "String", false)
-                }
-                stringTypeFor("a")
-                stringTypeFor("b")
-                stringTypeFor("e")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("a", "child[0]")
-                assignment("\$group", "with(child[1]) tuple{ b:=child[0] }")
-                assignment("e", "child[2]")
-            }
-            leafStringRule("a")
-            leafStringRule("b")
-            leafStringRule("e")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "abe", sppt = "S { a:'a' §S§group1 { b:'b' }  e:'e' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$group") {
-                            propertyString("b", "b")
-                        }
-                        propertyString("e", "e")
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str a: String
+                |    var str b: String
+                |    var str e: String
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      a := child[0]
+                |      b := child[1].child[0]
+                |      e := child[2]
+                |    }
+                |    a: ${'$'}self
+                |    b: ${'$'}self
+                |    e: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("abe", "S { a:'a' §S§group1 { b:'b' }  e:'e' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  b := 'b'
+                |  e := 'e'
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = a (b (c) d) e ;
@@ -4391,76 +4018,53 @@ class test_AllDefault {
             literal("d", "d")
             literal("e", "e")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false)
-                    propertyTupleType("\$group", false) {
-                        typeRef("b", "String", false)
-                        tupleType("\$group", false) {
-                            typeRef("c", "String", false)
-                        }
-                        typeRef("d", "String", false)
-                    }
-                    propertyPrimitiveType("e", "String", false)
-                }
-                stringTypeFor("a")
-                stringTypeFor("b")
-                stringTypeFor("c")
-                stringTypeFor("d")
-                stringTypeFor("e")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("a", "child[0]")
-                assignment("\$group", """
-                    with(child[1])
-                      tuple {
-                        b:=child[0]
-                        ${'$'}group:=with(child[1]) tuple { c:=child[0] }
-                        d:=child[2]
-                      }
-                    
-                """.trimMargin()
-                )
-                assignment("e", "child[2]")
-            }
-            leafStringRule("a")
-            leafStringRule("b")
-            leafStringRule("c")
-            leafStringRule("d")
-            leafStringRule("e")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "abcde", sppt = "S { a:'a' §S§group2{ b:'b' §S§group1{c:'c'} d:'d' }  e:'e' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$group") {
-                            propertyString("b", "b")
-                            propertyTuple("\$group") {
-                                propertyString("c", "c")
-                            }
-                            propertyString("d", "d")
-                        }
-                        propertyString("e", "e")
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str a: String
+                |    var str ${'$'}group: TupleType<b:String, c:String, d:String>
+                |    var str e: String
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      a := child[0]
+                |      ${'$'}group := with(child[1]) tuple {
+                |        b := child[0]
+                |        c := child[1].child[0]
+                |        d := child[2]
+                |      }
+                |      e := child[2]
+                |    }
+                |    a: ${'$'}self
+                |    b: ${'$'}self
+                |    c: ${'$'}self
+                |    d: ${'$'}self
+                |    e: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("abcde", "S { a:'a' §S§group2{ b:'b' §S§group1{c:'c'} d:'d' }  e:'e' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  ${'$'}group := tuple {
+                |    b := 'b'
+                |    c := 'c'
+                |    d := 'd'
+                |  }
+                |  e := 'e'
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = a (b | c | d) e ;
@@ -4803,89 +4407,73 @@ class test_AllDefault {
             literal("e", "e")
             literal("f", "f")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false)
-                    propertyUnionTypeOf("\$choice", "S$1",false)
-                    propertyPrimitiveType("f", "String", false)
-                }
-                union("S$1") {
-                    tupleType {
-                        typeRef("b", "String", false)
-                        typeRef("c", "String", false)
-                    }
-                    tupleType {
-                        typeRef("d", "String", false)
-                        typeRef("e", "String", false)
-                    }
-                }
-                stringTypeFor("a")
-                stringTypeFor("b")
-                stringTypeFor("c")
-                stringTypeFor("d")
-                stringTypeFor("e")
-                stringTypeFor("f")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("a", "child[0]")
-                assignment("\$choice", $$"""
-                    with(child[1]) when {
-                      0==$alternative -> tuple { b:=child[1] c:=child[2] }
-                      1==$alternative -> tuple { d:=child[0] e:=child[1] }
-                      else -> $nothing
-                    }
-                """.trimMargin().replace("§", "$")
-                )
-                assignment("f", "child[2]")
-            }
-            leafStringRule("a")
-            leafStringRule("b")
-            leafStringRule("c")
-            leafStringRule("d")
-            leafStringRule("e")
-            leafStringRule("f")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "axbcf", sppt = "S { a:'a' §S§choice2 { §S§choice1 { 'x' } b:'b' c:'c' } f:'f' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$choice") {
-                            propertyString("b", "b")
-                            propertyString("c", "c")
-                        }
-                        propertyString("f", "f")
-                    }
-                }
-            }
-            define(sentence = "adef", sppt = "S { a:'a' §S§choice2 { d:'d' e:'e' } f:'f' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$choice") {
-                            propertyString("d", "d")
-                            propertyString("e", "e")
-                        }
-                        propertyString("f", "f")
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str a: String
+                |    var str ${'$'}choice: S${'$'}1
+                |    var str f: String
+                |  }
+                |  union S${'$'}1 = TupleType<${'$'}choice:String, b:String, c:String> | TupleType<d:String, e:String>
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      a := child[0]
+                |      ${'$'}choice := with(child[1]) when {
+                |        0 == ${'$'}alternative -> tuple {
+                |          ${'$'}choice := with(child[0]) child[0]
+                |          b := child[1]
+                |          c := child[2]
+                |        }
+                |        1 == ${'$'}alternative -> tuple {
+                |          d := child[0]
+                |          e := child[1]
+                |        }
+                |        else -> ${'$'}nothing
+                |      }
+                |      f := child[2]
+                |    }
+                |    a: ${'$'}self
+                |    b: ${'$'}self
+                |    c: ${'$'}self
+                |    d: ${'$'}self
+                |    e: ${'$'}self
+                |    f: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("axbcf", "S { a:'a' §S§choice2 { §S§choice1 { 'x' } b:'b' c:'c' } f:'f' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  ${'$'}choice := tuple {
+                |    ${'$'}choice := 'x'
+                |    b := 'b'
+                |    c := 'c'
+                |  }
+                |  f := 'f'
+                |}
+                """.trimMargin()),
+                Triple("adef", "S { a:'a' §S§choice2 { d:'d' e:'e' } f:'f' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  ${'$'}choice := tuple {
+                |    d := 'd'
+                |    e := 'e'
+                |  }
+                |  f := 'f'
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = a (b c | d e)? f ;
@@ -5133,121 +4721,90 @@ class test_AllDefault {
             literal("e", "e")
             literal("f", "f")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyPrimitiveType("a", "String", false)
-                    propertyTupleType("\$group", false) {
-                        typeRef("\$choice", "String", false)
-                        tupleType("\$group", false) {
-                            typeRef("d", "String", true)
-                        }
-                        typeRef("e", "String", false)
-                    }
-                    propertyPrimitiveType("f", "String", false)
-                }
-                stringTypeFor("a")
-                stringTypeFor("b")
-                stringTypeFor("c")
-                stringTypeFor("d")
-                stringTypeFor("e")
-                stringTypeFor("f")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("a", "child[0]")
-                assignment("\$group", """
-                    with(child[1]) tuple {
-                       §choice := with(child[0]) child[0]
-                       §group := with(child[1]) tuple { d := child[0] }
-                       e := child[2]
-                    }
-                """.trimMargin().replace("§", "$")
-                )
-                assignment("f", "child[2]")
-            }
-            leafStringRule("a")
-            leafStringRule("b")
-            leafStringRule("c")
-            leafStringRule("d")
-            leafStringRule("e")
-            leafStringRule("f")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "abef", sppt = "S { a:'a' §S§group2 { §S§choice1 { b:'b' } §S§group1 { <EMPTY> } e:'e' } f:'f' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$group") {
-                            propertyString("\$choice", "b")
-                            propertyTuple("\$group") {
-                                propertyNothing("d")
-                            }
-                            propertyString("e", "e")
-                        }
-                        propertyString("f", "f")
-                    }
-                }
-            }
-            define(sentence = "acef", sppt = "S { a:'a' §S§group2 { §S§choice1 { c:'c' } §S§group1 { <EMPTY> } e:'e' } f:'f' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$group") {
-                            propertyString("\$choice", "c")
-                            propertyTuple("\$group") {
-                                propertyNothing("d")
-                            }
-                            propertyString("e", "e")
-                        }
-                        propertyString("f", "f")
-                    }
-                }
-            }
-            define(sentence = "abdef", sppt = "S { a:'a' §S§group2 { §S§choice1 { b:'b' } §S§group1 { d:'d' } e:'e' } f:'f' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$group") {
-                            propertyString("\$choice", "b")
-                            propertyTuple("\$group") {
-                                propertyString("d", "d")
-                            }
-                            propertyString("e", "e")
-                        }
-                        propertyString("f", "f")
-                    }
-                }
-            }
-            define(sentence = "acdef", sppt = "S { a:'a' §S§group2 { §S§choice1 { c:'c' } §S§group1 { d:'d' } e:'e' } f:'f' }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyString("a", "a")
-                        propertyTuple("\$group") {
-                            propertyString("\$choice", "c")
-                            propertyTuple("\$group") {
-                                propertyString("d", "d")
-                            }
-                            propertyString("e", "e")
-                        }
-                        propertyString("f", "f")
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    var str a: String
+                |    var str ${'$'}group: TupleType<${'$'}choice:String, d:String?, e:String>
+                |    var str f: String
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: S() {
+                |      a := child[0]
+                |      ${'$'}group := with(child[1]) tuple {
+                |        ${'$'}choice := with(child[0]) child[0]
+                |        d := with(child[1]) with(child[0]) ${'$'}self
+                |        e := child[2]
+                |      }
+                |      f := child[2]
+                |    }
+                |    a: ${'$'}self
+                |    b: ${'$'}self
+                |    c: ${'$'}self
+                |    d: ${'$'}self
+                |    e: ${'$'}self
+                |    f: ${'$'}self
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("abef", "S { a:'a' §S§group2 { §S§choice1 { b:'b' } §S§group1 { <EMPTY> } e:'e' } f:'f' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  ${'$'}group := tuple {
+                |    ${'$'}choice := 'b'
+                |    d := ${'$'}nothing
+                |    e := 'e'
+                |  }
+                |  f := 'f'
+                |}
+                """.trimMargin()),
+                Triple("acef", "S { a:'a' §S§group2 { §S§choice1 { c:'c' } §S§group1 { <EMPTY> } e:'e' } f:'f' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  ${'$'}group := tuple {
+                |    ${'$'}choice := 'c'
+                |    d := ${'$'}nothing
+                |    e := 'e'
+                |  }
+                |  f := 'f'
+                |}
+                """.trimMargin()),
+                Triple("abdef", "S { a:'a' §S§group2 { §S§choice1 { b:'b' } §S§group1 { d:'d' } e:'e' } f:'f' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  ${'$'}group := tuple {
+                |    ${'$'}choice := 'b'
+                |    d := 'd'
+                |    e := 'e'
+                |  }
+                |  f := 'f'
+                |}
+                """.trimMargin()),
+                Triple("acdef", "S { a:'a' §S§group2 { §S§choice1 { c:'c' } §S§group1 { d:'d' } e:'e' } f:'f' }",
+                    """
+                |test.Test.S() {
+                |  a := 'a'
+                |  ${'$'}group := tuple {
+                |    ${'$'}choice := 'c'
+                |    d := 'd'
+                |    e := 'e'
+                |  }
+                |  f := 'f'
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // S = a (BC | d+) e ;
@@ -7310,101 +6867,51 @@ class test_AllDefault {
             pattern("NAME", "[a-zA-Z][a-zA-Z0-9]*")
             literal(",")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                // S = type ;
-                dataFor("S", "S") {
-                    propertyDataTypeOf("type", "Type", false)
-                }
-                // type = NAME typeArgs? ;
-                dataFor("type", "Type") {
-                    propertyPrimitiveType("name", "String", false)
-                    propertyDataTypeOf("typeArgs", "TypeArgs", true)
-                }
-                // typeArgs = '<' typeArgList '>' ;
-                dataFor("typeArgs", "TypeArgs") {
-                    propertyListTypeOf("typeArgList", "Type", false)
-                }
-                // typeArgList = [type / ',']+ ;
-                dataFor("typeArgList", "TypeArgList") {
-                    propertyListTypeOf("type", "Type", false)
-                }
-                // leaf NAME = "[a-zA-Z][a-zA-Z0-9]*" ;
-                stringTypeFor("NAME")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            createObject("S", "S") {
-                assignment("type", "child[0]")
-            }
-            createObject("type", "Type") {
-                assignment("name", "child[0]")
-                assignment("typeArgs", "with(child[1]) with(child[0]) \$self")
-            }
-            createObject("typeArgList", "TypeArgList") {
-                assignment("type", "children.items")
-            }
-            createObject("typeArgs", "TypeArgs") {
-                assignment("typeArgList", "child[1].type")
-            }
-            leafStringRule("NAME")
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "A", sppt = "S { type { NAME:'A' §type§opt1  { <EMPTY> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("type", "Type") {
-                            propertyString("name", "A")
-                            propertyNothing("typeArgs")
-                        }
-                    }
-                }
-            }
-            define(
-                sentence = "A<B>",
-                sppt = """
-                    S { type {
-                      NAME : 'A'
-                      §type§opt1 { typeArgs {
-                        '<'
-                        typeArgList { type {
-                          NAME : 'B'
-                          §type§opt1 { <EMPTY> }
-                        } }
-                        '>'
-                      } }
-                   } } 
-                """
-            ) {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("type", "Type") {
-                            propertyString("name", "A")
-                            propertyElementExplicitType("typeArgs","TypeArgs") {
-                                propertyListOfElement("typeArgList") {
-                                    element("Type") {
-                                        propertyString("name", "B")
-                                        propertyNothing("typeArgs")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data S {
+                |    cmp var str type: Type
+                |  }
+                |  data Type {
+                |    var str name: String
+                |    cmp var str typeArgs: TypeArgs?
+                |  }
+                |  data TypeArgs {
+                |    cmp var str typeArgList: List<Type>
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    NAME: ${'$'}self
+                |    S: S() {
+                |      type := child[0]
+                |    }
+                |    type: Type() {
+                |      name := child[0]
+                |      typeArgs := with(child[1]) with(child[0]) ${'$'}self
+                |    }
+                |    typeArgList: children.items
+                |    typeArgs: TypeArgs() {
+                |      typeArgList := child[1]
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("A", "S { type { NAME:'A' §type§opt1  { <EMPTY> } } }",
+                    """
+                |test.Test.S() { type := test.Test.Type() {
+                |  name := 'A'
+                |  typeArgs := ${'$'}nothing
+                |} }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test
@@ -8046,97 +7553,62 @@ class test_AllDefault {
             pattern("NAME", "[a-zA-Z][a-zA-Z0-9]+")
             literal(",")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("addressBook", "AddressBook") {
-                    propertyPrimitiveType("id", "String", false)
-                    propertyListTypeOf("contacts", "Person", false)
-                }
-                dataFor("contacts", "Contacts") {
-                    propertyListTypeOf("person", "Person", false)
-                }
-                dataFor("person", "Person") {
-                    propertyPrimitiveType("name", "String", false)
-                    propertyPrimitiveType("name2", "String", false)
-                    propertyPrimitiveType("number", "String", false)
-                }
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            leafStringRule("ID")
-            leafStringRule("NAME")
-            leafStringRule("NUMBER")
-            createObject("addressBook", "AddressBook") {
-                assignment("id", "child[0]")
-                assignment("contacts", "child[1].person")
-            }
-            createObject("contacts", "Contacts") {
-                assignment("person", "children.items")
-            }
-            createObject("person", "Person") {
-                assignment("name", "child[0]")
-                assignment("name2", "child[1]")
-                assignment("number", "child[2]")
-            }
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "book", sppt = "addressBook { ID:'book' contacts { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("AddressBook") {
-                        propertyString("id", "book")
-                        propertyListOfElement("contacts") {}
-                    }
-                }
-            }
-            define(sentence = "book Bob Smith 123", sppt = "addressBook { ID:'book' WS{\"\\s+\":' '} contacts { person { NAME:'Bob' WS{\"\\s+\":' '} NAME:'Smith' WS{\"\\s+\":' '} NUMBER:'123' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("AddressBook") {
-                        propertyString("id", "book")
-                        propertyListOfElement("contacts") {
-                            element("Person") {
-                                propertyString("name", "Bob")
-                                propertyString("name2", "Smith")
-                                propertyString("number", "123")
-                            }
-                        }
-                    }
-                }
-            }
-            define(
-                sentence = "book Bob Smith 123, Sue Jones 456",
-                sppt = "addressBook { ID:'book' WS{\"\\s+\":' '} contacts { person { NAME:'Bob' WS{\"\\s+\":' '} NAME:'Smith' WS{\"\\s+\":' '} NUMBER:'123' } ',' WS{\"\\s+\":' '} person { NAME:'Sue' WS{\"\\s+\":' '} NAME:'Jones' WS{\"\\s+\":' '} NUMBER:'456' } } }"
-            ) {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("AddressBook") {
-                        propertyString("id", "book")
-                        propertyListOfElement("contacts") {
-                            element("Person") {
-                                propertyString("name", "Bob")
-                                propertyString("name2", "Smith")
-                                propertyString("number", "123")
-                            }
-                            element("Person") {
-                                propertyString("name", "Sue")
-                                propertyString("name2", "Jones")
-                                propertyString("number", "456")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data AddressBook {
+                |    var str id: String
+                |    cmp var str contacts: List<Person>
+                |  }
+                |  data Person {
+                |    var str name: String
+                |    var str name2: String
+                |    var str number: String
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    ID: ${'$'}self
+                |    NAME: ${'$'}self
+                |    NUMBER: ${'$'}self
+                |    addressBook: AddressBook() {
+                |      id := child[0]
+                |      contacts := child[1]
+                |    }
+                |    contacts: children.items
+                |    person: Person() {
+                |      name := child[0]
+                |      name2 := child[1]
+                |      number := child[2]
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("book", "addressBook { ID:'book' contacts { <EMPTY_LIST> } }",
+                    """
+                |test.Test.AddressBook() {
+                |  id := 'book'
+                |  contacts := List()
+                |}
+                """.trimMargin()),
+                Triple("book Bob Smith 123", "addressBook { ID:'book' WS{\"\\s+\":' '} contacts { person { NAME:'Bob' WS{\"\\s+\":' '} NAME:'Smith' WS{\"\\s+\":' '} NUMBER:'123' } } }",
+                    """
+                |test.Test.AddressBook() {
+                |  id := 'book'
+                |  contacts := List(test.Test.Person() {
+                |    name := 'Bob'
+                |    name2 := 'Smith'
+                |    number := '123'
+                |  })
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test
@@ -8169,197 +7641,75 @@ class test_AllDefault {
             sList("attr_list_content", 0, -1, "attr", "sep")
             optional("sep", "a_list_sep")
             concatenation("attr") { ref("ID"); literal("="); ref("ID") }
-            pattern("a_list_sep", "(\\Q;\\E)|(\\Q,\\E)")
+            pattern("a_list_sep", "(?:\\Q;\\E)|(?:\\Q,\\E)")
             pattern("ID", "[a-zA-Z_][a-zA-Z_0-9]+")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("attr_stmt", "Attr_stmt") {
-                    propertyPrimitiveType("attr_type", "String", false)
-                    propertyListTypeOf("attr_lists", "Attr_list", false)
-                }
-                dataFor("attr_lists", "Attr_lists") {
-                    propertyListTypeOf("attr_list", "Attr_list", false)
-                }
-                dataFor("attr_list", "Attr_list") {
-                    propertyListSeparatedType("attr_list_content", false) { union("Attr", "Sep"); ref("Attr"); ref("Sep") }
-                }
-                // the separator is a rule (not a literal), so the separators are kept
-                dataFor("attr_list_content", "Attr_list_content") {
-                    propertyListSeparatedType("attr", false) { union("Attr", "Sep"); ref("Attr"); ref("Sep") }
-                }
-                dataFor("sep", "Sep") {
-                    propertyPrimitiveType("a_list_sep", "String", true)
-                }
-                dataFor("attr", "Attr") {
-                    propertyPrimitiveType("id", "String", false)
-                    propertyPrimitiveType("id2", "String", false)
-                }
-                stringTypeFor("a_list_sep")
-                stringTypeFor("ID")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            leafStringRule("ID")
-            leafStringRule("a_list_sep")
-            createObject("attr", "Attr") {
-                assignment("id", "child[0]")
-                assignment("id2", "child[2]")
-            }
-            createObject("attr_list", "Attr_list") {
-                assignment("attr_list_content", "child[1].attr")
-            }
-            createObject("attr_list_content", "Attr_list_content") {
-                assignment("attr", "children")
-            }
-            createObject("attr_lists", "Attr_lists") {
-                assignment("attr_list", "children")
-            }
-            createObject("attr_stmt", "Attr_stmt") {
-                assignment("attr_type", "child[0]")
-                assignment("attr_lists", "child[1].attr_list")
-            }
-            child0StringRule("attr_type")
-            createObject("sep", "Sep") {
-                assignment("a_list_sep", "child[0]")
-            }
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "graph []", sppt = "attr_stmt { attr_type { 'graph' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { <EMPTY_LIST> } ']' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("Attr_stmt") {
-                        propertyString("attr_type", "graph")
-                        propertyListOfElement("attr_lists") {
-                            element("Attr_list") {
-                                propertyListSeparatedOfElement("attr_list_content") {}
-                            }
-                        }
-                    }
-                }
-            }
-            define(sentence = "node [a1=b1]", sppt = "attr_stmt { attr_type { 'node' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' } } ']' } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("Attr_stmt") {
-                        propertyString("attr_type", "node")
-                        propertyListOfElement("attr_lists") {
-                            element("Attr_list") {
-                                propertyListSeparatedOfElement("attr_list_content") {
-                                    element("Attr") {
-                                        propertyString("id", "a1")
-                                        propertyString("id2", "b1")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(
-                sentence = "edge [a1=b1, c1=d1; e1=f1][x1=y1]",
-                sppt = "attr_stmt { attr_type { 'edge' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' } sep { a_list_sep:',' WHITESPACE:' ' } attr { ID:'c1' '=' ID:'d1' } sep { a_list_sep:';' WHITESPACE:' ' } attr { ID:'e1' '=' ID:'f1' } } ']' } attr_list { '[' attr_list_content { attr { ID:'x1' '=' ID:'y1' } } ']' } } }"
-            ) {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("Attr_stmt") {
-                        propertyString("attr_type", "edge")
-                        propertyListOfElement("attr_lists") {
-                            element("Attr_list") {
-                                propertyListSeparatedOfElement("attr_list_content") {
-                                    element("Attr") {
-                                        propertyString("id", "a1")
-                                        propertyString("id2", "b1")
-                                    }
-                                    element("Sep") { propertyString("a_list_sep", ",") }
-                                    element("Attr") {
-                                        propertyString("id", "c1")
-                                        propertyString("id2", "d1")
-                                    }
-                                    element("Sep") { propertyString("a_list_sep", ";") }
-                                    element("Attr") {
-                                        propertyString("id", "e1")
-                                        propertyString("id2", "f1")
-                                    }
-                                }
-                            }
-                            element("Attr_list") {
-                                propertyListSeparatedOfElement("attr_list_content") {
-                                    element("Attr") {
-                                        propertyString("id", "x1")
-                                        propertyString("id2", "y1")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(
-                sentence = "node [a1=b1 c1=d1]",
-                sppt = "attr_stmt { attr_type { 'node' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' WHITESPACE:' ' } sep { <EMPTY> } attr { ID:'c1' '=' ID:'d1' } } ']' } } }"
-            ) {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("Attr_stmt") {
-                        propertyString("attr_type", "node")
-                        propertyListOfElement("attr_lists") {
-                            element("Attr_list") {
-                                propertyListSeparatedOfElement("attr_list_content") {
-                                    element("Attr") {
-                                        propertyString("id", "a1")
-                                        propertyString("id2", "b1")
-                                    }
-                                    element("Sep") { propertyNothing("a_list_sep") }
-                                    element("Attr") {
-                                        propertyString("id", "c1")
-                                        propertyString("id2", "d1")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            define(
-                sentence = "edge [a1=b1 c1=d1, e1=f1]",
-                sppt = "attr_stmt { attr_type { 'edge' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' WHITESPACE:' ' } sep { <EMPTY> } attr { ID:'c1' '=' ID:'d1' } sep { a_list_sep:',' WHITESPACE:' ' } attr { ID:'e1' '=' ID:'f1' } } ']' } } }"
-            ) {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("Attr_stmt") {
-                        propertyString("attr_type", "edge")
-                        propertyListOfElement("attr_lists") {
-                            element("Attr_list") {
-                                propertyListSeparatedOfElement("attr_list_content") {
-                                    element("Attr") {
-                                        propertyString("id", "a1")
-                                        propertyString("id2", "b1")
-                                    }
-                                    element("Sep") { propertyNothing("a_list_sep") }
-                                    element("Attr") {
-                                        propertyString("id", "c1")
-                                        propertyString("id2", "d1")
-                                    }
-                                    element("Sep") { propertyString("a_list_sep", ",") }
-                                    element("Attr") {
-                                        propertyString("id", "e1")
-                                        propertyString("id2", "f1")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data Attr {
+                |    var str id: String
+                |    var str id2: String
+                |  }
+                |  data Attr_list {
+                |    cmp var str attr_list_content: ListSeparated<Attr | Sep, Attr, Sep>
+                |  }
+                |  data Attr_stmt {
+                |    var str attr_type: String
+                |    cmp var str attr_lists: List<Attr_list>
+                |  }
+                |  data Sep {
+                |    var str a_list_sep: String?
+                |  }
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    ID: ${'$'}self
+                |    a_list_sep: ${'$'}self
+                |    attr: Attr() {
+                |      id := child[0]
+                |      id2 := child[2]
+                |    }
+                |    attr_list: Attr_list() {
+                |      attr_list_content := child[1]
+                |    }
+                |    attr_list_content: children
+                |    attr_lists: children
+                |    attr_stmt: Attr_stmt() {
+                |      attr_type := child[0]
+                |      attr_lists := child[1]
+                |    }
+                |    attr_type: child[0]
+                |    sep: Sep() {
+                |      a_list_sep := child[0]
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("graph []", "attr_stmt { attr_type { 'graph' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { <EMPTY_LIST> } ']' } } }",
+                    """
+                |test.Test.Attr_stmt() {
+                |  attr_type := 'graph'
+                |  attr_lists := List(test.Test.Attr_list() { attr_list_content := ListSeparated() })
+                |}
+                """.trimMargin()),
+                Triple("node [a1=b1]", "attr_stmt { attr_type { 'node' WHITESPACE:' ' } attr_lists { attr_list { '[' attr_list_content { attr { ID:'a1' '=' ID:'b1' } } ']' } } }",
+                    """
+                |test.Test.Attr_stmt() {
+                |  attr_type := 'node'
+                |  attr_lists := List(test.Test.Attr_list() { attr_list_content := ListSeparated(test.Test.Attr() {
+                |    id := 'a1'
+                |    id2 := 'b1'
+                |  }) })
+                |}
+                """.trimMargin())
+            )
+        )
     }
 
     @Test
@@ -8599,179 +7949,127 @@ class test_AllDefault {
             literal("*")
             literal("+")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                dataFor("S", "S") {
-                    propertyDataTypeOf("exprList", "ExprList", false)
-                }
-                dataFor("exprList", "ExprList") {
-                    propertyDataTypeOf("expr", "Expr", false)
-                    propertyListOfTupleType("\$list", false) {
-                        typeRef("expr", "Expr", false, setOf(net.akehurst.language.types.api.PropertyCharacteristic.COMPOSITE))
-                    }
-                }
-                // no property is common to root, mul and add
-                dataFor("expr", "Expr") {
-                    subtypes("Root", "Mul", "Add")
-                }
-                dataFor("root", "Root") {
-                    supertypes("Expr")
-                    subtypes("Var", "Literal")
-                }
-                dataFor("mul", "Mul") {
-                    supertypes("Expr")
-                    propertyListTypeOf("expr", "Expr", false)
-                }
-                dataFor("add", "Add") {
-                    supertypes("Expr")
-                    propertyListTypeOf("expr", "Expr", false)
-                }
-                dataFor("var", "Var") {
-                    supertypes("Root")
-                    propertyPrimitiveType("name", "String", false)
-                }
-                dataFor("literal", "Literal") {
-                    supertypes("Root")
-                    propertyPrimitiveType("number", "String", false)
-                }
-                stringTypeFor("NUMBER")
-                stringTypeFor("NAME")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            leafStringRule("NAME")
-            leafStringRule("NUMBER")
-            createObject("S", "S") {
-                assignment("exprList", "child[0]")
-            }
-            createObject("add", "Add") {
-                assignment("expr", "children.items")
-            }
-            subtypeRule("expr", "Expr")
-            createObject("exprList", "ExprList") {
-                assignment("expr", "child[0]")
-                assignment("\$list", "with(child[1]) children.map({ it -> with(it) tuple { expr := child[1] } })")
-            }
-            createObject("literal", "Literal") {
-                assignment("number", "child[0]")
-            }
-            createObject("mul", "Mul") {
-                assignment("expr", "children.items")
-            }
-            subtypeRule("root", "Root")
-            createObject("var", "Var") {
-                assignment("name", "child[0]")
-            }
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "a", sppt = "S { exprList { expr { root { var { NAME:'a' } } } §exprList§multi1 { <EMPTY_LIST> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("exprList", "ExprList") {
-                            propertyElementExplicitType("expr", "Var") { propertyString("name", "a") }
-                            propertyListOfElement("\$list") {}
-                        }
-                    }
-                }
-            }
-            define(sentence = "1", sppt = "S { exprList { expr { root { literal { NUMBER:'1' } } } §exprList§multi1 { <EMPTY_LIST> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("exprList", "ExprList") {
-                            propertyElementExplicitType("expr", "Literal") { propertyString("number", "1") }
-                            propertyListOfElement("\$list") {}
-                        }
-                    }
-                }
-            }
-            define(sentence = "a+b*c", sppt = "S { exprList { expr { add { expr { root { var { NAME:'a' } } } '+' expr { mul { expr { root { var { NAME:'b' } } } '*' expr { root { var { NAME:'c' } } } } } } } §exprList§multi1 { <EMPTY_LIST> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("exprList", "ExprList") {
-                            propertyElementExplicitType("expr", "Add") {
-                                propertyListOfElement("expr") {
-                                    element("Var") { propertyString("name", "a") }
-                                    element("Mul") {
-                                        propertyListOfElement("expr") {
-                                            element("Var") { propertyString("name", "b") }
-                                            element("Var") { propertyString("name", "c") }
-                                        }
-                                    }
-                                }
-                            }
-                            propertyListOfElement("\$list") {}
-                        }
-                    }
-                }
-            }
-            define(sentence = "a*b+c", sppt = "S { exprList { expr { add { expr { mul { expr { root { var { NAME:'a' } } } '*' expr { root { var { NAME:'b' } } } } } '+' expr { root { var { NAME:'c' } } } } } §exprList§multi1 { <EMPTY_LIST> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("exprList", "ExprList") {
-                            propertyElementExplicitType("expr", "Add") {
-                                propertyListOfElement("expr") {
-                                    element("Mul") {
-                                        propertyListOfElement("expr") {
-                                            element("Var") { propertyString("name", "a") }
-                                            element("Var") { propertyString("name", "b") }
-                                        }
-                                    }
-                                    element("Var") { propertyString("name", "c") }
-                                }
-                            }
-                            propertyListOfElement("\$list") {}
-                        }
-                    }
-                }
-            }
-            define(sentence = "a*b*c", sppt = "S { exprList { expr { mul { expr { root { var { NAME:'a' } } } '*' expr { root { var { NAME:'b' } } } '*' expr { root { var { NAME:'c' } } } } } §exprList§multi1 { <EMPTY_LIST> } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("exprList", "ExprList") {
-                            propertyElementExplicitType("expr", "Mul") {
-                                propertyListOfElement("expr") {
-                                    element("Var") { propertyString("name", "a") }
-                                    element("Var") { propertyString("name", "b") }
-                                    element("Var") { propertyString("name", "c") }
-                                }
-                            }
-                            propertyListOfElement("\$list") {}
-                        }
-                    }
-                }
-            }
-            define(sentence = "a ; b+1", sppt = "S { exprList { expr { root { var { NAME:'a' WS{\"\\s+\":' '} } } } §exprList§multi1 { §exprList§group1 { ';' WS{\"\\s+\":' '} expr { add { expr { root { var { NAME:'b' } } } '+' expr { root { literal { NUMBER:'1' } } } } } } } } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("S") {
-                        propertyElementExplicitType("exprList", "ExprList") {
-                            propertyElementExplicitType("expr", "Var") { propertyString("name", "a") }
-                            propertyListOfElement("\$list") {
-                                tuple {
-                                    propertyElementExplicitType("expr", "Add") {
-                                        propertyListOfElement("expr") {
-                                            element("Var") { propertyString("name", "b") }
-                                            element("Literal") { propertyString("number", "1") }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  data ExprList {
+                |    cmp var str expr: Expr
+                |    var str ${'$'}list: List<TupleType<cmp expr:Expr>>
+                |  }
+                |  data Literal : Root {
+                |    var str number: String
+                |  }
+                |  data Root {
+                |    
+                |  }
+                |  data S {
+                |    cmp var str exprList: ExprList
+                |  }
+                |  data Var : Root {
+                |    var str name: String
+                |  }
+                |  union Expr = Root | ListSeparated<Expr${'$'}1, Expr, String>
+                |  union Expr${'$'}1 = Expr | String
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    NAME: ${'$'}self
+                |    NUMBER: ${'$'}self
+                |    S: S() {
+                |      exprList := child[0]
+                |    }
+                |    add: children
+                |    expr: when {
+                |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      1 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      2 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      else -> ${'$'}nothing
+                |    }
+                |    exprList: ExprList() {
+                |      expr := child[0]
+                |      ${'$'}list := with(child[1]) children.map({ it -> with(it) tuple {
+                |        expr := child[1]
+                |      } })
+                |    }
+                |    literal: Literal() {
+                |      number := child[0]
+                |    }
+                |    mul: children
+                |    root: child[0]
+                |    var: Var() {
+                |      name := child[0]
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("a", "S { exprList { expr { root { var { NAME:'a' } } } §exprList§multi1 { <EMPTY_LIST> } } }",
+                    """
+                |test.Test.S() { exprList := test.Test.ExprList() {
+                |  expr := test.Test.Var() { name := 'a' }
+                |  ${'$'}list := List()
+                |} }
+                """.trimMargin()),
+                Triple("1", "S { exprList { expr { root { literal { NUMBER:'1' } } } §exprList§multi1 { <EMPTY_LIST> } } }",
+                    """
+                |test.Test.S() { exprList := test.Test.ExprList() {
+                |  expr := test.Test.Literal() { number := '1' }
+                |  ${'$'}list := List()
+                |} }
+                """.trimMargin()),
+                Triple("a+b*c", "S { exprList { expr { add { expr { root { var { NAME:'a' } } } '+' expr { mul { expr { root { var { NAME:'b' } } } '*' expr { root { var { NAME:'c' } } } } } } } §exprList§multi1 { <EMPTY_LIST> } } }",
+                    """
+                |test.Test.S() { exprList := test.Test.ExprList() {
+                |  expr := List(
+                |    test.Test.Var() { name := 'a' },
+                |    List(
+                |      test.Test.Var() { name := 'b' },
+                |      test.Test.Var() { name := 'c' }
+                |    ).separatedBy('*')
+                |  ).separatedBy('+')
+                |  ${'$'}list := List()
+                |} }
+                """.trimMargin()),
+                Triple("a*b+c", "S { exprList { expr { add { expr { mul { expr { root { var { NAME:'a' } } } '*' expr { root { var { NAME:'b' } } } } } '+' expr { root { var { NAME:'c' } } } } } §exprList§multi1 { <EMPTY_LIST> } } }",
+                    """
+                |test.Test.S() { exprList := test.Test.ExprList() {
+                |  expr := List(
+                |    List(
+                |      test.Test.Var() { name := 'a' },
+                |      test.Test.Var() { name := 'b' }
+                |    ).separatedBy('*'),
+                |    test.Test.Var() { name := 'c' }
+                |  ).separatedBy('+')
+                |  ${'$'}list := List()
+                |} }
+                """.trimMargin()),
+                Triple("a*b*c", "S { exprList { expr { mul { expr { root { var { NAME:'a' } } } '*' expr { root { var { NAME:'b' } } } '*' expr { root { var { NAME:'c' } } } } } §exprList§multi1 { <EMPTY_LIST> } } }",
+                    """
+                |test.Test.S() { exprList := test.Test.ExprList() {
+                |  expr := List(
+                |    test.Test.Var() { name := 'a' },
+                |    test.Test.Var() { name := 'b' },
+                |    test.Test.Var() { name := 'c' }
+                |  ).separatedBy('*')
+                |  ${'$'}list := List()
+                |} }
+                """.trimMargin()),
+                Triple("a ; b+1", "S { exprList { expr { root { var { NAME:'a' WS{\"\\s+\":' '} } } } §exprList§multi1 { §exprList§group1 { ';' WS{\"\\s+\":' '} expr { add { expr { root { var { NAME:'b' } } } '+' expr { root { literal { NUMBER:'1' } } } } } } } } }",
+                    """
+                |test.Test.S() { exprList := test.Test.ExprList() {
+                |  expr := test.Test.Var() { name := 'a' }
+                |  ${'$'}list := List(tuple { expr := List(
+                |    test.Test.Var() { name := 'b' },
+                |    test.Test.Literal() { number := '1' }
+                |  ).separatedBy('+') })
+                |} }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test
@@ -8805,6 +8103,7 @@ class test_AllDefault {
     @Test
     fun _915_sepList_group_item_and_separator() {
         // the group items and the group separators of a separated list are each transformed by their own transform (TF5)
+        // a group of one item is transparent: the separator (sep?) gives String?
         val grammarStr = """
             namespace test
             grammar Test {
@@ -8822,7 +8121,7 @@ class test_AllDefault {
             namespace test.Test
               import std
               data S {
-                var str ${'$'}list: ListSeparated<TupleType<id:String, id2:String> | TupleType<sep:String?>, TupleType<id:String, id2:String>, TupleType<sep:String?>>
+                var str ${'$'}list: ListSeparated<(String | TupleType<id:String, id2:String>)?, TupleType<id:String, id2:String>, String?>
               }
         """.trimIndent()
         assertEquals(expectedTypes, proc.typesDomain.findNamespaceOrNull(QualifiedName("test.Test"))!!.asString())
@@ -8835,12 +8134,12 @@ class test_AllDefault {
                     id := 'a'
                     id2 := 'b'
                   },
-                  tuple { sep := ',' },
+                  ',',
                   tuple {
                     id := 'c'
                     id2 := 'd'
                   },
-                  tuple { sep := ${'$'}nothing },
+                  ${'$'}nothing,
                   tuple {
                     id := 'e'
                     id2 := 'f'
@@ -8920,128 +8219,75 @@ class test_AllDefault {
                 concatenation { literal("c") }
                 concatenation { ref("cs"); literal("c") }
             }
-            pattern("a", "(\\Qa\\E)(\\Qa\\E)") //TODO: better conversion should be done
-            pattern("b", "(\\Qb\\E)(\\Qb\\E)")
+            pattern("a", "(?:\\Qa\\E)(?:\\Qa\\E)") //TODO: better conversion should be done
+            pattern("b", "(?:\\Qb\\E)(?:\\Qb\\E)")
             literal(",")
         }
-        val expectedTm = typesDomain("FromGrammarParsedGrammarUnit", true) {
-            grammarTypeNamespace("test.Test") {
-                unionFor("S", "S") {
-                    typeRef("As")
-                    typeRef("Bs")
-                    typeRef("Cs")
-                }
-                dataFor("as", "As") {
-                    propertyListType("a", false) { ref("String") }
-                }
-                dataFor("bs", "Bs") {
-                    propertyListType("b", false) { ref("String") }
-                }
-                // cs = 'c' | cs 'c' : the literal is not kept, the nesting depth gives the number of 'c'
-                unionFor("cs", "Cs") {
-                    typeRef("String")
-                    tupleType {
-                        typeRef("cs", "Cs", false)
-                    }
-                }
-                stringTypeFor("a")
-                stringTypeFor("b")
-            }
-        }
-        val expectedTr = asmGrammarTransform(
-            "Test",
-            "test.Test",
-            typesDomain = typesDomain("FromGrammarParsedGrammarUnit", true) {
-                grammarTypeNamespace("test.Test") {}
-            }.also { it.resolveImports() },
-            true
-        ) {
-            unionRule(
-                "S", "S", $$"""
-                when {
-                  0 == $alternative -> with(child[0]) $self
-                  1 == $alternative -> with(child[0]) $self
-                  2 == $alternative -> with(child[0]) $self
-                  else -> $nothing
-                }
-            """
-            ) {
-                typeRef("As")
-                typeRef("Bs")
-                typeRef("Cs")
-            }
-            leafStringRule("a")
-            createObject("as", "As") {
-                assignment("a", "children")
-            }
-            leafStringRule("b")
-            createObject("bs", "Bs") {
-                assignment("b", "children.items")
-            }
-            unionRule(
-                "cs", "Cs", $$"""
-                when {
-                  0 == $alternative -> with(child[0]) $self
-                  1 == $alternative -> tuple { cs := child[0] }
-                  else -> $nothing
-                }
-            """
-            ) {
-                typeRef("String")
-                tupleType {
-                    typeRef("cs", "Cs", false)
-                }
-            }
-        }
-        test(
+        testAsString(
             grammarStr = grammarStr,
             expectedRrs = expectedRrs,
-            expectedTm = expectedTm,
-            expectedTr = expectedTr
-        ) {
-            define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("As") {
-                        propertyListOfString("a", emptyList())
-                    }
-                }
-            }
-            define(sentence = "aaaa", sppt = "S { as { a:'aa' a:'aa' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("As") {
-                        propertyListOfString("a", listOf("aa", "aa"))
-                    }
-                }
-            }
-            define(sentence = "bb", sppt = "S { bs { b:'bb' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("Bs") {
-                        propertyListOfString("b", listOf("bb"))
-                    }
-                }
-            }
-            define(sentence = "bb,bb", sppt = "S { bs { b:'bb' ',' b:'bb' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    element("Bs") {
-                        propertyListOfString("b", listOf("bb", "bb"))
-                    }
-                }
-            }
-            define(sentence = "c", sppt = "S { cs { 'c' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    string("c")
-                }
-            }
-            define(sentence = "ccc", sppt = "S { cs { cs { cs { 'c' } 'c' } 'c' } }") {
-                asmSimple(typesDomain = expectedTm, defaultNamespace = QualifiedName("test.Test")) {
-                    tuple {
-                        propertyTuple("cs") {
-                            propertyString("cs", "c")
-                        }
-                    }
-                }
-            }
-        }
+            expectedTypes = """
+                |namespace test.Test
+                |  import std
+                |  union Cs = String | TupleType<cs:Cs>
+                |  union S = List<String> | ListSeparated<String, String, String> | Cs
+                """.trimMargin(),
+            expectedTransform = """
+                |namespace test
+                |  asm-transform Test {
+                |    import-types test.Test
+                |    S: when {
+                |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      1 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      2 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      else -> ${'$'}nothing
+                |    }
+                |    a: ${'$'}self
+                |    as: children
+                |    b: ${'$'}self
+                |    bs: children
+                |    cs: when {
+                |      0 == ${'$'}alternative -> with(child[0]) ${'$'}self
+                |      1 == ${'$'}alternative -> tuple {
+                |        cs := child[0]
+                |      }
+                |      else -> ${'$'}nothing
+                |    }
+                |  }
+                """.trimMargin(),
+            sentences = listOf(
+                Triple("", "S { as { <EMPTY_LIST> } }",
+                    """
+                |List()
+                """.trimMargin()),
+                Triple("aaaa", "S { as { a:'aa' a:'aa' } }",
+                    """
+                |List(
+                |  'aa',
+                |  'aa'
+                |)
+                """.trimMargin()),
+                Triple("bb", "S { bs { b:'bb' } }",
+                    """
+                |ListSeparated('bb')
+                """.trimMargin()),
+                Triple("bb,bb", "S { bs { b:'bb' ',' b:'bb' } }",
+                    """
+                |List(
+                |  'bb',
+                |  'bb'
+                |).separatedBy(',')
+                """.trimMargin()),
+                Triple("c", "S { cs { 'c' } }",
+                    """
+                |'c'
+                """.trimMargin()),
+                Triple("ccc", "S { cs { cs { cs { 'c' } 'c' } 'c' } }",
+                    """
+                |tuple { cs := tuple { cs := 'c' } }
+                """.trimMargin())
+            )
+        )
     }
 
     @Test // Base { a = 'a' } Test : Base { S = A }

@@ -221,4 +221,38 @@ class test_Doc_GrammarIssues {
         AglGrammarIssues.GRM_033_EMBEDDED_IN_LEAF,
         "grammar Inner { S = 'a' ; }\ngrammar Outer { S = X ; leaf X = 'x' Inner::S ; }"
     )
+
+    @Test
+    fun GRM_034() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_034_DUPLICATE_PREFERENCE,
+        """
+        grammar G {
+            E = v | add | div ; add = E '+' E ; div = E '/' E ; leaf v = "[a-z]+" ;
+            preference E { add on '+' left }
+            preference E { div on '/' left }
+        }
+        """
+    )
+
+    @Test
+    fun GRM_035() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_035_INHERITED_PREFERENCE_CONFLICT,
+        """
+        grammar A { E = v | add ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { add on '+' left } }
+        grammar B : A { preference E { add on '+' right } }
+        grammar C : A, B { }
+        """
+    )
+
+    @Test
+    fun GRM_035_own_block_replaces() {
+        val issues = issuesOfGrammars(
+            """
+            grammar A { E = v | add ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { add on '+' left } }
+            grammar B : A { preference E { add on '+' right } }
+            grammar C : A, B { preference E { add on '+' left } }
+            """
+        )
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_035_INHERITED_PREFERENCE_CONFLICT.code || it.code == AglGrammarIssues.GRM_034_DUPLICATE_PREFERENCE.code }, issues.toString())
+    }
 }

@@ -130,7 +130,7 @@ internal class AglGrammarSyntaxAnalyser(
         return namespace
     }
 
-    // grammar : 'grammar' IDENTIFIER extends? '{' option* rule+ '}' ;
+    // grammar : 'grammar' IDENTIFIER extends? '{' option* rule* '}' ;
     private fun grammar(target: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): (GrammarNamespace) -> Grammar? {
         //val namespace = _localStore["namespace"] as GrammarNamespace
         val name = SimpleName(children[1] as String)

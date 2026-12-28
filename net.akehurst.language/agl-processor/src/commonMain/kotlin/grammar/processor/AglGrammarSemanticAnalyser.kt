@@ -38,6 +38,7 @@ import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.grammar.api.*
 import net.akehurst.language.grammar.asm.GrammarRuleAbstract
+import net.akehurst.language.grammar.asm.preferenceRuleKey
 import net.akehurst.language.regex.agl.regexMatcher
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
@@ -874,8 +875,34 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         }
     }
 
+    /**
+     * DP24a: preference blocks are flattened like rules, keyed by the rule each block is for (see GrammarDefault.allResolvedPreferenceRuleRule):
+     * two own blocks for one rule are an error; two different inherited blocks for one rule, with no own block, are an error;
+     * an inherited block that is not replaced is checked again against this grammar, where an override may have changed the rules it names.
+     */
     private fun checkPreferenceRules(grammar: Grammar) {
-        for (pr in grammar.preferenceRule) {
+        grammar.preferenceRule.groupBy { preferenceRuleKey(it.forItem) }.values.filter { it.size > 1 }.forEach { blocks ->
+            blocks.drop(1).forEach { pr ->
+                issueError(pr, AglGrammarIssues.GRM_034_DUPLICATE_PREFERENCE, "Grammar '${grammar.name}' has more than one preference block for '${pr.forItem}'")
+            }
+        }
+        val ownKeys = grammar.preferenceRule.map { preferenceRuleKey(it.forItem) }.toSet()
+        val inherited = grammar.extends.flatMap { it.resolved?.allResolvedPreferenceRuleRule ?: emptyList() }.distinct()
+            .filter { preferenceRuleKey(it.forItem) !in ownKeys }
+        inherited.groupBy { preferenceRuleKey(it.forItem) }.values.filter { it.size > 1 }.forEach { blocks ->
+            val from = blocks.joinToString { "'${it.grammar.name}'" }
+            issueError(
+                grammar, AglGrammarIssues.GRM_035_INHERITED_PREFERENCE_CONFLICT,
+                "Grammar '${grammar.name}' inherits different preference blocks for '${blocks.first().forItem}' (from $from)"
+            )
+        }
+        grammar.preferenceRule.forEach { checkPreferenceRule(grammar, it) }
+        // an inherited block can only become wrong here through an override of a rule it names
+        if (grammar.grammarRule.any { it is OverrideRule }) inherited.forEach { checkPreferenceRule(grammar, it) }
+    }
+
+    private fun checkPreferenceRule(grammar: Grammar, pr: PreferenceRule) {
+        run {
             for (po in pr.optionList) {
                 checkPreferenceOnTerminals(grammar, po)
                 for (part in po.spine.parts) {

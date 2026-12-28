@@ -252,7 +252,7 @@ class ReferenceResolverSimple(
         if (onDemand && _failedOnDemandAt[value] == _stateChanges) return
         _referencesHandled.add(value)
         // an element of another sentence (resolved on demand): its containers are needed for '\$container' and '\$owner'
-        if (!_containerOf.containsKey(value)) elementOf(elScope.rootScope.ownerItem)?.let { recordContainersOfSentence(it) }
+        if (!_containerOf.containsKey(value)) sentenceRootsOf(elScope).forEach { recordContainersOfSentence(it) }
         val issuesBefore = _issues.mark()
         _resolving.addLast(value)
         try {
@@ -823,7 +823,7 @@ class ReferenceResolverSimple(
             if (el is AsmStructure) globalIdentityForLookup.invoke(el)?.let { map.getOrPut(it) { mutableListOf() }.add(el) }
             _elements.containedElementsOf(el).forEach { walk(it) }
         }
-        val roots = sentenceContext.scopeForSentence.values.mapNotNull { elementOf(it.ownerItem) } + _containersRecordedFor
+        val roots = sentenceContext.scopeForSentence.values.flatMap { sentenceRootsOf(it) } + _containersRecordedFor
         roots.forEach { walk(it) }
         map
     }
@@ -1662,8 +1662,15 @@ class ReferenceResolverSimple(
     /** records the containers of the sentence of 'el' (an element of another sentence, found in a scope), if not yet done */
     private fun recordContainersFor(el: Any) {
         if (_containerOf.containsKey(el) || _containersRecordedFor.contains(el)) return
-        foundForElement(el).firstOrNull()?.let { f -> elementOf(f.owner.rootScope.ownerItem) }?.let { recordContainersOfSentence(it) }
+        foundForElement(el).firstOrNull()?.let { f -> sentenceRootsOf(f.owner) }?.forEach { recordContainersOfSentence(it) }
     }
+
+    /**
+     * the root elements of the sentence of scope 's': its root element, or the elements of a root that is not an element
+     * (e.g. the List of a goal rule 'unit = decl*'), kept as the owner item of the root scope (see ScopeCreator)
+     */
+    private fun sentenceRootsOf(s: Scope): List<Any> =
+        s.rootScope.ownerItem?.let { _elements.elementsIn(sentenceContext.resolveScopedItem.invoke(it)) } ?: emptyList()
 
     private fun recordContainers(owner: Any) {
         for (child in _elements.containedElementsOf(owner)) {

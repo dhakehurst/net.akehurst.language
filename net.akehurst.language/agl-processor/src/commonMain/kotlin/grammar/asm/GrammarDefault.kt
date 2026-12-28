@@ -283,9 +283,15 @@ abstract class GrammarAbstract(
         this.allResolvedGrammarRule.filter { it.isLeaf.not() }.toSet()
     }
 
+    /**
+     * the preference blocks of the flat grammar (DP24a), keyed by the rule (or terminal) each block is for:
+     * an own block replaces the inherited ones for its rule; the same block reached through two bases counts once.
+     * Two different inherited blocks for a rule with no own block, and two own blocks for a rule, are errors (AglGrammarSemanticAnalyser), all are kept here.
+     */
     override val allResolvedPreferenceRuleRule: OrderedSet<PreferenceRule> by lazy {
-        val rules = this.extends.flatMap { it.resolved?.allResolvedPreferenceRuleRule ?: emptyList() }.toMutableOrderedSet()
-        rules.plus( this.preferenceRule)
+        val ownKeys = this.preferenceRule.map { preferenceRuleKey(it.forItem) }.toSet()
+        val inherited = this.extends.flatMap { it.resolved?.allResolvedPreferenceRuleRule ?: emptyList() }.toMutableOrderedSet()
+        (inherited.filter { preferenceRuleKey(it.forItem) !in ownKeys } + this.preferenceRule).toMutableOrderedSet()
     }
 
     override val allResolvedEmbeddedRules: Set<Embedded> by lazy {
@@ -381,4 +387,11 @@ class TerminalSymbolDefault(
     override fun equals(other: Any?): Boolean = other is TerminalSymbol && other.grammar == grammar && other.id == id
     override fun hashCode(): Int = id.hashCode()
     override fun toString(): String = id
+}
+
+/** the key of a preference block: the rule (or terminal) it is for (DP24a) */
+internal fun preferenceRuleKey(forItem: SimpleItem): String = when (forItem) {
+    is NonTerminal -> "rule:${forItem.ruleReference.value}"
+    is Terminal -> "terminal:${forItem.id}"
+    else -> "item:$forItem"
 }

@@ -323,3 +323,36 @@ grammar Outer { S = X ; X = 'x' Inner::S ; }
 ```
 
 See [References inside a leaf rule](../dsl/grammar.md#references-inside-a-leaf-rule).
+
+### GRM-034
+
+**A grammar has two preference blocks for the same rule (error).**
+Hint: Write the options in one preference block for the rule.
+
+```
+grammar G {
+    E = v | add | div ; add = E '+' E ; div = E '/' E ; leaf v = "[a-z]+" ;
+    preference E { add on '+' left }
+    preference E { div on '/' left }   // GRM-034
+}
+```
+
+See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-035
+
+**A grammar inherits different preference blocks for one rule (error).**
+Hint: Write a preference block for the rule in this grammar: it replaces the inherited ones.
+
+Two bases each have their own preference block for the same rule, and the grammar that extends both has none, so it is not clear which applies.
+The same block reached through two bases (from a common base) is no conflict.
+
+```
+grammar A { E = v | add ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { add on '+' left } }
+grammar B : A { preference E { add on '+' right } }
+grammar C : A, B { }   // GRM-035: E has the block of A and the block of B
+grammar C : A, B { preference E { add on '+' left } }
+```
+
+See [Preference rules](../dsl/grammar.md#preference-rules).
+

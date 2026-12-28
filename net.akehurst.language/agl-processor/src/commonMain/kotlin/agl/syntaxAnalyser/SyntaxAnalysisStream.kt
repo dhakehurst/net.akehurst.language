@@ -214,7 +214,8 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
     override fun finished(issues: IssueCollection<LanguageIssue>) {
         val root = pop(1)[0]
         @Suppress("UNCHECKED_CAST")
-        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, root.value!!.self as AsmValueType)
+        // a root value that is a list (e.g. goal rule 'unit = decl*', A33) is held as a plain list of its (untyped) elements
+        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, syntaxAnalyser.objectGraph.untyped(root.value!!) as AsmValueType)
         setPathsAndLocations()
         done()
         result = SyntaxAnalysisResultDefault(syntaxAnalyser.asm, syntaxAnalyser.issues, syntaxAnalyser.locationMap)

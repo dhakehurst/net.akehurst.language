@@ -159,6 +159,11 @@ A preference rule decides only between the alternatives it names, so name every 
 `IfStatement on 'else' right` then `IfElseStatement on 'else' right`.
 A preference uses longest match among the terminals possible at that point: `'or'` is not the token at the start of `originalType` (an IDENTIFIER matches longer), and `'-'` is not the token where `'->'` matches. So when a preference rule applies, a reading that needs the shorter terminal where a longer possible terminal matches is not taken.
 
+A grammar inherits the preference blocks of the grammars it extends. A preference block of its own for a rule replaces the inherited one for that rule
+(write the whole block again, with the options it should keep). Two preference blocks for one rule in one grammar are an error (GRM-034), and so are two
+different inherited blocks for one rule when the grammar has no block of its own for it (GRM-035). An inherited block is checked again where an
+`override` changes a rule it names.
+
 TODO: Preference options on list rules (e.g. `reference ITEM on 'when'`) are not yet covered by the formal semantics; postponed after release.
 TODO: a syntax for a preference that is decided only by the next token (not also when the alternative's node is finished); postponed after release.
 

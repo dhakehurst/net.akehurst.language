@@ -116,4 +116,10 @@ object AglGrammarIssues {
 
     /** A leaf rule contains, directly or through the rules it inlines, an embedded rule 'G::r', which cannot be part of one regular expression (DP20). */
     val GRM_033_EMBEDDED_IN_LEAF = LanguageIssueDefinition("GRM-033", "Make the rule a normal (non-leaf) rule, or write the embedded grammar's text as a pattern.")
+
+    /** A grammar has two preference blocks for the same rule (DP24a). */
+    val GRM_034_DUPLICATE_PREFERENCE = LanguageIssueDefinition("GRM-034", "Write the options in one preference block for the rule.")
+
+    /** A grammar inherits two different preference blocks for one rule, from different bases, and has no own block for it (DP24a). */
+    val GRM_035_INHERITED_PREFERENCE_CONFLICT = LanguageIssueDefinition("GRM-035", "Write a preference block for the rule in this grammar: it replaces the inherited ones.")
 }

@@ -252,8 +252,9 @@ class AsmTransformSemanticAnalyser() : SemanticAnalyser<AsmTransformDomain, Sent
     }
 
     /** the written rules 'r: T' that only give the type */
+    // a default rule copied into the rule set (e.g. 'r: children' for a list rule) is never a written type-only rule
     private fun typeOnlyRules(trs: AsmTransformRuleSet) =
-        trs.rule.filter { it.expression is RootExpression && (it.expression as RootExpression).isSelf.not() && it !in _rulesNotUsed }
+        trs.rule.filter { it.expression is RootExpression && (it.expression as RootExpression).isSelf.not() && it !in _rulesNotUsed && it !in _copiedDefaultRules }
 
     /**
      * every written rule must be for a grammar rule of the grammar the rule set is for (AT-Q1).

@@ -43,6 +43,7 @@ import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
 import net.akehurst.language.types.asm.UnionTypes
+import net.akehurst.language.types.asm.UnionTypeInstance
 import net.akehurst.language.types.asm.StructuredTypeSimpleAbstract
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import net.akehurst.language.types.asm.compositeIfCanHoldObject
@@ -380,12 +381,60 @@ internal class Grammar2TransformRuleSet(
     private fun joinTypeArgumentLater(typeArgs: MutableList<TypeArgument>, index: Int, types: () -> List<TypeInstance>) {
         while (typeArgs.size <= index) typeArgs.add(StdLibDefault.AnyType.asTypeArgument)
         typeArgs[index] = StdLibDefault.AnyType.asTypeArgument
-        _joinTypeArguments.add { typeArgs[index] = joinOf(types()).asTypeArgument }
+        _joinTypeArguments.add {
+            val ts = types()
+            val j = joinOf(ts)
+            typeArgs[index] = when {
+                // C5a: recursion is guarded only through a name; a join that contains the very type it is an argument of
+                // (e.g. 'expr = root | mul ; mul = [expr / '*']2+', whose element type is 'Expr | String' with Expr containing the list)
+                // is given a (generated) name, else it would be an anonymous union containing itself
+                j is UnionTypeInstance && ts.any { reachesTypeArguments(it, typeArgs) } -> namedJoin(ts).asTypeArgument
+                else -> j.asTypeArgument
+            }
+        }
     }
 
+    /** whether [type], through its type arguments and the alternatives of unions, contains a type whose type argument list is [typeArgs] */
+    private fun reachesTypeArguments(type: TypeInstance, typeArgs: List<TypeArgument>): Boolean {
+        val visitedDefs = mutableSetOf<TypeDefinition>()
+        val visited = mutableListOf<TypeInstance>()
+        fun reaches(t: TypeInstance): Boolean {
+            if (visited.any { it === t }) return false
+            visited.add(t)
+            if (t.typeArguments === typeArgs) return true
+            if (t.typeArguments.any { reaches(it.type) }) return true
+            if (t is UnionTypeInstance) return t.writtenAlternatives.any { reaches(it) }
+            val def = t.resolvedDefinitionOrNull
+            return def is UnionType && visitedDefs.add(def) && def.alternatives.any { reaches(it) }
+        }
+        return reaches(type)
+    }
+
+    /** a named union of [types], e.g. 'union Expr$1 = Expr | String', for a join that is recursive (see [joinTypeArgumentLater]) */
+    private fun namedJoin(types: List<TypeInstance>): TypeInstance {
+        val alternatives = types.map { UnionTypes.withNullability(it, false) }.distinct()
+        val base = alternatives.firstOrNull { it.resolvedDefinitionOrNull is UnionType }?.typeName?.value ?: "Join"
+        var n = 1
+        while (true) {
+            val name = SimpleName("$base\$$n")
+            val found = grammarTypeNamespace.findOwnedTypeOrNull(name)
+            when {
+                null == found -> break
+                found is UnionType && found.alternatives == alternatives -> break
+                else -> n++
+            }
+        }
+        val ut = grammarTypeNamespace.findOwnedUnionTypeOrCreate(SimpleName("$base\$$n")) { u -> alternatives.forEach { u.addAlternative(it) } }
+        return UnionTypes.withNullability(ut.type(), types.any { it.isNullable })
+    }
+
+    /**
+     * the join of [types]: their normalised union (DP1a), which never merges collections of the same kind;
+     * where a list type is merged (a choice of lists) the generator does it itself, see [typeForChoiceOfLists]
+     */
     private fun joinOf(types: List<TypeInstance>): TypeInstance = when {
         types.isEmpty() -> StdLibDefault.AnyType
-        else -> types.reduce { acc, t -> if (acc == t) acc else acc.join(t) }
+        else -> UnionTypes.unionOf(grammarTypeNamespace, types)
     }
 
     /** in the order they were made, so a join of types that are themselves joins (nested lists) sees them complete */
