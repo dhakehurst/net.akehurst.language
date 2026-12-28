@@ -428,10 +428,11 @@ abstract class TypeInstanceAbstract() : TypeInstance {
                 merged[n] = when {
                     null == existing -> p
                     // performance: the same property reached through several paths (a diamond of supertypes)
-                    existing === p || existing.typeInstance == p.typeInstance -> existing
-                    // W8: the lowest of the inherited types; equal types never clash
-                    existing.typeInstance.conformsTo(p.typeInstance) -> existing
-                    p.typeInstance.conformsTo(existing.typeInstance) -> p
+                    existing === p -> existing
+                    // W8: the lowest of the inherited types; equal types never clash; DP4a: 'var' if any of the inherited declarations is
+                    existing.typeInstance == p.typeInstance -> varIfEither(existing, p)
+                    existing.typeInstance.conformsTo(p.typeInstance) -> if (p.typeInstance.conformsTo(existing.typeInstance)) varIfEither(existing, p) else varIfEither(existing, p, existing)
+                    p.typeInstance.conformsTo(existing.typeInstance) -> varIfEither(p, existing, p)
                     else -> existing
                 }
             }
@@ -443,6 +444,19 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         }
         visiting.remove(def)
         return superProps + ownResolveProps
+    }
+
+    /**
+     * DP4a (David 28 Dec 2026): [chosen] (the inherited property W8 gives the type), made 'var' if [other] is 'var' and it is not;
+     * with [keepType] the type of [chosen] is kept whatever [other] says (other has a wider type, a W8 error if it is 'var', reported elsewhere)
+     */
+    private fun varIfEither(chosen: PropertyDeclarationResolved, other: PropertyDeclarationResolved, keepType: PropertyDeclarationResolved? = null): PropertyDeclarationResolved = when {
+        chosen.isReadWrite || other.isReadWrite.not() -> chosen
+        null != keepType -> chosen
+        else -> PropertyDeclarationResolvedSimple(
+            chosen.original, chosen.owner, chosen.name, chosen.typeInstance,
+            chosen.characteristics - PropertyCharacteristic.READ_ONLY + PropertyCharacteristic.READ_WRITE, chosen.description
+        )
     }
 
     /** the properties of each supertype of this instance (after substitution), in the order of the supertypes, for the W8 check */
@@ -572,8 +586,19 @@ abstract class TypeInstanceAbstract() : TypeInstance {
         // an alternative of a union that can be compared: it resolves, or is a type parameter
         fun comparable(alt: TypeInstance) = alt is TypeParameterReference || null != alt.resolvedDefinitionOrNull
         return when {
-            // every type conforms to Any and Any?
-            null != otherDef && otherDef == anyDef -> true
+            // S-Any: every type conforms to Any and Any?, except that a type parameter conforms only to Any? (DP2a: it may be instantiated with a
+            // nullable type, as in Kotlin, whose default bound is Any?), and a union goes through S-UnionL, alternative by alternative (DP9)
+            null != otherDef && otherDef == anyDef -> when {
+                this is TypeParameterReference -> other.isNullable
+                else -> when (val thisDef = this.resolvedDefinitionOrNull) {
+                    is UnionType -> thisDef.alternatives.all { alt ->
+                        val a = if (this.isNullable) alt.nullable() else alt
+                        comparable(alt).not() || a.conformsTo(other, assumed)
+                    }
+
+                    else -> true
+                }
+            }
             // S-UnionR for a type parameter (A32): a type parameter conforms to a union that contains it
             this is TypeParameterReference && otherDef is UnionType -> otherDef.alternatives.any { alt ->
                 val a = if (other.isNullable) alt.nullable() else alt
@@ -998,10 +1023,12 @@ object UnionTypes {
             }
         }
         types.forEach { flatten(it) }
-        // drop an alternative that conforms to another; of two that conform to each other the first is kept
-        val kept = flat.filterIndexed { i, a ->
+        // drop an alternative that conforms to another; of two that conform to each other the first is kept;
+        // the alternatives are compared at the nullability of the whole union (DP9, A10): (T | Any)? is Any?, while T | Any stays as it is (DP2a)
+        val cmp = flat.map { withNullability(it, nullable) }
+        val kept = flat.filterIndexed { i, _ ->
             flat.indices.none { j ->
-                j != i && conforms(a, flat[j]) && (conforms(flat[j], a).not() || j < i)
+                j != i && conforms(cmp[i], cmp[j]) && (conforms(cmp[j], cmp[i]).not() || j < i)
             }
         }
         return Pair(kept.sortedBy { sortKey(it) }, nullable)
@@ -1030,74 +1057,16 @@ object UnionTypes {
     fun join(namespace: TypesNamespace, a: TypeInstance, b: TypeInstance): TypeInstance = joinOf(namespace, listOf(a, b))
 
     /**
-     * The join used by all agl DSLs (Def. Join, n-ary and order free; UN3/UN4, review decision C4a, David 27 Dec 2026),
-     * of the set [types] at once, never a left fold, so the result does not depend on the order:
-     *  1. flatten: every union is replaced by its alternatives (named unions too, see [normalise]); nullable if any type is (Nothing included);
-     *     every '?' and every Bottom / Nothing alternative is removed
-     *  2. merge collections: the alternatives of one collection definition (List and ListSeparated are different definitions)
-     *     become one, whose type arguments are the joins of theirs, argument by argument (List<A>, List<B> gives List<A | B>)
-     *  3. normalise ([unionOf])
+     * The join used by all agl DSLs (Def. Join, n-ary and order free; UN3/UN4, C4a as changed by DP1a, David 28 Dec 2026):
+     * the normalised union ([unionOf]) of the set [types]. Collections are NOT merged (DP1a): List<A> and List<B> give List<A> | List<B>;
+     * merging did not terminate for recursive unions (union P = List<P> | Integer, union Q = List<Q> | String) and was not associative.
+     * Index, operators and method calls on a union receiver are typed alternative by alternative instead (see the expression type resolver).
      * The join of no types is Bottom, its identity (C7e).
      */
     fun joinOf(namespace: TypesNamespace, types: List<TypeInstance>): TypeInstance {
         if (types.size == 1) return types[0]
         if (types.size == 2 && types[0] == types[1]) return types[0] // performance
-        val (alts, nullable) = flattenForJoin(types)
-        // group the collections by definition, keeping the first position of each group
-        val merged = mutableListOf<TypeInstance>()
-        val groups = LinkedHashMap<TypeDefinition, MutableList<TypeInstance>>()
-        alts.forEach { t ->
-            val def = t.resolvedDefinitionOrNull
-            when {
-                def is CollectionType && t.typeArguments.size == def.typeParameters.size && t.typeArguments.isNotEmpty() -> {
-                    val g = groups[def]
-                    if (null == g) {
-                        groups[def] = mutableListOf(t)
-                        merged.add(t) // placeholder, replaced below
-                    } else {
-                        g.add(t)
-                    }
-                }
-
-                else -> merged.add(t)
-            }
-        }
-        val result = merged.map { t ->
-            val def = t.resolvedDefinitionOrNull
-            val g = if (def is CollectionType) groups[def] else null
-            when {
-                null == g || g.size == 1 -> t
-                else -> {
-                    val args = def!!.typeParameters.indices.map { i -> joinOf(namespace, g.map { it.typeArguments[i].type }).asTypeArgument }
-                    def.type(args, false)
-                }
-            }
-        }
-        return unionOf(namespace, if (nullable) result + StdLibDefault.NothingType.nullable() else result)
-    }
-
-    /** step 1 of [joinOf]: the alternatives (none nullable, no Bottom or Nothing, unions flattened), and whether any type is nullable */
-    private fun flattenForJoin(types: List<TypeInstance>): Pair<List<TypeInstance>, Boolean> {
-        var nullable = false
-        val flat = mutableListOf<TypeInstance>()
-        val visited = mutableSetOf<TypeDefinition>()
-        fun flatten(t: TypeInstance) {
-            if (t.isNullable) nullable = true
-            when {
-                t is UnionTypeInstance -> t.writtenAlternatives.forEach { flatten(it) }
-                t.bottomKind != BottomKind.NONE -> if (t.bottomKind == BottomKind.NULLABLE) nullable = true
-                else -> {
-                    val def = t.resolvedDefinitionOrNull
-                    when {
-                        // a named union (without type arguments, see [normalise]) counts as its alternatives
-                        def is UnionType && t.typeArguments.isEmpty() -> if (visited.add(def)) def.alternatives.forEach { flatten(it) }
-                        else -> withNullability(t, false).let { nn -> if (flat.none { it == nn }) flat.add(nn) }
-                    }
-                }
-            }
-        }
-        types.forEach { flatten(it) }
-        return Pair(flat, nullable)
+        return unionOf(namespace, types)
     }
 }
 
@@ -2749,7 +2718,8 @@ class ParameterDefinitionSimple(
  * where occ(α, τ) ∈ {none < co < inv} is: co for α itself; for D<τ1..τn> the maximum over i of inv if parameter i of D is invariant
  * and α occurs in τi, else occ(α, τi); the maximum over the fields of a tuple and the alternatives of a union.
  * Because types may be recursive, the variances are the least solution: every parameter starts covariant and is marked invariant until nothing changes.
- * Method parameters do not count: a method changes neither its object nor its arguments.
+ * A method result type counts like a 'val' property type (DP15 C1, David 28 Dec 2026); hidden (redefined) declarations of a supertype count through
+ * that supertype. Method parameters do not count: a method changes neither its object nor its arguments.
  * Collections, tuples and Pair are values, all their type parameters are covariant.
  */
 internal fun TypeDefinition.invariantTypeParameterNames(): Set<SimpleName> {
@@ -2770,6 +2740,7 @@ internal fun TypeDefinition.invariantTypeParameterNames(): Set<SimpleName> {
             }
         }
         def.property.forEach { collectIn(it.typeInstance) }
+        def.method.forEach { collectIn(it.returnType) }
         def.supertypes.forEach { collectIn(it) }
     }
     collect(this)
@@ -2785,6 +2756,8 @@ internal fun TypeDefinition.invariantTypeParameterNames(): Set<SimpleName> {
                         val o = occurrence(tp.name, def, p.typeInstance, inv)
                         o == Occurrence.INV || (p.isReadWrite && o != Occurrence.NONE)
                     } || def.supertypes.any { st -> occurrence(tp.name, def, st, inv) == Occurrence.INV }
+                            // DP15 C1 (David 28 Dec 2026): a method result counts like a 'val' property type
+                            || def.method.any { m -> occurrence(tp.name, def, m.returnType, inv) == Occurrence.INV }
                     if (isInvariant) {
                         result.add(tp.name)
                         changed = true

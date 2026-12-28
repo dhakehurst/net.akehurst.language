@@ -84,7 +84,13 @@ class ExpressionTypeResolver(
      * EP80: strict, a call of a function found neither in std nor in [functionLib] is an ERROR; false where other functions
      * may be given at run time that the user of the resolver does not know (e.g. the format DSL, functions of the object graph)
      */
-    val unknownFunctionIsError: Boolean = true
+    val unknownFunctionIsError: Boolean = true,
+    /**
+     * DP16a (David 28 Dec 2026): true for the DSLs that evaluate before or during reference resolution (asm-transform, references, format, completion):
+     * a read of a 'ref' property is typed nullable at each referred position ('ref target: Item' reads as 'Item?', 'ref items: List<Item>' as 'List<Item?>'),
+     * because an unresolved reference reads as \$nothing there
+     */
+    val refReadsBeforeResolution: Boolean = false
 ) {
 
     /**
@@ -180,6 +186,99 @@ class ExpressionTypeResolver(
     private var _location: InputLocation? = null
 
     /**
+     * DP19a (David 28 Dec 2026): set while typing the body of a file-level function or a parameter default, which have no '\$self':
+     * what is being typed (e.g. "the body of function 'f'"); '\$self', or a bare name that would be a property of it, is then a static ERROR
+     */
+    private var _noSelf: String? = null
+
+    /** DP19a: the ERROR for [root] if it is '\$self' or a property of it where there is no '\$self', else null */
+    private fun noSelfErrorOrNull(root: RootExpression): TypeInstance? {
+        val where = _noSelf ?: return null
+        val isSelfOrProperty = root.isNothing.not() && (root.isSelf || (root.name.startsWith("$").not()
+                && null == variableTypeOrNull(root.name) && specialValueTypes.containsKey(root.name).not()))
+        if (isSelfOrProperty.not()) return null
+        val what = if (root.isSelf) "'\$self'" else "'${root.name}' (not a parameter, so a property of '\$self')"
+        issues.error(_location, ExpressionsIssues.EXP_036_NO_SELF, "$what is used in $where, which has no '\$self'")
+        return StdLibDefault.NothingType
+    }
+
+    /** typed with no '\$self' (DP19a), see [_noSelf] */
+    private fun <T> withNoSelf(where: String, block: () -> T): T {
+        val prev = _noSelf
+        val prevRoot = rootTypes
+        val prevIndexed = indexedRootTypes
+        val prevNarrowings = _narrowings.toList()
+        _noSelf = where
+        rootTypes = emptyMap()
+        indexedRootTypes = emptyMap()
+        _narrowings.clear()
+        try {
+            return block()
+        } finally {
+            _noSelf = prev
+            rootTypes = prevRoot
+            indexedRootTypes = prevIndexed
+            _narrowings.clear()
+            _narrowings.addAll(prevNarrowings)
+        }
+    }
+
+    /**
+     * DP19a (David 28 Dec 2026): a parameter default ([what] names the parameter) is typed with no variables and no '\$self'
+     * (the object does not exist yet) and must conform to the parameter type [pt]
+     */
+    fun checkParameterDefault(d: Expression, what: String, pt: TypeInstance, location: InputLocation? = null) {
+        val prevLoc = _location
+        if (null != location) _location = location
+        val saved = _variables.toList()
+        _variables.clear()
+        try {
+            val errorsBefore = issues.errors.size
+            val dt = withNoSelf("the default of $what") { d.typeOfExpressionFor(StdLibDefault.NothingType) }
+            // a default that already has an error (e.g. EXP-036) is not also reported for its type
+            if (issues.errors.size == errorsBefore && null != pt.resolvedDefinitionOrNull && null != dt.resolvedDefinitionOrNull && dt.conformsTo(pt).not()) {
+                issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "The default of $what has type '${dt.signature(contextNamespace, 0)}', the parameter has type '${pt.signature(contextNamespace, 0)}'")
+            }
+        } finally {
+            _variables.clear()
+            _variables.addAll(saved)
+            _location = prevLoc
+        }
+    }
+
+    /**
+     * DP19a: checks a file-level function definition where it is defined: each parameter default is typed with no variables and no '\$self'
+     * and must conform to its parameter's type; the body is typed with only the parameters and no '\$self', and must conform to the declared result type
+     */
+    fun checkFunctionDefinition(fn: FunctionDefinitionFloating, location: InputLocation? = null) {
+        val prevLoc = _location
+        _location = location
+        try {
+            val saved = _variables.toList()
+            _variables.clear()
+            try {
+                fn.parameters.forEach { p ->
+                    val d = p.defaultValueExpression ?: return@forEach
+                    checkParameterDefault(d, "parameter '${p.name}' of function '${fn.name.value}'", p.typeRef.typeOfTypeReference())
+                }
+                val body = fn.body ?: return
+                _variables.add(fn.parameters.associate { it.name to it.typeRef.typeOfTypeReference() })
+                val errorsBefore = issues.errors.size
+                val bt = withNoSelf("the body of function '${fn.name.value}'") { body.typeOfExpressionFor(StdLibDefault.NothingType) }
+                val rt = fn.returnTypeReference?.typeOfTypeReference()
+                if (issues.errors.size == errorsBefore && null != rt && null != rt.resolvedDefinitionOrNull && null != bt.resolvedDefinitionOrNull && bt.conformsTo(rt).not()) {
+                    issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "The body of function '${fn.name.value}' has type '${bt.signature(contextNamespace, 0)}', its declared result type is '${rt.signature(contextNamespace, 0)}'")
+                }
+            } finally {
+                _variables.clear()
+                _variables.addAll(saved)
+            }
+        } finally {
+            _location = prevLoc
+        }
+    }
+
+    /**
      * The type of [expression] evaluated on [self].
      * Issues found get [location], the location (in the definition) of the item the expression is part of, if given.
      */
@@ -245,7 +344,7 @@ class ExpressionTypeResolver(
         else -> this.typeOfRootExpressionValueFor(self)
     }
 
-    private fun RootExpression.typeOfRootExpressionValueFor(self: TypeInstance): TypeInstance = when {
+    private fun RootExpression.typeOfRootExpressionValueFor(self: TypeInstance): TypeInstance = noSelfErrorOrNull(this) ?: when {
         // IS1: a root name narrowed by 'name is T'
         _narrowings.isNotEmpty() && this.asReference.not() && null != narrowingOrNull(this.asString(), this.name) -> narrowingOrNull(this.asString(), this.name)!!.type
         null == variableTypeOrNull(this.name) && rootTypes.containsKey(this.name) -> rootTypes[this.name]!!
@@ -257,7 +356,7 @@ class ExpressionTypeResolver(
         else -> {
             when (self.resolvedDefinition) {
                 is StructuredType -> {
-                    self.findAllResolvedPropertyOrNull(PropertyName(this.name))?.typeInstance ?: run {
+                    self.findAllResolvedPropertyOrNull(PropertyName(this.name))?.let { readTypeOf(it) } ?: run {
                         issues.error(_location, ExpressionsIssues.EXP_001_NO_PROPERTY, "Type '${self.typeName.value}' has no property '${this.name}'")
                         StdLibDefault.NothingType
                     }
@@ -327,6 +426,7 @@ class ExpressionTypeResolver(
                     if (null != pt) return typeOfPartsFor(pt, this.parts.drop(consumed))
                 }
             }
+            if (st is RootExpression) noSelfErrorOrNull(st)?.let { return it }
             val start = when (st) {
                 is RootExpression -> when {
                     null == variableTypeOrNull(st.name) && rootTypes.containsKey(st.name) -> rootTypes[st.name]
@@ -336,7 +436,7 @@ class ExpressionTypeResolver(
                     // not strict: a variable (e.g. a lambda parameter) before a property of self
                     null != variableTypeOrNull(st.name) -> variableTypeOrNull(st.name)
                     else -> {
-                        self.findAllResolvedPropertyOrNull(PropertyName(st.name))?.typeInstance
+                        self.findAllResolvedPropertyOrNull(PropertyName(st.name))?.let { readTypeOf(it) }
                     }
                 }
 
@@ -512,12 +612,13 @@ class ExpressionTypeResolver(
                 issues.error(_location, ExpressionsIssues.EXP_005_REF_OF_NOT_REF, "'&$name': property '$name' of '${self.typeName.value}' is not declared 'ref', '&' gives the reference of a 'ref' property")
                 StdLibDefault.NothingType
             }
-            valueType.resolvedDefinitionOrNull is CollectionType -> {
-                val el = valueType.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+            // the reference has the declared type, not the type of a read before resolution (DP16a)
+            pd.typeInstance.resolvedDefinitionOrNull is CollectionType -> {
+                val el = pd.typeInstance.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
                 StdLibDefault.List.type(listOf(StdLibDefault.Reference.type(listOf(el.asTypeArgument)).asTypeArgument))
             }
 
-            else -> StdLibDefault.Reference.type(listOf(valueType.asTypeArgument))
+            else -> StdLibDefault.Reference.type(listOf(pd.typeInstance.asTypeArgument))
         }
     }
 
@@ -535,7 +636,7 @@ class ExpressionTypeResolver(
         strict && specialValueTypes.containsKey(this.propertyName) -> specialValueTypes[this.propertyName]!!
         strict && null != self -> propertyTypeOrNull(self, this.propertyName) ?: unknownProperty(self, this.propertyName)
         else -> self?.let { tuplePropertyTypeOrNull(it, this.propertyName) }
-            ?: self?.findAllResolvedPropertyOrNull(PropertyName(this.propertyName))?.typeInstance ?: StdLibDefault.NothingType
+            ?: self?.findAllResolvedPropertyOrNull(PropertyName(this.propertyName))?.let { readTypeOf(it) } ?: StdLibDefault.NothingType
     }
 
     /**
@@ -568,6 +669,8 @@ class ExpressionTypeResolver(
             }
             this.typeArguments[0].typeOfTypeReference().takeIf { it.resolvedDefinitionOrNull is EnumType }?.nullable() ?: StdLibDefault.NothingType
         }
+        // DP1a: a call on a union receiver is typed alternative by alternative
+        null != self && self.resolvedDefinitionOrNull is UnionType -> typeOfMethodCallStrict(self)
         // a lambda argument is typed as in strict mode (its parameter, 'map'/'flatMap' results), without the strict issues
         null != self && self != StdLibDefault.NothingType && this.arguments.any { it is LambdaExpression }
                 && null != self.findAllResolvedMethodOrNull(MethodName(this.methodName)) -> typeOfMethodCallStrict(self)
@@ -619,6 +722,7 @@ class ExpressionTypeResolver(
      */
     private fun MethodCall.typeOfMethodCallStrict(self: TypeInstance): TypeInstance {
         if (self == StdLibDefault.NothingType) return StdLibDefault.NothingType
+        unionAlternativesOrNull(self)?.let { return typeOfMethodCallOnUnion(self, it) }
         val meth = self.findAllResolvedMethodOrNull(MethodName(this.methodName))
         if (null == meth) {
             issues.error(_location, ExpressionsIssues.EXP_009_NO_METHOD, "Type '${self.typeName.value}' has no method '${this.methodName}'")
@@ -629,12 +733,7 @@ class ExpressionTypeResolver(
         if (this.typeArguments.isNotEmpty()) {
             issues.error(_location, ExpressionsIssues.EXP_011_METHOD_TYPE_ARGUMENTS, "Method '${this.methodName}' takes no type arguments")
         }
-        val elementType = when (self.resolvedDefinitionOrNull) {
-            // a Map is a Collection of Pairs (AG1, David 2026-12-09)
-            StdLibDefault.Map -> StdLibDefault.Pair.type(self.typeArguments.take(2).ifEmpty { listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument) })
-            is CollectionType -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
-            else -> StdLibDefault.AnyType
-        }
+        val elementType = elementTypeOfReceiver(self)
         // the arguments are evaluated on the 'self' of the navigation, not on the receiver [self]
         val argSelf = _navigationSelf ?: self
         if (METHOD_FOLD_RIGHT == this.methodName) typeOfFoldRightOrNull(elementType, argSelf)?.let { return it }
@@ -655,9 +754,72 @@ class ExpressionTypeResolver(
             }
         }
         checkArgumentTypes(meth, argTypes)
-        val lambdaType = this.arguments.indexOfFirst { it is LambdaExpression }.let { if (it < 0) null else argTypes[it] }
+        val lambdaType = lambdaTypeOf(argTypes)
+        if (null != lambdaType && this.methodName == METHOD_FILTER && strict) checkCondition(lambdaType, "the lambda of 'filter'", errorsBefore)
+        return methodResultType(self, meth, elementType, argTypes, lambdaType, errorsBefore)
+    }
+
+    /** the type of the (first) lambda argument, from the types of the arguments */
+    private fun MethodCall.lambdaTypeOf(argTypes: List<TypeInstance>): TypeInstance? =
+        this.arguments.indexOfFirst { it is LambdaExpression }.let { if (it < 0) null else argTypes[it] }
             // not strict: a body that cannot be typed (\$nothing) is not known, so Any
             ?.let { if (!strict && it == StdLibDefault.NothingType) StdLibDefault.AnyType else it }
+
+    /** the element type seen by a lambda argument of a method of [self]: the element of a collection (a Pair for a Map), else Any */
+    private fun elementTypeOfReceiver(self: TypeInstance): TypeInstance = when (self.resolvedDefinitionOrNull) {
+        // a Map is a Collection of Pairs (AG1, David 2026-12-09)
+        StdLibDefault.Map -> StdLibDefault.Pair.type(self.typeArguments.take(2).ifEmpty { listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument) })
+        is CollectionType -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.AnyType
+        else -> StdLibDefault.AnyType
+    }
+
+    /**
+     * DP1a + DP15 B3 (David 28 Dec 2026): a method call on a union receiver. Every alternative must have the method; each argument is typed once
+     * and checked against the parameter of every alternative; a lambda's parameter has the join of the alternatives' element types;
+     * the result is the join of the alternatives' results.
+     */
+    private fun MethodCall.typeOfMethodCallOnUnion(self: TypeInstance, alternatives: List<TypeInstance>): TypeInstance {
+        val alts = alternatives.map { it.notNullable() }
+        val meths = alts.map { alt -> Pair(alt, alt.findAllResolvedMethodOrNull(MethodName(this.methodName))) }
+        val missing = meths.firstOrNull { null == it.second }
+        if (null != missing) {
+            issues.error(
+                _location, ExpressionsIssues.EXP_009_NO_METHOD,
+                "Type '${self.signature(contextNamespace, 0)}' has no method '${this.methodName}': its alternative '${missing.first.signature(contextNamespace, 0)}' has none"
+            )
+            return StdLibDefault.NothingType
+        }
+        meths.forEach { checkArgumentCount(it.second!!) }
+        if (this.typeArguments.isNotEmpty()) {
+            issues.error(_location, ExpressionsIssues.EXP_011_METHOD_TYPE_ARGUMENTS, "Method '${this.methodName}' takes no type arguments")
+        }
+        val elementType = joinOf(alts.map { elementTypeOfReceiver(it) })
+        val argSelf = _navigationSelf ?: self
+        val errorsBefore = issues.raisedCount(LanguageIssueKind.ERROR)
+        val argTypes = this.arguments.map { arg ->
+            when (arg) {
+                is LambdaExpression -> {
+                    _variables.add(arg.variables.ifEmpty { listOf("it") }.associateWith { elementType })
+                    try {
+                        arg.expression.typeOfExpressionFor(argSelf)
+                    } finally {
+                        _variables.removeAt(_variables.lastIndex)
+                    }
+                }
+
+                else -> arg.typeOfExpressionFor(argSelf)
+            }
+        }
+        meths.forEach { checkArgumentTypes(it.second!!, argTypes) }
+        val lambdaType = lambdaTypeOf(argTypes)
+        if (null != lambdaType && this.methodName == METHOD_FILTER && strict) checkCondition(lambdaType, "the lambda of 'filter'", errorsBefore)
+        return joinOf(meths.map { (alt, meth) -> methodResultType(alt, meth!!, elementTypeOfReceiver(alt), argTypes, lambdaType, errorsBefore) })
+    }
+
+    /** the result type of [meth] called on [self] (not a union) with arguments of types [argTypes] */
+    private fun MethodCall.methodResultType(
+        self: TypeInstance, meth: MethodDefinition, elementType: TypeInstance, argTypes: List<TypeInstance>, lambdaType: TypeInstance?, errorsBefore: Int
+    ): TypeInstance {
         return when {
             null != lambdaType && this.methodName == "map" -> StdLibDefault.List.type(listOf(lambdaType.asTypeArgument))
             null != lambdaType && this.methodName == "flatMap" -> {
@@ -668,11 +830,8 @@ class ExpressionTypeResolver(
                 StdLibDefault.List.type(listOf(et.asTypeArgument))
             }
 
-            // Q7: a 'filter' predicate must give a Boolean
-            null != lambdaType && this.methodName == METHOD_FILTER -> {
-                if (strict) checkCondition(lambdaType, "the lambda of 'filter'", errorsBefore)
-                meth.returnType
-            }
+            // Q7: a 'filter' predicate must give a Boolean (checked by the caller)
+            null != lambdaType && this.methodName == METHOD_FILTER -> meth.returnType
             // EP78: 'c.plus(d)' is the '+' operator, so typed as it is
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType, errorsBefore)
@@ -807,7 +966,7 @@ class ExpressionTypeResolver(
             }
         }
 
-        else -> type.findAllResolvedPropertyOrNull(PropertyName(name))?.typeInstance
+        else -> type.findAllResolvedPropertyOrNull(PropertyName(name))?.let { readTypeOf(it) }
     }
 
     /** an error (strict), unless [self] is '\$nothing' (EP7: navigation on an absent value gives '\$nothing') */
@@ -825,6 +984,11 @@ class ExpressionTypeResolver(
      */
     fun IndexOperation.typeOfIndexOperationFor(self: TypeInstance?): TypeInstance = when {
         null == self -> StdLibDefault.NothingType
+        // DP1a (David 28 Dec 2026): on a union receiver every alternative must be indexable with the index, the type is the join of the results
+        self.resolvedDefinitionOrNull is UnionType -> {
+            val alts = unionAlternativesOrNull(self)!!
+            joinOf(alts.map { this.typeOfIndexOperationFor(it.notNullable()) })
+        }
         StdLibDefault.Map == self.resolvedDefinitionOrNull -> {
             val keyType = self.typeArguments.getOrNull(0)?.type
             val valueType = self.typeArguments.getOrNull(1)?.type
@@ -1090,6 +1254,40 @@ class ExpressionTypeResolver(
      */
     private fun typeOfInfixOperator(lhs: TypeInstance, op: String, rhs: TypeInstance): TypeInstance {
         if ("==" == op || "!=" == op) return StdLibDefault.Boolean
+        // DP1a (David 28 Dec 2026): with a union operand every pair of alternatives must have a signature, the result is the join of their results
+        val lAlts = unionAlternativesOrNull(lhs)
+        val rAlts = unionAlternativesOrNull(rhs)
+        if (null != lAlts || null != rAlts) {
+            val pairs = (lAlts ?: listOf(lhs)).flatMap { l -> (rAlts ?: listOf(rhs)).map { r -> Pair(l, r) } }
+            val results = pairs.map { (l, r) -> Pair(Pair(l, r), typeOfInfixOperatorOrNull(l, op, r)) }
+            val failed = results.firstOrNull { null == it.second }
+            return when (failed) {
+                null -> joinOf(results.map { it.second!! })
+                else -> {
+                    val l = lhs.signature(contextNamespace, 0)
+                    val r = rhs.signature(contextNamespace, 0)
+                    val fl = failed.first.first.signature(contextNamespace, 0)
+                    val fr = failed.first.second.signature(contextNamespace, 0)
+                    issues.error(
+                        _location, ExpressionsIssues.EXP_022_INFIX_OPERAND_TYPES.code,
+                        "'$op' is not defined for operands of type '$l' and '$r': not for the alternatives '$fl' and '$fr'",
+                        infixOperatorHint(op)
+                    )
+                    StdLibDefault.NothingType
+                }
+            }
+        }
+        return typeOfInfixOperatorOrNull(lhs, op, rhs) ?: run {
+            val l = lhs.signature(contextNamespace, 0)
+            val r = rhs.signature(contextNamespace, 0)
+            issues.error(_location, ExpressionsIssues.EXP_022_INFIX_OPERAND_TYPES.code, "'$op' is not defined for operands of type '$l' and '$r'", infixOperatorHint(op))
+            StdLibDefault.NothingType
+        }
+    }
+
+    /** the result type of [op] for operands that are not unions, null if the operator has no signature for them (the caller reports it) */
+    private fun typeOfInfixOperatorOrNull(lhs: TypeInstance, op: String, rhs: TypeInstance): TypeInstance? {
+        if ("==" == op || "!=" == op) return StdLibDefault.Boolean
         val lhsNothing = lhs == StdLibDefault.NothingType
         val rhsNothing = rhs == StdLibDefault.NothingType
         // an operand whose type is not known (already reported) is not checked
@@ -1139,12 +1337,7 @@ class ExpressionTypeResolver(
         return when {
             null != ok -> ok
             unknown -> result(if (op in setOf("and", "or", "xor", "<", "<=", ">", ">=")) StdLibDefault.Boolean else if (lhsNothing) rhs else lhs)
-            else -> {
-                val l = lhs.signature(contextNamespace, 0)
-                val r = rhs.signature(contextNamespace, 0)
-                issues.error(_location, ExpressionsIssues.EXP_022_INFIX_OPERAND_TYPES.code, "'$op' is not defined for operands of type '$l' and '$r'", infixOperatorHint(op))
-                StdLibDefault.NothingType
-            }
+            else -> null
         }
     }
 
@@ -1428,17 +1621,21 @@ class ExpressionTypeResolver(
     private val _functionBodiesTyping = mutableSetOf<FunctionDefinitionFloating>()
 
     /**
-     * EP80: a function with no declared return type and a body ('fun f(s: String) = s + s'): the type of the body, its parameters typed
-     * as declared, evaluated where it is called (on [self], as the interpreters do); 'Nothing' if it has no body, Any if it calls itself
+     * EP80 as changed by DP19a (David 28 Dec 2026): a function with no declared return type and a body ('fun f(s: String) = s + s'): the type of the body,
+     * typed with only its parameters (as declared) and no '\$self' (a file-level function has no receiver); 'Nothing' if it has no body, Any if it calls itself.
+     * A function given with its definition (e.g. in a format) is also checked where it is defined, see [checkFunctionDefinition].
      */
-    private fun typeOfFunctionBody(fn: FunctionDefinitionFloating, self: TypeInstance): TypeInstance {
+    private fun typeOfFunctionBody(fn: FunctionDefinitionFloating, @Suppress("UNUSED_PARAMETER") self: TypeInstance): TypeInstance {
         val body = fn.body ?: return StdLibDefault.NothingType
         if (!_functionBodiesTyping.add(fn)) return StdLibDefault.AnyType
+        val saved = _variables.toList()
+        _variables.clear()
         _variables.add(fn.parameters.associate { it.name to it.typeRef.typeOfTypeReference() })
         return try {
-            body.typeOfExpressionFor(self)
+            withNoSelf("the body of function '${fn.name.value}'") { body.typeOfExpressionFor(StdLibDefault.NothingType) }
         } finally {
-            _variables.removeAt(_variables.lastIndex)
+            _variables.clear()
+            _variables.addAll(saved)
             _functionBodiesTyping.remove(fn)
         }
     }
@@ -1475,6 +1672,35 @@ class ExpressionTypeResolver(
         types.isEmpty() -> StdLibDefault.BottomType
         types.toSet().size == 1 -> types.first()
         else -> net.akehurst.language.types.asm.UnionTypes.joinOf(types.first().namespace, types)
+    }
+
+    /** the type a read of property [pd] gives: its declared type, made nullable at each referred position before resolution (DP16a) */
+    private fun readTypeOf(pd: PropertyDeclaration): TypeInstance = when {
+        refReadsBeforeResolution && pd.isReference -> nullableAtReferredPositions(pd.typeInstance)
+        else -> pd.typeInstance
+    }
+
+    /** DP16a: [t] (the type of a 'ref' property) with each referred (object) position nullable: A -> A?, C<E> -> C<E'>, Map<K,V> -> Map<K,V'>, unions alternative by alternative */
+    private fun nullableAtReferredPositions(t: TypeInstance): TypeInstance {
+        val def = t.resolvedDefinitionOrNull ?: return t
+        return when {
+            def is UnionType -> {
+                val (alts, nullable) = UnionTypes.normalise(listOf(t))
+                UnionTypes.unionOf(contextNamespace, alts.map { nullableAtReferredPositions(it) }).let { if (nullable) it.nullable() else it }
+            }
+            def == StdLibDefault.Map && 2 == t.typeArguments.size ->
+                def.type(listOf(t.typeArguments[0], nullableAtReferredPositions(t.typeArguments[1].type).asTypeArgument), t.isNullable)
+            def is CollectionType && t.typeArguments.isNotEmpty() ->
+                def.type(listOf(nullableAtReferredPositions(t.typeArguments[0].type).asTypeArgument) + t.typeArguments.drop(1), t.isNullable)
+            else -> t.nullableIfResolved()
+        }
+    }
+
+    /** DP1a: the alternatives of a union type (normalised, each with the nullability of the whole union), null if [t] is not a union type */
+    private fun unionAlternativesOrNull(t: TypeInstance): List<TypeInstance>? {
+        if (t.resolvedDefinitionOrNull !is UnionType) return null
+        val (alts, nullable) = UnionTypes.normalise(listOf(t))
+        return alts.map { UnionTypes.withNullability(it, nullable) }
     }
 }
 

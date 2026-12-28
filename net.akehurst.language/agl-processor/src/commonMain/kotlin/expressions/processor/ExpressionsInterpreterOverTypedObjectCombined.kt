@@ -1641,6 +1641,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     ): TypedObject {
         // C8b/C8c (David 28 Dec 2026): a field is a catch point when its type, declared ('tuple { x: T? := e }') or given by the expected tuple type, is nullable
         val expected = _expectedTupleType.lastOrNull()?.takeIf { it.first === expression }?.second
+        // DP15 B4 (David 28 Dec 2026): a tuple literal checked against a nullable tuple type is itself a catch point
+        return catchFailureIf({ true == expected?.isNullable }) { evaluateCreateTupleFields(evc, expression, expected, eval) }
+    }
+
+    private inline fun evaluateCreateTupleFields(
+        evc: EvaluationContext,
+        expression: CreateTupleExpression,
+        expected: TupleTypeInstance?,
+        eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
+    ): TypedObject {
         val props = expression.propertyAssignments.associate {
             val declaredRef = it.variable.typeRef
             val fieldType by lazy {

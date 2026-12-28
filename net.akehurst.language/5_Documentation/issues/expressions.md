@@ -346,6 +346,17 @@ tags.toSet()[0]
 A `Set`, `OrderedSet` or `Bag` has no positions to index; `s.toList()[0]` takes the first element in the order of `s`.
 A value typed `Any` is not checked (see [Indexes](../dsl/expressions.md#indexes)).
 
+### EXP-036
+
+**`$self` in a function body or a parameter default (error).**
+Hint: Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).
+
+```
+fun label(): String = $self.name
+```
+
+A function defined in a file has no receiver, and a default is evaluated before the object or call exists (see [Functions](../dsl/expressions.md#functions)).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**

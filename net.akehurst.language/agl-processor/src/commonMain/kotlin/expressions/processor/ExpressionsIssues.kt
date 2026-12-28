@@ -132,6 +132,9 @@ object ExpressionsIssues {
     /** A20: an index on a value that is neither a List nor a Map (e.g. a Set). */
     val EXP_034_NOT_INDEXABLE = LanguageIssueDefinition("EXP-034", "Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).")
 
+    /** '\$self' (or a property of it, by a bare name) in the body of a file-level function or in a parameter default (DP19a). */
+    val EXP_036_NO_SELF = LanguageIssueDefinition("EXP-036", "Pass the object as a parameter, e.g. 'fun f(o: T) = o.p' (see 'Functions' in the expressions documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */

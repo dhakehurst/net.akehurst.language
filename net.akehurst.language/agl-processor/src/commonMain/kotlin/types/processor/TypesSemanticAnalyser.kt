@@ -50,7 +50,11 @@ import net.akehurst.language.types.asm.StdLibDefault
 
 /** a type named in a types definition: [item] is the property, parameter or type it is used in (for the location) */
 /** a property or tuple field [what] that is marked [characteristic] ('cmp' or 'ref'), or unmarked (null, a stored property or a tuple field); [item] is used for the location */
-internal class CompositeReferenceToCheck(val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic?, val typeInstance: TypeInstance)
+internal class CompositeReferenceToCheck(
+    val owner: TypeDefinition, val item: Any, val what: String, val characteristic: PropertyCharacteristic?, val typeInstance: TypeInstance,
+    /** the value and singleton types of the definition, for DP21: a type one of them is below is not a referred type */
+    val valueLikeTypes: List<TypeDefinition> = emptyList()
+)
 
 internal class TypeReferenceToCheck(val namespace: QualifiedName, val owner: TypeDefinition, val item: Any, val typeInstance: TypeInstance, val usedAs: String)
 
@@ -130,13 +134,14 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
                 ti.typeArguments.forEach { tupleFields(item, owner, it.type, usedAs) }
             }
+            val valueLike = definition.namespace.filter { it !is StdLibDefault }.flatMap { it.ownedTypes }.filter { it is ValueType || it is SingletonType }
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.forEach { td ->
                     td.supertypes.forEach { tupleFields(td, td, it, "(in a supertype of '${td.name.value}')") }
                     if (td is UnionType) td.alternatives.forEach { tupleFields(td, td, it, "(in an alternative of union '${td.name.value}')") }
                     td.property.forEach { p ->
                         val cr = cmpRef(p.characteristics)
-                        if (null != cr || p.isStored) items.add(CompositeReferenceToCheck(td, p, "Property '${p.name.value}' of '${td.name.value}'", cr, p.typeInstance))
+                        if (null != cr || p.isStored) items.add(CompositeReferenceToCheck(td, p, "Property '${p.name.value}' of '${td.name.value}'", cr, p.typeInstance, valueLike))
                         tupleFields(p, td, p.typeInstance, "(in the type of property '${p.name.value}' of '${td.name.value}')")
                     }
                     td.method.forEach { m ->
@@ -180,6 +185,24 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         "${item.what} is marked '${chr.asString()}', but its type '$sig' can hold any value or object, so 'cmp'/'ref' cannot be checked"
                     )
 
+                    // DP15 C3 (David 28 Dec 2026): no 'ref' where a referred position is a Pair (Map<K,A> is below Collection<Pair<K,A>>)
+                    chr == PropertyCharacteristic.REFERENCE && referredPositionOf(ti) { it.resolvedDefinitionOrNull == StdLibDefault.Pair } -> issues.error(
+                        loc, TypesIssues.TYP_027_REF_ON_PAIR,
+                        "${item.what} is marked 'ref', but its type '$sig' has a Pair where a reference would be held"
+                    )
+
+                    // DP13a (David 28 Dec 2026): no 'ref' on a ListSeparated, its separators are tokens, not referents
+                    chr == PropertyCharacteristic.REFERENCE && referredPositionOf(ti, includeCollections = true) { it.resolvedDefinitionOrNull == StdLibDefault.ListSeparated } -> issues.error(
+                        loc, TypesIssues.TYP_028_REF_ON_LIST_SEPARATED,
+                        "${item.what} is marked 'ref', but its type '$sig' is (or holds) a ListSeparated"
+                    )
+
+                    // DP21 (David 28 Dec 2026): not a type that a value or singleton type is below ('value V : I' makes 'ref p: I' an error)
+                    chr == PropertyCharacteristic.REFERENCE && referredPositionOf(ti) { rp -> item.valueLikeTypes.any { v -> v.conformsTo(rp.resolvedDefinition) } } -> issues.error(
+                        loc, TypesIssues.TYP_031_REF_ON_VALUE_SUPERTYPE,
+                        "${item.what} is marked 'ref', but its type '$sig' is a supertype of a value or singleton type (${item.valueLikeTypes.filter { v -> referredPositionOf(ti) { rp -> v.conformsTo(rp.resolvedDefinition) } }.joinToString { "'${it.name.value}'" }}), whose values have no identity to refer to"
+                    )
+
                     chr == PropertyCharacteristic.REFERENCE && isMixedUnion(ti) -> issues.error(
                         loc, TypesIssues.TYP_004_REF_ON_MIXED_TYPE,
                         "${item.what} is marked 'ref', but its type '$sig' can hold values as well as objects with identity, and 'ref' is only for types that hold only objects"
@@ -194,6 +217,20 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                 }
             }
             return issues
+        }
+
+        /**
+         * true if [test] holds for a referred position of [ti] (Def. Stored type): [ti] itself, the element of a collection (the value of a Map),
+         * an alternative of a union; with [includeCollections] the collections on the way are tested too
+         */
+        private fun referredPositionOf(ti: TypeInstance, includeCollections: Boolean = false, visited: MutableSet<TypeDefinition> = mutableSetOf(), test: (TypeInstance) -> Boolean): Boolean {
+            val def = ti.resolvedDefinitionOrNull ?: return false
+            return when (def) {
+                StdLibDefault.Map -> (includeCollections && test(ti)) || (ti.typeArguments.getOrNull(1)?.let { referredPositionOf(it.type, includeCollections, visited, test) } ?: false)
+                is CollectionType -> (includeCollections && test(ti)) || (ti.typeArguments.firstOrNull()?.let { referredPositionOf(it.type, includeCollections, visited, test) } ?: false)
+                is UnionType -> visited.add(def) && def.alternatives.any { referredPositionOf(it, includeCollections, visited, test) }
+                else -> test(ti)
+            }
         }
 
         /**
@@ -348,11 +385,44 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         }
 
         /**
-         * F11 (formal typing, David 25 Dec 2026): a property with the name of an inherited property redefines it; its type must conform
-         * to the inherited type (so a value read through the supertype has the type the supertype says),
-         * and be the same type if either property is 'var' (a value written through the supertype must fit the redefined type).
+         * every declaration of property [name] inherited by [td], hidden (redefined) ones included, each with the supertype instance that declares it,
+         * with the type arguments substituted (W6 is checked against each inherited declaration, DP4a); a supertype cycle (W1) is not followed round
+         */
+        private fun <T> inheritedDeclarations(td: TypeDefinition, select: (TypeDefinition, Map<net.akehurst.language.types.api.TypeParameter, TypeInstance>) -> List<T>): List<Pair<TypeInstance, T>> {
+            val result = mutableListOf<Pair<TypeInstance, T>>()
+            val seen = mutableSetOf<TypeInstance>()
+            fun walk(st: TypeInstance, visiting: Set<TypeDefinition>) {
+                val def = st.resolvedDefinitionOrNull ?: return
+                if (def in visiting || seen.add(st).not()) return
+                val typeArgMap = def.typeParameters.mapIndexed { i, tp -> Pair(tp, st.typeArguments.getOrNull(i)?.type ?: StdLibDefault.AnyType) }.toMap()
+                select(def, typeArgMap).forEach { result.add(Pair(st, it)) }
+                def.supertypes.forEach { walk(it.resolved(typeArgMap), visiting + def) }
+            }
+            td.supertypes.forEach { walk(it, setOf(td)) }
+            return result
+        }
+
+        private fun inheritedPropertyDeclarations(td: TypeDefinition, name: net.akehurst.language.types.api.PropertyName) =
+            inheritedDeclarations(td) { def, m -> def.property.filter { it.name == name }.map { it.resolved(m) } }
+
+        private fun inheritedMethodDeclarations(td: TypeDefinition, name: net.akehurst.language.types.api.MethodName) =
+            inheritedDeclarations(td) { def, m -> def.method.filter { it.name == name }.map { it.resolved(m) } }
+
+        /** a type that can be compared: it resolves, or is a type parameter */
+        private fun comparable(ti: TypeInstance) = ti is net.akehurst.language.types.asm.TypeParameterReference || null != ti.resolvedDefinitionOrNull
+
+        private fun cmpRefOf(p: net.akehurst.language.types.api.PropertyDeclaration) = when {
+            p.characteristics.contains(PropertyCharacteristic.COMPOSITE) -> "cmp"
+            p.characteristics.contains(PropertyCharacteristic.REFERENCE) -> "ref"
+            else -> null
+        }
+
+        /**
+         * W6 (F11, David 25 Dec 2026, as changed by DP2a, DP4a and DP8a, David 28 Dec 2026): a property with the name of an inherited property redefines it.
+         * Against EACH inherited declaration (hidden ones included): its type must conform to the inherited type; if the inherited one is 'var'
+         * it must itself be 'var' (TYP-020) with the same type; it keeps 'cmp' / 'ref' (TYP-021). A type parameter conforms only to Any? (DP2a).
          * Checked on [complete] (once std and the grammar types are added), reported at the property of [definition].
-         * A type that does not resolve (reported elsewhere) or names a type parameter is not checked.
+         * A type that does not resolve (reported elsewhere) is not checked.
          */
         fun checkRedefinedProperties(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
@@ -361,28 +431,252 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) as? StructuredType ?: dtd
                     td.property.forEach { p ->
                         val pt = p.typeInstance
-                        if (null == pt.resolvedDefinitionOrNull) return@forEach
-                        td.supertypes.forEach { st ->
-                            val inherited = if (null == st.resolvedDefinitionOrNull) null else st.findAllResolvedPropertyOrNull(p.name)
-                            val it = inherited?.typeInstance
-                            if (null != inherited && null != it && null != it.resolvedDefinitionOrNull) {
+                        if (comparable(pt).not()) return@forEach
+                        val loc = locationMap?.get(dtd.findOwnedPropertyOrNull(p.name) ?: dtd) ?: locationMap?.get(dtd)
+                        val pn = p.name.value
+                        inheritedPropertyDeclarations(td, p.name).forEach { (st, inherited) ->
+                            val it = inherited.typeInstance
+                            val sts = st.signature(ns, 0)
+                            if (comparable(it)) {
                                 // only a var in the supertype can be written through it; a var redefining a val is written through the subtype only
                                 val invariant = inherited.isReadWrite
                                 val ok = pt.conformsTo(it) && (invariant.not() || it.conformsTo(pt))
-                                if (ok.not()) {
-                                    val ptS = pt.signature(ns, 0)
-                                    val itS = it.signature(ns, 0)
-                                    val sts = st.signature(ns, 0)
-                                    val need = if (invariant) "the same type as" else "a type that conforms to"
-                                    val hint = if (invariant) "Give it the type '$itS', a 'var' property can be written through '$sts'" else "Give it '$itS' or a subtype of it"
-                                    issues.error(
-                                        locationMap?.get(dtd.findOwnedPropertyOrNull(p.name) ?: dtd) ?: locationMap?.get(dtd),
-                                        null,
-                                        "Property '${p.name.value}' of '${td.name.value}' redefines property '${p.name.value}' of '$sts' and must have $need '$itS', it has '$ptS'",
-                                        "$hint (see 'Redefined properties' in the types documentation)."
+                                val ptS = pt.signature(ns, 0)
+                                val itS = it.signature(ns, 0)
+                                when {
+                                    ok.not() -> {
+                                        val need = if (invariant) "the same type as" else "a type that conforms to"
+                                        val hint = when {
+                                            invariant -> "Give it the type '$itS', a 'var' property can be written through '$sts'"
+                                            // DP2a: a type parameter may be given a nullable type argument
+                                            pt is net.akehurst.language.types.asm.TypeParameterReference && it.resolvedDefinitionOrNull == StdLibDefault.AnyType.resolvedDefinitionOrNull ->
+                                                "A type parameter may be given a nullable type, so it conforms only to 'Any?': declare the inherited property 'Any?' in '$sts'"
+                                            else -> "Give it '$itS' or a subtype of it"
+                                        }
+                                        issues.error(
+                                            loc, TypesIssues.TYP_019_REDEFINED_PROPERTY_TYPE,
+                                            "Property '$pn' of '${td.name.value}' redefines property '$pn' of '$sts' and must have $need '$itS', it has '$ptS': $hint"
+                                        )
+                                    }
+
+                                    invariant && p.isReadWrite.not() -> issues.error(
+                                        loc, TypesIssues.TYP_020_VAL_REDEFINES_VAR,
+                                        "Property '$pn' of '${td.name.value}' is 'val' but redefines the 'var' property '$pn' of '$sts'"
                                     )
                                 }
                             }
+                            val pc = cmpRefOf(p)
+                            val ic = cmpRefOf(inherited)
+                            if (null != pc && null != ic && pc != ic) {
+                                issues.error(
+                                    loc, TypesIssues.TYP_021_CMP_REF_CHANGED,
+                                    "Property '$pn' of '${td.name.value}' is '$pc' but redefines the '$ic' property '$pn' of '$sts'"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            return issues
+        }
+
+        /**
+         * DP19a (David 28 Dec 2026): a default of a constructor or method parameter is an expression with no variables and no '\$self'
+         * (the object does not exist yet, the arguments are evaluated before it is made); it must conform to the parameter's type.
+         * A default that does not parse is reported too. Checked on [complete], reported at the type of [definition].
+         */
+        fun checkParameterDefaults(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.forEach { dtd ->
+                    val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd
+                    val loc = locationMap?.get(dtd)
+                    val params = buildList {
+                        when (td) {
+                            is DataType -> td.constructors.forEach { c -> c.parameters.forEach { add(Pair("constructor parameter '${it.name.value}' of '${td.name.value}'", it)) } }
+                            is ValueType -> td.constructors.forEach { c -> c.parameters.forEach { add(Pair("constructor parameter '${it.name.value}' of '${td.name.value}'", it)) } }
+                            else -> Unit
+                        }
+                        td.method.forEach { m -> m.parameters.forEach { add(Pair("parameter '${it.name.value}' of method '${m.name.value}' of '${td.name.value}'", it)) } }
+                    }.filter { null != it.second.defaultValue }
+                    if (params.isEmpty()) return@forEach
+                    val exprIssues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+                    val resolver = net.akehurst.language.expressions.processor.ExpressionTypeResolver(
+                        complete, td.namespace, exprIssues, strict = true,
+                        typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: complete.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) }
+                    )
+                    params.forEach { (what, p) ->
+                        val parsed = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process(p.defaultValue!!)
+                        val expr = parsed.asm
+                        when {
+                            parsed.allIssues.errors.isNotEmpty() || null == expr -> issues.error(loc, TypesIssues.TYP_026_DEFAULT_NOT_AN_EXPRESSION, "The default of $what does not parse as an expression: '${p.defaultValue}'")
+                            else -> resolver.checkParameterDefault(expr, what, p.typeInstance)
+                        }
+                    }
+                    exprIssues.errors.distinctBy { it.message }.forEach { i -> issues.error(loc, i.code, i.message, i.hint, data = i.data) }
+                }
+            }
+            return issues
+        }
+
+        /**
+         * W12 (DP6b, David 28 Dec 2026): a method with the name of an inherited method redefines it. Against EACH inherited declaration:
+         * the same number of parameters, each inherited parameter type conforms to the redefined one's (parameters may be wider),
+         * and the redefined result type conforms to the inherited one (TYP-024). A method name inherited from several supertypes and not redefined
+         * needs one declaration that satisfies this against all the others (TYP-025). Equal signatures never clash.
+         * A type that does not resolve (reported elsewhere) is not checked.
+         */
+        fun checkRedefinedMethods(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            fun sig(m: net.akehurst.language.types.api.MethodDefinition, ns: net.akehurst.language.types.api.TypesNamespace) =
+                "${m.name.value}(${m.parameters.joinToString { "${it.name.value}: ${it.typeInstance.signature(ns, 0)}" }}): ${m.returnType.signature(ns, 0)}"
+            // null if [m] may redefine [inherited], else why not
+            fun mismatch(m: net.akehurst.language.types.api.MethodDefinition, inherited: net.akehurst.language.types.api.MethodDefinition, ns: net.akehurst.language.types.api.TypesNamespace): String? {
+                if (m.parameters.size != inherited.parameters.size) return "it has ${m.parameters.size} parameter(s), the inherited one ${inherited.parameters.size}"
+                m.parameters.zip(inherited.parameters).forEach { (mp, ip) ->
+                    // DP21 (David 28 Dec 2026): a parameter with a default stays optional in a redefinition
+                    if (null != ip.defaultValue && null == mp.defaultValue) return "the inherited parameter '${ip.name.value}' has a default, '${mp.name.value}' has none"
+                    val a = ip.typeInstance
+                    val b = mp.typeInstance
+                    if (comparable(a) && comparable(b) && a.conformsTo(b).not())
+                        return "the inherited parameter type '${a.signature(ns, 0)}' of '${ip.name.value}' does not conform to '${b.signature(ns, 0)}'"
+                }
+                val r = m.returnType
+                val ir = inherited.returnType
+                if (comparable(r) && comparable(ir) && r.conformsTo(ir).not())
+                    return "the result type '${r.signature(ns, 0)}' does not conform to the inherited '${ir.signature(ns, 0)}'"
+                return null
+            }
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.filterIsInstance<StructuredType>().forEach { dtd ->
+                    val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) as? StructuredType ?: dtd
+                    val ownNames = td.method.map { it.name }.toSet()
+                    td.method.forEach { m ->
+                        inheritedMethodDeclarations(td, m.name).forEach { (st, inherited) ->
+                            mismatch(m, inherited, ns)?.let { why ->
+                                issues.error(
+                                    locationMap?.get(dtd), TypesIssues.TYP_024_REDEFINED_METHOD,
+                                    "Method '${sig(m, ns)}' of '${td.name.value}' redefines '${sig(inherited, ns)}' of '${st.signature(ns, 0)}', but $why"
+                                )
+                            }
+                        }
+                    }
+                    // a name from several supertypes, not redefined
+                    val bySupertype = td.supertypes.map { st -> Pair(st, st.allResolvedMethod.associateBy { it.name }) }
+                    bySupertype.flatMap { it.second.keys }.distinct().filter { it !in ownNames }.forEach { n ->
+                        val inherited = bySupertype.mapNotNull { (st, ms) -> ms[n]?.let { Pair(st, it) } }.distinctBy { it.second.original }
+                        if (inherited.size < 2) return@forEach
+                        val ok = inherited.any { (_, c) -> inherited.all { (_, o) -> c === o || null == mismatch(c, o, ns) } }
+                        if (ok.not()) {
+                            issues.error(
+                                locationMap?.get(dtd), TypesIssues.TYP_025_INHERITED_METHOD_CONFLICT,
+                                "Method '${n.value}' of '${td.name.value}' is inherited as ${inherited.joinToString { (st, m) -> "'${sig(m, ns)}' from '${st.signature(ns, 0)}'" }}, and none of them fits all the others"
+                            )
+                        }
+                    }
+                }
+            }
+            return issues
+        }
+
+        /**
+         * W11 (DP3a, David 28 Dec 2026; Kennedy and Pierce, FOOL 2007): no expansive supertypes. A graph on the type parameters of all definitions:
+         * for each declared supertype S of D, each application E<r1..rm> in S (S included) and each parameter a of D in some rj, a plain edge a -> E.j
+         * if rj is exactly a (with or without '?'), an expansive edge a => E.j if a occurs strictly inside rj. No cycle may contain an expansive edge (TYP-022).
+         */
+        fun checkExpansiveSupertypes(definition: TypesDomain, locationMap: LocationMap?): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            data class Node(val def: TypeDefinition, val param: SimpleName)
+            data class Edge(val from: Node, val to: Node, val expansive: Boolean, val owner: TypeDefinition)
+            val edges = mutableListOf<Edge>()
+            val done = mutableSetOf<TypeDefinition>()
+            // the parameter of [d] that [ti] is exactly, or null
+            fun exactParam(ti: TypeInstance, d: TypeDefinition): SimpleName? = when {
+                ti is net.akehurst.language.types.asm.TypeParameterReference && ti.context == d -> ti.typeParameterName
+                ti is TypeInstanceSimple && ti.typeArguments.isEmpty() && null == ti.resolvedDefinitionOrNull ->
+                    d.typeParameters.firstOrNull { it.name.value == ti.typeName.value }?.name
+                else -> null
+            }
+            fun paramsIn(ti: TypeInstance, d: TypeDefinition, acc: MutableSet<SimpleName>) {
+                exactParam(ti, d)?.let { acc.add(it); return }
+                when (ti) {
+                    is net.akehurst.language.types.asm.UnionTypeInstance -> ti.writtenAlternatives.forEach { paramsIn(it, d, acc) }
+                    else -> ti.typeArguments.forEach { paramsIn(it.type, d, acc) }
+                }
+            }
+            fun addEdges(d: TypeDefinition) {
+                if (done.add(d).not()) return
+                fun app(ti: TypeInstance) {
+                    if (ti is net.akehurst.language.types.asm.UnionTypeInstance) { ti.writtenAlternatives.forEach { app(it) }; return }
+                    val e = ti.resolvedDefinitionOrNull
+                    ti.typeArguments.forEachIndexed { j, ta ->
+                        val rho = ta.type
+                        val target = e?.typeParameters?.getOrNull(j)?.name
+                        if (null != e && null != target && ti !is TupleTypeInstance) {
+                            val exact = exactParam(rho, d)
+                            val inside = mutableSetOf<SimpleName>().also { paramsIn(rho, d, it) }
+                            inside.forEach { a -> edges.add(Edge(Node(d, a), Node(e, target), a != exact, d)) }
+                        }
+                        app(rho)
+                    }
+                }
+                d.supertypes.forEach { st ->
+                    app(st)
+                    st.resolvedDefinitionOrNull?.let { addEdges(it) }
+                }
+            }
+            val own = definition.namespace.filter { it !is StdLibDefault }.flatMap { it.ownedTypes }
+            own.forEach { addEdges(it) }
+            val next = edges.groupBy { it.from }
+            // an expansive edge a => b lies on a cycle if a is reachable from b
+            fun reaches(from: Node, to: Node): Boolean {
+                val seen = mutableSetOf(from)
+                val todo = ArrayDeque(listOf(from))
+                while (todo.isNotEmpty()) {
+                    val n = todo.removeFirst()
+                    if (n == to) return true
+                    next[n]?.forEach { if (seen.add(it.to)) todo.add(it.to) }
+                }
+                return false
+            }
+            val reported = mutableSetOf<TypeDefinition>()
+            edges.filter { it.expansive && it.owner in own && reaches(it.to, it.from) }.forEach { e ->
+                if (reported.add(e.owner)) {
+                    issues.error(
+                        locationMap?.get(e.owner), TypesIssues.TYP_022_EXPANSIVE_SUPERTYPE,
+                        "The supertypes of '${e.owner.name.value}' are expansive: its type parameter '${e.from.param.value}' is passed, inside a larger type, round a cycle of supertypes back to itself"
+                    )
+                }
+            }
+            return issues
+        }
+
+        /**
+         * W13 (DP17a, David 28 Dec 2026): a data, value, singleton or interface type has no std supertype except Any; only a collection type may
+         * have a std collection supertype; Reference, Type and Pair are not supertypes of user types (TYP-023). Supertypes that do not resolve are not checked.
+         */
+        fun checkStdSupertypes(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain? = null): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            val notExtendable = setOf(StdLibDefault.Reference.qualifiedName, StdLibDefault.Type.qualifiedName, StdLibDefault.Pair.qualifiedName)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.forEach { dtd ->
+                    // the supertypes are resolved in the complete domain (with std and the grammar namespaces) when there is one
+                    val td = complete?.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd
+                    td.supertypes.forEach { st ->
+                        val sd = st.resolvedDefinitionOrNull ?: return@forEach
+                        val isStd = sd.namespace.qualifiedName == StdLibDefault.qualifiedName
+                        val bad = when {
+                            isStd.not() -> false
+                            sd.qualifiedName in notExtendable -> true
+                            sd == StdLibDefault.AnyType.resolvedDefinitionOrNull -> false
+                            td is CollectionType -> sd !is CollectionType
+                            else -> true
+                        }
+                        if (bad) {
+                            issues.error(
+                                locationMap?.get(dtd), TypesIssues.TYP_023_STD_SUPERTYPE,
+                                "Type '${td.name.value}' has the std supertype '${st.signature(ns, 0)}', which a type of its kind can't have"
+                            )
                         }
                     }
                 }
@@ -469,6 +763,14 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         val ok = inherited.any { (_, c) ->
                             inherited.all { (_, o) -> c.typeInstance.conformsTo(o.typeInstance) && (o.isReadWrite.not() || o.typeInstance.conformsTo(c.typeInstance)) }
                         }
+                        // DP4a: one inherited declaration 'cmp' and another 'ref' is an error
+                        val cr = inherited.mapNotNull { cmpRefOf(it.second) }.toSet()
+                        if (cr.size > 1) {
+                            issues.error(
+                                locationMap?.get(dtd), TypesIssues.TYP_021_CMP_REF_CHANGED,
+                                "Property '${n.value}' of '${td.name.value}' is inherited both 'cmp' and 'ref': ${inherited.joinToString { (st, p) -> "'${cmpRefOf(p) ?: "-"}' from '${st.signature(ns, 0)}'" }}"
+                            )
+                        }
                         if (ok.not()) {
                             val list = inherited.joinToString { (st, p) -> "'${p.typeInstance.signature(ns, 0)}' (${if (p.isReadWrite) "var" else "val"}) from '${st.signature(ns, 0)}'" }
                             issues.error(
@@ -507,6 +809,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         // the others once the grammar namespaces and std are added (the same issue is only reported once)
         asm.resolveImports()
         _issues.addAllFrom(checkCycles(asm, locationMap))
+        _issues.addAllFrom(checkExpansiveSupertypes(asm, locationMap))
+        _issues.addAllFrom(checkStdSupertypes(asm, locationMap))
         _issues.addAllFrom(checkCompositeReference(compositeReferenceIn(asm), locationMap))
         asm.reportDuplicateDefinitionName(_issues, locationMap, "type", TypesIssues.TYP_014_DUPLICATE_TYPE)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)

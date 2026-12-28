@@ -136,7 +136,7 @@ class test_ReferenceResolverSimple_kotlinObjects {
             namespace $NS
               import std
               data KDecl {
-                var name: String
+                val name: String
               }
               data KUnit {
                 cmp var decl: List<KDecl>

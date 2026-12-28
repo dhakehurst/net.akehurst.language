@@ -259,7 +259,8 @@ class test_Types_formalReview {
         val li = StdLibDefault.List.type(listOf(StdLibDefault.Integer.asTypeArgument))
         val ls = StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument))
         val s = StdLibDefault.String
-        val expected = UnionTypes.unionOf(ns, listOf(StdLibDefault.List.type(listOf(UnionTypes.unionOf(ns, listOf(StdLibDefault.Integer, s)).asTypeArgument)), s))
+        // DP1a: the join is the normalised union, collections are not merged
+        val expected = UnionTypes.unionOf(ns, listOf(li, ls, s))
         val orders = listOf(listOf(li, ls, s), listOf(li, s, ls), listOf(s, li, ls), listOf(s, ls, li), listOf(ls, s, li), listOf(ls, li, s))
         orders.forEach { o -> assertEquals(expected, UnionTypes.joinOf(ns, o), "join of $o") }
     }
