@@ -360,6 +360,17 @@ class test_Doc_AsmTransformIssues {
     )
 
     @Test
+    fun ATR_027() = assertRaises(
+        AsmTransformIssues.ATR_027_NOTHING_TO_NON_NULLABLE, """
+        #override-default-transform
+        namespace example
+        asm-transform Shapes {
+            circle: Circle() { name := ${'$'}nothing }
+        }
+        """
+    )
+
+    @Test
     fun ATR_101() = assertRaises(
         AsmTransformIssues.ATR_101_NO_RULE_SET_FOR_GRAMMAR, """
         namespace drawing

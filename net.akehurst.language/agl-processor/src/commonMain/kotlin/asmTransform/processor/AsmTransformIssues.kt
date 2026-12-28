@@ -116,4 +116,7 @@ object AsmTransformIssues {
 
     /** The parse tree could not be walked. */
     val ATR_104_TREE_ERROR = LanguageIssueDefinition("ATR-104", null)
+
+    /** '$nothing' (a value of type Nothing) is assigned to a property that is not nullable (A26). */
+    val ATR_027_NOTHING_TO_NON_NULLABLE = LanguageIssueDefinition("ATR-027", "Make the property nullable ('T?'), or give it a value in every case.")
 }
