@@ -33,6 +33,7 @@ import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.types.api.DataType
 import net.akehurst.language.parser.api.ParseStreamListener
 import net.akehurst.language.parser.api.RulePosition
 import net.akehurst.language.sentence.api.Sentence
@@ -213,12 +214,31 @@ class SyntaxAnalysisStream<AsmType : Any, AsmValueType : Any>(
 
     override fun finished(issues: IssueCollection<LanguageIssue>) {
         val root = pop(1)[0]
+        val rootValue = rootObjectFor(root)
         @Suppress("UNCHECKED_CAST")
-        // a root value that is a list (e.g. goal rule 'unit = decl*', A33) is held as a plain list of its (untyped) elements
-        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, syntaxAnalyser.objectGraph.untyped(root.value!!) as AsmValueType)
+        // a root value that is still a list (no root type, e.g. a list given by a user-written transform) is held as a plain list of its (untyped) elements
+        syntaxAnalyser.addAsmRoot(syntaxAnalyser.asm, syntaxAnalyser.objectGraph.untyped(rootValue) as AsmValueType)
         setPathsAndLocations()
         done()
         result = SyntaxAnalysisResultDefault(syntaxAnalyser.asm, syntaxAnalyser.issues, syntaxAnalyser.locationMap)
+    }
+
+    /** the root is an object (Part IV): a list value of a goal rule with a root type is held by an object of that type, as SyntaxAnalyserFromAsmTransformAbstract.rootTrRuleFor */
+    private fun rootObjectFor(root: Item): TypedObject {
+        val value = root.value!!
+        val node = root.nodeInfo.node
+        if (node.rule.isPseudo) return value
+        val trRule = trRuleFor(syntaxAnalyser, node)
+        val rootRule = syntaxAnalyser.rootTrRuleFor(node.rule.tag, trRule)
+        if (rootRule === trRule) return value
+        val dt = rootRule.resolvedType.resolvedDefinition as DataType
+        val og = syntaxAnalyser.objectGraph
+        val obj = og.createStructureValue(dt.qualifiedName, emptyMap())
+        obj.setProperty(dt.property.single().name.value, value)
+        val self = obj.self
+        if (self is AsmStructureSimple) structures.add(Pair(self, root.cell))
+        locations.add(Located(self, root.cell, node))
+        return obj
     }
 
     override fun failed(issues: IssueCollection<LanguageIssue>, committedUpTo: Int) {

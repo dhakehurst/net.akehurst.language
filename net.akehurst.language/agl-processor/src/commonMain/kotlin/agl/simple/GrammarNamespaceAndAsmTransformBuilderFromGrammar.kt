@@ -544,6 +544,27 @@ internal class Grammar2TransformRuleSet(
                 _grRuleNameToType[gr.name] = typeForRhs(gr, gr.rhs)
             }
         }
+        for (gr in nonSkipRules) {
+            buildRootTypeFor(gr)
+        }
+    }
+
+    /**
+     * A list rule is a List wherever it is used (A33); when it is the parse goal the root is an object (Part IV):
+     * the rule also has a data type, named like the rule, with one property holding the list, e.g. 'items = item*' has Items { item: List<Item> }
+     */
+    private fun buildRootTypeFor(gr: GrammarRule) {
+        val rhs = gr.rhs as? ListOfItems ?: return
+        val listType = _grRuleNameToType[gr.name] ?: return
+        if (listType.isListOrListSeparated.not()) return
+        val tn = this.configuration?.typeNameFor(gr) ?: SimpleName(gr.name.value)
+        val et = grammarTypeNamespace.findOwnedDataTypeOrCreate(tn)
+        if (et.property.isEmpty()) {
+            val pName = propertyNameFor(rhs.item, listType.resolvedDefinition)
+            val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)
+            et.appendPropertyStored(pName, listType, characteristics).also { markDerived(it); markBuilderComposite(it) }
+        }
+        (grammarTypeNamespace as GrammarTypesNamespaceSimple).allRuleNameToRootType[gr.name] = et.type()
     }
 
     fun build(): AsmTransformRuleSet {

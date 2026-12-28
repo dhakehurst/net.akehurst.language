@@ -56,6 +56,11 @@ import net.akehurst.language.sppt.treedata.matchedTextNoSkip
 import net.akehurst.language.sppt.treedata.locationForNode
 import net.akehurst.language.types.api.*
 import net.akehurst.language.types.asm.StdLibDefault
+import net.akehurst.language.expressions.asm.CreateObjectExpressionDefault
+import net.akehurst.language.expressions.asm.VariableAssignmentStatementDefault
+import net.akehurst.language.expressions.asm.VariableDefinitionDefault
+import net.akehurst.language.asmTransform.asm.asmTransformationRule
+import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.types.asm.TypeArgumentNamedSimple
 import net.akehurst.language.types.asm.TypesDomainSimple
 
@@ -154,6 +159,34 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
         find(relevantRuleSet)
     }
 
+    private val _rootTrRule = mutableMapOf<AsmTransformationRule, AsmTransformationRule>()
+
+    /**
+     * the rule for the root of a sentence whose goal is [grmRuleName]: when the value of [trRule] is a list and the rule has a root type
+     * (a list rule 'items = item*' has Items { item: List<Item> }, see [GrammarTypesNamespace.allRuleNameToRootType]),
+     * the root is an object of the root type whose one property holds the value; otherwise [trRule]
+     */
+    internal fun rootTrRuleFor(grmRuleName: String, trRule: AsmTransformationRule): AsmTransformationRule = _rootTrRule.getOrPut(trRule) {
+        val td = trRule.resolvedType.resolvedDefinition
+        val holding = ruleSetHolding(trRule)
+        val rootType = when {
+            td != StdLibDefault.List && td != StdLibDefault.ListSeparated -> null
+            null == holding -> null
+            else -> (typesDomain.findNamespaceOrNull(holding.qualifiedName) as? GrammarTypesNamespace)?.allRuleNameToRootType?.get(GrammarRuleName(grmRuleName))
+        }
+        val dt = rootType?.resolvedDefinition as? DataType
+        val prop = dt?.property?.singleOrNull()
+        when {
+            null == dt || null == prop -> trRule
+            else -> {
+                val expr = CreateObjectExpressionDefault(dt.qualifiedName, emptyList()).also {
+                    it.propertyAssignments = listOf(VariableAssignmentStatementDefault(VariableDefinitionDefault(prop.name.value, null), trRule.expression))
+                }
+                asmTransformationRule(rootType, expr).also { _ruleSetHolding[it] = holding }
+            }
+        }
+    }
+
     internal fun findTrRuleForGrammarRuleNamedOrNull(grmRuleName: String): AsmTransformationRule? {
         return relevantRuleSet.findAllRuleForGrammarRuleOrNull(GrammarRuleName(grmRuleName))
     }
@@ -213,8 +246,13 @@ abstract class SyntaxAnalyserFromAsmTransformAbstract<AsmType : Any, AsmValueTyp
                 val tr = when {
                     isRoot -> {
                         isRoot = false
-                        val trRule = syntaxAnalyserStack.peek().trRuleOrIssue(nodeInfo.node.rule.tag, sentence, sentence.locationForNode(nodeInfo.node))
-                        trRule
+                        val sa = syntaxAnalyserStack.peek()
+                        val trRule = sa.trRuleOrIssue(nodeInfo.node.rule.tag, sentence, sentence.locationForNode(nodeInfo.node))
+                        // the root of the sentence (not of an embedded part) is an object (Part IV)
+                        when (syntaxAnalyserStack.size) {
+                            1 -> sa.rootTrRuleFor(nodeInfo.node.rule.tag, trRule)
+                            else -> trRule
+                        }
                     }
 
                     else -> syntaxAnalyserStack.peek().trRuleForNode(parentDownData?.trRule?.forChildren, nodeInfo, sentence)

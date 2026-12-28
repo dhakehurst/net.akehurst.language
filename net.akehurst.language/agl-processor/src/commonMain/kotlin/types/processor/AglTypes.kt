@@ -365,6 +365,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
             constructor(qualifiedName: QualifiedName, options: OptionHolder = OptionHolder() { }, import: List<Import>)
             val str qualifiedName: QualifiedName
             cmp var str allRuleNameToType: Map<GrammarRuleName, TypeInstance>
+            cmp var str allRuleNameToRootType: Map<GrammarRuleName, TypeInstance>
           }
     """.trimIndent()
 
@@ -419,6 +420,7 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
         namespace net.akehurst.language.grammarTypemodel.api
             interface GrammarTypesNamespace {
                 cmp allRuleNameToType
+                cmp allRuleNameToRootType
             }
     """.trimIndent()
 
@@ -974,6 +976,10 @@ object AglTypes : LanguageObjectAbstract<TypesDomain, SentenceContext>() {
                     }
                     propertyOf(setOf(VAL, STR), "qualifiedName", "QualifiedName", false)
                     propertyOf(setOf(VAR, CMP, STR), "allRuleNameToType", "Map", false) {
+                        typeArgument("GrammarRuleName")
+                        typeArgument("TypeInstance")
+                    }
+                    propertyOf(setOf(VAR, CMP, STR), "allRuleNameToRootType", "Map", false) {
                         typeArgument("GrammarRuleName")
                         typeArgument("TypeInstance")
                     }

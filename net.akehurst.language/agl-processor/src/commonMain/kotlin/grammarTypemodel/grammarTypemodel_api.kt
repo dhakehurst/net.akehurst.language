@@ -35,6 +35,12 @@ interface GrammarTypesNamespace : TypesNamespace {
      */
     val allRuleNameToType: Map<GrammarRuleName, TypeInstance>
 
+    /**
+     * grammarRuleName -> the data type of the root object when that rule is the parse goal,
+     * for a rule whose value is not an object (e.g. a list rule 'items = item*' has the root type Items { item: List<Item> })
+     */
+    val allRuleNameToRootType: Map<GrammarRuleName, TypeInstance>
+
     val allTypesByRuleName: Collection<Pair<GrammarRuleName, TypeInstance>>
 
     fun findVisibleTypeForGrammarRuleOrNull(ruleName: GrammarRuleName, excludingImports:Set<Import> = emptySet()): TypeInstance?
