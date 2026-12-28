@@ -161,7 +161,7 @@ class test_M2m_whenEnforce {
             }
             """, input("circle c r 5")
         )
-        assertTrue(result.issues.errors.isNotEmpty(), result.issues.toString() + result.targets.map { it.untyped.asString().trim() })
+        assertTrue(result.issues.errors.any { it.code?.value == "M2M-110" }, result.issues.toString() + result.targets.map { it.untyped.asString().trim() })
         assertEquals(emptyList(), result.targets.map { it.untyped.asString().trim() })
     }
 
@@ -213,6 +213,6 @@ class test_M2m_whenEnforce {
             }
             """, input("circle c r 5", withUnit = true)
         )
-        assertTrue(result.issues.errors.any { it.message.contains("same unit") }, result.issues.toString() + result.targets.map { it.untyped.asString().trim() })
+        assertTrue(result.issues.errors.any { it.code?.value == "M2M-111" }, result.issues.toString() + result.targets.map { it.untyped.asString().trim() })
     }
 }

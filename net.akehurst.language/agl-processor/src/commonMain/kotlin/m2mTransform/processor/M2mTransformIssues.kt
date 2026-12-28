@@ -190,6 +190,9 @@ object M2mTransformIssues {
     /** A3/B3/B4 (Boolean 'when', David 28 Dec 2026): 'when' clauses that depend on each other through 'not' or the choice of an extending rule */
     val M2M_055_WHEN_CYCLE_THROUGH_NOT = LanguageIssueDefinition("M2M-055", "Make sure no binding can wait on its own answer through 'not': e.g. the rules only ask about objects of other levels (see 'Boolean when' in the m2m documentation).")
 
+    /** A 'when' reached through 'where' calls a rule that the same 'where' tree also calls, not on the way down to it (nested waits, 28 Dec 2026). */
+    val M2M_056_WHEN_CALL_INSIDE_OWN_UNIT = LanguageIssueDefinition("M2M-056", "Ask only about bindings outside the unit, or about the rules on the way down that called it; move the condition to the 'when' of the calling rule otherwise (see 'Waiting' in the m2m documentation).")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */
@@ -218,4 +221,13 @@ object M2mTransformIssues {
 
     /** C2a: the source values of a call do not match the called rule's source templates; they are skipped (in check and enforce). */
     val M2M_109_SOURCE_NOT_MATCHED = LanguageIssueDefinition("M2M-109", "If these values should be related, change the called rule's source templates; otherwise filter them out before the call (see 'Calls whose source does not match' in the m2m documentation).")
+
+    /** B2 point 4: under 'not', a call waits for bindings that wait only for each other; the binding is not applied. */
+    val M2M_110_WHEN_WAITS_UNDER_NOT = LanguageIssueDefinition("M2M-110", "Break the circle: make the rules ask only about objects that do not depend on their own answer (see 'Waiting' in the m2m documentation).")
+
+    /** Nested waits (1'): a 'when' asks about a binding that its own unit builds beside it or later. */
+    val M2M_111_WHEN_CALL_INSIDE_OWN_UNIT = LanguageIssueDefinition("M2M-111", "Ask only about bindings outside the unit, or about the rules on the way down that called it; move the condition to the 'when' of the calling rule otherwise (see 'Waiting' in the m2m documentation).")
+
+    /** B5: at the end of enforce, a 'when' gives another answer, or binds another value, than when it was used. */
+    val M2M_112_WHEN_CHANGED = LanguageIssueDefinition("M2M-112", "A later step changed what the 'when' asked about; make the rules that build those objects independent of this answer (see 'Waiting' in the m2m documentation).")
 }

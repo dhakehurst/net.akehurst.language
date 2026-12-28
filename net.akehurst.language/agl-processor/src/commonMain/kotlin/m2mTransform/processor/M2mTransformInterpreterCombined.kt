@@ -2306,7 +2306,7 @@ class M2mTransformInterpreterCombined(
                         holds != u.holds -> "it ${if (u.holds) "held" else "did not hold"} when enforce used it, but ${if (holds) "holds" else "does not hold"} on the final models"
                         else -> "a call in it bound a different value on the final models than when enforce used it"
                     }
-                    m2mExecution.errorIssue("The 'when' of rule '${u.rule.name.value}' changed during enforce: $what (see 'Boolean when' in the m2m documentation): ${whenText(u.rule, u.whenExpression)}")
+                    m2mExecution.issues.error(null, M2mTransformIssues.M2M_112_WHEN_CHANGED, "The 'when' of rule '${u.rule.name.value}' changed during enforce: $what: ${whenText(u.rule, u.whenExpression)}")
                 }
             }
         } finally {
@@ -2389,8 +2389,9 @@ class M2mTransformInterpreterCombined(
 
     private fun reportSiblingCall(m2mExecution: M2mTransformExecution, rule: M2mTransformRule, source: Map<DomainReference, TypedObject>) {
         val top = m2mExecution.unitStack.firstOrNull()?.first?.name?.value ?: "?"
-        m2mExecution.errorIssue(
-            "A 'when' asks whether rule '${rule.name.value}' holds for ${source.entries.joinToString { (dr, v) -> "${dr.value}: ${valueText(m2mExecution.domainAccessorMutator[dr]!!, v)}" }}, a binding that the same unit of rule '$top' builds beside it or later, not one of its callers: the answer would depend on the order inside the unit (see 'Boolean when' in the m2m documentation)."
+        m2mExecution.issues.error(
+            null, M2mTransformIssues.M2M_111_WHEN_CALL_INSIDE_OWN_UNIT,
+            "A 'when' asks whether rule '${rule.name.value}' holds for ${source.entries.joinToString { (dr, v) -> "${dr.value}: ${valueText(m2mExecution.domainAccessorMutator[dr]!!, v)}" }}, a binding that the same unit of rule '$top' builds beside it or later, not one of its callers: the answer would depend on the order inside the unit."
         )
     }
 
@@ -2402,8 +2403,9 @@ class M2mTransformInterpreterCombined(
                 m2mExecution.postponedUnits.add(M2mTransformExecution.PostponedUnit(rule, source.mapValues { listOf(it.value) }, ruleArguments))
             }
 
-            else -> m2mExecution.errorIssue(
-                "The 'when' of rule '${rule.name.value}' for ${source.entries.joinToString { (dr, v) -> "${dr.value}: ${valueText(m2mExecution.domainAccessorMutator[dr]!!, v)}" }} cannot be answered while the rule '${m2mExecution.unitStack.first().first.name.value}' that it is called for is applied: it asks about a binding of the same unit that is not one of its callers (see 'Boolean when' in the m2m documentation)."
+            else -> m2mExecution.issues.error(
+                null, M2mTransformIssues.M2M_111_WHEN_CALL_INSIDE_OWN_UNIT,
+                "The 'when' of rule '${rule.name.value}' for ${source.entries.joinToString { (dr, v) -> "${dr.value}: ${valueText(m2mExecution.domainAccessorMutator[dr]!!, v)}" }} cannot be answered while the rule '${m2mExecution.unitStack.first().first.name.value}' that it is called for is applied: it asks about a binding of the same unit that is not one of its callers."
             )
         }
     }
@@ -2889,8 +2891,9 @@ class M2mTransformInterpreterCombined(
                             WhenValue.FALSE -> WhenValue.TRUE
                             WhenValue.WAIT -> when {
                                 m2mExecution.finalRound -> {
-                                    m2mExecution.errorIssue(
-                                        "The 'when' of rule '${owningRule.name.value}' cannot be answered: under 'not' it waits for bindings that wait only for each other (see 'Boolean when' in the m2m documentation): ${whenText(owningRule, when_)}"
+                                    m2mExecution.issues.error(
+                                        null, M2mTransformIssues.M2M_110_WHEN_WAITS_UNDER_NOT,
+                                        "The 'when' of rule '${owningRule.name.value}' cannot be answered: under 'not' it waits for bindings that wait only for each other: ${whenText(owningRule, when_)}"
                                     )
                                     WhenValue.ERROR
                                 }

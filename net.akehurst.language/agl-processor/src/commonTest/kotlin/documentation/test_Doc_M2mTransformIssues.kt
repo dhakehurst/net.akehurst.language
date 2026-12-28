@@ -350,4 +350,24 @@ class test_Doc_M2mTransformIssues {
         }
     """
     )
+
+    @Test
+    fun M2M_056() = assertRaises(
+        M2mTransformIssues.M2M_056_WHEN_CALL_INSIDE_OWN_UNIT, """
+        top mapping PictureToSheet {
+          domain s p:Picture { circle == cs }
+          domain d sh:Sheet := Sheet() { disc := ds  mark := ms }
+          where {
+            map all CircleToDisc { s := cs  d := ds }
+            map all CircleToMark { s := cs  d := ms }
+          }
+        }
+        mapping CircleToDisc { domain s c:Circle { name == n }  domain d disc:Disc := Disc() { label := n  size := 1 } }
+        mapping CircleToMark {
+          domain s c:Circle { name == n }
+          domain d disc:Disc := Disc() { label := n  size := 0 }
+          when { mapped CircleToDisc { s := c } }
+        }
+    """
+    )
 }

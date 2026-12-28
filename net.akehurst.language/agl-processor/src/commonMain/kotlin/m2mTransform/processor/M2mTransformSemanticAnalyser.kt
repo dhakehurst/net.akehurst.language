@@ -1438,16 +1438,49 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         asm.allTransformRuleSet.forEach { rs ->
             val rules = rs.allRule
             fun named(n: SimpleName) = rs.findAllRuleOrNull(n)
-            // edges: rule -> (called rule, negative)
-            val edges = rules.associateWith { r ->
-                M2mWhenCalls.sites((r as? M2mTransformPatternRule)?.when_).flatMap { site ->
-                    val called = site.call.resolved ?: named(site.call.ruleName)
-                    when (called) {
-                        null -> emptyList()
-                        else -> listOf(Pair(called, site.negative)) +
-                                rules.filter { e -> e !== called && e.extendsRule(called) { named(it) } }.map { Pair(it, true) }
+            fun withExtending(r: M2mTransformRule) = listOf(r) + rules.filter { e -> e !== r && e.extendsRule(r) { named(it) } }
+            // the edges of one call site: (called rule, negative), and each rule extending it (negative: choosing it means the base does not apply)
+            fun siteEdges(site: WhenCallSite): List<Pair<M2mTransformRule, Boolean>> = when (val called = site.call.resolved ?: named(site.call.ruleName)) {
+                null -> emptyList()
+                else -> listOf(Pair(called, site.negative)) + withExtending(called).drop(1).map { Pair(it, true) }
+            }
+            // edges: rule -> (called rule, negative); nested waits (1', 28 Dec 2026): a rule also depends on the 'when's its 'where' reaches,
+            // except calls about a rule on the way down (an ancestor binding, answered in place)
+            val edges = rules.associateWith { top ->
+                val own = M2mWhenCalls.sites((top as? M2mTransformPatternRule)?.when_).flatMap { siteEdges(it) }
+                val reached = mutableListOf<Pair<M2mTransformRule, List<M2mTransformRule>>>()
+                val seen = mutableSetOf<M2mTransformRule>()
+                fun walk(r: M2mTransformRule, path: List<M2mTransformRule>) {
+                    val pr = r as? M2mTransformPatternRule ?: return
+                    for (w in pr.where) {
+                        val called = w.resolved ?: named(w.ruleName) ?: continue
+                        for (c in withExtending(called)) {
+                            if (c in path || c === r || seen.add(c).not()) continue
+                            reached.add(Pair(c, path + r))
+                            walk(c, path + r)
+                        }
                     }
                 }
+                walk(top, emptyList())
+                val inTree = reached.map { it.first }.toSet()
+                val nested = reached.flatMap { (q, path) ->
+                    M2mWhenCalls.sites((q as? M2mTransformPatternRule)?.when_).flatMap { site ->
+                        val called = site.call.resolved ?: named(site.call.ruleName)
+                        when {
+                            null == called || called in path -> emptyList()
+                            else -> {
+                                if (called in inTree && called !== q) {
+                                    _issues.warn(
+                                        ruleLocation(rs, q.name), M2mTransformIssues.M2M_056_WHEN_CALL_INSIDE_OWN_UNIT,
+                                        "The 'when' of rule '${q.name.value}', reached through the 'where' of rule '${top.name.value}', asks about rule '${called.name.value}', which the same 'where' calls also reach, not on the way down to '${q.name.value}': if it asks about a binding of the same unit, that is an ERROR when the transform runs."
+                                    )
+                                }
+                                siteEdges(site)
+                            }
+                        }
+                    }
+                }
+                own + nested
             }
             // strongly connected components (Tarjan)
             var index = 0
