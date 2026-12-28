@@ -334,4 +334,20 @@ class test_Doc_M2mTransformIssues {
         }
     """
     )
+
+    @Test
+    fun M2M_055() = assertRaises(
+        M2mTransformIssues.M2M_055_WHEN_CYCLE_THROUGH_NOT, """
+        top relation Big {
+          domain s c:Circle { name == n }
+          domain d disc:Disc { label == n  size == 1 }
+          when { not related Small { s := c  d := x } }
+        }
+        top relation Small {
+          domain s c:Circle { name == n }
+          domain d disc:Disc { label == n  size == 0 }
+          when { not related Big { s := c  d := y } }
+        }
+    """
+    )
 }

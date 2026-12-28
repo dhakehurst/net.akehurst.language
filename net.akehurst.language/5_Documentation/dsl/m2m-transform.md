@@ -284,6 +284,11 @@ If evaluating a part gives an error, the whole `when` does not hold; `not` does 
 A call may stand only as an operand of `and`, `or`, `not` or parentheses in a `when`. Under `==`, `xor`, `?:`, in a lambda,
 as an argument of another call, or anywhere outside a `when` it is an error (M2M-054).
 
+A rule depends on the rules called in its `when`, and also on the rules that extend those, because choosing an extending rule
+means the base rule does not apply. If such dependencies form a cycle that goes through `not` (or through the choice of an extending rule),
+the semantic analysis gives a warning (M2M-055). The transform is still allowed, because for most values the answers are clear.
+Only bindings that really wait on each other through `not` get an error when the transform runs or checks, and those bindings are not applied.
+
 ## table
 
 A `table` is a rule given as a list of values, one column per domain. Call it from `where`:

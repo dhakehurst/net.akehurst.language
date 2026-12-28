@@ -187,6 +187,9 @@ object M2mTransformIssues {
     /** A6 (Boolean 'when', David 28 Dec 2026): a 'related'/'mapped' call only as operand of 'and', 'or', 'not' or parentheses in a 'when' */
     val M2M_054_CALL_POSITION = LanguageIssueDefinition("M2M-054", "Combine the call with other conditions only by 'and', 'or', 'not' and parentheses, in a 'when' (see 'Boolean when' in the m2m documentation).")
 
+    /** A3/B3/B4 (Boolean 'when', David 28 Dec 2026): 'when' clauses that depend on each other through 'not' or the choice of an extending rule */
+    val M2M_055_WHEN_CYCLE_THROUGH_NOT = LanguageIssueDefinition("M2M-055", "Make sure no binding can wait on its own answer through 'not': e.g. the rules only ask about objects of other levels (see 'Boolean when' in the m2m documentation).")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */

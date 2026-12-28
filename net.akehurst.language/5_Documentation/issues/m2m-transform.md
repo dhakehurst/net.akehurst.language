@@ -566,6 +566,26 @@ top relation CircleDiscSize {
 
 A call is a condition of a `when`: write `when { related CircleDisc { s := c  d := disc } }`. See [Boolean when](../dsl/m2m-transform.md#boolean-when).
 
+### M2M-055
+
+**The `when` clauses of rules depend on each other through `not` (warning).**
+Hint: Make sure no binding can wait on its own answer through 'not': e.g. the rules only ask about objects of other levels (see 'Boolean when' in the m2m documentation).
+
+```agl
+top relation Big {
+  domain s c:Circle { name == n }
+  domain d disc:Disc { label == n  size == 1 }
+  when { not related Small { s := c  d := x } }
+}
+top relation Small {
+  domain s c:Circle { name == n }
+  domain d disc:Disc { label == n  size == 0 }
+  when { not related Big { s := c  d := y } }
+}
+```
+
+For a circle, `Big` applies only if `Small` does not, and `Small` only if `Big` does not, so neither answer can be given: both bindings get an error when the transform runs. See [Boolean when](../dsl/m2m-transform.md#boolean-when).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**

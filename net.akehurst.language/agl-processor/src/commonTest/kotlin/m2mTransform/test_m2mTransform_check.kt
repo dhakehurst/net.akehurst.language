@@ -390,6 +390,26 @@ class test_m2mTransform_check {
         assertTrue(res.allIssues.errors.any { it.code?.value == "M2M-012" && it.message.contains("'x'") }, res.allIssues.toString())
     }
 
+    // A3/B4: a cycle through 'not' is a WARNING, not an ERROR (alternate levels of a tree are legal)
+    @Test
+    fun boolean_when_cycle_through_not_is_a_warning() {
+        val res = Agl.m2mTransformDomain(
+            M2mTransformString(
+                header(
+                    """
+                    top relation Black {
+                        domain s c:Circle { name == n  child == p }
+                        domain d disc:Disc { label == n  size == 'black' }
+                        when { not related Black { s := p  d := x } }
+                    }
+                    """
+                )
+            ), typeDomains
+        )
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        assertEquals(listOf("M2M-055"), res.allIssues.warnings.map { it.code?.value }, res.allIssues.toString())
+    }
+
     @Test
     fun check_suspend() = runTest {
         val su = Setup(CIRCLE_DISC)

@@ -139,6 +139,7 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         checkCallBounds(asm)
         checkTableRowsUsed(asm)
         checkSubRuleTemplates(asm)
+        checkWhenCycles(asm)
         when {
             null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
             else -> {
@@ -1422,6 +1423,66 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * A3/B4 (Boolean 'when', David 28 Dec 2026): a rule depends on every rule called in its 'when' (negatively under an odd number of 'not'),
+     * and negatively on the rules that extend those (choosing an extending rule hides a negation); 'where' calls add no dependency.
+     * A cycle of dependencies with a negative one is a WARNING (M2M-055): such answers may be caught waiting for each other,
+     * which is a run-time ERROR for those bindings only.
+     */
+    private fun checkWhenCycles(asm: M2mTransformDomain) {
+        asm.allTransformRuleSet.forEach { rs ->
+            val rules = rs.allRule
+            fun named(n: SimpleName) = rs.findAllRuleOrNull(n)
+            // edges: rule -> (called rule, negative)
+            val edges = rules.associateWith { r ->
+                M2mWhenCalls.sites((r as? M2mTransformPatternRule)?.when_).flatMap { site ->
+                    val called = site.call.resolved ?: named(site.call.ruleName)
+                    when (called) {
+                        null -> emptyList()
+                        else -> listOf(Pair(called, site.negative)) +
+                                rules.filter { e -> e !== called && e.extendsRule(called) { named(it) } }.map { Pair(it, true) }
+                    }
+                }
+            }
+            // strongly connected components (Tarjan)
+            var index = 0
+            val idx = mutableMapOf<M2mTransformRule, Int>()
+            val low = mutableMapOf<M2mTransformRule, Int>()
+            val stack = mutableListOf<M2mTransformRule>()
+            val onStack = mutableSetOf<M2mTransformRule>()
+            val sccs = mutableListOf<List<M2mTransformRule>>()
+            fun strong(v: M2mTransformRule) {
+                idx[v] = index; low[v] = index; index++
+                stack.add(v); onStack.add(v)
+                edges[v]?.forEach { (w, _) ->
+                    if (null == idx[w]) {
+                        strong(w); low[v] = minOf(low[v]!!, low[w]!!)
+                    } else if (w in onStack) low[v] = minOf(low[v]!!, idx[w]!!)
+                }
+                if (low[v] == idx[v]) {
+                    val c = mutableListOf<M2mTransformRule>()
+                    do {
+                        val w = stack.removeLast(); onStack.remove(w); c.add(w)
+                    } while (w !== v)
+                    sccs.add(c)
+                }
+            }
+            rules.forEach { if (null == idx[it]) strong(it) }
+            sccs.forEach { c ->
+                val inC = c.toSet()
+                val negative = c.any { r -> edges[r]?.any { (w, neg) -> neg && w in inC } ?: false }
+                if (negative) {
+                    val first = rules.first { it in inC }
+                    val names = rules.filter { it in inC }.joinToString { "'${it.name.value}'" }
+                    _issues.warn(
+                        ruleLocation(rs, first.name), M2mTransformIssues.M2M_055_WHEN_CYCLE_THROUGH_NOT,
+                        "The 'when' clauses of rule(s) $names depend on each other through 'not' (or the choice of an extending rule): bindings that wait only for each other there cannot be answered, which is an ERROR when the transform runs or checks."
+                    )
                 }
             }
         }
