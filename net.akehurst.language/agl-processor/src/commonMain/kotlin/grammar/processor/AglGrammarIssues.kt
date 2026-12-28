@@ -98,4 +98,22 @@ object AglGrammarIssues {
 
     /** A namespace defines two grammars of the same name. */
     val GRM_025_DUPLICATE_GRAMMAR = LanguageIssueDefinition("GRM-025", "Rename one of them, or remove the duplicate.")
+
+    /** '+=|' appends to a rule that two extended grammars define differently, so it is not known which to append to (C14). */
+    val GRM_028_APPEND_TO_CONFLICT = LanguageIssueDefinition("GRM-028", "Choose one version with 'override R == B.R ;', or write the whole rule with 'override R = ... ;'.")
+
+    /** A replacing override has different 'skip' or 'leaf' markers than the rule it replaces (C15a). */
+    val GRM_029_OVERRIDE_CHANGES_MARKERS = LanguageIssueDefinition("GRM-029", "Write the markers of the replaced rule (e.g. 'override skip WS = ... ;') unless the change is meant.")
+
+    /** '+=|' or '==' is written with a 'skip' or 'leaf' marker that the rule it takes does not have (C15a). */
+    val GRM_030_OVERRIDE_MARKER_DIFFERS = LanguageIssueDefinition("GRM-030", "Leave the marker out: '+=|' and '==' keep the markers of the inherited rule; to change them replace the rule with 'override R = ... ;'.")
+
+    /** A grammar has no rules and extends no grammar (B32a). */
+    val GRM_031_EMPTY_GRAMMAR = LanguageIssueDefinition("GRM-031", "Add rules, or extend a grammar.")
+
+    /** A parse names no goal rule and the grammar has none by default, e.g. a grammar with no rules of its own whose bases have different default goals (B32a). */
+    val GRM_032_NO_GOAL_RULE = LanguageIssueDefinition("GRM-032", "Give the grammar a default goal with '#defaultGoalRule: R', or give a goal rule in the parse options.")
+
+    /** A leaf rule contains, directly or through the rules it inlines, an embedded rule 'G::r', which cannot be part of one regular expression (DP20). */
+    val GRM_033_EMBEDDED_IN_LEAF = LanguageIssueDefinition("GRM-033", "Make the rule a normal (non-leaf) rule, or write the embedded grammar's text as a pattern.")
 }

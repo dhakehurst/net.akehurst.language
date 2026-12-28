@@ -103,6 +103,10 @@ Because the rules are inlined, the references of a leaf cannot go round a cycle:
 `leaf X = 'a' y ; y = X? 'b' ;`, is an error ([GRM-024](../issues/grammar.md#grm-024)). Write the repetition as a list (e.g. `leaf X = 'a'+ ;`), or make the rule
 a normal rule, if a tree with nested nodes is what is wanted.
 
+Each inlined part keeps its own meaning: the groups and back-references of a pattern are renumbered for their place in the leaf,
+so `leaf L = Q 'x' ; Q = "(a)\1" ;` matches `aax`, as `Q` matches `aa`. A separated list inside a leaf, `[X / ',']*`, matches as the list would;
+an empty rule inlined into a leaf matches nothing; an embedded rule `G::r` cannot be inlined ([GRM-033](../issues/grammar.md#grm-033)).
+
 ## Choice
 
 `a | b` takes the longest match. When the alternatives match the same text, the last one wins:
@@ -185,6 +189,25 @@ grammar Doc {
 | `override item +=\| 'b' ;` | add an alternative to the inherited rule |
 | `override item == Y.item ;` | the rule is inherited via two bases (a diamond): use the one from base `Y` |
 
+`+=|` appends to the rule as the extended grammars have it, so in `C : B : A` an append in `C` adds to `B`'s replacement of
+the rule, not to `A`'s original. A rule that is not a choice counts as a choice of one alternative:
+
+```agl
+grammar A { S = R ; R = 'a' 'b' ; }
+grammar B : A { override R +=| 'c' ; }      // R = 'a' 'b' | 'c'
+```
+
+When two extended grammars define the rule differently, `+=|` cannot know which one to add to (GRM-028): first choose one with
+`override R == A.R ;`, or write the whole rule with `override R = ... ;`.
+
+The markers `skip` and `leaf` of an override: `override R = ...` (replace) has the markers as written, and a warning (GRM-029)
+says when they differ from those of the replaced rule, because that changes every rule that uses it; e.g. a skip rule
+replaced without `skip` becomes a normal rule. Write `override skip WS = ... ;` to keep it a skip rule.
+`+=|` and `==` keep the markers of the rule they take; writing a marker that rule does not have is an error (GRM-030).
+
+A grammar that extends another may have no rules of its own: `grammar B : A1, A2 { }` is the union of `A1` and `A2`.
+A grammar with no rules and no extended grammar is an error (GRM-031).
+
 A non-terminal refers to its rule by name, and the name is looked up in the grammar being built, not in the grammar
 where the non-terminal is written (late binding, like a virtual method). So in `Ext` above, the `item` used by a rule
 inherited from `Base` is `Ext`'s overriding `item`, while building `Base` itself gives `Base`'s `item`.
@@ -198,8 +221,8 @@ type of `Base`'s `item` only if it is compatible with it: it has every property 
 (the same type for a `var`, see [Redefined properties](types.md#redefined-properties)). Otherwise it is not a subtype,
 so it never inherits a property that its objects never get.
 
-The default goal rule is the first rule written in the target grammar, so after an override it is often
-necessary to set it with `#defaultGoalRule`:
+The default goal rule is the rule named by `#defaultGoalRule`, otherwise the first non-skip rule written in the target grammar
+(an override counts, an inherited rule does not), so after an override it is often necessary to set it with `#defaultGoalRule`:
 
 ```agl
 grammar Ext : Base {
@@ -208,13 +231,16 @@ grammar Ext : Base {
 }
 ```
 
+A grammar with no rules of its own has the default goal of the grammar it extends, or of the grammars it extends when they all
+have the same one; otherwise give it with `#defaultGoalRule`, or give a goal to each parse.
+
 ## Options
 
 Options are written `#name: value` at the start of a grammar.
 
 | Option | Meaning |
 |---|---|
-| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule) |
+| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule written in the grammar, see [Extending a grammar](#extending-a-grammar)) |
 | `#skipRequiredBetweenTokens: false` | skips are always optional (default `true`, see above) |
 | `#scanner: Classic` | scanner kind: `OnDemand` (default, scans while parsing) or `Classic` (scans the whole text first) |
 | `#regexEngine: AGL` | regex engine for patterns: `PLATFORM` (default) or `AGL` |

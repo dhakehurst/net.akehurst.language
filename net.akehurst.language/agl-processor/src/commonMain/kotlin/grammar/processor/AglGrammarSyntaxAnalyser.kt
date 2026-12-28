@@ -136,7 +136,7 @@ internal class AglGrammarSyntaxAnalyser(
         val name = SimpleName(children[1] as String)
         val extends = (children[2] as ((GrammarNamespace) -> List<DefinitionReference<Grammar>>)?) ?: { emptyList() }
         val options = (children[4] as List<Pair<String, String>>)
-        val rules = children[5] as List<Pair<Boolean, (Grammar) -> GrammarItem>>
+        val rules = children[5] as List<Pair<Boolean, (Grammar) -> GrammarItem>>? ?: emptyList() // B32a: a grammar may have no rules of its own
 
         val optHolder = OptionHolderDefault(null, options.toMap())
         val grmRules = rules.filter { it.first }.map { it.second }

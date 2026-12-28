@@ -68,7 +68,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
         namespace $NAMESPACE_NAME
           grammar $NAME : Base {
             override namespace = 'namespace' possiblyQualifiedName option* import* grammar* ;
-            grammar = 'grammar' IDENTIFIER extends? '{' option* rule+ '}' ;
+            grammar = 'grammar' IDENTIFIER extends? '{' option* rule* '}' ;
             extends = ':' [possiblyQualifiedName / ',']+ ;
             rule = grammarRule | overrideRule | preferenceRule ;
             grammarRule = ruleTypeLabels IDENTIFIER '=' rhs ';' ;
@@ -364,7 +364,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
                     concatenation("grammar") {
                         lit("grammar"); ref("IDENTIFIER"); opt { ref("extends") }; lit("{")
                         lst(0, -1) { ref("option") }
-                        lst(1, -1) { ref("rule") }
+                        lst(0, -1) { ref("rule") }
                         lit("}")
                     }
                     concatenation("extends") {

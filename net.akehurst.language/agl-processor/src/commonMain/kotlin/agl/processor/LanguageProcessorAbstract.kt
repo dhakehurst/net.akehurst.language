@@ -54,6 +54,8 @@ import net.akehurst.language.issues.api.IssueCollection
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageProcessorPhase
 import net.akehurst.language.issues.ram.IssueHolder
+import net.akehurst.language.grammar.processor.AglGrammarIssues
+import net.akehurst.language.parser.leftcorner.ParseResultDefault
 import net.akehurst.language.issues.ram.plus
 import net.akehurst.language.parser.api.ParseOptions
 import net.akehurst.language.parser.api.ParseResult
@@ -127,9 +129,9 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
     }
 
     protected val defaultGoalRuleName: GrammarRuleName? by lazy {
+        // one default goal (A28): the configured one, else the target grammar's
         configuration.defaultGoalRuleName
-            ?: targetGrammar?.options?.get<String>(AglGrammar.OPTION_defaultGoalRule)?.let { GrammarRuleName(it) }
-            ?: targetGrammar?.grammarRule?.firstOrNull { it.isSkip.not() }?.name
+            ?: targetGrammar?.let { tg -> tg.options.get<String>(AglGrammar.OPTION_defaultGoalRule)?.let { GrammarRuleName(it) } ?: tg.defaultGoalRule?.name }
     }
 
     override val targetGrammar: Grammar? by lazy {
@@ -322,7 +324,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
             opts = opts.clone()
             opts.goalRuleName = this.defaultGoalRuleName?.value
         }
-        this.parser?.buildFor(opts.goalRuleName!!)
+        this.parser?.buildFor(opts.goalRuleName ?: error("No goal rule: grammar '${this.targetGrammar?.qualifiedName?.value}' has no default goal rule and the options give none"))
         return this
     }
 
@@ -337,6 +339,15 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
         if (null == opts.goalRuleName) {
             opts = opts.clone()
             opts.goalRuleName = this.defaultGoalRuleName?.value
+        }
+        // B32a: a grammar may have no default goal (e.g. no rules of its own and bases with different goals), then the parse must name one
+        if (null == opts.goalRuleName) {
+            val issues = IssueHolder(LanguageProcessorPhase.PARSE)
+            issues.error(
+                null, AglGrammarIssues.GRM_032_NO_GOAL_RULE,
+                "No goal rule: grammar '${this.targetGrammar?.qualifiedName?.value}' has no default goal rule and the parse options give none"
+            )
+            return ParseResultDefault(null, issues)
         }
         // each parse has its own scanner and runtime data, so the resets do not affect other parses running at the same time
         return this.parser?.parse(sentence, opts)?.also { scanner?.reset(); parser?.reset() }

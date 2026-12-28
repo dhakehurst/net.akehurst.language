@@ -53,9 +53,10 @@ class test_LanguageProcessor_targetTypeFor {
     @Test
     fun default_goal__first_non_skip_rule() {
         val proc = processorFor(grammarStr)
-        assertEquals("Unit", proc.targetTypeFor()?.typeName?.value)
-        // the type resolves to a definition in the processor's types domain
-        assertEquals("test.Test.Unit", proc.targetTypeFor()?.resolvedDefinitionOrNull?.qualifiedName?.value)
+        // unit = decl* is a list, no data type of its own (A33)
+        assertEquals("std.List", proc.targetTypeFor()?.resolvedDefinitionOrNull?.qualifiedName?.value)
+        // the element type resolves to a definition in the processor's types domain
+        assertEquals("test.Test.Decl", proc.targetTypeFor()?.typeArguments?.single()?.type?.resolvedDefinitionOrNull?.qualifiedName?.value)
     }
 
     @Test

@@ -23,10 +23,40 @@ import net.akehurst.language.grammar.api.*
 data class OverrideRuleDefault(
     override val grammar: Grammar,
     override val name: GrammarRuleName,
-    override val isSkip: Boolean,
-    override val isLeaf: Boolean,
+    override val writtenIsSkip: Boolean,
+    override val writtenIsLeaf: Boolean,
     override val overrideKind: OverrideKind
 ) : GrammarRuleAbstract(), OverrideRule {
+
+    /** C15a: a replacing override has the markers as written, '+=|' and '==' have those of the rule they take */
+    override val isSkip: Boolean
+        get() = when (overrideKind) {
+            OverrideKind.REPLACE -> writtenIsSkip
+            else -> overriddenRuleOrNull?.isSkip ?: writtenIsSkip
+        }
+
+    override val isLeaf: Boolean
+        get() = when (overrideKind) {
+            OverrideKind.REPLACE -> writtenIsLeaf
+            else -> overriddenRuleOrNull?.isLeaf ?: writtenIsLeaf
+        }
+
+    override val overriddenRuleOrNull: GrammarRule?
+        get() = when (overrideKind) {
+            OverrideKind.SUBSTITUTION -> substitutedRuleOrNull
+            else -> this.grammar.findInheritedResolvedGrammarRuleList(this.name).singleOrNull()
+        }
+
+    /** for '==': the rule of the named (extended) grammar, null if it cannot be found */
+    private val substitutedRuleOrNull: GrammarRule?
+        get() {
+            val nt = overriddenRhs as? NonTerminal ?: return null
+            val tg = nt.targetGrammar?.resolved ?: return null
+            return when {
+                this.grammar.allExtendsResolved.any { eg -> tg == eg } -> tg.findAllGrammarRuleOrNull(this.name)
+                else -> null
+            }
+        }
 
     override val isOverride: Boolean = true
 
@@ -69,49 +99,49 @@ data class OverrideRuleDefault(
                 }
             }
 
-            OverrideKind.APPEND_ALTERNATIVE -> {
-                val or = this.grammar.findInheritedGrammarRuleList(this.name).firstOrNull()
-                when {
-                    null == or -> {
-                        error("Rule ${this.name} is marked as override, but there is no super rule with that name to override.")
-                    }
+            OverrideKind.APPEND_ALTERNATIVE -> appendedRhs
+        }
 
-                    else -> when (or.rhs) {
-                        is ChoiceLongest -> {
-                            val appendedAlternatives = (or.rhs as ChoiceLongest).alternative + overriddenRhs
-                            val ac = ChoiceLongestDefault(appendedAlternatives)
-                            val indices = (or.rhs as ChoiceLongestDefault).index!!
-                            val ni = indices.dropLast(1) + indices.last() + 1
-                            ac.setOwningRule(this, ni)
-                            ac
+    /**
+     * 'override R +=| β': the alternatives of R as resolved in the extended grammars (A14), followed by β.
+     * A rule that is not a choice counts as a choice of one alternative (C13a). The items are copies,
+     * so the items of the inherited rule keep their own rule (and grammar).
+     * Fails when no extended grammar has R, or two of them define it differently (C14, reported by the semantic analyser).
+     */
+    private val appendedRhs: RuleItem
+        get() {
+            val inherited = this.grammar.findInheritedResolvedGrammarRuleList(this.name)
+            return when {
+                inherited.isEmpty() -> error("Rule ${this.name} is marked as override, but there is no super rule with that name to override.")
+                inherited.size > 1 -> error("Rule ${this.name} is defined differently in the extended grammars ${inherited.joinToString { "'${it.grammar.name}'" }}, alternatives cannot be appended to it until one is chosen")
+                else -> {
+                    // the same items each time (the processor keys information on them), made again only if what is inherited changes
+                    val base = inherited.first()
+                    val cached = _appended
+                    if (null != cached && cached.first === base) {
+                        cached.second
+                    } else {
+                        fun alternativesOf(item: RuleItem): List<RuleItem> = when (item) {
+                            is ChoiceLongest -> item.alternative
+                            // an alternative of a choice is a single item: an ambiguous choice is one alternative, as if in brackets
+                            is Choice -> listOf(GroupDefault(item))
+                            else -> listOf(item)
                         }
-
-                        is NonTerminal -> {
-                            val appendedAlternatives = listOf(or.rhs, overriddenRhs)
-                            val ac = ChoiceLongestDefault(appendedAlternatives)
-                            val ni = listOf(0, 1)
-                            ac.setOwningRule(this, ni)
-                            ac
-                        }
-
-                        is Terminal -> {
-                            val appendedAlternatives = listOf(or.rhs, overriddenRhs)
-                            val ac = ChoiceLongestDefault(appendedAlternatives)
-                            val ni = listOf(0, 1)
-                            ac.setOwningRule(this, ni)
-                            ac
-                        }
-
-                        else -> error("Cannot append choice overriden rule is not a choice or single NonTerminal")
+                        val alternatives = (alternativesOf(base.rhs) + alternativesOf(overriddenRhs)).map { it.deepCopy() }
+                        val ac = ChoiceLongestDefault(alternatives)
+                        ac.setOwningRule(this, listOf(0))
+                        _appended = Pair(base, ac)
+                        ac
                     }
                 }
             }
         }
+    private var _appended: Pair<GrammarRule, RuleItem>? = null
 
     override fun asString(indent: Indent, imports: List<Import>): String {
         var f = ""
-        if (isSkip) f += "skip "
-        if (isLeaf) f += "leaf "
+        if (writtenIsSkip) f += "skip "
+        if (writtenIsLeaf) f += "leaf "
         val op = when (overrideKind) {
             OverrideKind.REPLACE -> "="
             OverrideKind.SUBSTITUTION -> "=="

@@ -122,6 +122,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 // (e.g. nothing to override, TF4) has already been reported as an error by analyseGrammar
                 if (allRhsResolvable(grammar)) {
                     this.checkLeafReferenceCycles(grammar)
+                    this.checkLeafEmbedded(grammar)
                     this.checkLeafChoices(grammar)
                     this.checkTerminalsMatchingEmpty(grammar)
                     this.checkOptionalsCoveredByList(grammar)
@@ -200,6 +201,36 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 issueError(
                     reportOn, AglGrammarIssues.GRM_024_LEAF_REFERENCE_CYCLE,
                     "Leaf rule '${rule.name}' $what ($chain), but a leaf is one regular expression with the rules it references inlined as text, so they cannot go round a cycle."
+                )
+            }
+        }
+    }
+
+    /**
+     * DP20: a leaf rule is one regular expression, so it cannot contain an embedded rule 'G::r', directly or through the rules it inlines
+     * (resolved in [grammar]); reported on the leaf rule written in [grammar]
+     */
+    private fun checkLeafEmbedded(grammar: Grammar) {
+        fun embeddedIn(item: RuleItem, visiting: Set<GrammarRule>): Embedded? = when (item) {
+            is Embedded -> item
+            is Concatenation -> item.items.firstNotNullOfOrNull { embeddedIn(it, visiting) }
+            is Choice -> item.alternative.firstNotNullOfOrNull { embeddedIn(it, visiting) }
+            is OptionalItem -> embeddedIn(item.item, visiting)
+            is SimpleList -> embeddedIn(item.item, visiting)
+            is SeparatedList -> embeddedIn(item.item, visiting) ?: embeddedIn(item.separator, visiting)
+            is Group -> embeddedIn(item.groupedContent, visiting)
+            is NonTerminal -> runCatching { item.referencedRule(grammar) }.getOrNull()?.let { r ->
+                if (r in visiting) null else embeddedIn(r.rhs, visiting + r)
+            }
+
+            else -> null
+        }
+        for (rule in grammar.grammarRule) {
+            if (rule.isLeaf) {
+                val emb = embeddedIn(rule.rhs, setOf(rule)) ?: continue
+                issueError(
+                    rule, AglGrammarIssues.GRM_033_EMBEDDED_IN_LEAF,
+                    "Leaf rule '${rule.name}' contains the embedded rule '${emb.embeddedGrammarReference.reference.asPossiblyQualifiedName.value}::${emb.embeddedGoalName.value}', but a leaf is one regular expression, which cannot embed another grammar."
                 )
             }
         }
@@ -613,9 +644,13 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 else -> recordUnusedRule(grammar, it)
             }
         }
-        // first rule is default goal rule //TODO: adjust for 'option defaultGoalRule'
-        grammar.grammarRule.firstOrNull { it.isSkip.not() }?.let {
-            this._unusedRules[grammar]?.remove(it)
+        // the default goal rule is used (A28: '#defaultGoalRule', else the first non-skip rule written here)
+        runCatching { grammar.defaultGoalRule }.getOrNull()?.let { goal ->
+            grammar.grammarRule.firstOrNull { it.name == goal.name }?.let { this._unusedRules[grammar]?.remove(it) }
+        }
+        // B32a: a grammar may have no rules of its own only if it extends a grammar
+        if (grammar.grammarRule.isEmpty() && grammar.extends.isEmpty()) {
+            issueError(grammar, AglGrammarIssues.GRM_031_EMPTY_GRAMMAR, "Grammar '${grammar.name}' has no rules and extends no grammar")
         }
 
         grammar.grammarRule.forEach {
@@ -624,18 +659,66 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                 is OverrideRule -> {
                     //need to check what is overridden exists, before analysing the rule
                     val overridden = grammar.findInheritedGrammarRuleList(it.name)
+                    val inheritedResolved = grammar.findInheritedResolvedGrammarRuleList(it.name)
                     when {
                         overridden.isEmpty() -> issueError(
                             it, AglGrammarIssues.GRM_014_OVERRIDE_NOTHING,
                             "Rule '${it.name}' is defined as override, but no rule with same name is found in extended grammars of '${grammar.name}'"
                         )
 
-                        else -> when (val rhs = rhsOrNull(it)) {
-                            // e.g. a substitution of an override rule that itself has nothing to override (reported on that rule)
-                            null -> Unit
-                            else -> this.analyseRuleItem(context, grammar, rhs)
+                        // C14: an append does not choose between different versions inherited from two bases
+                        it.overrideKind == OverrideKind.APPEND_ALTERNATIVE && inheritedResolved.size > 1 -> issueError(
+                            it, AglGrammarIssues.GRM_028_APPEND_TO_CONFLICT,
+                            "Rule '${it.name}' is defined differently in the extended grammars ${inheritedResolved.joinToString { g -> "'${g.grammar.name}'" }}, so alternatives cannot be appended to it; choose one, e.g. 'override ${it.name} == ${inheritedResolved.first().grammar.name}.${it.name} ;'"
+                        )
+
+                        else -> {
+                            checkOverrideMarkers(grammar, it)
+                            when (val rhs = rhsOrNull(it)) {
+                                // e.g. a substitution of an override rule that itself has nothing to override (reported on that rule)
+                                null -> Unit
+                                else -> this.analyseRuleItem(context, grammar, rhs)
+                            }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * C15a: a replacing override has the markers as written, a WARNING when they differ from the replaced rule's (the change affects every rule,
+     * e.g. a skip rule becomes a normal rule, and may change the default goal);
+     * '+=|' and '==' keep the markers of the rule they take, writing a marker that rule does not have is an ERROR
+     */
+    private fun checkOverrideMarkers(grammar: Grammar, rule: OverrideRule) {
+        val inherited = rule.overriddenRuleOrNull ?: return
+        fun markers(skip: Boolean, leaf: Boolean) = listOfNotNull(if (skip) "skip" else null, if (leaf) "leaf" else null).joinToString(" ").ifEmpty { "no markers" }
+        val written = markers(rule.writtenIsSkip, rule.writtenIsLeaf)
+        val inheritedStr = markers(inherited.isSkip, inherited.isLeaf)
+        when (rule.overrideKind) {
+            OverrideKind.REPLACE -> if (rule.writtenIsSkip != inherited.isSkip || rule.writtenIsLeaf != inherited.isLeaf) {
+                val asWritten = listOfNotNull(if (inherited.isSkip) "skip" else null, if (inherited.isLeaf) "leaf" else null, rule.name.value).joinToString(" ")
+                // the default goal is the first non-skip rule written in the grammar, so adding or removing 'skip' can change it
+                val goalNote = when {
+                    rule.writtenIsSkip == inherited.isSkip || null != grammar.options.get<String?>(AglGrammar.OPTION_defaultGoalRule) -> ""
+                    grammar.grammarRule.firstOrNull { it.isSkip.not() } === rule -> "; it is now the default goal rule of '${grammar.name}'"
+                    else -> ""
+                }
+                issueWarn(
+                    rule, AglGrammarIssues.GRM_029_OVERRIDE_CHANGES_MARKERS,
+                    "Rule '${rule.name}' replaces a rule with $inheritedStr, but is written with $written, so it is no longer the same kind of rule (to keep it, write 'override $asWritten = ...')$goalNote"
+                )
+            }
+
+            OverrideKind.APPEND_ALTERNATIVE, OverrideKind.SUBSTITUTION -> {
+                val differs = (rule.writtenIsSkip && inherited.isSkip.not()) || (rule.writtenIsLeaf && inherited.isLeaf.not())
+                if (differs) {
+                    val op = if (rule.overrideKind == OverrideKind.APPEND_ALTERNATIVE) "+=|" else "=="
+                    issueError(
+                        rule, AglGrammarIssues.GRM_030_OVERRIDE_MARKER_DIFFERS,
+                        "Rule '${rule.name}' is written with $written, but '$op' keeps the markers of the inherited rule, which has $inheritedStr"
+                    )
                 }
             }
         }
@@ -845,7 +928,7 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         val conv = ConverterToRuntimeRules(grammar)
         val rrs = conv.runtimeRuleSet
         //TODO: pass in goalRuleName
-        val goalRuleName = grammar.defaultGoalRule.name.value
+        val goalRuleName = grammar.defaultGoalRule?.name?.value ?: return // no default goal (B32a): a parse names one
         //TODO: optionally do this...as it builds the automaton..we don't always want to build it!
         // and if built want to  reuse the build
         val automaton = rrs.automatonFor(goalRuleName, automatonKind)

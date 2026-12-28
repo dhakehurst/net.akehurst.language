@@ -75,10 +75,33 @@ class GrammarDefault(
         }
     }
 
-    override val defaultGoalRule: GrammarRule
-        get() = options.get<String?>(AglGrammar.OPTION_defaultGoalRule)?.let { findAllGrammarRuleOrNull(GrammarRuleName(it)) }
-            ?: this.allResolvedGrammarRule.firstOrNull { it.isSkip.not() }
-            ?: error("Could not find default grammar rule or first non skip rule")
+    /**
+     * the one default goal (A28, B32a): the rule named by the option '#defaultGoalRule', otherwise the first non-skip rule written in this grammar;
+     * a grammar with no such rule of its own takes the default goal of its extended grammars when there is one, or all give the same;
+     * otherwise there is none (a parse then needs a goal)
+     */
+    override val defaultGoalRule: GrammarRule?
+        get() {
+            val optionGoal = options.get<String?>(AglGrammar.OPTION_defaultGoalRule)
+            return when {
+                null != optionGoal -> findAllGrammarRuleOrNull(GrammarRuleName(optionGoal))
+                else -> {
+                    val own = this.grammarRule.firstOrNull { it.isSkip.not() }
+                    when {
+                        null != own -> findAllGrammarRuleOrNull(own.name)
+                        this.extendsResolved.isEmpty() -> null
+                        else -> {
+                            val baseGoals = this.extendsResolved.map { it.defaultGoalRule?.name }
+                            when {
+                                baseGoals.any { null == it } -> null
+                                1 == baseGoals.toSet().size -> findAllGrammarRuleOrNull(baseGoals.first()!!)
+                                else -> null
+                            }
+                        }
+                    }
+                }
+            }
+        }
 }
 
 abstract class GrammarAbstract(
@@ -279,6 +302,11 @@ abstract class GrammarAbstract(
         val rules = this.extends.flatMap { it.resolved?.allGrammarRule ?: emptyList() }.toMutableOrderedSet()
         return rules.filter { it.grammar != this && it.name == ruleName }
     }
+
+    override fun findInheritedResolvedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> =
+        this.extends
+            .mapNotNull { it.resolved?.allResolvedGrammarRule?.firstOrNull { r -> r.name == ruleName } }
+            .distinctBy { Pair(it.grammar.qualifiedName, it.name) }
 
     override fun findAllGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> =
         this.allGrammarRule.filter { it.name == ruleName }

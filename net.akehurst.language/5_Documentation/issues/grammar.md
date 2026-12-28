@@ -236,3 +236,90 @@ grammar G { S = 'b' ; }
 ```
 
 The second `G` is reported. A grammar that extends `G` would not know which one it means.
+
+### GRM-028
+
+**Alternatives are appended to a rule that two extended grammars define differently (error).**
+Hint: Choose one version with 'override R == B.R ;', or write the whole rule with 'override R = ... ;'.
+
+`+=|` adds to the rule as the extended grammars have it; when they have different rules of that name it is not known which.
+
+```
+grammar A { S = R ; R = 'a' ; }
+grammar B { S2 = R ; R = 'b' ; }
+grammar C : A, B { override R +=| 'c' ; }   // GRM-028
+grammar C : A, B { override R = 'a' | 'c' ; }
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-029
+
+**A replacing override has other `skip` or `leaf` markers than the rule it replaces (warning).**
+Hint: Write the markers of the replaced rule (e.g. 'override skip WS = ... ;') unless the change is meant.
+
+A replace takes the markers as written. Leaving out `skip` makes a skip rule a normal rule, so it is no longer skipped
+between the tokens of every other rule, and, if it is the first rule of the grammar, it becomes the default goal.
+
+```
+grammar A { skip WS = "\s+" ; S = 'a' 'b' ; }
+grammar B : A { override WS = "[ \t]+" ; }        // GRM-029, WS is now a normal rule
+grammar B : A { override skip WS = "[ \t]+" ; }
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-030
+
+**`+=|` or `==` is written with a `skip` or `leaf` marker that the inherited rule does not have (error).**
+Hint: Leave the marker out: '+=|' and '==' keep the markers of the inherited rule; to change them replace the rule with 'override R = ... ;'.
+
+```
+grammar A { S = 'a' R ; R = 'b' ; }
+grammar B : A { override leaf R +=| 'c' ; }        // GRM-030
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-031
+
+**A grammar has no rules and extends no grammar (error).**
+Hint: Add rules, or extend a grammar.
+
+A grammar with no rules of its own is allowed when it extends a grammar, e.g. `grammar B : A1, A2 { }`.
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-032
+
+**A parse names no goal rule and the grammar has no default goal rule (error).**
+Hint: Give the grammar a default goal with '#defaultGoalRule: R', or give a goal rule in the parse options.
+
+The default goal rule is given by `#defaultGoalRule`, otherwise it is the first non-skip rule written in the grammar.
+A grammar with no rules of its own takes the default goal of the grammar it extends, or of the grammars it extends when they
+all have the same one. Otherwise there is none:
+
+```
+grammar A { S = 'a' ; }
+grammar B { T = 'b' ; }
+grammar C : A, B { }                      // parsing with C and no goal: GRM-032
+grammar C : A, B { #defaultGoalRule: S }
+```
+
+See [Extending a grammar](../dsl/grammar.md#extending-a-grammar).
+
+### GRM-033
+
+**A leaf rule contains an embedded rule `G::r` (error).**
+Hint: Make the rule a normal (non-leaf) rule, or write the embedded grammar's text as a pattern.
+
+A leaf is one regular expression: the rules it references are inlined as text. An embedded rule is parsed with another grammar,
+so it cannot be part of that regular expression.
+
+```
+grammar Inner { S = 'a' ; }
+grammar Outer { S = X ; leaf X = 'x' Inner::S ; }   // GRM-033
+grammar Outer { S = X ; X = 'x' Inner::S ; }
+```
+
+See [References inside a leaf rule](../dsl/grammar.md#references-inside-a-leaf-rule).

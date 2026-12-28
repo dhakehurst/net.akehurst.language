@@ -21,6 +21,7 @@ import net.akehurst.language.api.processor.GrammarString
 import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.issues.api.LanguageIssue
 import net.akehurst.language.issues.api.LanguageIssueDefinition
+import net.akehurst.language.issues.api.LanguageIssueKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -155,4 +156,69 @@ class test_Doc_GrammarIssues {
         assertTrue(result.issues.errors.isNotEmpty())
         assertEquals("S {\n  'a'\n  E : 'x'\n  'b'\n}", tree("S = 'a' E 'b' ;\nleaf E = 'x'? ;", "axb"))
     }
+
+    private fun issuesOfGrammars(grammars: String): List<LanguageIssue> =
+        Agl.processorFromStringSimple(GrammarString("namespace test\n${grammars.trimIndent()}")).issues.all.toList()
+
+    private fun assertRaisesInGrammars(definition: LanguageIssueDefinition, grammars: String) {
+        val issues = issuesOfGrammars(grammars)
+        val found = issues.filter { it.code == definition.code }
+        if (found.isEmpty()) fail("expected an issue $definition, got:\n${issues.joinToString("\n")}")
+        found.forEach { assertEquals(definition.hint, it.hint) }
+    }
+
+    @Test
+    fun GRM_028() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_028_APPEND_TO_CONFLICT,
+        "grammar A { S = R ; R = 'a' ; }\ngrammar B { S2 = R ; R = 'b' ; }\ngrammar C : A, B { override R +=| 'c' ; }"
+    )
+
+    @Test
+    fun GRM_029() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_029_OVERRIDE_CHANGES_MARKERS,
+        "grammar A { skip WS = \"\\s+\" ; S = 'a' 'b' ; }\ngrammar B : A { override WS = \"[ \\t]+\" ; }"
+    )
+
+    @Test
+    fun GRM_029_markers_kept() {
+        val issues = issuesOfGrammars("grammar A { skip WS = \"\\s+\" ; S = 'a' 'b' ; }\ngrammar B : A { override skip WS = \"[ \\t]+\" ; }")
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_029_OVERRIDE_CHANGES_MARKERS.code }, issues.joinToString("\n"))
+    }
+
+    @Test
+    fun GRM_030() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_030_OVERRIDE_MARKER_DIFFERS,
+        "grammar A { S = 'a' R ; R = 'b' ; }\ngrammar B : A { override leaf R +=| 'c' ; }"
+    )
+
+    @Test
+    fun GRM_031() = assertRaisesInGrammars(AglGrammarIssues.GRM_031_EMPTY_GRAMMAR, "grammar A { }")
+
+    @Test
+    fun GRM_031_extends_allowed() {
+        val issues = issuesOfGrammars("grammar A { S = 'a' ; }\ngrammar B : A { }")
+        assertTrue(issues.none { it.kind == LanguageIssueKind.ERROR }, issues.joinToString("\n"))
+    }
+
+    @Test
+    fun GRM_032() {
+        val grammars = "grammar A { S = 'a' ; }\ngrammar B { T = 'b' ; }\ngrammar C : A, B { }"
+        val result = Agl.processorFromStringSimple(GrammarString("namespace test\n$grammars")).processor!!.parse("a")
+        val found = result.issues.errors.filter { it.code == AglGrammarIssues.GRM_032_NO_GOAL_RULE.code }
+        assertTrue(found.isNotEmpty(), result.issues.toString())
+        found.forEach { assertEquals(AglGrammarIssues.GRM_032_NO_GOAL_RULE.hint, it.hint) }
+    }
+
+    @Test
+    fun GRM_032_default_goal_given() {
+        val grammars = "grammar A { S = 'a' ; }\ngrammar B { T = 'b' ; }\ngrammar C : A, B { #defaultGoalRule: S }"
+        val result = Agl.processorFromStringSimple(GrammarString("namespace test\n$grammars")).processor!!.parse("a")
+        assertTrue(result.issues.errors.isEmpty(), result.issues.toString())
+    }
+
+    @Test
+    fun GRM_033() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_033_EMBEDDED_IN_LEAF,
+        "grammar Inner { S = 'a' ; }\ngrammar Outer { S = X ; leaf X = 'x' Inner::S ; }"
+    )
 }

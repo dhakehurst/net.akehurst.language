@@ -60,7 +60,11 @@ interface Grammar : Definition<Grammar> {
 
     val extendsResolved: List<Grammar>
 
-    val defaultGoalRule: GrammarRule
+    /**
+     * the goal used when a parse names none: the rule named by the option '#defaultGoalRule', else the first non-skip rule written in this grammar,
+     * else (a grammar with no rules of its own) the default goal of the extended grammars if there is one or they all agree; null if there is none
+     */
+    val defaultGoalRule: GrammarRule?
 
     val grammarRule: List<GrammarRule>
     val preferenceRule: List<PreferenceRule>
@@ -149,6 +153,12 @@ interface Grammar : Definition<Grammar> {
     fun findInheritedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule>
 
     /**
+     * the rules with the given name as resolved in each directly extended grammar (so an override in a base replaces what it overrides),
+     * one entry per different rule: more than one means the bases define the name differently
+     */
+    fun findInheritedResolvedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule>
+
+    /**
      * find rule with given name in all rules from this grammar and ones that this grammar extends
      */
     fun findAllGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule>
@@ -234,6 +244,15 @@ enum class OverrideKind {
 interface OverrideRule : GrammarRule {
     val overrideKind: OverrideKind
     val overriddenRhs: RuleItem
+
+    /** the 'skip' marker as written; [isSkip] is this for a replacing override, the overridden rule's marker for '+=|' and '==' (C15a) */
+    val writtenIsSkip: Boolean
+
+    /** the 'leaf' marker as written; [isLeaf] is this for a replacing override, the overridden rule's marker for '+=|' and '==' (C15a) */
+    val writtenIsLeaf: Boolean
+
+    /** the rule that this one overrides (for '==' the rule of the named grammar), null if there is none or it is not unique */
+    val overriddenRuleOrNull: GrammarRule?
 }
 
 interface RuleItem {
