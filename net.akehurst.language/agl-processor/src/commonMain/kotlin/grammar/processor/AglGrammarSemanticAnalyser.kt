@@ -388,9 +388,9 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
     }
 
     /**
-     * A list with no maximum whose item can match nothing (is nullable) has infinitely many trees for a sentence:
-     * any number of empty items can be added. The parser only builds some of them, so warn.
-     * For a separated list this is only so when the separator can be empty too (otherwise the separators bound the number of items).
+     * A separated list with no maximum whose item and separator can both match nothing (are nullable) gets a warning (GRM-009)
+     * until the parser implements the formal definition for it (Def minempty, C16). A simple list with a nullable item is fully
+     * supported (an item is empty only where the minimum needs it), so GRM-010 is withdrawn.
      */
     private fun checkNullableItemInUnboundedList(grammar: Grammar) {
         val nullableRules = nullableRules(grammar)
@@ -410,15 +410,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
                     check(rule, item.separator, v)
                 }
 
-                is ListOfItems -> {
-                    if (-1 == item.max && nullable(item.item)) {
-                        issueWarn(
-                            item, AglGrammarIssues.GRM_010_LIST_INFINITE_TREES,
-                            "In rule '${rule.name}', the list of '${itemText(item.item)}' has no maximum and its item can be empty: a sentence has infinitely many trees."
-                        )
-                    }
-                    check(rule, item.item, v)
-                }
+                // a simple list whose item can be empty is fully supported (formal definition Def minempty, C16): GRM-010 is withdrawn
+                is ListOfItems -> check(rule, item.item, v)
 
                 is Concatenation -> item.items.forEach { check(rule, it, v) }
                 is Choice -> item.alternative.forEach { check(rule, it, v) }

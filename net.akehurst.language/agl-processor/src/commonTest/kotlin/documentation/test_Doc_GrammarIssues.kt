@@ -81,7 +81,11 @@ class test_Doc_GrammarIssues {
     fun GRM_009() = assertRaises(AglGrammarIssues.GRM_009_SEPARATED_LIST_INFINITE_TREES, "S = [A / C]* ;\nA = 'a'? ;\nC = ','? ;")
 
     @Test
-    fun GRM_010() = assertRaises(AglGrammarIssues.GRM_010_LIST_INFINITE_TREES, "S = A* ;\nA = 'a'? ;")
+    fun GRM_010_withdrawn() {
+        val issues = issuesOf("S = A* ;\nA = 'a'? ;")
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.code }, issues.joinToString("\n"))
+        assertEquals("S { <EMPTY_LIST> }", tree("S = A* ;\nA = 'a'? ;", "").replace(Regex("\\s+"), " "))
+    }
 
     @Test
     fun GRM_011() = assertRaises(AglGrammarIssues.GRM_011_UNIT_CYCLE, "A = B | 'a' ;\nB = A ;")

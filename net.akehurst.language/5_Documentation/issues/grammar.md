@@ -98,10 +98,9 @@ For example `S = [A / C]* ; A = 'a'? ; C = ','? ;`.
 
 ### GRM-010
 
-**A list with no maximum, whose item can be empty (warning).**
-Hint: Make the item match non-empty text, or give the list a maximum.
-
-As [GRM-009](#grm-009), for a simple list, e.g. `S = A* ; A = 'a'? ;`. Write `S = A* ; A = 'a' ;`.
+**Withdrawn: no longer raised.** It warned about a list with no maximum whose item can be empty, e.g. `S = A* ; A = 'a'? ;`.
+Such a list is fully supported: an item is empty only where the list's minimum needs it, so every sentence has finitely
+many trees, and `A*` on the empty text has no items.
 
 ### GRM-011
 

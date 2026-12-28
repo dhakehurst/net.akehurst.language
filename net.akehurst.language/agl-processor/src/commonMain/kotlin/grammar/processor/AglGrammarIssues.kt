@@ -51,7 +51,10 @@ object AglGrammarIssues {
     /** A separated list with no maximum whose item and separator can both be empty: infinitely many trees. */
     val GRM_009_SEPARATED_LIST_INFINITE_TREES = LanguageIssueDefinition("GRM-009", "Make the item or the separator match non-empty text, or give the list a maximum.")
 
-    /** A list with no maximum whose item can be empty: infinitely many trees. */
+    /**
+     * Withdrawn, no longer raised: a list with no maximum whose item can be empty is fully supported
+     * (an item may be empty only where the minimum needs it). The number is not reused.
+     */
     val GRM_010_LIST_INFINITE_TREES = LanguageIssueDefinition("GRM-010", "Make the item match non-empty text, or give the list a maximum.")
 
     /** A rule derives itself through rules of one item each, without consuming input: infinitely many trees. */

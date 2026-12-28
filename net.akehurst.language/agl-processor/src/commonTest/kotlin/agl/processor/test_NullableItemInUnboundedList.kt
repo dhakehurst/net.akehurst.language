@@ -23,7 +23,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A list with no maximum whose item can be empty gives infinitely many trees for a sentence, warn about it.
+ * A separated list with no maximum whose item and separator can both be empty is warned about (GRM-009).
+ * A simple list whose item can be empty is fully supported (an item is empty only where the minimum needs it): no warning (GRM-010 is withdrawn).
  */
 class test_NullableItemInUnboundedList {
 
@@ -34,7 +35,7 @@ class test_NullableItemInUnboundedList {
     }
 
     @Test
-    fun list_of_optional() {
+    fun list_of_optional_no_warning() {
         val w = warnings(
             """
             namespace t
@@ -44,11 +45,11 @@ class test_NullableItemInUnboundedList {
             }
             """.trimIndent()
         )
-        assertEquals(listOf("In rule 'S', the list of 'A' has no maximum and its item can be empty: a sentence has infinitely many trees."), w)
+        assertEquals(emptyList(), w)
     }
 
     @Test
-    fun list_of_indirectly_nullable() {
+    fun list_of_indirectly_nullable_no_warning() {
         val w = warnings(
             """
             namespace t
@@ -61,7 +62,7 @@ class test_NullableItemInUnboundedList {
             }
             """.trimIndent()
         )
-        assertEquals(listOf("In rule 'S', the list of 'B' has no maximum and its item can be empty: a sentence has infinitely many trees."), w)
+        assertEquals(emptyList(), w)
     }
 
     @Test

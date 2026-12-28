@@ -18,7 +18,6 @@
 package net.akehurst.language.agl.simple
 
 import net.akehurst.language.agl.Agl
-import net.akehurst.language.grammar.processor.AglGrammarIssues
 import net.akehurst.language.agl.grammarTypeModel.GrammarTypeModelTest
 import net.akehurst.language.agl.processor.LanguageProcessorAbstract
 import net.akehurst.language.agl.processor.contextFromRegistryGrammars
@@ -38,9 +37,6 @@ import net.akehurst.language.asmTransform.test.AsmTransformDomainTest
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.grammarTypemodel.builder.grammarTypeNamespace
 import net.akehurst.language.issues.api.LanguageIssue
-import net.akehurst.language.issues.api.LanguageIssueKind
-import net.akehurst.language.issues.api.LanguageProcessorPhase
-import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.parser.api.RuleSet
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.asm.StdLibDefault
@@ -2761,12 +2757,8 @@ class test_AllDefault {
             expectedRrs = expectedRrs,
             expectedTm = expectedTm,
             expectedTr = expectedTr,
-            expectedProcessorIssues = setOf(
-                LanguageIssue(
-                    LanguageIssueKind.WARNING, LanguageProcessorPhase.SEMANTIC_ANALYSIS, InputLocation(52, 10, 4, 3, null), AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.code,
-                    "In rule 'as', the list of 'ao' has no maximum and its item can be empty: a sentence has infinitely many trees.", AglGrammarIssues.GRM_010_LIST_INFINITE_TREES.hint
-                )
-            )
+            // a list whose item can be empty is fully supported (GRM-010 is withdrawn)
+            expectedProcessorIssues = emptySet()
         ) {
             // an empty item only where min needs it (formal definition Def minempty, C16): ao* on empty text has no item
             define(sentence = "", sppt = "S { as { <EMPTY_LIST> } }") {
