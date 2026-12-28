@@ -540,6 +540,29 @@ class InfixExpressionDefault(
      * This chain grouped by operator precedence, computed once on first use.
      * Is 'this' when there is only one operator.
      */
+    /**
+     * A30 (David 28 Dec 2026): the static types of the left and right operand of each operator, as the type resolver found them
+     * (index = operator index); null where this chain was not typed. The interpreter reads them where the result for an absent operand
+     * depends on the values that operand could have had ('\$nothing % 1' is 0 only for an Integer? operand).
+     * Typed in two contexts with different operand types, the entry becomes [OperandTypesConflict] and is not used.
+     */
+    internal val staticOperandTypes: Array<Any?> by lazy { arrayOfNulls<Any?>(operators.size) }
+
+    internal fun recordStaticOperandTypes(index: Int, lhs: TypeInstance, rhs: TypeInstance) {
+        val types = Pair(lhs, rhs)
+        staticOperandTypes[index] = when (staticOperandTypes[index]) {
+            null, types -> types
+            else -> OperandTypesConflict
+        }
+    }
+
+    internal fun staticOperandTypesOrNull(index: Int): Pair<TypeInstance, TypeInstance>? {
+        @Suppress("UNCHECKED_CAST") // only recordStaticOperandTypes writes the array, with a Pair<TypeInstance, TypeInstance> or OperandTypesConflict
+        return staticOperandTypes.getOrNull(index) as? Pair<TypeInstance, TypeInstance>
+    }
+
+    internal object OperandTypesConflict
+
     val groupedByPrecedence: Expression by lazy {
         when {
             operators.size <= 1 && operators.none { it in TYPE_OPERATORS } -> this

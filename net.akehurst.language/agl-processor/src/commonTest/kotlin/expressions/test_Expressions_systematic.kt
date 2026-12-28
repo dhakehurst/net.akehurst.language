@@ -832,16 +832,59 @@ class test_Expressions_systematic {
         assertValue(Unit, "1 - $n")
         assertValue(Unit, "$n / 2")
         assertValue(Unit, "2 * $n")
-        assertValue(0L, "0 * $n")
-        assertValue(0L, "$n * 0")
+        // A30 (David 28 Dec 2026): 'could have had' is read at the static type of the absent operand; a literal \$nothing (typed Nothing),
+        // or an expression that was not typed, could have had any value, so these are \$nothing (see ep7_arithmetic_with_typed_nothing)
+        assertValue(Unit, "0 * $n")
+        assertValue(Unit, "$n * 0")
         assertValue(Unit, "0.0 * $n")
-        assertValue(0L, "$n % 1")
-        assertValue(0L, "$n % -1")
+        assertValue(Unit, "$n % 1")
+        assertValue(Unit, "$n % -1")
         assertValue(Unit, "$n % 2")
         // EP9: String + is strict too
         assertValue(Unit, "'a' + $n")
         assertValue(Unit, "$n + 'a'")
         assertValue(Unit, "str + opt")
+    }
+
+    /** types 'expression' (strict) and then evaluates the same expression object, sync and suspend; checks the value, and no issues */
+    private suspend fun assertTypedValue(expected: Any?, expectedType: String, expression: String) {
+        val asm = parse(expression)
+        val typeIssues = IssueHolder(LanguageProcessorPhase.ALL)
+        val ns = tm.findNamespaceOrNull(QualifiedName("ns"))!!
+        with(ExpressionTypeResolver(tm, ns, typeIssues, true)) { asm.typeOfExpressionFor(selfType.type()) }
+        assertEquals(emptyList(), typeIssues.all.map { it.message }, "typing issues of '$expression'")
+        for (s in listOf(false, true)) {
+            val issues = IssueHolder(LanguageProcessorPhase.INTERPRET)
+            val interpreter = ExpressionsInterpreterOverTypedObjectCombined(objectGraphSimpleAsm(tm, null, issues, LocationMapDefault()))
+            val evc = EvaluationContext.ofSelf(interpreter.objectGraph.typedAs(self, selfType.type()))
+            val r = if (s) interpreter.evaluateExpressionSuspend(evc, asm) else interpreter.evaluateExpression(evc, asm)
+            assertEquals(emptyList(), issues.all.map { it.message }, "issues of '$expression' (suspend=$s)")
+            assertEquals(expected, r.untyped, "value of '$expression' (suspend=$s)")
+            assertEquals(expectedType, r.type.qualifiedTypeName.value, "type of the value of '$expression' (suspend=$s)")
+        }
+    }
+
+    @Test
+    fun ep7_arithmetic_with_typed_nothing() = runTest {
+        // A30 (David 28 Dec 2026): the result for an absent operand is read at the operand's static type, recorded by the type check
+        val int = "std.Integer"
+        val real = "std.Real"
+        val nothing = StdLibDefault.NothingType.qualifiedTypeName.value
+        // x % 1 and x % -1 are 0 for every Integer x, not for every Real x (2.5 % 1 is 0.5)
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x % 1 }")
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x % -1 }")
+        assertTypedValue(0.0, real, "{ x: Integer? := \$nothing in x % 1.0 }")
+        assertTypedValue(Unit, nothing, "{ x: Real? := \$nothing in x % 1 }")
+        assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x % 2 }")
+        // 0 * x is 0 for every Integer x, and 0.0 for every Real x (a Real is finite)
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in x * 0 }")
+        assertTypedValue(0L, int, "{ x: Integer? := \$nothing in 0 * x }")
+        assertTypedValue(0.0, real, "{ x: Real? := \$nothing in x * 0 }")
+        assertTypedValue(0.0, real, "{ x: Integer? := \$nothing in x * 0.0 }")
+        assertTypedValue(Unit, nothing, "{ x: Integer? := \$nothing in x * 2 }")
+        // a literal \$nothing is typed Nothing: it could have had any value
+        assertTypedValue(Unit, nothing, "\$nothing % 1")
+        assertTypedValue(Unit, nothing, "\$nothing * 0")
     }
 
     @Test

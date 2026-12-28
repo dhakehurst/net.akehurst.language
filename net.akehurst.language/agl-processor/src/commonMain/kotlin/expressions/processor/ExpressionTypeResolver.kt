@@ -4,6 +4,7 @@ import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
+import net.akehurst.language.expressions.asm.InfixExpressionDefault
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
@@ -1050,6 +1051,8 @@ class ExpressionTypeResolver(
                 "and" -> withNarrowings(conditionNarrowings(this.expressions[i], self, false)) { rhsExpr.typeOfExpressionFor(self) }
                 else -> rhsExpr.typeOfExpressionFor(self)
             }
+            // A30 (David 28 Dec 2026): the interpreter reads the operand types where a result for \$nothing depends on them
+            (this as? InfixExpressionDefault)?.recordStaticOperandTypes(i, result, rhs)
             result = typeOfInfixOperator(result, op, rhs)
         }
         return result

@@ -35,6 +35,7 @@ import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.asm.PrefixExpressionDefault
+import net.akehurst.language.expressions.asm.InfixExpressionDefault
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -757,8 +758,23 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         return objectGraph.createCollection(colType.type(listOf(elType.asTypeArgument)), elements)
     }
 
-    private fun isIntegerZero(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) && 0L == objectGraph.untyped(v)
-    private fun isIntegerOneOrMinusOne(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) && (1L == objectGraph.untyped(v) || -1L == objectGraph.untyped(v))
+    private fun isNumberZero(v: TypedObject): Boolean = isNumber(v) && 0.0 == (objectGraph.untyped(v) as Number).toDouble()
+    private fun isNumberOneOrMinusOne(v: TypedObject): Boolean = isNumber(v) && (objectGraph.untyped(v) as Number).toDouble().let { 1.0 == it || -1.0 == it }
+
+    /** A30: Integer or Real for a static operand type Integer(?) or Real(?), else null (Nothing, or not known: the operand could have had any value) */
+    private fun numberKindOf(t: TypeInstance?): TypeInstance? = when {
+        null == t || StdLibDefault.NothingType == t || null == t.resolvedDefinitionOrNull -> null
+        t.notNullable().conformsTo(StdLibDefault.Integer) -> StdLibDefault.Integer
+        t.notNullable().conformsTo(StdLibDefault.Real) -> StdLibDefault.Real
+        else -> null
+    }
+
+    /** A30: the zero of the result for an absent operand of number kind [kind] with the number [other]: Integer 0 for two Integers, else Real 0.0; \$nothing if [kind] is not known */
+    private fun zeroFor(kind: TypeInstance?, other: TypedObject): TypedObject = when {
+        null == kind -> objectGraph.nothing()
+        StdLibDefault.Integer == kind && other.type.conformsTo(StdLibDefault.Integer) -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, 0L)
+        else -> objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, 0.0)
+    }
 
     private fun isNumber(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) || v.type.conformsTo(StdLibDefault.Real)
 
@@ -808,7 +824,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     }
 
     //TODO: add operator functions to StdLib
-    private fun evaluateInfixOperator(lhs: TypedObject, op: String, rhs: TypedObject): TypedObject = when (op) {
+    private fun evaluateInfixOperator(lhs: TypedObject, op: String, rhs: TypedObject, staticTypes: Pair<TypeInstance, TypeInstance>? = null): TypedObject = when (op) {
         // logical
         "and" -> when {
             // both nothing -> nothing
@@ -911,9 +927,10 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "*" -> when {
-            // EP7: 0 * x is 0 for every Integer x
-            objectGraph.isNothing(lhs) && isIntegerZero(rhs) -> rhs
-            objectGraph.isNothing(rhs) && isIntegerZero(lhs) -> lhs
+            // EP7, A30 (David 28 Dec 2026): 0 * x is 0 for every Integer x and 0.0 for every Real x (a Real is finite),
+            // so an absent operand gives that zero when its static type is Integer? or Real?; otherwise (Nothing, not typed) \$nothing
+            objectGraph.isNothing(lhs) && isNumberZero(rhs) -> zeroFor(numberKindOf(staticTypes?.first), rhs)
+            objectGraph.isNothing(rhs) && isNumberZero(lhs) -> zeroFor(numberKindOf(staticTypes?.second), lhs)
             objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
@@ -935,8 +952,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "%" -> when {
-            // EP7: x % 1 and x % -1 are 0 for every Integer x
-            objectGraph.isNothing(lhs) && isIntegerOneOrMinusOne(rhs) -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, 0L)
+            // EP7, A30 (David 28 Dec 2026): x % 1 and x % -1 are 0 for every Integer x, but not for every Real x (2.5 % 1 is 0.5),
+            // so an absent left operand gives 0 only when its static type is Integer?
+            objectGraph.isNothing(lhs) && isNumberOneOrMinusOne(rhs) && StdLibDefault.Integer == numberKindOf(staticTypes?.first) -> zeroFor(StdLibDefault.Integer, rhs)
             objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
@@ -1485,7 +1503,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             if (leftOperandDecides(result, op)) continue
             val rhsExpr = expression.expressions[i + 1]
             val rhs = eval(evc, rhsExpr)
-            result = evaluateInfixOperator(result, op, rhs)
+            result = evaluateInfixOperator(result, op, rhs, (expression as? InfixExpressionDefault)?.staticOperandTypesOrNull(i))
         }
         return result
     }
