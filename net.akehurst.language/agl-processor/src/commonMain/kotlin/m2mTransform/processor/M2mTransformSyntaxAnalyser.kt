@@ -91,6 +91,10 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         super.register(this::callRelationForAll)
         super.register(this::callMapping)
         super.register(this::callMappingForAll)
+        super.register(this::callMultiplicity)
+        super.register(this::callAll)
+        super.register(this::callBounds)
+        super.register(this::callUpperBound)
         super.register(this::ruleCall)
         super.register(this::arguments)
         super.register(this::argAssignment)
@@ -429,10 +433,34 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         return RuleWhereCallRelationDefault(ruleName, ruleArguments, domainArguments)
     }
 
-    // callRelationForAll = 'relate' 'all' ruleCall ;
+    // callRelationForAll = 'relate' callMultiplicity ruleCall ;
     private fun callRelationForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhereCallRelationForAll {
+        val bounds = children[1] as CallBounds
         val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
-        return RuleWhereCallRelationForAllDefault(ruleName, ruleArguments, domainArguments)
+        return RuleWhereCallRelationForAllDefault(ruleName, ruleArguments, domainArguments, bounds)
+    }
+
+    // callMultiplicity = callAll | 'opt' ;
+    private fun callMultiplicity(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CallBounds = when (val c = children[0]) {
+        is CallBounds -> c
+        else -> CallBoundsDefault.OPT
+    }
+
+    // callAll = 'all' callBounds? ;
+    private fun callAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CallBounds =
+        children[1] as CallBounds? ?: CallBoundsDefault.ANY
+
+    // callBounds = '[' INTEGER '..' callUpperBound ']' ;
+    private fun callBounds(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CallBounds {
+        val min = (children[1] as String).toInt()
+        val max = children[3] as Int?
+        return CallBoundsDefault(min, max)
+    }
+
+    // callUpperBound = INTEGER | '*' ;
+    private fun callUpperBound(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Int? = when (val c = children[0] as String) {
+        "*" -> null
+        else -> c.toInt()
     }
 
     // callMapping = 'map' ruleCall ;
@@ -441,10 +469,11 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         return RuleWhereCallMappingDefault(ruleName, ruleArguments, domainArguments)
     }
 
-    // callMappingForAll = 'map' 'all' ruleCall ;
+    // callMappingForAll = 'map' callMultiplicity ruleCall ;
     private fun callMappingForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhereCallMappingForAll {
+        val bounds = children[1] as CallBounds
         val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
-        return RuleWhereCallMappingForAllDefault(ruleName, ruleArguments, domainArguments)
+        return RuleWhereCallMappingForAllDefault(ruleName, ruleArguments, domainArguments, bounds)
     }
 
     // ruleCall = ruleName arguments? '{' argAssignment{2+} '}' ;

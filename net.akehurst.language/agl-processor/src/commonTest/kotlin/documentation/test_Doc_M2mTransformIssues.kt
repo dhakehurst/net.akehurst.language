@@ -278,4 +278,45 @@ class test_Doc_M2mTransformIssues {
         }
         """
     )
+
+    @Test
+    fun M2M_050() = assertRaises(
+        M2mTransformIssues.M2M_050_CALL_BOUNDS, """
+        top relation PictureSheet {
+          domain s p:Picture { circle == cs }
+          domain d sh:Sheet { disc == ds }
+          where { relate all[2..1] CircleDisc { s := cs  d := ds } }
+        }
+        relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+    """
+    )
+
+    @Test
+    fun M2M_051() = assertRaises(
+        M2mTransformIssues.M2M_051_TABLE_ROW_NEVER_USED, """
+        table SizeName {
+          domain s :String   domain d :String
+          values '5'  to  'small'
+          values '5'  to  'tiny'
+        }
+    """
+    )
+
+    @Test
+    fun M2M_052() = assertRaises(
+        M2mTransformIssues.M2M_052_SUBRULE_OMITS_BASE_TEMPLATE, """
+        relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+        relation BigCircleDisc : CircleDisc { domain s c:Circle { name == n  radius == 10 }  domain d disc:Disc { label == n } }
+    """
+    )
+
+    @Test
+    fun M2M_053() = assertRaises(
+        M2mTransformIssues.M2M_053_MEMBERS_MAY_OVERLAP, """
+        top relation PictureSheet {
+          domain s p:Picture { circle == cs }
+          domain d sh:Sheet { disc == [ x:Disc { } & y:Disc { } & ... ] }
+        }
+    """
+    )
 }

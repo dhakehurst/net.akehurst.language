@@ -46,6 +46,7 @@ import net.akehurst.language.m2mTransform.api.RuleWhenMappingHoldsForAll
 import net.akehurst.language.m2mTransform.api.RuleWhenRelationHoldsForAll
 import net.akehurst.language.m2mTransform.api.RuleWhereCallMappingForAll
 import net.akehurst.language.m2mTransform.api.RuleWhereCallRelationForAll
+import net.akehurst.language.m2mTransform.api.RuleWhereForAll
 import net.akehurst.language.expressions.processor.ExpressionTypeResolver
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.types.api.TypesDomain
@@ -73,6 +74,8 @@ import net.akehurst.language.types.api.CollectionType
 import net.akehurst.language.types.api.PropertyDeclarationResolved
 import net.akehurst.language.m2mTransform.api.PropertyTemplate
 import net.akehurst.language.expressions.api.Expression
+import net.akehurst.language.m2mTransform.api.M2MTransformTable
+import net.akehurst.language.expressions.api.LiteralExpression
 import net.akehurst.language.expressions.api.CreateObjectExpression
 import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.asWritten
@@ -132,6 +135,9 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
         val strictlyTyped = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
         val combinationChecks = mutableListOf<Pair<M2mTransformRuleSet, M2mTransformPatternRule>>()
         checkUniqueNames(asm)
+        checkCallBounds(asm)
+        checkTableRowsUsed(asm)
+        checkSubRuleTemplates(asm)
         when {
             null == sentenceContext -> _issues.warn(null, M2mTransformIssues.M2M_001_NO_CONTEXT, "No sentence context provided.")
             else -> {
@@ -641,6 +647,31 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                 )
             }
 
+            // C3a (David 28 Dec 2026): two member templates can match the same element unless their types are unrelated, or a property has values that cannot be equal
+            fun membersCanOverlap(a: PropertyTemplateRhs, b: PropertyTemplateRhs): Boolean {
+                val tplA = a as? ObjectTemplate ?: return true
+                val tplB = b as? ObjectTemplate ?: return true
+                val ta = tplA.type ?: elType ?: return true
+                val tb = tplB.type ?: elType ?: return true
+                if (null != ta.resolvedDefinitionOrNull && null != tb.resolvedDefinitionOrNull && !ta.conformsTo(tb) && !tb.conformsTo(ta)) return false
+                val differs = tplA.propertyTemplateByName.any { (pn, pta) ->
+                    val va = knownStringStart(pta.rhs)
+                    val vb = tplB.propertyTemplateByName[pn]?.let { knownStringStart(it.rhs) }
+                    null != va && null != vb && cannotBeEqual(va, vb)
+                }
+                return !differs
+            }
+
+            fun warnMemberOverlaps(p: CollectionPartCombination) {
+                val members = p.part.filterIsInstance<CollectionPartElement>()
+                for (i in members.indices) for (j in i + 1 until members.size) {
+                    if (membersCanOverlap(members[i].element, members[j].element)) _issues.warn(
+                        loc, M2mTransformIssues.M2M_053_MEMBERS_MAY_OVERLAP,
+                        "$where, members ${memberText(members[i].element)} and ${memberText(members[j].element)} of one '${if (p.kind == CollectionCombinationKind.UNION) "|" else "&"}' group can match the same element: every split is a separate binding."
+                    )
+                }
+            }
+
             fun warnOverlaps(parts: List<CollectionPart>) {
                 for (i in parts.indices) for (j in i + 1 until parts.size) {
                     for (a in guidedSegments(parts[i])) for (b in guidedSegments(parts[j])) {
@@ -666,10 +697,12 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
                     CollectionCombinationKind.INTERLEAVE -> {
                         if (p.part.count { hasRemainder(it) } > 1) _issues.error(loc, M2mTransformIssues.M2M_044_SEVERAL_REMAINDERS, "$where, more than one part of the '&' group can hold the remaining elements.")
                         warnOverlaps(p.part)
+                        warnMemberOverlaps(p)
                     }
 
                     CollectionCombinationKind.UNION -> {
                         if (p.part.count { hasRemainder(it) } > 1) _issues.error(loc, M2mTransformIssues.M2M_044_SEVERAL_REMAINDERS, "$where, more than one part of the '|' group can hold the remaining elements.")
+                        warnMemberOverlaps(p)
                     }
                 }
                 p.part.forEach { walk(it) }
@@ -1262,11 +1295,93 @@ class M2mTransformSemanticAnalyser : SemanticAnalyser<M2mTransformDomain, Senten
             c.domainArgumentByDomain.forEach { (dr, a) ->
                 if (a is RootExpression && !a.isSelf && !a.isNothing && a.name !in boundByRule) {
                     val t = c.resolved?.findOwnedDomainSignatureOrNull(dr)?.variable?.type
-                    bind(a.name, if (forAll && null != t) StdLibDefault.List.type(listOf(t.asTypeArgument)) else t)
+                    // R3d: a variable given only to an 'all[..1]' / 'opt' call holds one nullable value
+                    val single = (c as? RuleWhereForAll)?.bounds?.atMostOne ?: false
+                    bind(a.name, when {
+                        forAll && null != t && single -> t.nullable()
+                        forAll && null != t -> StdLibDefault.List.type(listOf(t.asTypeArgument))
+                        else -> t
+                    })
                 }
             }
         }
         return bound.associateWith { typed[it] ?: StdLibDefault.AnyType }
     }
 
+
+    /** R3d: 'all[min..max]': 0 <= min <= max, max >= 1 */
+    private fun checkCallBounds(asm: M2mTransformDomain) {
+        asm.allTransformRuleSet.forEach { rs ->
+            rs.rule.forEach { r ->
+                (r as? M2mTransformPatternRule)?.where?.filterIsInstance<RuleWhereForAll>()?.forEach { c ->
+                    val b = c.bounds
+                    val max = b.max
+                    if (b.min < 0 || (null != max && (max < b.min || max < 1))) {
+                        _issues.error(_locationMap?.get(c), M2mTransformIssues.M2M_050_CALL_BOUNDS, "In rule '${r.name.value}', the bounds of the call '${b.keyword()}' to rule '${c.ruleName.value}' are not valid.")
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * C18a (David 28 Dec 2026): the first row (in written order) with the source values wins. A row whose values for all domains but one
+     * are literals equal to those of an earlier row is never used towards that one domain: WARNING.
+     */
+    private fun checkTableRowsUsed(asm: M2mTransformDomain) {
+        fun literalKey(e: Expression?): Any? = (e as? LiteralExpression)?.let { Pair(it.qualifiedTypeName, it.value) }
+        asm.allTransformRuleSet.forEach { rs ->
+            rs.rule.filterIsInstance<M2MTransformTable>().forEach { t ->
+                val n = t.domainSignature.size
+                for (towards in 0 until n) {
+                    val seen = mutableMapOf<List<Any?>, Int>()
+                    t.row.forEachIndexed { ri, row ->
+                        val key = (0 until n).filter { it != towards }.map { literalKey(row.value.getOrNull(it)) }
+                        if (key.all { null != it }) {
+                            val earlier = seen[key]
+                            when (earlier) {
+                                null -> seen[key] = ri
+                                else -> _issues.warn(
+                                    _locationMap?.get(row), M2mTransformIssues.M2M_051_TABLE_ROW_NEVER_USED,
+                                    "In table '${t.name.value}', row ${ri + 1} is never used towards domain '${t.domainSignature[towards].domainRef.value}': row ${earlier + 1} has the same values for the other domains."
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * B23a (David 28 Dec 2026): a rule that extends another is checked and applied instead of it, so a property template of the extended
+     * rule's template for a domain that the extending rule's template for that domain does not have is neither checked nor applied for it: WARNING.
+     */
+    private fun checkSubRuleTemplates(asm: M2mTransformDomain) {
+        asm.allTransformRuleSet.forEach { rs ->
+            rs.rule.filterIsInstance<M2mTransformPatternRule>().forEach { sub ->
+                sub.extends.forEach { e ->
+                    val base = rs.findAllRuleOrNull(e.reference.asPossiblyQualifiedName.simpleName) as? M2mTransformPatternRule
+                    base?.domainTemplate?.forEach { bt ->
+                        val baseObj = bt.rhs as? ObjectTemplate
+                        val subObj = sub.findOwnedDomainTemplateOrNull(bt.domainRef)?.rhs as? ObjectTemplate
+                        if (null != baseObj && null != subObj) {
+                            val missing = baseObj.propertyTemplate.map { it.propertyName }.filter { null == subObj.findOwnedPropertyTemplateOrNull(it) }
+                            if (missing.isNotEmpty()) {
+                                _issues.warn(
+                                    ruleLocation(rs, sub.name), M2mTransformIssues.M2M_052_SUBRULE_OMITS_BASE_TEMPLATE,
+                                    "Rule '${sub.name.value}' extends rule '${base.name.value}' but its template for domain '${bt.domainRef.value}' does not have ${missing.joinToString { "'${it.value}'" }}: that part of the template of '${base.name.value}' is not checked or applied where '${sub.name.value}' is chosen."
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun memberText(rhs: PropertyTemplateRhs): String = when (rhs) {
+        is ObjectTemplate -> rhs.identifier?.let { "'${it.value}'" } ?: "'${rhs.asString().replace(Regex("\\s+"), " ").trim()}'"
+        else -> "'${rhs.asString().replace(Regex("\\s+"), " ").trim()}'"
+    }
 }

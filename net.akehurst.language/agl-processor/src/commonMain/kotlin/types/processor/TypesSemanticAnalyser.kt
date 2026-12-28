@@ -690,6 +690,35 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          * is unguarded; inside a type argument or a tuple field it is guarded, and recursion through it is allowed ('union Json = String | List<Json>').
          * Each type on a cycle is reported (review item A5). Supertypes and alternatives that do not resolve (yet) are not followed.
          */
+        /**
+         * R4c (B25-E, David 28 Dec 2026): which properties may be 'idn' (part of the identity used by '=='). An 'idn' property must be
+         * a property of a data type; a stored 'val' set by the constructor, or a derived property implemented in Kotlin
+         * (a derived 'idn' with no Kotlin implementation is an ERROR until the types DSL has defining expressions, issue #84);
+         * not a 'var' and not a 'ref' (a reference is resolved later, the key is fixed when the constructor ends).
+         */
+        fun checkIdnProperties(definition: TypesDomain, locationMap: LocationMap?): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.filterIsInstance<StructuredType>().forEach { td ->
+                    td.property.filter { it.isIdentity }.forEach { p ->
+                        val why = when {
+                            td !is DataType -> "only properties of a data type can be 'idn'"
+                            p.isReference -> "a 'ref' property can't be 'idn' (a reference is resolved later, the identity is fixed when the constructor ends)"
+                            p.isReadWrite -> "a 'var' property can't be 'idn' (the identity is fixed when the constructor ends)"
+                            p.isDerived && null == td.implementation -> "a derived 'idn' property needs a Kotlin implementation (defining expressions in the types DSL are issue #84)"
+                            p.isStored && p.isConstructor.not() -> "a stored 'idn' property must be set by the constructor"
+                            else -> null
+                        }
+                        if (null != why) issues.error(
+                            locationMap?.get(p) ?: locationMap?.get(td), TypesIssues.TYP_030_IDN_PROPERTY,
+                            "Property '${p.name.value}' of '${td.name.value}': $why"
+                        )
+                    }
+                }
+            }
+            return issues
+        }
+
         fun checkCycles(definition: TypesDomain, locationMap: LocationMap?): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
             fun sig(td: TypeDefinition) = td.qualifiedName.value
@@ -812,6 +841,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         _issues.addAllFrom(checkExpansiveSupertypes(asm, locationMap))
         _issues.addAllFrom(checkStdSupertypes(asm, locationMap))
         _issues.addAllFrom(checkCompositeReference(compositeReferenceIn(asm), locationMap))
+        _issues.addAllFrom(checkIdnProperties(asm, locationMap))
         asm.reportDuplicateDefinitionName(_issues, locationMap, "type", TypesIssues.TYP_014_DUPLICATE_TYPE)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)
     }

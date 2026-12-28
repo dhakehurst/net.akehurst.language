@@ -141,5 +141,8 @@ class test_Doc_TypesIssues {
     fun TYP_028() = assertRaises(TypesIssues.TYP_028_REF_ON_LIST_SEPARATED, "data Item { }\ndata A { ref val p: ListSeparated<Item, Item, Item> }")
 
     @Test
+    fun TYP_030() = assertRaises(TypesIssues.TYP_030_IDN_PROPERTY, "data Item {\n  var idn name: String\n}")
+
+    @Test
     fun TYP_031() = assertRaises(TypesIssues.TYP_031_REF_ON_VALUE_SUPERTYPE, "interface I { }\nvalue V : I(val s: String)\ndata A { ref val p: I }")
 }

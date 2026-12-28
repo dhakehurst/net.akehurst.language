@@ -692,6 +692,13 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                                 else -> v
                             }
                         }
+                        // R1 (B25-E, David 28 Dec 2026): a Kotlin Set or Map read from a Kotlin object must not hold two elements (keys) equal by agl's '=='
+                        if (obj !is AsmStructure) kotlinCollectionMergedByAgl(value)?.let { (a, b) ->
+                            return issueErrorReturnNothing(
+                                null, ExpressionsIssues.EXP_127_KOTLIN_COLLECTION_MERGED_ON_READ,
+                                "The value of property '$propertyName' read from '${obj::class.simpleName}' holds '$a' and '$b', which are equal by agl '==' but not by Kotlin equals"
+                            )
+                        }
                         when (propRes) {
                             null -> value?.let { toTypedObject(value, StdLibDefault.AnyType) }
                                 ?: when {
@@ -708,6 +715,40 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 }
             }
         }
+    }
+
+    /** R1: two elements (or keys) of a Kotlin Set or Map that agl's '==' finds equal, null if there are none (or [value] is not a Set or Map) */
+    private fun kotlinCollectionMergedByAgl(value: Any?): Pair<Any?, Any?>? {
+        val elements: Collection<*> = when (value) {
+            is Set<*> -> value
+            is Map<*, *> -> value.keys
+            else -> return null
+        }
+        if (elements.size < 2) return null
+        val seen = HashMap<AglValueKey, Any?>()
+        for (e in elements) {
+            val k = AglValueKey(e, this)
+            if (seen.containsKey(k)) return Pair(seen[k], e)
+            seen[k] = e
+        }
+        return null
+    }
+
+    /** R1: an element (or key) of the agl Set or Map [value] that its Kotlin form [kotlinValue] merged with another, null if none was merged */
+    private fun mergedByKotlinOnStore(value: TypedObject, kotlinValue: Any?): Any? {
+        val aglElements: Collection<*> = when (val v = value.self) {
+            is Set<*> -> v
+            is Map<*, *> -> v.keys
+            else -> return null
+        }
+        val kotlinSize = when (kotlinValue) {
+            is Set<*> -> kotlinValue.size
+            is Map<*, *> -> kotlinValue.size
+            else -> return null
+        }
+        if (kotlinSize >= aglElements.size) return null
+        val seen = HashSet<Any?>()
+        return aglElements.firstOrNull { e -> seen.add(untypedAny(e)).not() }
     }
 
     private fun hasPropertyNamed(obj: Any, propertyName: String): Boolean = when (obj) {
@@ -839,7 +880,16 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                     else -> {
                         val obj = untyped(tobj)
                         val typeDef = propRes?.let { resolvedDefinitionOrNullOf(tobj.type) ?: tobj.type.resolvedDefinitionOrNull }
-                        set(obj, typeDef, propRes, propertyName, r, untyped(value))
+                        val uv = untyped(value)
+                        // R1 (B25-E, David 28 Dec 2026): storing an agl collection into a Kotlin Set or Map must not merge elements (keys) that agl keeps apart
+                        if (obj !is AsmStructure) mergedByKotlinOnStore(value, uv)?.let { merged ->
+                            issues.error(
+                                null, ExpressionsIssues.EXP_128_KOTLIN_COLLECTION_MERGED_ON_STORE,
+                                "Setting property '$propertyName' of '${obj::class.simpleName}': the Kotlin collection merges '$merged' with an element that is not equal to it by agl '=='"
+                            )
+                            return
+                        }
+                        set(obj, typeDef, propRes, propertyName, r, uv)
                     }
                 }
             }

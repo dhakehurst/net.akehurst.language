@@ -24,28 +24,64 @@ import net.akehurst.language.asm.api.AsmNothing
 import net.akehurst.language.asm.api.AsmPrimitive
 import net.akehurst.language.asm.api.AsmSet
 import net.akehurst.language.asm.api.AsmStructure
+import net.akehurst.kotlinx.utils.Reference
+import net.akehurst.kotlinx.utils.ResolutionState
+import net.akehurst.language.agl.simple.identityHashCodeOf
+import net.akehurst.language.asm.api.AsmEnumLiteral
+import net.akehurst.language.base.api.QualifiedName
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutator
+import net.akehurst.language.objectgraph.api.ObjectGraphAccessorMutatorCommon
 import net.akehurst.language.objectgraph.api.TypedObject
+import net.akehurst.language.types.api.DataType
+import net.akehurst.language.types.api.EnumType
+import net.akehurst.language.types.api.SingletonType
+import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.types.api.TypeInstance
+import net.akehurst.language.types.api.ValueType
 import net.akehurst.language.types.asm.StdLibDefault
+import kotlin.time.Instant
 
 /**
- * The equality of agl values, as the expression '==' (A8, A19, C10a, David 28 Dec 2026), on plain values or [TypedObject]s (or a mix):
+ * The one equality of agl values, the expression '==' (Part II, decision B25-E 6b-f, David 28 Dec 2026; A8, A19, C10a),
+ * on plain values or [TypedObject]s (or a mix). Objects are compared by their *runtime* type (never the static type after a cast):
  * - \$nothing equals only \$nothing;
  * - an Integer and a Real are equal when they are the same number, compared exactly (not after conversion to Real), so 1 == 1.0 and 0.0 == -0.0;
+ * - Strings, Booleans, Timestamps, enum literals and type values by value;
  * - a Pair by its two components, a tuple field by field (the same field names);
  * - collections element by element, by their kind: List (also ListSeparated) in order, OrderedSet in order, Set as a set, Bag as a multiset,
  *   Map as a set of entries; collections of different kinds are not equal (a List and a ListSeparated are both Lists);
  *   the elements are compared with this equality, whatever their static types;
- * - any other value (Strings, Booleans, enum literals, objects) by its own (Kotlin) equality, as before.
- *   (How data objects compare is not decided yet, it is left as it was.)
+ * - an object of a `value` type: the same definition and all its stored properties equal;
+ * - an object of a `data` type that declares or inherits `idn` properties: the same definition and all `idn` values equal;
+ *   an `idn` value \$nothing makes the object equal only to itself;
+ * - an object of a `singleton` type: the same definition;
+ * - a reference (R5): two resolved references when their targets are equal; a failed or unresolved reference only to itself;
+ *   a reference and a value that is not a reference are not equal;
+ * - any other object (a `data` type without `idn`, an unknown type, an Exception, a lambda): only itself (===), also agl's own objects (R6).
+ *   The objects' own Kotlin equals is not used (K3).
+ *
+ * The runtime type of an object is found by the accessor-mutator of a [TypedObject] operand (or of the TypedObject holding the collection
+ * being compared); an object whose type cannot be found (no TypedObject around it) is compared as an object of an unknown type.
  *
  * [hash] is consistent with [equal], so that Set elements and Map keys can use it (1 and 1.0 are the same key), see [AglValueKey].
  */
 internal object AglValueEquality {
 
+    /** an enum literal held as its name (e.g. over AsmSimple), known as a literal only by the type of the TypedObject that holds it */
+    private data class EnumLiteralKey(val enumType: QualifiedName, val literal: String)
+
     /** the plain value of [v]: the value of a TypedObject or an ASM primitive, \$nothing as Unit, Kotlin Int/Short/Byte as Long and Float as Double */
     fun plain(v: Any?): Any = when (v) {
         null -> Unit
-        is TypedObject -> plain(v.self)
+        is TypedObject -> {
+            val self = v.self
+            val def = v.type.resolvedDefinitionOrNull
+            when {
+                self is String && def is EnumType -> EnumLiteralKey(def.qualifiedName, self)
+                else -> plain(self)
+            }
+        }
+
         is AsmNothing -> Unit
         is AsmPrimitive -> plain(v.value)
         is AsmList -> v.elements
@@ -57,7 +93,16 @@ internal object AglValueEquality {
         else -> v
     }
 
-    fun equal(a: Any?, b: Any?): Boolean {
+    /** the accessor-mutator that knows the types of the objects in [a] or [b], else [outer] */
+    private fun ctxOf(a: Any?, b: Any?, outer: ObjectGraphAccessorMutatorCommon?): ObjectGraphAccessorMutatorCommon? =
+        (a as? TypedObject)?.accessor ?: (b as? TypedObject)?.accessor ?: outer
+
+    fun equal(a: Any?, b: Any?): Boolean = eq(null, a, b)
+
+    fun hash(v: Any?): Int = hs(null, v)
+
+    private fun eq(outer: ObjectGraphAccessorMutatorCommon?, a: Any?, b: Any?): Boolean {
+        val ctx = ctxOf(a, b, outer)
         val x = plain(a)
         val y = plain(b)
         if (x === y) return true
@@ -71,39 +116,138 @@ internal object AglValueEquality {
 
             x is Long && y is Double -> sameNumber(x, y)
             x is Double && y is Long -> sameNumber(y, x)
-            x is Pair<*, *> && y is Pair<*, *> -> equal(x.first, y.first) && equal(x.second, y.second)
-            isTuple(x) && isTuple(y) -> tupleEqual(x as AsmStructure, y as AsmStructure)
-            x is Map<*, *> && y is Map<*, *> -> x.size == y.size && sameElements(x.entries.map { Pair(it.key, it.value) }, y.entries.map { Pair(it.key, it.value) })
-            x is List<*> && y is List<*> -> x.size == y.size && inOrder(x, y)
-            x is OrderedSet<*> && y is OrderedSet<*> -> x.size == y.size && inOrder(x, y)
+            x is Pair<*, *> && y is Pair<*, *> -> eq(ctx, x.first, y.first) && eq(ctx, x.second, y.second)
+            isTuple(x) && isTuple(y) -> tupleEqual(ctx, x as AsmStructure, y as AsmStructure)
+            x is Map<*, *> && y is Map<*, *> -> x.size == y.size && sameElements(ctx, x.entries.map { Pair(it.key, it.value) }, y.entries.map { Pair(it.key, it.value) })
+            x is List<*> && y is List<*> -> x.size == y.size && inOrder(ctx, x, y)
+            x is OrderedSet<*> && y is OrderedSet<*> -> x.size == y.size && inOrder(ctx, x, y)
             x is OrderedSet<*> || y is OrderedSet<*> -> false
-            x is Set<*> && y is Set<*> -> x.size == y.size && sameElements(x, y)
-            x is Bag<*> && y is Bag<*> -> x.size == y.size && sameMultiset(x, y)
+            x is Set<*> && y is Set<*> -> x.size == y.size && sameElements(ctx, x, y)
+            x is Bag<*> && y is Bag<*> -> x.size == y.size && sameMultiset(ctx, x, y)
             x is Collection<*> || y is Collection<*> || x is Map<*, *> || y is Map<*, *> -> false
             x is Number && y is Number -> false // other numbers are not agl values
-            else -> x == y
+            x is ByteArray && y is ByteArray -> x.contentEquals(y) // Binary by content
+            x is Reference<*, *> || y is Reference<*, *> -> referenceEqual(ctx, x, y)
+            isPlainValue(x) || isPlainValue(y) -> x == y
+            else -> objectEqual(ctx, x, y)
         }
     }
 
-    fun hash(v: Any?): Int = when (val x = plain(v)) {
-        Unit -> 0
-        is Long -> x.hashCode()
-        is Double -> when {
-            isIntegral(x) -> x.toLong().hashCode() // 1.0 hashes as 1, 0.0 and -0.0 as 0
-            else -> x.hashCode()
+    private fun hs(outer: ObjectGraphAccessorMutatorCommon?, v: Any?): Int {
+        val ctx = ctxOf(v, null, outer)
+        return when (val x = plain(v)) {
+            Unit -> 0
+            is Long -> x.hashCode()
+            is Double -> when {
+                isIntegral(x) -> x.toLong().hashCode() // 1.0 hashes as 1, 0.0 and -0.0 as 0
+                else -> x.hashCode()
+            }
+
+            is Pair<*, *> -> 31 * hs(ctx, x.first) + hs(ctx, x.second)
+            is Map<*, *> -> x.entries.sumOf { hs(ctx, it.key) xor hs(ctx, it.value) }
+            is List<*> -> x.fold(1) { acc, e -> 31 * acc + hs(ctx, e) }
+            is OrderedSet<*> -> x.fold(7) { acc, e -> 31 * acc + hs(ctx, e) }
+            is Collection<*> -> x.sumOf { hs(ctx, it) } // Set, Bag
+            is Number -> x.hashCode()
+            is ByteArray -> x.contentHashCode()
+            is Reference<*, *> -> when (val t = resolvedTarget(x)) {
+                null -> identityHashCodeOf(x)
+                else -> hs(ctx, t)
+            }
+
+            else -> when {
+                isTuple(x) -> (x as AsmStructure).property.values.sumOf { it.name.value.hashCode() xor hs(ctx, it.value) }
+                isPlainValue(x) -> x.hashCode()
+                else -> objectHash(ctx, x)
+            }
+        }
+    }
+
+    /** a value compared by its own (Kotlin) equality: String, Boolean, Char, Timestamp, enum literal, type value */
+    private fun isPlainValue(x: Any): Boolean = when (x) {
+        is String, is Boolean, is Char, is Instant, is Enum<*>, is AsmEnumLiteral, is EnumLiteralKey, is TypeInstance, is TypeDefinition -> true
+        else -> false
+    }
+
+    /** R5: the target of a resolved reference, null if it is not resolved (not yet, or failed) */
+    private fun resolvedTarget(r: Reference<*, *>): Any? = when (r.resolution) {
+        ResolutionState.RESOLVED -> r.resolved
+        else -> null
+    }
+
+    private fun referenceEqual(ctx: ObjectGraphAccessorMutatorCommon?, x: Any, y: Any): Boolean = when {
+        x is Reference<*, *> && y is Reference<*, *> -> {
+            val tx = resolvedTarget(x)
+            val ty = resolvedTarget(y)
+            when {
+                null == tx || null == ty -> false // x === y was checked by the caller
+                else -> eq(ctx, tx, ty)
+            }
         }
 
-        is Pair<*, *> -> 31 * hash(x.first) + hash(x.second)
-        is AsmStructure -> when {
-            isTuple(x) -> x.property.values.sumOf { it.name.value.hashCode() xor hash(it.value) }
-            else -> x.hashCode()
-        }
+        else -> false
+    }
 
-        is Map<*, *> -> x.entries.sumOf { hash(it.key) xor hash(it.value) }
-        is List<*> -> x.fold(1) { acc, e -> 31 * acc + hash(e) }
-        is OrderedSet<*> -> x.fold(7) { acc, e -> 31 * acc + hash(e) }
-        is Collection<*> -> x.sumOf { hash(it) } // Set, Bag
-        else -> x.hashCode()
+    /** what decides the equality of an object, by its runtime type */
+    private sealed class ObjectKind {
+        object Same : ObjectKind()
+        class Singleton(val def: TypeDefinition) : ObjectKind()
+        class Value(val def: TypeDefinition, val props: List<Any?>) : ObjectKind()
+        class Keyed(val def: TypeDefinition, val key: List<Any?>) : ObjectKind()
+    }
+
+    private fun kindOf(ctx: ObjectGraphAccessorMutatorCommon?, x: Any): ObjectKind {
+        if (x is Throwable || x is Function<*>) return ObjectKind.Same // D3a: an Exception only to itself; lambdas only to themselves
+        val og = ctx as? ObjectGraphAccessorMutator ?: return ObjectKind.Same
+        val type = og.typeFor(x, StdLibDefault.AnyType)
+        val def = type.resolvedDefinitionOrNull ?: return ObjectKind.Same
+        return when (def) {
+            is SingletonType -> ObjectKind.Singleton(def)
+            is ValueType -> {
+                val tobj = og.toTypedObject(x, type)
+                val props = og.allResolvedPropertyOf(type).filter { it.isStored }.sortedBy { it.name.value }.map { og.getProperty(tobj, it.name.value) }
+                ObjectKind.Value(def, props)
+            }
+
+            is DataType -> {
+                val idn = og.allResolvedPropertyOf(type).filter { it.isIdentity }.sortedBy { it.name.value }
+                when {
+                    idn.isEmpty() -> ObjectKind.Same
+                    else -> {
+                        val tobj = og.toTypedObject(x, type)
+                        val key = idn.map { og.getProperty(tobj, it.name.value) }
+                        when {
+                            key.any { Unit == plain(it) } -> ObjectKind.Same // an idn value \$nothing: the object equals only itself
+                            else -> ObjectKind.Keyed(def, key)
+                        }
+                    }
+                }
+            }
+
+            else -> ObjectKind.Same
+        }
+    }
+
+    private fun objectEqual(ctx: ObjectGraphAccessorMutatorCommon?, x: Any, y: Any): Boolean {
+        val kx = kindOf(ctx, x)
+        val ky = kindOf(ctx, y)
+        return when {
+            kx is ObjectKind.Singleton && ky is ObjectKind.Singleton -> kx.def.qualifiedName == ky.def.qualifiedName
+            kx is ObjectKind.Value && ky is ObjectKind.Value -> kx.def.qualifiedName == ky.def.qualifiedName && kx.props.size == ky.props.size &&
+                    kx.props.indices.all { eq(ctx, kx.props[it], ky.props[it]) }
+
+            kx is ObjectKind.Keyed && ky is ObjectKind.Keyed -> kx.def.qualifiedName == ky.def.qualifiedName && kx.key.size == ky.key.size &&
+                    kx.key.indices.all { eq(ctx, kx.key[it], ky.key[it]) }
+
+            else -> false // x === y was checked by the caller
+        }
+    }
+
+    private fun objectHash(ctx: ObjectGraphAccessorMutatorCommon?, x: Any): Int = when (val k = kindOf(ctx, x)) {
+        is ObjectKind.Singleton -> k.def.qualifiedName.hashCode()
+        is ObjectKind.Value -> k.props.fold(k.def.qualifiedName.hashCode()) { acc, p -> 31 * acc + hs(ctx, p) }
+        is ObjectKind.Keyed -> k.key.fold(k.def.qualifiedName.hashCode()) { acc, p -> 31 * acc + hs(ctx, p) }
+        ObjectKind.Same -> identityHashCodeOf(x)
     }
 
     /** true if [d] is a whole number in the range of an Integer (64 bits) */
@@ -114,41 +258,44 @@ internal object AglValueEquality {
 
     private fun isTuple(x: Any): Boolean = x is AsmStructure && x.qualifiedTypeName == StdLibDefault.TupleType.qualifiedName
 
-    private fun tupleEqual(x: AsmStructure, y: AsmStructure): Boolean =
-        x.property.size == y.property.size && x.property.all { (n, p) -> y.property[n]?.let { q -> equal(p.value, q.value) } ?: false }
+    private fun tupleEqual(ctx: ObjectGraphAccessorMutatorCommon?, x: AsmStructure, y: AsmStructure): Boolean =
+        x.property.size == y.property.size && x.property.all { (n, p) -> y.property[n]?.let { q -> eq(ctx, p.value, q.value) } ?: false }
 
-    private fun inOrder(x: Iterable<*>, y: Iterable<*>): Boolean {
+    private fun inOrder(ctx: ObjectGraphAccessorMutatorCommon?, x: Iterable<*>, y: Iterable<*>): Boolean {
         val i1 = x.iterator()
         val i2 = y.iterator()
         while (i1.hasNext() && i2.hasNext()) {
-            if (equal(i1.next(), i2.next()).not()) return false
+            if (eq(ctx, i1.next(), i2.next()).not()) return false
         }
         return i1.hasNext() == i2.hasNext()
     }
 
     /** the same distinct elements (as sets, the sizes are compared by the caller) */
-    private fun sameElements(x: Collection<*>, y: Collection<*>): Boolean {
-        val ys = y.mapTo(HashSet()) { AglValueKey(it) }
-        return x.all { AglValueKey(it) in ys }
+    private fun sameElements(ctx: ObjectGraphAccessorMutatorCommon?, x: Collection<*>, y: Collection<*>): Boolean {
+        val ys = y.mapTo(HashSet()) { AglValueKey(it, ctx) }
+        return x.all { AglValueKey(it, ctx) in ys }
     }
 
-    private fun sameMultiset(x: Collection<*>, y: Collection<*>): Boolean {
+    private fun sameMultiset(ctx: ObjectGraphAccessorMutatorCommon?, x: Collection<*>, y: Collection<*>): Boolean {
         val counts = HashMap<AglValueKey, Int>()
-        x.forEach { val k = AglValueKey(it); counts[k] = (counts[k] ?: 0) + 1 }
+        x.forEach { val k = AglValueKey(it, ctx); counts[k] = (counts[k] ?: 0) + 1 }
         y.forEach { e ->
-            val k = AglValueKey(e)
+            val k = AglValueKey(e, ctx)
             val c = counts[k] ?: return false
             if (1 == c) counts.remove(k) else counts[k] = c - 1
         }
         return counts.isEmpty()
     }
+
+    internal fun equalIn(ctx: ObjectGraphAccessorMutatorCommon?, a: Any?, b: Any?): Boolean = eq(ctx, a, b)
+    internal fun hashIn(ctx: ObjectGraphAccessorMutatorCommon?, v: Any?): Int = hs(ctx, v)
 }
 
 /** a value as a key of a Kotlin Set or Map with the agl value equality ([AglValueEquality]), e.g. 1 and 1.0 are the same key */
-internal class AglValueKey(val value: Any?) {
-    private val _hash by lazy { AglValueEquality.hash(value) }
+internal class AglValueKey(val value: Any?, private val ctx: ObjectGraphAccessorMutatorCommon? = null) {
+    private val _hash by lazy { AglValueEquality.hashIn(ctx, value) }
     override fun hashCode(): Int = _hash
-    override fun equals(other: Any?): Boolean = other is AglValueKey && AglValueEquality.equal(this.value, other.value)
+    override fun equals(other: Any?): Boolean = other is AglValueKey && AglValueEquality.equalIn(this.ctx ?: other.ctx, this.value, other.value)
     override fun toString(): String = "$value"
 }
 
@@ -166,14 +313,16 @@ internal fun Iterable<*>.aglContains(element: Any?): Boolean = this.any { AglVal
  * The keys of the map may be plain values or TypedObjects.
  */
 internal fun aglMapEntryOrNull(map: Map<*, *>, key: Any?): Map.Entry<*, *>? {
-    // fast paths: the key as it is, then its plain value (Kotlin equality implies agl equality)
-    if (map.containsKey(key)) return AglMapEntry(key, map[key])
     val plain = AglValueEquality.plain(key)
-    if (map.containsKey(plain)) return AglMapEntry(plain, map[plain])
-    // Kotlin equality may differ from agl equality only for numbers, collections, Pairs and tuples
     return when (plain) {
-        is Long, is Double, is Collection<*>, is Map<*, *>, is Pair<*, *>, is AsmStructure -> map.entries.firstOrNull { AglValueEquality.equal(it.key, key) }
-        else -> null
+        // fast paths for values whose Kotlin equality is the agl equality: the key as it is, then its plain value
+        is String, is Boolean, is Char -> when {
+            map.containsKey(key) -> AglMapEntry(key, map[key])
+            map.containsKey(plain) -> AglMapEntry(plain, map[plain])
+            else -> null
+        }
+        // otherwise (numbers, collections, Pairs, tuples, objects, references) Kotlin equality may differ from agl equality
+        else -> map.entries.firstOrNull { AglValueEquality.equal(it.key, key) }?.let { AglMapEntry(it.key, it.value) }
     }
 }
 

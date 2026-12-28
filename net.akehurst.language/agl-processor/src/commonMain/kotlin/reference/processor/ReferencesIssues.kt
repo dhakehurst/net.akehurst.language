@@ -166,4 +166,10 @@ object ReferencesIssues {
 
     /** In 'identify T by e as A | b', 'b' is read as a second alternative of the union type 'A | b', but is not a type. */
     val REF_046_UNION_ALTERNATIVE_NOT_A_TYPE = LanguageIssueDefinition("REF-046", "To separate identifying expressions, write (e as A) | b.")
+
+    /** R7b: an 'identify' or 'globally-identify' expression reads the object's own '$identity', which it defines. */
+    val REF_047_OWN_IDENTITY_USED = LanguageIssueDefinition("REF-047", "Use the object's properties, or the '\$identity' of another object such as its owner (see 'Identity' in the references documentation).")
+
+    /** R7b: identity expressions read each other's '$identity' in a cycle. */
+    val REF_048_IDENTITY_CYCLE = LanguageIssueDefinition("REF-048", "Break the cycle: let one of the identities use only properties (see 'Identity' in the references documentation).")
 }

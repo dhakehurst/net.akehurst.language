@@ -108,6 +108,9 @@ object TypesIssues {
     /** A 'ref' property or tuple field is (or holds) a ListSeparated (DP13a). */
     val TYP_028_REF_ON_LIST_SEPARATED = LanguageIssueDefinition("TYP-028", "Use a List of the referred type: the separators of a ListSeparated are tokens, not references.")
 
+    /** An 'idn' property is not one that may be part of the identity (R4c): data types only, a constructor-set 'val' or a Kotlin-implemented derived property. */
+    val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).")
+
     /** A 'ref' property refers to a type that a value or singleton type is below (DP21). */
     val TYP_031_REF_ON_VALUE_SUPERTYPE = LanguageIssueDefinition("TYP-031", "Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.")
 }

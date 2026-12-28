@@ -172,6 +172,18 @@ object M2mTransformIssues {
     /** A segment is given by a call whose rules all construct that side (':='): no template claims its elements, so checking that direction fails. */
     val M2M_049_SEGMENT_ONLY_CONSTRUCTED = LanguageIssueDefinition("M2M-049", "Add a rule the other way, with a template for this side, that extends the called rule; or accept that this direction cannot be checked.")
 
+    /** R3d: the bounds of an 'all[min..max]' call are not valid (min below 0, max below min or 0). */
+    val M2M_050_CALL_BOUNDS = LanguageIssueDefinition("M2M-050", "Write the bounds as [min..max] with 0 <= min <= max and max >= 1, or [min..*] (see 'Bounded collection calls' in the m2m documentation).")
+
+    /** C18a: a table row is never used towards a domain, as an earlier row has the same (literal) values for the other domains. */
+    val M2M_051_TABLE_ROW_NEVER_USED = LanguageIssueDefinition("M2M-051", "Remove the row, or change its values; the first row with the source values wins (see 'Tables' in the m2m documentation).")
+
+    /** B23a: a rule that extends another omits a property template of the extended rule's template; that part is not checked or applied where the extending rule is chosen. */
+    val M2M_052_SUBRULE_OMITS_BASE_TEMPLATE = LanguageIssueDefinition("M2M-052", "Repeat the property template in the extending rule, or extend an abstract rule (see 'Extending rules' in the m2m documentation).")
+
+    /** C3a: two member templates of one '&' or '|' group can match the same element; every split is tried, each one that matches is a binding. */
+    val M2M_053_MEMBERS_MAY_OVERLAP = LanguageIssueDefinition("M2M-053", "Make the member templates exclusive (e.g. different literal values of a property) if only one split is meant (see 'Members in & and |' in the m2m documentation).")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */
@@ -197,4 +209,7 @@ object M2mTransformIssues {
 
     /** MT-Q35: in a check, the 'when' of a relation uses a variable that has no value in the direction checked; the relation is skipped there. */
     val M2M_108_NOT_CHECKABLE = LanguageIssueDefinition("M2M-108", "In the 'when', use only values of the other domains, or check only the directions where it can be evaluated.")
+
+    /** C2a: the source values of a call do not match the called rule's source templates; they are skipped (in check and enforce). */
+    val M2M_109_SOURCE_NOT_MATCHED = LanguageIssueDefinition("M2M-109", "If these values should be related, change the called rule's source templates; otherwise filter them out before the call (see 'Calls whose source does not match' in the m2m documentation).")
 }

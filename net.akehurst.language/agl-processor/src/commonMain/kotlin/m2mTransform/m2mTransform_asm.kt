@@ -472,11 +472,12 @@ class RuleWhereCallRelationForAllDefault(
     ruleName: SimpleName,
     ruleArgument: List<ArgumentAssignment>,
     domainArgument: List<DomainAssignment>,
+    override val bounds: CallBounds = CallBoundsDefault.ANY,
 ) : RuleWhereCallRelationForAll, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("relate all", indent, imports)
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("relate ${bounds.keyword()}", indent, imports)
 
-    override fun toString(): String = "relate all ${ruleName.value}(...)"
+    override fun toString(): String = "relate ${bounds.keyword()} ${ruleName.value}(...)"
 }
 
 class RuleWhereCallMappingDefault(
@@ -494,11 +495,12 @@ class RuleWhereCallMappingForAllDefault(
     ruleName: SimpleName,
     ruleArgument: List<ArgumentAssignment>,
     domainArgument: List<DomainAssignment>,
+    override val bounds: CallBounds = CallBoundsDefault.ANY,
 ) : RuleWhereCallMappingForAll, Expression, RuleCallAbstract(ruleName, ruleArgument, domainArgument) {
 
-    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("map all", indent, imports)
+    override fun asString(indent: Indent, imports: List<Import>): String = callAsString("map ${bounds.keyword()}", indent, imports)
 
-    override fun toString(): String = "map all ${ruleName.value}(...)"
+    override fun toString(): String = "map ${bounds.keyword()} ${ruleName.value}(...)"
 }
 
 
@@ -833,3 +835,13 @@ internal fun propertyTemplateBlockAsString(propertyTemplate: List<PropertyTempla
 }
 
 internal fun optionsAndLinesAsString(lines: List<String>, indent: Indent): String = lines.joinToString(separator = "") { "$indent$it\n" }
+
+/** R3d: the bounds of 'relate all[min..max]' / 'map all[min..max]' / 'opt' */
+data class CallBoundsDefault(override val min: Int, override val max: Int?, override val isOpt: Boolean = false) : CallBounds {
+    companion object {
+        val ANY = CallBoundsDefault(0, null)
+        val OPT = CallBoundsDefault(0, 1, true)
+    }
+
+    override fun toString(): String = keyword()
+}

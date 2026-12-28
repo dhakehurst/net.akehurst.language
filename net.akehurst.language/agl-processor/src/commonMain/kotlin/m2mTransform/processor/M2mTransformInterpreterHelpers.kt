@@ -22,6 +22,7 @@ import net.akehurst.language.base.api.asPossiblyQualifiedName
 import net.akehurst.kotlinx.utils.ReferenceKey
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.m2mTransform.api.M2mTransformRule
+import net.akehurst.language.m2mTransform.api.M2mTransformAbstractRule
 import net.akehurst.language.base.api.SimpleName
 import net.akehurst.kotlinx.utils.Reference
 import net.akehurst.language.asm.api.AsmReference
@@ -151,8 +152,10 @@ object M2mTransformInterpreterHelpers {
      * - a member matches exactly one element ([memberMatches] gives its results, empty if it does not match);
      * - a guided segment holds exactly the elements its guide accepts ([segmentAccepts]), an unguided one any elements (the remainder);
      * - ',' (ordered only): the parts are contiguous blocks, in order;
-     * - '&': each element goes to the one part that accepts it, else to the part with the remainder; accepted by several parts: [onSeveralParts], no match;
-     * - '|': each element goes to every part that accepts it, else to the part with the remainder.
+     * - '&': a member takes one element, every split is tried (C3a); each other element goes to the one other part that accepts it, else to the
+     *   part with the remainder; accepted by several guided parts: [onSeveralParts], no match;
+     * - '|': a member takes one element, every split is tried (C3a); each element goes to every other part that accepts it, else (if no member holds it)
+     *   to the part with the remainder.
      * Within a part of an ordered collection the elements keep their order.
      * When the guided segments are not split in one way only (two adjacent parts accept the same element), [onSeveralParts] and no match.
      */
@@ -236,26 +239,51 @@ object M2mTransformInterpreterHelpers {
                 }
 
                 CollectionCombinationKind.INTERLEAVE, CollectionCombinationKind.UNION -> {
+                    // C3a (David 28 Dec 2026): a member takes exactly one element and every split is tried (each that matches is a binding);
+                    // the other parts get the elements as before: a guided segment exactly those it accepts (guard first), the rest the remainder.
+                    // In '&' each element is in one part only, so a member does not take an element another member or a guided part takes.
                     val isUnion = p.kind == CollectionCombinationKind.UNION
                     val remainder = p.part.indexOfFirst { hasRemainder(it) }
-                    val byPart = List(p.part.size) { mutableListOf<Int>() }
-                    var ok = true
-                    for (e in idx) {
-                        val cand = p.part.indices.filter { accepts(p.part[it], e) }
-                        when {
-                            cand.isEmpty() && remainder >= 0 -> byPart[remainder].add(e)
-                            cand.isEmpty() -> ok = false // an element no part can hold
-                            1 == cand.size || isUnion -> cand.forEach { byPart[it].add(e) }
-                            else -> {
-                                onSeveralParts(e); severalParts = true; ok = false
+                    val memberParts = p.part.indices.filter { p.part[it] is CollectionPartElement }
+                    val otherParts = p.part.indices.filter { p.part[it] !is CollectionPartElement }
+                    val result = mutableListOf<CombinationMatch<R>>()
+                    fun assignRest(chosen: List<Int>) {
+                        val byPart = List(p.part.size) { mutableListOf<Int>() }
+                        for (e in idx) {
+                            if (!isUnion && e in chosen) continue
+                            val cand = otherParts.filter { accepts(p.part[it], e) }
+                            when {
+                                cand.isEmpty() && e in chosen -> Unit // in '|', held by a member
+                                cand.isEmpty() && remainder >= 0 -> byPart[remainder].add(e)
+                                cand.isEmpty() -> return // an element no part can hold
+                                1 == cand.size || isUnion -> cand.forEach { byPart[it].add(e) }
+                                else -> {
+                                    // M2M-107: only for guided parts; members are split above
+                                    if (!severalParts) onSeveralParts(e)
+                                    severalParts = true
+                                    return
+                                }
                             }
                         }
-                        if (!ok) break
+                        val memberMatches = memberParts.mapIndexed { k, mi -> match(p.part[mi], listOf(chosen[k])) }
+                        result.addAll(product(memberMatches + otherParts.map { match(p.part[it], byPart[it]) }))
                     }
-                    when {
-                        ok -> product(p.part.indices.map { match(p.part[it], byPart[it]) })
-                        else -> emptyList()
+
+                    fun chooseMembers(k: Int, chosen: List<Int>) {
+                        if (k == memberParts.size) {
+                            assignRest(chosen)
+                            return
+                        }
+                        val member = p.part[memberParts[k]]
+                        for (e in idx) {
+                            if (!isUnion && e in chosen) continue
+                            // guard first: in '&' an element a guided part accepts is that part's
+                            if (!isUnion && otherParts.any { accepts(p.part[it], e) }) continue
+                            if (accepts(member, e)) chooseMembers(k + 1, chosen + e)
+                        }
                     }
+                    chooseMembers(0, emptyList())
+                    result
                 }
             }
 
@@ -599,6 +627,10 @@ object M2mTransformInterpreterHelpers {
     fun M2mTransformExecution.ruleFor(call: RuleCall): M2mTransformRule? = targetTransform.findAllRuleOrNull(call.ruleName) ?: call.resolved
 
     fun M2mTransformExecution.ruleNamed(name: SimpleName): M2mTransformRule? = targetTransform.findAllRuleOrNull(name)
+
+    /** whether a rule that is not abstract extends 'rule' in the executing transform (rule extends as override) */
+    fun M2mTransformExecution.hasOverridingRule(rule: M2mTransformRule): Boolean =
+        targetTransform.allRule.any { r -> r !is M2mTransformAbstractRule && r !== rule && r.extendsRule(rule) { ruleNamed(it) } }
 
     val RuleWhere.domainArgumentNames: List<String> get() = this.domainArgument.flatMap { it.expression.freeVariables } //TODO: does not handle RuleWhen freeVars !
     val RuleCall.ruleArgumentNames: List<String> get() = this.ruleArgument.flatMap { it.expression.freeVariables } //TODO: does not handle RuleWhen freeVars !

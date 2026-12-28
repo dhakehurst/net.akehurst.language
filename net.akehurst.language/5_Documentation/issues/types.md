@@ -348,6 +348,21 @@ data A { ref val p: ListSeparated<Item, Item, Item> }
 
 See [Syntax](../dsl/types.md#syntax).
 
+### TYP-030
+
+**A property marked `idn` that cannot be part of the identity (error).**
+Hint: Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).
+
+```
+data Item {
+  var idn name: String
+}
+```
+
+The `idn` properties of a `data` type decide `==` on its objects, so their values must be known when an object is constructed and never change:
+an `idn` property is a stored `val` set by a constructor parameter, or a derived property implemented in Kotlin. A `var`, a `ref`, a stored property
+that no constructor parameter sets, or a derived property with no Kotlin implementation is an error. See [Equality](../dsl/expressions.md#equality).
+
 ### TYP-031
 
 **A `ref` property refers to a supertype of a value or singleton type (error).**

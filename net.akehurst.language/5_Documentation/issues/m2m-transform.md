@@ -494,6 +494,63 @@ Enforcing towards `d` puts the discs `CircleDiscMake` makes into `cd`, but check
 accepts them, so they are in no part and the relation does not hold. Make `CircleDiscMake` extend an abstract rule, call that rule, and add
 a rule extending it with a template for `d` (e.g. `domain d disc:Disc { label == n  size == 1 }`).
 
+### M2M-050
+
+**The bounds of an `all[min..max]` call are not valid (error).**
+Hint: Write the bounds as [min..max] with 0 <= min <= max and max >= 1, or [min..*] (see 'Bounded collection calls' in the m2m documentation).
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { circle == cs }
+  domain d sh:Sheet { disc == ds }
+  where { relate all[2..1] CircleDisc { s := cs  d := ds } }
+}
+relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+```
+
+`min` must be 0 or more, and `max` at least `min` and at least 1 (or `*`). See [Bounded collection calls](../dsl/m2m-transform.md#bounded-collection-calls).
+
+### M2M-051
+
+**A table row is never used towards a domain (warning).**
+Hint: Remove the row, or change its values; the first row with the source values wins (see 'Tables' in the m2m documentation).
+
+```agl
+table SizeName {
+  domain s :String   domain d :String
+  values '5'  to  'small'
+  values '5'  to  'tiny'
+}
+```
+
+The first row with the source values is used, so towards `d` the second row is never used for `'5'`. See [table](../dsl/m2m-transform.md#table).
+
+### M2M-052
+
+**A rule that extends another omits a property template of the extended rule's template (warning).**
+Hint: Repeat the property template in the extending rule, or extend an abstract rule (see 'Extending rules' in the m2m documentation).
+
+```agl
+relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n  size == 1 } }
+relation BigCircleDisc : CircleDisc { domain s c:Circle { name == n  radius == 10 }  domain d disc:Disc { label == n } }
+```
+
+Where `BigCircleDisc` is chosen instead of `CircleDisc`, only its own templates are checked or applied, so `size == 1` is not. See [Extending rules](../dsl/m2m-transform.md#extending-rules).
+
+### M2M-053
+
+**Two members of one `&` or `|` group can match the same element (warning).**
+Hint: Make the member templates exclusive (e.g. different literal values of a property) if only one split is meant (see 'Members in & and |' in the m2m documentation).
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { circle == cs }
+  domain d sh:Sheet { disc == [ x:Disc { } & y:Disc { } & ... ] }
+}
+```
+
+Each member takes one element and every split is tried, so each way of choosing `x` and `y` is a binding. See [Members in & and |](../dsl/m2m-transform.md#members-in--and-).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**
@@ -547,3 +604,20 @@ Hint: In the 'when', use only values of the other domains, or check only the dir
 
 The `when` is evaluated before the checked domain is matched, so its variables must come from the other domains. The relation is
 skipped in that direction. See [A `when` that cannot be checked in a direction](../dsl/m2m-transform.md#a-when-that-cannot-be-checked-in-a-direction).
+
+### M2M-109
+
+**Source values of a call that the called rule's source templates do not match; they are skipped (warning).**
+Hint: If these values should be related, change the called rule's source templates; otherwise filter them out before the call (see 'Calls whose source does not match' in the m2m documentation).
+
+```agl
+top relation PictureSheet {
+  domain s p:Picture { shape == ss }
+  domain d sh:Sheet { disc == ds }
+  where { relate all CircleDisc { s := ss  d := ds } }
+}
+relation CircleDisc { domain s c:Circle { name == n }  domain d disc:Disc { label == n } }
+```
+
+A shape that is not a `Circle` is skipped, when enforcing and when checking, as one for which the rule's `when` does not hold would be.
+See [Calls whose source does not match](../dsl/m2m-transform.md#calls-whose-source-does-not-match).

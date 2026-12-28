@@ -66,11 +66,12 @@ private class TypedObjectAny(
 
     override fun asString(indent: Indent): String = "$indent$self"
 
-    // C10a (David 28 Dec 2026): the agl value equality, so that Set elements and Map keys are compared as '==' does (1 and 1.0 are the same)
-    override fun hashCode(): Int = AglValueEquality.hash(self)
+    // K3 (David 28 Dec 2026): Kotlin equals/hashCode of the wrapper are agl's '==' (AglValueEquality), using the runtime type of the wrapped value,
+    // so that Kotlin Sets and Maps of TypedObjects merge elements as agl does (1 and 1.0 are the same; objects by idn or the same object)
+    override fun hashCode(): Int = AglValueEquality.hash(this)
     override fun equals(other: Any?): Boolean = when {
         other !is TypedObject -> false
-        else -> AglValueEquality.equal(self, other.self)
+        else -> AglValueEquality.equal(this, other)
     }
 
     override fun toString(): String = "$self : ${type.qualifiedTypeName}"
@@ -403,7 +404,11 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
             is AsmReference -> (rhs.self as AsmReference).value ?: rhs.self
             else -> rhs.self
         }
-        return lhsResolved == rhsResolved
+        // one equality (B25-E 6b-f): agl's '=='; a resolved AsmReference stands for the object it refers to, as reading the property gives it
+        return when {
+            lhsResolved === lhs.self && rhsResolved === rhs.self -> AglValueEquality.equal(lhs, rhs)
+            else -> AglValueEquality.equalIn(this, if (lhsResolved === lhs.self) lhs else lhsResolved, if (rhsResolved === rhs.self) rhs else rhsResolved)
+        }
     }
 
     // TODO #95 a private marker for \$nothing instead of Unit
