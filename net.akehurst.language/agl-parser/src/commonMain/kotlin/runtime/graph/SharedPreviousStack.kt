@@ -20,13 +20,15 @@ package net.akehurst.language.agl.runtime.graph
 import net.akehurst.kotlinx.collections.BinaryHeap
 
 /**
- * One part of a shared previous set: the nodes (all in the same parser state [state]) that are previous nodes of
- * every node of the rule instance [key] (formal proof, Def sharedprev, with the shared set split by the state of
- * its members). Members are only ever added, never removed, while a parse runs (Lemma sharedprev).
+ * One part of a shared previous set: the nodes (all with the same context: parser state [state], and the state [recorded]
+ * that a node in a recording state of a filter records) that are previous nodes of every node of the rule instance [key]
+ * (formal proof, Def sharedprev: the set Π(A,o,h,λ,c) is split by the context c of its members, F1).
+ * Members are only ever added, never removed, while a parse runs (Lemma sharedprev).
  */
 class PrevClass<E>(
     val key: Any,
-    val state: Any
+    val state: Any,
+    val recorded: Any? = null
 ) {
     // a class usually has few members: they are searched linearly until there are more than a few
     private var _memberSet: HashSet<E>? = null
@@ -72,9 +74,10 @@ class PrevClass<E>(
  * The graph-structured stack with shared previous sets (formal proof §sec:cubic, Def sharedprev, Lemma sharedprev, Thm cubic).
  *
  * The previous set of a node is a set of [PrevClass]es (union semantics):
- *  - WIDTH (and EMBED) from an incomplete head μ to a leaf ℓ: μ is added to the class (ℓ, state of μ), ℓ refers to it;
+ *  - WIDTH (and EMBED) from an incomplete head μ to a leaf ℓ: μ is added to the class (ℓ, context of μ), ℓ refers to it;
  *  - HEIGHT from a complete node ν over its previous μ to a new node ν': μ is added to the class
- *    ((state of ν', start of ν', runtime lookahead of ν'), state of μ) and ν' refers to it;
+ *    ((state of ν', start of ν', runtime lookahead of ν'), context of μ) and ν' refers to it (and to no other class);
+ *  - the context of μ is its state, and the state it records if that is a recording state of a filter (C1, F1);
  *  - GRAFT from a complete node ν over its previous μ, taken for the class c of μ: the new node refers to c (nothing is copied).
  *
  * Nothing is ever removed from a class or from the previous set of a node. A node is grown (taken from the heap)
@@ -91,6 +94,8 @@ class PrevClass<E>(
 class SharedPreviousStack<E>(
     val _growingHeadHeap: BinaryHeap<E, E>,
     val stateOf: (E) -> Any,
+    // the state a node in a recording state of a filter records (formal definition C1), else null: part of the context of a member
+    val recordedOf: (E) -> Any?,
     val isComplete: (E) -> Boolean,
     val endOf: (E) -> Int,
     val keepRegrowHeads: Boolean = false
@@ -245,18 +250,20 @@ class SharedPreviousStack<E>(
         return existed.not()
     }
 
+    /** the class of [key] for members with the context ([stateOfMembers], [recordedOfMembers]) (Def sharedprev, F1) */
     @Suppress("UNCHECKED_CAST")
-    fun classFor(key: Any, stateOfMembers: Any): PrevClass<E> {
+    fun classFor(key: Any, stateOfMembers: Any, recordedOfMembers: Any? = null): PrevClass<E> {
+        fun same(c: PrevClass<*>) = c.state == stateOfMembers && c.recorded == recordedOfMembers
         return when (val v = _classes[key]) {
-            null -> PrevClass<E>(key, stateOfMembers).also { _classes[key] = it }
-            is PrevClass<*> -> when (v.state) {
-                stateOfMembers -> v as PrevClass<E>
-                else -> PrevClass<E>(key, stateOfMembers).also { _classes[key] = arrayListOf(v, it) }
+            null -> PrevClass<E>(key, stateOfMembers, recordedOfMembers).also { _classes[key] = it }
+            is PrevClass<*> -> when {
+                same(v) -> v as PrevClass<E>
+                else -> PrevClass<E>(key, stateOfMembers, recordedOfMembers).also { _classes[key] = arrayListOf(v, it) }
             }
 
             else -> {
                 val l = v as ArrayList<PrevClass<E>>
-                l.firstOrNull { it.state == stateOfMembers } ?: PrevClass<E>(key, stateOfMembers).also { l.add(it) }
+                l.firstOrNull { same(it) } ?: PrevClass<E>(key, stateOfMembers, recordedOfMembers).also { l.add(it) }
             }
         }
     }
@@ -272,11 +279,14 @@ class SharedPreviousStack<E>(
     // the number of the last sweep
     private var _sweepNumber = 0
 
-    /** WIDTH, EMBED, HEIGHT: [previous] becomes a previous of [next], in the class ([key], state of previous) */
+    /**
+     * WIDTH, EMBED, HEIGHT: [previous] becomes a previous of [next], in the class ([key], context of previous);
+     * [next] refers only to that class, the set of its own previous (Def sharedprev, F1)
+     */
     fun pushMember(previous: E, next: E, key: Any) {
         // previous has been grown (as GraphStructuredStack.push does, it is no longer a head unless it is still to be regrown)
         if (this._toRegrow.contains(previous).not()) heapRemove(previous)
-        val c = classFor(key, stateOf(previous))
+        val c = classFor(key, stateOf(previous), recordedOf(previous))
         addMember(c, previous)
         addClass(next, c)
     }
@@ -308,17 +318,25 @@ class SharedPreviousStack<E>(
         if (ni.addClass(c)) {
             c.addReferencedBy(node)
             for (w in ni.watchers) {
+                if (notBeforeCurrentPosition(w).not()) continue
                 val wi = _nodes[w]!!
                 if (wi.addPendingPair(Pair(node, c as PrevClass<E>?))) makeHead(w, true)
             }
         }
     }
 
+    /**
+     * Late work (a member that joins a class, or a class that a previous gets, after the complete nodes over it were grown)
+     * is not done by a complete node that ends before the current position, the end of the head being grown (Def sharedprev, G7):
+     * all work stays at the current position. A node that ends later (a leaf) has not been grown yet and takes it when it is grown.
+     */
+    private fun notBeforeCurrentPosition(n: E): Boolean = _growing?.let { endOf(n) >= endOf(it) } ?: true
+
     private fun addMember(c: PrevClass<E>, member: E) {
         if (c.add(member)) {
             val mi = info(member)
             for (n in c.referencedBy) {
-                if (isComplete(n)) {
+                if (isComplete(n) && notBeforeCurrentPosition(n)) {
                     val ni = _nodes[n]!!
                     mi.addWatcher(n)
                     if (addPairsFor(ni, member, mi)) makeHead(n, true)
@@ -345,6 +363,7 @@ class SharedPreviousStack<E>(
             }
             // the classes of 'node' are a new class of the previous of the complete nodes that have 'node' as a previous
             for (w in ni.watchers) {
+                if (notBeforeCurrentPosition(w).not()) continue
                 val wi = _nodes[w]!!
                 val p = Pair(node, c as PrevClass<E>?)
                 if (wi.addPendingPair(p)) makeHead(w, true)

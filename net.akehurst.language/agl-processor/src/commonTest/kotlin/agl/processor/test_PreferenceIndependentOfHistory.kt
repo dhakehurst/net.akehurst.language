@@ -65,6 +65,26 @@ class test_PreferenceIndependentOfHistory {
         }
     """.trimIndent()
 
+    // Example 62 of the formal definition: after 'a', the contexts H and K give the same state for Y; the shared previous sets
+    // must be split by the state a recording node records (F1), else the E of the context K takes the filter outcome of the context H
+    private val grammarEx62Str = """
+        namespace test
+        grammar G {
+            S = H Y 'c' 'd' | K W 'c' 'e' ;
+            H = 'a' ;
+            K = 'a' ;
+            W = Y | Y 'p' 'b' ;
+            Y = 'a' O E ;
+            E = R1 | 'a' ;
+            R1 = E O E ;
+            O = 'p' | 'm' ;
+            preference E {
+                R1 on 'p' left
+                Y on 'p' left
+            }
+        }
+    """.trimIndent()
+
     private fun accepts(sentence: String, build: Boolean, before: List<String>, grammar: String = grammarStr): Boolean {
         val r = Agl.processorFromString<Any, Any>(grammar)
         assertTrue(r.issues.errors.isEmpty(), r.issues.toString())
@@ -94,6 +114,20 @@ class test_PreferenceIndependentOfHistory {
             for (before in listOf(emptyList(), listOf("aapaz", "aapamz", "aamamz", "aapa"), listOf("aapaz", "aapamzc"))) {
                 assertEquals(false, accepts("aapamz", build, before, grammarMergedMemberStr), "build=$build, before=$before")
                 assertEquals(false, accepts("aamamz", build, before, grammarMergedMemberStr), "build=$build, before=$before")
+            }
+        }
+    }
+
+    @Test
+    fun aapamapace_rejected_in_every_mode() {
+        // the head E over 'ama' in the context Y = 'a' O . E with next 'p': below K, 'p' can follow Y (W = Y 'p' 'b'), so "Y on 'p' left"
+        // keeps only the graft completing Y and removes the HEIGHT into R1; below H only R1 matches and the HEIGHT is kept.
+        // Both trees of 'aapamapace' go through K and neither is admissible, so it is rejected; 'aapamapacd' goes through H and is accepted.
+        // The HEIGHT kept below H must not reach the context K through a shared previous set (formal definition Example 62, F1)
+        for (build in listOf(false, true)) {
+            for (before in listOf(emptyList(), listOf("aapapacd", "aapamacd", "aapapapace"))) {
+                assertEquals(false, accepts("aapamapace", build, before, grammarEx62Str), "build=$build, before=$before")
+                assertEquals(true, accepts("aapamapacd", build, before, grammarEx62Str), "build=$build, before=$before")
             }
         }
     }

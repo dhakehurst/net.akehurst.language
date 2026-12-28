@@ -961,6 +961,27 @@ internal class RuntimeParserAgl(
         }
     }
 
+    /**
+     * The heights among the [candidates] of a complete [head] over a previous in [previousState] that [heightOnlyNests] drops (N1, N2).
+     * Decided per rule position of the previous with its own candidates (a GRAFT belongs to the rule positions it continues, any other
+     * transition to all of them), and a height is dropped only if it is dropped for every rule position it is a candidate through (G4).
+     * Static: no guard and no runtime lookahead is read (G2), so the drops are a local filter.
+     */
+    private fun heightsOnlyNesting(head: GrowingNodeIndex, previousState: ParserState, candidates: List<Transition>): Set<Transition> {
+        if (null != this.stateSet.precedenceRulesFor(head.state)) return emptySet()
+        val keptSomewhere = HashSet<Transition>()
+        val droppedSomewhere = HashSet<Transition>()
+        for (perRp in transitionsByPreviousRulePosition(previousState, candidates)) {
+            for ((rules, grp) in perRp.groupBy { it.target.runtimeRulesAsSet }) {
+                val trhs = grp.filter { it.action == ParseAction.HEIGHT }
+                if (trhs.isEmpty()) continue
+                val trgs = grp.filter { it.action == ParseAction.GRAFT }
+                if (heightOnlyNests(head, rules, trgs, trhs)) droppedSomewhere.addAll(trhs) else keptSomewhere.addAll(trhs)
+            }
+        }
+        return droppedSomewhere.minus(keptSomewhere)
+    }
+
     private fun growComplete2(
         head: GrowingNodeIndex,
         previous: GrowingNodeIndex,
@@ -971,8 +992,11 @@ internal class RuntimeParserAgl(
         val runtimeContext = RuntimeContext(head, previous, prevClass)
         var grownHeight = false
         var grownGraft = false
-        val transitions = head.runtimeState.transitionsComplete(previous.state, runtimeContext.prevPrevState ?: stateSet.startState)
+        val candidates = head.runtimeState.transitionsComplete(previous.state, runtimeContext.prevPrevState ?: stateSet.startState)
             .filterNot { nestsListAtStart(head, it) || listEmptyStepNotAllowed(head, previous, it) }
+        // the drops (N1), (N2) are decided on the candidates, before any guard is read (formal definition, the drops read no guard, G2),
+        // and in a merged previous a height is dropped only if it is dropped for every rule position it is a candidate through (G4)
+        val transitions = candidates.minus(heightsOnlyNesting(head, previous.state, candidates))
         // take each transition at most once, even when it is a choice for more than one rule position of a merged previous
         val taken = mutableMapOf<Transition, Boolean>()
         fun take(tr: Transition): Boolean = taken.getOrPut(tr) {
@@ -1024,27 +1048,6 @@ internal class RuntimeParserAgl(
                     }
 
                     else -> {
-                        val trgs = mutableListOf<Transition>()
-                        val trhs = mutableListOf<Transition>()
-                        for (tr in grp.value) {
-                            when (tr.action) {
-                                ParseAction.GRAFT -> trgs.add(tr)
-                                ParseAction.HEIGHT -> trhs.add(tr)
-                                else -> error("should not happen")
-                            }
-                        }
-                        trgs.sortWith { t1, t2 ->
-                            val p1 = t1.target.rulePosition.first().position
-                            val p2 = t2.target.rulePosition.first().position
-                            when {
-                                p1 == p2 -> 0
-                                RulePosition.END_OF_RULE == p1 -> 1
-                                RulePosition.END_OF_RULE == p2 -> -1
-                                p1 > p2 -> 1
-                                p1 < p2 -> -1
-                                else -> 0// should never happen !
-                            }
-                        }
                         /*
                         val trgs = grp.value.filter { it.action == ParseAction.GRAFT }
                             // if multiple GRAFT trans to same rule, prefer left most target
@@ -1063,16 +1066,9 @@ internal class RuntimeParserAgl(
                         val trhs = grp.value.filter { it.action == ParseAction.HEIGHT }
                         */
                         // every transition is taken: preferring GRAFT over HEIGHT here dropped a HEIGHT before the rest of the input was seen,
-                        // which changed the language (e.g. S = N1 'a' N1 | <EMPTY> ; N1 = S 'b' | S rejected 'aabb')
-                        // Except where the HEIGHT only nests the rule in itself, see [heightOnlyNests]
-                        if (heightOnlyNests(head, grp.key, trgs, trhs)) {
-                            var g = false
-                            for (tr in trgs) g = take(tr) || g
-                            grownGraft = grownGraft || g
-                            if (g.not()) {
-                                for (tr in trhs) grownHeight = take(tr) || grownHeight
-                            }
-                        } else for (tr in grp.value) {
+                        // which changed the language (e.g. S = N1 'a' N1 | <EMPTY> ; N1 = S 'b' | S rejected 'aabb').
+                        // The heights that only nest the rule in itself are already left out (see [heightsOnlyNesting])
+                        for (tr in grp.value) {
                             when (tr.action) {
                                 ParseAction.HEIGHT -> {
                                     val b = take(tr)

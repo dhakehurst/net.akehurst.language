@@ -119,7 +119,7 @@ internal class ParseGraph(
     internal val _goals: MutableSet<SpptDataNode> = mutableSetOf()
 
     // TODO: is the fifo version faster ? it might help with processing heads in a better order!
-    // formal proof §sec:cubic: previous sets are shared per rule instance and split by the state of their members (SharedPreviousStack)
+    // formal proof §sec:cubic: previous sets are shared per rule instance and split by the context of their members (SharedPreviousStack, F1)
     var _gss = SharedPreviousStack<GrowingNodeIndex>(binaryHeap { parent, child ->
         //val _growingHeadHeap: BinaryHeapFifo<GrowingNodeIndex, GrowingNode> = binaryHeapFifo { parent, child ->
         // Ordering rules:
@@ -173,7 +173,7 @@ internal class ParseGraph(
                 }
             }
         }
-    }, stateOf = { it.state }, isComplete = { it.isComplete }, endOf = { it.nextInputPositionAfterSkip }, keepRegrowHeads = true)
+    }, stateOf = { it.state }, recordedOf = { it.stateBelowPrevious }, isComplete = { it.isComplete }, endOf = { it.nextInputPositionAfterSkip }, keepRegrowHeads = true)
 
     var treeData = TreeDataGrowing<GrowingNodeIndex, SpptDataNode>(stateSetNumber).also { it.keywordReadOut = true; it.isListNode = { gn -> gn.runtimeState.state.firstRule.isList } }
 
