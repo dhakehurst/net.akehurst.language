@@ -67,6 +67,36 @@ class test_PreferenceInheritance {
     }
 
     @Test
+    fun empty_own_block_removes_inherited_block() {
+        // DP31a: 'preference E { }' replaces the inherited block, so there is no preference for E: both trees remain
+        val g = BASE + "grammar B : A { preference E { } }"
+        val proc = Agl.processorFromStringSimple(GrammarString("namespace test\n${g.trimIndent()}")).let {
+            assertTrue(it.issues.errors.isEmpty(), it.issues.toString())
+            it.processor!!
+        }
+        assertTrue(proc.targetGrammar!!.allResolvedPreferenceRuleRule.single().optionList.isEmpty())
+        // the same tree as with no preference block at all
+        val noBlock = BASE.replace("preference E { add on '+' left }", "")
+        assertEquals(tree(noBlock, "a+b+c"), tree(g, "a+b+c"))
+    }
+
+    @Test
+    fun empty_own_block_resolves_two_different_inherited_blocks() {
+        // DP31a: an empty own block also settles two different inherited blocks (no GRM-035)
+        val g = BASE + "grammar B : A { preference E { add on '+' right } }\ngrammar C : A, B { preference E { } }"
+        val res = Agl.processorFromStringSimple(GrammarString("namespace test\n${g.trimIndent()}"))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+    }
+
+    @Test
+    fun empty_block_asString() {
+        val g = "namespace test\ngrammar A { S = 'a' ; preference S { } }"
+        val res = Agl.grammarFromString<Any, Any>(g)
+        assertTrue(res.allIssues.errors.isEmpty(), res.allIssues.toString())
+        assertTrue(res.asm!!.asString().contains("preference S { }"), res.asm!!.asString())
+    }
+
+    @Test
     fun same_block_through_two_bases_counts_once() {
         val g = BASE + "grammar B1 : A { }\ngrammar B2 : A { }\ngrammar C : B1, B2 { }"
         assertEquals(expected(g, LEFT), tree(g, "a+b+c"))

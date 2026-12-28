@@ -101,7 +101,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
             terminal = LITERAL | PATTERN ;
             leaf LITERAL = "${CommonRegexPatterns.LITERAL.escapedFoAgl.value}" ;
             leaf PATTERN = "${CommonRegexPatterns.PATTERN.escapedFoAgl.value}" ;
-            preferenceRule = 'preference' simpleItem '{' preferenceOption+ '}' ;
+            preferenceRule = 'preference' simpleItem '{' preferenceOption* '}' ;
             preferenceOption = spine choiceNumber? 'on' terminalList associativity ;
             choiceNumber = NATURAL | CHOICE_INDICATOR ;
             terminalList = [simpleItem / ',']+ ;
@@ -472,7 +472,7 @@ object AglGrammar : LanguageObjectAbstract<GrammarDomain, SentenceContext>() {
 
                     concatenation("preferenceRule") {
                         lit("preference"); ref("simpleItem"); lit("{")
-                        lst(1, -1) { ref("preferenceOption") }
+                        lst(0, -1) { ref("preferenceOption") }
                         lit("}")
                     }
                     concatenation("preferenceOption") {

@@ -342,7 +342,7 @@ See [Preference rules](../dsl/grammar.md#preference-rules).
 ### GRM-035
 
 **A grammar inherits different preference blocks for one rule (error).**
-Hint: Write a preference block for the rule in this grammar: it replaces the inherited ones.
+Hint: Write a preference block for the rule in this grammar (an empty one, preference E { }, for none): it replaces the inherited ones.
 
 Two bases each have their own preference block for the same rule, and the grammar that extends both has none, so it is not clear which applies.
 The same block reached through two bases (from a common base) is no conflict.
@@ -352,6 +352,7 @@ grammar A { E = v | add ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { add
 grammar B : A { preference E { add on '+' right } }
 grammar C : A, B { }   // GRM-035: E has the block of A and the block of B
 grammar C : A, B { preference E { add on '+' left } }
+grammar C : A, B { preference E { } }   // no preference for E
 ```
 
 See [Preference rules](../dsl/grammar.md#preference-rules).

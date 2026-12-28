@@ -121,5 +121,5 @@ object AglGrammarIssues {
     val GRM_034_DUPLICATE_PREFERENCE = LanguageIssueDefinition("GRM-034", "Write the options in one preference block for the rule.")
 
     /** A grammar inherits two different preference blocks for one rule, from different bases, and has no own block for it (DP24a). */
-    val GRM_035_INHERITED_PREFERENCE_CONFLICT = LanguageIssueDefinition("GRM-035", "Write a preference block for the rule in this grammar: it replaces the inherited ones.")
+    val GRM_035_INHERITED_PREFERENCE_CONFLICT = LanguageIssueDefinition("GRM-035", "Write a preference block for the rule in this grammar (an empty one, preference E { }, for none): it replaces the inherited ones.")
 }

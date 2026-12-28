@@ -61,7 +61,7 @@ namespace net.akehurst.language.repository
     terminal = LITERAL | PATTERN ;
     leaf LITERAL = "'(\\\\|\\'|[^'\\])+'" ;
     leaf PATTERN = "\"(\\\"|[^\"])+\"" ;
-    preferenceRule = 'preference' simpleItem '{' preferenceOption+ '}' ;
+    preferenceRule = 'preference' simpleItem '{' preferenceOption* '}' ;
     preferenceOption = spine choiceNumber? 'on' terminalList associativity ;
     choiceNumber = NATURAL | CHOICE_INDICATOR ;
     terminalList = [simpleItem / ',']+ ;

@@ -255,4 +255,16 @@ class test_Doc_GrammarIssues {
         )
         assertTrue(issues.none { it.code == AglGrammarIssues.GRM_035_INHERITED_PREFERENCE_CONFLICT.code || it.code == AglGrammarIssues.GRM_034_DUPLICATE_PREFERENCE.code }, issues.toString())
     }
+
+    @Test
+    fun GRM_035_empty_own_block_replaces() {
+        val issues = issuesOfGrammars(
+            """
+            grammar A { E = v | add ; add = E '+' E ; leaf v = "[a-z]+" ; preference E { add on '+' left } }
+            grammar B : A { preference E { add on '+' right } }
+            grammar C : A, B { preference E { } }
+            """
+        )
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_035_INHERITED_PREFERENCE_CONFLICT.code || it.code == AglGrammarIssues.GRM_034_DUPLICATE_PREFERENCE.code }, issues.toString())
+    }
 }

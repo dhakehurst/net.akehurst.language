@@ -146,7 +146,8 @@ internal class ConverterToRuntimeRules(
         val rules = target.allResolvedGrammarRule.filter { it.name !in textOnly }.map {
             this.convertGrammarRule(it, arg)
         }.toSet()
-        _precRules = target.allResolvedPreferenceRuleRule.map {
+        // DP31a: an empty block only removes the inherited block for its rule, it gives no preference
+        _precRules = target.allResolvedPreferenceRuleRule.filter { it.optionList.isNotEmpty() }.map {
             this.convertPreferenceRule(it, arg)
         }
         return rules
