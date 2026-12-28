@@ -69,10 +69,23 @@ class ParserState(
      * so a node in a recording state records that state (see GrowingNodeIndex.stateBelowPrevious).
      */
     val isPreferenceRecording: Boolean by lazy {
-        this.isNotAtEnd && this.rulePosition.any { rp ->
-            rp.isAtEnd.not() && rp.next().any { it.isAtEnd } && rp.items.any { it.isNonTerminal && null != this.core.runtimeRuleSet.precedenceRulesFor(it) }
-        }
+        this.isNotAtEnd && (this.rulePosition.any { rp -> this.core.isPreferenceRecordingPosition(rp) } || this.hasRecordingPrefixMember)
     }
+
+    /**
+     * A merged state is a recording state iff one of its members is (formal definition, merged automaton). The filter also reads
+     * prefix-merged members that are not rule positions of this state (RuntimeParserAgl.staticMembers: a rule position with the
+     * same consumed symbols X0..X(p-1)), so this state records when any rule position that could be such a member is a recording one.
+     * The members depend on the context below; this takes every context, which can only add recording states (more nodes, same result).
+     */
+    private val hasRecordingPrefixMember: Boolean
+        get() = this.core.recordingPositionsByPrefix.isNotEmpty() && this.rulePosition.any { rp ->
+            val rule = rp.rule
+            when {
+                rule.isListSimple || rule.isListSeparated || rule.isTerminal || rp.isAtStart || rp.isAtEnd -> false
+                else -> this.core.recordingPositionsByPrefix.containsKey(AutomatonCore.bodyOf(rp).subList(0, rp.position))
+            }
+        }
 
     internal fun createLookaheadSet(includesUP: Boolean, includeEOT: Boolean, matchAny: Boolean, content: Set<RuntimeRule>): LookaheadSet =
         this.core.createLookaheadSet(includesUP, includeEOT, matchAny, content)

@@ -19,6 +19,7 @@ package net.akehurst.language.automaton.leftcorner
 import net.akehurst.language.agl.runtime.structure.RulePositionRuntime
 import net.akehurst.language.agl.runtime.structure.RuntimePreferenceRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.agl.util.AutomatonBuildLock
 import net.akehurst.language.agl.util.Debug
@@ -59,6 +60,39 @@ class AutomatonCore(
     private var nextLookaheadSetId = 0
     private val lookaheadSets = concurrentMutableMapOf<LookaheadSetKey, LookaheadSet>()
     private var nextStateNumber = 0
+
+    companion object {
+        /** the items of the option of [rp] (concatenation or choice option) */
+        internal fun bodyOf(rp: RulePositionRuntime): List<RuntimeRule> {
+            val rule = rp.rule
+            return when {
+                rule.isChoice -> (rule.rhs as RuntimeRuleRhsChoice).options[rp.option.asIndex].rhsItems[0]
+                else -> rule.rhsItems[0]
+            }.map { it as RuntimeRule }
+        }
+    }
+
+    /**
+     * A rule position of a recording state of the preference filter (Def fpref, Def admissible): its item B has a preference rule
+     * and the graft of B completes the rule.
+     */
+    internal fun isPreferenceRecordingPosition(rp: RulePositionRuntime): Boolean =
+        rp.isAtEnd.not() && rp.next().any { it.isAtEnd } && rp.items.any { it.isNonTerminal && null != this.runtimeRuleSet.precedenceRulesFor(it) }
+
+    /**
+     * The recording rule positions (C,o,p), p > 0, of non-list rules, by the symbols before p: the rule positions that make a state
+     * recording when they are a prefix-merged member of it (see ParserState.isPreferenceRecording).
+     */
+    internal val recordingPositionsByPrefix: Map<List<RuntimeRule>, List<RulePositionRuntime>> by lazy {
+        when {
+            this.runtimeRuleSet.precedenceRules.isEmpty() -> emptyMap()
+            else -> this.runtimeRuleSet.runtimeRules
+                .filter { it.isNonTerminal && it.isListSimple.not() && it.isListSeparated.not() && it.isGoal.not() }
+                .flatMap { r -> r.rulePositionsAtStart.map { rp0 -> RulePositionRuntime(r, rp0.option, bodyOf(rp0).size - 1) } }
+                .filter { it.position > 0 && isPreferenceRecordingPosition(it) }
+                .groupBy { bodyOf(it).subList(0, it.position) }
+        }
+    }
 
     private data class LookaheadSetKey(val includeRT: Boolean, val includeEOT: Boolean, val matchAny: Boolean, val content: Set<RuntimeRule>)
 

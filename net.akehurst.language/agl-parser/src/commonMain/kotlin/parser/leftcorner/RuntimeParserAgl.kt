@@ -1182,7 +1182,7 @@ internal class RuntimeParserAgl(
                     null == this.stateSet.precedenceRulesFor(runtimeContext.head.state) -> transitions
                     // error recovery viability run: the core rules, no filter (formal proof Def relaxed)
                     parseArgs.noPreference -> transitions
-                    else -> resolvePrecedence(transitions.map { Pair(it, staticGuard(it, runtimeContext)) }, runtimeContext, possibleEndOfText, parseArgs)
+                    else -> resolvePrecedence(transitions.map { Pair(it, staticGuard(it, runtimeContext)) }, runtimeContext)
                 }
                 val transWithValidLookahead = transitionsWithValidLookahead(runtimeContext, kept, possibleEndOfText, parseArgs)
                 transitions.minus(transWithValidLookahead.map { it.first }).forEach {
@@ -1217,18 +1217,18 @@ internal class RuntimeParserAgl(
         possibleEndOfText: Set<LookaheadSet>,
         parseArgs: GrowArgs
     ): List<Transition> {
-        if (2 > transitions.size || parseArgs.noLookahead) return resolvePrecedence(transitions, runtimeContext, possibleEndOfText, parseArgs)
+        if (2 > transitions.size || parseArgs.noLookahead) return resolvePrecedence(transitions, runtimeContext)
         val position = runtimeContext.head.nextInputPositionAfterSkip
         // for each choice, the tokens (by match length) found at the position that its lookahead allows; null = any token
         val tokensOf = transitions.map { (_, lh) -> tokensFoundAt(lh, position) }
         val allTokens = tokensOf.filterNotNull().flatten().toSet()
         val forEveryToken = tokensOf.all { null == it || it == allTokens }
         return when {
-            allTokens.size < 2 || forEveryToken -> resolvePrecedence(transitions, runtimeContext, possibleEndOfText, parseArgs)
-            preferenceRuleCoversDifferentTokens(transitions, tokensOf, runtimeContext) -> resolvePrecedence(transitions, runtimeContext, possibleEndOfText, parseArgs)
+            allTokens.size < 2 || forEveryToken -> resolvePrecedence(transitions, runtimeContext)
+            preferenceRuleCoversDifferentTokens(transitions, tokensOf, runtimeContext) -> resolvePrecedence(transitions, runtimeContext)
             else -> allTokens.flatMap { tk ->
                 val forToken = transitions.filterIndexed { i, _ -> tokensOf[i]?.contains(tk) ?: true }
-                resolvePrecedence(forToken, runtimeContext, possibleEndOfText, parseArgs)
+                resolvePrecedence(forToken, runtimeContext)
             }.distinct()
         }
     }
@@ -1287,9 +1287,7 @@ internal class RuntimeParserAgl(
      * those of the members only compete with them in the preference rules (Def 55).
      */
     private fun siblingTransitions(
-        runtimeContext: RuntimeContext,
-        possibleEndOfText: Set<LookaheadSet>,
-        parseArgs: GrowArgs
+        runtimeContext: RuntimeContext
     ): List<Triple<Transition, LookaheadSetPart, RuntimeContext>> {
         val head = runtimeContext.head
         val previous = runtimeContext.prev ?: return emptyList()
@@ -1304,10 +1302,12 @@ internal class RuntimeParserAgl(
             )
             val ctx = RuntimeContext(head, member, runtimeContext.prevClass)
             val trs = head.runtimeState.transitionsComplete(memberState, pp)
-            // validate with the static lookahead (RT read as any token), not the runtime lookahead
+            // a member is a candidate when it is statically possible: its static lookahead ĝ (fixed by the context below, RT read as
+            // any token, Def fpref) looks at the next token. Not the transition's own guard: a pre-built automaton may have resolved
+            // its RT already (allowed for a guard, not for ĝ), which would make the candidates depend on how the automaton was built
             trs.mapNotNull { tr ->
-                val m = matchedLookahead(tr, head.nextInputPositionAfterSkip, possibleEndOfText, setOf(LookaheadSet.ANY), parseArgs.allowEOTAfterSkip)
-                if (m.first) Triple(tr, m.second, ctx) else null
+                val g = staticGuard(tr, ctx)
+                if (this.graph.isLookingAtResolved(g, head.nextInputPositionAfterSkip)) Triple(tr, g, ctx) else null
             }
         }
     }
@@ -1561,9 +1561,7 @@ internal class RuntimeParserAgl(
 
     private fun resolvePrecedence(
         transitions: List<Pair<Transition, LookaheadSetPart>>,
-        runtimeContext: RuntimeContext,
-        possibleEndOfText: Set<LookaheadSet>,
-        parseArgs: GrowArgs
+        runtimeContext: RuntimeContext
     ): List<Transition> {
         val precRules = this.stateSet.precedenceRulesFor(runtimeContext.head.state)
         return when {
@@ -1578,7 +1576,7 @@ internal class RuntimeParserAgl(
                 val own = transitions.map { Triple(it.first, it.second, runtimeContext) }
                 val all = when {
                     transitions.isEmpty() -> own
-                    else -> own + siblingTransitions(runtimeContext, possibleEndOfText, parseArgs)
+                    else -> own + siblingTransitions(runtimeContext)
                 }
                 when {
                     2 > all.size -> transitions.map { it.first }
