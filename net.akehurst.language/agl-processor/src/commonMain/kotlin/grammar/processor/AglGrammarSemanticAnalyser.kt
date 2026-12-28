@@ -799,7 +799,8 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         }
 
         val rules2 = mutableMapOf<GrammarRuleName, MutableSet<GrammarRule>>()
-        grammar.allInheritedResolvedGrammarRule.forEach {
+        // DP28 (V3): a substitution 'override r == B.r' is the rule B.r, so equal substitutions from two bases are one rule
+        grammar.allInheritedResolvedGrammarRule.distinctBy { it.substitutionOrigin.let { o -> Pair(o.grammar.qualifiedName, o.name) } }.forEach {
             val set = rules2[it.name]
             if (null == set) {
                 rules2[it.name] = mutableSetOf(it)

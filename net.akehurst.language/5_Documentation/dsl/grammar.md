@@ -209,6 +209,8 @@ grammar B : A { override R +=| 'c' ; }      // R = 'a' 'b' | 'c'
 
 When two extended grammars define the rule differently, `+=|` cannot know which one to add to (GRM-028): first choose one with
 `override R == A.R ;`, or write the whole rule with `override R = ... ;`.
+`override R == B.R ;` is the rule `R` of `B` itself (B may be any grammar extended directly or indirectly), so two grammars that both
+choose `B.R`, or a grammar that chooses `B.R` and `B` itself, can be extended together without a conflict.
 
 The markers `skip` and `leaf` of an override: `override R = ...` (replace) has the markers as written, and a warning (GRM-029)
 says when they differ from those of the replaced rule, because that changes every rule that uses it; e.g. a skip rule

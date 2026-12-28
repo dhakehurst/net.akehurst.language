@@ -262,6 +262,20 @@ interface OverrideRule : GrammarRule {
     val overriddenRuleOrNull: GrammarRule?
 }
 
+/**
+ * DP28 (V3): 'override r == B.r' is the rule 'B.r' itself, so two equal substitutions (or a substitution and the rule it takes) reached through
+ * two bases are the same rule, not a conflict. This is the rule a substitution stands for (following substitutions of substitutions), the rule itself otherwise.
+ */
+val GrammarRule.substitutionOrigin: GrammarRule
+    get() {
+        var r: GrammarRule = this
+        val seen = mutableSetOf<GrammarRule>()
+        while (r is OverrideRule && r.overrideKind == OverrideKind.SUBSTITUTION && seen.add(r)) {
+            r = r.overriddenRuleOrNull ?: return r
+        }
+        return r
+    }
+
 interface RuleItem {
     val owningRule: GrammarRule
     val allTerminal: Set<Terminal>

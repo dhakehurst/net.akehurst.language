@@ -331,7 +331,8 @@ abstract class GrammarAbstract(
     override fun findInheritedResolvedGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> =
         this.extends
             .mapNotNull { it.resolved?.allResolvedGrammarRule?.firstOrNull { r -> r.name == ruleName } }
-            .distinctBy { Pair(it.grammar.qualifiedName, it.name) }
+            // DP28 (V3): a substitution is the rule it takes
+            .distinctBy { it.substitutionOrigin.let { o -> Pair(o.grammar.qualifiedName, o.name) } }
 
     override fun findAllGrammarRuleList(ruleName: GrammarRuleName): List<GrammarRule> =
         this.allGrammarRule.filter { it.name == ruleName }
@@ -340,7 +341,7 @@ abstract class GrammarAbstract(
         val all = this.allResolvedGrammarRule.filter { it.name == ruleName }
         return when {
             all.isEmpty() -> null
-            all.toSet().size > 1 -> error("More than one rule named '${ruleName}' in grammar '${this.name}', have you remembered the 'override' modifier")
+            all.map { it.substitutionOrigin }.toSet().size > 1 -> error("More than one rule named '${ruleName}' in grammar '${this.name}', have you remembered the 'override' modifier")
             else -> all.first()
         }
     }
