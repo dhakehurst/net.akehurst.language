@@ -184,6 +184,9 @@ object M2mTransformIssues {
     /** C3a: two member templates of one '&' or '|' group can match the same element; every split is tried, each one that matches is a binding. */
     val M2M_053_MEMBERS_MAY_OVERLAP = LanguageIssueDefinition("M2M-053", "Make the member templates exclusive (e.g. different literal values of a property) if only one split is meant (see 'Members in & and |' in the m2m documentation).")
 
+    /** A6 (Boolean 'when', David 28 Dec 2026): a 'related'/'mapped' call only as operand of 'and', 'or', 'not' or parentheses in a 'when' */
+    val M2M_054_CALL_POSITION = LanguageIssueDefinition("M2M-054", "Combine the call with other conditions only by 'and', 'or', 'not' and parentheses, in a 'when' (see 'Boolean when' in the m2m documentation).")
+
     // ---- running a transform ----
 
     /** The type of a domain of a rule is not resolved; the rule is not run. */

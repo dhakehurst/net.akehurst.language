@@ -319,4 +319,19 @@ class test_Doc_M2mTransformIssues {
         }
     """
     )
+
+    @Test
+    fun M2M_054() = assertRaises(
+        M2mTransformIssues.M2M_054_CALL_POSITION, """
+        top relation CircleDisc {
+          domain s c:Circle { name == n }
+          domain d disc:Disc { label == n }
+        }
+        top relation CircleDiscSize {
+          domain s c:Circle { radius == z }
+          domain d disc:Disc { size == z }
+          when { (related CircleDisc { s := c  d := disc }) == true }
+        }
+    """
+    )
 }

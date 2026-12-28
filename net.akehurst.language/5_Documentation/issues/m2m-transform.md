@@ -551,6 +551,21 @@ top relation PictureSheet {
 
 Each member takes one element and every split is tried, so each way of choosing `x` and `y` is a binding. See [Members in & and |](../dsl/m2m-transform.md#members-in--and-).
 
+### M2M-054
+
+**A `related` / `mapped` call is used where it may not stand.**
+Hint: Combine the call with other conditions only by 'and', 'or', 'not' and parentheses, in a 'when' (see 'Boolean when' in the m2m documentation).
+
+```agl
+top relation CircleDiscSize {
+  domain s c:Circle { radius == z }
+  domain d disc:Disc { size == z }
+  when { (related CircleDisc { s := c  d := disc }) == true }
+}
+```
+
+A call is a condition of a `when`: write `when { related CircleDisc { s := c  d := disc } }`. See [Boolean when](../dsl/m2m-transform.md#boolean-when).
+
 ### M2M-101
 
 **The type of a domain of a rule is not resolved; the rule is not run (error).**

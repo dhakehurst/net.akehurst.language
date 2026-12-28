@@ -21,7 +21,6 @@ import net.akehurst.language.expressions.api.GroupExpression
 import net.akehurst.language.expressions.api.InfixExpression
 import net.akehurst.language.expressions.api.PrefixExpression
 import net.akehurst.language.expressions.api.RootExpression
-import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.m2mTransform.api.DomainReference
 import net.akehurst.language.m2mTransform.api.M2MTransformRelation
 import net.akehurst.language.m2mTransform.api.PropertyTemplateRhs
@@ -56,7 +55,8 @@ object M2mCheckDirection {
         sourceBound.addAll(rule.parameters.map { it.name.value })
         rule.domainSignature.filter { it.domainRef != checked }.forEach { sourceBound.add(it.variable.name.value) }
         rule.domainTemplate.filter { it.domainRef != checked }.forEach { bindIn(it.rhs, sourceBound) }
-        val (used, boundByCall) = whenVariables(w)
+        val bindingCalls = M2mWhenCalls.sites(w).filter { it.binds }.map { it.call }
+        val (used, boundByCall) = whenVariables(w, bindingCalls)
         sourceBound.addAll(boundByCall)
         return used.filter { it in ruleVariables && it !in sourceBound }.distinct()
     }
@@ -69,25 +69,27 @@ object M2mCheckDirection {
     }
 
     /** the variables a 'when' uses, and those that a 'when' call binds (an argument that is only a variable) */
-    private fun whenVariables(e: Expression): Pair<List<String>, List<String>> = when (e) {
+    private fun whenVariables(e: Expression, bindingCalls: List<RuleWhen>): Pair<List<String>, List<String>> = when (e) {
         is RuleWhen -> {
+            // A2: a call under 'not' or 'or' binds nothing; a bare variable given to it matches any value
+            val binds = bindingCalls.any { it === e }
             val bound = mutableListOf<String>()
             val used = mutableListOf<String>()
             e.domainArgument.forEach { a ->
                 val ex = a.expression
                 when {
-                    ex is RootExpression && plainVariable(ex) -> bound.add(ex.name)
-                    else -> used.addAll(whenVariables(ex).first)
+                    ex is RootExpression && plainVariable(ex) -> if (binds) bound.add(ex.name)
+                    else -> used.addAll(whenVariables(ex, bindingCalls).first)
                 }
             }
-            e.ruleArgument.forEach { a -> used.addAll(whenVariables(a.expression).first) }
+            e.ruleArgument.forEach { a -> used.addAll(whenVariables(a.expression, bindingCalls).first) }
             Pair(used, bound)
         }
 
-        is InfixExpression -> e.expressions.map { whenVariables(it) }.let { l -> Pair(l.flatMap { it.first }, l.flatMap { it.second }) }
-        is GroupExpression -> whenVariables(e.expression)
-        is PrefixExpression -> whenVariables(e.expression)
-        else -> Pair(e.freeVariables.filterNot { it.startsWith("$") }, emptyList())
+        is InfixExpression -> e.expressions.map { whenVariables(it, bindingCalls) }.let { l -> Pair(l.flatMap { it.first }, l.flatMap { it.second }) }
+        is GroupExpression -> whenVariables(e.expression, bindingCalls)
+        is PrefixExpression -> whenVariables(e.expression, bindingCalls)
+        else -> Pair(M2mWhenCalls.freeVariables(e).filterNot { it.startsWith("$") }, emptyList())
     }
 
     private fun plainVariable(e: RootExpression) = M2mEnforceDirection.plainVariable(e)

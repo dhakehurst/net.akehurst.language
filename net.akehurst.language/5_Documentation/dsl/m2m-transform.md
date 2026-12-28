@@ -264,7 +264,25 @@ Result: the discs `c` and `d`, and `'disc c'`, `'disc d'`.
 
 If `R` has not been applied yet for those values, it is applied first, so the order of the `top` rules does not matter.
 
-A `when` holds one condition: either one Boolean expression or one `related` / `mapped` check. The two cannot be combined in one `when`.
+### Boolean when
+
+A `related` / `mapped` call is a Boolean expression, so `and`, `or`, `not` and parentheses combine calls and other conditions in one `when`:
+
+```
+top relation CircleDiscSize {
+  domain s c:Circle { size == z }
+  domain d disc:Disc { size == z }
+  when { related CircleDisc { s := c  d := disc } and z != '0' }
+}
+```
+
+The operands are evaluated left to right and evaluation stops as soon as the result is known.
+A call binds the variable given for its target domain only where it stands alone or is joined to the rest only by `and`.
+Under `not` or `or` it binds nothing: there a variable given only to the call matches any value, and using it anywhere else is an error (M2M-012).
+If evaluating a part gives an error, the whole `when` does not hold; `not` does not turn an error into true.
+
+A call may stand only as an operand of `and`, `or`, `not` or parentheses in a `when`. Under `==`, `xor`, `?:`, in a lambda,
+as an argument of another call, or anywhere outside a `when` it is an error (M2M-054).
 
 ## table
 

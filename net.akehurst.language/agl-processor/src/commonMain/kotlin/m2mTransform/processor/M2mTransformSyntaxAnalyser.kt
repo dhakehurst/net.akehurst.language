@@ -34,8 +34,6 @@ import net.akehurst.language.base.processor.BaseSyntaxAnalyser
 import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.language.expressions.api.Expression
 import net.akehurst.language.expressions.api.TypeReference
-import net.akehurst.language.expressions.processor.AglExpressions
-import net.akehurst.language.expressions.processor.ExpressionsSyntaxAnalyser
 import net.akehurst.language.m2mTransform.api.*
 import net.akehurst.language.m2mTransform.asm.*
 import net.akehurst.language.parser.api.OptionNum
@@ -49,7 +47,7 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     )
 
     override val embeddedSyntaxAnalyser: Map<QualifiedName, SyntaxAnalyser<*>> = mapOf(
-        AglExpressions.defaultTargetGrammar.qualifiedName to ExpressionsSyntaxAnalyser()
+        QualifiedName("${M2mTransform.NAMESPACE_NAME}.${M2mTransform.EXPRESSIONS_NAME}") to M2mExpressionsSyntaxAnalyser()
     )
 
     override fun registerHandlers() {
@@ -80,11 +78,6 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         super.register(this::typeReference)
         super.register(this::expression)
         super.registerFor("when", this::when_)
-        super.register(this::whenExpression)
-        super.register(this::relationHolds)
-        super.register(this::relationHoldsForAll)
-        super.register(this::mappingHolds)
-        super.register(this::mappingHoldsForAll)
         super.register(this::where)
         super.register(this::whereExpression)
         super.register(this::callRelation)
@@ -96,8 +89,6 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         super.register(this::callBounds)
         super.register(this::callUpperBound)
         super.register(this::ruleCall)
-        super.register(this::arguments)
-        super.register(this::argAssignment)
         super.register(this::propertyTemplateRhs)
         super.register(this::objectTemplate)
         super.register(this::propertyTemplateBlock)
@@ -387,37 +378,9 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
     private fun typeReference(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): TypeReference =
         children[0] as TypeReference
 
-    // when = 'when' '{' whenExpression '}' ;
+    // when = 'when' '{' expression '}' ;
     private fun when_(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression =
         children[2] as Expression
-
-    // whenExpression = expression | relationHolds | relationHoldsForAll | mappingHolds | mappingHoldsForAll ;
-    private fun whenExpression(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Expression =
-        children[0] as Expression
-
-    // relationHolds = 'related' ruleCall ;
-    private fun relationHolds(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenRelationHolds {
-        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
-        return RuleWhenRelationHoldsDefault(ruleName, ruleArguments, domainArguments)
-    }
-
-    // relationHoldsForAll = 'related' 'all' ruleCall ;
-    private fun relationHoldsForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenRelationHoldsForAll {
-        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
-        return RuleWhenRelationHoldsForAllDefault(ruleName, ruleArguments, domainArguments)
-    }
-
-    // mappingHolds = 'mapped' ruleCall ;
-    private fun mappingHolds(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenMappingHolds {
-        val (ruleName, ruleArguments, domainArguments) = children[1] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
-        return RuleWhenMappingHoldsDefault(ruleName, ruleArguments, domainArguments)
-    }
-
-    // mappingHoldsForAll = 'mapped' 'all' ruleCall ;
-    private fun mappingHoldsForAll(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): RuleWhenMappingHoldsForAll {
-        val (ruleName, ruleArguments, domainArguments) = children[2] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
-        return RuleWhenMappingHoldsForAllDefault(ruleName, ruleArguments, domainArguments)
-    }
 
     // where = 'where' '{' whereExpression+ '}' ;
     private fun where(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<RuleWhere> =
@@ -476,23 +439,9 @@ class M2mTransformSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<M2
         return RuleWhereCallMappingForAllDefault(ruleName, ruleArguments, domainArguments, bounds)
     }
 
-    // ruleCall = ruleName arguments? '{' argAssignment{2+} '}' ;
-    private fun ruleCall(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>> {
-        val ruleName = SimpleName(children[0] as String)
-        val ruleArguments = (children[1] as? List<Pair<String, Expression>>)?.map { ArgumentAssignmentDefault(SimpleName(it.first), it.second) } ?: emptyList()
-        val domainArguments = (children[3] as List<Pair<String, Expression>>).map { DomainAssignmentDefault(DomainReference(it.first), it.second) }
-        return Triple(ruleName, ruleArguments, domainArguments)
-    }
-
-    // arguments = '(' [argAssignment / ',']+ ')' ;
-    private fun arguments(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): List<Pair<String, Expression>> {
-        return (children[1] as List<Any>).toSeparatedList<Any, Pair<String, Expression>, String>().items
-    }
-
-    // argAssignment = variableName ':=' expression ;
-    private fun argAssignment(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Pair<String, Expression> {
-        return Pair(children[0] as String, children[2] as Expression)
-    }
+    // ruleCall = M2mExpressions::ruleCall ;
+    private fun ruleCall(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>> =
+        children[0] as Triple<SimpleName, List<ArgumentAssignment>, List<DomainAssignment>>
 
     // propertyTemplateRhs =  objectTemplate | collectionTemplate | expression ;
     private fun propertyTemplateRhs(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): PropertyTemplateRhs =
