@@ -50,6 +50,19 @@ class test_LeafInlining {
     }
 
     @Test
+    fun renumbered_back_reference_followed_by_a_digit_gets_a_delimiter() {
+        // DP28 (V4 (c)): '\\1' renumbered to '\\2' and followed by '0' is written '\\2(?:)0', so the digit is not part of the number
+        val grammar = "namespace test\ngrammar Test {\nS = L ;\nleaf L = P Q ;\nP = \"(b)\" ;\nQ = \"(a)\\10\" ;\n}"
+        val res = Agl.processorFromStringSimple(GrammarString(grammar))
+        assertTrue(res.issues.errors.isEmpty(), res.issues.toString())
+        val g = res.processor!!.targetGrammar!!
+        val leaf = g.findAllGrammarRuleOrNull(net.akehurst.language.grammar.api.GrammarRuleName("L"))!!.compressedLeafFor(g)
+        assertTrue(leaf.escapedValue.value.contains("\\2(?:)0"), leaf.escapedValue.value)
+        assertTrue(res.processor!!.parse("baa0").issues.errors.isEmpty())
+        assertTrue(res.processor!!.parse("bab0").issues.errors.isNotEmpty())
+    }
+
+    @Test
     fun back_reference_in_reordered_choice() {
         // fixed-length alternatives are ordered longest first
         val rules = "S = L ;\nleaf L = Q | R ;\nQ = \"(a)\\1\" ;\nR = \"(c)\\1c\" ;"

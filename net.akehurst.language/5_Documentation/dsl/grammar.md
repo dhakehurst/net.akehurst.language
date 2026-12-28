@@ -246,11 +246,11 @@ grammar Ext : Base {
 
 ## Options
 
-Options are written `#name: value` at the start of a grammar.
+Options are written `#name: value` at the start of a grammar. They are not inherited: an extending grammar has only its own options.
 
 | Option | Meaning |
 |---|---|
-| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule written in the grammar that is not an override, see [Extending a grammar](#extending-a-grammar)) |
+| `#defaultGoalRule: S` | the goal rule when none is given (default: first non-skip rule written in the grammar that is not an override, see [Extending a grammar](#extending-a-grammar)); it must be a rule of the grammar ([GRM-036](../issues/grammar.md#grm-036)) and not a skip rule ([GRM-037](../issues/grammar.md#grm-037)) |
 | `#skipRequiredBetweenTokens: false` | skips are always optional (default `true`, see above) |
 | `#scanner: Classic` | scanner kind: `OnDemand` (default, scans while parsing) or `Classic` (scans the whole text first) |
 | `#regexEngine: AGL` | regex engine for patterns: `PLATFORM` (default) or `AGL` |

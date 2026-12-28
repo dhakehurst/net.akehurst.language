@@ -257,6 +257,50 @@ class test_Doc_GrammarIssues {
     }
 
     @Test
+    fun GRM_005_choice_followed() {
+        assertRaises(AglGrammarIssues.GRM_005_LEAF_CHOICE_FIRST_MATCH, """leaf L = ('ab' | 'a') ('bcd' | 'c') ;""")
+        assertEquals("S { L : 'abc' 'd' }", tree("S = L 'd' ; leaf L = ('ab' | 'a') ('bcd' | 'c') ;", "abcd").replace(Regex("\\s+"), " "))
+    }
+
+    @Test
+    fun GRM_005_choice_same_length_followed_is_no_issue() {
+        val issues = issuesOf("""S = L ; leaf L = ('a' | 'b') 'c' ;""")
+        assertTrue(issues.none { it.code == AglGrammarIssues.GRM_005_LEAF_CHOICE_FIRST_MATCH.code }, issues.toString())
+    }
+
+    @Test
+    fun GRM_036() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_036_DEFAULT_GOAL_NOT_FOUND,
+        """
+        grammar G {
+            #defaultGoalRule: Unit
+            unit = 'a' ;
+        }
+        """
+    )
+
+    @Test
+    fun GRM_037() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_037_DEFAULT_GOAL_IS_SKIP,
+        """
+        grammar G {
+            #defaultGoalRule: WS
+            skip leaf WS = "\\s+" ;
+            S = 'a' ;
+        }
+        """
+    )
+
+    @Test
+    fun GRM_037_override_makes_goal_skip() = assertRaisesInGrammars(
+        AglGrammarIssues.GRM_037_DEFAULT_GOAL_IS_SKIP,
+        """
+        grammar A { S = 'a' ; }
+        grammar B : A { override skip S = 'b' ; }
+        """
+    )
+
+    @Test
     fun GRM_035_empty_own_block_replaces() {
         val issues = issuesOfGrammars(
             """

@@ -177,6 +177,16 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         if (null != regexEngine && null == RegexEngineKind.entries.firstOrNull { it.name == regexEngine.toString() }) {
             issueWarn(grammar, AglGrammarIssues.GRM_004_REGEX_ENGINE_OPTION, "Grammar option '${AglGrammar.OPTION_regexEngine}' has value '$regexEngine', expected one of ${RegexEngineKind.entries.joinToString { it.name }}, the default is used")
         }
+        // DP28 (V5): the rule named by '#defaultGoalRule' must exist, and the default goal must not be a skip rule
+        val optionGoal = grammar.options.get<String?>(AglGrammar.OPTION_defaultGoalRule)
+        val goal = runCatching { grammar.defaultGoalRule }.getOrNull()
+        when {
+            null != optionGoal && null == goal ->
+                issueError(grammar, AglGrammarIssues.GRM_036_DEFAULT_GOAL_NOT_FOUND, "Grammar option '${AglGrammar.OPTION_defaultGoalRule}' names the rule '$optionGoal', which is not a rule of grammar '${grammar.name}'")
+
+            null != goal && goal.isSkip ->
+                issueError(grammar, AglGrammarIssues.GRM_037_DEFAULT_GOAL_IS_SKIP, "The default goal rule '${goal.name}' of grammar '${grammar.name}' is a skip rule, but a skip rule cannot be a goal")
+        }
     }
 
     /**
@@ -237,15 +247,57 @@ class AglGrammarSemanticAnalyser() : SemanticAnalyser<GrammarDomain, SentenceCon
         }
     }
 
+    /**
+     * GRM-005: a choice inside a leaf is part of one regular expression. Alternatives of fixed length are tried longest first, which gives the
+     * longest match only when the choice is the whole leaf; otherwise, or when an alternative can match a varying number of characters,
+     * the first alternative that lets the rest match is taken, not the longest (DP28, V4 (b)).
+     * Choices in rules the leaf inlines are checked where those rules are inlined.
+     */
     private fun checkLeafChoices(grammar: Grammar) {
         grammar.grammarRule.forEach { rule ->
-            val rhs = rule.rhs
-            if (rule.isLeaf && rhs is ChoiceLongest && rhs.alternative.size > 1) {
-                val lengths = rhs.alternative.map { GrammarRuleAbstract.leafLength(it) }
-                if (lengths.any { it.isFixed.not() }) {
-                    issueWarn(
+            if (rule.isLeaf) {
+                var varying = false
+                var followed = false
+                fun visit(item: RuleItem, isFollowed: Boolean, visiting: Set<GrammarRule>) {
+                    when (item) {
+                        is Concatenation -> item.items.forEachIndexed { i, it -> visit(it, isFollowed || i < item.items.size - 1, visiting) }
+                        is ChoiceLongest -> {
+                            if (item.alternative.size > 1) {
+                                val lengths = item.alternative.map { GrammarRuleAbstract.leafLength(it, grammar) }
+                                when {
+                                    lengths.any { it.isFixed.not() } -> varying = true
+                                    isFollowed && lengths.map { it.min }.distinct().size > 1 -> followed = true
+                                }
+                            }
+                            item.alternative.forEach { visit(it, isFollowed, visiting) }
+                        }
+
+                        is Choice -> item.alternative.forEach { visit(it, isFollowed, visiting) }
+                        is OptionalItem -> visit(item.item, isFollowed, visiting)
+                        is SimpleList -> visit(item.item, isFollowed || item.max != 1, visiting)
+                        is SeparatedList -> {
+                            visit(item.item, isFollowed || item.max != 1, visiting)
+                            visit(item.separator, true, visiting)
+                        }
+
+                        is Group -> visit(item.groupedContent, isFollowed, visiting)
+                        is NonTerminal -> runCatching { item.referencedRule(grammar) }.getOrNull()?.let { r ->
+                            if (r !in visiting) visit(r.rhs, isFollowed, visiting + r)
+                        }
+
+                        else -> Unit
+                    }
+                }
+                visit(rule.rhs, false, setOf(rule))
+                when {
+                    varying -> issueWarn(
                         rule, AglGrammarIssues.GRM_005_LEAF_CHOICE_FIRST_MATCH,
-                        "Leaf rule '${rule.name}' is a choice with an alternative that can match a varying number of characters, the first alternative that matches is taken, not the longest."
+                        "Leaf rule '${rule.name}' has a choice with an alternative that can match a varying number of characters, the first alternative that matches is taken, not the longest."
+                    )
+
+                    followed -> issueWarn(
+                        rule, AglGrammarIssues.GRM_005_LEAF_CHOICE_FIRST_MATCH,
+                        "Leaf rule '${rule.name}' has a choice of alternatives of different lengths that is followed by more of the leaf, the first alternative (longest first) that lets the rest match is taken, which may not give the longest match."
                     )
                 }
             }

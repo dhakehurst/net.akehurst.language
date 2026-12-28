@@ -41,7 +41,7 @@ The default engine (`PLATFORM`) is used. See [Options](../dsl/grammar.md#options
 
 ### GRM-005
 
-**A leaf rule is a choice with an alternative that can match texts of different lengths (warning).**
+**A leaf rule has a choice whose alternatives can match texts of different lengths (warning).**
 Hint: Put the alternatives that can match more text first, or write the choice as one pattern.
 
 A leaf is matched by the scanner as one regular expression. For a choice whose alternatives are all literals, the
@@ -51,6 +51,14 @@ the alternatives are tried in order and the first that matches is taken, as in a
 ```agl
 leaf NUM = "[0-9]+" | "[0-9]+\.[0-9]+" ;   // GRM-005: in "1.5" NUM matches only '1'
 leaf NUM = "[0-9]+\.[0-9]+" | "[0-9]+" ;   // NUM matches '1.5', and '1'
+```
+
+Alternatives of fixed length (e.g. literals) are tried longest first, but that gives the longest match only when the choice is the
+whole leaf. When more of the leaf follows the choice, the first alternative that lets the rest match is taken, so the warning is given
+then too:
+
+```agl
+leaf L = ('ab' | 'a') ('bcd' | 'c') ;   // GRM-005: on "abcd" L matches 'abc'
 ```
 
 ### GRM-006
@@ -356,4 +364,36 @@ grammar C : A, B { preference E { } }   // no preference for E
 ```
 
 See [Preference rules](../dsl/grammar.md#preference-rules).
+
+### GRM-036
+
+**The option `#defaultGoalRule` names a rule that the grammar does not have (error).**
+Hint: Name a rule of the grammar (its own or inherited) in '#defaultGoalRule', or leave the option out.
+
+```agl
+grammar G {
+    #defaultGoalRule: Unit     // GRM-036: there is no rule Unit
+    unit = 'a' ;
+}
+```
+
+See [Options](../dsl/grammar.md#options).
+
+### GRM-037
+
+**The default goal rule is a skip rule (error).**
+Hint: Name a rule that is not a skip rule in '#defaultGoalRule'.
+
+A skip rule can be skipped between any two tokens, so it cannot be what a whole text is. This also happens when an override makes the
+inherited goal a skip rule.
+
+```agl
+grammar G {
+    #defaultGoalRule: WS       // GRM-037
+    skip leaf WS = "\s+" ;
+    S = 'a' ;
+}
+```
+
+See [Options](../dsl/grammar.md#options).
 

@@ -122,4 +122,10 @@ object AglGrammarIssues {
 
     /** A grammar inherits two different preference blocks for one rule, from different bases, and has no own block for it (DP24a). */
     val GRM_035_INHERITED_PREFERENCE_CONFLICT = LanguageIssueDefinition("GRM-035", "Write a preference block for the rule in this grammar (an empty one, preference E { }, for none): it replaces the inherited ones.")
+
+    /** The option '#defaultGoalRule' names a rule that the grammar does not have (DP28, V5). */
+    val GRM_036_DEFAULT_GOAL_NOT_FOUND = LanguageIssueDefinition("GRM-036", "Name a rule of the grammar (its own or inherited) in '#defaultGoalRule', or leave the option out.")
+
+    /** The default goal rule is a skip rule (DP28, V5), e.g. '#defaultGoalRule: WS', or an override that made the inherited goal a skip rule. */
+    val GRM_037_DEFAULT_GOAL_IS_SKIP = LanguageIssueDefinition("GRM-037", "Name a rule that is not a skip rule in '#defaultGoalRule'.")
 }

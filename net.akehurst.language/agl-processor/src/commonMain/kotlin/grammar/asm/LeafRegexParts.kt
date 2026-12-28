@@ -68,7 +68,8 @@ internal object LeafRegexParts {
             onGroup = { },
             onText = { sb.append(it) },
             onNamedGroupStart = { name -> sb.append("(?<").append(renames[name] ?: name).append('>') },
-            onNumberedBackReference = { n -> sb.append('\\').append(n + offset) },
+            // a renumbered back-reference followed by a digit gets a delimiter, so the digit is not read as part of the number (DP28, V4 (c))
+            onNumberedBackReference = { n, digitFollows -> sb.append('\\').append(n + offset); if (digitFollows) sb.append("(?:)") },
             onNamedBackReference = { name -> sb.append("\\k<").append(renames[name] ?: name).append('>') },
             groupCount = groupCount
         )
@@ -84,7 +85,7 @@ internal object LeafRegexParts {
         onGroup: (name: String?) -> Unit,
         onText: (String) -> Unit = {},
         onNamedGroupStart: (name: String) -> Unit = { onText("(?<$it>") },
-        onNumberedBackReference: (n: Int) -> Unit = { onText("\\$it") },
+        onNumberedBackReference: (n: Int, digitFollows: Boolean) -> Unit = { n, _ -> onText("\\$n") },
         onNamedBackReference: (name: String) -> Unit = { onText("\\k<$it>") },
         groupCount: Int = Int.MAX_VALUE
     ) {
@@ -111,7 +112,7 @@ internal object LeafRegexParts {
                                 num = num * 10 + (pattern[j] - '0')
                                 j++
                             }
-                            onNumberedBackReference(num)
+                            onNumberedBackReference(num, j < pattern.length && pattern[j].isDigit())
                             i = j
                         }
 
