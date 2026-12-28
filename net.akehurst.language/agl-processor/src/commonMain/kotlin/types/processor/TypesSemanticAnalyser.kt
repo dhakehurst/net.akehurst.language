@@ -31,6 +31,7 @@ import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.types.api.TypesDomain
 import net.akehurst.language.types.api.TypeInstance
 import net.akehurst.language.types.api.TypeDefinition
+import net.akehurst.language.sentence.api.InputLocation
 import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.types.api.UnionType
 import net.akehurst.language.types.api.DataType
@@ -487,6 +488,9 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
          */
         fun checkParameterDefaults(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
             val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            // DP23a: the types each type's defaults create, and where each type is written
+            val creates = mutableMapOf<TypeDefinition, MutableSet<TypeDefinition>>()
+            val locOf = mutableMapOf<TypeDefinition, InputLocation?>()
             definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
                 ns.ownedTypes.forEach { dtd ->
                     val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) ?: dtd
@@ -505,6 +509,8 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                         complete, td.namespace, exprIssues, strict = true,
                         typeLookup = { name -> td.namespace.findVisibleTypeByPossiblyQualifiedNameOrNull(name) ?: complete.findFirstDefinitionByPossiblyQualifiedNameOrNull(name) }
                     )
+                    locOf[td] = loc
+                    resolver.onCreate = { created -> creates.getOrPut(td) { mutableSetOf() }.add(created) }
                     params.forEach { (what, p) ->
                         val parsed = net.akehurst.language.agl.Agl.registry.agl.expressions.processor!!.process(p.defaultValue!!)
                         val expr = parsed.asm
@@ -516,7 +522,38 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
                     exprIssues.errors.distinctBy { it.message }.forEach { i -> issues.error(loc, i.code, i.message, i.hint, data = i.data) }
                 }
             }
+            checkDefaultCycles(creates, locOf, issues)
             return issues
+        }
+
+        /**
+         * DP23a (David 28 Dec 2026): a default that creates an object of its own type, directly or through the defaults of other types, is a static ERROR (TYP-032).
+         * Conservative: every creation in a default counts, also one with all arguments given, inside a lambda or in a branch that is not taken.
+         * Each cycle is reported once, at the first of its types in the order written, with the cycle named.
+         */
+        private fun checkDefaultCycles(creates: Map<TypeDefinition, Set<TypeDefinition>>, locOf: Map<TypeDefinition, InputLocation?>, issues: IssueHolder) {
+            val reported = mutableSetOf<Set<TypeDefinition>>()
+            for (start in creates.keys) {
+                // a shortest path start -> ... -> start, breadth first
+                val prev = mutableMapOf<TypeDefinition, TypeDefinition>()
+                val queue = ArrayDeque(listOf(start))
+                var found: TypeDefinition? = null
+                while (queue.isNotEmpty() && null == found) {
+                    val t = queue.removeFirst()
+                    for (n in creates[t] ?: emptySet()) {
+                        if (n == start) { found = t; break }
+                        if (n !in prev && n != start) { prev[n] = t; queue.addLast(n) }
+                    }
+                }
+                val last = found ?: continue
+                val cycle = generateSequence(last) { if (it == start) null else prev[it] }.toList().reversed()
+                if (reported.add(cycle.toSet()).not()) continue
+                val names = (cycle + start).joinToString(" -> ") { it.name.value }
+                issues.error(
+                    locOf[start], TypesIssues.TYP_032_DEFAULT_CYCLE,
+                    "The parameter defaults of '${start.name.value}' create objects in a cycle: $names (each creation counts, also with the argument given)"
+                )
+            }
         }
 
         /**

@@ -347,3 +347,15 @@ Nothing is inherited from it.
 ### REF-043
 
 **In `from <navigation>`, the result is not an element, or has no scope (error).** No hint.
+
+### REF-049
+
+**The element found for a reference is not of the type the reference was made for (error).**
+Hint: Give the reference the type of the element it should find, or rename the elements so that the name finds one of that type (see 'References' in the expressions documentation).
+
+```
+r := &{ 'a' : Item }      // the element named 'a' is an 'Other'
+```
+
+A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type
+or a subtype of it. The reference is left unresolved. See [References](../dsl/expressions.md#references).

@@ -43,6 +43,7 @@ private const val FOLD_TYPING_MAX_PASSES = 8
 const val METHOD_GROUP_BY = "groupBy"
 const val METHOD_COUNT = "count"
 const val METHOD_FILTER = "filter"
+const val METHOD_RESOLVED = "resolved"
 const val METHOD_SUM = "sum"
 const val METHOD_AVERAGE = "average"
 const val METHOD_MIN = "min"
@@ -108,6 +109,9 @@ class ExpressionTypeResolver(
      */
     var onPropertyRead: ((owner: TypeInstance, name: String, asReference: Boolean) -> Unit)? = null
 
+    /** called for each object creation 'T(..) { .. }' that the expression contains, with the created type (DP23a: cycles through defaults); null for none */
+    var onCreate: ((created: TypeDefinition) -> Unit)? = null
+
     /**
      * the static type of 'name[i]' for an integer literal 'i', by root name, null if not known
      * (EP45: in an asm-transform rule, 'child[i]' has the type of item i of the grammar rule)
@@ -128,6 +132,21 @@ class ExpressionTypeResolver(
         private fun isNameOrReferenceType(t: TypeInstance): Boolean = isWrittenNameType(t) || t.resolvedDefinitionOrNull == StdLibDefault.Reference
                 || t.resolvedDefinitionOrNull == StdLibDefault.ReferenceKey
 
+        /**
+         * DP15 B5 (David 28 Dec 2026): a 'Reference<T>' (or a collection of them, for a collection property) given to '&p' must fit the stored type of 'p':
+         * T below the referred type. The reference type and the referred type when it does not, else null. 'Reference<Any>' (type not known) fits.
+         */
+        private fun referenceNotOfStoredTypeOrNull(vt: TypeInstance, pd: PropertyDeclaration): Pair<TypeInstance, TypeInstance>? {
+            val isColl = isCollectionType(pd.typeInstance) && isCollectionType(vt)
+            val ref = (if (isColl) vt.typeArguments.singleOrNull()?.type else vt) ?: return null
+            if (ref.resolvedDefinitionOrNull != StdLibDefault.Reference) return null
+            val t = ref.typeArguments.firstOrNull()?.type ?: return null
+            if (t.resolvedDefinitionOrNull == StdLibDefault.AnyType.resolvedDefinitionOrNull || null == t.resolvedDefinitionOrNull) return null
+            val target = (if (isColl) pd.typeInstance.typeArguments.firstOrNull()?.type else pd.typeInstance) ?: return null
+            if (null == target.resolvedDefinitionOrNull || isWrittenNameType(target)) return null
+            return if (t.notNullable().conformsTo(target.notNullable())) null else Pair(t, target)
+        }
+
         private fun isCollectionType(t: TypeInstance): Boolean = t.resolvedDefinitionOrNull?.let { it == StdLibDefault.Collection || it.conformsTo(StdLibDefault.Collection) } == true
 
         /**
@@ -146,6 +165,10 @@ class ExpressionTypeResolver(
             return when {
                 isReference && pd.isReference.not() && derived.not() ->
                     "'&$name $op ...': property '$name' of '$ownerName' is not declared 'ref', '&' sets the reference of a 'ref' property, use '$name $op ...'"
+                isReference && null != referenceNotOfStoredTypeOrNull(vt, pd) -> {
+                    val (rt, target) = referenceNotOfStoredTypeOrNull(vt, pd)!!
+                    "'&$name $op ...': the reference is to '${rt.signature(null, 0)}', property '$name' of '$ownerName' refers to '${target.signature(null, 0)}', the reference must be to that type or a subtype (DP15 B5)"
+                }
                 isReference && (vt == StdLibDefault.NothingType || null == vt.resolvedDefinitionOrNull || isNameOrRef) -> null
                 isReference ->
                     "'&$name $op ...' sets the reference of property '$name' of '$ownerName', so the value must be a name (String or List<String>), a ReferenceKey or a reference, but it has type '${vt.signature(null, 0)}'"
@@ -850,7 +873,30 @@ class ExpressionTypeResolver(
             // EP78: 'c.plus(d)' is the '+' operator, so typed as it is
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
             this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType, errorsBefore)
+            METHOD_RESOLVED == this.methodName && self.resolvedDefinitionOrNull is CollectionType -> typeOfResolved(self) ?: meth.returnType
             else -> meth.returnType
+        }
+    }
+
+    /**
+     * DP7a, DP21 (David 28 Dec 2026): 'c.resolved()' on C<Reference<T>> or C<Reference<T>?> is C<T>; on Map<K, Reference<T>> (or Reference<T>?) it is Map<K, T>.
+     * An ERROR (null) for other element types.
+     */
+    private fun typeOfResolved(self: TypeInstance): TypeInstance? {
+        val cd = self.resolvedDefinitionOrNull as CollectionType
+        val isMap = cd.conformsTo(StdLibDefault.Map)
+        val refArg = (if (isMap) self.typeArguments.getOrNull(1) else self.typeArguments.firstOrNull())?.type
+        val target = refArg?.takeIf { it.resolvedDefinitionOrNull == StdLibDefault.Reference }?.typeArguments?.firstOrNull()?.type
+        if (null == target) {
+            issues.error(
+                _location, ExpressionsIssues.EXP_009_NO_METHOD,
+                "Method 'resolved' is for a Collection of References or a Map with Reference values, '${self.signature(contextNamespace, 0)}' is not one: read the references with '&', e.g. 'x.&items.resolved()'"
+            )
+            return null
+        }
+        return when {
+            isMap -> cd.type(listOf(self.typeArguments[0], target.notNullable().asTypeArgument), self.isNullable)
+            else -> cd.type(listOf(target.notNullable().asTypeArgument), self.isNullable)
         }
     }
 
@@ -1388,6 +1434,7 @@ class ExpressionTypeResolver(
             null -> typesDomain.findFirstDefinitionByPossiblyQualifiedNameOrNull(this.possiblyQualifiedTypeName)
             else -> typeLookup.invoke(this.possiblyQualifiedTypeName)
         }
+        if (null != createdDef) onCreate?.invoke(createdDef)
         // VN9: the type arguments written, e.g. Reference<T>() { ... }
         val created = createdDef?.type(this.typeArguments.map { it.typeOfTypeReference().asTypeArgument }) ?: StdLibDefault.NothingType
         // the constructor arguments 'T(a := e)': each e is typed (for its issues), and checked as the property assignments are (below)

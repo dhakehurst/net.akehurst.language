@@ -145,4 +145,7 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_031() = assertRaises(TypesIssues.TYP_031_REF_ON_VALUE_SUPERTYPE, "interface I { }\nvalue V : I(val s: String)\ndata A { ref val p: I }")
+
+    @Test
+    fun TYP_032() = assertRaises(TypesIssues.TYP_032_DEFAULT_CYCLE, "data A {\n  constructor(x: A = A() { })\n}")
 }

@@ -1244,6 +1244,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val errorsBefore = errorsRaised()
                 val value = getProperty(obj, propertyName.value, asReference)
                 if (asReference.not() && objectGraph.isNothing(value)) failIfNonNullablePropertyGaveNothing(obj, propertyName, errorsBefore)
+                if (asReference.not() && unresolvedReferenceReadFails) failIfUnresolvedElement(obj, propertyName, value)
                 value.also { onPropertyRead(obj, propertyName.value, it) }
             }
         }
@@ -1274,6 +1275,35 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             else -> failEvaluation(
                 null, ExpressionsIssues.EXP_106_NO_VALUE,
                 "Property '${propertyName.value}' of '$typeName' has no value, and its type '${declaredType.signature(null, 0)}' is not nullable"
+            )
+        }
+    }
+
+    /**
+     * DP7a (David 28 Dec 2026): after resolution, an element of a 'ref' collection whose reference is not resolved fails the read,
+     * unless the element type is nullable, then it reads as \$nothing. Before or during resolution it reads as \$nothing (DP16a).
+     */
+    private fun failIfUnresolvedElement(obj: TypedObject, propertyName: PropertyName, value: TypedObject) {
+        if (objectGraph.isNothing(value)) return
+        val prop = objectGraph.findAllResolvedPropertyOrNull(obj.type, propertyName) ?: return
+        if (prop.isReference.not()) return
+        val declaredType = prop.original.typeInstance
+        val cd = declaredType.resolvedDefinitionOrNull as? CollectionType ?: return
+        // DP13a: the values of a ref Map are its references
+        val isMap = cd.conformsTo(StdLibDefault.Map)
+        val elementType = (if (isMap) declaredType.typeArguments.getOrNull(1) else declaredType.typeArguments.firstOrNull())?.type ?: return
+        if (elementType.isNullable) return
+        var unresolved = false
+        when {
+            isMap -> (value.self as? Map<*, *>)?.values?.forEach { v -> if (Unit == v || (v is TypedObject && objectGraph.isNothing(v))) unresolved = true }
+            else -> objectGraph.forEachIndexed(value) { _, el -> if (objectGraph.isNothing(el)) unresolved = true }
+        }
+        if (unresolved) {
+            val typeName = obj.type.resolvedDefinitionOrNull?.qualifiedName?.value ?: obj.type.signature(null, 0)
+            failEvaluation(
+                null, ExpressionsIssues.EXP_105_UNRESOLVED_REFERENCE,
+                "An element of property '${propertyName.value}' of '$typeName' is a reference that is not resolved, and the element type '${elementType.signature(null, 0)}' is not nullable",
+                "Read '&${propertyName.value}' for the references themselves, or '&${propertyName.value}.resolved()' for the resolved elements only (see 'References' in the expressions documentation)."
             )
         }
     }

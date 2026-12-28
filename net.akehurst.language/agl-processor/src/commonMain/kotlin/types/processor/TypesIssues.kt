@@ -113,4 +113,7 @@ object TypesIssues {
 
     /** A 'ref' property refers to a type that a value or singleton type is below (DP21). */
     val TYP_031_REF_ON_VALUE_SUPERTYPE = LanguageIssueDefinition("TYP-031", "Mark it 'cmp', or give it a type that only data types are below: a value or singleton has no identity to refer to.")
+
+    /** Parameter defaults create objects in a cycle, e.g. 'data A(x: A = A())' (DP23a). */
+    val TYP_032_DEFAULT_CYCLE = LanguageIssueDefinition("TYP-032", "Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '\$nothing', or require the argument.")
 }

@@ -125,6 +125,22 @@ class test_Expressions_proofFixes {
         assertTrue(errs[0].startsWith("EXP-026"), errs[0])
     }
 
+    // --- DP7a, DP21: 'resolved' ---
+
+    @Test
+    fun DP7a_resolved_on_references_gives_targets() {
+        val (t, errs) = type("&items.resolved()")
+        assertTrue(errs.isEmpty(), errs.toString())
+        assertEquals(list(t("Item")), t)
+    }
+
+    @Test
+    fun DP7a_resolved_on_other_elements__error() {
+        val (_, errs) = type("li.resolved()")
+        assertEquals(1, errs.size, errs.toString())
+        assertTrue(errs[0].startsWith("EXP-009"), errs[0])
+    }
+
     // --- DP16a: ref reads before resolution are nullable at each referred position ---
 
     @Test

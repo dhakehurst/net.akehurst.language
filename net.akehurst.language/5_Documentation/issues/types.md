@@ -375,3 +375,18 @@ data A { ref val p: I }
 ```
 
 See [Syntax](../dsl/types.md#syntax).
+
+### TYP-032
+
+**Parameter defaults create objects in a cycle (error).**
+Hint: Remove the creation from one default in the cycle, e.g. make the parameter nullable with the default '$nothing', or require the argument.
+
+```
+data A {
+  constructor(x: A = A() { })
+}
+```
+
+Creating an `A` without `x` evaluates the default, which creates an `A` without `x`, and so on. The cycle may go through the defaults of other
+types; the message names it. The check counts every creation in a default, also one that gives the argument, or one inside a lambda.
+See [Syntax](../dsl/types.md#syntax).

@@ -435,6 +435,20 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     execution { self, args -> Collection_convert(methodName, self, args) { it.aglDistinct().toOrderedSet() } }
                     executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.aglDistinct().toOrderedSet() } }
                 }
+                // DP7a, DP21 (David 28 Dec 2026): 'c.resolved()' on C<Reference<T>> (or C<Reference<T>?>) gives C<T> of the resolved elements only;
+                // on a Map<K, Reference<T>> the resolved entries, Map<K, T>. It never fails. The resolver gives the static result type.
+                methodPrimitive("resolved", "Collection") {
+                    description("The targets of the resolved references of this Collection of References, of the same kind; a Map keeps its resolved entries.")
+                    returnTypeArgument("Any")
+                    execution { self, args ->
+                        check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
+                        Collection_resolved(self)
+                    }
+                    executionSuspend { self, args ->
+                        check(args.isEmpty()) { "Method '${methodName}' takes no arguments, received ${args.size}" }
+                        Collection_resolved(self)
+                    }
+                }
                 methodPrimitive("toBag", "Bag") {
                     description("A Bag of the elements of this Collection, duplicates kept.")
                     returnTypeArgument("E")
@@ -1096,6 +1110,23 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         val sep = args[0]
         val alternating = (self as List<*>).flatMapIndexed { i, e -> if (0 == i) listOf(e) else listOf(sep, e) }
         return alternating.toSeparatedList<Any?, Any?, Any?>()
+    }
+
+    /** the target of a resolved reference, null for an unresolved one or \$nothing */
+    private fun Collection_targetOrNull(e: Any?): Any? = when (e) {
+        null, Unit -> null
+        is net.akehurst.kotlinx.utils.Reference<*, *> -> e.resolved?.takeUnless { it == Unit }
+        else -> e
+    }
+
+    /** 'resolved' (DP7a, DP21): the targets of the resolved references, of the kind of [self]; Sets merge targets that are equal by agl '==' (DP9.5) */
+    private fun Collection_resolved(self: Any?): Any = when (self) {
+        is Map<*, *> -> self.entries.mapNotNull { en -> Collection_targetOrNull(en.value)?.let { Pair(en.key, it) } }.toMap(LinkedHashMap())
+        is OrderedSet<*> -> self.mapNotNull { Collection_targetOrNull(it) }.aglDistinct().toOrderedSet()
+        is Set<*> -> self.mapNotNull { Collection_targetOrNull(it) }.aglDistinct().toCollection(LinkedHashSet())
+        is Bag<*> -> self.mapNotNull { Collection_targetOrNull(it) }.toBag()
+        is Collection<*> -> self.mapNotNull { Collection_targetOrNull(it) }
+        else -> error("Expected a Collection, got '${self?.let { it::class.simpleName }}'")
     }
 
     private fun Collection_convert(methodName: String, self: Any, args: List<*>, convert: (Collection<*>) -> Collection<*>): Collection<*> {

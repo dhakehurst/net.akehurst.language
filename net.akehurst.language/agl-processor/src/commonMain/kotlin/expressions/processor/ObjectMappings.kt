@@ -783,6 +783,13 @@ class AsmSimpleMapping(
      * one declared with the referred type (e.g. 'ref general: Type') gives the referred element, \$nothing until it is resolved.
      * With no declared type (property not found) a reference gives the referred element.
      */
+    /** DP9.5, DP15 C4 (David 28 Dec 2026): the targets read from a ref Set or OrderedSet merge elements equal by agl '==' (the first is kept) */
+    private fun ofDeclaredKind(targets: List<Any?>, declared: TypeInstance?): Any = when (declared?.qualifiedTypeName) {
+        StdLibDefault.OrderedSet.qualifiedName -> targets.aglDistinct().toOrderedSet()
+        StdLibDefault.Set.qualifiedName -> targets.aglDistinct().toCollection(LinkedHashSet())
+        else -> targets
+    }
+
     private fun storedValue(v: Any?, declared: TypeInstance?): Any? {
         val kind = refValueKind(declared)
         return when (v) {
@@ -796,15 +803,23 @@ class AsmSimpleMapping(
                 v is AsmListSeparated -> v.raw
                 v.elements.any { it is AsmReference } -> when (kind) {
                     RefValueKind.NAME -> v.elements.map { el -> if (el is AsmReference) el.written else el.raw }
-                    else -> v.elements.mapNotNull { el -> if (el is AsmReference) el.value else el.raw }
+                    // DP7a, DP16a: an unresolved element reads as \$nothing (the interpreter fails the read after resolution unless the element type is nullable)
+                    else -> ofDeclaredKind(v.elements.map { el -> if (el is AsmReference) (el.value ?: Unit) else el.raw }, declared)
                 }
-                // a reference not yet converted, declared with the referred type: not a value of that type
+                // references not yet converted, declared with the referred type: each is unresolved, \$nothing (DP16a)
                 RefValueKind.TARGET == kind && v.elements.isNotEmpty() && v.elements.all { it is AsmPrimitive && it.isStdString } -> when {
-                    declared?.resolvedDefinition is CollectionType -> emptyList<Any>()
+                    declared?.resolvedDefinition is CollectionType -> ofDeclaredKind(v.elements.map { Unit }, declared)
                     else -> Unit
                 }
 
                 else -> v.raw
+            }
+
+            // DP13a (David 28 Dec 2026): a ref Map holds references as its values; they read as their targets, an unresolved one as \$nothing
+            is Map<*, *> -> when {
+                RefValueKind.TARGET == kind && v.values.any { it is AsmReference } ->
+                    v.entries.associateTo(LinkedHashMap()) { (k, e) -> Pair(k, if (e is AsmReference) (e.value ?: Unit) else e) }
+                else -> v
             }
 
             // a reference not yet converted (the name as written), declared with the referred type: \$nothing until it is resolved
@@ -815,7 +830,7 @@ class AsmSimpleMapping(
 
             is List<*> -> when {
                 RefValueKind.TARGET == kind && v.isNotEmpty() && v.all { it is String } -> when {
-                    declared?.resolvedDefinition is CollectionType -> emptyList<Any>()
+                    declared?.resolvedDefinition is CollectionType -> ofDeclaredKind(v.map { Unit }, declared)
                     else -> Unit
                 }
 

@@ -760,8 +760,8 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
     /**
      * The value of a property that is not set: \$nothing if the property is nullable, an empty collection if its type is a collection
      * (a collection property, e.g. of multiplicity 0..* in a metamodel, that is not set has no elements), otherwise an error.
-     * The empty collection is made as a value set by an asm-transform is (a list, also for a Set or OrderedSet property), so that it
-     * is used in the same way.
+     * DP10a (David 28 Dec 2026): the empty value is of the declared kind (a Set for Set, an OrderedSet for OrderedSet, a Bag for Bag and for
+     * the abstract Collection, a Map for Map, a ListSeparated for ListSeparated, otherwise a List).
      */
     private fun unsetPropertyValue(obj: Any, propertyName: String, propRes: PropertyDeclaration, propResOriginal: PropertyDeclaration): TypedObject {
         val type = propRes.typeInstance
@@ -770,6 +770,9 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
             type.resolvedDefinitionOrNull is CollectionType -> when (type.qualifiedTypeName) {
                 StdLibDefault.Map.qualifiedName -> toTypedObject(emptyMap<Any, Any>(), type)
                 StdLibDefault.ListSeparated.qualifiedName -> toTypedObject(emptyList<Any>().toSeparatedList<Any, Any, Any>(), type)
+                StdLibDefault.OrderedSet.qualifiedName -> toTypedObject(net.akehurst.kotlinx.collections.orderedSetOf<Any>(), type)
+                StdLibDefault.Set.qualifiedName -> toTypedObject(LinkedHashSet<Any>(), type)
+                StdLibDefault.Bag.qualifiedName, StdLibDefault.Collection.qualifiedName -> toTypedObject(net.akehurst.kotlinx.collections.emptyBag<Any>(), type)
                 else -> toTypedObject(emptyList<Any>(), type)
             }
 
@@ -790,9 +793,10 @@ open class ObjectGraphAccessorMutatorByReflection protected constructor(
                 else -> e
             }
         }
+        // DP9.5, DP15 C4 (David 28 Dec 2026): reading a ref Set merges targets that are equal by agl '==', the first is kept
         return when (refs) {
-            is OrderedSet<*> -> targets.toOrderedSet()
-            is Set<*> -> targets.toCollection(LinkedHashSet())
+            is OrderedSet<*> -> targets.aglDistinct().toOrderedSet()
+            is Set<*> -> targets.aglDistinct().toCollection(LinkedHashSet())
             else -> targets
         }
     }

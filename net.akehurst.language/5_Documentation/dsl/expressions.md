@@ -410,6 +410,14 @@ Reading it gives a value of the property's declared type, whether or not the ref
   and check `&target.value != $nothing` first;
 - declared `ref` with a name type (`ref target: String`, or a collection of `String`): the name as written, e.g. `l.target` is `'SYS-6'`.
 
+A collection of references (`ref items: List<Item>`) is read element by element in the same way: before and while references are resolved an
+unresolved element reads as `$nothing` (so the list is typed `List<Item?>` there); after resolution an unresolved element is an ERROR that fails the
+read, unless the element type is nullable (`List<Item?>`), then it reads as `$nothing`. To use only the resolved elements, read the references and
+call `resolved()`: `x.&items.resolved()` is a `List<Item>` of the targets of the resolved references, of the same kind of collection (a Set merges
+targets that are equal); it never fails. On a `Map<K, Reference<T>>` it keeps the entries whose reference is resolved, a `Map<K, T>`.
+A reference records the type it was made for (`&{ 'a' : Item }` records `Item`), and resolution accepts only an element of that type or a
+subtype ([REF-049](../issues/references.md#ref-049)).
+
 Types derived from a grammar start with plain (`val`, composite) `String` or `List<String>` properties.
 The [references](references.md) definition changes each of them that a `property ... refers-to T` refers to into a `ref` property of type `T`
 (of the union of the referred to types for `refers-to A | B`), before any sentence is transformed; so `l.target` is the referred element and the name
