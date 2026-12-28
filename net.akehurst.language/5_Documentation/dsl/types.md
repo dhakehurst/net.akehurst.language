@@ -94,6 +94,13 @@ a value has no identity, so it is neither owned nor referred to, and writing `cm
 A property whose type can hold anything, `Any` or a type parameter (or a collection of those, e.g. `Map<String, Any>`), may hold values or objects,
 so whether it owns or refers to them can't be checked: writing `cmp` or `ref` on it is an error, it is left unmarked and treated as `cmp`.
 
+`idn` marks the properties of a `data` type whose values identify its objects for `==`: two objects of the type are equal when they have
+the same type and equal `idn` values (see [Equality](expressions.md#equality)). So an `idn` value must be known when the object has been
+constructed and must not change: an `idn` property is a stored `val` set by a constructor parameter, or a derived property implemented
+in Kotlin (it is then the Kotlin code's responsibility to compute the value only from such properties, the same way each time).
+An `idn` property that is a `var`, a `ref`, a stored property not set by a constructor, or a derived property of a type with no Kotlin implementation, is an error (TYP-030).
+Objects of a type without `idn` properties are equal only to themselves.
+
 A tuple is a value too, so a tuple-typed property has no `cmp` or `ref`; instead each field of the tuple that holds objects says it,
 e.g. `t: TupleType<cmp item: Item, ref link: Item, name: String>`.
 

@@ -77,4 +77,7 @@ object TypesIssues {
 
     /** A property inherited from several supertypes has types of which none conforms to all the others (W8). */
     val TYP_018_INHERITED_PROPERTY_CONFLICT = LanguageIssueDefinition("TYP-018", "Redefine the property in the type, with a type that conforms to each inherited type (and is the same as each 'var' one).")
+
+    /** An 'idn' property is not one that may be part of the identity (R4c): data types only, a constructor-set 'val' or a Kotlin-implemented derived property. */
+    val TYP_030_IDN_PROPERTY = LanguageIssueDefinition("TYP-030", "Make it a 'val' set by the constructor (a constructor parameter 'val idn p: T'), or remove 'idn' (see 'Equality' in the expressions documentation).")
 }

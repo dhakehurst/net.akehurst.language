@@ -132,6 +132,9 @@ object ExpressionsIssues {
     /** A20: an index on a value that is neither a List nor a Map (e.g. a Set). */
     val EXP_034_NOT_INDEXABLE = LanguageIssueDefinition("EXP-034", "Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).")
 
+    /** B25-E: '==' or '!=' with a new object of a data type without 'idn' properties, which equals only itself. */
+    val EXP_035_COMPARE_WITH_NEW_OBJECT = LanguageIssueDefinition("EXP-035", "A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).")
+
     // ---- evaluation ----
 
     /** 'as' on a value that is not of the target type. */
@@ -213,6 +216,12 @@ object ExpressionsIssues {
     val EXP_126_MAP_KEY_MISSING = LanguageIssueDefinition("EXP-126", "Use 'm.getOrNothing(k)' where the key may be missing, it gives \$nothing (see 'Partial operations' in the expressions documentation).")
 
     // ---- Kotlin objects ----
+
+    /** R1: a Kotlin Set or Map read from a Kotlin object holds two elements (keys) that agl's '==' finds equal. */
+    val EXP_127_KOTLIN_COLLECTION_MERGED_ON_READ = LanguageIssueDefinition("EXP-127", "agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).")
+
+    /** R1: storing an agl Set or Map into a Kotlin Set or Map property would merge elements (keys) that agl keeps apart. */
+    val EXP_128_KOTLIN_COLLECTION_MERGED_ON_STORE = LanguageIssueDefinition("EXP-128", "agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).")
 
     /** A mapping between a Kotlin object and its value failed. */
     val EXP_130_MAPPING_FAILED = LanguageIssueDefinition("EXP-130", null)

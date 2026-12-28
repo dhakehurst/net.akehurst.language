@@ -112,4 +112,7 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_018() = assertRaises(TypesIssues.TYP_018_INHERITED_PROPERTY_CONFLICT, "interface X { var p: String }\ninterface Y { var p: Integer }\ndata Z : X, Y { }")
+
+    @Test
+    fun TYP_030() = assertRaises(TypesIssues.TYP_030_IDN_PROPERTY, "data Item {\n  var idn name: String\n}")
 }

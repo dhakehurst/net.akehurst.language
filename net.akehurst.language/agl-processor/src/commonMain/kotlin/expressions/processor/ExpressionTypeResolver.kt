@@ -31,6 +31,8 @@ import net.akehurst.language.types.asm.TypeArgumentNamedSimple
  */
 /** EP45 (David 2026-12-08): 's.toEnum<E>()' converts a String to the literal of enum type E */
 const val METHOD_TO_ENUM = "toEnum"
+/** R7 (B25-E, David 28 Dec 2026): 'a.sameIdentityAs(b)', true if a and b have the same semantic identity */
+const val METHOD_SAME_IDENTITY_AS = "sameIdentityAs"
 
 /** the special property of a parse node that says which alternative of a choice it holds (asm-transform, EP52 narrowing) */
 private const val ALTERNATIVE_NAME = "\$alternative"
@@ -525,6 +527,8 @@ class ExpressionTypeResolver(
         // the special property '.\$type' of every value
         // (A31, David 28 Dec 2026: of \$nothing it is \$nothing, so 'Type?'; a nullable receiver is made nullable by the navigation)
         PropertyCallDefault.TYPE == this.propertyName && null != self -> if (self == StdLibDefault.NothingType) StdLibDefault.Type.type().nullable() else StdLibDefault.Type.type()
+        // R7 (B25-E, David 28 Dec 2026): '.\$identity' of every value, \$nothing when it has no semantic identity
+        PropertyCallDefault.IDENTITY == this.propertyName && null != self -> StdLibDefault.List.type(listOf(StdLibDefault.String.asTypeArgument)).nullable()
         // RQ7 (David 23 Dec 2026): '.\$self' follows a type name only ('T.\$self'); after a value it is an ERROR
         PropertyCallDefault.SELF == this.propertyName && null != self -> {
             issues.error(_location, ExpressionsIssues.EXP_006_SELF_NOT_AFTER_TYPE, "'.\$self' follows a type name, here it follows a value of type '${self.signature(contextNamespace, 0)}'")
@@ -560,6 +564,7 @@ class ExpressionTypeResolver(
     }
 
     fun MethodCall.typeOfMethodCallFor(self: TypeInstance?): TypeInstance = when {
+        METHOD_SAME_IDENTITY_AS == this.methodName && null != self -> typeOfSameIdentityAs(self)
         strict && null != self -> typeOfMethodCallStrict(self)
         METHOD_TO_ENUM == this.methodName && 1 == this.typeArguments.size -> {
             // strong typing, also when not strict: 'toEnum' is a method of String, so a receiver of a known other type (e.g. already the enum) is an ERROR
@@ -617,6 +622,16 @@ class ExpressionTypeResolver(
      * The return type of the method; a lambda argument is typed with its parameter of the element type of a collection [self] (else Any),
      * 'map' gives a List of the lambda's type, 'flatMap' a List of the element type of the lambda's type.
      */
+    /** R7: 'a.sameIdentityAs(b)' on any value, one argument of any type, a Boolean */
+    private fun MethodCall.typeOfSameIdentityAs(self: TypeInstance): TypeInstance {
+        if (1 != this.arguments.size) {
+            issues.error(_location, ExpressionsIssues.EXP_010_METHOD_ARGUMENT_COUNT, "Method '$METHOD_SAME_IDENTITY_AS' takes 1 argument, it is given ${this.arguments.size}")
+        }
+        val argSelf = _navigationSelf ?: self
+        this.arguments.forEach { it.typeOfExpressionFor(argSelf) }
+        return StdLibDefault.Boolean
+    }
+
     private fun MethodCall.typeOfMethodCallStrict(self: TypeInstance): TypeInstance {
         if (self == StdLibDefault.NothingType) return StdLibDefault.NothingType
         val meth = self.findAllResolvedMethodOrNull(MethodName(this.methodName))
@@ -1053,9 +1068,27 @@ class ExpressionTypeResolver(
             }
             // A30 (David 28 Dec 2026): the interpreter reads the operand types where a result for \$nothing depends on them
             (this as? InfixExpressionDefault)?.recordStaticOperandTypes(i, result, rhs)
+            if ("==" == op || "!=" == op) {
+                if (0 == i) warnIfNewObjectWithoutIdn(this.expressions[i], result, op)
+                warnIfNewObjectWithoutIdn(rhsExpr, rhs, op)
+            }
             result = typeOfInfixOperator(result, op, rhs)
         }
         return result
+    }
+
+    /**
+     * B25-E (David 28 Dec 2026): 'x == T(..) {}' where T is a data type without 'idn' properties compares with a new object,
+     * which equals only itself, so the comparison is always false ('!=' always true): a WARNING
+     */
+    private fun warnIfNewObjectWithoutIdn(expr: Expression, type: TypeInstance, op: String) {
+        if (expr !is CreateObjectExpression) return
+        val def = type.resolvedDefinitionOrNull as? DataType ?: return
+        if (type.allResolvedProperty.any { it.isIdentity }) return
+        issues.warn(
+            _location, ExpressionsIssues.EXP_035_COMPARE_WITH_NEW_OBJECT,
+            "'$op' with a new object of data type '${def.name.value}', which has no 'idn' properties: it equals only itself, so the result is always ${"!=" == op}"
+        )
     }
 
     /**

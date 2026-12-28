@@ -39,6 +39,9 @@ import net.akehurst.language.grammarTypemodel.api.GrammarTypesNamespace
 import net.akehurst.language.grammarTypemodel.api.META_INFO_DERIVED_FROM_GRAMMAR
 import net.akehurst.language.types.asm.PropertyDeclarationStored
 import net.akehurst.language.expressions.api.*
+import net.akehurst.language.expressions.asm.NavigationExpressionDefault
+import net.akehurst.language.expressions.asm.PropertyCallDefault
+import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.reference.api.ScopeImportKind
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -91,6 +94,7 @@ class ReferencesSemanticAnalyser(
         _locationMap = null
         _issues.clear()
         _resolvedReferences.clear()
+        _identityReads.clear()
     }
 
     override fun analyse(
@@ -230,6 +234,7 @@ class ReferencesSemanticAnalyser(
                     }
                 }
             }
+            checkIdentityCycles()
     }
 
     private fun raiseError(obj: Any?, definition: LanguageIssueDefinition, message: String) {
@@ -303,6 +308,8 @@ class ReferencesSemanticAnalyser(
                 null == identifiedType -> Unit
                 else -> identifiable.identifiedByAlternatives.forEach { identifiedBy ->
                     checkTypeNames(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), msgStart, importedNamespaces)
+                    checkOwnIdentityNotUsed(identifiedBy, ReferencesSyntaxAnalyser.PropertyValue(identifiable, "expression"), "$msgStart, identify '${identifiable.typeDefinition.key.asString(".")}'")
+                    recordIdentityReads(identifiedType, identifiedBy)
                     // the properties navigated to must exist (a later one may be a property of a subtype, see missingProperties);
                     // the type resolver is used only to report why when one does not
                     when {
@@ -400,6 +407,8 @@ class ReferencesSemanticAnalyser(
             null -> raiseError(typeLoc, ReferencesIssues.REF_011_TYPE_NOT_FOUND, "Type to globally-identify '${gid.typeDefinition.key.asString(".")}' not found")
             else -> {
                 val what = "In 'globally-identify ${gid.typeDefinition.key.asString(".")}'"
+                checkOwnIdentityNotUsed(gid.identifiedBy, exprLoc, what)
+                recordIdentityReads(identifiedType, gid.identifiedBy)
                 val missing = missingProperties(gid.identifiedBy, identifiedType)
                 when {
                     missing.isNotEmpty() -> missing.forEach { raiseError(exprLoc, ReferencesIssues.REF_013_PROPERTY_NOT_FOUND, "$what, $it") }
@@ -412,6 +421,87 @@ class ReferencesSemanticAnalyser(
                         if (!isListOfString) raiseError(exprLoc, ReferencesIssues.REF_014_IDENTITY_TYPE, "$what, '${gid.identifiedBy.asString()}' has type '${t.signature(null, 0)}', it must be a List<String> or a ReferenceKey")
                     }
                 }
+            }
+        }
+    }
+
+    /** R7b: the types whose '$identity' the identity expressions of each type read (for the cycle check) */
+    private val _identityReads = mutableMapOf<TypeDefinition, MutableSet<TypeDefinition>>()
+
+    /** the navigations in 'expr' that read '$identity', each as the navigation before it ('$self' when it is read on the object itself) */
+    private fun identityNavigations(expr: Expression?): List<Expression> {
+        val found = mutableListOf<Expression>()
+        fun walk(e: Expression?) {
+            when (e) {
+                null -> Unit
+                is RootExpression -> if (PropertyCallDefault.IDENTITY == e.name) found.add(RootExpressionDefault("\$self"))
+                is CastExpression -> walk(e.expression)
+                is TypeTestExpression -> walk(e.expression)
+                is InfixExpression -> e.expressions.forEach { walk(it) }
+                is PrefixExpression -> walk(e.expression)
+                is GroupExpression -> walk(e.expression)
+                is NavigationExpression -> {
+                    walk(e.start)
+                    e.parts.forEachIndexed { i, p ->
+                        when (p) {
+                            is PropertyCall -> if (PropertyCallDefault.IDENTITY == p.propertyName) {
+                                found.add(if (0 == i) e.start else NavigationExpressionDefault(e.start, e.parts.subList(0, i)))
+                            }
+
+                            is MethodCall -> p.arguments.forEach { walk(it) }
+                            is IndexOperation -> p.indices.forEach { walk(it) }
+                            else -> Unit
+                        }
+                    }
+                }
+
+                is FunctionCall -> e.arguments.forEach { walk(it) }
+                is LambdaExpression -> walk(e.expression)
+                is WhenExpression -> { e.options.forEach { walk(it.condition); walk(it.expression) }; walk(e.elseOption.expression) }
+                is TernaryConditionExpression -> { walk(e.condition); walk(e.trueExpression); walk(e.falseExpression) }
+                else -> Unit
+            }
+        }
+        walk(expr)
+        return found
+    }
+
+    private fun isSelf(e: Expression): Boolean = e is RootExpression && "\$self" == e.name
+
+    /** R7b (David 28 Dec 2026): an identity expression may read the '$identity' of other objects, but not the object's own: ERROR */
+    private fun checkOwnIdentityNotUsed(expr: Expression, location: Any, what: String) {
+        if (identityNavigations(expr).any { isSelf(it) }) {
+            raiseError(location, ReferencesIssues.REF_047_OWN_IDENTITY_USED, "$what, '${expr.asString()}' reads the object's own '\$identity', which it defines")
+        }
+    }
+
+    /** R7b: remember the types of the objects whose '$identity' the identity expression of 'identifiedType' reads */
+    private fun recordIdentityReads(identifiedType: TypeDefinition, expr: Expression) {
+        val navs = identityNavigations(expr).filterNot { isSelf(it) }
+        if (navs.isEmpty()) return
+        val resolver = ExpressionTypeResolver(_typesDomain!!, _grammarNamespace!!, IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS), strict = false, specialValueTypes = SPECIAL_VALUE_TYPES + ("\$container" to containerTypeOf(identifiedType)))
+        navs.forEach { nav ->
+            val t = resolver.typeFor(nav, identifiedType.type())
+            val td = t.resolvedDefinitionOrNull
+            if (null != td && td != StdLibDefault.AnyType.resolvedDefinitionOrNull) _identityReads.getOrPut(identifiedType) { mutableSetOf() }.add(td)
+        }
+    }
+
+    /** R7b: identity expressions that read each other's '$identity' in a cycle (by type, where the types are known): ERROR */
+    private fun checkIdentityCycles() {
+        fun reads(t: TypeDefinition): Set<TypeDefinition> = _identityReads.entries.filter { (k, _) -> t == k || t.conformsTo(k) || k.conformsTo(t) }.flatMap { it.value }.toSet()
+        val reported = mutableSetOf<TypeDefinition>()
+        _identityReads.keys.forEach { start ->
+            val visited = mutableSetOf<TypeDefinition>()
+            val todo = ArrayDeque(reads(start).toList())
+            var cycle = false
+            while (todo.isNotEmpty() && !cycle) {
+                val t = todo.removeFirst()
+                if (t == start || t.conformsTo(start) || start.conformsTo(t)) cycle = true
+                else if (visited.add(t)) todo.addAll(reads(t))
+            }
+            if (cycle && reported.add(start)) {
+                raiseError(null, ReferencesIssues.REF_048_IDENTITY_CYCLE, "The identity of '${start.qualifiedName.value}' reads the '\$identity' of objects whose identity reads its own, in a cycle")
             }
         }
     }

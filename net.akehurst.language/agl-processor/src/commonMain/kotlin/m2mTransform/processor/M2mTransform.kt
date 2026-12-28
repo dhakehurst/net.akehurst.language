@@ -74,6 +74,7 @@ import net.akehurst.language.m2mTransform.asm.RuleWhereCallMappingDefault
 import net.akehurst.language.m2mTransform.asm.RuleWhereCallMappingForAllDefault
 import net.akehurst.language.m2mTransform.asm.RuleWhereCallRelationDefault
 import net.akehurst.language.m2mTransform.asm.RuleWhereCallRelationForAllDefault
+import net.akehurst.language.m2mTransform.asm.CallBoundsDefault
 import net.akehurst.language.m2mTransform.asm.TableRowDefault
 import net.akehurst.language.m2mTransform.asm.VariableDefinitionDefault
 import net.akehurst.language.m2mTransform.api.DomainReference
@@ -151,9 +152,14 @@ grammar $NAME : Base {
   where = 'where' '{' whereExpression+ '}' ;
   whereExpression = callRelationForAll | callRelation | callMappingForAll | callMapping ;
   callRelation = 'relate' ruleCall ;
-  callRelationForAll = 'relate' 'all' ruleCall ;
+  callRelationForAll = 'relate' callMultiplicity ruleCall ;
   callMapping = 'map' ruleCall ;
-  callMappingForAll = 'map' 'all' ruleCall ;
+  callMappingForAll = 'map' callMultiplicity ruleCall ;
+  // R3d (David 28 Dec 2026): 'all' (0..*), 'all[min..max]', 'opt' (= all[0..1])
+  callMultiplicity = callAll | 'opt' ;
+  callAll = 'all' callBounds? ;
+  callBounds = '[' INTEGER '..' callUpperBound ']' ;
+  callUpperBound = INTEGER | '*' ;
   ruleCall = ruleName arguments? '{' argAssignment+ '}' ;
   arguments = '(' [argAssignment / ',']+ ')' ;
   argAssignment = variableName ':=' expression ;
@@ -302,14 +308,17 @@ grammar $NAME : Base {
           data RuleWhereCallMapping : RuleWhere {
             constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
           }
-          data RuleWhereCallMappingForAll : RuleWhere {
-            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          data RuleWhereCallMappingForAll : RuleWhereForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>, bounds: CallBounds)
           }
           data RuleWhereCallRelation : RuleWhere {
             constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
           }
-          data RuleWhereCallRelationForAll : RuleWhere {
-            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>)
+          data RuleWhereCallRelationForAll : RuleWhereForAll {
+            constructor(ruleName: SimpleName, ruleArgument: List<ArgumentAssignment>, domainArgument: List<DomainAssignment>, bounds: CallBounds)
+          }
+          data CallBounds {
+            constructor(val str min: Integer, val str max: Integer?, val str isOpt: Boolean)
           }
           data TableRow {
             constructor(cmp val str value: List<Expression>)
@@ -350,6 +359,9 @@ grammar $NAME : Base {
 
           }
           interface RuleWhere : RuleCall {
+
+          }
+          interface RuleWhereForAll : RuleWhere {
 
           }
           value DomainReference ( val str value:String )
@@ -780,9 +792,19 @@ grammar $NAME : Base {
                         ref("callMapping")
                     }
                     concatenation("callRelation") { lit("relate"); ref("ruleCall") }
-                    concatenation("callRelationForAll") { lit("relate"); lit("all"); ref("ruleCall") }
+                    concatenation("callRelationForAll") { lit("relate"); ref("callMultiplicity"); ref("ruleCall") }
                     concatenation("callMapping") { lit("map"); ref("ruleCall") }
-                    concatenation("callMappingForAll") { lit("map"); lit("all"); ref("ruleCall") }
+                    concatenation("callMappingForAll") { lit("map"); ref("callMultiplicity"); ref("ruleCall") }
+                    choice("callMultiplicity") {
+                        ref("callAll")
+                        lit("opt")
+                    }
+                    concatenation("callAll") { lit("all"); opt { ref("callBounds") } }
+                    concatenation("callBounds") { lit("["); ref("INTEGER"); lit(".."); ref("callUpperBound"); lit("]") }
+                    choice("callUpperBound") {
+                        ref("INTEGER")
+                        lit("*")
+                    }
 
                     concatenation("ruleCall") {
                         ref("ruleName"); opt { ref("arguments") }; lit("{"); lst(1, -1) { ref("argAssignment") }; lit("}")
@@ -1193,6 +1215,9 @@ grammar $NAME : Base {
                 interface_("RuleWhere") {
                     supertype("RuleCall")
                 }
+                interface_("RuleWhereForAll") {
+                    supertype("RuleWhere")
+                }
                 data("RuleWhereCallMapping", RuleWhereCallMappingDefault::class) {
                     supertype("RuleWhere")
                     constructor_ {
@@ -1206,7 +1231,7 @@ grammar $NAME : Base {
                     }
                 }
                 data("RuleWhereCallMappingForAll", RuleWhereCallMappingForAllDefault::class) {
-                    supertype("RuleWhere")
+                    supertype("RuleWhereForAll")
                     constructor_ {
                         parameter(setOf(), "ruleName", "SimpleName")
                         parameter(setOf(), "ruleArgument", "List") {
@@ -1215,6 +1240,7 @@ grammar $NAME : Base {
                         parameter(setOf(), "domainArgument", "List") {
                             typeArgument("DomainAssignment")
                         }
+                        parameter(setOf(), "bounds", "CallBounds")
                     }
                 }
                 data("RuleWhereCallRelation", RuleWhereCallRelationDefault::class) {
@@ -1230,7 +1256,7 @@ grammar $NAME : Base {
                     }
                 }
                 data("RuleWhereCallRelationForAll", RuleWhereCallRelationForAllDefault::class) {
-                    supertype("RuleWhere")
+                    supertype("RuleWhereForAll")
                     constructor_ {
                         parameter(setOf(), "ruleName", "SimpleName")
                         parameter(setOf(), "ruleArgument", "List") {
@@ -1239,6 +1265,14 @@ grammar $NAME : Base {
                         parameter(setOf(), "domainArgument", "List") {
                             typeArgument("DomainAssignment")
                         }
+                        parameter(setOf(), "bounds", "CallBounds")
+                    }
+                }
+                data("CallBounds", CallBoundsDefault::class) {
+                    constructor_ {
+                        parameter(setOf(VAL, STR), "min", "Integer")
+                        parameter(setOf(VAL, STR), "max", "Integer", true)
+                        parameter(setOf(VAL, STR), "isOpt", "Boolean")
                     }
                 }
                 data("TableRow", TableRowDefault::class) {

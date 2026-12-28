@@ -271,15 +271,40 @@ e.g. `l.contains('a')` with `l: List<Integer>` is a static ERROR.
 
 ### Equality
 
-`==` and `!=` compare values (numbers, `String`s, `Boolean`s, `Timestamp`s, `Pair`s, tuples and collections) by value:
+There is one equality, `==` (and its negation `!=`), used everywhere in agl: in the expressions of every DSL, by `contains`, `indexOf`,
+`intersect`, `union`, `distinct`, `groupBy`, the elements of a `Set` or `OrderedSet` and `toSet`, the keys of a `Map`, and by m2m template matching.
+
+Values are compared by value:
 - an `Integer` and a `Real` are equal when they are the same number, compared exactly (`1 == 1.0`; no rounding of the `Integer`); `0.0 == -0.0`;
+- `String`s, `Boolean`s, `Timestamp`s and enum literals by value; `Binary` values by content;
 - a `Pair` is equal to a `Pair` with equal `first` and `second`, a tuple to a tuple with the same field names and equal fields;
 - a `List` (also a `ListSeparated`) or `OrderedSet` is equal to one of the same kind with equal elements in the same order; a `Set` to a `Set`
   with equal elements in any order; a `Bag` to a `Bag` with the same elements, each as many times; a `Map` to a `Map` with equal keys and values;
   collections of different kinds are not equal (a `List` is never equal to a `Set`);
-- the elements are compared with `==` itself, so `List(1) == List(1.0)` is `true`.
+- the elements are compared with `==` itself, so `List(1) == List(1.0)` is `true`;
+- an object of a `value` type is equal to an object of the same type with equal properties.
 
-The same equality is used by `contains`, `intersect`, the duplicates of `Set`, `OrderedSet` and `toSet`, and the keys of a `Map`: `Set(1, 1.0)` has one element, and a key `1` and a key `1.0` are the same key.
+Objects of a `data` type:
+- if the type has properties marked `idn` (part of the identity, see [the types DSL](types.md)), two objects are equal when they have the same
+  type and equal `idn` values; an object with an `idn` value `$nothing` is equal only to itself;
+- otherwise an object is equal only to itself (the same object). This holds for every object whose type is not known, too.
+  So `Circle() { } == Circle() { }` is `false` for a `data Circle` without `idn` properties (warning EXP-035).
+
+Other values: a singleton object is equal to an object of the same singleton type; a type to the same type; an exception, or a function, only to itself.
+
+The type that decides is the type of the object itself, not the type an expression gives it: `(c as Shape) == c` is `true`.
+
+A reference (`&x`) that is resolved is equal to what its target is equal to; a reference that is not resolved, or whose resolution failed,
+is equal only to itself. So `==` between two references can change once, from `false` to `true`, when they are resolved.
+
+When equal values meet, the first one is kept: `Set(1, 1.0)` has one element, `1`; a key `1` and a key `1.0` are the same key.
+
+A Kotlin `Set` or `Map` read from a Kotlin object uses Kotlin's equality. If two of its elements (or keys) are equal for agl, reading it is an error
+(EXP-127); if storing an agl collection into a Kotlin `Set` or `Map` property makes Kotlin merge elements that agl keeps apart, that is an error (EXP-128).
+
+`==` does not compare the identity that the references DSL gives an object (its qualified name, for example). To compare by that identity, use
+`a.$identity` (a `List<String>?`, `$nothing` when the object has none) or `a.sameIdentityAs(b)`, which is `false` when either has no identity.
+Use `sameIdentityAs` rather than `a.$identity == b.$identity`, which is `true` for two objects that both have no identity.
 
 ## Values
 

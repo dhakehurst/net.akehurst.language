@@ -213,6 +213,26 @@ identify Circle by name as String | name
 A `|` after `as`, `as?` or `is` is part of a union type, as everywhere in agl (see [Union types](../dsl/expressions.md#union-types)),
 so this is one expression, `name` cast to `String | name`. Write `(name as String) | name` for two identifying expressions.
 
+### REF-047
+
+**An identifying expression reads the object's own `$identity` (error).**
+Hint: Use the object's properties, or the '$identity' of another object such as its owner (see 'Identity' in the references documentation).
+
+```
+globally-identify Circle by $self.$identity
+```
+
+The expression defines the object's identity, so it cannot read it. It may read the `$identity` of other objects, e.g. `$owner.$identity + List(name)`.
+See [Identity](../dsl/references.md#identity).
+
+### REF-048
+
+**Identifying expressions read each other's `$identity` in a cycle (error).**
+Hint: Break the cycle: let one of the identities use only properties (see 'Identity' in the references documentation).
+
+The identity of a type reads the `$identity` of objects of another type, whose identity reads (perhaps through others) the `$identity` of the first type.
+Checked by the types of the navigations, where they are known. See [Identity](../dsl/references.md#identity).
+
 ## Scoping and resolving the references of a sentence
 
 ### REF-026

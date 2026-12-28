@@ -29,6 +29,7 @@ import net.akehurst.language.expressions.api.InfixExpression
 import net.akehurst.language.expressions.api.RootExpression
 import net.akehurst.language.expressions.asm.ExpressionExt.freeVariables
 import net.akehurst.language.issues.api.LanguageProcessorPhase
+import net.akehurst.language.issues.api.LanguageIssueDefinition
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.m2mTransform.api.*
@@ -330,14 +331,10 @@ class M2mTransformExecution(
     val appliedBindings = mutableMapOf<M2mTransformRule, MutableSet<Map<String, Any>>>()
 
     /** each variable's value as the object it holds: an AsmReference is resolved to its target, if resolved */
+    /** the key of a binding for 'applied at most once' (B25-E, David 28 Dec 2026): objects by the same object, values by Kotlin value (1 and 1.0 apart) */
     fun bindingIdentity(binding: Map<String, TypedObject>): Map<String, Any> =
-        binding.mapValues { (_, v) ->
-            val self = v.self
-            when (self) {
-                is AsmReference -> self.value ?: self
-                else -> self
-            }
-        }
+        binding.mapValues { (_, v) -> M2mTraceKey(M2mTraceKey.traceValue(v)) }
+
     val targetAccessorMutator = domainAccessorMutator[targetDomainRef] ?: error("ObjectGraph not found for domain '$targetDomainRef'")
 
     /** checks that values put into target objects hold no source objects (D13) */
@@ -397,6 +394,10 @@ class M2mTransformExecution(
 
     fun warnIssue(msg: String) {
         issues.warn(null, null, msg)
+    }
+
+    fun warnIssue(issueDefinition: LanguageIssueDefinition, msg: String) {
+        issues.warn(null, issueDefinition, msg)
     }
 
     fun infoIssue(msg: String) {
@@ -2025,3 +2026,36 @@ class M2mTransformInterpreter(
 
 }
 */
+
+/**
+ * A value as the m2m trace compares it (B25-E, David 28 Dec 2026, "the m2m at-most-once trace compares by the same object and keeps 1 and 1.0 apart"):
+ * objects are the same object (===); Strings, numbers (of the same kind), Booleans, enum literals, collections and Pairs by their Kotlin value.
+ * A resolved AsmReference stands for the object it refers to.
+ */
+internal class M2mTraceKey(val value: Any) {
+    companion object {
+        fun traceValue(v: TypedObject): Any = when (val self = v.self) {
+            is AsmReference -> self.value ?: self
+            else -> self
+        }
+
+        fun same(a: TypedObject, b: TypedObject): Boolean = M2mTraceKey(traceValue(a)) == M2mTraceKey(traceValue(b))
+
+        private fun isValue(v: Any): Boolean = when (v) {
+            is String, is Number, is Boolean, is Char, is Enum<*>, Unit,
+            is net.akehurst.language.asm.api.AsmPrimitive, is net.akehurst.language.asm.api.AsmEnumLiteral, is net.akehurst.language.asm.api.AsmNothing -> true
+            is Collection<*>, is Map<*, *>, is Pair<*, *> -> true
+            else -> false
+        }
+    }
+
+    private val _isValue = isValue(value)
+    override fun hashCode(): Int = if (_isValue) value.hashCode() else net.akehurst.language.agl.simple.identityHashCodeOf(value)
+    override fun equals(other: Any?): Boolean = other is M2mTraceKey && when {
+        _isValue -> other._isValue && value::class == other.value::class && value == other.value
+        else -> value === other.value
+    }
+
+    override fun toString(): String = "$value"
+}
+

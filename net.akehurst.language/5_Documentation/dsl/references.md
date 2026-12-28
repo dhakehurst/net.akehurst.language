@@ -193,6 +193,17 @@ Names inside it are found with `from`, e.g. `property portRef refers-to Port fro
 A name path that is `$nothing` or empty adds the element as without `in-scope`. The expression must have the type String or List<String> (strong typing).
 See `test_ReferenceResolverSimple_inScope.kt`.
 
+### Identity
+
+`identify` and `globally-identify` give an element its identity (in its scope, or in the whole model). An expression can read that identity as
+`e.$identity`, a `List<String>?`: the `globally-identify` value if there is one, else the path of names through the scopes; `$nothing` when the
+element has none (no `identify` for its type, inside an unnamed element, or before semantic analysis). `a.sameIdentityAs(b)` is `true` when both have
+an identity and the identities are equal; `a.$identity == b.$identity` is also `true` when both have none, so prefer `sameIdentityAs`.
+This identity is not used by `==` (see [Equality](expressions.md#equality)).
+
+An identifying expression may read the `$identity` of other objects (its owner, a child, any object it reaches), but not the element's own (REF-047),
+and identities must not read each other in a cycle (REF-048).
+
 A complete worked example (packages, imports, specialization, redefinition, aliases, global names) is the test
 `agl-processor/src/commonTest/kotlin/agl/simple/test_ReferenceResolverSimple_imports.kt`;
 `inherit named`, `when` on imports and inheritance, and `$owner` are in `test_ReferenceResolverSimple_inheritNamed.kt`; `inherit by-position` in `test_ReferenceResolverSimple_inheritByPosition.kt`;

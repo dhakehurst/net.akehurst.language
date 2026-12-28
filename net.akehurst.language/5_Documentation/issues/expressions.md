@@ -346,6 +346,18 @@ tags.toSet()[0]
 A `Set`, `OrderedSet` or `Bag` has no positions to index; `s.toList()[0]` takes the first element in the order of `s`.
 A value typed `Any` is not checked (see [Indexes](../dsl/expressions.md#indexes)).
 
+### EXP-035
+
+**`==` or `!=` with an object that the expression builds, of a `data` type without `idn` properties (warning).**
+Hint: A data object without 'idn' properties equals only itself: compare a property, give the type 'idn' properties, or use '.sameIdentityAs(..)' (see 'Equality' in the expressions documentation).
+
+```
+$self == Circle() { }
+```
+
+An object of a `data` type without `idn` properties is equal only to itself, so it is never equal to an object built here: the result is always
+`false` (`true` for `!=`). See [Equality](../dsl/expressions.md#equality). In an m2m template a built object is read as a template instead, without this warning.
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**
@@ -557,6 +569,22 @@ Map(Pair('a', 1))['b']
 ```
 
 `m[k]` is typed `V`; `m.getOrNothing(k)` is typed `V?` and gives `$nothing` for a missing key. See [Partial operations](../dsl/expressions.md#partial-operations).
+
+### EXP-127
+
+**A Kotlin `Set` or `Map` read from a Kotlin object has two elements (or keys) that are equal for agl (error).**
+Hint: agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).
+
+Kotlin keeps the elements of a `Set` apart by Kotlin `equals`; agl compares them with its own `==` (see [Equality](../dsl/expressions.md#equality)).
+When the two disagree, the collection would hold two equal elements, which an agl `Set` or `Map` never does. The message names the elements.
+
+### EXP-128
+
+**Storing an agl collection into a Kotlin `Set` or `Map` property would merge elements (or keys) that agl keeps apart (error).**
+Hint: agl compares objects by their 'idn' properties, or as the same object, not by Kotlin equals: make the Kotlin equals of the element class agree (see 'Equality' in the expressions documentation).
+
+The Kotlin `Set` or `Map` would have fewer elements than the agl one, because Kotlin `equals` finds two of them equal. The property is not set;
+the message names the merged element. See [Equality](../dsl/expressions.md#equality).
 
 ### EXP-130
 
