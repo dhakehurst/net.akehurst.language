@@ -4,6 +4,7 @@ import net.akehurst.language.types.asm.UnionTypes
 import net.akehurst.language.base.api.key
 import net.akehurst.language.base.api.PossiblyQualifiedName
 import net.akehurst.language.base.api.asPossiblyQualifiedName
+import net.akehurst.language.expressions.asm.InfixExpressionDefault
 import net.akehurst.language.expressions.asm.typeReferenceFromStringOrNull
 import net.akehurst.language.expressions.asm.PropertyCallDefault
 import net.akehurst.language.expressions.asm.NavigationExpressionDefault
@@ -215,7 +216,10 @@ class ExpressionTypeResolver(
         is CastExpression -> this.typeOfCastExpressionFor(self)
         is TypeLiteralExpression -> this.typeOfTypeLiteralFor(self)
         is TypeTestExpression -> {
-            if (strict) this.expression.typeOfExpressionFor(self) // for its issues
+            if (strict) {
+                this.expression.typeOfExpressionFor(self) // for its issues
+                resolvedOrIssue(this.targetType.typeOfTypeReference()) // A25 (David 28 Dec 2026): an unknown type is an ERROR, as for 'as'
+            }
             StdLibDefault.Boolean
         }
         is StatementBlockExpression -> this.typeOfStatementBlockExpressionFor(self)
@@ -519,7 +523,8 @@ class ExpressionTypeResolver(
 
     private fun PropertyCall.typeOfPropertyCallValueFor(self: TypeInstance?): TypeInstance = when {
         // the special property '.\$type' of every value
-        PropertyCallDefault.TYPE == this.propertyName && null != self -> StdLibDefault.Type.type()
+        // (A31, David 28 Dec 2026: of \$nothing it is \$nothing, so 'Type?'; a nullable receiver is made nullable by the navigation)
+        PropertyCallDefault.TYPE == this.propertyName && null != self -> if (self == StdLibDefault.NothingType) StdLibDefault.Type.type().nullable() else StdLibDefault.Type.type()
         // RQ7 (David 23 Dec 2026): '.\$self' follows a type name only ('T.\$self'); after a value it is an ERROR
         PropertyCallDefault.SELF == this.propertyName && null != self -> {
             issues.error(_location, ExpressionsIssues.EXP_006_SELF_NOT_AFTER_TYPE, "'.\$self' follows a type name, here it follows a value of type '${self.signature(contextNamespace, 0)}'")
@@ -590,6 +595,25 @@ class ExpressionTypeResolver(
     }
 
     /**
+     * A20 (David 28 Dec 2026): each argument that is not a lambda must conform to its parameter's type (type parameters of the receiver substituted,
+     * e.g. 'contains(element: E)' of a List<Integer> takes an Integer), as for a function call; an absent value (\$nothing) or a type that is not
+     * found (already reported) is not checked
+     */
+    private fun MethodCall.checkArgumentTypes(meth: MethodDefinition, argTypes: List<TypeInstance>) {
+        this.arguments.zip(argTypes).zip(meth.parameters) { (arg, at), p ->
+            val pt = p.typeInstance
+            when {
+                arg is LambdaExpression || pt.resolvedDefinitionOrNull == StdLibDefault.Lambda -> Unit
+                StdLibDefault.NothingType == at || null == at.resolvedDefinitionOrNull || null == pt.resolvedDefinitionOrNull -> Unit
+                at.conformsTo(pt).not() -> issues.error(
+                    _location, ExpressionsIssues.EXP_026_VALUE_TYPE,
+                    "Argument '${p.name.value}' of method '${this.methodName}' has type '${pt.signature(contextNamespace, 0)}' but the value has type '${at.signature(contextNamespace, 0)}'"
+                )
+            }
+        }
+    }
+
+    /**
      * The return type of the method; a lambda argument is typed with its parameter of the element type of a collection [self] (else Any),
      * 'map' gives a List of the lambda's type, 'flatMap' a List of the element type of the lambda's type.
      */
@@ -614,6 +638,7 @@ class ExpressionTypeResolver(
         // the arguments are evaluated on the 'self' of the navigation, not on the receiver [self]
         val argSelf = _navigationSelf ?: self
         if (METHOD_FOLD_RIGHT == this.methodName) typeOfFoldRightOrNull(elementType, argSelf)?.let { return it }
+        val errorsBefore = issues.raisedCount(LanguageIssueKind.ERROR)
         val argTypes = this.arguments.map { arg ->
             when (arg) {
                 is LambdaExpression -> {
@@ -629,6 +654,7 @@ class ExpressionTypeResolver(
                 else -> arg.typeOfExpressionFor(argSelf)
             }
         }
+        checkArgumentTypes(meth, argTypes)
         val lambdaType = this.arguments.indexOfFirst { it is LambdaExpression }.let { if (it < 0) null else argTypes[it] }
             // not strict: a body that cannot be typed (\$nothing) is not known, so Any
             ?.let { if (!strict && it == StdLibDefault.NothingType) StdLibDefault.AnyType else it }
@@ -644,12 +670,12 @@ class ExpressionTypeResolver(
 
             // Q7: a 'filter' predicate must give a Boolean
             null != lambdaType && this.methodName == METHOD_FILTER -> {
-                if (strict) checkCondition(lambdaType, "the lambda of 'filter'")
+                if (strict) checkCondition(lambdaType, "the lambda of 'filter'", errorsBefore)
                 meth.returnType
             }
             // EP78: 'c.plus(d)' is the '+' operator, so typed as it is
             METHOD_PLUS == this.methodName && 1 == argTypes.size && self.resolvedDefinitionOrNull is CollectionType -> typeOfInfixOperator(self, "+", argTypes[0])
-            this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType)
+            this.methodName in AGGREGATE_METHODS && self.resolvedDefinitionOrNull is CollectionType -> typeOfAggregate(meth.returnType, elementType, lambdaType, errorsBefore)
             else -> meth.returnType
         }
     }
@@ -701,7 +727,7 @@ class ExpressionTypeResolver(
      * groupBy -> Map<K, List<E>>; count -> Integer (lambda Boolean, or no argument); sum -> Integer or Real;
      * average -> Real?; min/max -> the lambda's type (Integer, Real, String or Timestamp), nullable; sortedBy(Descending) -> List<E>.
      */
-    private fun MethodCall.typeOfAggregate(declaredReturnType: TypeInstance, elementType: TypeInstance, lambdaType: TypeInstance?): TypeInstance {
+    private fun MethodCall.typeOfAggregate(declaredReturnType: TypeInstance, elementType: TypeInstance, lambdaType: TypeInstance?, errorsBefore: Int): TypeInstance {
         val name = this.methodName
         val lambdaOptional = METHOD_COUNT == name
         when {
@@ -725,9 +751,10 @@ class ExpressionTypeResolver(
         return when (name) {
             METHOD_GROUP_BY -> StdLibDefault.Map.type(listOf(lambdaType.asTypeArgument, StdLibDefault.List.type(listOf(elementType.asTypeArgument)).asTypeArgument))
             // Q7: the lambda is a predicate, it must give a Boolean (not a Boolean?)
-            METHOD_COUNT -> if (isNothing || null != oneOf(StdLibDefault.Boolean)) declaredReturnType.also { if (strict) checkCondition(lambdaType, "the lambda of 'count'") } else wrongLambda("a Boolean")
+            METHOD_COUNT -> if (isNothing || null != oneOf(StdLibDefault.Boolean)) declaredReturnType.also { if (strict) checkCondition(lambdaType, "the lambda of 'count'", errorsBefore) } else wrongLambda("a Boolean")
             METHOD_SUM -> when {
-                isNothing -> StdLibDefault.Integer
+                // A18a (David 28 Dec 2026): nullable exactly when the lambda's type is, a lambda typed Nothing gives \$nothing
+                isNothing -> StdLibDefault.Integer.nullable()
                 isNumber -> if (lambdaType.isNullable) number!!.nullable() else number!! // AG2 (b): a \$nothing value gives \$nothing
                 else -> wrongLambda("an Integer or a Real")
             }
@@ -792,8 +819,9 @@ class ExpressionTypeResolver(
     }
 
     /**
-     * EP63 (David 2026-12-14): a Map is indexed by key, 'm[k]' is the value for the key, 'V?' ($nothing when the key is absent);
-     * the key must conform to the Map's key type. Other collections are indexed by position and give the element type.
+     * C11 (David 28 Dec 2026, replaces EP63's 'V?'): a Map is indexed by key, 'm[k]' is the value for the key, 'V'
+     * (a missing key fails the evaluation, 'm.getOrNothing(k)' gives 'V?'); the key must conform to the Map's key type.
+     * Other collections are indexed by position and give the element type.
      */
     fun IndexOperation.typeOfIndexOperationFor(self: TypeInstance?): TypeInstance = when {
         null == self -> StdLibDefault.NothingType
@@ -807,16 +835,32 @@ class ExpressionTypeResolver(
                     issues.error(_location, ExpressionsIssues.EXP_017_MAP_KEY_TYPE, "Index value of type '${indexType.signature(null, 0)}' does not conform to the Map key type '${keyType.signature(null, 0)}'")
                 }
             }
-            valueType?.nullable() ?: StdLibDefault.NothingType
+            valueType ?: StdLibDefault.NothingType
         }
 
-        else -> self.typeArguments.firstOrNull()?.type ?: StdLibDefault.NothingType
+        // A20 (David 28 Dec 2026): a List is indexed by an Integer position; other values cannot be indexed (static ERRORs)
+        self == StdLibDefault.NothingType || null == self.resolvedDefinitionOrNull -> StdLibDefault.NothingType
+        self.resolvedDefinition.conformsTo(StdLibDefault.List) -> {
+            if (1 == this.indices.size) {
+                val indexType = this.indices[0].typeOfExpressionFor(_navigationSelf ?: self)
+                if (StdLibDefault.NothingType != indexType && null != indexType.resolvedDefinitionOrNull && indexType.conformsTo(StdLibDefault.Integer).not()) {
+                    issues.error(_location, ExpressionsIssues.EXP_033_LIST_INDEX_TYPE, "A List index must be an 'Integer', it has type '${indexType.signature(contextNamespace, 0)}'")
+                }
+            }
+            self.typeArguments.firstOrNull()?.type ?: StdLibDefault.NothingType
+        }
+
+        self.resolvedDefinition == StdLibDefault.AnyType.resolvedDefinitionOrNull -> StdLibDefault.NothingType
+        else -> {
+            issues.error(_location, ExpressionsIssues.EXP_034_NOT_INDEXABLE, "A value of type '${self.signature(contextNamespace, 0)}' cannot be indexed, only a List (by position) or a Map (by key)")
+            StdLibDefault.NothingType
+        }
     }
 
     /** the type of the value given by an index into [self] (the Map value type, else the element type), null if unknown */
     private fun indexedTypeOrNull(self: TypeInstance?): TypeInstance? = when {
         null == self -> null
-        StdLibDefault.Map == self.resolvedDefinitionOrNull -> self.typeArguments.getOrNull(1)?.type?.nullable()
+        StdLibDefault.Map == self.resolvedDefinitionOrNull -> self.typeArguments.getOrNull(1)?.type
         else -> self.typeArguments.firstOrNull()?.type
     }
 
@@ -833,7 +877,17 @@ class ExpressionTypeResolver(
         selfNode = null
         _narrowings.clear()
         try {
-            return this.expression.typeOfExpressionFor(ctxType)
+            // A22 (David 28 Dec 2026): 'with(e1) e2' is \$nothing when e1 is, so its type is nullable when the type of e1 is;
+            // e2 is typed with the non-nullable type of e1 as 'self'
+            return when {
+                ctxType == StdLibDefault.NothingType -> {
+                    this.expression.typeOfExpressionFor(ctxType) // for its issues
+                    StdLibDefault.NothingType
+                }
+
+                ctxType.isNullable && null != ctxType.resolvedDefinitionOrNull -> this.expression.typeOfExpressionFor(ctxType.notNullable()).nullableIfResolved()
+                else -> this.expression.typeOfExpressionFor(ctxType)
+            }
         } finally {
             rootTypes = prevRootTypes
             indexedRootTypes = prevIndexedRootTypes
@@ -847,9 +901,10 @@ class ExpressionTypeResolver(
         val subj = this.subject
         if (null != subj) subj.typeOfExpressionFor(self) // for its issues
         if (strict) this.options.forEach {
+            val errorsBefore = issues.raisedCount(LanguageIssueKind.ERROR)
             val ct = it.condition.typeOfExpressionFor(self) // for its issues
             // Q7: without a subject each option's condition must be a Boolean (with a subject the options are values compared to it)
-            if (null == subj) checkCondition(ct, "the condition of a 'when' option")
+            if (null == subj) checkCondition(ct, "the condition of a 'when' option", errorsBefore)
         }
         // EP52 (David 2026-12-10): in 'when (X.\$alternative) { k -> e }', X is narrowed to alternative k of its choice inside e
         val alternativeSubject = subj?.let { alternativeSubjectOrNull(it, self) }
@@ -878,12 +933,20 @@ class ExpressionTypeResolver(
 
     /**
      * Q7 (David 25 Dec 2026): a condition ('when' options, '? :', 'filter'/'count' predicates) must be a Boolean;
-     * a Boolean? (three-valued) is an ERROR whose hint is 'c == true' (\$nothing is then false)
+     * a Boolean? (three-valued) is an ERROR whose hint is 'c == true' (\$nothing is then false).
+     * A24 (David 28 Dec 2026): a condition typed Nothing (always \$nothing) is the same ERROR, unless its typing reported an ERROR
+     * (an ERROR raised since [errorsBefore], e.g. an unknown property, which gives Nothing).
      */
-    private fun checkCondition(t: TypeInstance, what: String) {
+    private fun checkCondition(t: TypeInstance, what: String, errorsBefore: Int) {
         when {
             // not known (e.g. an unknown property, already reported)
-            t == StdLibDefault.NothingType || null == t.resolvedDefinitionOrNull -> Unit
+            t == StdLibDefault.NothingType && issues.raisedCount(LanguageIssueKind.ERROR) > errorsBefore -> Unit
+            t == StdLibDefault.NothingType -> issues.error(
+                _location,
+                ExpressionsIssues.EXP_019_CONDITION_NULLABLE_BOOLEAN,
+                "The type of $what is 'Nothing' (it is always \$nothing), a condition must be a 'Boolean'"
+            )
+            null == t.resolvedDefinitionOrNull -> Unit
             t.conformsTo(StdLibDefault.Boolean) -> Unit
             t.conformsTo(StdLibDefault.Boolean.nullable()) -> issues.error(
                 _location,
@@ -963,7 +1026,10 @@ class ExpressionTypeResolver(
     }
 
     fun TernaryConditionExpression.typeOfTernaryConditionFor(self: TypeInstance): TypeInstance {
-        if (strict) checkCondition(condition.typeOfExpressionFor(self), "the condition of '? :'")
+        if (strict) {
+            val errorsBefore = issues.raisedCount(LanguageIssueKind.ERROR)
+            checkCondition(condition.typeOfExpressionFor(self), "the condition of '? :'", errorsBefore)
+        }
         val opts = listOf(
             trueExpression.typeOfExpressionFor(self),
             falseExpression.typeOfExpressionFor(self),
@@ -985,6 +1051,8 @@ class ExpressionTypeResolver(
                 "and" -> withNarrowings(conditionNarrowings(this.expressions[i], self, false)) { rhsExpr.typeOfExpressionFor(self) }
                 else -> rhsExpr.typeOfExpressionFor(self)
             }
+            // A30 (David 28 Dec 2026): the interpreter reads the operand types where a result for \$nothing depends on them
+            (this as? InfixExpressionDefault)?.recordStaticOperandTypes(i, result, rhs)
             result = typeOfInfixOperator(result, op, rhs)
         }
         return result
@@ -1276,14 +1344,9 @@ class ExpressionTypeResolver(
      */
     fun FunctionCall.typeOfFunctionCallFor(self: TypeInstance): TypeInstance {
         val argTypes = this.arguments.map { it.typeOfExpressionFor(self) }
-        fun elementType(): TypeInstance {
-            // a '\$nothing' argument does not contribute to the element type, unless all arguments are '\$nothing'
-            val notNothing = argTypes.filter { it != StdLibDefault.NothingType }
-            return when {
-                argTypes.isEmpty() -> StdLibDefault.BottomType
-                else -> joinOf(notNothing.ifEmpty { argTypes })
-            }
-        }
+        // A21 (David 28 Dec 2026): the element type is the join of the argument types, so a '\$nothing' argument makes it nullable
+        // (List(1, \$nothing) : List<Integer?>); no arguments: Bottom (C7e)
+        fun elementType(): TypeInstance = joinOf(argTypes)
         val funcName = this.possiblyQualifiedName.value
         return when (funcName) {
             "List" -> StdLibDefault.List.type(listOf(elementType().asTypeArgument))
@@ -1293,10 +1356,7 @@ class ExpressionTypeResolver(
             "Bag" -> StdLibDefault.Bag.type(listOf(elementType().asTypeArgument))
             "ListSeparated" -> {
                 // items and separators alternate: ListSeparated<E, I, S>, E the common supertype of all, I of the items, S of the separators
-                fun common(ts: List<TypeInstance>): TypeInstance = when {
-                    ts.isEmpty() -> StdLibDefault.BottomType
-                    else -> joinOf(ts.filter { it != StdLibDefault.NothingType }.ifEmpty { ts })
-                }
+                fun common(ts: List<TypeInstance>): TypeInstance = joinOf(ts) // A21
                 val items = argTypes.filterIndexed { i, _ -> 0 == i % 2 }
                 val seps = argTypes.filterIndexed { i, _ -> 1 == i % 2 }
                 StdLibDefault.ListSeparated.type(listOf(elementType().asTypeArgument, common(items).asTypeArgument, common(seps).asTypeArgument))

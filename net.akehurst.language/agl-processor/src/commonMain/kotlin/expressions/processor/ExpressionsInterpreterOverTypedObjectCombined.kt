@@ -35,6 +35,7 @@ import net.akehurst.language.expressions.api.*
 import net.akehurst.language.expressions.asm.groupedByPrecedence
 import net.akehurst.language.expressions.asm.RootExpressionDefault
 import net.akehurst.language.expressions.asm.PrefixExpressionDefault
+import net.akehurst.language.expressions.asm.InfixExpressionDefault
 import net.akehurst.language.objectgraph.api.*
 import net.akehurst.language.issues.api.LanguageIssueKind
 import net.akehurst.language.issues.api.LanguageProcessorPhase
@@ -175,6 +176,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
     /**
+     * E1a (David 28 Dec 2026): the result of a call of a function defined in the expression language, '[body]' evaluated in [evc]
+     * (which holds the arguments): a declared nullable result type ('fun f(..): T? = e') is a catch point, so a failure of the body
+     * (its ERROR already reported) gives \$nothing; otherwise the failure goes on to the caller's catch point.
+     */
+    protected fun evaluateFunctionBody(evc: EvaluationContext, returnTypeReference: TypeReference?, body: Expression): TypedObject =
+        catchFailureIf({ true == returnTypeReference?.isNullable }) {
+            withExpectedTupleType(body, { returnTypeReference?.let { evaluateTypeReferenceOrNull(it, null) } }) { evaluateExpression(evc, body) }
+        }
+
+    /**
      * the tuple literals being evaluated for a position with a tuple type, and that type (C8c, David 28 Dec 2026):
      * a field of a tuple literal is a catch point when the expected tuple type gives it a nullable type, see [withExpectedTupleType]
      */
@@ -217,6 +228,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         value.isFinite() -> objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, value)
         ("/" == op || "%" == op) && 0.0 == rhsv -> failEvaluation(null, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "Division by zero in '$op'")
         else -> failEvaluation(null, ExpressionsIssues.EXP_124_REAL_NOT_FINITE, "The result of '$op' is not a finite Real")
+    }
+
+    /**
+     * C9a (David 28 Dec 2026): the Integer [value] given by the operator [op], computed exactly; null (outside the 64-bit range of an Integer)
+     * fails the evaluation (Q6), as Real overflow does
+     */
+    private fun integerResult(op: String, value: Long?): TypedObject = when (value) {
+        null -> failEvaluation(null, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW, "The result of '$op' is outside the range of an Integer (64 bits)")
+        else -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, value)
     }
 
     /** true if the property [name] of [type] has a nullable type; a property that is not found counts as not nullable */
@@ -713,7 +733,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     }
 
     /**
-     * Collection + Collection, as in Kotlin: a Set gives a Set (union), otherwise a List with all elements of lhs then all of rhs.
+     * Collection + Collection (A23, B17, David 28 Dec 2026): the elements of lhs then those of rhs, as a collection of the kind of lhs:
+     * an OrderedSet or a Set keeps the distinct elements (by agl value equality, C10a), a Bag or a List (also for a ListSeparated) all of them.
      * Elements are kept as they are (each keeps its own type and accessor-mutator).
      */
     private fun collectionPlus(lhs: TypedObject, rhs: TypedObject): TypedObject {
@@ -726,19 +747,60 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             null != lhsElType && lhsElType == rhsElType -> lhsElType
             else -> StdLibDefault.AnyType
         }
-        val colType = when {
-            lhs.type.resolvedDefinition.conformsTo(StdLibDefault.Set) -> StdLibDefault.Set
-            else -> StdLibDefault.List
+        val colType = when (lhs.type.resolvedDefinition) {
+            StdLibDefault.OrderedSet -> StdLibDefault.OrderedSet
+            StdLibDefault.Bag -> StdLibDefault.Bag
+            else -> when {
+                lhs.type.resolvedDefinition.conformsTo(StdLibDefault.Set) -> StdLibDefault.Set
+                else -> StdLibDefault.List
+            }
         }
         return objectGraph.createCollection(colType.type(listOf(elType.asTypeArgument)), elements)
     }
 
-    private fun isIntegerZero(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) && 0L == objectGraph.untyped(v)
-    private fun isIntegerOneOrMinusOne(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) && (1L == objectGraph.untyped(v) || -1L == objectGraph.untyped(v))
+    private fun isNumberZero(v: TypedObject): Boolean = isNumber(v) && 0.0 == (objectGraph.untyped(v) as Number).toDouble()
+    private fun isNumberOneOrMinusOne(v: TypedObject): Boolean = isNumber(v) && (objectGraph.untyped(v) as Number).toDouble().let { 1.0 == it || -1.0 == it }
+
+    /** A30: Integer or Real for a static operand type Integer(?) or Real(?), else null (Nothing, or not known: the operand could have had any value) */
+    private fun numberKindOf(t: TypeInstance?): TypeInstance? = when {
+        null == t || StdLibDefault.NothingType == t || null == t.resolvedDefinitionOrNull -> null
+        t.notNullable().conformsTo(StdLibDefault.Integer) -> StdLibDefault.Integer
+        t.notNullable().conformsTo(StdLibDefault.Real) -> StdLibDefault.Real
+        else -> null
+    }
+
+    /** A30: the zero of the result for an absent operand of number kind [kind] with the number [other]: Integer 0 for two Integers, else Real 0.0; \$nothing if [kind] is not known */
+    private fun zeroFor(kind: TypeInstance?, other: TypedObject): TypedObject = when {
+        null == kind -> objectGraph.nothing()
+        StdLibDefault.Integer == kind && other.type.conformsTo(StdLibDefault.Integer) -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, 0L)
+        else -> objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, 0.0)
+    }
 
     private fun isNumber(v: TypedObject): Boolean = v.type.conformsTo(StdLibDefault.Integer) || v.type.conformsTo(StdLibDefault.Real)
 
     private fun isBooleanOrNothing(v: TypedObject): Boolean = objectGraph.isNothing(v) || v.type.conformsTo(StdLibDefault.Boolean)
+
+    /**
+     * '==' (A8, A19, C10a, David 28 Dec 2026): values (numbers, Strings, Booleans, Timestamps, collections, Pairs, tuples, \$nothing)
+     * by the agl value equality [AglValueEquality] (Integer and Real as numbers, exactly; collections, Pairs and tuples element by element,
+     * whatever their static types). Objects and enum literals compare as before (same type and equal values):
+     * how data objects compare is not decided yet.
+     */
+    private fun valuesEqual(lhs: TypedObject, rhs: TypedObject): Boolean = when {
+        isComparedAsObject(lhs) || isComparedAsObject(rhs) -> lhs.type == rhs.type && objectGraph.valueOf(lhs) == objectGraph.valueOf(rhs)
+        else -> AglValueEquality.equal(lhs, rhs)
+    }
+
+    /** true if [v] is not a value compared by [AglValueEquality] in '==': an object, a reference or an enum literal (which may be held as its name) */
+    private fun isComparedAsObject(v: TypedObject): Boolean = when {
+        objectGraph.isNothing(v) -> false
+        v.type.resolvedDefinitionOrNull is EnumType -> true
+        else -> when (val p = AglValueEquality.plain(v)) {
+            is Long, is Double, is String, is Boolean, is Instant, is Collection<*>, is Map<*, *>, is Pair<*, *> -> false
+            is AsmStructure -> p.qualifiedTypeName != StdLibDefault.TupleType.qualifiedName
+            else -> true
+        }
+    }
 
     /**
      * EP46: 'not' on a Boolean, '-' on an Integer or Real.
@@ -750,7 +812,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, (objectGraph.untyped(value) as Boolean).not())
 
         PrefixExpressionDefault.MINUS == op && value.type.conformsTo(StdLibDefault.Integer) ->
-            objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, -(objectGraph.untyped(value) as Long))
+            integerResult("-", AglIntegerArithmetic.negate(objectGraph.untyped(value) as Long))
 
         PrefixExpressionDefault.MINUS == op && value.type.conformsTo(StdLibDefault.Real) ->
             objectGraph.createPrimitiveValue(StdLibDefault.Real.qualifiedTypeName, -(objectGraph.untyped(value) as Double))
@@ -762,7 +824,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
     }
 
     //TODO: add operator functions to StdLib
-    private fun evaluateInfixOperator(lhs: TypedObject, op: String, rhs: TypedObject): TypedObject = when (op) {
+    private fun evaluateInfixOperator(lhs: TypedObject, op: String, rhs: TypedObject, staticTypes: Pair<TypeInstance, TypeInstance>? = null): TypedObject = when (op) {
         // logical
         "and" -> when {
             // both nothing -> nothing
@@ -828,42 +890,8 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         // comparison
-        "==" -> when {
-            // EP6: numeric equality, an Integer is promoted to Real
-            isNumber(lhs) && isNumber(rhs) && lhs.type != rhs.type ->
-                objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, (objectGraph.untyped(lhs) as Number).toDouble() == (objectGraph.untyped(rhs) as Number).toDouble())
-
-            lhs.type == rhs.type -> {
-                val lhsv = objectGraph.valueOf(lhs)
-                val rhsv = objectGraph.valueOf(rhs)
-                if (lhsv == rhsv) {
-                    objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, true)
-                } else {
-                    objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, false)
-                }
-            }
-
-            else -> objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, false)
-        }
-
-        "!=" -> when {
-            // EP6: numeric equality, an Integer is promoted to Real
-            isNumber(lhs) && isNumber(rhs) && lhs.type != rhs.type ->
-                objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, (objectGraph.untyped(lhs) as Number).toDouble() != (objectGraph.untyped(rhs) as Number).toDouble())
-
-            lhs.type == rhs.type -> {
-                val lhsv = objectGraph.valueOf(lhs)
-                val rhsv = objectGraph.valueOf(rhs)
-                if (lhsv != rhsv) {
-                    objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, true)
-                } else {
-                    objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, false)
-                }
-            }
-
-            // values of different types are not equal (the negation of '==')
-            else -> objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, true)
-        }
+        "==" -> objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, valuesEqual(lhs, rhs))
+        "!=" -> objectGraph.createPrimitiveValue(StdLibDefault.Boolean.qualifiedTypeName, valuesEqual(lhs, rhs).not())
 
         // EP7: an absent operand gives a result only if it is the same for every value the operand could have
         "<", "<=", ">", ">=" -> when {
@@ -881,7 +909,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                     // Q6 (David 25 Dec 2026): a partial operation outside its domain fails the evaluation, as a failed 'as' (Q4)
                     0L -> failEvaluation(null, ExpressionsIssues.EXP_102_DIVISION_BY_ZERO, "Division by zero in '/'")
 
-                    else -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv / rhsv)
+                    else -> integerResult("/", AglIntegerArithmetic.divide(lhsv, rhsv))
                 }
             }
 
@@ -899,14 +927,15 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "*" -> when {
-            // EP7: 0 * x is 0 for every Integer x
-            objectGraph.isNothing(lhs) && isIntegerZero(rhs) -> rhs
-            objectGraph.isNothing(rhs) && isIntegerZero(lhs) -> lhs
+            // EP7, A30 (David 28 Dec 2026): 0 * x is 0 for every Integer x and 0.0 for every Real x (a Real is finite),
+            // so an absent operand gives that zero when its static type is Integer? or Real?; otherwise (Nothing, not typed) \$nothing
+            objectGraph.isNothing(lhs) && isNumberZero(rhs) -> zeroFor(numberKindOf(staticTypes?.first), rhs)
+            objectGraph.isNothing(rhs) && isNumberZero(lhs) -> zeroFor(numberKindOf(staticTypes?.second), lhs)
             objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
                 val rhsv = objectGraph.untyped(rhs) as Long
-                objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv * rhsv)
+                integerResult("*", AglIntegerArithmetic.multiply(lhsv, rhsv))
             }
 
             // EP6: an Integer is promoted to Real
@@ -923,8 +952,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         }
 
         "%" -> when {
-            // EP7: x % 1 and x % -1 are 0 for every Integer x
-            objectGraph.isNothing(lhs) && isIntegerOneOrMinusOne(rhs) -> objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, 0L)
+            // EP7, A30 (David 28 Dec 2026): x % 1 and x % -1 are 0 for every Integer x, but not for every Real x (2.5 % 1 is 0.5),
+            // so an absent left operand gives 0 only when its static type is Integer?
+            objectGraph.isNothing(lhs) && isNumberOneOrMinusOne(rhs) && StdLibDefault.Integer == numberKindOf(staticTypes?.first) -> zeroFor(StdLibDefault.Integer, rhs)
             objectGraph.isNothing(lhs) || objectGraph.isNothing(rhs) -> objectGraph.nothing()
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
@@ -978,7 +1008,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
                 val rhsv = objectGraph.untyped(rhs) as Long
-                objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv + rhsv)
+                integerResult("+", AglIntegerArithmetic.add(lhsv, rhsv))
             }
 
             // EP6: an Integer is promoted to Real
@@ -1012,7 +1042,7 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             lhs.type.conformsTo(StdLibDefault.Integer) && rhs.type.conformsTo(StdLibDefault.Integer) -> {
                 val lhsv = objectGraph.untyped(lhs) as Long
                 val rhsv = objectGraph.untyped(rhs) as Long
-                objectGraph.createPrimitiveValue(StdLibDefault.Integer.qualifiedTypeName, lhsv - rhsv)
+                integerResult("-", AglIntegerArithmetic.subtract(lhsv, rhsv))
             }
 
             // EP6: an Integer is promoted to Real
@@ -1342,10 +1372,6 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                         withExpectedTupleType(a, { obj.type.allResolvedMethod.firstOrNull { it.name == methodName }?.parameters?.getOrNull(i)?.typeInstance }) { eval(evc, a) }
                     }
                 }
-                // Q6: List.get with an index out of range, as 'l[i]'
-                if ("get" == methodName.value && StdLibDefault.List == obj.type.resolvedDefinitionOrNull) {
-                    argValues.singleOrNull()?.let { a -> (objectGraph.untyped(a) as? Long)?.let { failIfIndexOutOfRange(obj, it) } }
-                }
                 executeMethod(obj, methodName.value, argValues)
             }
         }
@@ -1422,6 +1448,12 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             }
 
             idx.type.conformsTo(keyType) -> {
+                // C11 (David 28 Dec 2026): 'm[k]' for a key the Map does not have fails the evaluation (Q6), 'm.getOrNothing(k)' gives \$nothing;
+                // the key is found by agl value equality (C10a: 1 and 1.0 are the same key)
+                val map = obj.self as? Map<*, *>
+                if (null != map && null == aglMapEntryOrNull(map, idx)) {
+                    failEvaluation(null, ExpressionsIssues.EXP_126_MAP_KEY_MISSING, "The Map has no key '${idx.self}'")
+                }
                 val elem = objectGraph.getFromMapWithKey(obj, idx)
                 castMapElement(elem, valueType)
             }
@@ -1466,11 +1498,21 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         var result = eval(evc, expression.expressions.first())
         for (i in expression.operators.indices) {
             val op = expression.operators[i]
+            // A6 (David 28 Dec 2026): 'false and e' is false and 'true or e' is true without evaluating e;
+            // a \$nothing left operand does not decide, so e is still evaluated (EP4)
+            if (leftOperandDecides(result, op)) continue
             val rhsExpr = expression.expressions[i + 1]
             val rhs = eval(evc, rhsExpr)
-            result = evaluateInfixOperator(result, op, rhs)
+            result = evaluateInfixOperator(result, op, rhs, (expression as? InfixExpressionDefault)?.staticOperandTypesOrNull(i))
         }
         return result
+    }
+
+    /** A6: true if the value [lhs] of the left operand of [op] decides its result ('false and', 'true or') */
+    private fun leftOperandDecides(lhs: TypedObject, op: String): Boolean = when (op) {
+        "and" -> lhs.type.conformsTo(StdLibDefault.Boolean) && false == objectGraph.valueOf(lhs)
+        "or" -> lhs.type.conformsTo(StdLibDefault.Boolean) && true == objectGraph.valueOf(lhs)
+        else -> false
     }
 
     private inline fun evaluateWithInternal(
@@ -1533,7 +1575,16 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // EP12: 'e as T' is defined only when 'e is T'; otherwise the value is out of the domain of the cast: $nothing with a warning.
         // 'e as? T' gives $nothing with no warning, for a cast that is expected to fail for some values (e.g. a choice of alternatives)
         return when {
-            objectGraph.isNothing(exprResult) -> exprResult
+            // A7b (David 28 Dec 2026): 'e as T' succeeds exactly when 'e is T': \$nothing is a T only when T is nullable,
+            // otherwise it is a failed cast; 'as? T' gives \$nothing
+            objectGraph.isNothing(exprResult) -> when {
+                tgtType.isNullable || expression.isSafe -> exprResult
+                else -> failEvaluation(
+                    expression, ExpressionsIssues.EXP_101_CAST_FAILED,
+                    "Cannot cast \$nothing to '${qualifiedSignature(tgtType)}', it is not nullable",
+                    "Use 'as ${expression.targetType.asWritten.let { if (it.contains('|')) "($it)?" else "$it?" }}' where the value may be \$nothing (a value of another type is still an error), or 'as? ${expression.targetType.asWritten}' (see 'Failed casts' in the expressions documentation)."
+                )
+            }
             // a value cast to a union keeps its own (more precise) type: a union type has no properties of its own
             tgtType.resolvedDefinitionOrNull is UnionType && valueConformsTo(exprResult, tgtType) -> exprResult
             exprResult.type.conformsTo(tgtType) -> objectGraph.cast(exprResult, tgtType)

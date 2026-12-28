@@ -797,7 +797,7 @@ class FormatterOverTypedObject(
                 null != func.body -> {
                     val argMap = func.parameters.mapIndexed { idx, prm -> Pair(prm.name, argValues[idx]) }.associate { it }
                     val newEvc = evc.child(argMap)
-                    evaluateExpression(newEvc, func.body!!)
+                    evaluateFunctionBody(newEvc, func.returnTypeReference, func.body!!) // E1a: a nullable result type is a catch point
                 }
 
                 else -> {

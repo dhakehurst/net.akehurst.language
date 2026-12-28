@@ -56,7 +56,7 @@ class test_Doc_Expressions {
         assertEquals("c", eval("item.first.name"))
         assertEquals("s", eval("item.last.target"))
         assertEquals(false, eval("item.isEmpty"))
-        assertEquals("s", eval("item.get(1).name"))
+        assertEquals("s", eval("item.getOrNothing(1).name"))
         assertEquals(emptyList(), issues.all.toList())
     }
 

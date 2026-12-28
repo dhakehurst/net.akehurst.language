@@ -26,6 +26,16 @@ import net.akehurst.kotlinx.collections.ListSeparated
 import net.akehurst.kotlinx.collections.toSeparatedList
 import net.akehurst.kotlinx.collections.toBag
 import net.akehurst.kotlinx.collections.toOrderedSet
+import net.akehurst.kotlinx.collections.Bag
+import net.akehurst.kotlinx.collections.OrderedSet
+import net.akehurst.language.expressions.processor.AglValueKey
+import net.akehurst.language.expressions.processor.AglIntegerArithmetic
+import net.akehurst.language.expressions.processor.EvaluationFailedException
+import net.akehurst.language.expressions.processor.ExpressionsIssues
+import net.akehurst.language.issues.api.LanguageIssueDefinition
+import net.akehurst.language.expressions.processor.aglContains
+import net.akehurst.language.expressions.processor.aglDistinct
+import net.akehurst.language.expressions.processor.aglMapEntryOrNull
 import net.akehurst.kotlinx.collections.transitiveClosure
 import kotlin.time.Instant
 import net.akehurst.language.expressions.api.Expression
@@ -70,7 +80,7 @@ object StdFunctionLib : FunctionLib {
             NamedTypeReferenceDefault(StdLibDefault.Set.qualifiedName, emptyList(), false),
             null
         ).also {
-            it.execution = { args -> args.toSet() }
+            it.execution = { args -> args.aglDistinct().toSet() } // C10a: agl value equality, Set(1, 1.0) has one element
         }
         _declaration["List"] = FunctionDefinitionPrimitive(
             SimpleName("List"),
@@ -87,7 +97,7 @@ object StdFunctionLib : FunctionLib {
             NamedTypeReferenceDefault(StdLibDefault.OrderedSet.qualifiedName, emptyList(), false),
             null
         ).also {
-            it.execution = { args -> args.toOrderedSet() }
+            it.execution = { args -> args.aglDistinct().toOrderedSet() } // C10a
         }
         _declaration["Bag"] = FunctionDefinitionPrimitive(
             SimpleName("Bag"),
@@ -303,7 +313,7 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     execution { self, args ->
                         check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
                         val element = args[0]
-                        Collection_elements(self).contains(element)
+                        Collection_elements(self).aglContains(element) // C10a: agl value equality
                     }
                     // no need for separate suspend version
                 }
@@ -314,7 +324,8 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                         check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
                         check(args[0] is Collection<*>) { "Method '${methodName}' takes an '${StdLibDefault.Collection.qualifiedName.value}' as its argument, received '${args[0]?.let { it::class.simpleName }}'." }
                         val other = (args[0] as Collection<*>)
-                        Collection_elements(self).intersect(Collection_elements(other).toSet())
+                        val otherKeys = Collection_elements(other).mapTo(HashSet()) { AglValueKey(it) } // C10a: agl value equality
+                        Collection_elements(self).filter { AglValueKey(it) in otherKeys }.aglDistinct().toSet()
                     }
                     // no need for separate suspend version
                 }
@@ -415,14 +426,14 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                 methodPrimitive("toSet", "Set") {
                     description("A Set of the distinct elements of this Collection, in order.")
                     returnTypeArgument("E")
-                    execution { self, args -> Collection_convert(methodName, self, args) { it.toSet() } }
-                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toSet() } }
+                    execution { self, args -> Collection_convert(methodName, self, args) { it.aglDistinct().toSet() } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.aglDistinct().toSet() } }
                 }
                 methodPrimitive("toOrderedSet", "OrderedSet") {
                     description("An OrderedSet of the distinct elements of this Collection, in order.")
                     returnTypeArgument("E")
-                    execution { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
-                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.toOrderedSet() } }
+                    execution { self, args -> Collection_convert(methodName, self, args) { it.aglDistinct().toOrderedSet() } }
+                    executionSuspend { self, args -> Collection_convert(methodName, self, args) { it.aglDistinct().toOrderedSet() } }
                 }
                 methodPrimitive("toBag", "Bag") {
                     description("A Bag of the elements of this Collection, duplicates kept.")
@@ -509,21 +520,12 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
                     }
                 })
 
-                methodPrimitive("get", "E", true) {
-                    description("Returns the element at the given index.")
+                // C11 (David 28 Dec 2026): 'get' is replaced by 'getOrNothing'; 'l[i]' gives the element and fails out of range (Q6)
+                methodPrimitive("getOrNothing", "E", true) {
+                    description("Returns the element at the given index, \$nothing if the index is out of range.")
                     parameter("index", "Integer")
-                    execution { self, args ->
-                        check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
-                        check(args[0] is Long) { "Method '${methodName}' takes an ${Integer.qualifiedTypeName} as its argument, received ${args[0]?.let { it::class.simpleName }}" }
-                        (self as List<*>).get((args[0] as Long).toInt())
-                    }
-                    executionSuspend { self, args ->
-                        check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
-                        check(args[0] is Long) { "Method '${methodName}' takes an ${StdLibDefault.Integer.qualifiedTypeName} as its argument, received ${args[0]?.let { it::class.simpleName }}" }
-                        //check(StdLibDefault.Integer.qualifiedTypeName == args[0].qualifiedTypeName) { "Method '${meth.name}' takes an ${StdLibDefault.Integer.qualifiedTypeName} as its argument, received ${args[0].type.qualifiedTypeName}" }
-                        val idx = args[0] as Long
-                        (self as List<*>)[idx.toInt()] as Any
-                    }
+                    execution { self, args -> List_getOrNothing(methodName, self, args) }
+                    executionSuspend { self, args -> List_getOrNothing(methodName, self, args) }
                 }
                 methodPrimitive("separate", ListSeparated_typeName.value, false) {
                     description("Returns a ListSeparated version of this List.")
@@ -641,6 +643,13 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
                 propertyPrimitive<Map<*, *>, Any?>("keys", "Set", false, "Keys in the Map.", accessor = { self -> (self as Map<*, *>).keys }) { typeArgument("K") }
                 propertyPrimitive<Map<*, *>, Any?>("values", "Collection", false, "Values in the Map.", accessor = { self -> (self as Map<*, *>).values }) { typeArgument("V") }
+                // C11 (David 28 Dec 2026): 'm[k]' gives the value and fails for a missing key (Q6), 'm.getOrNothing(k)' gives \$nothing
+                methodPrimitive("getOrNothing", "V", true) {
+                    description("Returns the value for the given key, \$nothing if the Map has no such key.")
+                    parameter("key", "K")
+                    execution { self, args -> Map_getOrNothing(methodName, self, args) }
+                    executionSuspend { self, args -> Map_getOrNothing(methodName, self, args) }
+                }
             }
 
             // --- reflection: the type of a value ('.\$type') and its properties ---
@@ -964,8 +973,15 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
     private inline fun Collection_sumTyped(methodName: String, self: TypedObject, args: List<TypedObject>, invoke: (TypedLambda, TypedObject) -> TypedObject): TypedObject {
         val values = aggregateValuesOrNull(methodName, self, args, invoke)?.map { numberValue(methodName, it) } ?: return self.accessor.nothing()
         val sum: Any = when {
-            values.all { it is Long } -> values.sumOf { it as Long }
-            else -> values.sumOf { it.toDouble() }.also { check(it.isFinite()) { "Method '$methodName': the sum is not a finite Real" } } // a Real is always finite
+            // C9a (David 28 Dec 2026): Integer overflow is an error, as Real overflow; the evaluation fails to the nearest catch point (Q6)
+            values.all { it is Long } -> values.fold(0L) { acc, v ->
+                AglIntegerArithmetic.add(acc, v as Long) ?: failAggregate(self, ExpressionsIssues.EXP_125_INTEGER_OVERFLOW, "Method '$methodName': the sum is outside the range of an Integer (64 bits)")
+            }
+
+            else -> values.sumOf { it.toDouble() }.also {
+                // a Real is always finite (David 26 Dec 2026)
+                if (it.isFinite().not()) failAggregate(self, ExpressionsIssues.EXP_124_REAL_NOT_FINITE, "Method '$methodName': the sum is not a finite Real")
+            }
         }
         return self.accessor.toTypedObject(sum, AnyType)
     }
@@ -977,10 +993,16 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
             else -> {
                 // a Real is always finite (David 26 Dec 2026)
                 val average = values.sumOf { it.toDouble() } / values.size
-                check(average.isFinite()) { "Method '$methodName': the average is not a finite Real" }
+                if (average.isFinite().not()) failAggregate(self, ExpressionsIssues.EXP_124_REAL_NOT_FINITE, "Method '$methodName': the average is not a finite Real")
                 self.accessor.toTypedObject(average, StdLibDefault.Real)
             }
         }
+    }
+
+    /** Q6: an aggregate whose value is outside its domain (e.g. Integer overflow) raises the ERROR [definition] and fails the evaluation, as the operators do */
+    private fun failAggregate(self: TypedObject, definition: LanguageIssueDefinition, message: String): Nothing {
+        self.accessor.issues.error(null, definition, message)
+        throw EvaluationFailedException(message)
     }
 
     /** compares two values given by an aggregate's lambda: Integers and Reals as numbers, Strings, Timestamps */
@@ -1034,18 +1056,39 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         return args[0] as Collection<*>
     }
 
-    /** as Kotlin: a Set gives a Set (union), otherwise a List of all elements of self then all of other */
+    /**
+     * the elements of self then those of other, as the '+' operator (A23, B17): the result has the kind of self,
+     * an OrderedSet or a Set keeps the distinct elements (by agl value equality, C10a), a Bag or a List all of them
+     */
     private fun Collection_plus(methodName: String, self: Any, args: List<*>): Collection<*> {
         val other = Collection_otherArgument(methodName, args)
+        val all = Collection_elements(self).toList() + Collection_elements(other)
         return when (self) {
-            is Set<*> -> self + other
-            else -> (self as Collection<*>).toList() + other
+            is OrderedSet<*> -> all.aglDistinct().toOrderedSet()
+            is Set<*> -> all.aglDistinct().toSet()
+            is Bag<*> -> all.toBag()
+            else -> all
         }
     }
 
-    /** as Kotlin: a Set of the distinct elements of self and other, in order */
+    /** a Set of the distinct elements (by agl value equality, C10a) of self and other, in order */
     private fun Collection_union(methodName: String, self: Any, args: List<*>): Collection<*> =
-        (self as Collection<*>).union(Collection_otherArgument(methodName, args))
+        (Collection_elements(self).toList() + Collection_otherArgument(methodName, args)).aglDistinct().toSet()
+
+    /** C11: the element at the index, null (\$nothing) if the index is out of range */
+    private fun List_getOrNothing(methodName: String, self: Any, args: List<*>): Any? {
+        check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
+        check(args[0] is Long) { "Method '${methodName}' takes an ${Integer.qualifiedTypeName} as its argument, received ${args[0]?.let { it::class.simpleName }}" }
+        val idx = args[0] as Long
+        val list = self as List<*>
+        return if (idx < 0 || idx >= list.size) null else list[idx.toInt()]
+    }
+
+    /** C11: the value for the key (found by agl value equality, C10a), null (\$nothing) if the Map has no such key */
+    private fun Map_getOrNothing(methodName: String, self: Any, args: List<*>): Any? {
+        check(1 == args.size) { "Method '${methodName}' has wrong number of argument, expecting 1, received ${args.size}" }
+        return aglMapEntryOrNull(self as Map<*, *>, args[0])?.value
+    }
 
     /** 'toList', 'toSet', 'toOrderedSet', 'toBag': no arguments, the elements of 'self' converted by [convert] */
     private fun List_separatedBy(methodName: String, self: Any, args: List<*>): ListSeparated<*, *, *> {

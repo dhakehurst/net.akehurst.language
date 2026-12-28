@@ -66,10 +66,11 @@ private class TypedObjectAny(
 
     override fun asString(indent: Indent): String = "$indent$self"
 
-    override fun hashCode(): Int = self.hashCode()
+    // C10a (David 28 Dec 2026): the agl value equality, so that Set elements and Map keys are compared as '==' does (1 and 1.0 are the same)
+    override fun hashCode(): Int = AglValueEquality.hash(self)
     override fun equals(other: Any?): Boolean = when {
         other !is TypedObject -> false
-        else -> self == other.self
+        else -> AglValueEquality.equal(self, other.self)
     }
 
     override fun toString(): String = "$self : ${type.qualifiedTypeName}"
@@ -552,11 +553,11 @@ abstract class ObjectGraphAccessorMutatorCommonByReflectionAbstract<StructureTyp
     }
 
     override fun getFromMapWithKey(tobj: TypedObject, key: TypedObject): TypedObject {
-        val self = untyped(tobj)
-        val k = untyped(key)
+        val self = tobj.self // keys that are TypedObjects are kept
         return when (self) {
             is Map<*, *> -> {
-                val el = self.get(k)
+                // C10a: the key found by agl value equality (1 and 1.0 are the same key)
+                val el = aglMapEntryOrNull(self, key)?.value
                 when (el) {
                     null -> nothing()
                     else -> toTypedObject(el, StdLibDefault.AnyType)

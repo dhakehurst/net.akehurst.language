@@ -118,7 +118,7 @@ name.reverse()
 Hint: none.
 
 ```
-tags.get()
+tags.getOrNothing()
 ```
 
 The message gives the number of arguments the method takes.
@@ -323,6 +323,29 @@ Hint: Rename one of them, or remove one.
 
 The first one is kept.
 
+### EXP-033
+
+**A List is indexed by a value that is not an `Integer` (error).**
+Hint: Index a List by an Integer position, e.g. 'l[0]'; a Map is indexed by its key (see 'Indexes' in the expressions documentation).
+
+```
+tags['a']
+```
+
+See [Indexes](../dsl/expressions.md#indexes).
+
+### EXP-034
+
+**An index on a value that is neither a `List` nor a `Map` (error).**
+Hint: Convert the value first, e.g. 's.toList()[0]', or use a method such as 'first' (see 'Indexes' in the expressions documentation).
+
+```
+tags.toSet()[0]
+```
+
+A `Set`, `OrderedSet` or `Bag` has no positions to index; `s.toList()[0]` takes the first element in the order of `s`.
+A value typed `Any` is not checked (see [Indexes](../dsl/expressions.md#indexes)).
+
 ### EXP-101
 
 **`as` on a value that is not of the target type (error).**
@@ -333,6 +356,7 @@ Hint: Use 'as?' where the value may be of another type, it gives $nothing, and k
 ```
 
 The evaluation fails up to the nearest place whose type is nullable, which gets `$nothing` (see [Failed casts](../dsl/expressions.md#failed-casts)).
+`$nothing as T` is also a failed cast unless `T` is nullable; the hint then names `as T?` or `as? T`.
 
 ### EXP-102
 
@@ -511,6 +535,28 @@ Hint: A Real is always finite: keep the values in range, or check them first (se
 ```
 
 See [Partial operations](../dsl/expressions.md#partial-operations).
+
+### EXP-125
+
+**An arithmetic operation on `Integer`s whose result is outside the range of an `Integer`, 64 bits (error).**
+Hint: An Integer has 64 bits: keep the values in range, or use Reals (see 'Partial operations' in the expressions documentation).
+
+```
+9223372036854775807 + 1
+```
+
+This holds for `+`, `-`, `*`, `/` (only `-9223372036854775808 / -1`), prefix `-` and `sum`. See [Partial operations](../dsl/expressions.md#partial-operations).
+
+### EXP-126
+
+**`m[k]` on a `Map` that has no key `k` (error).**
+Hint: Use 'm.getOrNothing(k)' where the key may be missing, it gives $nothing (see 'Partial operations' in the expressions documentation).
+
+```
+Map(Pair('a', 1))['b']
+```
+
+`m[k]` is typed `V`; `m.getOrNothing(k)` is typed `V?` and gives `$nothing` for a missing key. See [Partial operations](../dsl/expressions.md#partial-operations).
 
 ### EXP-130
 
