@@ -87,7 +87,6 @@ class GrammarTypesNamespaceSimple(
                 this.import
             ).also {
                 it.allRuleNameToType = this.allRuleNameToType
-                it.allRuleNameToRootType = this.allRuleNameToRootType
                 other.addNamespace(it)
             }
 
@@ -103,8 +102,6 @@ abstract class GrammarTypesNamespaceAbstract(
     }
 
     override var allRuleNameToType = mutableMapOf<GrammarRuleName, TypeInstance>()
-
-    override var allRuleNameToRootType = mutableMapOf<GrammarRuleName, TypeInstance>()
 
     override val allTypesByRuleName: Collection<Pair<GrammarRuleName, TypeInstance>>
         get() = allRuleNameToType.entries.map { Pair(it.key, it.value) }

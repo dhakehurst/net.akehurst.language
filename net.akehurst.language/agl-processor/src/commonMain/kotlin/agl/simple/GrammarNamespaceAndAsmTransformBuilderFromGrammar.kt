@@ -544,49 +544,6 @@ internal class Grammar2TransformRuleSet(
                 _grRuleNameToType[gr.name] = typeForRhs(gr, gr.rhs)
             }
         }
-        for (gr in nonSkipRules) {
-            buildRootTypeFor(gr)
-        }
-    }
-
-    /**
-     * The goal of a sentence always gives an object (Part IV). A rule whose value is not an object (a List, an optional value,
-     * a union that can hold a value that is not an object, ...) is that value wherever it is used, and also has a data type,
-     * named like the rule, with one property holding the value; when the rule is the parse goal the root is an object of that type,
-     * e.g. 'items = item*' has Items { item: List<Item> }, 'unit = stmt | item*' has Unit { unit: Unit$1 }.
-     * The property is named by the item for a list or an optional rule, otherwise by the rule.
-     */
-    private fun buildRootTypeFor(gr: GrammarRule) {
-        if (gr.isLeaf) return
-        if (gr is OverrideRule && gr.overrideKind == OverrideKind.SUBSTITUTION) return // keeps the inherited rule, also its root type
-        val t = _grRuleNameToType[gr.name] ?: return
-        if (t.isObjectType) return
-        if (t.resolvedDefinition is PrimitiveType) return
-        if (t.resolvedDefinition == StdLibDefault.NothingType.resolvedDefinition) return
-        val tn = this.configuration?.typeNameFor(gr) ?: SimpleName(gr.name.value.capitalise)
-        val et = grammarTypeNamespace.findOwnedDataTypeOrCreate(tn)
-        if (et.property.isEmpty()) {
-            val pName = when (val rhs = gr.rhs) {
-                is ListOfItems -> propertyNameFor(rhs.item, t.resolvedDefinition)
-                is OptionalItem -> propertyNameFor(rhs.item, t.resolvedDefinition)
-                else -> PropertyName(gr.name.value.lower())
-            }
-            val characteristics = setOf(PropertyCharacteristic.COMPOSITE, PropertyCharacteristic.READ_WRITE)
-            et.appendPropertyStored(pName, t, characteristics).also { markDerived(it); markBuilderComposite(it) }
-        }
-        (grammarTypeNamespace as GrammarTypesNamespaceSimple).allRuleNameToRootType[gr.name] = et.type()
-    }
-
-    /** a value of this type is always an object: a data type, or a union of such types */
-    private val TypeInstance.isObjectType: Boolean get() = isObjectType(this, mutableSetOf())
-
-    private fun isObjectType(t: TypeInstance, visited: MutableSet<TypeDefinition>): Boolean = when {
-        t.isNullable -> false
-        else -> when (val def = t.resolvedDefinitionOrNull) {
-            is DataType -> true
-            is UnionType -> visited.add(def).not() || def.alternatives.all { isObjectType(it, visited) }
-            else -> false
-        }
     }
 
     fun build(): AsmTransformRuleSet {
@@ -836,8 +793,7 @@ internal class Grammar2TransformRuleSet(
                         }
 
                         else -> {
-                            // the name of the rule is the name of its root data type (Part IV), the union is named like an inline choice, e.g. 'Unit$1'
-                            val name = typeNameForChoiceRule(choiceRule)
+                            val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                             val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                 subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                             }
@@ -846,8 +802,7 @@ internal class Grammar2TransformRuleSet(
                     }
 
                     else -> {
-                        // the name of the rule is the name of its root data type (Part IV), the union is named like an inline choice, e.g. 'Unit$1'
-                            val name = typeNameForChoiceRule(choiceRule)
+                        val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                         val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                             subtypeTypes.distinct().forEach { ut.addAlternative(it) }
                         }
@@ -1428,8 +1383,7 @@ internal class Grammar2TransformRuleSet(
                         }
 
                         else -> {
-                            // the name of the rule is the name of its root data type (Part IV), the union is named like an inline choice, e.g. 'Unit$1'
-                            val name = typeNameForChoiceRule(choiceRule)
+                            val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                             val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                 valueTypes.distinct().forEach { ut.addAlternative(it) }
                             }
@@ -1441,8 +1395,7 @@ internal class Grammar2TransformRuleSet(
                     }
 
                     else -> {
-                        // the name of the rule is the name of its root data type (Part IV), the union is named like an inline choice, e.g. 'Unit$1'
-                            val name = typeNameForChoiceRule(choiceRule)
+                        val name = this.configuration?.typeNameFor(choiceRule) ?: SimpleName(choiceRule.name.value.capitalise)
                         val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                             valueTypes.distinct().forEach { ut.addAlternative(it) }
                         }
@@ -2210,18 +2163,6 @@ internal class Grammar2TransformRuleSet(
 
     /** the name of the union made for an inline choice; the same each time for the same choice (the types and the transform are made separately) */
     private fun typeNameForChoiceItem(choice: Choice): SimpleName = _choiceItemTypeNames.getOrPut(choice) { nextTypeNameForChoiceItem(choice) }
-
-    private val _choiceRuleTypeNames = mutableMapOf<GrammarRuleName, SimpleName>()
-
-    /** the name of the union of a choice rule, e.g. 'Unit$1', since the rule's own name is that of its root data type (Part IV) */
-    private fun typeNameForChoiceRule(choiceRule: GrammarRule): SimpleName = when (val rhs = choiceRule.rhs) {
-        is Choice -> typeNameForChoiceItem(rhs)
-        else -> _choiceRuleTypeNames.getOrPut(choiceRule.name) {
-            val nextNum = _unnamedUnionNames[choiceRule.name] ?: 1
-            _unnamedUnionNames[choiceRule.name] = nextNum + 1
-            SimpleName("${choiceRule.name.value.capitalise}\$$nextNum")
-        }
-    }
 
     private fun nextTypeNameForChoiceItem(choice: Choice): SimpleName {
         val ruleName = choice.owningRule.name
