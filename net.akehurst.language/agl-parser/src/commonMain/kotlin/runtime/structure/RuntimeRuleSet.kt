@@ -102,6 +102,69 @@ class RuntimeRuleSet(
     // Mutable list used, so that 'setRules' can set it
     //val runtimeRules: List<RuntimeRule> = mutableListOf()
 
+    init {
+        val productivity = Productivity(this.runtimeRules)
+        this.runtimeRules.forEach { it.productivity = productivity }
+    }
+
+    /**
+     * The formal definition removes the rules that derive no string of terminals, and the options that use them,
+     * before the parser and its automaton are built (Section 1, W17b). This finds them (RuntimeRule.isProductive,
+     * RuntimeRule.nonProductiveOptions) so that the rule positions at start leave them out. Removing them changes
+     * neither the language nor the trees, only what is expected (expected terminals, error recovery, completion).
+     * Terminals and embedded grammars are productive. A least fixpoint over the rules reached from the rules of the set,
+     * computed on first use (the rules of an embedded or extended grammar may get their right-hand side after this set is made).
+     */
+    internal class Productivity(private val rules: List<RuntimeRule>) {
+        private val productive: Set<RuntimeRule> by lazy { compute() }
+
+        // per choice rule, computed once from 'productive' (read by parallel parses, so not filled on demand)
+        private val nonProductiveOptionsOf: Map<RuntimeRule, Set<Int>> by lazy {
+            val p = productive
+            reachedRules.mapNotNull { r ->
+                (r.rhs as? RuntimeRuleRhsChoice)?.let { rhs -> rhs.options.indices.filterNot { allIn(p, rhs.options[it].rhsItems[0]) }.toSet() }
+                    ?.takeIf { it.isNotEmpty() }?.let { r to it }
+            }.toMap()
+        }
+
+        fun isProductive(rule: RuntimeRule): Boolean = rule.hasRhs.not() || rule.isTerminal || productive.contains(rule)
+
+        fun nonProductiveOptions(rule: RuntimeRule): Set<Int> = nonProductiveOptionsOf[rule] ?: emptySet()
+
+        private var reachedRules: Set<RuntimeRule> = emptySet()
+
+        private fun allIn(p: Set<RuntimeRule>, items: List<Rule>) = items.all { (it as RuntimeRule).let { r -> r.hasRhs.not() || r.isTerminal || p.contains(r) } }
+
+        private fun compute(): Set<RuntimeRule> {
+            val reached = LinkedHashSet<RuntimeRule>()
+            val todo = ArrayDeque(rules)
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (reached.add(r) && r.hasRhs && r.isNonTerminal) r.rhsItems.forEach { opt -> opt.forEach { todo.addLast(it as RuntimeRule) } }
+            }
+            val p = HashSet<RuntimeRule>()
+            fun step(r: RuntimeRule): Boolean = when (val rhs = r.rhs) {
+                is RuntimeRuleRhsTerminal -> true
+                is RuntimeRuleRhsGoal -> allIn(p, listOf(rhs.userGoalRuleItem))
+                is RuntimeRuleRhsConcatenation -> allIn(p, rhs.concatItems)
+                is RuntimeRuleRhsChoice -> rhs.options.any { allIn(p, it.rhsItems[0]) }
+                is RuntimeRuleRhsOptional -> true
+                is RuntimeRuleRhsListSimple -> 0 == rhs.min || allIn(p, listOf(rhs.repeatedRhsItem))
+                is RuntimeRuleRhsListSeparated -> 0 == rhs.min || (allIn(p, listOf(rhs.repeatedRhsItem)) && (rhs.min < 2 || allIn(p, listOf(rhs.separatorRhsItem))))
+            }
+            var changed = true
+            while (changed) {
+                changed = false
+                for (r in reached) if (r.hasRhs && p.contains(r).not() && step(r)) {
+                    p.add(r)
+                    changed = true
+                }
+            }
+            reachedRules = reached
+            return p
+        }
+    }
+
     val skipRules: List<RuntimeRule> by lazy { this.runtimeRules.filter { it.isSkip } }
 
     val skipTerminals: Set<RuntimeRule> by lazyUnderBuildLock { this.skipParserStateSet?.usedTerminalRules ?: emptySet() }

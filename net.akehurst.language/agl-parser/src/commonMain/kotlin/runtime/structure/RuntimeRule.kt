@@ -37,6 +37,21 @@ class RuntimeRule(
 
     val rhs get() = this._rhs
 
+    internal val hasRhs: Boolean get() = this::_rhs.isInitialized
+
+    /** set by the RuntimeRuleSet that holds the rule; computed on first use, when the rules of all grammars are complete */
+    internal var productivity: RuntimeRuleSet.Productivity? = null
+
+    /**
+     * false when the rule derives no string of terminals (it can never match any text, GRM-012).
+     * The formal definition removes such rules, and the options that use them, before the parser and its automaton are built (W17b),
+     * so the rule positions at start leave them out: they give no transitions, expected terminals, recovery or completion.
+     */
+    internal val isProductive: Boolean get() = productivity?.isProductive(this) ?: true
+
+    /** indices of the options of a choice that use a rule that is not productive (see isProductive) */
+    internal val nonProductiveOptions: Set<Int> get() = productivity?.nonProductiveOptions(this) ?: emptySet()
+
     //TODO: needs properties- maybe:
     // isUnnamedLiteral - so we can eliminate from AsmSimple
     // isGenerated - also w.r.t. AsmSimple so we know if we should try and get a property name from the elements
