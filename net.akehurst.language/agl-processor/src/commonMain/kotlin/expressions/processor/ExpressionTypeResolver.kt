@@ -1162,11 +1162,19 @@ class ExpressionTypeResolver(
     private fun conformsToPropertyType(valueType: TypeInstance, pd: net.akehurst.language.types.api.PropertyDeclarationResolved): Boolean =
         valueType.conformsTo(pd.typeInstance)
 
+    /**
+     * a tuple type with a field for each assignment; C8b (David 28 Dec 2026): a field whose type is declared ('tuple { x: T? := e }') has that type,
+     * and the value must conform to it, as for a block variable (no implied cast); a field of nullable type is a catch point
+     */
     fun CreateTupleExpression.typeOfCreateTupleExpressionFor(self: TypeInstance): TypeInstance {
         val args = this.propertyAssignments.map {
             val t = typeFor(it.rhs, self)
             val n = PropertyName(it.variable.name)
-            TypeArgumentNamedSimple(n, t)
+            val declared = it.variable.typeRef?.typeOfTypeReference()
+            if (null != declared && t.conformsTo(declared).not()) {
+                issues.error(_location, ExpressionsIssues.EXP_026_VALUE_TYPE, "Tuple field '${n.value}' is declared '${declared.signature(contextNamespace, 0)}' but its value has type '${t.signature(contextNamespace, 0)}'")
+            }
+            TypeArgumentNamedSimple(n, declared ?: t)
         }
         return StdLibDefault.TupleType.typeTuple(args)
     }
@@ -1259,7 +1267,8 @@ class ExpressionTypeResolver(
         this.expression.typeOfExpressionFor(self)
 
     /**
-     * List(a, b, ...), Set(a, b, ...), OrderedSet(a, b, ...) and Bag(a, b, ...) are a collection of the common supertype of the argument types (Any if there are no arguments),
+     * List(a, b, ...), Set(a, b, ...), OrderedSet(a, b, ...) and Bag(a, b, ...) are a collection of the join of the argument types
+     * (Bottom if there are no arguments: List() : List<Bottom>, which conforms to every List<T>, C7e),
      * ListSeparated(a, s, b, ...) has items and separators alternating,
      * Pair(a, b) is a Pair of the argument types, Map(Pair(k, v), ...) a Map of the common supertypes of keys and values,
      * other functions have their declared return type.
@@ -1271,7 +1280,7 @@ class ExpressionTypeResolver(
             // a '\$nothing' argument does not contribute to the element type, unless all arguments are '\$nothing'
             val notNothing = argTypes.filter { it != StdLibDefault.NothingType }
             return when {
-                argTypes.isEmpty() -> StdLibDefault.AnyType
+                argTypes.isEmpty() -> StdLibDefault.BottomType
                 else -> joinOf(notNothing.ifEmpty { argTypes })
             }
         }
@@ -1285,15 +1294,15 @@ class ExpressionTypeResolver(
             "ListSeparated" -> {
                 // items and separators alternate: ListSeparated<E, I, S>, E the common supertype of all, I of the items, S of the separators
                 fun common(ts: List<TypeInstance>): TypeInstance = when {
-                    ts.isEmpty() -> StdLibDefault.AnyType
+                    ts.isEmpty() -> StdLibDefault.BottomType
                     else -> joinOf(ts.filter { it != StdLibDefault.NothingType }.ifEmpty { ts })
                 }
                 val items = argTypes.filterIndexed { i, _ -> 0 == i % 2 }
                 val seps = argTypes.filterIndexed { i, _ -> 1 == i % 2 }
                 StdLibDefault.ListSeparated.type(listOf(elementType().asTypeArgument, common(items).asTypeArgument, common(seps).asTypeArgument))
             }
-            // Map(Pair(k, v), ...) is a Map of the common supertypes of the keys and of the values (Any if not known)
-            "Map" -> {
+            // Map(Pair(k, v), ...) is a Map of the joins of the keys and of the values (Any if not known); Map() : Map<Bottom, Bottom> (C7e)
+            "Map" -> if (argTypes.isEmpty()) StdLibDefault.Map.type(listOf(StdLibDefault.BottomType.asTypeArgument, StdLibDefault.BottomType.asTypeArgument)) else {
                 val pairs = argTypes.filter { it != StdLibDefault.NothingType }
                 val known = pairs.isNotEmpty() && pairs.all { it.resolvedDefinitionOrNull == StdLibDefault.Pair && 2 == it.typeArguments.size }
                 when {
@@ -1401,11 +1410,11 @@ class ExpressionTypeResolver(
         else -> error("Unsupported TypeReference ${this::class.simpleName}")
     }
 
-    fun joinOf(types: List<TypeInstance>): TypeInstance {
-        return when {
-            types.toSet().size == 1 -> types.first()
-            else -> types.reduce { acc, it -> acc.join(it) }
-        }
+    /** the n-ary, order free join of the set [types] (C4a); Bottom if there are none (C7e) */
+    fun joinOf(types: List<TypeInstance>): TypeInstance = when {
+        types.isEmpty() -> StdLibDefault.BottomType
+        types.toSet().size == 1 -> types.first()
+        else -> net.akehurst.language.types.asm.UnionTypes.joinOf(types.first().namespace, types)
     }
 }
 

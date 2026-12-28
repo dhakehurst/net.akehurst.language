@@ -192,3 +192,42 @@ data Drawing { var shape: Circle | Square? }
 
 A nullable alternative makes the whole union nullable, so `Circle | Square?` is the type `(Circle | Square)?`.
 It is accepted, but `(Circle | Square)?` says what it means. See [Union types](../dsl/types.md#union-types).
+
+### TYP-016
+
+**A type is its own supertype (error).**
+Hint: Remove one of the supertypes on the cycle: a type can't be its own supertype.
+
+```
+data A : B { val a: String }
+data B : A { val b: String }
+```
+
+Each type on the cycle is reported. See [Type parameters and variance](../dsl/types.md#type-parameters-and-variance).
+
+### TYP-017
+
+**A union is one of its own alternatives (error).**
+Hint: Remove the union from its own alternatives, or put the recursion inside a type argument or tuple field, e.g. union Json = String | List<Json>.
+
+```
+union U = V | Integer
+union V = U | String
+```
+
+A union may be recursive only inside a type argument or a tuple field, e.g. `union Json = String | List<Json>`; as an alternative itself,
+directly or through other named unions, it adds nothing. See [Union types](../dsl/types.md#union-types).
+
+### TYP-018
+
+**A property inherited from several supertypes has conflicting types (error).**
+Hint: Redefine the property in the type, with a type that conforms to each inherited type (and is the same as each 'var' one).
+
+```
+interface X { var p: String }
+interface Y { var p: Integer }
+data Z : X, Y { }
+```
+
+A type inherits a property from several supertypes without conflict when one of the inherited types conforms to all the others
+and is the same type as each one that is `var`; the type then gets that one. See [Redefined properties](../dsl/types.md#redefined-properties).

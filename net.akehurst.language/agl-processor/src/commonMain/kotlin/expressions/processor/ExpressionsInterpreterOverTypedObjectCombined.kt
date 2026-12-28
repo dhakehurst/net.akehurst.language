@@ -174,6 +174,34 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             if (expectedIsNullable()) objectGraph.nothing() else throw failure
         }
 
+    /**
+     * the tuple literals being evaluated for a position with a tuple type, and that type (C8c, David 28 Dec 2026):
+     * a field of a tuple literal is a catch point when the expected tuple type gives it a nullable type, see [withExpectedTupleType]
+     */
+    private val _expectedTupleType = ArrayDeque<Pair<CreateTupleExpression, TupleTypeInstance>>()
+
+    /** a tuple literal, possibly in parentheses, or null */
+    private fun tupleLiteralOrNull(expression: Expression): CreateTupleExpression? = when (expression) {
+        is CreateTupleExpression -> expression
+        is GroupExpression -> tupleLiteralOrNull(expression.expression)
+        else -> null
+    }
+
+    /**
+     * evaluates [rhs] (by [eval]) for a position whose static type is [expected]: if [rhs] is a tuple literal and [expected] a tuple type,
+     * the fields of the literal get their expected types from it (C8c); [expected] is only called for a tuple literal
+     */
+    private inline fun withExpectedTupleType(rhs: Expression, expected: () -> TypeInstance?, eval: () -> TypedObject): TypedObject {
+        val tuple = tupleLiteralOrNull(rhs) ?: return eval()
+        val tt = expected() as? TupleTypeInstance ?: return eval()
+        _expectedTupleType.addLast(Pair(tuple, tt))
+        try {
+            return eval()
+        } finally {
+            _expectedTupleType.removeLast()
+        }
+    }
+
     /** raises the ERROR [definition] with [message] (and [hint], by default that of the definition) for [item] and fails the evaluation (Q4), see [catchFailureIf] */
     private fun failEvaluation(item: Any?, definition: LanguageIssueDefinition, message: String, hint: String? = definition.hint): Nothing {
         val location = item?.let { this.locationMap[item] }
@@ -207,6 +235,17 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             params.isNotEmpty() -> params.all { it.typeInstance.isNullable }
             else -> propertyIsNullable(typeDef.type(), name)
         }
+    }
+
+    /** the type of the constructor argument [name] of [typeDef] (in the first constructor that has a parameter of that name, else that of its property [name]), or null */
+    private fun constructorArgumentType(typeDef: TypeDefinition, name: String): TypeInstance? {
+        val constructors = when (typeDef) {
+            is DataType -> typeDef.constructors
+            is ValueType -> typeDef.constructors
+            else -> emptyList()
+        }
+        return constructors.firstNotNullOfOrNull { c -> c.parameters.firstOrNull { it.name.value == name } }?.typeInstance
+            ?: typeDef.type().allResolvedProperty.firstOrNull { it.name.value == name }?.typeInstance
     }
 
     /** true if parameter [index] of method [methodName] of [obj] has a nullable type; not found counts as not nullable */
@@ -1038,7 +1077,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         val funcDefinition = customFunctions?.findOwnedDeclarationOrNull(funcName)
             ?: objectGraph.functionLib.findOwnedDeclarationOrNull(funcName)
         val argValues = expression.arguments.mapIndexed { i, a ->
-            catchFailureIf({ true == funcDefinition?.parameters?.getOrNull(i)?.typeRef?.isNullable }) { eval(evc, a) }
+            catchFailureIf({ true == funcDefinition?.parameters?.getOrNull(i)?.typeRef?.isNullable }) {
+                withExpectedTupleType(a, { funcDefinition?.parameters?.getOrNull(i)?.typeRef?.let { evaluateTypeReferenceOrNull(it, null) } }) { eval(evc, a) }
+            }
         }
         // RQ4: 'typeNamed' needs the types domains of the evaluation, so the interpreter evaluates it
         if (null == customFunctions?.findOwnedDeclarationOrNull(funcName) && ExpressionTypeResolver.FUNCTION_TYPE_NAMED == funcName) {
@@ -1297,7 +1338,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
 
             else -> {
                 val argValues = args.mapIndexed { i, a ->
-                    catchFailureIf({ methodParameterIsNullable(obj, methodName, i) }) { eval(evc, a) }
+                    catchFailureIf({ methodParameterIsNullable(obj, methodName, i) }) {
+                        withExpectedTupleType(a, { obj.type.allResolvedMethod.firstOrNull { it.name == methodName }?.parameters?.getOrNull(i)?.typeInstance }) { eval(evc, a) }
+                    }
                 }
                 // Q6: List.get with an index out of range, as 'l[i]'
                 if ("get" == methodName.value && StdLibDefault.List == obj.type.resolvedDefinitionOrNull) {
@@ -1530,7 +1573,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         // (one with the name of a property of self shadows it in the block, '\$self.p' is the property)
         for (ass in expression.assignment) {
             // Q4: 'x: T? := e' is a catch point
-            val rhsValue = catchFailureIf({ true == ass.variable.typeRef?.isNullable }) { eval(newEvc, ass.rhs) }
+            val rhsValue = catchFailureIf({ true == ass.variable.typeRef?.isNullable }) {
+                withExpectedTupleType(ass.rhs, { ass.variable.typeRef?.let { evaluateTypeReferenceOrNull(it, null) } }) { eval(newEvc, ass.rhs) }
+            }
             newEvc.setNamedValue(ass.variable.name, rhsValue)
         }
         val result = eval(newEvc, expression.expression)
@@ -1543,8 +1588,19 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
         expression: CreateTupleExpression,
         eval: (evc: EvaluationContext, expression: Expression) -> TypedObject
     ): TypedObject {
+        // C8b/C8c (David 28 Dec 2026): a field is a catch point when its type, declared ('tuple { x: T? := e }') or given by the expected tuple type, is nullable
+        val expected = _expectedTupleType.lastOrNull()?.takeIf { it.first === expression }?.second
         val props = expression.propertyAssignments.associate {
-            val value = eval(evc, it.rhs)
+            val declaredRef = it.variable.typeRef
+            val fieldType by lazy {
+                when {
+                    null != declaredRef -> evaluateTypeReferenceOrNull(declaredRef, null)
+                    else -> expected?.typeArguments?.firstOrNull { f -> f.name.value == it.variable.name }?.type
+                }
+            }
+            val value = catchFailureIf({ declaredRef?.isNullable ?: (true == fieldType?.isNullable) }) {
+                withExpectedTupleType(it.rhs, { fieldType }) { eval(evc, it.rhs) }
+            }
             Pair(it.variable.name, value)
         }
         val tuple = objectGraph.createTupleValue(props)
@@ -1576,7 +1632,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
                 val errorsBefore = errorsRaised()
                 val args = expression.constructorArguments.map { ca ->
                     // Q4: an argument for a nullable parameter is a catch point
-                    catchFailureIf({ constructorArgumentIsNullable(typeDef, ca.variable.name) }) { eval(evc, ca.rhs) }
+                    catchFailureIf({ constructorArgumentIsNullable(typeDef, ca.variable.name) }) {
+                        withExpectedTupleType(ca.rhs, { constructorArgumentType(typeDef, ca.variable.name) }) { eval(evc, ca.rhs) }
+                    }
                         .also { valueForCreatedObject(ca.rhs, it, expression, ca.variable.name) }
                 }
                 // FR2 (David 24 Dec 2026): an argument that is \$nothing because its evaluation raised an ERROR (e.g. a property that could not be read)
@@ -1688,7 +1746,9 @@ open class ExpressionsInterpreterOverTypedObjectCombined(
             objectGraph.isNothing(self) -> Unit // no object was created (an error issue is given), so no properties to set
             else -> propertyAssignments.forEach {
                 // Q4: setting a nullable property is a catch point
-                val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) { eval(evc, it.rhs) }
+                val value = catchFailureIf({ propertyIsNullable(self.type, it.variable.name) }) {
+                    withExpectedTupleType(it.rhs, { self.type.allResolvedProperty.firstOrNull { p -> p.name.value == it.variable.name }?.typeInstance }) { eval(evc, it.rhs) }
+                }
                 valueForCreatedObject(it.rhs, value, self, it.variable.name)
                 setProperty(self, it.variable.name, value)
             }

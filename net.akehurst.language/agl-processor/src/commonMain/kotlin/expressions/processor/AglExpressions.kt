@@ -122,7 +122,9 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
             constructorArguments = '(' [propertyAssignment / ',']* ')' ;
             // David 16 Dec 2026: a reference value, &{ 'scope:/a/b' : T } = Reference<T>() { locator := 'scope:/a/b' }
             referenceLiteral = '&' '{' STRING ':' typeReference '}' ;
-            tuple = 'tuple' propertyAssignmentBlock ;
+            // C8b (David 28 Dec 2026): a tuple field may declare its type, 'tuple { x: T? := e }'; a field of nullable type is a catch point
+            tuple = 'tuple' '{' tupleField* '}' ;
+            tupleField = '&'? propertyName (':' typeReference)? ASSIGN_OP expression ;
             propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
             propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
             leaf ASSIGN_OP = ':=' | '+=' ;
@@ -577,7 +579,10 @@ object AglExpressions : LanguageObjectAbstract<Expression, SentenceContext>() {
                         lit("&"); lit("{"); ref("STRING"); lit(":"); ref("typeReference"); lit("}")
                     }
                     concatenation("tuple") {
-                        lit("tuple"); ref("propertyAssignmentBlock")
+                        lit("tuple"); lit("{"); lst(0, -1) { ref("tupleField") }; lit("}")
+                    }
+                    concatenation("tupleField") {
+                        opt { lit("&") }; ref("propertyName"); opt { grp { lit(":"); ref("typeReference") } }; ref("ASSIGN_OP"); ref("expression")
                     }
                     concatenation("propertyAssignmentBlock") {
                         lit("{"); lst(0, -1) { ref("propertyAssignment") }; lit("}")

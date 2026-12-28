@@ -68,4 +68,13 @@ object TypesIssues {
 
     /** A union type has a '?' on one alternative ('A | B?'), which makes the whole union nullable ('(A | B)?'). */
     val TYP_015_NULLABLE_UNION_ALTERNATIVE = LanguageIssueDefinition("TYP-015", "Write (A | B)? to show that the whole union is nullable.")
+
+    /** A type is its own supertype, directly or through other types (W1). */
+    val TYP_016_SUPERTYPE_CYCLE = LanguageIssueDefinition("TYP-016", "Remove one of the supertypes on the cycle: a type can't be its own supertype.")
+
+    /** A union is one of its own alternatives, directly or through other named unions, not inside a type argument or tuple field (W3). */
+    val TYP_017_UNGUARDED_UNION_CYCLE = LanguageIssueDefinition("TYP-017", "Remove the union from its own alternatives, or put the recursion inside a type argument or tuple field, e.g. union Json = String | List<Json>.")
+
+    /** A property inherited from several supertypes has types of which none conforms to all the others (W8). */
+    val TYP_018_INHERITED_PROPERTY_CONFLICT = LanguageIssueDefinition("TYP-018", "Redefine the property in the type, with a type that conforms to each inherited type (and is the same as each 'var' one).")
 }

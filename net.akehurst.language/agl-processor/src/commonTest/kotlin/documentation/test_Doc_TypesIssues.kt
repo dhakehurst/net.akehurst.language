@@ -103,4 +103,13 @@ class test_Doc_TypesIssues {
 
     @Test
     fun TYP_015() = assertRaises(TypesIssues.TYP_015_NULLABLE_UNION_ALTERNATIVE, "data Circle { }\ndata Square { }\ndata Drawing { var shape: Circle | Square? }")
+
+    @Test
+    fun TYP_016() = assertRaises(TypesIssues.TYP_016_SUPERTYPE_CYCLE, "data A : B { val a: String }\ndata B : A { val b: String }")
+
+    @Test
+    fun TYP_017() = assertRaises(TypesIssues.TYP_017_UNGUARDED_UNION_CYCLE, "union U = V | Integer\nunion V = U | String")
+
+    @Test
+    fun TYP_018() = assertRaises(TypesIssues.TYP_018_INHERITED_PROPERTY_CONFLICT, "interface X { var p: String }\ninterface Y { var p: Integer }\ndata Z : X, Y { }")
 }

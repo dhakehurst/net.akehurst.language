@@ -264,7 +264,7 @@ There is no example with these types, which have no `ref` property. `&p := ...` 
 
 ### EXP-026
 
-**A value whose type does not conform to the declared type of an argument, property or variable (error).**
+**A value whose type does not conform to the declared type of an argument, property, variable or tuple field (error).**
 Hint: If the value is always of the declared type, narrow it with 'as'; otherwise change the value or the declared type.
 
 ```

@@ -119,7 +119,7 @@ In the references DSL a union is named with `type-union Name = A | B`.
 A union is normalised, so that unions with the same values are equal and print the same:
 
 1. nested and named unions are flattened: `A | (B | C)` is `A | B | C`
-2. a `?` on any alternative, or a `Nothing` alternative, makes the whole union nullable: `A | B?` is `(A | B)?`
+2. a `?` on any alternative, or a `Nothing` alternative, makes the whole union nullable: `A | B?` is `(A | B)?`; a `Bottom` alternative is removed
 3. an alternative that conforms to another is dropped (so are duplicates, and `Any` absorbs everything): `A | C` is `C` when `A` is a subtype of `C`
 4. collections of the same kind are not merged: `List<A> | List<B>` stays as it is
 5. a union with one alternative is that type: `A | A?` is `A?`
@@ -128,11 +128,17 @@ A union is normalised, so that unions with the same values are equal and print t
 `A | B | C` is not the same type as a common supertype `X` of `A`, `B` and `C`, even when they are all of its subtypes
 (another subtype may be added later), but it conforms to `X`.
 
+A union may be recursive through a type argument or a tuple field, e.g. `union Json = String | List<Json>`.
+A union that is one of its own alternatives, directly or through other named unions (`union U = U | String`, or `union U = V | Integer` with `union V = U | String`),
+adds nothing and is an error ([TYP-017](../issues/types.md#typ-017)).
+
 Writing `A | B?` is accepted, but gives a warning ([TYP-015](../issues/types.md#typ-015)): it is the union `(A | B)?`, which is clearer written that way.
 
 The type of a value that is one of several types (e.g. a `when` with options of different types, or the elements of `List(a, b)`)
-is the join of their types: the normalised union, e.g. `Circle | Square`; for two collections of the same kind,
-the collection of the join of their element types (`List<A>` and `List<B>` give `List<A | B>`).
+is the join of their types: the normalised union, e.g. `Circle | Square`; the collections of one kind are merged first into
+the collection of the join of their element types (`List<A>` and `List<B>` give `List<A | B>`; `List` and `ListSeparated` are different kinds).
+The join is taken of all the types at once, so the order does not matter: `List<Integer>`, `List<String>` and `String` give `List<Integer | String> | String`
+in any order. The join of no types is `Bottom`, the type with no values, which is below every type (`Nothing`, the type of `$nothing`, is `Bottom?`).
 The same join is used by all agl DSLs, and by the types generated from a grammar (e.g. the element type of a separated list).
 
 ## Read-only and writable properties
@@ -155,13 +161,18 @@ data Person {
 A generic type `G<A>` conforms to `G<B>` when `A` conforms to `B` (the type parameter is covariant), so `List<Circle>` can be used where a
 `List<Shape>` is expected. A type parameter that is used by the type of a `var` property (e.g. `var content: T` or `var items: List<T>`),
 of the type itself or inherited from a supertype, is invariant: `G<A>` conforms to `G<B>` only when `A` and `B` are the same type,
-because a `Shape` could otherwise be written into a `G<Circle>` through a `G<Shape>`. `val` and derived properties, and method parameters,
-do not make a type parameter invariant (a method does not change the state of its object or its arguments).
+because a `Shape` could otherwise be written into a `G<Circle>` through a `G<Shape>`. So is one used, by any property (`val` and derived ones too),
+inside a type argument for an invariant type parameter, e.g. `val cell: Cell<T>`: a `var` of that `Cell` could otherwise be written through it.
+Other uses in `val` and derived properties, and method parameters, do not make a type parameter invariant (a method does not change the state of its object or its arguments).
+Collections, tuples and `Pair` are values, so their type parameters are always covariant.
 
 ```
 data Box<T> { val content: T }    // Box<Circle> conforms to Box<Shape>
 data Cell<T> { var content: T }   // Cell<Circle> does not conform to Cell<Shape>
+data Holder<T> { cmp val cell: Cell<T> }   // Holder<Circle> does not conform to Holder<Shape>
 ```
+
+A type can't be its own supertype, directly or through other types: that is an error ([TYP-016](../issues/types.md#typ-016)).
 
 ## Redefined properties
 
@@ -170,4 +181,10 @@ has the type the supertype says: `data A { val p: C? }` and `data B : A { val p:
 If the inherited property is `var`, the types must be the same, because a value can also be written through the supertype.
 A `var` may redefine a `val` with a conforming type: `data B : A { var p: D }` is fine, it is written only through `B`.
 The error's hint gives the type to use.
+
+A property with the same name may be inherited from several supertypes. If one of the inherited types conforms to all the others
+(and is the same type as each one that is `var`), the type gets that one, whatever the order of the supertypes:
+`interface PB { val p: A }`, `interface PC { val p: B }` (with `B` a subtype of `A`) and `data D : PB, PC { }` give `D` the property `p: B`.
+Otherwise it is an error ([TYP-018](../issues/types.md#typ-018)), e.g. `var p: String` and `var p: Integer` from two supertypes;
+redefine the property in the type, with a type that conforms to each inherited one.
 

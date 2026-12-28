@@ -190,6 +190,7 @@ internal abstract class LanguageProcessorAbstract<AsmType : Any, ContextType : A
                 addDefinitionIssues("types definition", TypesSemanticAnalyser.checkCompositeReference(_typesDefinitionCompositeReference, locMap))
                 // only a written types definition (with locations): types generated from the grammar are not checked here
                 if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkRedefinedProperties(definition, locMap, complete))
+                if (null != locMap) addDefinitionIssues("types definition", TypesSemanticAnalyser.checkPropertiesFromSeveralSupertypes(definition, locMap, complete))
             }
         }
         td

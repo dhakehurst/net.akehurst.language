@@ -332,7 +332,9 @@ class AglFormatSemanticAnalyser : SemanticAnalyser<AglFormatDomain, SentenceCont
         }
         addRules(def, mutableSetOf())
         if (ruleTypes.size < 2) return
-        val allTypes = typesDomains.flatMap { it.allDefinitions }.distinct()
+        // Bottom conforms to every type but has no values, so no object is ever formatted by its rule (C7e)
+        val bottom = StdLibDefault.BottomType.resolvedDefinition
+        val allTypes = typesDomains.flatMap { it.allDefinitions }.distinct().filter { it != bottom }
         for (a in ruleTypes.indices) {
             for (b in a + 1 until ruleTypes.size) {
                 val ta = ruleTypes[a].first

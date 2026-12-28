@@ -63,6 +63,7 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         super.register(this::constructorArguments)
         super.register(this::tuple)
         super.register(this::referenceLiteral)
+        super.register(this::tupleField)
         super.register(this::propertyAssignmentBlock)
         super.register(this::propertyAssignment)
         super.register(this::propertyName)
@@ -359,10 +360,20 @@ class ExpressionsSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<Exp
         return ReferenceLiteralExpressionDefault(locator, targetType)
     }
 
-    // tuple = 'tuple' assignmentBlock ;
+    // tuple = 'tuple' '{' tupleField* '}' ;
     private fun tuple(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): CreateTupleExpression {
-        val propertyAssignments = children[1] as List<VariableAssignmentStatement>
+        val propertyAssignments = children[2] as List<VariableAssignmentStatement>
         return CreateTupleExpressionDefault(propertyAssignments)
+    }
+
+    // tupleField = '&'? propertyName (':' typeReference)? ASSIGN_OP expression ;
+    // C8b (David 28 Dec 2026): the declared type, if given, is the type of the field (a nullable one makes the field a catch point)
+    private fun tupleField(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): VariableAssignmentStatement {
+        val isReference = null != children[0]
+        val name = children[1] as String
+        val typeRef = (children[2] as? List<*>)?.let { it[1] as TypeReference }
+        val rhs = children[4] as Expression
+        return VariableAssignmentStatementDefault(VariableDefinitionDefault(name, typeRef), rhs, isReference)
     }
 
     // propertyAssignmentBlock = '{' propertyAssignment*  '}' ;

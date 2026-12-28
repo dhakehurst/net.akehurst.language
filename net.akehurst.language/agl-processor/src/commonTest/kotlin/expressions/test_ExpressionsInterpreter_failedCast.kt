@@ -52,6 +52,11 @@ class test_ExpressionsInterpreter_failedCast {
                     propertyDataTypeOf("item", "Item", false)
                     propertyDataTypeOf("maybe", "Item", true)
                 }
+                data("Holder") {
+                    propertyDataTypeOf("item", "Item", false)
+                    propertyTupleType("t", true) { typeRef("x", "Item", true) }
+                    propertyTupleType("u", true) { typeRef("x", "Item", false) }
+                }
                 data("Pack") {
                     constructor_ {
                         parameter(setOf(VAL), "item", "Item", false)
@@ -116,6 +121,13 @@ class test_ExpressionsInterpreter_failedCast {
             // a constructor argument for a nullable parameter is a catch point, one for a non-nullable parameter is not
             Triple("Pack(item := \$self, maybe := \$self as Other) {}", false, true),
             Triple("Pack(item := \$self as Other, maybe := \$self) {}", true, true),
+            // C8b (David 28 Dec 2026): a tuple field declared with a nullable type is a catch point, one of a non-nullable or no declared type is not
+            Triple("{ t := tuple { x: Other? := \$self as Other } in 'caught' }", false, true),
+            Triple("{ t := tuple { x: Other := \$self as Other } in 'not caught' }", true, true),
+            Triple("{ t := tuple { x := \$self as Other } in 'not caught' }", true, true),
+            // C8c: a tuple field whose expected type (from the tuple type of the property it is assigned to) is nullable is a catch point
+            Triple("(Holder() { item := \$self  t := tuple { x := \$self as Other } }).t", false, true),
+            Triple("(Holder() { item := \$self  u := tuple { x := \$self as Other } }).u", true, true),
             // a successful cast
             Triple("(\$self as Item).name", false, false),
         )

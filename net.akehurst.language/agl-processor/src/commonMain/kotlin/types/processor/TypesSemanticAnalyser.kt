@@ -390,6 +390,98 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
             return issues
         }
 
+        /**
+         * W1: the supertype relation on the types of [definition] is acyclic; W3: no unguarded cycle through named unions (review decision C5a,
+         * David 27 Dec 2026): a named union occurring as an alternative (directly, or as an alternative of an alternative that is a named union)
+         * is unguarded; inside a type argument or a tuple field it is guarded, and recursion through it is allowed ('union Json = String | List<Json>').
+         * Each type on a cycle is reported (review item A5). Supertypes and alternatives that do not resolve (yet) are not followed.
+         */
+        fun checkCycles(definition: TypesDomain, locationMap: LocationMap?): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            fun sig(td: TypeDefinition) = td.qualifiedName.value
+            // a path from [start] back to [start] through [next], or null
+            fun cycleFrom(start: TypeDefinition, next: (TypeDefinition) -> List<TypeDefinition>): List<TypeDefinition>? {
+                val visited = mutableSetOf<TypeDefinition>()
+                fun dfs(td: TypeDefinition, path: List<TypeDefinition>): List<TypeDefinition>? {
+                    for (n in next(td)) {
+                        if (n == start) return path + n
+                        if (visited.add(n)) dfs(n, path + n)?.let { return it }
+                    }
+                    return null
+                }
+                return dfs(start, listOf(start))
+            }
+            fun supertypeDefs(td: TypeDefinition) = td.supertypes.mapNotNull { it.resolvedDefinitionOrNull }
+            fun unguardedUnions(td: TypeDefinition): List<TypeDefinition> {
+                if (td !is UnionType) return emptyList()
+                val result = mutableListOf<TypeDefinition>()
+                fun alt(ti: TypeInstance) {
+                    when (ti) {
+                        is net.akehurst.language.types.asm.UnionTypeInstance -> ti.writtenAlternatives.forEach { alt(it) }
+                        else -> (ti.resolvedDefinitionOrNull as? UnionType)?.let { if (ti.typeArguments.isEmpty()) result.add(it) }
+                    }
+                }
+                td.alternatives.forEach { alt(it) }
+                return result
+            }
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.forEach { td ->
+                    cycleFrom(td, ::supertypeDefs)?.let { cycle ->
+                        issues.error(
+                            locationMap?.get(td), TypesIssues.TYP_016_SUPERTYPE_CYCLE,
+                            "Type '${td.name.value}' is its own supertype: ${cycle.joinToString(separator = " : ") { sig(it) }}"
+                        )
+                    }
+                    if (td is UnionType) {
+                        cycleFrom(td, ::unguardedUnions)?.let { cycle ->
+                            issues.error(
+                                locationMap?.get(td), TypesIssues.TYP_017_UNGUARDED_UNION_CYCLE,
+                                "Union '${td.name.value}' is one of its own alternatives: ${cycle.joinToString(separator = " -> ") { sig(it) }}"
+                            )
+                        }
+                    }
+                }
+            }
+            return issues
+        }
+
+        /**
+         * W8 (review decision C6a, David 27 Dec 2026): a property name inherited from several supertypes, and not redefined in the type,
+         * must have (after substitution) one inherited type that conforms to every other inherited type of that name and is the same as each one that is 'var';
+         * that property is the one the type gets. Equal types never clash. Otherwise an ERROR, whose hint is to redefine the property (W6 then checks it).
+         * Checked on [complete] (once std and the grammar types are added), reported at the type of [definition].
+         * A type that does not resolve (reported elsewhere) is not checked.
+         */
+        fun checkPropertiesFromSeveralSupertypes(definition: TypesDomain, locationMap: LocationMap?, complete: TypesDomain): IssueHolder {
+            val issues = IssueHolder(LanguageProcessorPhase.SEMANTIC_ANALYSIS)
+            definition.namespace.filter { it !is StdLibDefault }.forEach { ns ->
+                ns.ownedTypes.filterIsInstance<StructuredType>().forEach { dtd ->
+                    val td = complete.findTypeByQualifiedNameOrNull(dtd.qualifiedName) as? StructuredType ?: dtd
+                    if (td.supertypes.size < 2) return@forEach
+                    val self = td.type(td.typeParameters.map { net.akehurst.language.types.asm.TypeParameterReference(td, it.name).asTypeArgument }, false)
+                    val bySupertype = (self as? net.akehurst.language.types.asm.TypeInstanceAbstract)?.resolvedPropertiesBySupertype() ?: return@forEach
+                    val owned = td.property.map { it.name }.toSet()
+                    val names = bySupertype.flatMap { it.second.keys }.distinct().filter { it !in owned }
+                    names.forEach { n ->
+                        val inherited = bySupertype.mapNotNull { (st, props) -> props[n]?.let { Pair(st, it) } }
+                        val types = inherited.map { it.second.typeInstance }
+                        if (inherited.size < 2 || types.any { null == it.resolvedDefinitionOrNull && it !is net.akehurst.language.types.asm.TypeParameterReference }) return@forEach
+                        val ok = inherited.any { (_, c) ->
+                            inherited.all { (_, o) -> c.typeInstance.conformsTo(o.typeInstance) && (o.isReadWrite.not() || o.typeInstance.conformsTo(c.typeInstance)) }
+                        }
+                        if (ok.not()) {
+                            val list = inherited.joinToString { (st, p) -> "'${p.typeInstance.signature(ns, 0)}' (${if (p.isReadWrite) "var" else "val"}) from '${st.signature(ns, 0)}'" }
+                            issues.error(
+                                locationMap?.get(dtd), TypesIssues.TYP_018_INHERITED_PROPERTY_CONFLICT,
+                                "Property '${n.value}' of '${td.name.value}' is inherited with the types $list, and none of them conforms to all the others"
+                            )
+                        }
+                    }
+                }
+            }
+            return issues
+        }
+
         private val OptionHolder.includeStd:Boolean get() = this[OPTION_INCLUDE_STD] ?: false
     }
 
@@ -414,6 +506,7 @@ internal class TypesSemanticAnalyser : SemanticAnalyser<TypesDomain, SentenceCon
         // types that resolve in the definition alone (e.g. with '#include-std') are checked here,
         // the others once the grammar namespaces and std are added (the same issue is only reported once)
         asm.resolveImports()
+        _issues.addAllFrom(checkCycles(asm, locationMap))
         _issues.addAllFrom(checkCompositeReference(compositeReferenceIn(asm), locationMap))
         asm.reportDuplicateDefinitionName(_issues, locationMap, "type", TypesIssues.TYP_014_DUPLICATE_TYPE)
         return SemanticAnalysisResultDefault(_resolvedReferences, _issues)

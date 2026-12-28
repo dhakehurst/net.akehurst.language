@@ -622,11 +622,53 @@ internal class Grammar2TransformRuleSet(
         )
     }
 
+    /**
+     * the choice rules of this grammar that a choice alternative of [rule] refers to directly (an alternative that is a non-terminal
+     * for a choice rule): the edges of the graph whose cycles are the choice cycles (Part IV 'Choice cycles', review decision C5a)
+     */
+    private fun choiceAlternativeRules(rule: GrammarRule): List<GrammarRule> = when (val rhs = rule.rhs) {
+        is Choice -> rhs.alternative.mapNotNull { alt ->
+            (alt as? NonTerminal)?.referencedRuleOrNull(this.grammar)?.takeIf { it.isLeaf.not() && it.rhs is Choice }
+        }
+        else -> emptyList()
+    }
+
+    /**
+     * the choice rules on a choice cycle with [rule] ('A = B | 'a' ; B = A | 'b'', or 'A = A | 'a''), [rule] included; empty if there is no such cycle.
+     * The rules of one cycle all have the values of the alternatives of all of them, except the references to each other, which add no values (F18).
+     */
+    private fun choiceCycleOf(rule: GrammarRule): Set<GrammarRule> {
+        fun reachable(from: GrammarRule): Set<GrammarRule> {
+            val seen = LinkedHashSet<GrammarRule>()
+            val todo = ArrayDeque(choiceAlternativeRules(from))
+            while (todo.isNotEmpty()) {
+                val r = todo.removeFirst()
+                if (seen.add(r)) todo.addAll(choiceAlternativeRules(r))
+            }
+            return seen
+        }
+        val fromRule = reachable(rule)
+        return when {
+            rule !in fromRule -> emptySet()
+            else -> fromRule.filter { it == rule || rule in reachable(it) }.toSet()
+        }
+    }
+
     private fun typeForRhsChoice(choice: Choice, choiceRule: GrammarRule): TypeInstance {
         return when (choice.alternative.size) {
             1 -> error("Internal Error: choice should have more than one alternative")
             else -> {
-                val subtypeTypes:List<TypeInstance> = choice.alternative.map {
+                // F18 (Part IV 'Choice cycles', review decision C5a, David 27 Dec 2026): on a choice cycle a reference to a rule of the cycle adds no values,
+                // it is dropped (so the generator does not overflow the stack); each rule of the cycle has the alternatives of all of them
+                val cycle = choiceCycleOf(choiceRule)
+                val alternatives = when {
+                    cycle.isEmpty() -> choice.alternative
+                    else -> cycle.flatMap { (it.rhs as Choice).alternative }.filter { alt ->
+                        val ref = (alt as? NonTerminal)?.referencedRuleOrNull(this.grammar)
+                        null == ref || ref !in cycle
+                    }.distinct()
+                }
+                val subtypeTypes:List<TypeInstance> = alternatives.map {
                     val itemTr: TypeInstance = typeForRuleItem(it, false)
                     itemTr
                 }
@@ -1085,8 +1127,18 @@ internal class Grammar2TransformRuleSet(
         return when (choice.alternative.size) {
             1 -> error("Internal Error: choice should have more than one alternative")
             else -> {
-                val subtypeTransforms = choice.alternative.map {
-                    val itemTr = trRuleForRuleItem(it, false)
+                // F18: an alternative that refers to a rule on the same choice cycle is not followed (see typeForRhsChoice),
+                // its value is the value of that rule (of the type of that rule); the other alternatives decide the kind of type
+                val cycle = choiceCycleOf(choiceRule)
+                fun refersToCycle(item: RuleItem) = cycle.isNotEmpty() && (item as? NonTerminal)?.referencedRuleOrNull(this.grammar)?.let { it in cycle } ?: false
+                val allSubtypeTransforms = choice.alternative.map {
+                    val itemTr = when {
+                        refersToCycle(it) -> {
+                            val ref = (it as NonTerminal).referencedRuleOrNull(this.grammar)!!
+                            asmTransformationRule(findTypeForRuleName(ref.name) ?: typeForRhs(ref, ref.rhs), RootExpressionDefault.SELF)
+                        }
+                        else -> trRuleForRuleItem(it, false)
+                    }
                     when (it) {
                         is Concatenation -> itemTr
                         else -> {
@@ -1095,6 +1147,8 @@ internal class Grammar2TransformRuleSet(
                         }
                     }
                 }
+                val subtypeTransforms = choice.alternative.indices.filter { refersToCycle(choice.alternative[it]).not() }.map { allSubtypeTransforms[it] }
+                    .ifEmpty { allSubtypeTransforms }
                 when {
                     subtypeTransforms.all { it.resolvedType == StdLibDefault.NothingType } -> {
                         val t = StdLibDefault.NothingType.resolvedDefinition.type(emptyList(), subtypeTransforms.any { it.resolvedType.isNullable })
@@ -1159,7 +1213,7 @@ internal class Grammar2TransformRuleSet(
                             val t = subtypeTransforms.first()
                             when {
                                 (t.resolvedType as TupleTypeInstance).typeArguments.isEmpty() -> StdLibDefault.NothingType.toNoActionTrRule()
-                                else -> t.resolvedType.toWhenAlternativeTrRule(subtypeTransforms)
+                                else -> t.resolvedType.toWhenAlternativeTrRule(allSubtypeTransforms)
                             }
                         }
 
@@ -1168,7 +1222,7 @@ internal class Grammar2TransformRuleSet(
                             val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                                 subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                             }
-                            val options = subtypeTransforms.mapIndexed { idx, it ->
+                            val options = allSubtypeTransforms.mapIndexed { idx, it ->
                                 WhenOptionDefault(
                                     condition = InfixExpressionDefault(
                                         listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, idx.toLong()), RootExpressionDefault("\$alternative")),
@@ -1189,7 +1243,7 @@ internal class Grammar2TransformRuleSet(
                         val unionType = grammarTypeNamespace.findOwnedUnionTypeOrCreate(name) { ut ->
                             subtypeTransforms.map { it.resolvedType }.distinct().forEach { ut.addAlternative(it) }
                         }
-                        val options = subtypeTransforms.mapIndexed { idx, it ->
+                        val options = allSubtypeTransforms.mapIndexed { idx, it ->
                             WhenOptionDefault(
                                 condition = InfixExpressionDefault(
                                     listOf(LiteralExpressionDefault(StdLibDefault.Integer.qualifiedTypeName, idx.toLong()), RootExpressionDefault("\$alternative")),
@@ -1203,7 +1257,7 @@ internal class Grammar2TransformRuleSet(
                             expression = WhenExpressionDefault(options, WhenOptionElseDefault(RootExpressionDefault.NOTHING))
                         )
                     }
-                }.also { it.setUnionMemberIndexFor(subtypeTransforms) }
+                }.also { it.setUnionMemberIndexFor(allSubtypeTransforms) }
             }
         }
     }

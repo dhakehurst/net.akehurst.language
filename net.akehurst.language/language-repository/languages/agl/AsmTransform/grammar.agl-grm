@@ -83,7 +83,8 @@ namespace net.akehurst.language.repository
     functionCall = IDENTIFIER '(' argumentList ')' ;
     object = possiblyQualifiedName constructorArguments propertyAssignmentBlock ;
     constructorArguments = '(' [propertyAssignment / ',']* ')' ;
-    tuple = 'tuple' propertyAssignmentBlock ;
+    tuple = 'tuple' '{' tupleField* '}' ;
+    tupleField = '&'? propertyName (':' typeReference)? ASSIGN_OP expression ;
     propertyAssignmentBlock = '{' propertyAssignment*  '}' ;
     propertyAssignment = '&'? propertyName ASSIGN_OP expression ;
     leaf ASSIGN_OP = ':=' | '+=' ;

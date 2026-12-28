@@ -76,8 +76,8 @@ class test_ExpressionTypeResolver_foldRight {
 
     @Test
     fun list_accumulator_from_empty_list() {
-        // 'List()' has no element to give its element type, so it is List<Any>
-        check("as.foldRight(List(), { x, acc -> acc + List(x) })", list(StdLibDefault.AnyType))
+        // 'List()' is List<Bottom> (C7e), so the accumulator is the join of List<Bottom> and List<A>: List<A>
+        check("as.foldRight(List(), { x, acc -> acc + List(x) })", list(t("A")))
     }
 
     @Test

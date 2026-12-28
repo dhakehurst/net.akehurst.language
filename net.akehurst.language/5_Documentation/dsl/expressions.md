@@ -131,6 +131,7 @@ Bindings of Kotlin objects (accessors and mutators given with the types builder)
 | `T(a := e, &r := name) { ... }` | create an object with constructor arguments, matched by name; `&r := e` gives the reference for a parameter that defines a `ref` property: a written name or a reference, as `&p := e` in the block (RQ3); `&` on a parameter that defines no `ref` property is an error (RQ2) |
 | `T() { p := e ... }` | create an object of type `T` and set its properties; each `p` must be a property of `T`, and the type of `e` must conform to the type of `p` (for a `ref` property also a written name or a `&` reference), otherwise it is an error (EP44). `e` is evaluated where the object is created (on `$self`) |
 | `tuple { a := 1 b := 'x' }` | create a tuple |
+| `tuple { a: Integer? := e }` | create a tuple, a field may declare its type |
 | `T<A>() { ... }` | create an object of a type with type parameters (VN9), e.g. `Reference<Part>() { locator := 'scope:a/b' }` |
 | `&{ 'scope:a/b' : T }` | a reference to a `T`, unresolved, with the given locator (see `Reference<T>` below); the same value as `Reference<T>() { locator := 'scope:a/b' }` |
 | `List(a, b)`, `Set(..)`, `OrderedSet(..)`, `Bag(..)` | create a collection with the given elements (VN2, VN7); the element type is the common supertype of the arguments |
@@ -167,6 +168,9 @@ Every expression has a static type, and the issues below are found before anythi
 A type `T` never holds `$nothing`; `T?` holds a `T` or `$nothing`. A `T` can be given where a `T?` is expected, but not the other way round:
 a `T?` value given to a `T` property, parameter or variable is an ERROR. `$nothing` itself has the type `Nothing`, which conforms only to nullable types.
 Every type conforms to `Any`, and every nullable type to `Any?`.
+`Bottom` is the type with no values, below every type; `Nothing` is `Bottom?`.
+An empty collection has `Bottom` as its element type, so it can be given wherever a collection of that kind is expected:
+`List()` is a `List<Bottom>`, which conforms to every `List<T>` (e.g. `{ x: List<Integer> := List() in x }`), and `Map()` is a `Map<Bottom, Bottom>`.
 
 Navigation on a nullable value gives a nullable result: if `o: C?` then `o.name` is a `String?` (and `$nothing` when `o` is).
 To give such a value to a `T`, first make it a `T`, e.g. with `as` (below), or keep the receiving side nullable.
@@ -188,7 +192,9 @@ e.g. a `Circle` cast to `Circle | Square` is still a `Circle`.
 
 The type of an expression whose value may come from several expressions (a `when` or `?:` with options of different types,
 the elements of `List(a, b)`, `Set(..)`, collection `+`, `foldRight`) is the join of their types, their normalised union:
-`when { c -> circle else -> square }` is a `Circle | Square`. A property read on a union is a property of every alternative,
+`when { c -> circle else -> square }` is a `Circle | Square`. The join is taken of all the types at once, so it does not depend on their order:
+the collections of one kind are merged first, then the union is made, e.g. options `List(1)`, `List('a')` and `'x'`, in any order, give
+`List<Integer | String> | String`. A property read on a union is a property of every alternative,
 and its type is the join of its types in the alternatives.
 
 In the references DSL, `identify T by e1 | e2` separates identifying expressions with `|`. A `|` after `as` or `is` is read as part of a union type,
@@ -202,7 +208,11 @@ a place whose declared type is nullable, where the value becomes `$nothing`:
 - a block variable declared nullable: `{ x: T? := e as T in ... }`;
 - a property of a nullable type, set in a property block: `C() { p := e as T }` with `p: T?`;
 - a constructor argument for a nullable parameter: `C(p := e as T)`;
-- an argument for a nullable parameter of a function or method.
+- an argument for a nullable parameter of a function or method;
+- a tuple field declared nullable, `tuple { x: T? := e as T }`, or whose type is nullable in the tuple type the tuple is given to
+  (e.g. a property of type `TupleType<x: T?>`).
+
+A tuple field may declare its type, as a block variable does: `tuple { x: T? := e }`. The value must conform to it (no implied cast), and the field has that type.
 
 If there is no such place up to the whole expression, the whole expression fails: its ERROR is reported, its value is `$nothing`, and the processor
 carries on with the next expression. A lambda is no such place, so `l.map({ x -> x as T })` fails as a whole when one element is not a `T`.

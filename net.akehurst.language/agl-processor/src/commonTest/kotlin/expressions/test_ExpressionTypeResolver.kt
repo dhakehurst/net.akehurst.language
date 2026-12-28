@@ -194,7 +194,8 @@ class test_ExpressionTypeResolver {
             "Set(count)" to StdLibDefault.Set.type(listOf(i)),
             "Pair(name, count)" to StdLibDefault.Pair.type(listOf(s, i)),
             "Map(Pair(name, count), Pair('x', 1))" to StdLibDefault.Map.type(listOf(s, i)),
-            "Map()" to StdLibDefault.Map.type(listOf(StdLibDefault.AnyType.asTypeArgument, StdLibDefault.AnyType.asTypeArgument)),
+            // C7e: an empty collection literal has Bottom arguments
+            "Map()" to StdLibDefault.Map.type(listOf(StdLibDefault.BottomType.asTypeArgument, StdLibDefault.BottomType.asTypeArgument)),
         )
         for ((expression, expected) in cases) {
             val issues = IssueHolder(LanguageProcessorPhase.ALL)

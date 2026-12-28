@@ -66,6 +66,11 @@ internal data class TypeRefInfo(
             contextType.namespace.createTupleTypeInstance(targs, isNullable)
         }
 
+        // a type parameter of the type it is used in (review item A3): a TypeParameterReference, as the types builder makes,
+        // so that it is substituted ('bc.v' for 'bc: Box<Circle>' is a Circle) and counted for variance
+        name is SimpleName && args.isEmpty() && hasTypeArgumentList.not() && contextType.typeParameters.any { it.name == name } ->
+            TypeParameterReference(contextType, name, isNullable)
+
         else -> {
             val targs = args.map { it.toTypeInstance(contextType).asTypeArgument }
             contextType.namespace.createTypeInstance(contextType.qualifiedName, name, targs, isNullable)
@@ -593,11 +598,9 @@ internal class TypesSyntaxAnalyser : SyntaxAnalyserByMethodRegistrationAbstract<
     private fun name(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): String =
         children[0] as String
 
-    private fun createTypeInstance(ns: TypesNamespace, contextType: TypeDefinition, tInfo:TypeRefInfo) : TypeInstance {
-        val targs = tInfo.args.map { createTypeInstance(ns,contextType, it).asTypeArgument }
-        val ti = ns.createTypeInstance(contextType.qualifiedName, tInfo.name, targs, false)
-        return ti
-    }
+    // a supertype: its type arguments may be type parameters of [contextType] (A3), nullable, tuple or union types
+    private fun createTypeInstance(ns: TypesNamespace, contextType: TypeDefinition, tInfo: TypeRefInfo): TypeInstance =
+        tInfo.copy(isNullable = false).toTypeInstance(contextType)
 
     // association = 'association' '{' associationEnd associationEnd '}' ;
     private fun association(nodeInfo: SpptDataNodeInfo, children: List<Any?>, sentence: Sentence): AssociationInfo {

@@ -81,7 +81,15 @@ namespace net.akehurst.language.repository
     }
     constructorArguments: ((with(child[1]) children as ListSeparated<Any, VariableAssignmentStatement, String>).items) as List<VariableAssignmentStatement>
     tuple: CreateTupleExpression() {
-      propertyAssignments := child[1] as List<VariableAssignmentStatement>
+      propertyAssignments := child[2] as List<VariableAssignmentStatement>
+    }
+    tupleField: VariableAssignmentStatement() {
+      variable := VariableDefinition() {
+        name := child[1]
+        typeRef := (with(child[2]) when { child[0] == $nothing -> $nothing else -> with(child[0]) child[1] }) as TypeReference?
+      }
+      rhs := child[4] as Expression
+      isReference := child[0] != $nothing
     }
     propertyAssignmentBlock: with(child[1]) children as List<VariableAssignmentStatement>
     propertyAssignment: VariableAssignmentStatement() {

@@ -157,6 +157,8 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
         nsb.apply {
             special("Any", kotlin.Any::class)
             special("Nothing", kotlin.Unit::class)
+            // C7e (David 28 Dec 2026): below every type, no values; Nothing (the type of \$nothing) is Bottom?
+            special("Bottom")
             special(LambdaType_typeName.value)
 
             primitive("String", kotlin.String::class) {
@@ -736,6 +738,9 @@ object StdLibDefault : TypesNamespaceAbstract(OptionHolderDefault(null, emptyMap
 
     val AnyType by lazy { super.findOwnedSpecialTypeOrNull(SimpleName("Any"))!!.type() }
     val NothingType by lazy { super.findOwnedSpecialTypeOrNull(SimpleName("Nothing"))!!.type() }
+
+    /** below every type, with no values; the type of an empty collection's elements (List() : List<Bottom>) and the join of no types (C7e) */
+    val BottomType by lazy { super.findOwnedSpecialTypeOrNull(SimpleName("Bottom"))!!.type() }
 
     val String by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("String"))!!.type() }
     val Boolean by lazy { super.findOwnedPrimitiveTypeOrNull(SimpleName("Boolean"))!!.type() }
