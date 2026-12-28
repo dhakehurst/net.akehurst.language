@@ -20,6 +20,11 @@ import net.akehurst.language.agl.runtime.structure.RulePositionRuntime
 import net.akehurst.language.agl.runtime.structure.RuntimePreferenceRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsChoice
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsConcatenation
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsList
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSeparated
+import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsListSimple
+import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.agl.util.AutomatonBuildLock
 import net.akehurst.language.agl.util.Debug
@@ -78,6 +83,100 @@ class AutomatonCore(
      */
     internal fun isPreferenceRecordingPosition(rp: RulePositionRuntime): Boolean =
         rp.isAtEnd.not() && rp.next().any { it.isAtEnd } && rp.items.any { it.isNonTerminal && null != this.runtimeRuleSet.precedenceRulesFor(it) }
+
+    /**
+     * The rule options whose nodes are tagged with their context (formal definition Def contextual forest, Prop partialtags):
+     * a static superset of Z_F, the complete states (A,o,END) with an outer step that the filters can decide differently in two contexts.
+     * (i) The height of the first child X0: the preference filter of X0 (X0 has a preference rule) or the drops (N1), (N2) of that height
+     * (A is a list without maximum and minimum at most 1 whose item derives A by unit steps, or X0 and A derive each other by unit steps).
+     * (ii) The graft of a child at a recording position of the option.
+     * The incomplete nodes of these options record their context too, so the children made in one context are not used in another.
+     * Without filters the set is empty. Value: the options of a rule tagged (null: every option of a list rule).
+     */
+    internal val contextTaggedOptions: Map<RuntimeRule, Set<OptionNum>?> by lazy {
+        val rrs = this.runtimeRuleSet
+        val res = HashMap<RuntimeRule, Set<OptionNum>?>()
+        if (rrs.precedenceRules.isEmpty() && rrs.runtimeRules.none { isSelfNestingCandidate(it) }) return@lazy res
+        for (r in rrs.runtimeRules) {
+            if (r.isNonTerminal.not() || r.isGoal || r.isEmbedded) continue
+            val rhs = r.rhs
+            if (rhs is RuntimeRuleRhsList) {
+                val item = listItemOf(rhs)
+                if (null != rrs.precedenceRulesFor(item) || isSelfNestingCandidate(r)) res[r] = null
+                continue
+            }
+            val opts = mutableSetOf<OptionNum>()
+            for (rp0 in r.rulePositionsAtStart) {
+                val body = bodyOf(rp0)
+                val x0 = body.firstOrNull() ?: continue
+                val first = x0.isNonTerminal && (null != rrs.precedenceRulesFor(x0) || (unitDerivesStatic(x0, r) && unitDerivesStatic(r, x0)))
+                val recording = (1 until body.size).any { p -> isPreferenceRecordingPosition(RulePositionRuntime(r, rp0.option, p)) }
+                if (first || recording) opts.add(rp0.option)
+            }
+            if (opts.isNotEmpty()) res[r] = opts
+        }
+        // closed up the tree (Prop partialtags): a first child has the context of its parent, so a rule with a tagged first item is
+        // tagged too (up the left spine, by the heights); a child at a recording position takes its tag from its parent's context,
+        // and every option with a recording position is tagged above already
+        var changed = true
+        while (changed) {
+            changed = false
+            for (r in rrs.runtimeRules) {
+                if (r.isNonTerminal.not() || r.isGoal || r.isEmbedded || (res.containsKey(r) && null == res[r])) continue
+                val rhs = r.rhs
+                if (rhs is RuntimeRuleRhsList) {
+                    if (res.containsKey(listItemOf(rhs))) { res[r] = null; changed = true }
+                    continue
+                }
+                val have = res[r] ?: emptySet()
+                val add = r.rulePositionsAtStart.filter { rp0 -> rp0.option !in have && bodyOf(rp0).firstOrNull()?.let { res.containsKey(it) } == true }.map { it.option }
+                if (add.isNotEmpty()) { res[r] = have + add; changed = true }
+            }
+        }
+        // a forest node of the implementation holds all options of its rule (and its stack nodes are compared with the other options
+        // when they complete), so a rule is tagged when any of its options is
+        for (r in res.keys.toList()) res[r] = null
+        res
+    }
+
+    /** a list without maximum, with minimum at most 1, whose item derives it by unit steps (the drop (N1) applies to its heights) */
+    private fun isSelfNestingCandidate(list: RuntimeRule): Boolean {
+        val rhs = list.rhs as? RuntimeRuleRhsList ?: return false
+        if (RuntimeRuleRhsList.MULTIPLICITY_N != rhs.max || rhs.min > 1) return false
+        return unitDerivesStatic(listItemOf(rhs), list)
+    }
+
+    private fun listItemOf(rhs: RuntimeRuleRhsList): RuntimeRule = when (rhs) {
+        is RuntimeRuleRhsListSimple -> rhs.repeatedRhsItem
+        is RuntimeRuleRhsListSeparated -> rhs.repeatedRhsItem
+    }
+
+    private val _unitDerives = HashMap<Pair<RuntimeRule, RuntimeRule>, Boolean>()
+
+    /** true if [from] derives [to] by zero or more unit steps (a choice option or a concatenation with exactly one item) */
+    private fun unitDerivesStatic(from: RuntimeRule, to: RuntimeRule): Boolean = _unitDerives.getOrPut(Pair(from, to)) {
+        val done = mutableSetOf<RuntimeRule>()
+        val todo = ArrayDeque(listOf(from))
+        var found = false
+        while (todo.isNotEmpty() && found.not()) {
+            val r = todo.removeFirst()
+            if (r == to) found = true
+            if (done.add(r).not()) continue
+            when (val rhs = r.rhs) {
+                is RuntimeRuleRhsChoice, is RuntimeRuleRhsConcatenation -> rhs.rhsItems.filter { 1 == it.size }.forEach { todo.add(it[0] as RuntimeRule) }
+                else -> Unit
+            }
+        }
+        found
+    }
+
+    /**
+     * The read-out checks that the root has a repetition-free tree (Theorem exact (b)): needed when nodes are tagged and the grammar
+     * has a same-span cycle; without a cycle every tree is repetition-free.
+     */
+    internal val checksRepetitionFree: Boolean by lazy {
+        contextTaggedOptions.isNotEmpty() && this.runtimeRuleSet.runtimeRules.any { it.isOnSameSpanCycle }
+    }
 
     /**
      * The recording rule positions (C,o,p), p > 0, of non-list rules, by the symbols before p: the rule positions that make a state

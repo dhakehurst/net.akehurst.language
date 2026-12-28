@@ -26,10 +26,19 @@ import net.akehurst.language.sppt.api.TreeData
 
 data class PreferredNode(
     val rule: Rule,
-    val startPosition: Int
+    val startPosition: Int,
+    /** the context tag of the nodes (see [CompleteTreeDataNode.contextTag]) */
+    val contextTag: Any? = null
 ) {
-    override fun toString(): String = "PN(${rule.tag},$startPosition)"
+    override fun toString(): String = "PN(${rule.tag},$startPosition${contextTag?.let { ",@$it" } ?: ""})"
 }
+
+/** the context tag of a node of a contextual forest, null for an untagged node (see [CompleteTreeDataNode.contextTag]) */
+val SpptDataNode.contextTag: Any? get() = (this as? CompleteTreeDataNode)?.contextTag
+
+/** the same rule and span, whatever the context tags: the identity of a tree node (repetitions are judged on it) */
+fun SpptDataNode.sameTreeNode(other: SpptDataNode): Boolean =
+    this.rule == other.rule && this.startPosition == other.startPosition && this.nextInputPosition == other.nextInputPosition
 
 class CompleteTreeDataNode(
     override val rule: Rule,
@@ -38,23 +47,26 @@ class CompleteTreeDataNode(
     override val nextInputNoSkip: Int,
     override val option: OptionNum,
     override val dynamicPriority: List<Int>,
-    override val isRepair: Boolean = false
+    override val isRepair: Boolean = false,
+    /**
+     * The context of the node in a contextual forest (formal definition Def contextual forest): the state of its previous nodes,
+     * or null (an untagged node). Part of the identity, so the alternatives made in one context are not used in another.
+     */
+    val contextTag: Any? = null
 ) : SpptDataNode {
 
-    // TODO: complete tree nodes are shared by rule and span. The formal exact-result theorem for preference rules assumes nodes
-    //  tagged by context state, so the guarantee holds only where the filter is substitution stable.
-    //  Tagging (up to |Q| more nodes) postponed. (David Q13, 2026-11-22)
-    private val _hashCode_cache = arrayOf(rule, startPosition, nextInputPosition).contentHashCode()
+    private val _hashCode_cache = arrayOf(rule, startPosition, nextInputPosition, contextTag).contentHashCode()
     override fun hashCode(): Int = _hashCode_cache
     override fun equals(other: Any?): Boolean = when {
         other !is SpptDataNode -> false
         this.startPosition != other.startPosition -> false
         this.nextInputPosition != other.nextInputPosition -> false
         this.rule != other.rule -> false
+        this.contextTag != other.contextTag -> false
         else -> true
     }
 
-    override fun toString(): String = "CN(${rule.tag}|${option},$startPosition-$nextInputPosition${if (isRepair) ",repair" else ""})"
+    override fun toString(): String = "CN(${rule.tag}|${option},$startPosition-$nextInputPosition${if (isRepair) ",repair" else ""}${contextTag?.let { ",@$it" } ?: ""})"
 }
 
 fun treeData(forStateSetNumber: Int): TreeData = TreeDataComplete2(forStateSetNumber)
@@ -68,7 +80,7 @@ class TreeDataComplete(
 ) : TreeData {
 
     companion object {
-        private val SpptDataNode.preferred get() = PreferredNode(this.rule, this.startPosition)
+        private val SpptDataNode.preferred get() = PreferredNode(this.rule, this.startPosition, this.contextTag)
     }
 
     override val isEmpty: Boolean get() = null == root && null == initialSkip && this._complete.isEmpty() && this._skipDataAfter.isEmpty() && this._embeddedFor.isEmpty()

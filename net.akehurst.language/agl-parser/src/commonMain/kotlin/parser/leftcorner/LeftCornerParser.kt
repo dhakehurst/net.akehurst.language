@@ -255,8 +255,9 @@ class LeftCornerParser(
 
         val match = rp.graph.treeData.complete
 
-        return if (match.root != null) {
-            rp.graph.keywordReadOut()
+        // the read-out also checks, in a contextual forest, that the root has a repetition-free tree (Theorem exact (b))
+        val accepted = match.root != null && rp.graph.keywordReadOut()
+        return if (accepted) {
             if (null != streamer) {
                 streamer.finish(rp.graph.treeData)
                 ParseResultDefault(null, issues)

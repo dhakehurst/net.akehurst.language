@@ -117,7 +117,10 @@ internal class RuntimeParserAgl(
 
     // when the rule set shares a canonical rule set (RuntimeRuleSetFamily), its non-skip leaves carry canonical rules and its skip leaves its own:
     // both are terminals of the same grammar for the keyword conditions
-    val graph = ParseGraph(sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) })
+    val graph = ParseGraph(
+        sentence, scanner, this.stateSet.number, this.stateSet.runtimeRuleSet.family?.let { Pair(this.stateSet.runtimeRuleSet.number, it.canonical.number) },
+        this.stateSet.core.checksRepetitionFree
+    )
 
     // memo of matchedLookahead's resolved sets, a pure function of the lookahead sets (one parse)
     private val _matchedLookaheadByTransition = ResolvedLookaheadMemo<Transition, Pair<ParseGraph.ResolvedLookahead, LookaheadSetPart>>()
@@ -2150,10 +2153,9 @@ internal class RuntimeParserAgl(
         _lastSkipFailedAtPosition = skipParser.failedReasons.keys.maxOrNull()
         return when {
             skipParser.graph.goals.isEmpty() -> null
-            else -> {
-                skipParser.graph.keywordReadOut()
-                skipParser.graph.treeData.complete
-            }
+            // the skip parse is an inner parse: a goal without a repetition-free tree is no result (Theorem exact (b))
+            skipParser.graph.keywordReadOut(anyGoal = true).not() -> null
+            else -> skipParser.graph.treeData.complete
         }
     }
 
@@ -2199,8 +2201,8 @@ internal class RuntimeParserAgl(
             embeddedParser.grow3(anyEnd, parseArgs)
         }
         val match = embeddedParser.graph.treeData.complete
-        return if (match.root?.nextInputPosition == startPosition && embeddedParser.graph.goals.isNotEmpty()) {
-            embeddedParser.graph.keywordReadOut()
+        // the inner result is the inner core's result: accepted only with a repetition-free tree (Theorem exact (b))
+        return if (match.root?.nextInputPosition == startPosition && embeddedParser.graph.goals.isNotEmpty() && embeddedParser.graph.keywordReadOut()) {
             this.graph.pushEmbeddedToStackOf(head, transition.target, head.runtimeState.runtimeLookaheadSet, startPosition, startPosition, match, null)
         } else {
             false
@@ -2226,9 +2228,10 @@ internal class RuntimeParserAgl(
             embeddedParser.grow3(embeddedEOT, parseArgs)
         } while (embeddedParser.graph.canGrow && (embeddedParser.graph.goals.isEmpty() || embeddedParser.graph.goalMatchedAll.not()))
         val match = embeddedParser.graph.treeData.complete
-        val ni = match.root?.nextInputPosition
+        // the inner result is the inner core's result: the longest end whose root has a repetition-free tree (Theorem exact (b))
+        val accepted = null != match.root && embeddedParser.graph.keywordReadOut(anyGoal = true)
+        val ni = if (accepted) match.root?.nextInputPosition else null
         return if (null != ni && ni > startPosition) {
-            embeddedParser.graph.keywordReadOut()
             // for expectedAt (allowEOTAfterSkip): the embedded text could also continue,
             // keep what the embedded parser expected, at the position it expected it
             if (parseArgs.allowEOTAfterSkip) {

@@ -35,7 +35,7 @@ class TreeDataComplete2(
 ) : TreeData {
     companion object {
         //private val CompleteKey.preferred get() = PreferredNode(this.rule, this.startPosition)
-        private val SpptDataNode.preferred get() = PreferredNode(this.rule, this.startPosition)
+        private val SpptDataNode.preferred get() = PreferredNode(this.rule, this.startPosition, this.contextTag)
         //private val SpptDataNode.completeKey get() = CompleteKey(this.rule, this.startPosition, this.nextInputPosition)
     }
 

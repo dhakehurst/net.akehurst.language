@@ -85,6 +85,52 @@ class test_PreferenceIndependentOfHistory {
         }
     """.trimIndent()
 
+    // F2: Example 62 with one more option for E that derives E again over the same text (P = Z E, Z empty): a tree through it
+    // repeats E over the same span, so it is not repetition-free and cannot be used to get round the preference
+    private val grammarEx62CycleStr = """
+        namespace test
+        grammar G {
+            S = H Y 'c' 'd' | K W 'c' 'e' ;
+            H = 'a' ;
+            K = 'a' ;
+            W = Y | Y 'p' 'b' ;
+            Y = 'a' O E ;
+            E = R1 | 'a' | P ;
+            P = Z E ;
+            Z = ;
+            R1 = E O E ;
+            O = 'p' | 'm' ;
+            preference E {
+                R1 on 'p' left
+                Y on 'p' left
+            }
+        }
+    """.trimIndent()
+
+    // the same grammar embedded: the inner result is the inner core's result, so the same check applies inside (Theorem exact (b))
+    private val grammarEx62CycleEmbeddedStr = """
+        namespace test
+        grammar I {
+            S = H Y 'c' 'd' | K W 'c' 'e' ;
+            H = 'a' ;
+            K = 'a' ;
+            W = Y | Y 'p' 'b' ;
+            Y = 'a' O E ;
+            E = R1 | 'a' | P ;
+            P = Z E ;
+            Z = ;
+            R1 = E O E ;
+            O = 'p' | 'm' ;
+            preference E {
+                R1 on 'p' left
+                Y on 'p' left
+            }
+        }
+        grammar G {
+            T = '<' I::S '>' ;
+        }
+    """.trimIndent()
+
     private fun accepts(sentence: String, build: Boolean, before: List<String>, grammar: String = grammarStr): Boolean {
         val r = Agl.processorFromString<Any, Any>(grammar)
         assertTrue(r.issues.errors.isEmpty(), r.issues.toString())
@@ -128,6 +174,27 @@ class test_PreferenceIndependentOfHistory {
             for (before in listOf(emptyList(), listOf("aapapacd", "aapamacd", "aapapapace"))) {
                 assertEquals(false, accepts("aapamapace", build, before, grammarEx62Str), "build=$build, before=$before")
                 assertEquals(true, accepts("aapamapacd", build, before, grammarEx62Str), "build=$build, before=$before")
+            }
+        }
+    }
+
+    @Test
+    fun aapamapace_with_same_span_cycle_rejected_in_every_mode() {
+        // with a filter a sentence is accepted only if the root has a repetition-free tree (formal definition F2)
+        for (build in listOf(false, true)) {
+            for (before in listOf(emptyList(), listOf("aapapacd", "aapamacd", "aapapapace"))) {
+                assertEquals(false, accepts("aapamapace", build, before, grammarEx62CycleStr), "build=$build, before=$before")
+                assertEquals(true, accepts("aapamapacd", build, before, grammarEx62CycleStr), "build=$build, before=$before")
+            }
+        }
+    }
+
+    @Test
+    fun aapamapace_with_same_span_cycle_rejected_when_embedded() {
+        for (build in listOf(false, true)) {
+            for (before in listOf(emptyList(), listOf("<aapapacd>", "<aapamacd>", "<aapapapace>"))) {
+                assertEquals(false, accepts("<aapamapace>", build, before, grammarEx62CycleEmbeddedStr), "build=$build, before=$before")
+                assertEquals(true, accepts("<aapamapacd>", build, before, grammarEx62CycleEmbeddedStr), "build=$build, before=$before")
             }
         }
     }

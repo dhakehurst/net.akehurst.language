@@ -68,6 +68,16 @@ class ParserState(
      * filter keeps a HEIGHT of a complete B in this context, depends on the state of the node below the node in this state,
      * so a node in a recording state records that state (see GrowingNodeIndex.stateBelowPrevious).
      */
+    /**
+     * A node in this state records the state of its previous nodes (as a recording state does), and its complete node is tagged
+     * with it (formal definition Def contextual forest, Prop partialtags, see AutomatonCore.contextTaggedOptions). Leaves are not tagged.
+     */
+    val isContextTagged: Boolean by lazy {
+        this.firstRule.isNonTerminal && this.core.contextTaggedOptions.isNotEmpty() && this.rulePosition.any { rp ->
+            this.core.contextTaggedOptions.containsKey(rp.rule) && (this.core.contextTaggedOptions[rp.rule]?.contains(rp.option) ?: true)
+        }
+    }
+
     val isPreferenceRecording: Boolean by lazy {
         this.isNotAtEnd && (this.rulePosition.any { rp -> this.core.isPreferenceRecordingPosition(rp) } || this.hasRecordingPrefixMember)
     }

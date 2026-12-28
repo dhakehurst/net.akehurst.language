@@ -24,6 +24,7 @@ import net.akehurst.language.agl.runtime.structure.RuntimeRule
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsEmbedded
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleSet
 import net.akehurst.language.sppt.treedata.CompleteTreeDataNode
+import net.akehurst.language.sppt.treedata.contextTag
 import net.akehurst.language.issues.ram.IssueHolder
 import net.akehurst.language.parser.api.ParseStreamListener
 import net.akehurst.language.parser.api.Rule
@@ -328,7 +329,7 @@ internal class ParseStreamer(
         val fam = rs.family ?: return node
         val rule = node.rule as RuntimeRule
         val own = fam.toOwn(rule)
-        return if (own === rule) node else CompleteTreeDataNode(own, node.startPosition, node.nextInputPosition, node.nextInputNoSkip, node.option, node.dynamicPriority, node.isRepair)
+        return if (own === rule) node else CompleteTreeDataNode(own, node.startPosition, node.nextInputPosition, node.nextInputNoSkip, node.option, node.dynamicPriority, node.isRepair, node.contextTag)
     }
 
     /**

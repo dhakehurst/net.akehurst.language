@@ -231,7 +231,7 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
 
             trans(WIDTH) { src(rG, oN, SR); tgt(_t8, oN, ER); lhg(EOT); ctx(rG, oN, SR) }
             trans(WIDTH) { src(rG, oN, SR); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(rG, oN, SR) }
-            trans(HEIGHT) { src(_t8, oN, ER); tgt(expr, o0, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6)); lhg(setOf(_t4), setOf(_t4));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 1)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 5)) }
+            trans(HEIGHT) { src(_t8, oN, ER); tgt(expr, o0, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6)); lhg(setOf(_t4), setOf(_t4));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 1)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 1)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 1)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthen, oN, 3)); prevPair(RP(ifthenelse, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthenelse, oN, 5)); prevPair(RP(ifthen, oN, 3), RP(ifthen, oN, 3)) }
             trans(HEIGHT) { src(_t3, oN, ER); tgt(ifthen, oN, 1); lhg(setOf(_t8,_t3), setOf(RT,EOT,_t6));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
             trans(HEIGHT) { src(_t3, oN, ER); tgt(ifthenelse, oN, 1); lhg(setOf(_t8,_t3), setOf(RT,EOT,_t6));  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
             trans(WIDTH) { src(ifthen, oN, 1); tgt(_t8, oN, ER); lhg(_t4); ctx(RP(rG, oN, SR),RP(ifthen, oN, 3),RP(ifthenelse, oN, 3)) }
@@ -261,7 +261,9 @@ class test_ifthenelse_conditional : test_AutomatonAbstract() {
             trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t8, oN, ER); lhg(RT); ctx(RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
             trans(WIDTH) { src(ifthenelse, oN, 5); tgt(_t3, oN, ER); lhg(setOf(_t8,_t3)); ctx(RP(ifthenelse, oN, 3),RP(ifthen, oN, 3)) }
             trans(HEIGHT) { src(ifthenelse, oN, ER); tgt(conditional, o1, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
-            trans(HEIGHT) { src(conditional, o1, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT)); lhg(setOf(_t6), setOf(_t6));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)); prevPair(RP(rG, oN, SR), RP(ifthenelse, oN, 3)) }
+            // with context tags (formal definition Prop partialtags) the nodes of ifthen and ifthenelse are split by context, each with its own lookahead,
+            // so the inner conditional is grown on to expr only under the outer ifthen (under the outer ifthenelse it needs an 'else' after it)
+            trans(HEIGHT) { src(conditional, o1, ER); tgt(expr, o1, ER); lhg(setOf(RT), setOf(RT));  prevPair(RP(rG, oN, SR), RP(ifthen, oN, 3)) }
             trans(GOAL) { src(S, oN, ER); tgt(rG, oN, ER); lhg(EOT);  prevPair(RP(rG, oN, SR), RP(rG, oN, SR)) }
         }
 

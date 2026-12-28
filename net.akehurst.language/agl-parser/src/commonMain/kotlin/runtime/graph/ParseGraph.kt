@@ -37,6 +37,7 @@ import net.akehurst.language.sppt.treedata.TreeDataGrowing
 import net.akehurst.language.sppt.treedata.ChildChain
 import net.akehurst.language.sppt.treedata.compareGrowingAlternatives
 import net.akehurst.language.sppt.treedata.listKindOf
+import net.akehurst.language.sppt.treedata.sameTreeNode
 import net.akehurst.language.sppt.treedata.TreeDataComplete2
 import net.akehurst.language.parser.api.OptionNum
 import net.akehurst.language.agl.runtime.structure.RuntimeRuleRhsTerminal
@@ -49,7 +50,9 @@ internal class ParseGraph(
     val scanner: Scanner,
     val stateSetNumber: Int,
     /** (own rule set number, canonical rule set number) when the parsed rule set shares a canonical rule set: both number the terminals of one grammar */
-    private val ruleSetAlias: Pair<Int, Int>? = null
+    private val ruleSetAlias: Pair<Int, Int>? = null,
+    /** the read-out checks that the root has a repetition-free tree (see AutomatonCore.checksRepetitionFree) */
+    private val checksRepetitionFree: Boolean = false
 ) {
 
     companion object {
@@ -399,16 +402,39 @@ internal class ParseGraph(
      * trees below it; of those the one chosen during the parse when it is one of them, otherwise the greatest
      * by the merge decisions (formal proof C2). For an ambiguous choice rule all of them are kept.
      */
-    fun keywordReadOut() {
-        if (_kwCandidates.isEmpty() && _cycleLoops.isEmpty()) return
+    fun keywordReadOut(anyGoal: Boolean = false): Boolean {
+        var root = this.treeData.complete.root
+        // a contextual forest with a same-span cycle (formal definition Prop partialtags, Theorem exact (b))
+        _contextual = null != root && checksRepetitionFree
+        if (_kwCandidates.isEmpty() && _cycleLoops.isEmpty() && _contextual.not()) return true
         for (k in _kwCandidates.keys.toList()) kwResolve(k)
-        this.treeData.complete.root?.let { cycleReadOut(it) }
+        // with a filter, the sentence is accepted only if the root has a repetition-free tree (Theorem exact (b), F2)
+        var accepted = null == root || _contextual.not() || cycleHasTree(root, emptyList())
+        // an inner parse (embedded text, skip) may end at any of its goals: the longest whose root has a repetition-free tree
+        if (accepted.not() && anyGoal) {
+            val g = _goals.filter { it != root }.sortedByDescending { it.nextInputPosition }.firstOrNull { cycleHasTree(it, emptyList()) }
+            if (null != g) {
+                this.treeData.complete.setRootTo(g)
+                root = g
+                accepted = true
+            }
+        }
+        if (accepted && null != root) cycleReadOut(root)
         _cycleAlternatives.clear()
         _cycleLoops.clear()
         _kwCandidates.clear()
         _kwResolved.clear()
         _kwChainBest.clear()
+        _rfTree.clear()
+        _contextual = false
+        return accepted
     }
+
+    // the forest of this parse is contextual: every node is checked for a repetition-free tree (see cycleHasTree)
+    private var _contextual = false
+
+    // whether a node has a repetition-free tree, for a node whose answer does not depend on the path (see cycleHasTree)
+    private val _rfTree = hashMapOf<SpptDataNode, Boolean>()
 
     /** makes the keyword tree choice for [node] (and the nodes below it), see [keywordReadOut] */
     fun kwResolve(node: SpptDataNode) {
@@ -422,8 +448,12 @@ internal class ParseGraph(
         // the same children everywhere (e.g. the same tree reached twice): nothing to choose
         if (1 == stored.size && lists.all { it == stored[0].second } && cands.all { it.option == stored[0].first }) return
         val current = if (1 == stored.size) cands.indices.firstOrNull { cands[it].option == stored[0].first && onlineChildren[it] == stored[0].second } else null
-        // never take a tree that leads back to this node over the same span (loop-free tree, David Q11)
-        val ok = cands.indices.filter { it == current || leadsBackTo(node, lists[it]).not() }
+        // never take a tree that leads back to this node over the same span (loop-free tree, David Q11);
+        // in a contextual forest only a tree whose children have repetition-free trees (Theorem exact (b), F2)
+        val nodePath = if ((node.rule as RuntimeRule).isOnSameSpanCycle) listOf(node) else emptyList()
+        val ok = cands.indices.filter {
+            (it == current || leadsBackTo(node, lists[it]).not()) && (_contextual.not() || lists[it].all { c -> cycleChildHasTree(c, node, nodePath) })
+        }
         if (ok.isEmpty()) return
         val keys = keywordKeys(ok.map { lists[it] })
         var maxKey = keys[0]
@@ -476,7 +506,16 @@ internal class ParseGraph(
             if (rule.isTerminal || rule.isEmbedded) continue
             val onCycle = rule.isOnSameSpanCycle
             if (onCycle.not() && done.add(n).not()) continue
-            val chosen = if (onCycle) cycleChoose(n, path) else this.treeData.complete.childrenFor(n)
+            val chosen = when {
+                onCycle -> cycleChoose(n, path)
+                // in a contextual forest a tree is passed over if a child has no repetition-free tree (Theorem exact (b), F4)
+                _contextual -> this.treeData.complete.childrenFor(n).let { st ->
+                    val ok = st.filter { (_, ch) -> ch.all { c -> cycleChildHasTree(c, n, emptyList()) } }
+                    if (ok.isNotEmpty() && ok.size < st.size) (this.treeData.complete as TreeDataComplete2).replaceAlternatives(n, null, ok)
+                    ok.ifEmpty { st }
+                }
+                else -> this.treeData.complete.childrenFor(n)
+            }
             val childPath = if (onCycle) path + n else emptyList()
             for ((_, children) in chosen) {
                 for (c in children) stack.addLast(Pair(c, if (cycleSameSpan(c, n) && (c.rule as RuntimeRule).isOnSameSpanCycle) childPath else emptyList()))
@@ -544,15 +583,33 @@ internal class ParseGraph(
         }
     }
 
-    /** true if [n] has a repetition-free tree below the ancestors [path] of its span (formal definition Def deriv, F4) */
+    /**
+     * true if [n] has a repetition-free tree below the ancestors [path] of its span (formal definition Def deriv, F4).
+     * Repetitions are judged on the tree nodes (rule and span), not on the context tags.
+     * Without context tags every node has a repetition-free tree (the parse made its first tree from nodes made before it), so only
+     * the children of the same span on a same-span cycle are checked. In a contextual forest a node can have trees only through a
+     * repetition (its other trees were made in another context, F2), so every child is checked.
+     */
     private fun cycleHasTree(n: SpptDataNode, path: List<SpptDataNode>): Boolean {
-        if (path.contains(n)) return false
+        if (path.any { it.sameTreeNode(n) }) return false
         val rule = n.rule as RuntimeRule
-        // a node of another rule is on no same-span cycle, so no node below it is on the path; and every node has a repetition-free
-        // tree (the parse made its first tree from nodes made before it)
-        if (rule.isTerminal || rule.isEmbedded || rule.isOnSameSpanCycle.not()) return true
-        val p = path + n
-        return cycleAlternatives(n).any { (_, ch) -> ch.all { c -> cycleSameSpan(c, n).not() || cycleHasTree(c, p) } }
+        if (rule.isTerminal || rule.isEmbedded) return true
+        val onCycle = rule.isOnSameSpanCycle
+        // a node of a rule on no same-span cycle is not on the path, and no node below it of its span can be
+        if (onCycle.not() && _contextual.not()) return true
+        val p = if (onCycle) path + n else emptyList()
+        val memo = onCycle.not() || path.isEmpty()
+        if (memo) _rfTree[n]?.let { return it }
+        val r = cycleAlternatives(n).any { (_, ch) -> ch.all { c -> cycleChildHasTree(c, n, p) } }
+        if (memo) _rfTree[n] = r
+        return r
+    }
+
+    /** true if the child [c] of [n] has a repetition-free tree, [p] being the path of the children of [n] of its span */
+    private fun cycleChildHasTree(c: SpptDataNode, n: SpptDataNode, p: List<SpptDataNode>): Boolean = when {
+        cycleSameSpan(c, n) -> cycleHasTree(c, p)
+        _contextual -> cycleHasTree(c, emptyList())
+        else -> true
     }
 
     /** the choice of [n] on the path [path] (see [cycleReadOut]); its stored trees are replaced by it */
@@ -560,7 +617,7 @@ internal class ParseGraph(
         val stored = this.treeData.complete.childrenFor(n)
         val alts = cycleAlternatives(n)
         val p = path + n
-        val ok = alts.filter { (_, ch) -> ch.all { c -> cycleSameSpan(c, n).not() || cycleHasTree(c, p) } }
+        val ok = alts.filter { (_, ch) -> ch.all { c -> cycleChildHasTree(c, n, p) } }
         if (ok.isEmpty()) return stored // cannot happen for a node on a tree of the root (it has a repetition-free tree)
         val keys = keywordKeys(ok.map { it.second })
         var maxKey = keys[0]
@@ -719,7 +776,7 @@ internal class ParseGraph(
             childrenPriorities = childrenPriorities,
             // only a recording state records the state below (formal definition C1): HEIGHT and WIDTH make the node for the state of
             // their previous node, GRAFT keeps it (the state of the class of previous nodes it shares)
-            stateBelowPrevious = if (state.isPreferenceRecording) stateOfPrevious else null,
+            stateBelowPrevious = if (state.isPreferenceRecording || state.isContextTagged) stateOfPrevious else null,
             listEmpty = listEmpty
         )
     }
@@ -825,7 +882,7 @@ internal class ParseGraph(
             RuntimeState(st, previous.runtimeState.runtimeLookaheadSet),
             previous.startPosition, previous.nextInputPositionBeforeSkip, previous.nextInputPositionAfterSkip,
             previous.numNonSkipChildren, previous.childrenPriorities,
-            if (st.isPreferenceRecording) previous.stateBelowPrevious else null,
+            if (st.isPreferenceRecording || st.isContextTagged) previous.stateBelowPrevious else null,
             previous.listEmpty
         )
         if (null == this.treeData.growingChainOf(node)) this.treeData.copyGrowingChildren(previous, node)

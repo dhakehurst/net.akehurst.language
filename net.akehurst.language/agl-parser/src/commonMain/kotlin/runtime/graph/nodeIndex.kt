@@ -86,7 +86,9 @@ internal class GrowingNodeIndex(
     val complete:SpptDataNode by lazy {
         val rule = runtimeState.state.firstRule
         val option = runtimeState.optionList[0]
-        CompleteTreeDataNode(rule, startPosition, nextInputPositionAfterSkip, nextInputPositionBeforeSkip, option,dynamicPriority)
+        // the context tag: the state of the previous nodes, in a grammar whose forest is contextual (formal definition Def contextual forest)
+        val tag = if (runtimeState.state.isContextTagged) stateBelowPrevious else null
+        CompleteTreeDataNode(rule, startPosition, nextInputPositionAfterSkip, nextInputPositionBeforeSkip, option, dynamicPriority, false, tag)
         //CompleteNodeIndex(runtimeState.state, startPosition, nextInputPositionBeforeSkip, nextInputPositionAfterSkip)
     }
 
