@@ -532,13 +532,16 @@ internal class Grammar2TransformRuleSet(
      * uses String for leaf rules
      */
     fun buildTypesForRules() {
-        val nonSkipRules = grammar.resolvedGrammarRule.filter { it.isSkip.not() }
+        // DP30a: a rule used only inside leaves has no type
+        val nonSkipRules = grammar.resolvedGrammarRule.filter { it.isSkip.not() && it.name !in grammar.allResolvedTextOnlyRuleName }
         for (gr in nonSkipRules) {
             val tt = typeForRhs(gr, gr.rhs)
             _grRuleNameToType[gr.name] = tt
         }
         // inherited rules that use a rule overridden here (EP30/EP31 b), also those not reached from this grammar's own rules
-        val inherited = grammar.allResolvedGrammarRule.filter { it.isSkip.not() && it.isLeaf.not() && it.grammar.qualifiedName != grammar.qualifiedName }
+        val inherited = grammar.allResolvedGrammarRule.filter {
+            it.isSkip.not() && it.isLeaf.not() && it.grammar.qualifiedName != grammar.qualifiedName && it.name !in grammar.allResolvedTextOnlyRuleName
+        }
         for (gr in inherited) {
             if (ownerFor(gr) === this && null == _grRuleNameToType[gr.name]) {
                 _grRuleNameToType[gr.name] = typeForRhs(gr, gr.rhs)
@@ -548,7 +551,7 @@ internal class Grammar2TransformRuleSet(
 
     fun build(): AsmTransformRuleSet {
         //val nonSkipRules = grammar.allResolvedGrammarRule.filter { it.isSkip.not() }
-        val nonSkipRules = grammar.resolvedGrammarRule.filter { it.isSkip.not() }
+        val nonSkipRules = grammar.resolvedGrammarRule.filter { it.isSkip.not() && it.name !in grammar.allResolvedTextOnlyRuleName }
         for (gr in nonSkipRules) {
             createOrFindTrRuleForGrammarRule(gr)
         }

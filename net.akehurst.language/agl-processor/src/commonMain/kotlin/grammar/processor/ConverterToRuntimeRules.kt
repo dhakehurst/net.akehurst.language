@@ -141,7 +141,9 @@ internal class ConverterToRuntimeRules(
     }
 
     private fun convertGrammar(target: Grammar, arg: String): Set<RuntimeRule> {
-        val rules = target.allResolvedGrammarRule.map {
+        // DP30a: a rule used only inside leaves is text there, it has no parser rule
+        val textOnly = target.allResolvedTextOnlyRuleName
+        val rules = target.allResolvedGrammarRule.filter { it.name !in textOnly }.map {
             this.convertGrammarRule(it, arg)
         }.toSet()
         _precRules = target.allResolvedPreferenceRuleRule.map {

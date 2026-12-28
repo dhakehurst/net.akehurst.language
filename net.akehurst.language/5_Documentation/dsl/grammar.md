@@ -96,6 +96,10 @@ r = 'a' 'b' ;
 `abc` parses as `S { X : 'abc' }`, but `a b c` does not parse, because `X` allows no white space inside it.
 `( a b c )` parses as `S { T { '(' r { 'a' 'b' } 'c' ')' } }` (with the `WS` nodes), because `r` is used from the normal rule `T`.
 
+A rule that is used only inside leaves (directly, or through other such rules) is only text: it is not a rule of the parser
+(so it cannot be a goal) and has no generated type, but it is still checked like every rule. In
+`S = L ; leaf L = D '.' D ; D = "[0-9]+" ;` the rule `D` is only text; with `S = L D ;` instead it is also a rule of its own.
+
 In an extending grammar, a leaf uses the overriding version of a rule it references, as a normal rule does
 (see [Extending a grammar](#extending-a-grammar)).
 

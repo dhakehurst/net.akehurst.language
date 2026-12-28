@@ -17,6 +17,7 @@
 package net.akehurst.language.grammar.processor
 
 import net.akehurst.language.agl.Agl
+import net.akehurst.language.base.api.QualifiedName
 import net.akehurst.language.issues.api.LanguageIssueKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,6 +58,64 @@ class test_LeafRuleReferences {
         val r3 = proc.parse("( a b c )")
         assertTrue(r3.issues.errors.isEmpty(), r3.issues.toString())
         assertEquals(proc.spptParser.parse("S { T { '(' WS : ' ' r { 'a' WS : ' ' 'b' WS : ' ' } 'c' WS : ' ' ')' } }").toStringAll, r3.sppt?.toStringAll)
+    }
+
+    @Test
+    fun rule_used_only_inside_leaves_is_text_only() {
+        // DP30a: D (and E, used only by D) is used only inside the leaf L: no parser rule and no generated type, still checked
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = L ;
+                leaf L = D '.' D ;
+                D = E ;
+                E = "[0-9]+" ;
+            }
+        """.trimIndent()
+        val pr = Agl.processorFromString<Any, Any>(grammarStr)
+        assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
+        val proc = pr.processor!!
+        assertEquals(setOf("D", "E"), proc.targetGrammar!!.allResolvedTextOnlyRuleName.map { it.value }.toSet())
+        assertEquals(proc.spptParser.parse("S { L : '1.2' }").toStringAll, proc.parse("1.2").sppt?.toStringAll)
+        assertTrue(proc.parse("1", Agl.parseOptions { goalRuleName("D") }).issues.errors.isNotEmpty(), "D has no parser rule")
+        assertEquals(null, proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.D")))
+        assertEquals(null, proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.E")))
+        assertNotNull(proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.S")))
+    }
+
+    @Test
+    fun rule_used_inside_a_leaf_and_elsewhere_is_a_rule() {
+        // DP30a: D is also used by S, so it keeps its parser rule and its type
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                skip leaf WS = "\s+" ;
+                S = L D ;
+                leaf L = D '.' D ;
+                D = "[0-9]+" ;
+            }
+        """.trimIndent()
+        val pr = Agl.processorFromString<Any, Any>(grammarStr)
+        assertTrue(pr.issues.errors.isEmpty(), pr.issues.toString())
+        val proc = pr.processor!!
+        assertEquals(emptySet(), proc.targetGrammar!!.allResolvedTextOnlyRuleName)
+        assertTrue(proc.parse("1.2 3").issues.errors.isEmpty())
+        assertNotNull(proc.typesDomain.findTypeByQualifiedNameOrNull(QualifiedName("test.Test.D")))
+    }
+
+    @Test
+    fun rule_used_only_inside_leaves_is_still_checked() {
+        // DP30a: a text-only rule is still checked, e.g. a reference to a missing rule
+        val grammarStr = """
+            namespace test
+            grammar Test {
+                S = L ;
+                leaf L = D '.' D ;
+                D = Missing ;
+            }
+        """.trimIndent()
+        val pr = Agl.processorFromString<Any, Any>(grammarStr)
+        assertTrue(pr.issues.errors.isNotEmpty(), "a reference to a missing rule inside a text-only rule is an error")
     }
 
     @Test

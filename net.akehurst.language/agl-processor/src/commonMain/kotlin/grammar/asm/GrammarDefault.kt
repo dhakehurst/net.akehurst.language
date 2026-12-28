@@ -284,6 +284,24 @@ abstract class GrammarAbstract(
         this.allResolvedGrammarRule.filter { it.isLeaf.not() }.toSet()
     }
 
+    override val allResolvedTextOnlyRuleName: Set<GrammarRuleName> by lazy {
+        val rules = this.allResolvedGrammarRule.associateBy { it.name }
+        fun closure(seeds: Collection<GrammarRuleName>, follow: (GrammarRule) -> Boolean): Set<GrammarRuleName> {
+            val result = mutableSetOf<GrammarRuleName>()
+            val todo = ArrayDeque(seeds)
+            while (todo.isNotEmpty()) {
+                val n = todo.removeFirst()
+                if (result.add(n)) rules[n]?.let { r -> if (follow(r)) r.rhs.allNonTerminal.forEach { todo.addLast(it.ruleReference) } }
+            }
+            return result
+        }
+        // used inside a leaf: the rules a leaf refers to, and the rules they refer to
+        val inLeaf = closure(rules.values.filter { it.isLeaf }.flatMap { r -> r.rhs.allNonTerminal.map { it.ruleReference } }) { true }
+        // used as a rule: every rule not used inside a leaf, a skip rule, the default goal, and the rules a non-leaf rule used as a rule refers to
+        val asRule = closure(rules.values.filter { it.name !in inLeaf || it.isSkip }.map { it.name } + listOfNotNull(this.defaultGoalRule?.name)) { it.isLeaf.not() }
+        inLeaf.filter { it in rules && it !in asRule }.toSet()
+    }
+
     /**
      * the preference blocks of the flat grammar (DP24a), keyed by the rule (or terminal) each block is for:
      * an own block replaces the inherited ones for its rule; the same block reached through two bases counts once.

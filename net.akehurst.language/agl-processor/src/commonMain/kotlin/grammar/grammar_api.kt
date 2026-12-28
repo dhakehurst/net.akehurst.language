@@ -123,6 +123,13 @@ interface Grammar : Definition<Grammar> {
     val allResolvedNonTerminalRule: Set<GrammarRule>
 
     /**
+     * DP30a: the rules of the flat grammar that are used, and used only inside leaves (directly or through other such rules):
+     * they are inlined as text, so they get no parser rule and no generated type (they are still checked).
+     * A rule that is used nowhere, a skip rule and the default goal rule are never in it.
+     */
+    val allResolvedTextOnlyRuleName: Set<GrammarRuleName>
+
+    /**
      * the Set of all terminals in this grammar and those that this grammar extends
      */
     val allResolvedTerminal: Set<Terminal>

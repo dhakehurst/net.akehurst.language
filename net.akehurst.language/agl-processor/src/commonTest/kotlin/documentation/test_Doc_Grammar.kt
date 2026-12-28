@@ -308,6 +308,16 @@ class test_Doc_Grammar {
     }
 
     @Test
+    fun rule_used_only_inside_leaves() {
+        // grammar.md: "References inside a leaf rule" - a rule used only inside leaves is only text (DP30a)
+        val p1 = processor("namespace example\ngrammar G { S = L ; leaf L = D '.' D ; D = \"[0-9]+\" ; }")
+        assertEquals(setOf("D"), p1.targetGrammar!!.allResolvedTextOnlyRuleName.map { it.value }.toSet())
+        assertTrue(p1.parse("1", Agl.parseOptions { goalRuleName("D") }).issues.errors.isNotEmpty())
+        val p2 = processor("namespace example\ngrammar G { S = L D ; leaf L = D '.' D ; D = \"[0-9]+\" ; }")
+        assertEquals(emptySet(), p2.targetGrammar!!.allResolvedTextOnlyRuleName)
+    }
+
+    @Test
     fun default_goal_with_only_overrides() {
         // grammar.md: "Extending a grammar" - an override is not the default goal (DP25a), the goal of the base binds to the overriding rules
         val grammar = """
